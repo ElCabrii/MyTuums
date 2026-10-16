@@ -307,7 +307,64 @@ Pending in this pass (milestone M8).
 
 ## 11. Deep links and associated domains
 
-Pending in this pass (milestone M7).
+Code: `packages/api/src/app-links.ts` (the table, also in `client-constants.json`
+as `deepLinks`), `apps/server/src/app-associations.ts` (the association files).
+
+**Association files.** The Worker serves `/.well-known/assetlinks.json` and
+`/.well-known/apple-app-site-association` ahead of every gate: `200`,
+`application/json`, `cache-control: public, max-age=3600`, no redirect, no
+authentication. Their content comes from the environment's `APP_ASSOCIATIONS`
+variable (operations, "App associations"); an environment with no app for a
+platform answers 404 for that file.
+
+- `assetlinks.json` grants each configured Android package
+  `delegate_permission/common.handle_all_urls` (App Links) and
+  `delegate_permission/common.get_login_creds` (Credential Manager shares this
+  origin's passkeys and passwords). Paths are declared in the app's manifest,
+  generated from the table below.
+- `apple-app-site-association` lists the table below as `applinks` components
+  (an allowlist) and the same app IDs under `webcredentials`, which the iOS 17.4+
+  https callback of `ASWebAuthenticationSession` requires.
+
+Only production can be verified. Google and Apple fetch these files from their
+own servers, and Cloudflare Access blocks them on preview. Debug builds use the
+private-use scheme callback (section 3) instead; for link testing on other hosts
+iOS developer mode accepts `applinks:<host>?mode=developer`.
+
+**Deep-link table.** Paths are matched against the URL path, ignoring the query.
+Anything not listed stays in the browser, so a new web page is never captured by
+an app that cannot show it. Rows are ordered most specific first: the first
+matching row wins.
+
+| Path                     | Match  | App screen                                 |
+| ------------------------ | ------ | ------------------------------------------ |
+| `/app/callback/android`  | exact  | sign-in callback (Android only, section 3) |
+| `/app/callback/ios`      | exact  | sign-in callback (iOS only, section 3)     |
+| `/`                      | exact  | home feed                                  |
+| `/@<handle>`             | prefix | profile                                    |
+| `/post/<id>`             | prefix | post and its thread                        |
+| `/games`                 | exact  | games directory                            |
+| `/games/<slug>`          | prefix | game page                                  |
+| `/messages`              | exact  | inbox                                      |
+| `/messages/requests`     | exact  | message requests                           |
+| `/messages/new/<userId>` | prefix | new conversation with that account         |
+| `/messages/<id>`         | prefix | conversation                               |
+| `/notifications`         | exact  | notifications                              |
+| `/discover`              | exact  | discover                                   |
+| `/search`                | exact  | search (`?q=` carries the query)           |
+| `/bookmarks`             | exact  | bookmarks                                  |
+| `/settings/<section>`    | prefix | settings                                   |
+
+Apps must never capture these, even with broad patterns: the sign-in and
+recovery pages (`/login`, `/register`, `/verify-email`, `/two-factor`,
+`/forgot-password`, `/reset-password`, `/welcome`), `/authorize` and
+`/authorize/complete`, email-link targets (`/delete-account`), `/appeal`,
+`/banned`, `/moderation`, the legal pages (`/privacy`, `/terms`,
+`/mentions-legales`) and the API paths (`/api/`, `/rpc/`, `/media/`,
+`/events/`). Email links (verification, password reset, deletion, appeals)
+therefore always open in the browser, where the web flow completes them. An
+app that cannot resolve a captured URL (an unknown handle, a hidden post) shows
+its own not-found screen; it never falls back to opening the browser in a loop.
 
 ## 12. Account lifecycle
 
@@ -351,11 +408,11 @@ they work while consent or onboarding is owed.
 
 ## 13. Shared resources
 
-| Resource                               | What it carries                                                | Regenerate with                                                     |
-| -------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `packages/api/openapi.json`            | the OpenAPI 3.1 document for `/api/v1`, every request/response | `pnpm --filter @my-tuums/api generate:contract`, then `pnpm format` |
-| `packages/api/client-constants.json`   | limits, the legal version and the error-code list              | the same command                                                    |
-| `apps/web/messages/en.json`, `fr.json` | the translation catalogs                                       | hand-edited (milestone M8 documents the conventions)                |
+| Resource                               | What it carries                                                        | Regenerate with                                                     |
+| -------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `packages/api/openapi.json`            | the OpenAPI 3.1 document for `/api/v1`, every request/response         | `pnpm --filter @my-tuums/api generate:contract`, then `pnpm format` |
+| `packages/api/client-constants.json`   | limits, the legal version, the error-code list and the deep-link table | the same command                                                    |
+| `apps/web/messages/en.json`, `fr.json` | the translation catalogs                                               | hand-edited (milestone M8 documents the conventions)                |
 
 `pnpm verify` runs `pnpm contract:check`, which fails when either generated file
 no longer matches the router. CI's "API contract compatibility" job runs

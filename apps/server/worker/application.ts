@@ -12,6 +12,7 @@ import {
   respondToAuthorization,
 } from "@my-tuums/api/cloudflare-app";
 import { sessionCookieName } from "@my-tuums/auth/app-sessions";
+import type { AppAssociationDocuments } from "../src/app-associations.js";
 import { createAccessVerifier } from "../src/access.js";
 import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
 import { createWorkerDocumentTransform } from "../src/worker-document.js";
@@ -33,6 +34,8 @@ export async function createWorkerApplication(options: {
   /** Null is reserved for validated public production and the separate loopback-only development entrypoint. */
   access: { teamDomain: string; audience: string } | null;
   streamOrigins: readonly string[];
+  /** `/.well-known` association files for the native apps. */
+  appAssociations?: AppAssociationDocuments;
 }) {
   const { auth, services } = options;
   const { db, webOrigin } = services;
@@ -90,6 +93,7 @@ export async function createWorkerApplication(options: {
     handleRpc: createWorkerApi(auth, services),
     handleClientApi: createWorkerClientApi(auth, services),
     minimumClientVersions: services.clientPolicy?.minimumVersions,
+    appAssociations: options.appAssociations,
     async resolveMedia(key, viewerId, request, waitUntil) {
       if (!key.startsWith("videos/")) return images(key, viewerId, request, waitUntil);
       const media = await resolveVideoMedia(db, options.stream, key, viewerId, (event) =>

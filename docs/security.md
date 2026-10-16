@@ -40,25 +40,26 @@ the retention period recorded in [the migration record](cloudflare-production-mi
 `apps/server/src/worker-request-handler.ts` and
 `packages/api/src/constants.ts`):
 
-| Surface                       | Notes                                                                           |
-| ----------------------------- | ------------------------------------------------------------------------------- |
-| `GET /live`                   | native process liveness; no DB or session; environment admission still applies  |
-| `GET /health`                 | exact match, DB-backed, returns `{"status":"ok"}`                               |
-| `/api/auth/*`                 | better-auth's own endpoints, minus `/api/auth/admin/*`                          |
-| Paths in `SIGNED_OUT_PATHS`   | the auth and legal pages, plus `/verify-email` and `/appeal`                    |
-| `/post/<id>` permalinks       | the app's public read surface (0.4.0) — see below                               |
-| `/games` and `/games/<slug>`  | public game directory pages                                                     |
-| `/media/*`                    | session-optional; every key is still authorized per viewer                      |
-| The branding page             | `about.mytuums.com` — a separate Worker with built SPA assets                   |
-| `game.list`/`game.bySlug`     | public game catalog reads                                                       |
-| Static assets                 | anything with a file extension — the SPA cannot boot otherwise                  |
-| `moderation.appealOpen` (RPC) | capability-gated, not session-gated — see below                                 |
-| `client.config` (both)        | static deployment configuration for app clients; reads nothing about the caller |
-| `/api/v1/*`                   | the app-client surface; cookies stripped, bearer only, no CORS — see below      |
-| `appAuth.exchange` (both)     | app sign-in: the single-use code plus PKCE verifier is the capability           |
-| `GET /app/callback/*`         | a 303 to `/authorize/complete` that drops the code; serves nothing else         |
-| `post.thread`/`post.list`     | session-optional reads; `list` admits an anonymous caller only on               |
-| (reply modes)/`post.linkCard` | its `parentId`/`continuationRootId` modes — the permalink's halves              |
+| Surface                       | Notes                                                                                              |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `GET /live`                   | native process liveness; no DB or session; environment admission still applies                     |
+| `GET /health`                 | exact match, DB-backed, returns `{"status":"ok"}`                                                  |
+| `/api/auth/*`                 | better-auth's own endpoints, minus `/api/auth/admin/*`                                             |
+| Paths in `SIGNED_OUT_PATHS`   | the auth and legal pages, plus `/verify-email` and `/appeal`                                       |
+| `/post/<id>` permalinks       | the app's public read surface (0.4.0) — see below                                                  |
+| `/games` and `/games/<slug>`  | public game directory pages                                                                        |
+| `/media/*`                    | session-optional; every key is still authorized per viewer                                         |
+| The branding page             | `about.mytuums.com` — a separate Worker with built SPA assets                                      |
+| `game.list`/`game.bySlug`     | public game catalog reads                                                                          |
+| Static assets                 | anything with a file extension — the SPA cannot boot otherwise                                     |
+| `moderation.appealOpen` (RPC) | capability-gated, not session-gated — see below                                                    |
+| `client.config` (both)        | static deployment configuration for app clients; reads nothing about the caller                    |
+| `/api/v1/*`                   | the app-client surface; cookies stripped, bearer only, no CORS — see below                         |
+| `appAuth.exchange` (both)     | app sign-in: the single-use code plus PKCE verifier is the capability                              |
+| `GET /app/callback/*`         | a 303 to `/authorize/complete` that drops the code; serves nothing else                            |
+| `GET /.well-known/` app files | `assetlinks.json`, `apple-app-site-association`: public app identities from config, no caller data |
+| `post.thread`/`post.list`     | session-optional reads; `list` admits an anonymous caller only on                                  |
+| (reply modes)/`post.linkCard` | its `parentId`/`continuationRootId` modes — the permalink's halves                                 |
 
 **`/api/auth/admin/*` returns 404 before the auth handler sees it.** The
 better-auth admin plugin gates on its own `adminRoles` option, which cannot

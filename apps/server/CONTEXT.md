@@ -51,6 +51,11 @@ administration tools.
 - App push: the `APP_PUSH_CHANNELS` var and `PUSH_DISPATCH` service binding
   (jobs Worker's `PushDispatch` entrypoint) in every `wrangler*.jsonc`, read
   in `worker/index.ts`; credentials live on the jobs Worker only.
+- App association files (`/.well-known/assetlinks.json`,
+  `apple-app-site-association`): `src/app-associations.ts`, the route ahead of
+  `/api/auth` in `src/worker-request-handler.ts`, and the `APP_ASSOCIATIONS`
+  var in every `wrangler*.jsonc`. Captured paths come from
+  `packages/api/src/app-links.ts`.
 - Binding/configuration: entrypoint and Wrangler config; regenerate Worker types.
 - Email/runtime dependency compatibility: `src/native-auth-email.test.ts` and its
   fixture in `worker/tests`; React Email must select its `workerd` export.

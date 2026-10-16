@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
 import { isSignedSessionToken } from "@my-tuums/auth/session-token";
+import type { AppAssociationDocuments } from "./app-associations.js";
 import {
   APP_CLIENT_HEADER,
   parseAppClientHeader,
@@ -48,6 +49,8 @@ export interface WorkerRequestDependencies {
     request: Request,
     waitUntil?: (promise: Promise<unknown>) => void,
   ): Promise<Response | null>;
+  /** Bodies of the app association files; a null or absent body answers 404. */
+  appAssociations?: AppAssociationDocuments;
   /** The authenticated session's live message-event stream (GET /events/messages). */
   streamMessageEvents(userId: string, sessionId: string, request: Request): Promise<Response>;
   /** Explicit asset lookup; configure the binding without an automatic SPA fallback. */
@@ -67,6 +70,11 @@ const appealPath = "/rpc/moderation/appealOpen";
 const clientApiRoot = "/api/v1";
 /** Outdated apps may still read the configuration that tells them to upgrade. */
 const clientConfigPath = "/api/v1/client/config";
+/** Fetched by Google and Apple (and by devices) without credentials. */
+const appAssociationPaths = {
+  "/.well-known/assetlinks.json": "assetLinks",
+  "/.well-known/apple-app-site-association": "appleAppSiteAssociation",
+} as const;
 /** The authorize page's confirmation form posts here (the native client program). */
 const appAuthorizePath = "/api/app-auth/authorize";
 /** The https callbacks apps register; reached in a browser only when no app took the link. */
@@ -296,6 +304,23 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
             { status: 503 },
           );
         }
+      }
+      // App association files: public, unauthenticated and never redirected,
+      // ahead of every gate that could redirect a signed-out fetcher.
+      if (
+        path === "/.well-known/assetlinks.json" ||
+        path === "/.well-known/apple-app-site-association"
+      ) {
+        if (request.method !== "GET" && request.method !== "HEAD")
+          return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
+        const body = deps.appAssociations?.[appAssociationPaths[path]] ?? null;
+        if (body === null) return reply(404, "Not found");
+        return new Response(body, {
+          headers: {
+            "content-type": "application/json",
+            "cache-control": "public, max-age=3600",
+          },
+        });
       }
       if (prefix(path, "/api/auth/admin")) return reply(404, "Not found");
 

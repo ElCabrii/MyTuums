@@ -121,5 +121,113 @@
     "INVALID_DELETION_TOKEN",
     "REAUTHENTICATION_REQUIRED",
     "PUSH_CHANNEL_UNAVAILABLE"
-  ]
+  ],
+  "deepLinks": {
+    "captured": [
+      {
+        "path": "/app/callback/android",
+        "match": "exact",
+        "screen": "signInCallback",
+        "platform": "android"
+      },
+      {
+        "path": "/app/callback/ios",
+        "match": "exact",
+        "screen": "signInCallback",
+        "platform": "ios"
+      },
+      {
+        "path": "/",
+        "match": "exact",
+        "screen": "home"
+      },
+      {
+        "path": "/@",
+        "match": "prefix",
+        "screen": "profile"
+      },
+      {
+        "path": "/post/",
+        "match": "prefix",
+        "screen": "post"
+      },
+      {
+        "path": "/games",
+        "match": "exact",
+        "screen": "games"
+      },
+      {
+        "path": "/games/",
+        "match": "prefix",
+        "screen": "game"
+      },
+      {
+        "path": "/messages",
+        "match": "exact",
+        "screen": "messages"
+      },
+      {
+        "path": "/messages/requests",
+        "match": "exact",
+        "screen": "messageRequests"
+      },
+      {
+        "path": "/messages/new/",
+        "match": "prefix",
+        "screen": "newMessage"
+      },
+      {
+        "path": "/messages/",
+        "match": "prefix",
+        "screen": "conversation"
+      },
+      {
+        "path": "/notifications",
+        "match": "exact",
+        "screen": "notifications"
+      },
+      {
+        "path": "/discover",
+        "match": "exact",
+        "screen": "discover"
+      },
+      {
+        "path": "/search",
+        "match": "exact",
+        "screen": "search"
+      },
+      {
+        "path": "/bookmarks",
+        "match": "exact",
+        "screen": "bookmarks"
+      },
+      {
+        "path": "/settings/",
+        "match": "prefix",
+        "screen": "settings"
+      }
+    ],
+    "excluded": [
+      "/login",
+      "/register",
+      "/verify-email",
+      "/two-factor",
+      "/forgot-password",
+      "/reset-password",
+      "/welcome",
+      "/authorize",
+      "/authorize/complete",
+      "/delete-account",
+      "/appeal",
+      "/banned",
+      "/moderation",
+      "/privacy",
+      "/terms",
+      "/mentions-legales",
+      "/api/",
+      "/rpc/",
+      "/media/",
+      "/events/"
+    ]
+  }
 }

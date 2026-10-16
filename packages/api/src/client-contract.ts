@@ -8,6 +8,7 @@
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { z } from "zod";
 import { JSON_SCHEMA_REGISTRY, ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
+import { APP_LINK_EXCLUDED, APP_LINKS } from "./app-links.js";
 import { CLIENT_LEGAL, CLIENT_LIMITS } from "./client-constants.js";
 import { isClientSurfaceProcedure } from "./client-surface.js";
 import { API_ERROR_CODES } from "./constants.js";
@@ -22,6 +23,7 @@ export const CLIENT_CONSTANTS_DOCUMENT = {
   legal: CLIENT_LEGAL,
   limits: CLIENT_LIMITS,
   errorCodes: API_ERROR_CODES,
+  deepLinks: { captured: APP_LINKS, excluded: APP_LINK_EXCLUDED },
 } as const;
 
 // Uploads are multipart parts in the OpenAPI encoding; the runtime check stays `instanceof File`.

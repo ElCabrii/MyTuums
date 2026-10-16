@@ -145,6 +145,33 @@ delivered only after the sending domain `mytuums.com` and the sender
 Communication), with SPF and DKIM passing. Apple sends a user's name only on
 their first authorization.
 
+### App associations
+
+The app Worker serves `/.well-known/assetlinks.json` and
+`/.well-known/apple-app-site-association` from the `APP_ASSOCIATIONS` var in
+`wrangler.<env>.jsonc`. The values are public app identities, not secrets:
+
+```json
+{
+  "android": [
+    {
+      "packageName": "com.mytuums.app",
+      "sha256CertFingerprints": ["AA:BB:...:FF"]
+    }
+  ],
+  "apple": ["ABCDE12345.com.mytuums.app"]
+}
+```
+
+List the Play App Signing key's SHA-256 digest (Play Console, App integrity),
+plus the upload key if sideloaded release builds must verify. Apple entries are
+`<team ID>.<bundle ID>`. The Worker refuses to start on a malformed value. An
+empty list answers 404 for that file. Only production can be verified, because
+Google and Apple fetch the files from their own servers and Access blocks
+preview. After deploying, check with Google's Digital Asset Links tester and
+`https://app-site-association.cdn-apple.com/a/v1/mytuums.com` (Apple's CDN
+caches for up to a day).
+
 ## Worker artifacts
 
 `pnpm build` builds both frontends and runs Wrangler deployment dry runs for the

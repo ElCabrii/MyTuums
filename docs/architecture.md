@@ -99,20 +99,21 @@ request. Video source/encoding is owned by Stream; images and game covers use R2
 Every response carries a generated `x-request-id`. Exact host, Access and trusted
 edge identity admission precede dispatch, including health and static assets.
 
-| Order | Match                          | Gate                                                                               |
-| ----- | ------------------------------ | ---------------------------------------------------------------------------------- |
-| 1     | `GET /health`                  | D1 health after Access                                                             |
-| 2     | normalized `/api/auth/admin/*` | always 404                                                                         |
-| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                              |
-| 4     | `/rpc`                         | declared/actual byte caps, large-body session gate, bounded concurrency            |
-| 4a    | `/api/v1`                      | cookies stripped, no CORS; same caps and large-body gate; app 426 floor            |
-| 4b    | `POST /api/app-auth/authorize` | cookie session; same-origin top-level navigation only; 16 KiB form; 303 to the app |
-| 5     | `/media`                       | GET/HEAD, current per-key authorization                                            |
-| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream              |
-| 6a    | `GET /app/callback/*`          | 303 to `/authorize/complete`, dropping the sign-in code from the URL               |
-| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate                       |
-| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                            |
-| 9     | missing/fault                  | private 404/500 with content-free event                                            |
+| Order | Match                                                           | Gate                                                                               |
+| ----- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 1     | `GET /health`                                                   | D1 health after Access                                                             |
+| 1a    | `GET /.well-known/{assetlinks.json,apple-app-site-association}` | public JSON from `APP_ASSOCIATIONS`, no session, no redirect; 404 when unset       |
+| 2     | normalized `/api/auth/admin/*`                                  | always 404                                                                         |
+| 3     | `/api/auth`                                                     | bounded lazy body, Better Auth admission and dispatch                              |
+| 4     | `/rpc`                                                          | declared/actual byte caps, large-body session gate, bounded concurrency            |
+| 4a    | `/api/v1`                                                       | cookies stripped, no CORS; same caps and large-body gate; app 426 floor            |
+| 4b    | `POST /api/app-auth/authorize`                                  | cookie session; same-origin top-level navigation only; 16 KiB form; 303 to the app |
+| 5     | `/media`                                                        | GET/HEAD, current per-key authorization                                            |
+| 6     | `/events/messages`                                              | GET only, app-session gate, per-user MessageHub Durable Object stream              |
+| 6a    | `GET /app/callback/*`                                           | 303 to `/authorize/complete`, dropping the sign-in code from the URL               |
+| 7     | documents                                                       | shared signed-out allowlist, otherwise app-session page gate                       |
+| 8     | assets                                                          | explicit asset binding lookup; no implicit SPA fallback                            |
+| 9     | missing/fault                                                   | private 404/500 with content-free event                                            |
 
 Media authorization runs before I/O and again before delivery; session-store
 failure denies media. Only the page shell retains its fail-open presentation

@@ -87,6 +87,9 @@
     "APP_CLIENT_MINIMUM_VERSIONS": "{}",
     // App push channels whose credentials the jobs Worker holds, e.g. ["fcm","apns"].
     "APP_PUSH_CHANNELS": "[]",
+    // Public app identities for /.well-known/assetlinks.json and
+    // apple-app-site-association; see docs/operations.md#app-associations.
+    "APP_ASSOCIATIONS": "{\"android\":[],\"apple\":[]}",
   },
   "secrets": {
     "required": [

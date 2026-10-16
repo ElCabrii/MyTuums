@@ -632,3 +632,22 @@ it("never reports query tokens or raw dependency errors", async () => {
     { event: "request_failed", requestId: response.headers.get("x-request-id") },
   ]);
 });
+
+it("serves the app association files to anonymous fetchers as JSON, never redirected, and 404s unconfigured ones", async () => {
+  const handle = await fixture({
+    // A signed-out fetcher: the page gate would redirect it to /login.
+    resolveSession: () => Promise.resolve({ kind: "anonymous" }),
+    appAssociations: { assetLinks: '[{"relation":[]}]', appleAppSiteAssociation: null },
+  });
+
+  const links = await handle(request("/.well-known/assetlinks.json"));
+  expect(links.status).toBe(200);
+  expect(links.headers.get("content-type")).toBe("application/json");
+  expect(links.headers.get("cache-control")).toBe("public, max-age=3600");
+  expect(await links.text()).toBe('[{"relation":[]}]');
+
+  expect((await handle(request("/.well-known/apple-app-site-association"))).status).toBe(404);
+  expect((await handle(request("/.well-known/assetlinks.json", { method: "POST" }))).status).toBe(
+    405,
+  );
+});

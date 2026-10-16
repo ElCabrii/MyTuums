@@ -14,6 +14,7 @@ import { createMessageNotifier } from "@my-tuums/api/message-events";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { appleClientSecret } from "@my-tuums/auth/apple";
 import { createWorkerApplication } from "./application.js";
+import { appAssociationDocuments, appAssociationsConfig } from "../src/app-associations.js";
 import { APP_PLATFORMS } from "@my-tuums/api/constants";
 export { RateLimitCounter } from "./rate-limit-counter.js";
 export { AuthRateLimitCounter } from "./auth-rate-limit-counter.js";
@@ -56,6 +57,8 @@ const configuration = z
     APP_CLIENT_MINIMUM_VERSIONS: z.string().optional(),
     // App push channels whose credentials the jobs Worker holds, e.g. ["fcm","apns"].
     APP_PUSH_CHANNELS: z.string().optional(),
+    // Public app identities for the `/.well-known` association files (JSON).
+    APP_ASSOCIATIONS: z.string().optional(),
     // Sign in with Apple: optional, but all four secrets or none.
     APPLE_CLIENT_ID: z.string().min(1).optional(),
     APPLE_TEAM_ID: z
@@ -186,6 +189,9 @@ async function application(env: AppEnv) {
             teamDomain: config.ACCESS_TEAM_DOMAIN,
             audience: z.string().parse(config.ACCESS_AUDIENCE),
           },
+    appAssociations: appAssociationDocuments(
+      appAssociationsConfig.parse(JSON.parse(config.APP_ASSOCIATIONS ?? "{}")),
+    ),
     streamOrigins: [
       "https://videodelivery.net",
       "https://*.videodelivery.net",
