@@ -28,7 +28,8 @@ import {
   verificationEmail,
 } from "./email.js";
 import { fr } from "./i18n.js";
-import { createSocialProviders } from "./social.js";
+import { revokeAppleToken } from "./apple.js";
+import { createSocialProviders, type AppleProviderConfig } from "./social.js";
 
 /**
  * Every rule that must hold before a user row is written, in one hook because
@@ -91,16 +92,44 @@ export interface AuthOptions {
   sendEmail: (email: OutgoingEmail) => Promise<void>;
   rateLimitEnabled?: boolean;
   rateLimitStorage?: AuthRateLimitStorage;
-  providers?: { google?: OAuthCredentials; discord?: OAuthCredentials; twitch?: OAuthCredentials };
+  providers?: {
+    google?: OAuthCredentials;
+    discord?: OAuthCredentials;
+    twitch?: OAuthCredentials;
+    apple?: AppleProviderConfig;
+  };
+  /** Apple's revocation endpoint transport; tests substitute a recorder. */
+  appleTransport?: typeof fetch;
 }
 
 /** Bind auth to this environment's database, origin and mail transport. */
-export function createAuth({ db, ...options }: AuthOptions) {
-  return configureAuth({
+export function createAuth({ db, appleTransport, ...options }: AuthOptions) {
+  const apple = options.providers?.apple;
+  const auth = configureAuth({
     ...options,
     database: drizzleAdapter(db, { provider: "sqlite" }),
     onUserCreated: (id) => stampJoinBadges(db, id),
+    // Deleting an account revokes its Apple tokens (App Store requirement).
+    // Best effort: a provider failure is recorded without identifiers and
+    // never blocks the deletion the person asked for.
+    onBeforeUserDelete: apple
+      ? async (userId) => {
+          const accounts = await (await auth.$context).internalAdapter.findAccounts(userId);
+          for (const linked of accounts) {
+            if (linked.providerId !== "apple") continue;
+            const token = linked.refreshToken
+              ? { value: linked.refreshToken, kind: "refresh_token" as const }
+              : linked.accessToken
+                ? { value: linked.accessToken, kind: "access_token" as const }
+                : null;
+            if (!token) continue;
+            if (!(await revokeAppleToken(apple, apple.clientSecret, token, appleTransport)))
+              console.error({ event: "apple_token_revocation_failed" });
+          }
+        }
+      : undefined,
   });
+  return auth;
 }
 
 /** Shared with schema generation so its plugins and additional fields cannot drift. */
@@ -113,9 +142,11 @@ export function configureAuth({
   providers = {},
   database,
   onUserCreated,
-}: Omit<AuthOptions, "db"> & {
+  onBeforeUserDelete,
+}: Omit<AuthOptions, "db" | "appleTransport"> & {
   database: ReturnType<typeof drizzleAdapter>;
   onUserCreated: (id: string) => Promise<void>;
+  onBeforeUserDelete?: (userId: string) => Promise<void>;
 }) {
   const passkeyRpId = new URL(webOrigin).hostname;
   const { socialProviders, trustedProviders } = createSocialProviders(providers);
@@ -253,6 +284,9 @@ export function configureAuth({
       deleteUser: {
         enabled: true,
         deleteTokenExpiresIn: 60 * 60,
+        beforeDelete: async (user) => {
+          await onBeforeUserDelete?.(user.id);
+        },
         sendDeleteAccountVerification: async ({ user, token }, request) => {
           const url = new URL("/delete-account", webOrigin);
           url.searchParams.set("token", token);

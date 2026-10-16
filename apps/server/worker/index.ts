@@ -12,6 +12,7 @@ import {
 import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-limit";
 import { createMessageNotifier } from "@my-tuums/api/message-events";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
+import { appleClientSecret } from "@my-tuums/auth/apple";
 import { createWorkerApplication } from "./application.js";
 import { APP_PLATFORMS } from "@my-tuums/api/constants";
 export { RateLimitCounter } from "./rate-limit-counter.js";
@@ -51,7 +52,35 @@ const configuration = z
     TWITCH_CLIENT_ID: z.string().min(1),
     TWITCH_CLIENT_SECRET: z.string().min(1),
     APP_CLIENT_MINIMUM_VERSIONS: z.string().optional(),
+    // Sign in with Apple: optional, but all four secrets or none.
+    APPLE_CLIENT_ID: z.string().min(1).optional(),
+    APPLE_TEAM_ID: z
+      .string()
+      .regex(/^[A-Z0-9]{10}$/)
+      .optional(),
+    APPLE_KEY_ID: z
+      .string()
+      .regex(/^[A-Z0-9]{10}$/)
+      .optional(),
+    APPLE_PRIVATE_KEY: z.string().includes("BEGIN PRIVATE KEY").optional(),
+    APPLE_APP_BUNDLE_ID: z.string().min(1).optional(),
   })
+  .refine(
+    (config) =>
+      [
+        config.APPLE_CLIENT_ID,
+        config.APPLE_TEAM_ID,
+        config.APPLE_KEY_ID,
+        config.APPLE_PRIVATE_KEY,
+      ].every((value) => value === undefined) ||
+      [
+        config.APPLE_CLIENT_ID,
+        config.APPLE_TEAM_ID,
+        config.APPLE_KEY_ID,
+        config.APPLE_PRIVATE_KEY,
+      ].every((value) => value !== undefined),
+    "Sign in with Apple needs all four credentials or none.",
+  )
   .refine((config) => {
     if (config.WEB_ORIGIN === "https://mytuums.com")
       return config.STREAM_NAMESPACE === "mytuums-production" && config.ACCESS_MODE === "public";
@@ -73,6 +102,23 @@ async function application(env: AppEnv) {
     namespace: config.STREAM_NAMESPACE,
   });
   const jobs = createJobDispatcher(db, { video: env.VIDEO_WORKFLOW });
+  const appleCredentials =
+    config.APPLE_CLIENT_ID &&
+    config.APPLE_TEAM_ID &&
+    config.APPLE_KEY_ID &&
+    config.APPLE_PRIVATE_KEY
+      ? {
+          clientId: config.APPLE_CLIENT_ID,
+          teamId: config.APPLE_TEAM_ID,
+          keyId: config.APPLE_KEY_ID,
+          privateKey: config.APPLE_PRIVATE_KEY,
+          appBundleIdentifier: config.APPLE_APP_BUNDLE_ID,
+        }
+      : null;
+  // Minted per isolate from the .p8 secret; valid far longer than any isolate lives.
+  const apple = appleCredentials
+    ? { ...appleCredentials, clientSecret: await appleClientSecret(appleCredentials) }
+    : undefined;
   const auth = createAuth({
     db,
     origin: config.WEB_ORIGIN,
@@ -83,6 +129,7 @@ async function application(env: AppEnv) {
       google: { clientId: config.GOOGLE_CLIENT_ID, clientSecret: config.GOOGLE_CLIENT_SECRET },
       discord: { clientId: config.DISCORD_CLIENT_ID, clientSecret: config.DISCORD_CLIENT_SECRET },
       twitch: { clientId: config.TWITCH_CLIENT_ID, clientSecret: config.TWITCH_CLIENT_SECRET },
+      apple,
     },
   });
   const handle = await createWorkerApplication({
@@ -104,7 +151,7 @@ async function application(env: AppEnv) {
           config.APP_CLIENT_MINIMUM_VERSIONS === undefined
             ? {}
             : minimumClientVersions.parse(JSON.parse(config.APP_CLIENT_MINIMUM_VERSIONS)),
-        appleSignIn: false,
+        appleSignIn: apple !== undefined,
         pushChannels: config.WEB_PUSH_PUBLIC_KEY ? ["webpush"] : [],
       },
     },

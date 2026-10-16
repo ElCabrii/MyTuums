@@ -7,6 +7,7 @@ import { authClient, socialProviders, type SocialProviderId } from "@/lib/auth-c
 import { DiscordIcon } from "@/components/icons/discord-icon";
 import { GoogleIcon } from "@/components/icons/google-icon";
 import { TwitchIcon } from "@/components/icons/twitch-icon";
+import { AppleIcon } from "@/components/icons/apple-icon";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -160,6 +161,7 @@ function ProviderIcon({ providerId }: { providerId: SocialProviderId }) {
   if (providerId === "discord") {
     return <DiscordIcon className="h-4 w-4 shrink-0" style={{ color: "#5865F2" }} />;
   }
+  if (providerId === "apple") return <AppleIcon className="h-4 w-4 shrink-0" />;
   return <TwitchIcon className="h-4 w-4 shrink-0" style={{ color: "#9146FF" }} />;
 }
 

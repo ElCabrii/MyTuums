@@ -117,6 +117,34 @@ credentials. The app and jobs Workers share the same independently generated
 `APPEAL_TOKEN_SECRET`; `BETTER_AUTH_SECRET` stays app-only. Changing a runtime
 secret cannot alter values already baked into the browser bundle.
 
+### Sign in with Apple
+
+Optional; the app Worker registers Apple only when all four secrets are set,
+and refuses to start with some but not all of them:
+
+| Secret                | Value                                                               |
+| --------------------- | ------------------------------------------------------------------- |
+| `APPLE_CLIENT_ID`     | the Services ID for the web flow (for example `com.mytuums.web`)    |
+| `APPLE_TEAM_ID`       | the ten-character Apple Developer team ID                           |
+| `APPLE_KEY_ID`        | the Sign in with Apple key's ten-character ID                       |
+| `APPLE_PRIVATE_KEY`   | that key's `.p8` file contents (PKCS #8 PEM)                        |
+| `APPLE_APP_BUNDLE_ID` | optional: the iOS bundle ID, accepted as an ID-token audience later |
+
+The Worker mints Apple's client secret (an ES256 JWT valid 150 days, under
+Apple's six-month limit) from the key at startup, so nothing rotates by hand.
+In Apple's developer portal, register the Services ID's return URL as
+`https://<origin>/api/auth/callback/apple` and its domain. Then add `apple` to
+`VITE_SOCIAL_PROVIDERS` in `.github/workflows/ci.yml` and to the expected value
+in `packages/db/scripts/deploy-preview.ts`, which pins the provider list.
+
+Apple users may hide their address behind `privaterelay.appleid.com`. Mail to
+those addresses (verification, deletion confirmation, moderation notices) is
+delivered only after the sending domain `mytuums.com` and the sender
+`noreply@mytuums.com` are registered with Apple's private email relay service
+(Certificates, Identifiers & Profiles, Services, Sign in with Apple for Email
+Communication), with SPF and DKIM passing. Apple sends a user's name only on
+their first authorization.
+
 ## Worker artifacts
 
 `pnpm build` builds both frontends and runs Wrangler deployment dry runs for the

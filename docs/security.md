@@ -170,7 +170,12 @@ large-body session gate. `moderation.appealOpen` is not mounted there
   locked out.
 - **OAuth credentials are all-or-nothing per provider.** A half-configured
   pair must not render a button that fails at the token exchange; the server
-  refuses to boot on one.
+  refuses to boot on one. Sign in with Apple is optional and needs all four of
+  its secrets; its client secret is an ES256 JWT minted at startup from the
+  `.p8` key, so no long-lived secret is stored. Apple is not a trusted provider
+  for automatic account linking. Deleting an account revokes its Apple tokens
+  (best effort; a failure is recorded without identifiers and does not block
+  the deletion).
 - **`trustedOrigins` is `[webOrigin]` only.** Automatic account linking is
   restricted to `trustedProviders` in `packages/auth/src/social.ts` — google
   and discord, intersected with the providers actually configured, and gated

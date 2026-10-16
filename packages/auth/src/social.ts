@@ -17,7 +17,11 @@
  * `apps/web/src/hooks/use-require-handle.ts`.
  */
 import type { BetterAuthOptions } from "better-auth";
+import type { AppleCredentials } from "./apple.js";
 import type { OAuthCredentials } from "./env.js";
+
+/** Apple's configuration plus the client secret minted from it at startup. */
+export type AppleProviderConfig = AppleCredentials & { clientSecret: string };
 
 type SocialProviders = NonNullable<BetterAuthOptions["socialProviders"]>;
 
@@ -25,8 +29,9 @@ export function createSocialProviders(credentials: {
   google?: OAuthCredentials;
   discord?: OAuthCredentials;
   twitch?: OAuthCredentials;
+  apple?: AppleProviderConfig;
 }) {
-  const { google, discord, twitch } = credentials;
+  const { google, discord, twitch, apple } = credentials;
 
   /** The OAuth providers this deployment is actually configured for, keyed by provider id (file header explains the why). */
   const socialProviders: SocialProviders = {};
@@ -63,6 +68,21 @@ export function createSocialProviders(credentials: {
       mapProfileToUser: (profile) => ({
         email: profile.email ?? `${profile.sub}@twitch.invalid`,
       }),
+    };
+  }
+
+  if (apple) {
+    // Sign in with Apple (App Store guideline 4.8: an app offering Google,
+    // Discord or Twitch must offer it too). Apple answers with a cross-site
+    // `form_post`; Better Auth turns it into a same-site GET redirect so the
+    // Lax state cookie arrives. Apple sends the name only on the first
+    // authorization, and the address may be a private relay. The bundle ID is
+    // an accepted ID-token audience for a future native button; the apps sign
+    // in through the browser today.
+    socialProviders.apple = {
+      clientId: apple.clientId,
+      clientSecret: apple.clientSecret,
+      appBundleIdentifier: apple.appBundleIdentifier,
     };
   }
 

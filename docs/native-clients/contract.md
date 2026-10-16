@@ -249,7 +249,8 @@ they work while consent or onboarding is owed.
   answer 401, event streams close). Requests are limited to three per five
   minutes because each sends an email.
 
-- **Apple token revocation** on deletion: section 15, milestone M4.
+- **Apple tokens** are revoked when an account with a linked Apple identity is
+  deleted (App Store requirement); best effort, never blocking the deletion.
 
 ## 13. Shared resources
 
@@ -340,6 +341,19 @@ iOS 17.4 or later, so the iOS app's minimum is iOS 17.4. A custom scheme is
 accepted only by preview and local development, for debug builds, because
 associated domains cannot verify there. No production custom scheme: another
 app could register the same scheme and receive the code.
+
+### Q6. Native Apple button with an ID token, or browser sign-in only?
+
+Browser sign-in only for v1. Sign in with Apple appears on the web's sign-in
+page inside the authorize flow, so the iOS app offers it through
+`ASWebAuthenticationSession` like every other method, with one code path,
+onboarding and consent handled on the authorize page, and nothing new on the
+client surface. Apple's guideline 4.8 asks for an equivalent login option, not
+a native button. The provider already accepts the bundle ID
+(`APPLE_APP_BUNDLE_ID`) as an ID-token audience, so a native button can be added
+later as an additive `appAuth` procedure that verifies the ID token and creates
+the session the same way the exchange does. Sign in with Apple is enabled in
+`client.config.features.appleSignIn` only where the four secrets are set.
 
 ### Q8. What survives account deletion?
 

@@ -65,6 +65,9 @@ export async function sessionHeaders(
  */
 export async function deleteAccountNow(auth: Auth, userId: string): Promise<void> {
   const context = await auth.$context;
+  // The same pre-deletion hook Better Auth's endpoint runs (Apple revocation).
+  const user = await context.internalAdapter.findUserById(userId);
+  if (user) await context.options.user?.deleteUser?.beforeDelete?.(user);
   await context.internalAdapter.deleteUser(userId);
   await context.internalAdapter.deleteUserSessions(userId);
   await context.internalAdapter.deleteAccounts(userId);

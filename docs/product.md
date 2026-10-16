@@ -33,6 +33,11 @@ sign-in link; post-level privacy beyond the existing visibility rules is a
 - **OAuth sign-in with Google, Discord and Twitch.** _Configuration-dependent_:
   a provider appears only when both halves of its credential pair are set
   server-side **and** it is listed in `VITE_SOCIAL_PROVIDERS` at build time.
+- **Sign in with Apple.** _Configuration-dependent_ like the other
+  providers (all four Apple secrets server-side, `apple` in
+  `VITE_SOCIAL_PROVIDERS`). Required before the iOS app can ship (App Store
+  guideline 4.8). Apple may hide the address behind a private relay, and sends
+  the name only on the first sign-in.
 - **Google One Tap.** _Configuration-dependent_ on `VITE_GOOGLE_CLIENT_ID`;
   it is offered only to visitors who have had a session before.
 - OAuth sign-ups arrive without a handle or date of birth, so `/welcome`

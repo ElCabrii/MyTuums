@@ -147,6 +147,7 @@ const KNOWN_SOCIAL_PROVIDERS = [
   { id: "google", label: "Google" },
   { id: "discord", label: "Discord" },
   { id: "twitch", label: "Twitch" },
+  { id: "apple", label: "Apple" },
 ] as const;
 
 /** The id of any provider this app knows how to render a button for. */

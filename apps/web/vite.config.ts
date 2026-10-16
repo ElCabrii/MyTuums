@@ -33,10 +33,13 @@ export default defineConfig({
   envDir: path.resolve(import.meta.dirname, "../.."),
   define: {
     "import.meta.env.VITE_WEB_ORIGIN": JSON.stringify(siteOrigin),
-    // Hosted entrypoints require all three provider credential pairs. Keep the
-    // browser list aligned; One Tap still requires its matching public client ID.
+    // Hosted entrypoints require the Google, Discord and Twitch credential
+    // pairs; Sign in with Apple is optional, so a build that has its four
+    // secrets on the Worker adds `apple` through VITE_SOCIAL_PROVIDERS (the
+    // deployment command pins the exact list). One Tap still requires its
+    // matching public client ID.
     "import.meta.env.VITE_SOCIAL_PROVIDERS": JSON.stringify(
-      localDevelopment ? "" : "google,discord,twitch",
+      localDevelopment ? "" : (process.env.VITE_SOCIAL_PROVIDERS ?? "google,discord,twitch"),
     ),
     // The footer's "v0.4.2" and the header's alpha/beta tag come from
     // package.json's `version` field, inlined here rather than read at

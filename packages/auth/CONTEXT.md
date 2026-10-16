@@ -73,6 +73,7 @@ nothing else — no routes, no UI, no queries beyond the adapter.
 | `src/email.ts`         | The only place mail is sent, plus the en/fr copy.                                                                        |
 | `src/email-templates/` | The owned emailcn-style templates (`theme-mytuums`, shell, button, copy renderer) that render the HTML part.             |
 | `src/legal.ts`         | The email/password sign-up consent hook; OAuth/passkey consent is recorded by the web app's global legal consent dialog. |
+| `src/apple.ts`         | Sign in with Apple: the runtime-minted ES256 client secret and token revocation; `src/jwt.ts` is the Web Crypto signer.  |
 | `src/app-sessions.ts`  | App-client sessions: creation through the internal adapter, the signed bearer token, the thirty-day sliding lifetime.    |
 
 ## Change map
@@ -159,6 +160,11 @@ Each of these is a deliberate, non-default setting. The inline comment in
 - **OAuth credentials are all-or-nothing per provider.** A half-set pair must
   never render a button that fails at the token exchange. The entrypoint must
   validate optional pairs before passing `createAuth` its provider configuration.
+  Apple is optional and needs all four secrets; its client secret is minted
+  per isolate from the `.p8` key (`appleClientSecret`), never stored. Deleting
+  an account revokes its Apple tokens (`beforeDelete`, best effort, a
+  content-free `apple_token_revocation_failed` event on failure). Apple is not
+  in `trustedProviders`.
 - **`trustedProviders` is the account-linking control**, not a convenience
   list: google and discord only, intersected with the providers actually
   configured, and gated per account by a verified email.
