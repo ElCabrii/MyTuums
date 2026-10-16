@@ -58,6 +58,7 @@ export const session = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     impersonatedBy: text("impersonated_by"),
+    clientId: text("client_id"),
   },
   (table) => [index("session_userId_idx").on(table.userId)],
 );

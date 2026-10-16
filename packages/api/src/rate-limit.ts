@@ -202,6 +202,16 @@ export const RATE_LIMITS = {
   /** Publishing. Deliberately tight — this is the one that writes rows. */
   write: { name: "write", limit: 15, windowMs: MINUTE },
   /**
+   * App sign-in code exchanges (the native client program). There is no
+   * session yet, so this is keyed on the validated client address. Codes are
+   * 256-bit, single-use and expire in a minute, so the budget bounds work
+   * rather than guessing; it is generous because carrier NAT puts many
+   * people behind one address.
+   */
+  appAuthExchange: { name: "appAuthExchange", limit: 30, windowMs: MINUTE },
+  /** Authorize-page confirmations, per signed-in account: each mints a code. */
+  appAuthIssue: { name: "appAuthIssue", limit: 10, windowMs: MINUTE },
+  /**
    * Avatar and banner uploads. The tightest budget here, because it is the
    * only call that costs megabytes of request body and a round trip to object
    * storage rather than a single indexed insert — and because nobody legitimately

@@ -5,6 +5,10 @@ import { createStore } from "jotai";
 import { renderWithProviders } from "@/test/render";
 import { offerTwoFactorAtom } from "@/atoms/onboarding";
 import { useRedirectWhenSignedIn } from "@/hooks/use-redirect-when-signed-in";
+import {
+  clearPendingAppAuthorization,
+  rememberPendingAppAuthorization,
+} from "@/lib/app-authorization";
 
 /**
  * `useRedirectWhenSignedIn` is the whole post-sign-in/sign-up redirect. The
@@ -40,6 +44,18 @@ describe("useRedirectWhenSignedIn", () => {
     const { router } = await renderWithProviders(<RedirectProbe />, { signedInAs: true });
 
     expect(router.state.location.pathname).toBe("/@alexmercer");
+  });
+
+  it("returns a newly complete session to the app sign-in this tab started, which /welcome cannot carry", async () => {
+    rememberPendingAppAuthorization("?client_id=mytuums-android&state=abcdefgh");
+    try {
+      const { router } = await renderWithProviders(<RedirectProbe />, { signedInAs: true });
+
+      expect(router.state.location.pathname).toBe("/authorize");
+      expect(router.state.location.searchStr).toContain("client_id=mytuums-android");
+    } finally {
+      clearPendingAppAuthorization();
+    }
   });
 
   it("sends a session without a date of birth to its profile, ignoring the redirect — the completeness guard", async () => {

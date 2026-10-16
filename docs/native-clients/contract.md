@@ -43,12 +43,90 @@ X-MyTuums-Client: <platform>/<major>.<minor>.<patch> (<build>)
 
 ## 3. Sign-in
 
-Pending in this pass (milestone M2).
+Apps sign in through the web in the system browser (RFC 8252), with PKCE
+(RFC 7636, `S256` only). Every sign-in method the web offers works unchanged
+(password, passkeys, two-factor, every social provider) and the app never sees
+a password. Code: `packages/api/src/app-auth.ts`, `packages/api/src/app-clients.ts`,
+`packages/auth/src/app-sessions.ts`, `apps/web/src/components/authorize-page.tsx`.
+
+1. Create a random PKCE verifier (43 to 128 characters of `[A-Za-z0-9._~-]`),
+   its challenge `BASE64URL(SHA-256(verifier))`, and a random `state` (8 to 512
+   printable ASCII characters, no spaces).
+2. Open the system browser (Custom Tab, `ASWebAuthenticationSession`, the
+   desktop default browser) at:
+
+   ```
+   <web origin>/authorize?client_id=<id>&redirect_uri=<uri>&code_challenge=<challenge>&code_challenge_method=S256&state=<state>
+   ```
+
+   The page requires a signed-in, fully set-up account and runs the normal
+   sign-in or sign-up, email verification, legal consent and handle claim
+   first. It then asks "Sign in to MyTuums for Android as @name?". Pressing
+   Sign in answers with an HTTP 303 to `redirect_uri?code=<code>&state=<state>`;
+   Cancel answers with `redirect_uri?error=access_denied&state=<state>`. The
+   page never redirects on its own.
+
+3. Check `state`, then call `POST /api/v1/appAuth/exchange` with
+   `{ code, codeVerifier, redirectUri, clientId, deviceLabel }` within 60 seconds.
+   `deviceLabel` (1 to 100 characters, for example "Pixel 9") is shown in the
+   account's device list. The response is
+   `{ token, tokenType: "Bearer", expiresAt, sessionId, user }`.
+4. Send `Authorization: Bearer <token>` on later requests (section 4) and keep
+   the token in the platform's secure storage (Keystore, Keychain, the OS
+   credential store).
+
+| `client_id`       | Production `redirect_uri`                                                                                | Preview and local development also accept       |
+| ----------------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `mytuums-android` | `https://mytuums.com/app/callback/android` (App Link)                                                    | `com.mytuums.app.debug:/oauth/callback/android` |
+| `mytuums-ios`     | `https://mytuums.com/app/callback/ios` (associated domain, iOS 17.4+)                                    | `com.mytuums.app.debug:/oauth/callback/ios`     |
+| `mytuums-desktop` | `http://127.0.0.1:<port>/oauth/callback` or `http://[::1]:<port>/oauth/callback`, any port 1024 to 65535 | the same                                        |
+
+Preview and local development use their own origin in the https callbacks
+(`https://preview.mytuums.com/app/callback/android`,
+`http://localhost:5173/app/callback/android`). Matching is exact: no extra
+query, fragment, trailing slash or `localhost` name for the loopback. The
+private-use scheme exists because App Links and associated domains cannot
+verify against Access-protected or localhost hosts; production refuses it.
+
+A browser that reaches an https callback without an app capturing it is
+moved to `/authorize/complete` by an immediate 303, so the code never lands in
+a committed document.
+
+Exchange errors (`data.code`): `INVALID_GRANT` (unknown, expired, already used
+code, or a verifier, redirect URI or client that does not match; the code is
+consumed either way, so start again) and `ACCOUNT_BANNED`. Codes are single-use
+and expire after 60 seconds. The exchange is limited to 30 a minute per client
+address.
+
+### Token lifetime, sign-out and 401
+
+- Each sign-in is its own Better Auth session (`session.client_id` names the app).
+- An app session lives 30 days from its last use: any `/api/v1` request moves
+  the expiry forward, at most once a day. `expiresAt` in the exchange response
+  is the initial value; there is no refresh token and no refresh call.
+- `POST /api/v1/session/signOut` ends the calling session. `session.list` and
+  `session.revoke` manage the account's other devices; the web shows the same
+  list under Settings, Security, Devices.
+- Revocation is immediate: there is no session cache. A revoked, expired or
+  banned session gets HTTP 401 `UNAUTHORIZED` on its next request. On 401,
+  delete the token and show the signed-out screen. The event stream also
+  receives `event: session` with `{"kind":"session","state":"ended"}` and closes.
 
 ## 4. Where a token may be sent
 
-Pending in this pass (milestone M2). Until then `/api/v1` treats every request
-as anonymous: it deletes the `Cookie` header before resolving a session.
+Only to the API origin of the environment the app signed in to, and only on:
+
+- `/api/v1/*`, the client surface;
+- `GET /media/*`, private images and voice notes (`/media` paths come back
+  relative in responses);
+- `GET /events/messages`, the event stream.
+
+Never send it to any other host, to `/rpc`, to `/api/auth/*` or to pages: the
+server deletes the `Authorization` header on every other route, and `/rpc`
+and the page gate stay cookie-only. A malformed bearer value is refused with
+401 rather than treated as anonymous. Video playback URLs point at Stream's
+own hosts and carry their own short-lived capability; never attach the token
+there. `/api/v1` ignores cookies entirely.
 
 ## 5. Startup sequence
 
@@ -80,14 +158,17 @@ itself (schema `Error` in `packages/api/openapi.json`):
 `packages/api/client-constants.json`). Never compare `message`: it is
 human-readable and may be translated or reworded.
 
-| `data.code`               | HTTP | Client action                                                            |
-| ------------------------- | ---- | ------------------------------------------------------------------------ |
-| `LEGAL_CONSENT_REQUIRED`  | 403  | read account state, show the current documents, record acceptance        |
-| `ONBOARDING_REQUIRED`     | 403  | read account state, finish onboarding                                    |
-| `RANK_SNAPSHOT_INVALID`   | 400  | drop the ranked feed's snapshot and request a fresh first page (Refresh) |
-| `RATE_LIMITED`            | 429  | wait `data.retryAfterSeconds`, then retry once                           |
-| `CLIENT_UPGRADE_REQUIRED` | 426  | show the upgrade screen; `data.minimumVersion` is the floor              |
-| `INVALID_CLIENT_HEADER`   | 400  | a client bug: fix the `X-MyTuums-Client` header                          |
+| `data.code`                     | HTTP | Client action                                                            |
+| ------------------------------- | ---- | ------------------------------------------------------------------------ |
+| `LEGAL_CONSENT_REQUIRED`        | 403  | read account state, show the current documents, record acceptance        |
+| `ONBOARDING_REQUIRED`           | 403  | read account state, finish onboarding                                    |
+| `RANK_SNAPSHOT_INVALID`         | 400  | drop the ranked feed's snapshot and request a fresh first page (Refresh) |
+| `RATE_LIMITED`                  | 429  | wait `data.retryAfterSeconds`, then retry once                           |
+| `CLIENT_UPGRADE_REQUIRED`       | 426  | show the upgrade screen; `data.minimumVersion` is the floor              |
+| `INVALID_CLIENT_HEADER`         | 400  | a client bug: fix the `X-MyTuums-Client` header                          |
+| `INVALID_GRANT`                 | 400  | the sign-in code is unusable; start sign-in again                        |
+| `ACCOUNT_BANNED`                | 403  | show that the account is suspended; do not retry                         |
+| `INVALID_AUTHORIZATION_REQUEST` | 400  | web-only: the authorize page shows it when a request is not registered   |
 
 Clients must accept `data.code` values they do not know and fall back to the
 error class. Other classes: `UNAUTHORIZED` (401) means the token is missing,
@@ -189,7 +270,27 @@ Known generator limitations:
 
 ## 15. Decisions and answers
 
-Pending in this pass. Recorded deviations from the pass-1 guide so far:
+### Q4. How long do app sessions live?
+
+Thirty days from last use, slid forward by any `/api/v1` request at most once a
+day (`APP_SESSION_TTL_MS` and `slideAppSession`). Browser sessions keep Better
+Auth's seven days. Reasoning: the default would sign out anyone who opens the
+app less than weekly, and a mobile token is better protected than a browser
+cookie (platform secure storage, no ambient sending, no XSS exposure), while
+revocation stays immediate, the device list shows every app session, and an
+idle device still expires. There is no absolute cap; a stolen token is ended by
+revoking it, by a password reset (which revokes every session) or by a ban.
+
+### Q5. iOS sign-in callback
+
+An https callback, `https://mytuums.com/app/callback/ios`, through associated
+domains with `ASWebAuthenticationSession`'s https callback support. That needs
+iOS 17.4 or later, so the iOS app's minimum is iOS 17.4. A custom scheme is
+accepted only by preview and local development, for debug builds, because
+associated domains cannot verify there. No production custom scheme: another
+app could register the same scheme and receive the code.
+
+### Recorded deviations from the pass-1 guide
 
 - **Error codes live in `data.code`.** The guide's example codes are used
   verbatim. `INVALID_CLIENT_HEADER` was added for a malformed client header.
@@ -199,6 +300,31 @@ Pending in this pass. Recorded deviations from the pass-1 guide so far:
 - **`client.config` builds from `baseProcedure`.** It must load before sign-in
   and for a session that owes consent, which `publicReadProcedure` refuses; it
   reads nothing about its caller.
+- **Session revocation does not reuse the `revoked` event.** The guide asked
+  revocation to emit the existing `revoked` event, but that event means "your
+  access to conversation X ended" and carries a `conversationId` the web parses.
+  Revoking a session instead closes that session's own streams after a final
+  `event: session` frame (`MessageHub.endSession`); other devices' streams are
+  untouched.
+- **The confirmation is a form POST, not a procedure.** Issuing the code
+  through a fetch would hand it to page script, so an XSS on the web origin
+  could mint a long-lived app token, which it cannot do with today's HttpOnly
+  cookie. `POST /api/app-auth/authorize` accepts only a same-origin top-level
+  document navigation (`Origin` and `Sec-Fetch-Site`/`-Mode`/`-Dest`) and
+  answers with the 303 itself; the https callback fallback moves the browser
+  off the code before a document commits it.
+- **Better Auth's bearer plugin is not used.** The HTTP boundary presents a
+  bearer credential to session resolution as the session cookie it equals, on
+  the three bearer routes only. No `set-auth-token` header exists anywhere, so
+  decision 5 holds by construction.
+- **The exchange checks bans itself.** Better Auth's admin ban hook only runs
+  inside Better Auth's own endpoints, and app sessions are created outside them.
+- **`sessionProcedure` is a second base.** Sign-out, the device list and
+  account state must work for a session that owes consent; their set is pinned
+  by `router.int.test.ts`.
+- **`/api/v1` coerces multipart fields.** oRPC's Zod smart-coercion plugin turns
+  multipart strings into the declared types (`isPrivate=true`). It runs on the
+  client surface only.
 
 ## 16. Known gaps and deferred work
 

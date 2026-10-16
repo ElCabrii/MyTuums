@@ -1,10 +1,12 @@
 import { CORSPlugin, SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins";
 import { RPCHandler } from "@orpc/server/fetch";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
+import { experimental_ZodSmartCoercionPlugin as ZodSmartCoercionPlugin } from "@orpc/zod/zod4";
 import {
   appRouter,
   createContext,
   isClientSurfaceProcedure,
+  slideAppSession,
   type ApiServices,
 } from "@my-tuums/api/cloudflare-app";
 import type { Auth } from "@my-tuums/auth";
@@ -40,9 +42,14 @@ export function createWorkerApi(auth: Auth, services: ApiServices) {
 export function createWorkerClientApi(auth: Auth, services: ApiServices) {
   const handler = new OpenAPIHandler(appRouter, {
     filter: ({ path }) => isClientSurfaceProcedure(path),
+    // Multipart fields arrive as strings. Coerce them to the type the input
+    // schema declares (`isPrivate=true` → boolean) before validation; values
+    // that do not convert cleanly stay strings and fail validation as before.
+    plugins: [new ZodSmartCoercionPlugin()],
   });
   return async (request: Request, requestId: string): Promise<Response | null> => {
     const context = await createContext({ ...services, auth, headers: request.headers, requestId });
+    await slideAppSession(services.db, context.session);
     const result = await handler.handle(request, { prefix: "/api/v1", context });
     return result.response ?? null;
   };

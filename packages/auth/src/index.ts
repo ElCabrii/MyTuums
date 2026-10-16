@@ -169,6 +169,14 @@ export function configureAuth({
     // by the static splash in apps/web/index.html.
     session: {
       cookieCache: { enabled: false },
+      // Which app client (`mytuums-android`, `mytuums-ios`, `mytuums-desktop`)
+      // a session belongs to; null for browser sessions. Only the app sign-in
+      // code exchange writes it (./app-sessions.ts), never a client, and it is
+      // what gives app sessions their own sliding lifetime and labels them in
+      // the device list.
+      additionalFields: {
+        clientId: { type: "string", required: false, input: false },
+      },
     },
 
     emailAndPassword: {

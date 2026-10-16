@@ -28,7 +28,16 @@ async function fixture(overrides: Partial<WorkerRequestDependencies> = {}) {
     authorizeAccess: (request) =>
       Promise.resolve(request.headers.get("cf-access-jwt-assertion") === "synthetic-access"),
     pingDb: () => Promise.resolve(),
-    resolveSession: () => Promise.resolve({ kind: "authenticated", userId: "viewer" }),
+    resolveSession: (request) =>
+      Promise.resolve({
+        kind: "authenticated",
+        userId: "viewer",
+        sessionId: request.headers.get("cookie") ?? "no-cookie",
+      }),
+    sessionCookieName: "better-auth.session_token",
+    async authorizeAppClient(request) {
+      return Response.json({ route: "authorize", body: await request.text() });
+    },
     async handleAuth(request) {
       return Response.json({ route: "auth", body: await request.text() });
     },
@@ -278,6 +287,104 @@ it("answers apps below their platform floor with 426 and a stable code, and neve
   const malformed = await call("android 1.2");
   expect(malformed.status).toBe(400);
   expect(await malformed.json()).toMatchObject({ data: { code: "INVALID_CLIENT_HEADER" } });
+});
+
+const bearerToken = `${"a".repeat(32)}.${"b".repeat(43)}=`;
+
+it("honours a bearer credential on /api/v1, /media and /events/messages only, as the session cookie", async () => {
+  let streamedSession: string | null = null;
+  const handle = await fixture({
+    handleRpc: (request) =>
+      Promise.resolve(
+        Response.json({
+          cookie: request.headers.get("cookie"),
+          authorization: request.headers.get("authorization"),
+        }),
+      ),
+    streamMessageEvents(_userId, sessionId) {
+      streamedSession = sessionId;
+      return Promise.resolve(new Response("stream"));
+    },
+  });
+  const bearer = { authorization: `Bearer ${bearerToken}` };
+
+  const client = await handle(
+    request("/api/v1/me", {
+      method: "POST",
+      body: "{}",
+      headers: { ...bearer, "content-length": "2" },
+    }),
+  );
+  expect(await client.json()).toMatchObject({
+    cookie: `better-auth.session_token=${bearerToken}`,
+  });
+  expect(await (await handle(request("/media/x.png", { headers: bearer }))).text()).toBe(
+    "x.png:viewer",
+  );
+  await handle(request("/events/messages", { headers: bearer }));
+  expect(streamedSession).toBe(`better-auth.session_token=${bearerToken}`);
+
+  // /rpc and the page gate stay cookie-only: the header never reaches them.
+  const rpc = await handle(
+    request("/rpc/post/list", {
+      method: "POST",
+      body: "{}",
+      headers: { ...bearer, "content-length": "2" },
+    }),
+  );
+  expect(await rpc.json()).toEqual({ cookie: null, authorization: null });
+  const page = await handle(request("/settings/account", { headers: bearer }));
+  expect(page.status).toBe(302);
+});
+
+it("refuses a malformed bearer credential instead of treating it as anonymous", async () => {
+  const handle = await fixture();
+  const malformed = { authorization: "Bearer not-a-session-token" };
+  const client = await handle(
+    request("/api/v1/me", { method: "POST", body: "{}", headers: malformed }),
+  );
+  expect(client.status).toBe(401);
+  expect(await client.json()).toMatchObject({ code: "UNAUTHORIZED" });
+  expect((await handle(request("/media/x.png", { headers: malformed }))).status).toBe(401);
+  expect((await handle(request("/events/messages", { headers: malformed }))).status).toBe(401);
+});
+
+it("issues app sign-in codes only to a same-origin top-level form navigation", async () => {
+  const handle = await fixture();
+  const navigation = {
+    origin,
+    "sec-fetch-site": "same-origin",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-dest": "document",
+    "content-type": "application/x-www-form-urlencoded",
+  };
+  const submit = (headers: Record<string, string>) =>
+    handle(
+      request("/api/app-auth/authorize", {
+        method: "POST",
+        body: "client_id=mytuums-android",
+        headers: { "content-length": "25", ...headers },
+      }),
+    );
+
+  expect(await (await submit(navigation)).json()).toMatchObject({ route: "authorize" });
+  for (const refused of [
+    { ...navigation, "sec-fetch-mode": "cors" }, // fetch() from page script
+    { ...navigation, "sec-fetch-dest": "iframe" }, // a framed form
+    { ...navigation, "sec-fetch-site": "cross-site" }, // another site's form
+    { ...navigation, origin: "https://attacker.example" },
+  ])
+    expect((await submit(refused)).status).toBe(403);
+  expect((await submit({ ...navigation, "content-type": "application/json" })).status).toBe(415);
+  expect((await handle(request("/api/app-auth/authorize"))).status).toBe(405);
+});
+
+it("moves a browser that no app captured off the callback URL carrying the code", async () => {
+  const handle = await fixture();
+  const response = await handle(request("/app/callback/android?code=secret&state=s"));
+  expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toBe("/authorize/complete");
+  expect(response.headers.get("referrer-policy")).toBe("no-referrer");
 });
 
 it("keeps appeal bodies small even when encoded or sent without a declared length", async () => {

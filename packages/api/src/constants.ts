@@ -24,6 +24,9 @@ export const API_ERROR_CODES = [
   "RATE_LIMITED",
   "CLIENT_UPGRADE_REQUIRED",
   "INVALID_CLIENT_HEADER",
+  "INVALID_AUTHORIZATION_REQUEST",
+  "INVALID_GRANT",
+  "ACCOUNT_BANNED",
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];

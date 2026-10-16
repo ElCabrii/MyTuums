@@ -21,6 +21,7 @@ import { PasskeySection } from "@/components/settings/passkey-section";
 import { LinkedAccountsSection } from "@/components/settings/linked-accounts-section";
 import { BlockedUsersSection } from "@/components/settings/blocked-users-section";
 import { SignOutSection } from "@/components/settings/sign-out-section";
+import { DevicesSection } from "@/components/settings/devices-section";
 import { m } from "@/paraglide/messages.js";
 
 export function AccountSettingsPage() {
@@ -100,6 +101,7 @@ export function AccountSettingsPage() {
           <PasswordSection />
           <TwoFactorSection />
           <PasskeySection />
+          <DevicesSection />
         </TabsContent>
         <TabsContent value="privacy" keepMounted className="space-y-5">
           <h2 className="font-semibold">{m.settings_privacy_intro()}</h2>

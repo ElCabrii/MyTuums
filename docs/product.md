@@ -44,6 +44,15 @@ sign-in link; post-level privacy beyond the existing visibility rules is a
   production cutover verified delivery to the approved test inbox.
 - Sessions are revoked on password reset, and a revoked session stops
   authenticating immediately — there is no session cookie cache.
+- **App sign-in.** The Android, iOS and desktop apps sign in through the web:
+  the app opens `/authorize` in the system browser, the person signs in there
+  with any method (or signs up, verifies, accepts the documents and claims a
+  handle), then confirms "Sign in to MyTuums for Android as @name?". Each app
+  sign-in is its own session; app sessions stay signed in for thirty days from
+  their last use.
+- **Devices.** Settings, Security, Devices lists every browser and app the
+  account is signed in on, with when each was last active, and signs any other
+  one out immediately.
 
 ### Profile customization and account settings
 

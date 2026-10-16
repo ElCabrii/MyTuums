@@ -1,3 +1,4 @@
+import { appAuthRouter } from "./app-auth.js";
 import { clientRouter } from "./client.js";
 import { gameRouter } from "./games.js";
 import { messageRouter } from "./messages.js";
@@ -6,6 +7,7 @@ import { pushRouter } from "./push.js";
 import { notificationRouter } from "./notifications.js";
 import { postRouter } from "./posts.js";
 import { searchRouter } from "./search.js";
+import { sessionRouter } from "./sessions.js";
 import { userRouter } from "./users.js";
 import { videoRouter } from "./videos.js";
 import { protectedProcedure, rateLimit } from "./procedures.js";
@@ -40,6 +42,8 @@ export const appRouter = {
   moderation: moderationRouter,
   video: videoRouter,
   client: clientRouter,
+  appAuth: appAuthRouter,
+  session: sessionRouter,
 };
 
 /** The inferred router type, for callers that import the contract (tests, the client). */

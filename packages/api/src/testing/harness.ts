@@ -101,11 +101,19 @@ export const testMessageNotifier: MessageNotifier = {
     recordedMessageEvents.push({ userId, event });
     return Promise.resolve();
   },
+  endSession: (userId, sessionId) => {
+    endedSessionStreams.push({ userId, sessionId });
+    return Promise.resolve();
+  },
 };
+
+/** Every session whose live streams a procedure asked the hub to close. */
+export const endedSessionStreams: { userId: string; sessionId: string }[] = [];
 
 beforeEach(() => {
   currentTestRateLimiter = createRateLimiter();
   recordedMessageEvents.length = 0;
+  endedSessionStreams.length = 0;
 });
 
 const forwardingRateLimiter: RateLimiter = {
@@ -403,6 +411,7 @@ export async function createPasswordTestUser(): Promise<
 /** The context a signed-out caller gets — what `createContext` builds when there's no session. */
 export const anonContext: Context = {
   db,
+  auth,
   webOrigin,
   appealToken,
   session: null,
@@ -430,6 +439,7 @@ export function contextFor(
 ): Context {
   return {
     db,
+    auth,
     webOrigin,
     appealToken,
     session: user.session,

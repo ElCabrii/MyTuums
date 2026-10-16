@@ -55,6 +55,8 @@ the retention period recorded in [the migration record](cloudflare-production-mi
 | `moderation.appealOpen` (RPC) | capability-gated, not session-gated — see below                                 |
 | `client.config` (both)        | static deployment configuration for app clients; reads nothing about the caller |
 | `/api/v1/*`                   | the app-client surface; cookies stripped, bearer only, no CORS — see below      |
+| `appAuth.exchange` (both)     | app sign-in: the single-use code plus PKCE verifier is the capability           |
+| `GET /app/callback/*`         | a 303 to `/authorize/complete` that drops the code; serves nothing else         |
 | `post.thread`/`post.list`     | session-optional reads; `list` admits an anonymous caller only on               |
 | (reply modes)/`post.linkCard` | its `parentId`/`continuationRootId` modes — the permalink's halves              |
 
@@ -125,10 +127,12 @@ appealable/current/latest gates, the replay policy and the insert whose unique
 constraints settle a race the pre-read cannot. That ordering — verify, then
 charge, then read — is the module's invariant, not the procedure's.
 
-`client.config` is the one other `baseProcedure` consumer: it returns static
-deployment configuration (app version floors, feature flags, the legal
-version, published limits), reads no session field and is IP- or user-keyed
-under the `read` budget. Anything else building on `baseProcedure` is a bug.
+`client.config` and `appAuth.exchange` are the other `baseProcedure`
+consumers. `client.config` returns static deployment configuration (app version
+floors, feature flags, the legal version, published limits), reads no session
+field and is IP- or user-keyed under the `read` budget. `appAuth.exchange` is
+capability-gated by a single-use sign-in code and its PKCE verifier (below).
+Anything else building on `baseProcedure` is a bug.
 
 ### The app-client surface: `/api/v1`
 
@@ -206,6 +210,32 @@ large-body session gate. `moderation.appealOpen` is not mounted there
   reported duplicate-persistence finding.
 - **The page gate must recognise the `__Secure-` cookie prefix** used over
   HTTPS. A mismatch redirects every signed-in visitor on every page.
+- **App clients hold their own Better Auth sessions (the native client
+  program).** The `/authorize` page issues a code only after the person
+  confirms. The confirmation is accepted only as a same-origin, top-level
+  document navigation (`Origin`, `Sec-Fetch-Site: same-origin`,
+  `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`) and is answered with
+  the 303 itself, so the code never reaches page script: an XSS on the web
+  origin still cannot obtain a credential it could keep. Redirect URIs are an
+  exact-match allowlist per client and environment
+  (`packages/api/src/app-clients.ts`); production accepts only https callbacks
+  on the web origin and the desktop loopback. Codes are 256-bit, stored as
+  SHA-256 hashes, expire in 60 seconds, are consumed by one D1 statement that
+  also checks expiry, are bound to the client, redirect URI and S256 challenge,
+  and are never logged. Any failed exchange burns the code. The exchange checks
+  bans itself because Better Auth's ban hook runs only inside its own
+  endpoints. The resulting session is an ordinary session row
+  (`client_id` set), so revocation, bans, password-reset revocation and the
+  push cascade apply unchanged; revoking one also closes its event streams.
+- **Bearer credentials are accepted on exactly three routes.** `/api/v1`,
+  `/media` and `/events/messages` turn `Authorization: Bearer <signed token>`
+  into the session cookie it equals before session resolution; every other
+  route deletes the header, so `/rpc`, `/api/auth` and the page gate stay
+  cookie-only. The token is the HMAC-signed value a cookie carries, so a
+  database read alone cannot forge one. A malformed bearer gets 401. Better
+  Auth's bearer plugin is not installed, so no response ever exposes a
+  `set-auth-token` header to browser script. App sessions slide to thirty days
+  from last use (browser sessions keep seven); there is no refresh token.
 - **`hasValidSession` fails open.** A database blip degrades to "the client
   gate decides", never to a mass sign-out — a deliberate availability trade
   that the client-side gate still backstops.
@@ -268,10 +298,11 @@ lookup), so deriving it earlier would mean doing that work twice. It is never
 keyed on an IP, so the "no anonymous IP-keyed bucket" property holds there
 too.
 
-The fifteen policies in `packages/api/src/rate-limit.ts` are per-minute:
+The seventeen policies in `packages/api/src/rate-limit.ts` are per-minute:
 read 300, like 120, bookmark 120, favoriteGame 120, follow 60, repost 60,
 write 15, upload 10, search 120, report 20, block 30, moderate 60,
-notification markRead 60, linkCard 300 and messageSend 60. The `linkCard`
+notification markRead 60, linkCard 300, messageSend 60, appAuthExchange 30
+(keyed on the client address: no session exists yet) and appAuthIssue 10. The `linkCard`
 tier is sized like `read` because its middleware charges every call —
 cache-served cards included — and a feed asks for one card per post.
 

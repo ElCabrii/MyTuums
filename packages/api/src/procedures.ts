@@ -119,6 +119,22 @@ export async function rateLimitCapability(
 }
 
 /**
+ * A session requirement without the legal-consent and onboarding gates.
+ *
+ * For the handful of procedures an account must reach precisely when it still
+ * owes something: reading its own account state, accepting the current
+ * documents, finishing onboarding, and managing or ending its sessions (the
+ * native client program). The web reaches the same actions through the auth
+ * client, outside oRPC; app clients have only this surface. The set built from
+ * this is pinned by `router.int.test.ts`'s consent-exempt inventory: anything
+ * else needs `protectedProcedure`.
+ */
+export const sessionProcedure = base.use(({ context, next }) => {
+  if (!context.session?.user) throw new ORPCError("UNAUTHORIZED");
+  return next({ context: { ...context, user: context.session.user } });
+});
+
+/**
  * The base procedure plus a session requirement; handlers receive the session
  * user as `context.user`. Everything except the public read surface
  * (`publicReadProcedure` above, 0.4.0) and the capability-gated appeal

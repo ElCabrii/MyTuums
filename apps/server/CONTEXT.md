@@ -37,6 +37,10 @@ administration tools.
   client identification and version floors in `src/app-client.ts`
   (`APP_CLIENT_MINIMUM_VERSIONS` in every `wrangler*.jsonc`), and
   `e2e/tests/api/client-surface.spec.ts`.
+- App sign-in: the bearer conversion (`acceptsBearer`), the
+  `/api/app-auth/authorize` navigation gate and the `/app/callback` 303 in
+  `src/worker-request-handler.ts`; `authorizeAppClient` in
+  `worker/application.ts`; `e2e/tests/api/app-sign-in.spec.ts`.
 - The message-event stream (`GET /events/messages`, session-gated between
   `/media` and the page gate): `worker/message-hub.ts`, the
   `streamMessageEvents` dependency in `src/worker-request-handler.ts`, the
@@ -57,6 +61,9 @@ administration tools.
   workers.dev and preview URLs stay disabled; application auth remains underneath.
 - Auth admin endpoints are denied before Better Auth dispatch. Moderation flows
   only through the API's hierarchy and audit guards.
+- `Authorization: Bearer` is honoured on `/api/v1`, `/media` and
+  `/events/messages` only, and deleted on every other route. The hub learns a
+  stream's session from the internal URL the route builds, never from the client.
 - Bound declared and actual bodies before framework parsing. Auth rate limiting
   runs before its lazy body stream is read; large RPC admission checks sessions.
 - Both rate-limit counters use separate SQLite Durable Objects. Failed counter

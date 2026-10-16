@@ -2453,7 +2453,7 @@
             "properties": {
               "code": {
                 "type": "string",
-                "description": "Known values: LEGAL_CONSENT_REQUIRED, ONBOARDING_REQUIRED, RANK_SNAPSHOT_INVALID, RATE_LIMITED, CLIENT_UPGRADE_REQUIRED, INVALID_CLIENT_HEADER."
+                "description": "Known values: LEGAL_CONSENT_REQUIRED, ONBOARDING_REQUIRED, RANK_SNAPSHOT_INVALID, RATE_LIMITED, CLIENT_UPGRADE_REQUIRED, INVALID_CLIENT_HEADER, INVALID_AUTHORIZATION_REQUEST, INVALID_GRANT, ACCOUNT_BANNED."
               },
               "retryAfterSeconds": {
                 "type": "integer"
@@ -7794,6 +7794,276 @@
                     }
                   },
                   "required": ["minimumVersions", "features", "legal", "limits"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/appAuth/exchange": {
+      "post": {
+        "operationId": "appAuthExchange",
+        "tags": ["appAuth"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128
+                  },
+                  "codeVerifier": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._~-]{43,128}$"
+                  },
+                  "redirectUri": {
+                    "type": "string",
+                    "maxLength": 512
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "deviceLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": ["code", "codeVerifier", "redirectUri", "clientId", "deviceLabel"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "tokenType": {
+                      "const": "Bearer",
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-native-type": "date"
+                    },
+                    "sessionId": {
+                      "type": "string"
+                    },
+                    "user": {
+                      "$ref": "#/components/schemas/SessionUser"
+                    }
+                  },
+                  "required": ["token", "tokenType", "expiresAt", "sessionId", "user"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/session/list": {
+      "post": {
+        "operationId": "sessionList",
+        "tags": ["session"],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": ["string", "null"]
+                          },
+                          "platform": {
+                            "type": "string",
+                            "x-known-values": ["web", "android", "ios", "desktop"],
+                            "description": "Known values: web, android, ios, desktop. Accept unknown values."
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-native-type": "date"
+                          },
+                          "lastActiveAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-native-type": "date"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "x-native-type": "date"
+                          },
+                          "current": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label",
+                          "platform",
+                          "createdAt",
+                          "lastActiveAt",
+                          "expiresAt",
+                          "current"
+                        ]
+                      }
+                    }
+                  },
+                  "required": ["items"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/session/revoke": {
+      "post": {
+        "operationId": "sessionRevoke",
+        "tags": ["session"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                },
+                "required": ["sessionId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionId": {
+                      "type": "string"
+                    },
+                    "revoked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["sessionId", "revoked"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/session/signOut": {
+      "post": {
+        "operationId": "sessionSignOut",
+        "tags": ["session"],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "signedOut": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["signedOut"]
                 }
               }
             }

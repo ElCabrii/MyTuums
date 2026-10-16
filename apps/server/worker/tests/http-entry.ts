@@ -19,7 +19,14 @@ export default {
       origin: "https://preview.example.test",
       authorizeAccess,
       pingDb: () => Promise.resolve(),
-      resolveSession: () => Promise.resolve({ kind: "authenticated", userId: "synthetic-viewer" }),
+      resolveSession: () =>
+        Promise.resolve({
+          kind: "authenticated",
+          userId: "synthetic-viewer",
+          sessionId: "synthetic-session",
+        }),
+      sessionCookieName: "better-auth.session_token",
+      authorizeAppClient: () => Promise.resolve(new Response("authorize")),
       handleAuth: () => Promise.resolve(new Response("auth")),
       async handleRpc(request) {
         return Response.json({

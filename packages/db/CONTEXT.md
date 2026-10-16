@@ -282,3 +282,10 @@ and restores participants, messages and attachments, temporarily suspending
 attachment deletion triggers within the same atomic batch. It must neither
 lose history nor enqueue cleanup for retained media. The populated migration
 test verifies both preservation and subsequent real account-deletion cleanup.
+
+## App sign-in migration
+
+`0019_simple_impossible_man.sql` adds `app_authorization_code` (hashed,
+single-use app sign-in codes that cascade with the account) and the nullable
+`session.client_id` column generated from `packages/auth`'s session
+`additionalFields`. Browser sessions keep `client_id` null.

@@ -34,9 +34,14 @@ const MAX_STREAM_MS = 10 * 60_000;
 const RETRY_FRAME = `retry: 5000\n\n`;
 
 interface Connection {
+  /** The login session the stream was authorized for; null for legacy callers. */
+  sessionId: string | null;
   write(chunk: string): void;
   close(): void;
 }
+
+/** The last frame a revoked session's stream receives before the server closes it. */
+const SESSION_ENDED_FRAME = `event: session\ndata: ${JSON.stringify({ kind: "session", state: "ended" })}\n\n`;
 
 export class MessageHub extends DurableObject {
   /** Insertion-ordered; the head is always the oldest connection. */
@@ -70,6 +75,9 @@ export class MessageHub extends DurableObject {
           }
         };
         connection = {
+          // The worker route builds this internal URL itself, so a client
+          // cannot name another session (see `streamMessageEvents`).
+          sessionId: new URL(request.url).searchParams.get("session"),
           write: (chunk) => {
             // A failed write means the reader is gone; that connection drops
             // out of the set without ever breaking fan-out for the others.
@@ -116,6 +124,15 @@ export class MessageHub extends DurableObject {
     // mid-iteration.
     for (const connection of this.#connections.slice()) {
       connection.write(frame);
+    }
+  }
+
+  /** Closes every stream of a revoked session, telling it why first. */
+  endSession(sessionId: string): void {
+    for (const connection of this.#connections.slice()) {
+      if (connection.sessionId !== sessionId) continue;
+      connection.write(SESSION_ENDED_FRAME);
+      connection.close();
     }
   }
 

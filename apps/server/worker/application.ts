@@ -9,7 +9,9 @@ import {
   canViewLinkCardMedia,
   canViewGameCoverMedia,
   resolveVideoMedia,
+  respondToAuthorization,
 } from "@my-tuums/api/cloudflare-app";
+import { sessionCookieName } from "@my-tuums/auth/app-sessions";
 import { createAccessVerifier } from "../src/access.js";
 import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
 import { createWorkerDocumentTransform } from "../src/worker-document.js";
@@ -55,12 +57,36 @@ export async function createWorkerApplication(options: {
     async resolveSession(request) {
       try {
         const session = await auth.api.getSession({ headers: request.headers });
-        return session ? { kind: "authenticated", userId: session.user.id } : { kind: "anonymous" };
+        return session
+          ? { kind: "authenticated", userId: session.user.id, sessionId: session.session.id }
+          : { kind: "anonymous" };
       } catch {
         return { kind: "unavailable" };
       }
     },
     handleAuth: (request) => auth.handler(request),
+    sessionCookieName: await sessionCookieName(auth),
+    async authorizeAppClient(request) {
+      const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
+      const form = new URLSearchParams(await request.text());
+      const result = await respondToAuthorization(services, session?.user ?? null, {
+        client_id: form.get("client_id"),
+        redirect_uri: form.get("redirect_uri"),
+        code_challenge: form.get("code_challenge"),
+        code_challenge_method: form.get("code_challenge_method"),
+        state: form.get("state"),
+        decision: form.get("decision"),
+      });
+      if (result.kind === "redirect")
+        return new Response(null, {
+          status: 303,
+          headers: { location: result.location, "referrer-policy": "no-referrer" },
+        });
+      return new Response(result.message, {
+        status: result.status,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
+    },
     handleRpc: createWorkerApi(auth, services),
     handleClientApi: createWorkerClientApi(auth, services),
     minimumClientVersions: services.clientPolicy?.minimumVersions,
@@ -81,10 +107,13 @@ export async function createWorkerApplication(options: {
     // The authenticated user's hub instance streams the response; the abort
     // signal rides the proxied request so a client disconnect reaches the
     // stream's cleanup, and stream lifetime bounds reauthorize on reconnect.
-    streamMessageEvents: (userId, request) =>
-      options.messageHub
-        .getByName(userId)
-        .fetch(new Request("https://message-hub/connect", request)),
+    streamMessageEvents(userId, sessionId, request) {
+      // The hub tags the stream with its session so a revocation can close it.
+      // This internal URL is built here; nothing from the client selects it.
+      const hub = new URL("https://message-hub/connect");
+      hub.searchParams.set("session", sessionId);
+      return options.messageHub.getByName(userId).fetch(new Request(hub, request));
+    },
     transformDocument: createWorkerDocumentTransform(createPublicHeadTransform(db, webOrigin)),
     responseHeaders: await workerResponseHeaders(options),
     observe: (event) => console.error(event),

@@ -73,6 +73,7 @@ nothing else — no routes, no UI, no queries beyond the adapter.
 | `src/email.ts`         | The only place mail is sent, plus the en/fr copy.                                                                        |
 | `src/email-templates/` | The owned emailcn-style templates (`theme-mytuums`, shell, button, copy renderer) that render the HTML part.             |
 | `src/legal.ts`         | The email/password sign-up consent hook; OAuth/passkey consent is recorded by the web app's global legal consent dialog. |
+| `src/app-sessions.ts`  | App-client sessions: creation through the internal adapter, the signed bearer token, the thirty-day sliding lifetime.    |
 
 ## Change map
 
@@ -94,6 +95,13 @@ Each of these is a deliberate, non-default setting. The inline comment in
 
 - **No `session.cookieCache`.** A revoked session must stop authenticating
   immediately. `revokeSessionsOnPasswordReset: true` is the other half.
+- **App sessions are ordinary sessions with `client_id` set.**
+  `createAppClientSession` (`src/app-sessions.ts`, exported as
+  `@my-tuums/auth/app-sessions`) creates them through Better Auth's internal
+  adapter, so every hook, gate and cascade applies; it runs outside a Better
+  Auth endpoint, so the admin plugin's ban hook does not, and callers check bans.
+  The bearer token is the signed cookie value; the bearer plugin is deliberately
+  not installed. `client_id` is `input: false`.
 - **`requireEmailVerification: true`.** A password sign-up creates the account
   and sends the verification email but issues no session, and a password sign-in
   is rejected (and re-sends the verification email via `sendOnSignIn`) until the
@@ -234,7 +242,9 @@ Each of these is a deliberate, non-default setting. The inline comment in
 ## Generated files
 
 None here, but `packages/db/src/schema/auth.ts` is generated **from** this
-package's config by `pnpm --filter @my-tuums/db db:generate:auth`. A change to
+package's config by `pnpm --filter @my-tuums/db db:generate:auth`, which runs
+the Better Auth CLI pinned to the same family (`auth@1.6.25`; the old
+`@better-auth/cli` package is deprecated and no longer generates). A change to
 `additionalFields` or a plugin means regenerating that schema and creating a
 migration.
 

@@ -280,6 +280,8 @@ over HTTP and imports only its browser-safe subpaths.
 | Add a procedure                                                       | the group's file (`src/posts.ts`, `src/users.ts`, `src/search.ts`, `src/moderation*.ts`)                   | an `.output()` schema (shared shapes in `src/outputs.ts`); `src/router.ts` if it is a new group; an `.int.test.ts`; `generate:contract`                                                                            |
 | Change a response shape                                               | the procedure's `.output()` schema, `src/outputs.ts`                                                       | additive only (add fields or enum values); `generate:contract`; CI's compatibility job refuses breaking changes                                                                                                    |
 | Change what app clients see before sign-in                            | `src/client.ts` (`client.config`), `src/client-constants.ts`                                               | `generate:contract`; `client-constants.json`                                                                                                                                                                       |
+| Change app sign-in (clients, redirects, codes, exchange)              | `src/app-auth.ts`, `src/app-clients.ts`                                                                    | `src/app-clients.test.ts`, `src/app-auth.int.test.ts`; `../auth/src/app-sessions.ts`; the contract doc's sign-in section                                                                                           |
+| Change device sessions                                                | `src/sessions.ts`                                                                                          | `src/app-auth.int.test.ts`; the hub's `endSession` in `apps/server/worker/message-hub.ts`                                                                                                                          |
 | Add a paginated list                                                  | `src/pagination.ts` (`keysetPage`) at the call site                                                        | a matching index in `packages/db/src/schema/app.ts`                                                                                                                                                                |
 | Change a rate limit                                                   | `src/rate-limit.ts` (`RATE_LIMITS`)                                                                        | `src/rate-limit.test.ts`                                                                                                                                                                                           |
 | Change the public profile shape                                       | `src/users.ts` (`publicUserColumns`)                                                                       | `src/users.int.test.ts` pins the invariant first                                                                                                                                                                   |
@@ -363,6 +365,17 @@ account access and deployment allow remote validation.
   so its author can always sign in — and requiring that session is what lets
   the attachments come back through the ordinary `/media/` route instead of
   needing a second anonymous way to reach object storage.
+- **`sessionProcedure` is the consent-exempt base.** It requires a session
+  but not current consent or onboarding, for exactly the procedures an account
+  needs while it owes something: `session.list`, `session.revoke`,
+  `session.signOut` (and the account-state procedures). `router.int.test.ts`
+  pins that set; everything else builds from `protectedProcedure`.
+- **App sign-in codes are issued only by `respondToAuthorization`.** It is not
+  a procedure: the HTTP boundary hands it the authorize page's top-level form
+  POST so the code goes out in a 303 and never reaches page script. The code is
+  hashed at rest, single-use (one `DELETE ... RETURNING` with the expiry in its
+  predicate), PKCE S256-bound and expires in 60 seconds; `appAuth.exchange`
+  burns it on any mismatch and checks bans before creating the session.
 - **`protectedProcedure` carries the legal consent gate.** An account whose
   recorded acceptance is absent or names a superseded version is refused
   FORBIDDEN, because `packages/auth`'s create hook can only cover

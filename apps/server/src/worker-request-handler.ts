@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
+import { isSignedSessionToken } from "@my-tuums/auth/app-sessions";
 import {
   APP_CLIENT_HEADER,
   parseAppClientHeader,
@@ -9,7 +10,9 @@ import {
 } from "./app-client.js";
 
 type SessionLookup =
-  { kind: "authenticated"; userId: string } | { kind: "anonymous" } | { kind: "unavailable" };
+  | { kind: "authenticated"; userId: string; sessionId: string }
+  | { kind: "anonymous" }
+  | { kind: "unavailable" };
 
 export interface WorkerRequestDependencies {
   origin: string;
@@ -24,14 +27,21 @@ export interface WorkerRequestDependencies {
   handleClientApi(request: Request, requestId: string): Promise<Response | null>;
   /** Per-platform app floors on the client surface. The web sends no client header. */
   minimumClientVersions?: MinimumClientVersions;
+  /** The session cookie name a bearer credential is presented as to session resolution. */
+  sessionCookieName: string;
+  /**
+   * Answers the authorize page's confirmation form, already admitted as a
+   * same-origin top-level navigation and bounded. Returns the 303 to the app.
+   */
+  authorizeAppClient(request: Request): Promise<Response>;
   resolveMedia(
     key: string,
     viewerId: string | null,
     request: Request,
     waitUntil?: (promise: Promise<unknown>) => void,
   ): Promise<Response | null>;
-  /** The authenticated user's live message-event stream (GET /events/messages). */
-  streamMessageEvents(userId: string, request: Request): Promise<Response>;
+  /** The authenticated session's live message-event stream (GET /events/messages). */
+  streamMessageEvents(userId: string, sessionId: string, request: Request): Promise<Response>;
   /** Explicit asset lookup; configure the binding without an automatic SPA fallback. */
   fetchAsset(request: Request): Promise<Response>;
   /** Public post/game metadata is injected only when serving the app document. */
@@ -49,6 +59,26 @@ const appealPath = "/rpc/moderation/appealOpen";
 const clientApiRoot = "/api/v1";
 /** Outdated apps may still read the configuration that tells them to upgrade. */
 const clientConfigPath = "/api/v1/client/config";
+/** The authorize page's confirmation form posts here (the native client program). */
+const appAuthorizePath = "/api/app-auth/authorize";
+/** The https callbacks apps register; reached in a browser only when no app took the link. */
+const appCallbackRoot = "/app/callback";
+
+/** The routes that accept `Authorization: Bearer`; every other route never sees the header. */
+function acceptsBearer(path: string): boolean {
+  return prefix(path, clientApiRoot) || prefix(path, "/media") || prefix(path, "/events/messages");
+}
+
+type BearerCredential = { kind: "absent" } | { kind: "invalid" } | { kind: "token"; token: string };
+
+/** The request's bearer credential; anything but a signed session token is invalid. */
+function bearerCredential(value: string | null): BearerCredential {
+  if (value === null) return { kind: "absent" };
+  const match = /^Bearer ([^\s]+)$/.exec(value.trim());
+  return match && isSignedSessionToken(match[1])
+    ? { kind: "token", token: match[1] }
+    : { kind: "invalid" };
+}
 
 function hasSessionCookie(request: Request): boolean {
   return (
@@ -231,6 +261,19 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     // cookie there is nothing for a cross-site request to ride, so the surface
     // needs no CSRF token and sends no CORS headers.
     if (prefix(path, clientApiRoot)) headers.delete("cookie");
+    // App clients authenticate with a bearer credential on exactly three
+    // routes. It is presented to session resolution as the session cookie it
+    // equals, so there is one session implementation. Every other route,
+    // `/rpc` and the page gate included, stays cookie-only.
+    const bearer = bearerCredential(headers.get("authorization"));
+    headers.delete("authorization");
+    if (bearer.kind !== "absent" && acceptsBearer(path)) {
+      if (bearer.kind === "invalid")
+        return prefix(path, clientApiRoot)
+          ? clientApiError(new ORPCError("UNAUTHORIZED"))
+          : reply(401, "Unauthorized");
+      headers.set("cookie", `${deps.sessionCookieName}=${bearer.token}`);
+    }
     request = new Request(request, { headers });
     try {
       if ((path === "/health" || path === "/live") && !url.search) {
@@ -282,6 +325,30 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
         } finally {
           if (large) largeRpcInFlight -= 1;
         }
+      }
+      if (path === appAuthorizePath) {
+        if (request.method !== "POST") return reply(405, "Method not allowed", { Allow: "POST" });
+        // Only a person pressing the page's own button reaches this: a
+        // same-origin, top-level document navigation. Script (fetch, XHR),
+        // frames and cross-site forms are refused, so the code in the redirect
+        // never reaches page script and cannot be requested by another site.
+        if (
+          request.headers.get("origin") !== origin ||
+          request.headers.get("sec-fetch-site") !== "same-origin" ||
+          request.headers.get("sec-fetch-mode") !== "navigate" ||
+          request.headers.get("sec-fetch-dest") !== "document"
+        )
+          return reply(403, "Forbidden");
+        if (
+          !request.headers
+            .get("content-type")
+            ?.toLowerCase()
+            .startsWith("application/x-www-form-urlencoded")
+        )
+          return reply(415, "Unsupported media type");
+        if (declared === null) return reply(411, "Length required");
+        if (declared > RPC_SMALL_BODY_BYTES) return payloadTooLarge(request);
+        return await deps.authorizeAppClient(await boundedRequest(request, RPC_SMALL_BODY_BYTES));
       }
       if (prefix(path, clientApiRoot)) {
         const client = parseAppClientHeader(request.headers.get(APP_CLIENT_HEADER));
@@ -356,10 +423,18 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
         const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
         if (session?.kind === "unavailable") return reply(503, "Service unavailable");
         if (!session || session.kind !== "authenticated") return reply(401, "Unauthorized");
-        return deps.streamMessageEvents(session.userId, request);
+        return deps.streamMessageEvents(session.userId, session.sessionId, request);
       }
       if (request.method !== "GET" && request.method !== "HEAD")
         return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
+
+      // An app callback that no installed app captured lands here. Move the
+      // browser off the URL carrying the code before any document commits it.
+      if (prefix(path, appCallbackRoot))
+        return reply(303, "", {
+          Location: "/authorize/complete",
+          "Referrer-Policy": "no-referrer",
+        });
 
       const isAsset = assetPath(url.pathname);
       if (!isAsset && !isSignedOutPath(url.pathname)) {

@@ -3,6 +3,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { isSignedInAtom, needsDobAtom, viewerHandleAtom } from "@/atoms/session";
 import { offerTwoFactorAtom } from "@/atoms/onboarding";
+import { pendingAppAuthorizationDestination } from "@/lib/app-authorization";
 import { sanitizeDestination } from "@/lib/redirect";
 
 /**
@@ -83,7 +84,12 @@ export function useRedirectWhenSignedIn(redirectFromSearch?: string | null): voi
       return;
     }
 
-    const redirect = sanitizeDestination(redirectFromSearch);
+    // An app sign-in this tab started (`/authorize`) outranks the profile:
+    // `/welcome` carries no `?redirect=`, so a sign-up that detoured through
+    // it would otherwise lose the app it came from.
+    const redirect =
+      sanitizeDestination(redirectFromSearch) ??
+      sanitizeDestination(pendingAppAuthorizationDestination());
     if (redirect && handle && !needsDob) {
       void navigate({ href: redirect, replace: true });
       return;

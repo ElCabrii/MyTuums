@@ -1034,6 +1034,7 @@ describe("the push layer is strictly best-effort", () => {
       ...contextFor(sender),
       messageNotifier: {
         notify: () => Promise.reject(new Error("synthetic hub outage")),
+        endSession: () => Promise.reject(new Error("synthetic hub outage")),
       },
     };
 

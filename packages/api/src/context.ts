@@ -46,6 +46,8 @@ export interface ApiServices {
 
 export interface Context extends ApiServices {
   session: Session;
+  /** The auth instance, for the few procedures that act through Better Auth itself. */
+  auth?: Auth;
   /** Set by procedure middleware after checking its authorization requirements. */
   user?: SessionUser;
   requestId: string;
@@ -60,5 +62,5 @@ export async function createContext({
   ...services
 }: ApiServices & { auth: Auth; headers: Headers; requestId: string }): Promise<Context> {
   const session = await auth.api.getSession({ headers });
-  return { ...services, session, requestId, headers };
+  return { ...services, auth, session, requestId, headers };
 }

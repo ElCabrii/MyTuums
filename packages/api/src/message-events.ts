@@ -30,6 +30,12 @@ export type MessagePushEvent =
  */
 export interface MessageNotifier {
   notify(userId: string, event: MessagePushEvent): Promise<void>;
+  /**
+   * Closes `sessionId`'s live streams after that session is revoked, instead
+   * of waiting for the stream lifetime bound. The client's reconnect then
+   * fails authorization. Other sessions' streams are untouched.
+   */
+  endSession(userId: string, sessionId: string): Promise<void>;
 }
 
 /**
@@ -38,7 +44,10 @@ export interface MessageNotifier {
  * package must compile without Cloudflare's runtime types.
  */
 export function createMessageNotifier(hubs: {
-  getByName(name: string): { publish(event: MessagePushEvent): Promise<void> };
+  getByName(name: string): {
+    publish(event: MessagePushEvent): Promise<void>;
+    endSession(sessionId: string): Promise<void>;
+  };
 }): MessageNotifier {
   return {
     async notify(userId, event) {
@@ -46,6 +55,9 @@ export function createMessageNotifier(hubs: {
       // per the design in issue #408: one hub instance per user. The name is
       // never exposed cross-user and carries no secret.
       await hubs.getByName(userId).publish(event);
+    },
+    async endSession(userId, sessionId) {
+      await hubs.getByName(userId).endSession(sessionId);
     },
   };
 }
@@ -55,6 +67,20 @@ export function createMessageNotifier(hubs: {
  * or absent notifier must never fail (or roll back) a committed mutation,
  * and never turn a successful send into an error response.
  */
+/** Best-effort stream closure after a committed revocation; never fails the revocation. */
+export async function endSessionStreams(
+  notifier: MessageNotifier | null,
+  userId: string,
+  sessionId: string,
+): Promise<void> {
+  if (!notifier) return;
+  try {
+    await notifier.endSession(userId, sessionId);
+  } catch {
+    // The stream lifetime bound still reauthorizes within ten minutes.
+  }
+}
+
 export async function publishMessageEvent(
   notifier: MessageNotifier | null,
   userId: string,

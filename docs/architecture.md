@@ -99,18 +99,20 @@ request. Video source/encoding is owned by Stream; images and game covers use R2
 Every response carries a generated `x-request-id`. Exact host, Access and trusted
 edge identity admission precede dispatch, including health and static assets.
 
-| Order | Match                          | Gate                                                                    |
-| ----- | ------------------------------ | ----------------------------------------------------------------------- |
-| 1     | `GET /health`                  | D1 health after Access                                                  |
-| 2     | normalized `/api/auth/admin/*` | always 404                                                              |
-| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                   |
-| 4     | `/rpc`                         | declared/actual byte caps, large-body session gate, bounded concurrency |
-| 4a    | `/api/v1`                      | cookies stripped, no CORS; same caps and large-body gate; app 426 floor |
-| 5     | `/media`                       | GET/HEAD, current per-key authorization                                 |
-| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream   |
-| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate            |
-| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                 |
-| 9     | missing/fault                  | private 404/500 with content-free event                                 |
+| Order | Match                          | Gate                                                                               |
+| ----- | ------------------------------ | ---------------------------------------------------------------------------------- |
+| 1     | `GET /health`                  | D1 health after Access                                                             |
+| 2     | normalized `/api/auth/admin/*` | always 404                                                                         |
+| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                              |
+| 4     | `/rpc`                         | declared/actual byte caps, large-body session gate, bounded concurrency            |
+| 4a    | `/api/v1`                      | cookies stripped, no CORS; same caps and large-body gate; app 426 floor            |
+| 4b    | `POST /api/app-auth/authorize` | cookie session; same-origin top-level navigation only; 16 KiB form; 303 to the app |
+| 5     | `/media`                       | GET/HEAD, current per-key authorization                                            |
+| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream              |
+| 6a    | `GET /app/callback/*`          | 303 to `/authorize/complete`, dropping the sign-in code from the URL               |
+| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate                       |
+| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                            |
+| 9     | missing/fault                  | private 404/500 with content-free event                                            |
 
 Media authorization runs before I/O and again before delivery; session-store
 failure denies media. Only the page shell retains its fail-open presentation
@@ -152,6 +154,8 @@ The router's top-level groups:
 - `message` — `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember` (direct and group private messages)
 - `moderation` — reports, blocks, the queue, the staff actions, the audit log, appeals
 - `client` — `config`: public, cacheable app-client configuration (version floors, features, legal version, limits)
+- `appAuth` — `authorization` (the authorize page's request check) and `exchange` (app sign-in code for a session)
+- `session` — the caller's devices: `list`, `revoke`, `signOut` (reachable while consent or onboarding is owed)
 
 There is deliberately no RPC-level health check; liveness is plain HTTP at
 `/health`.
@@ -203,6 +207,16 @@ lastLoginMethod, admin, i18n. `trustedOrigins` is `[webOrigin]` only.
 Session resolution goes through `auth.api.getSession` on every request — there
 is deliberately no session cookie cache, because a revoked session must stop
 authenticating immediately.
+
+App clients (the native client program) sign in through the web. The
+`/authorize` page confirms, `respondToAuthorization` (`packages/api/src/app-auth.ts`)
+mints a single-use PKCE-bound code, and `appAuth.exchange` creates a new Better
+Auth session through its internal adapter (`packages/auth/src/app-sessions.ts`)
+with `session.client_id` set. The app holds the signed session token as a bearer
+credential; the HTTP boundary presents it to `getSession` as the session cookie
+it equals on `/api/v1`, `/media` and `/events/messages`, and deletes the
+`Authorization` header on every other route. App sessions slide to thirty days
+from last use; browser sessions keep Better Auth's seven.
 
 User-field rules are enforced by the `databaseHooks` in
 `packages/auth/src/dob.ts`, `packages/auth/src/profile.ts` and

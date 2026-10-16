@@ -38,6 +38,7 @@ type HubBindings = {
     getByName(name: string): {
       fetch(url: string): Promise<Response>;
       publish(event: MessagePushEvent): Promise<void>;
+      endSession(sessionId: string): Promise<void>;
     };
   };
 };
@@ -100,8 +101,10 @@ it.each(["preview", "production"])(
 );
 
 /** One live connection: consumes the initial retry frame, then reads events. */
-async function connect(name: string) {
-  const response = await HUBS.getByName(name).fetch("https://hub/connect");
+async function connect(name: string, session?: string) {
+  const response = await HUBS.getByName(name).fetch(
+    session ? `https://hub/connect?session=${session}` : "https://hub/connect",
+  );
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
   const reader = response.body!.getReader();
@@ -174,6 +177,21 @@ it("a disconnected reader drops out without breaking fan-out to the rest", async
   await HUBS.getByName("cleanup-user").publish({ kind: "unread" });
   expect((await staying.read()).chunk).toContain(`"kind":"unread"`);
   await staying.reader.cancel();
+});
+
+it("closes a revoked session's streams after telling them why, and only that session's", async () => {
+  const revoked = await connect("revoked-user", "session-a");
+  const other = await connect("revoked-user", "session-b");
+
+  await HUBS.getByName("revoked-user").endSession("session-a");
+
+  expect((await revoked.read()).chunk).toBe(
+    `event: session\ndata: ${JSON.stringify({ kind: "session", state: "ended" })}\n\n`,
+  );
+  expect((await revoked.read()).done).toBe(true);
+  await HUBS.getByName("revoked-user").publish({ kind: "unread" });
+  expect((await other.read()).chunk).toContain(`"kind":"unread"`);
+  await other.reader.cancel();
 });
 
 it("refuses unknown paths", async () => {

@@ -3,6 +3,8 @@ export { appRouter, type AppRouter } from "./router.js";
 export { createContext, type ApiServices, type Context } from "./context.js";
 export { isClientSurfaceProcedure } from "./client-surface.js";
 export type { ClientPolicy } from "./client.js";
+export { respondToAuthorization } from "./app-auth.js";
+export { slideAppSession } from "./sessions.js";
 export { createAppealTokenSigner } from "./appeal-token.js";
 export { createR2Storage } from "./r2-storage.js";
 export { createVideoUploads } from "./video-uploads.js";

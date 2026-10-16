@@ -1868,6 +1868,33 @@ export const pushSubscription = sqliteTable(
   ],
 );
 
+/**
+ * Single-use app sign-in codes (the native client program, RFC 8252 + PKCE).
+ *
+ * The authorize page mints one after the signed-in person confirms; the app
+ * exchanges it within a minute for its own session. Only a SHA-256 hash of the
+ * code is stored, so a database read cannot replay one. The exchange deletes
+ * the row in the same statement that checks its expiry, so a code is consumed
+ * exactly once even under concurrent exchanges. Rows cascade with the account.
+ */
+export const appAuthorizationCode = sqliteTable(
+  "app_authorization_code",
+  {
+    codeHash: text("code_hash").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    codeChallenge: text("code_challenge").notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(cast(unixepoch('subsec') * 1000 as integer))`),
+  },
+  (t) => [index("app_authorization_code_expiry_idx").on(t.expiresAt)],
+);
+
 /** The notification-insert trigger commits delivery obligations with the event. */
 export const pushDelivery = sqliteTable(
   "push_delivery",

@@ -181,6 +181,10 @@ function createTestRouteTree(ui: ReactNode) {
     // has to exist in the tree for `Route.useSearch()` to resolve, same as
     // `/search` and `/appeal` above.
     stubRoute("/two-factor"),
+    // App sign-in (the native client program): the confirmation and its
+    // landing page for a browser that no app captured.
+    stubRoute("/authorize/"),
+    stubRoute("/authorize/complete"),
   ]);
 }
 

@@ -128,7 +128,8 @@ function prepareImport(
       throw new Error("Duplicate source table.");
     // Tables that legitimately postdate the production snapshot's format:
     // native runtime tables, and application tables introduced after the
-    // last snapshot was captured (messages, push and game translations). Everything
+    // last snapshot was captured (messages, push, game translations and app
+    // sign-in codes). Everything
     // else must be present — a genuinely missing table is drift, not novelty.
     const nativeOnly = new Set([
       "__drizzle_migrations",
@@ -145,6 +146,7 @@ function prepareImport(
       "message",
       "push_subscription",
       "push_delivery",
+      "app_authorization_code",
 
       "message_attachment",
     ]);

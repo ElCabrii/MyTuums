@@ -167,6 +167,17 @@ export default defineConfig({
         target: rpcTarget,
         changeOrigin: true,
       },
+      // App sign-in's confirmation form and the callback fallback (both
+      // answered by the Worker with a 303), so the authorize page works
+      // through this development origin too.
+      "/api/app-auth": {
+        target: rpcTarget,
+        changeOrigin: true,
+      },
+      "/app/callback": {
+        target: rpcTarget,
+        changeOrigin: true,
+      },
       // Uploaded avatars and banners. The server answers these with a 302 to a
       // presigned bucket URL, so the proxy must NOT follow the redirect —
       // `autoRedirect` is off by default, and the browser has to be the one
