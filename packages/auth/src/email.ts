@@ -110,7 +110,11 @@ const ACTION_LABELS = {
     en: "Appeal this decision",
     fr: "Contester cette décision",
   },
-} satisfies Record<"verify" | "reset" | "appeal", Record<EmailLocale, string>>;
+  deleteAccount: {
+    en: "Review the deletion",
+    fr: "Vérifier la suppression",
+  },
+} satisfies Record<"verify" | "reset" | "appeal" | "deleteAccount", Record<EmailLocale, string>>;
 
 /** The email locale for this request: the PARAGLIDE_LOCALE cookie when it is exactly "fr", else the base locale. */
 export function localeFromRequest(headers: Headers | undefined): EmailLocale {
@@ -217,6 +221,16 @@ const copy = {
     fr: (url: string) => ({
       subject: "Réinitialisez votre mot de passe MyTuums",
       text: `Choisissez un nouveau mot de passe avec le lien ci-dessous :\n\n${url}\n\nSi vous n'avez pas demandé de réinitialisation, ignorez ce message : votre mot de passe actuel reste valable.`,
+    }),
+  },
+  deleteAccount: {
+    en: (url: string) => ({
+      subject: "Confirm deleting your MyTuums account",
+      text: `Someone asked to delete your MyTuums account. To review what will be deleted and confirm, open this link within an hour while signed in:\n\n${url}\n\nIf you didn't ask for this, ignore this message: nothing is deleted unless you confirm, and you may want to change your password.`,
+    }),
+    fr: (url: string) => ({
+      subject: "Confirmez la suppression de votre compte MyTuums",
+      text: `Une demande de suppression de votre compte MyTuums a été faite. Pour voir ce qui sera supprimé et confirmer, ouvrez ce lien dans l'heure en étant connecté :\n\n${url}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message : rien n'est supprimé sans votre confirmation, et nous vous conseillons de changer votre mot de passe.`,
     }),
   },
   /**
@@ -397,6 +411,17 @@ export async function verificationEmail(
 ): Promise<Omit<OutgoingEmail, "to">> {
   return brandedEmail(webOrigin, copy.verify[locale](url), locale, {
     action: { url, label: ACTION_LABELS.verify[locale] },
+  });
+}
+
+/** Builds the account-deletion confirmation email: a link to the web page that confirms it. */
+export async function accountDeletionEmail(
+  webOrigin: string,
+  url: string,
+  locale: EmailLocale,
+): Promise<Omit<OutgoingEmail, "to">> {
+  return brandedEmail(webOrigin, copy.deleteAccount[locale](url), locale, {
+    action: { url, label: ACTION_LABELS.deleteAccount[locale] },
   });
 }
 

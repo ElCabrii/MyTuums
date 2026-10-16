@@ -12,6 +12,7 @@
  * for the three routes that accept bearer credentials (`/api/v1`, `/media`,
  * `/events/messages`), so session resolution has exactly one implementation.
  */
+import { isAPIError } from "better-auth/api";
 import { makeSignature } from "better-auth/crypto";
 import type { Auth } from "./index.js";
 
@@ -23,16 +24,6 @@ export const APP_SESSION_REFRESH_MS = 24 * 60 * 60 * 1000;
 
 /** Longest stored device label (`session.user_agent`), in characters. */
 export const DEVICE_LABEL_MAX_LENGTH = 100;
-
-/**
- * A signed session token: Better Auth's 32-character alphanumeric token, a dot,
- * and the 44-character base64 HMAC. Anything else is refused before any lookup.
- */
-const SIGNED_TOKEN = /^[A-Za-z0-9]{32}\.[A-Za-z0-9+/]{43}=$/;
-
-export function isSignedSessionToken(value: string): boolean {
-  return SIGNED_TOKEN.test(value);
-}
 
 /** The session cookie name this deployment uses (`__Secure-` prefixed over HTTPS). */
 export async function sessionCookieName(auth: Auth): Promise<string> {
@@ -46,6 +37,56 @@ export function normalizeDeviceLabel(label: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, DEVICE_LABEL_MAX_LENGTH);
+}
+
+/**
+ * Request headers that resolve `rawToken`'s session through Better Auth, for
+ * server-side calls that must act as the caller (`auth.api.updateUser`,
+ * `auth.api.deleteUser`) so every endpoint hook and rule still runs.
+ * `locale` selects the language of any email the endpoint sends.
+ */
+export async function sessionHeaders(
+  auth: Auth,
+  rawToken: string,
+  locale: "en" | "fr" = "en",
+): Promise<Headers> {
+  const context = await auth.$context;
+  const signed = `${rawToken}.${await makeSignature(rawToken, context.secret)}`;
+  return new Headers({
+    cookie: `${context.authCookies.sessionToken.name}=${signed}; PARAGLIDE_LOCALE=${locale}`,
+  });
+}
+
+/**
+ * Deletes an account at once, through Better Auth's adapter (the same calls
+ * its confirmed-deletion endpoint makes). Only for an account whose address
+ * cannot receive the confirmation email and whose session is a fresh web
+ * sign-in; every other deletion goes through the emailed token.
+ */
+export async function deleteAccountNow(auth: Auth, userId: string): Promise<void> {
+  const context = await auth.$context;
+  await context.internalAdapter.deleteUser(userId);
+  await context.internalAdapter.deleteUserSessions(userId);
+  await context.internalAdapter.deleteAccounts(userId);
+}
+
+/** A refusal from one of Better Auth's endpoints, reduced to what callers branch on. */
+export interface AuthRefusal {
+  status: number;
+  /** Better Auth's own error code, such as `USERNAME_IS_ALREADY_TAKEN`. */
+  code: string | null;
+  message: string;
+}
+
+/** Classifies an error thrown by `auth.api.*`; null for anything that is not an API refusal. */
+export function authRefusal(error: Error): AuthRefusal | null {
+  if (!isAPIError(error)) return null;
+  const body = error.body;
+  return {
+    status: error.statusCode,
+    code: body && "code" in body && body.code !== undefined ? String(body.code) : null,
+    message: error.message,
+  };
 }
 
 export interface AppClientSession {

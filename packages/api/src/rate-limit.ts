@@ -212,6 +212,11 @@ export const RATE_LIMITS = {
   /** Authorize-page confirmations, per signed-in account: each mints a code. */
   appAuthIssue: { name: "appAuthIssue", limit: 10, windowMs: MINUTE },
   /**
+   * Account-deletion requests. Each one sends an email, so it is bounded like
+   * Better Auth's own mail-sending endpoints: three per five minutes.
+   */
+  accountDeletion: { name: "accountDeletion", limit: 3, windowMs: 5 * MINUTE },
+  /**
    * Avatar and banner uploads. The tightest budget here, because it is the
    * only call that costs megabytes of request body and a round trip to object
    * storage rather than a single indexed insert — and because nobody legitimately

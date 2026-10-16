@@ -236,6 +236,18 @@ large-body session gate. `moderation.appealOpen` is not mounted there
   Auth's bearer plugin is not installed, so no response ever exposes a
   `set-auth-token` header to browser script. App sessions slide to thirty days
   from last use (browser sessions keep seven); there is no refresh token.
+- **Self-serve deletion re-authenticates through the inbox.** Better Auth's
+  `deleteUser` is enabled with `sendDeleteAccountVerification`: every request
+  (`account.requestDeletion`, or `/api/auth/delete-user`, three per five
+  minutes) emails a single-use, one-hour token, and deletion happens only when
+  that token is presented by the same account's session. Session age is not
+  used for accounts with a deliverable address, because an app session can be
+  minted from an old web session. Accounts with a `.invalid` placeholder address
+  may delete only from a web session created within ten minutes. Deletion
+  removes every session (immediate revocation, streams closed) and cascades;
+  storage and Stream cleanup follow the existing durable trigger paths.
+  `moderation_action` rows and reports about the account survive by design; a
+  banned account holds no session and cannot self-delete.
 - **`hasValidSession` fails open.** A database blip degrades to "the client
   gate decides", never to a mass sign-out — a deliberate availability trade
   that the client-side gate still backstops.
@@ -298,11 +310,13 @@ lookup), so deriving it earlier would mean doing that work twice. It is never
 keyed on an IP, so the "no anonymous IP-keyed bucket" property holds there
 too.
 
-The seventeen policies in `packages/api/src/rate-limit.ts` are per-minute:
+The eighteen policies in `packages/api/src/rate-limit.ts` are per-minute
+unless stated:
 read 300, like 120, bookmark 120, favoriteGame 120, follow 60, repost 60,
 write 15, upload 10, search 120, report 20, block 30, moderate 60,
 notification markRead 60, linkCard 300, messageSend 60, appAuthExchange 30
-(keyed on the client address: no session exists yet) and appAuthIssue 10. The `linkCard`
+(keyed on the client address: no session exists yet), appAuthIssue 10 and
+accountDeletion 3 per five minutes (each request sends an email). The `linkCard`
 tier is sized like `read` because its middleware charges every call —
 cache-served cards included — and a feed asks for one card per post.
 

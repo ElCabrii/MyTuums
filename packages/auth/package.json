@@ -28,6 +28,10 @@
       "types": "./src/email.ts",
       "default": "./src/email.ts"
     },
+    "./session-token": {
+      "types": "./src/session-token.ts",
+      "default": "./src/session-token.ts"
+    },
     "./app-sessions": {
       "types": "./src/app-sessions.ts",
       "default": "./src/app-sessions.ts"

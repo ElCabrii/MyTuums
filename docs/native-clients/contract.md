@@ -133,8 +133,19 @@ there. `/api/v1` ignores cookies entirely.
 1. `GET /api/v1/client/config` (no token needed): version floors, feature
    flags, the current legal document version and every client-relevant limit.
    It is safe to cache for the length of a session.
-2. Account state (milestone M3).
-3. Content.
+2. `POST /api/v1/account/state` (with the token): the user, whether legal
+   consent is owed (`legal.required`, `legal.currentVersion`), whether
+   onboarding is owed (`onboarding.missing`: `username`, `dateOfBirth`), email
+   verification, ban state, role, and how deletion confirms. It works for a
+   session that owes consent or onboarding.
+3. If `legal.required`, show the documents at `legal.termsPath` and
+   `legal.privacyPath` on the web origin and call `account.acceptLegal` with
+   `currentVersion`. If `onboarding.required`, call `account.completeOnboarding`.
+4. Content.
+
+Call account state again after any `LEGAL_CONSENT_REQUIRED` or
+`ONBOARDING_REQUIRED` error: a Terms update can make a signed-in account owe
+consent at any time.
 
 ## 6. Errors
 
@@ -158,17 +169,22 @@ itself (schema `Error` in `packages/api/openapi.json`):
 `packages/api/client-constants.json`). Never compare `message`: it is
 human-readable and may be translated or reworded.
 
-| `data.code`                     | HTTP | Client action                                                            |
-| ------------------------------- | ---- | ------------------------------------------------------------------------ |
-| `LEGAL_CONSENT_REQUIRED`        | 403  | read account state, show the current documents, record acceptance        |
-| `ONBOARDING_REQUIRED`           | 403  | read account state, finish onboarding                                    |
-| `RANK_SNAPSHOT_INVALID`         | 400  | drop the ranked feed's snapshot and request a fresh first page (Refresh) |
-| `RATE_LIMITED`                  | 429  | wait `data.retryAfterSeconds`, then retry once                           |
-| `CLIENT_UPGRADE_REQUIRED`       | 426  | show the upgrade screen; `data.minimumVersion` is the floor              |
-| `INVALID_CLIENT_HEADER`         | 400  | a client bug: fix the `X-MyTuums-Client` header                          |
-| `INVALID_GRANT`                 | 400  | the sign-in code is unusable; start sign-in again                        |
-| `ACCOUNT_BANNED`                | 403  | show that the account is suspended; do not retry                         |
-| `INVALID_AUTHORIZATION_REQUEST` | 400  | web-only: the authorize page shows it when a request is not registered   |
+| `data.code`                                                                                                                 | HTTP | Client action                                                            |
+| --------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------ |
+| `LEGAL_CONSENT_REQUIRED`                                                                                                    | 403  | read account state, show the current documents, record acceptance        |
+| `ONBOARDING_REQUIRED`                                                                                                       | 403  | read account state, finish onboarding                                    |
+| `RANK_SNAPSHOT_INVALID`                                                                                                     | 400  | drop the ranked feed's snapshot and request a fresh first page (Refresh) |
+| `RATE_LIMITED`                                                                                                              | 429  | wait `data.retryAfterSeconds`, then retry once                           |
+| `CLIENT_UPGRADE_REQUIRED`                                                                                                   | 426  | show the upgrade screen; `data.minimumVersion` is the floor              |
+| `INVALID_CLIENT_HEADER`                                                                                                     | 400  | a client bug: fix the `X-MyTuums-Client` header                          |
+| `INVALID_GRANT`                                                                                                             | 400  | the sign-in code is unusable; start sign-in again                        |
+| `ACCOUNT_BANNED`                                                                                                            | 403  | show that the account is suspended; do not retry                         |
+| `LEGAL_VERSION_OUTDATED`                                                                                                    | 409  | show the current documents again, then retry with their version          |
+| `USERNAME_TAKEN`                                                                                                            | 409  | ask for another handle                                                   |
+| `USERNAME_INVALID_LENGTH`, `USERNAME_INVALID_CHARACTERS`, `DATE_OF_BIRTH_INVALID`, `UNDER_MINIMUM_AGE`, `VALIDATION_FAILED` | 400  | show the field error (limits are in `client.config`)                     |
+| `INVALID_DELETION_TOKEN`                                                                                                    | 400  | the deletion link is stale; request deletion again                       |
+| `REAUTHENTICATION_REQUIRED`                                                                                                 | 403  | sign in again on the web before deleting                                 |
+| `INVALID_AUTHORIZATION_REQUEST`                                                                                             | 400  | web-only: the authorize page shows it when a request is not registered   |
 
 Clients must accept `data.code` values they do not know and fall back to the
 error class. Other classes: `UNAUTHORIZED` (401) means the token is missing,
@@ -198,7 +214,42 @@ Pending in this pass (milestone M7).
 
 ## 12. Account lifecycle
 
-Pending in this pass (milestone M3).
+Code: `packages/api/src/account.ts`. All of these use `sessionProcedure`, so
+they work while consent or onboarding is owed.
+
+- **Consent.** `account.acceptLegal({ version })` records acceptance through
+  Better Auth's own update endpoint. `version` must be the `currentVersion` the
+  app showed; a newer one answers 409 `LEGAL_VERSION_OUTDATED` (show the new
+  text and ask again).
+- **Onboarding.** `account.completeOnboarding({ username?, dateOfBirth? })`,
+  with `dateOfBirth` as `YYYY-MM-DD`. Refusals carry `USERNAME_TAKEN` (409),
+  `USERNAME_INVALID_LENGTH`, `USERNAME_INVALID_CHARACTERS`,
+  `DATE_OF_BIRTH_INVALID` or `UNDER_MINIMUM_AGE` (400). Handles are lowercased.
+  First-time onboarding normally happens on the authorize page.
+- **Bans.** A banned or suspended account has no session (bans revoke every
+  session and refuse new ones): its token answers 401, and a new sign-in fails on
+  the web, which shows its own suspended screen. The exchange answers
+  `ACCOUNT_BANNED`. `account.state.ban` is there for completeness.
+- **Deletion.** `account.requestDeletion({ locale? })` starts it and answers
+  how it confirms:
+  - `email`: a one-hour link went to the account's address. It opens
+    `/delete-account?token=…` on the web, which states what is deleted and
+    deletes on an explicit press, in a browser signed in to the same account.
+    Show "Check your email".
+  - `confirm`: the account has no deliverable address (a `.invalid` placeholder
+    from Discord or Twitch) and this is a web session signed in within ten
+    minutes; the web confirms at once.
+  - `reauthenticate`: no deliverable address and no fresh web sign-in. Send
+    the person to Settings on the web to sign in again.
+
+  Apps therefore start deletion in the app (App Store 5.1.1(v)) and the
+  confirmation happens in the browser. `account.confirmDeletion({ token? })`
+  is what the web page calls; refusals are `INVALID_DELETION_TOKEN` and
+  `REAUTHENTICATION_REQUIRED`. Deletion revokes every session at once (tokens
+  answer 401, event streams close). Requests are limited to three per five
+  minutes because each sends an email.
+
+- **Apple token revocation** on deletion: section 15, milestone M4.
 
 ## 13. Shared resources
 
@@ -290,6 +341,29 @@ accepted only by preview and local development, for debug builds, because
 associated domains cannot verify there. No production custom scheme: another
 app could register the same scheme and receive the code.
 
+### Q8. What survives account deletion?
+
+Deleted with the account (D1 cascades from `user`, plus Better Auth's own
+session and account deletion): the profile, every session and push
+registration, posts and their reply trees, likes, reposts, bookmarks, follows
+and follow requests, blocks, badges, game favorites, notifications addressed to
+it, private messages it sent and its conversation memberships, reports it filed,
+its appeals, pending moderation emails, ranked-feed snapshots and unexchanged
+app sign-in codes. Stored images and voice notes, and Stream videos, are
+scheduled for deletion by the existing database triggers (durable cleanup debt
+retried by the jobs Worker), never by inline provider calls.
+
+Kept: `moderation_action` audit rows about the account (their target id has no
+foreign key; the actor id is nulled when a moderator's own account is deleted),
+reports other people filed about it with their content snapshots (FK-less
+`target_id`), and notifications other people received from it (the actor is
+nulled; the inbox stops showing them). This keeps the audit log truthful and
+appeals reviewable.
+
+Ban evasion: a banned or suspended account cannot hold a session, so it cannot
+use self-serve deletion; its deletion goes through the contact address. After
+any deletion the email address can register again; no hash of it is kept.
+
 ### Recorded deviations from the pass-1 guide
 
 - **Error codes live in `data.code`.** The guide's example codes are used
@@ -322,6 +396,12 @@ app could register the same scheme and receive the code.
 - **`sessionProcedure` is a second base.** Sign-out, the device list and
   account state must work for a session that owes consent; their set is pinned
   by `router.int.test.ts`.
+- **Deletion re-authenticates by email, not by session age.** An app session
+  can be minted from a long-lived web session, so its age proves nothing.
+  Better Auth's emailed, single-use deletion token, which must then be
+  presented by the same account's session, proves control of the inbox as well.
+  Accounts without a deliverable address need a web session signed in within
+  ten minutes.
 - **`/api/v1` coerces multipart fields.** oRPC's Zod smart-coercion plugin turns
   multipart strings into the declared types (`isPrivate=true`). It runs on the
   client surface only.

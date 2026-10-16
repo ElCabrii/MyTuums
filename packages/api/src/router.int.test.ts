@@ -121,6 +121,11 @@ describe("the session gate", () => {
       "session.list",
       "session.revoke",
       "session.signOut",
+      "account.state",
+      "account.acceptLegal",
+      "account.completeOnboarding",
+      "account.requestDeletion",
+      "account.confirmDeletion",
       // Not session-gated at all; see the sweep above.
       "moderation.appealOpen",
       "client.config",

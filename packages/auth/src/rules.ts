@@ -320,6 +320,20 @@ export function hasCompletedOnboarding(
 }
 
 // --------------------------------------------------------------------------
+// Email deliverability
+// --------------------------------------------------------------------------
+
+/**
+ * Whether mail to this address can arrive. Discord and Twitch accounts
+ * verified without an email get an RFC 2606 `.invalid` placeholder
+ * (`./social.ts`), which never routes; flows that confirm by email (account
+ * deletion) need another proof for those accounts.
+ */
+export function isDeliverableEmail(email: string): boolean {
+  return !email.trim().toLowerCase().endsWith(".invalid");
+}
+
+// --------------------------------------------------------------------------
 // Bio
 // --------------------------------------------------------------------------
 

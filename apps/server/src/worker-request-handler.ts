@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
-import { isSignedSessionToken } from "@my-tuums/auth/app-sessions";
+import { isSignedSessionToken } from "@my-tuums/auth/session-token";
 import {
   APP_CLIENT_HEADER,
   parseAppClientHeader,

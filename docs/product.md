@@ -50,6 +50,14 @@ sign-in link; post-level privacy beyond the existing visibility rules is a
   handle), then confirms "Sign in to MyTuums for Android as @name?". Each app
   sign-in is its own session; app sessions stay signed in for thirty days from
   their last use.
+- **Account deletion.** Settings, Account, Delete account (or the apps) emails
+  a one-hour confirmation link; the linked page says what is deleted and what is
+  kept, and deletes on an explicit press. Accounts whose address cannot receive
+  mail (Discord or Twitch placeholders) confirm right after a fresh sign-in.
+  Deletion removes the profile and everything the account posted or sent, signs
+  out every device, and schedules stored media for deletion; moderation records
+  about the account and reports others filed are kept. Suspended or banned
+  accounts cannot sign in, so they request deletion by email.
 - **Devices.** Settings, Security, Devices lists every browser and app the
   account is signed in on, with when each was last active, and signs any other
   one out immediately.

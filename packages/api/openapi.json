@@ -2453,7 +2453,7 @@
             "properties": {
               "code": {
                 "type": "string",
-                "description": "Known values: LEGAL_CONSENT_REQUIRED, ONBOARDING_REQUIRED, RANK_SNAPSHOT_INVALID, RATE_LIMITED, CLIENT_UPGRADE_REQUIRED, INVALID_CLIENT_HEADER, INVALID_AUTHORIZATION_REQUEST, INVALID_GRANT, ACCOUNT_BANNED."
+                "description": "Known values: LEGAL_CONSENT_REQUIRED, ONBOARDING_REQUIRED, RANK_SNAPSHOT_INVALID, RATE_LIMITED, CLIENT_UPGRADE_REQUIRED, INVALID_CLIENT_HEADER, INVALID_AUTHORIZATION_REQUEST, INVALID_GRANT, ACCOUNT_BANNED, LEGAL_VERSION_OUTDATED, USERNAME_TAKEN, USERNAME_INVALID_LENGTH, USERNAME_INVALID_CHARACTERS, DATE_OF_BIRTH_INVALID, UNDER_MINIMUM_AGE, VALIDATION_FAILED, INVALID_DELETION_TOKEN, REAUTHENTICATION_REQUIRED."
               },
               "retryAfterSeconds": {
                 "type": "integer"
@@ -8064,6 +8064,516 @@
                     }
                   },
                   "required": ["signedOut"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/state": {
+      "post": {
+        "operationId": "accountState",
+        "tags": ["account"],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/SessionUser"
+                    },
+                    "emailVerified": {
+                      "type": "boolean"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "legal": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "currentVersion": {
+                          "type": "string"
+                        },
+                        "acceptedVersion": {
+                          "type": ["string", "null"]
+                        },
+                        "acceptedAt": {
+                          "type": ["string", "null"],
+                          "format": "date-time",
+                          "x-native-type": "date"
+                        },
+                        "termsPath": {
+                          "type": "string"
+                        },
+                        "privacyPath": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "required",
+                        "currentVersion",
+                        "acceptedVersion",
+                        "acceptedAt",
+                        "termsPath",
+                        "privacyPath"
+                      ]
+                    },
+                    "onboarding": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "missing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "x-known-values": ["username", "dateOfBirth"],
+                            "description": "Known values: username, dateOfBirth. Accept unknown values."
+                          }
+                        }
+                      },
+                      "required": ["required", "missing"]
+                    },
+                    "ban": {
+                      "type": "object",
+                      "properties": {
+                        "banned": {
+                          "type": "boolean"
+                        },
+                        "expiresAt": {
+                          "type": ["string", "null"],
+                          "format": "date-time",
+                          "x-native-type": "date"
+                        },
+                        "reason": {
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["banned", "expiresAt", "reason"]
+                    },
+                    "deletionConfirmation": {
+                      "type": "string",
+                      "x-known-values": ["email", "fresh-sign-in"],
+                      "description": "Known values: email, fresh-sign-in. Accept unknown values."
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "emailVerified",
+                    "role",
+                    "legal",
+                    "onboarding",
+                    "ban",
+                    "deletionConfirmation"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/acceptLegal": {
+      "post": {
+        "operationId": "accountAcceptLegal",
+        "tags": ["account"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["version"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/SessionUser"
+                    },
+                    "emailVerified": {
+                      "type": "boolean"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "legal": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "currentVersion": {
+                          "type": "string"
+                        },
+                        "acceptedVersion": {
+                          "type": ["string", "null"]
+                        },
+                        "acceptedAt": {
+                          "type": ["string", "null"],
+                          "format": "date-time",
+                          "x-native-type": "date"
+                        },
+                        "termsPath": {
+                          "type": "string"
+                        },
+                        "privacyPath": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "required",
+                        "currentVersion",
+                        "acceptedVersion",
+                        "acceptedAt",
+                        "termsPath",
+                        "privacyPath"
+                      ]
+                    },
+                    "onboarding": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "missing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "x-known-values": ["username", "dateOfBirth"],
+                            "description": "Known values: username, dateOfBirth. Accept unknown values."
+                          }
+                        }
+                      },
+                      "required": ["required", "missing"]
+                    },
+                    "ban": {
+                      "type": "object",
+                      "properties": {
+                        "banned": {
+                          "type": "boolean"
+                        },
+                        "expiresAt": {
+                          "type": ["string", "null"],
+                          "format": "date-time",
+                          "x-native-type": "date"
+                        },
+                        "reason": {
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["banned", "expiresAt", "reason"]
+                    },
+                    "deletionConfirmation": {
+                      "type": "string",
+                      "x-known-values": ["email", "fresh-sign-in"],
+                      "description": "Known values: email, fresh-sign-in. Accept unknown values."
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "emailVerified",
+                    "role",
+                    "legal",
+                    "onboarding",
+                    "ban",
+                    "deletionConfirmation"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/completeOnboarding": {
+      "post": {
+        "operationId": "accountCompleteOnboarding",
+        "tags": ["account"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "dateOfBirth": {
+                    "type": "string",
+                    "maxLength": 32
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/SessionUser"
+                    },
+                    "emailVerified": {
+                      "type": "boolean"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "legal": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "currentVersion": {
+                          "type": "string"
+                        },
+                        "acceptedVersion": {
+                          "type": ["string", "null"]
+                        },
+                        "acceptedAt": {
+                          "type": ["string", "null"],
+                          "format": "date-time",
+                          "x-native-type": "date"
+                        },
+                        "termsPath": {
+                          "type": "string"
+                        },
+                        "privacyPath": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "required",
+                        "currentVersion",
+                        "acceptedVersion",
+                        "acceptedAt",
+                        "termsPath",
+                        "privacyPath"
+                      ]
+                    },
+                    "onboarding": {
+                      "type": "object",
+                      "properties": {
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "missing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "x-known-values": ["username", "dateOfBirth"],
+                            "description": "Known values: username, dateOfBirth. Accept unknown values."
+                          }
+                        }
+                      },
+                      "required": ["required", "missing"]
+                    },
+                    "ban": {
+                      "type": "object",
+                      "properties": {
+                        "banned": {
+                          "type": "boolean"
+                        },
+                        "expiresAt": {
+                          "type": ["string", "null"],
+                          "format": "date-time",
+                          "x-native-type": "date"
+                        },
+                        "reason": {
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["banned", "expiresAt", "reason"]
+                    },
+                    "deletionConfirmation": {
+                      "type": "string",
+                      "x-known-values": ["email", "fresh-sign-in"],
+                      "description": "Known values: email, fresh-sign-in. Accept unknown values."
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "emailVerified",
+                    "role",
+                    "legal",
+                    "onboarding",
+                    "ban",
+                    "deletionConfirmation"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/requestDeletion": {
+      "post": {
+        "operationId": "accountRequestDeletion",
+        "tags": ["account"],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "locale": {
+                    "enum": ["en", "fr"],
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "method": {
+                      "type": "string",
+                      "x-known-values": ["email", "confirm", "reauthenticate"],
+                      "description": "Known values: email, confirm, reauthenticate. Accept unknown values."
+                    }
+                  },
+                  "required": ["method"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/confirmDeletion": {
+      "post": {
+        "operationId": "accountConfirmDeletion",
+        "tags": ["account"],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["deleted"]
                 }
               }
             }

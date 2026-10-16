@@ -95,6 +95,12 @@ Each of these is a deliberate, non-default setting. The inline comment in
 
 - **No `session.cookieCache`.** A revoked session must stop authenticating
   immediately. `revokeSessionsOnPasswordReset: true` is the other half.
+- **Account deletion confirms by email.** `user.deleteUser` is enabled with
+  `sendDeleteAccountVerification`, so Better Auth always emails a one-hour
+  token whose link opens the web's `/delete-account` page; the token must be
+  presented by the same account's session. `deleteAccountNow` (in
+  `src/app-sessions.ts`) is only for accounts with a `.invalid` address on a
+  fresh web sign-in, decided in `packages/api/src/account.ts`.
 - **App sessions are ordinary sessions with `client_id` set.**
   `createAppClientSession` (`src/app-sessions.ts`, exported as
   `@my-tuums/auth/app-sessions`) creates them through Better Auth's internal

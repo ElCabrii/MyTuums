@@ -1,3 +1,4 @@
+import { accountRouter } from "./account.js";
 import { appAuthRouter } from "./app-auth.js";
 import { clientRouter } from "./client.js";
 import { gameRouter } from "./games.js";
@@ -44,6 +45,7 @@ export const appRouter = {
   client: clientRouter,
   appAuth: appAuthRouter,
   session: sessionRouter,
+  account: accountRouter,
 };
 
 /** The inferred router type, for callers that import the contract (tests, the client). */

@@ -20,6 +20,7 @@ import {
   USERNAME_MIN_LENGTH,
 } from "./rules.js";
 import {
+  accountDeletionEmail,
   localeFromRequest,
   otpEmail,
   passwordResetEmail,
@@ -240,6 +241,31 @@ export function configureAuth({
     },
 
     user: {
+      // Self-serve deletion (the native client program; App Store 5.1.1(v)).
+      // Confirmation is always an emailed, single-use, one-hour token that
+      // must be presented by the same account's session: proof of the inbox
+      // on top of the session, whatever sign-in method the account uses. The
+      // link opens the web's confirmation page, which says what is deleted.
+      // `packages/api/src/account.ts` drives this; accounts whose address
+      // cannot receive mail use its fresh-sign-in path instead. The row's
+      // deletion cascades and its triggers record storage and Stream cleanup
+      // debt; moderation audit rows survive (see docs/security.md).
+      deleteUser: {
+        enabled: true,
+        deleteTokenExpiresIn: 60 * 60,
+        sendDeleteAccountVerification: async ({ user, token }, request) => {
+          const url = new URL("/delete-account", webOrigin);
+          url.searchParams.set("token", token);
+          await sendEmail({
+            to: user.email,
+            ...(await accountDeletionEmail(
+              webOrigin,
+              url.toString(),
+              localeFromRequest(request?.headers),
+            )),
+          });
+        },
+      },
       // Every one of these is `required: false`, and that is load-bearing rather
       // than a courtesy: Better Auth throws MISSING_FIELD at parse time for any
       // required field absent from the body, and OAuth sign-ups arrive with none
@@ -471,6 +497,7 @@ export function configureAuth({
         "/two-factor/send-otp": { window: 60, max: 3 },
         "/request-password-reset": { window: 300, max: 3 },
         "/send-verification-email": { window: 300, max: 3 },
+        "/delete-user": { window: 300, max: 3 },
       },
     },
   });

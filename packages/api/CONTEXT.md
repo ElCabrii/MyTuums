@@ -368,7 +368,7 @@ account access and deployment allow remote validation.
 - **`sessionProcedure` is the consent-exempt base.** It requires a session
   but not current consent or onboarding, for exactly the procedures an account
   needs while it owes something: `session.list`, `session.revoke`,
-  `session.signOut` (and the account-state procedures). `router.int.test.ts`
+  `session.signOut` and the five `account.*` procedures. `router.int.test.ts`
   pins that set; everything else builds from `protectedProcedure`.
 - **App sign-in codes are issued only by `respondToAuthorization`.** It is not
   a procedure: the HTTP boundary hands it the authorize page's top-level form

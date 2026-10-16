@@ -156,6 +156,7 @@ The router's top-level groups:
 - `client` — `config`: public, cacheable app-client configuration (version floors, features, legal version, limits)
 - `appAuth` — `authorization` (the authorize page's request check) and `exchange` (app sign-in code for a session)
 - `session` — the caller's devices: `list`, `revoke`, `signOut` (reachable while consent or onboarding is owed)
+- `account` — `state`, `acceptLegal`, `completeOnboarding`, `requestDeletion`, `confirmDeletion` (reachable while consent or onboarding is owed)
 
 There is deliberately no RPC-level health check; liveness is plain HTTP at
 `/health`.

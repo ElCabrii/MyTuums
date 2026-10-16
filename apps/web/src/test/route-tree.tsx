@@ -185,6 +185,8 @@ function createTestRouteTree(ui: ReactNode) {
     // landing page for a browser that no app captured.
     stubRoute("/authorize/"),
     stubRoute("/authorize/complete"),
+    // Self-serve account deletion's confirmation page.
+    stubRoute("/delete-account"),
   ]);
 }
 
