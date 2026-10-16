@@ -31,6 +31,7 @@ import { textIn } from "./sql.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { visibleUser } from "./visibility.js";
 import { localizedGameSummary } from "./game-translations.js";
+import { FavoriteGame, GameCard, GameFavoriteState, GamePage, page } from "./outputs.js";
 
 const favoriteCursor = createCursorCodec(
   z
@@ -370,6 +371,7 @@ export const gameRouter = {
         locale: z.enum(LOCALE_PREFERENCES).default("en"),
       }),
     )
+    .output(GamePage)
     .handler(async ({ input, context }) => {
       const [row] = await context.db
         .select(gamePageSelection(context.user?.id ?? null, input.locale))
@@ -402,6 +404,7 @@ export const gameRouter = {
         limit: z.number().int().min(1).max(GAMES_PAGE_SIZE_MAX).default(GAMES_PAGE_SIZE),
       }),
     )
+    .output(page(GameCard))
     .handler(({ input, context }) =>
       gameKeysetPage({
         db: context.db,
@@ -426,6 +429,7 @@ export const gameRouter = {
   favorite: protectedProcedure
     .use(rateLimit(RATE_LIMITS.favoriteGame))
     .input(z.object({ slug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH) }))
+    .output(GameFavoriteState)
     .handler(({ input, context }) =>
       setGameFavorite(context.db, input.slug, context.user.id, true),
     ),
@@ -441,6 +445,7 @@ export const gameRouter = {
   unfavorite: protectedProcedure
     .use(rateLimit(RATE_LIMITS.favoriteGame))
     .input(z.object({ slug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH) }))
+    .output(GameFavoriteState)
     .handler(({ input, context }) =>
       setGameFavorite(context.db, input.slug, context.user.id, false),
     ),
@@ -463,6 +468,7 @@ export const gameRouter = {
         cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
       }),
     )
+    .output(page(FavoriteGame))
     .handler(async ({ input, context }) => {
       // The owner resolves first, through the same predicate their profile
       // reads — a missing or hidden owner is NOT_FOUND, never an empty rail

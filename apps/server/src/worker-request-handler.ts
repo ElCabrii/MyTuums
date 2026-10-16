@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
+import {
+  APP_CLIENT_HEADER,
+  parseAppClientHeader,
+  requiredUpgrade,
+  type MinimumClientVersions,
+} from "./app-client.js";
 
 type SessionLookup =
   { kind: "authenticated"; userId: string } | { kind: "anonymous" } | { kind: "unavailable" };
@@ -14,6 +20,10 @@ export interface WorkerRequestDependencies {
   /** Better Auth must retain its request-phase limiter, before parsing the bounded stream. */
   handleAuth(request: Request): Promise<Response>;
   handleRpc(request: Request, requestId: string): Promise<Response | null>;
+  /** The app-client surface (`/api/v1`): the same router in its OpenAPI encoding. */
+  handleClientApi(request: Request, requestId: string): Promise<Response | null>;
+  /** Per-platform app floors on the client surface. The web sends no client header. */
+  minimumClientVersions?: MinimumClientVersions;
   resolveMedia(
     key: string,
     viewerId: string | null,
@@ -36,6 +46,9 @@ export const WORKER_AUTH_MAX_BODY_BYTES = 1024 * 1024;
 export const WORKER_LARGE_RPC_CAPACITY = 1;
 const clientAddress = z.union([z.ipv4(), z.ipv6()]);
 const appealPath = "/rpc/moderation/appealOpen";
+const clientApiRoot = "/api/v1";
+/** Outdated apps may still read the configuration that tells them to upgrade. */
+const clientConfigPath = "/api/v1/client/config";
 
 function hasSessionCookie(request: Request): boolean {
   return (
@@ -87,9 +100,15 @@ function addScriptNonce(policy: string): string {
     .join("; ");
 }
 
+/** The OpenAPI encoding's error body: the error object itself, unwrapped. */
+function clientApiError(error: ORPCError<string, unknown>): Response {
+  return Response.json(error.toJSON(), { status: error.status });
+}
+
 function payloadTooLarge(request: Request): Response {
-  if (!prefix(canonicalPath(new URL(request.url).pathname) ?? "", "/rpc"))
-    return reply(413, "Payload too large");
+  const path = canonicalPath(new URL(request.url).pathname) ?? "";
+  if (prefix(path, clientApiRoot)) return clientApiError(new ORPCError("PAYLOAD_TOO_LARGE"));
+  if (!prefix(path, "/rpc")) return reply(413, "Payload too large");
   // The cap runs before oRPC parses a body. Preserve its documented wire
   // envelope so the real client still receives a typed PAYLOAD_TOO_LARGE error.
   const error = new ORPCError("PAYLOAD_TOO_LARGE");
@@ -208,6 +227,10 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     const ip = clientAddress.safeParse(headers.get("cf-connecting-ip"));
     if (ip.success) headers.set("x-mytuums-client-ip", ip.data);
     else if (path !== "/health" && path !== "/live") return reply(400, "Invalid client address");
+    // The client surface never sees ambient browser credentials: without a
+    // cookie there is nothing for a cross-site request to ride, so the surface
+    // needs no CSRF token and sends no CORS headers.
+    if (prefix(path, clientApiRoot)) headers.delete("cookie");
     request = new Request(request, { headers });
     try {
       if ((path === "/health" || path === "/live") && !url.search) {
@@ -256,6 +279,51 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
             large ? RPC_MAX_BODY_BYTES : RPC_SMALL_BODY_BYTES,
           );
           return (await deps.handleRpc(bounded, requestId)) ?? reply(404, "Not found");
+        } finally {
+          if (large) largeRpcInFlight -= 1;
+        }
+      }
+      if (prefix(path, clientApiRoot)) {
+        const client = parseAppClientHeader(request.headers.get(APP_CLIENT_HEADER));
+        if (client === "invalid")
+          return clientApiError(
+            new ORPCError("BAD_REQUEST", {
+              message: "The client identification header is malformed.",
+              data: { code: "INVALID_CLIENT_HEADER" },
+            }),
+          );
+        const minimumVersion =
+          client && path !== clientConfigPath
+            ? requiredUpgrade(client, deps.minimumClientVersions ?? {})
+            : null;
+        if (minimumVersion !== null)
+          return clientApiError(
+            new ORPCError("CLIENT_UPGRADE_REQUIRED", {
+              status: 426,
+              message: "This version of the app is no longer supported. Please update it.",
+              data: { code: "CLIENT_UPGRADE_REQUIRED", minimumVersion },
+            }),
+          );
+        if (declared !== null && declared > RPC_MAX_BODY_BYTES) return payloadTooLarge(request);
+        const unknownLength = request.body !== null && declared === null;
+        const large = unknownLength || (declared !== null && declared > RPC_SMALL_BODY_BYTES);
+        if (large) {
+          const session = await deps.resolveSession(request);
+          if (session.kind !== "authenticated")
+            return clientApiError(new ORPCError("UNAUTHORIZED"));
+          if (largeRpcInFlight >= WORKER_LARGE_RPC_CAPACITY)
+            return clientApiError(new ORPCError("SERVICE_UNAVAILABLE", { message: "Server busy" }));
+          largeRpcInFlight += 1;
+        }
+        try {
+          const bounded = await boundedRequest(
+            request,
+            large ? RPC_MAX_BODY_BYTES : RPC_SMALL_BODY_BYTES,
+          );
+          return (
+            (await deps.handleClientApi(bounded, requestId)) ??
+            clientApiError(new ORPCError("NOT_FOUND"))
+          );
         } finally {
           if (large) largeRpcInFlight -= 1;
         }

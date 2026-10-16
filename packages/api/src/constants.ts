@@ -9,6 +9,29 @@
 // `@my-tuums/auth/rules`, which is browser-safe on the same terms and is the
 // package that actually enforces them.
 
+/**
+ * Stable, machine-readable error reasons (the native client program).
+ *
+ * An error a client must branch on carries one of these as `data.code`. The
+ * error's own oRPC `code` (FORBIDDEN, BAD_REQUEST, ...) stays its class; this
+ * names the reason, so no client compares human-readable messages. The list
+ * only grows: never rename or remove a value.
+ */
+export const API_ERROR_CODES = [
+  "LEGAL_CONSENT_REQUIRED",
+  "ONBOARDING_REQUIRED",
+  "RANK_SNAPSHOT_INVALID",
+  "RATE_LIMITED",
+  "CLIENT_UPGRADE_REQUIRED",
+  "INVALID_CLIENT_HEADER",
+] as const;
+
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+
+/** The app-client platforms that identify themselves on `/api/v1`. */
+export const APP_PLATFORMS = ["android", "ios", "desktop"] as const;
+export type AppPlatform = (typeof APP_PLATFORMS)[number];
+
 /** Maximum length of a post, in characters, after trimming. */
 export const POST_MAX_LENGTH = 500;
 

@@ -27,6 +27,7 @@ import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { privatePostHidden } from "./visibility.js";
 import { visibleNotification } from "./notification-visibility.js";
+import { Notification, page } from "./outputs.js";
 
 /**
  * The notification surface (issue #259): the one place a like, reply,
@@ -136,6 +137,7 @@ export const notificationRouter = {
           .default(NOTIFICATION_PAGE_SIZE),
       }),
     )
+    .output(page(Notification))
     .handler(async ({ input, context }) => {
       // The moderation action's target post, aliased away from the row's own
       // `post_id` join: a `post_removed` notice links to the removed post
@@ -253,6 +255,7 @@ export const notificationRouter = {
   unreadCount: protectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({}))
+    .output(z.object({ unreadCount: z.number().int() }))
     .handler(async ({ context }) => {
       const [row] = await context.db
         .select({
@@ -296,6 +299,7 @@ export const notificationRouter = {
   markRead: protectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({}))
+    .output(z.object({ read: z.number().int() }))
     .handler(async ({ context }) => {
       const countUnread = () =>
         context.db
@@ -348,6 +352,7 @@ export const notificationRouter = {
   delete: protectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({ id: z.uuid() }))
+    .output(z.object({ success: z.boolean(), id: z.string() }))
     .handler(async ({ input, context }) => {
       const deleted = await context.db
         .delete(notification)
@@ -367,6 +372,7 @@ export const notificationRouter = {
   clearAll: protectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({}))
+    .output(z.object({ deletedCount: z.number().int() }))
     .handler(async ({ context }) => {
       const deleted = await context.db
         .delete(notification)

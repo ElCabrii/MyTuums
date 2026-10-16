@@ -40,21 +40,23 @@ the retention period recorded in [the migration record](cloudflare-production-mi
 `apps/server/src/worker-request-handler.ts` and
 `packages/api/src/constants.ts`):
 
-| Surface                       | Notes                                                                          |
-| ----------------------------- | ------------------------------------------------------------------------------ |
-| `GET /live`                   | native process liveness; no DB or session; environment admission still applies |
-| `GET /health`                 | exact match, DB-backed, returns `{"status":"ok"}`                              |
-| `/api/auth/*`                 | better-auth's own endpoints, minus `/api/auth/admin/*`                         |
-| Paths in `SIGNED_OUT_PATHS`   | the auth and legal pages, plus `/verify-email` and `/appeal`                   |
-| `/post/<id>` permalinks       | the app's public read surface (0.4.0) — see below                              |
-| `/games` and `/games/<slug>`  | public game directory pages                                                    |
-| `/media/*`                    | session-optional; every key is still authorized per viewer                     |
-| The branding page             | `about.mytuums.com` — a separate Worker with built SPA assets                  |
-| `game.list`/`game.bySlug`     | public game catalog reads                                                      |
-| Static assets                 | anything with a file extension — the SPA cannot boot otherwise                 |
-| `moderation.appealOpen` (RPC) | capability-gated, not session-gated — see below                                |
-| `post.thread`/`post.list`     | session-optional reads; `list` admits an anonymous caller only on              |
-| (reply modes)/`post.linkCard` | its `parentId`/`continuationRootId` modes — the permalink's halves             |
+| Surface                       | Notes                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| `GET /live`                   | native process liveness; no DB or session; environment admission still applies  |
+| `GET /health`                 | exact match, DB-backed, returns `{"status":"ok"}`                               |
+| `/api/auth/*`                 | better-auth's own endpoints, minus `/api/auth/admin/*`                          |
+| Paths in `SIGNED_OUT_PATHS`   | the auth and legal pages, plus `/verify-email` and `/appeal`                    |
+| `/post/<id>` permalinks       | the app's public read surface (0.4.0) — see below                               |
+| `/games` and `/games/<slug>`  | public game directory pages                                                     |
+| `/media/*`                    | session-optional; every key is still authorized per viewer                      |
+| The branding page             | `about.mytuums.com` — a separate Worker with built SPA assets                   |
+| `game.list`/`game.bySlug`     | public game catalog reads                                                       |
+| Static assets                 | anything with a file extension — the SPA cannot boot otherwise                  |
+| `moderation.appealOpen` (RPC) | capability-gated, not session-gated — see below                                 |
+| `client.config` (both)        | static deployment configuration for app clients; reads nothing about the caller |
+| `/api/v1/*`                   | the app-client surface; cookies stripped, bearer only, no CORS — see below      |
+| `post.thread`/`post.list`     | session-optional reads; `list` admits an anonymous caller only on               |
+| (reply modes)/`post.linkCard` | its `parentId`/`continuationRootId` modes — the permalink's halves              |
 
 **`/api/auth/admin/*` returns 404 before the auth handler sees it.** The
 better-auth admin plugin gates on its own `adminRoles` option, which cannot
@@ -123,7 +125,23 @@ appealable/current/latest gates, the replay policy and the insert whose unique
 constraints settle a race the pre-read cannot. That ordering — verify, then
 charge, then read — is the module's invariant, not the procedure's.
 
-Anything else building on `baseProcedure` is a bug.
+`client.config` is the one other `baseProcedure` consumer: it returns static
+deployment configuration (app version floors, feature flags, the legal
+version, published limits), reads no session field and is IP- or user-keyed
+under the `read` budget. Anything else building on `baseProcedure` is a bug.
+
+### The app-client surface: `/api/v1`
+
+`/api/v1` mounts the same router as `/rpc` in oRPC's OpenAPI encoding, for the
+Android, iOS and desktop apps. Every procedure keeps its gates, budgets and
+visibility predicates; there are no app-only shortcuts. The HTTP boundary
+deletes the `Cookie` header before anything resolves a session, so ambient
+browser credentials never authenticate here; the surface therefore needs no
+CSRF token, and it sends no CORS headers, so no web page can call it with
+credentials. Bodies keep `/rpc`'s declared and actual byte caps and the
+large-body session gate. `moderation.appealOpen` is not mounted there
+(`packages/api/src/client-surface.ts`): its smaller body ceiling is tied to the
+`/rpc` path, and appeals stay in the browser.
 
 ## Authentication and sessions
 

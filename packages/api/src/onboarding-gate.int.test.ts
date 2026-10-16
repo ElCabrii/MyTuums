@@ -57,7 +57,11 @@ describe("protectedProcedure onboarding gate", () => {
 
     await expect(
       call(appRouter.post.create, { content: "hello" }, { context: contextFor(stale) }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN", message: ONBOARDING_REQUIRED_MESSAGE });
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: ONBOARDING_REQUIRED_MESSAGE,
+      data: { code: "ONBOARDING_REQUIRED" },
+    });
   });
 
   it("refuses a session that never claimed a handle", async () => {

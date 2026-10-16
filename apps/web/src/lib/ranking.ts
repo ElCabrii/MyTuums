@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/client";
-import { RANK_SNAPSHOT_INVALID_MESSAGE } from "@my-tuums/api/constants";
+import { z } from "zod";
+import type { ApiErrorCode } from "@my-tuums/api/constants";
 import type { PostListPage } from "@/lib/orpc";
 
 /**
@@ -29,11 +30,15 @@ export function getFeedRanking(pages: PostListPage[] | undefined): RankingMetada
   return undefined;
 }
 
+const snapshotInvalid = z.object({
+  code: z.literal("RANK_SNAPSHOT_INVALID" satisfies ApiErrorCode),
+});
+
 /** Invalid snapshot resumes need Refresh, not a retry with the same snapshot. */
 export function isSnapshotExpiredError(error: Error | null): boolean {
   return (
     error instanceof ORPCError &&
     error.code === "BAD_REQUEST" &&
-    error.message === RANK_SNAPSHOT_INVALID_MESSAGE
+    snapshotInvalid.safeParse(error.data).success
   );
 }

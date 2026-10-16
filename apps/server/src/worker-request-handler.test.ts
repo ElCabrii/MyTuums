@@ -40,6 +40,14 @@ async function fixture(overrides: Partial<WorkerRequestDependencies> = {}) {
         ip: request.headers.get("x-mytuums-client-ip"),
       });
     },
+    async handleClientApi(request, requestId) {
+      return Response.json({
+        route: "client",
+        requestId,
+        body: await request.text(),
+        cookie: request.headers.get("cookie"),
+      });
+    },
     resolveMedia: (key, viewer) => Promise.resolve(new Response(`${key}:${viewer}`)),
     streamMessageEvents: () =>
       Promise.resolve(
@@ -184,6 +192,92 @@ it("caps declared and actual RPC bytes, including a falsely small Content-Length
       )
     ).status,
   ).toBe(200);
+});
+
+it("serves the client surface without ambient credentials or CORS, under the RPC byte caps", async () => {
+  const handle = await fixture();
+  const response = await handle(
+    request("/api/v1/me", {
+      method: "POST",
+      body: "{}",
+      headers: {
+        cookie: "better-auth.session_token=browser-session",
+        origin: "https://attacker.example",
+        "content-length": "2",
+      },
+    }),
+  );
+  expect(await response.json()).toMatchObject({ route: "client", cookie: null });
+  expect([...response.headers.keys()].filter((name) => name.startsWith("access-control-"))).toEqual(
+    [],
+  );
+
+  const declared = await handle(
+    request("/api/v1/post/create", {
+      method: "POST",
+      body: "x",
+      headers: { "content-length": String(RPC_MAX_BODY_BYTES + 1) },
+    }),
+  );
+  expect(declared.status).toBe(413);
+  // The OpenAPI encoding's envelope is the error object itself, not RPC's `{ json }`.
+  expect(await declared.json()).toMatchObject({ code: "PAYLOAD_TOO_LARGE", status: 413 });
+  expect(
+    (
+      await handle(
+        request("/api/v1/post/create", {
+          method: "POST",
+          body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+          headers: { "content-length": "1" },
+        }),
+      )
+    ).status,
+  ).toBe(413);
+
+  let dispatched = false;
+  const anonymous = await fixture({
+    resolveSession: () => Promise.resolve({ kind: "anonymous" }),
+    handleClientApi: () => {
+      dispatched = true;
+      return Promise.resolve(new Response("unexpected"));
+    },
+  });
+  const upload = await anonymous(
+    request("/api/v1/user/uploadImage", {
+      method: "POST",
+      body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+    }),
+  );
+  expect(upload.status).toBe(401);
+  expect(dispatched).toBe(false);
+});
+
+it("answers apps below their platform floor with 426 and a stable code, and never refuses the web", async () => {
+  const handle = await fixture({ minimumClientVersions: { android: "1.2.0" } });
+  const call = (client?: string, path = "/api/v1/me") => {
+    const headers = new Headers();
+    if (client) headers.set("x-mytuums-client", client);
+    const init: RequestInit = path.endsWith("/config")
+      ? { method: "GET", headers }
+      : { method: "POST", body: "{}", headers };
+    return handle(request(path, init));
+  };
+
+  const outdated = await call("android/1.1.9 (119)");
+  expect(outdated.status).toBe(426);
+  expect(await outdated.json()).toMatchObject({
+    code: "CLIENT_UPGRADE_REQUIRED",
+    data: { code: "CLIENT_UPGRADE_REQUIRED", minimumVersion: "1.2.0" },
+  });
+  expect((await call("android/1.2.0 (120)")).status).toBe(200);
+  expect((await call("ios/0.0.1 (1)")).status).toBe(200);
+  expect((await call()).status).toBe(200);
+  // An outdated app may still read the configuration that tells it to upgrade.
+  expect((await call("android/1.0.0 (100)", "/api/v1/client/config")).status).toBe(200);
+
+  const malformed = await call("android 1.2");
+  expect(malformed.status).toBe(400);
+  expect(await malformed.json()).toMatchObject({ data: { code: "INVALID_CLIENT_HEADER" } });
 });
 
 it("keeps appeal bodies small even when encoded or sent without a declared length", async () => {

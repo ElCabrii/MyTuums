@@ -197,7 +197,7 @@ describe("post-cache", () => {
       }));
 
       const page = queryClient.getQueryData<InfiniteData<PostListPage>>(key)?.pages[0];
-      if (!page || !("continuations" in page)) throw new Error("Missing continuation fixture");
+      if (!page?.continuations) throw new Error("Missing continuation fixture");
       expect(page.continuations[0]?.items[0]).toMatchObject({
         likeCount: 3,
         viewerHasLiked: true,

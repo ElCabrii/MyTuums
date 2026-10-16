@@ -2,6 +2,8 @@ import { closeDb } from "./testing/runtime.js";
 import { call, type AnyProcedure } from "@orpc/server";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { LEGAL_VERSION } from "@my-tuums/auth/rules";
+import { MESSAGE_VOICE_MAX_BYTES, POST_MAX_LENGTH } from "./constants.js";
 import { appRouter } from "./router.js";
 import { anonContext, contextFor, createTestUser, truncateAll } from "./testing/harness.js";
 
@@ -28,6 +30,28 @@ describe("appRouter.me", () => {
     expect(result.name).toBe("Alice Example");
     expect(result.email).toContain("@example.com");
     expect(result.username).toBeTruthy();
+  });
+});
+
+describe("appRouter.client.config", () => {
+  it("serves app clients the deployment policy and the enforced limits without a session", async () => {
+    const config = await call(appRouter.client.config, undefined, {
+      context: {
+        ...anonContext,
+        clientPolicy: {
+          minimumVersions: { android: "1.2.0" },
+          appleSignIn: false,
+          pushChannels: ["webpush"],
+        },
+      },
+    });
+
+    expect(config.minimumVersions).toEqual({ android: "1.2.0", ios: null, desktop: null });
+    expect(config.features).toEqual({ appleSignIn: false, pushChannels: ["webpush"] });
+    expect(config.legal.version).toBe(LEGAL_VERSION);
+    // The published limits are the enforced constants, not copies of them.
+    expect(config.limits.post.maxLength).toBe(POST_MAX_LENGTH);
+    expect(config.limits.message.voice.maxBytes).toBe(MESSAGE_VOICE_MAX_BYTES);
   });
 });
 
@@ -68,6 +92,7 @@ describe("the session gate", () => {
       "post.linkCard",
       "game.bySlug",
       "game.list",
+      "client.config",
     ]);
 
     for (const { path, procedure } of leaves) {

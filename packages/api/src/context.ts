@@ -8,6 +8,7 @@ import type { JobDispatcher } from "./jobs.js";
 import type { VideoUploads } from "./video-uploads.js";
 
 import type { AppealTokenSigner } from "./appeal-token.js";
+import type { ClientPolicy } from "./client.js";
 
 type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
 
@@ -39,6 +40,8 @@ export interface ApiServices {
   webPushPublicKey?: string;
   webOrigin: string;
   appealToken: AppealTokenSigner;
+  /** What `client.config` publishes to app clients; defaults to no floors or optional features. */
+  clientPolicy?: ClientPolicy;
 }
 
 export interface Context extends ApiServices {

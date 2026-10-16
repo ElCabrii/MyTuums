@@ -213,6 +213,7 @@ describe("HomePage", () => {
       postListQueryOptions({ feed: "global", ranked: true }).queryKey,
       new ORPCError("BAD_REQUEST", {
         message: "This ranking is no longer valid. Refresh the feed to build a new one.",
+        data: { code: "RANK_SNAPSHOT_INVALID" },
       }),
     );
     fakeClient.post.list.mockResolvedValue(rankedGlobalPage("A fresh ranking"));
@@ -239,6 +240,7 @@ describe("HomePage", () => {
       postListQueryOptions({ feed: "global", ranked: true }).queryKey,
       new ORPCError("BAD_REQUEST", {
         message: "This ranking is no longer valid. Refresh the feed to build a new one.",
+        data: { code: "RANK_SNAPSHOT_INVALID" },
       }),
     );
 

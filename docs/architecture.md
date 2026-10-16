@@ -105,6 +105,7 @@ edge identity admission precede dispatch, including health and static assets.
 | 2     | normalized `/api/auth/admin/*` | always 404                                                              |
 | 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                   |
 | 4     | `/rpc`                         | declared/actual byte caps, large-body session gate, bounded concurrency |
+| 4a    | `/api/v1`                      | cookies stripped, no CORS; same caps and large-body gate; app 426 floor |
 | 5     | `/media`                       | GET/HEAD, current per-key authorization                                 |
 | 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream   |
 | 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate            |
@@ -150,14 +151,22 @@ The router's top-level groups:
 - `notification` — `list`, `unreadCount`, `markRead`
 - `message` — `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember` (direct and group private messages)
 - `moderation` — reports, blocks, the queue, the staff actions, the audit log, appeals
+- `client` — `config`: public, cacheable app-client configuration (version floors, features, legal version, limits)
 
 There is deliberately no RPC-level health check; liveness is plain HTTP at
 `/health`.
 
+The same router is mounted twice. `/rpc` uses oRPC's RPC protocol for the web
+(CORS limited to the web origin, CSRF header required). `/api/v1` is the
+app-client surface: oRPC's OpenAPI encoding of the same procedures, gates and
+tests, with every procedure's `.output()` schema (`packages/api/src/outputs.ts`)
+validated at runtime. Its committed document is `packages/api/openapi.json`;
+the app-client contract is [docs/native-clients/contract.md](native-clients/contract.md).
+
 Procedures use `protectedProcedure` (session required) and its moderator,
 staff and admin variants, or `publicReadProcedure` for session-optional reads.
-Only the capability-gated `moderation.appealOpen` builds directly from
-`baseProcedure`. See [security.md](security.md).
+Only the capability-gated `moderation.appealOpen` and the static
+`client.config` build directly from `baseProcedure`. See [security.md](security.md).
 
 ## Client state ownership — Jotai and TanStack Query
 

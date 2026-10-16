@@ -110,7 +110,7 @@ interface DeleteNotificationVariables {
  * action below is write-only, so per-call callbacks would never fire.
  */
 export const deleteNotificationAtom = atomWithMutation<
-  { success: true; id: string },
+  { success: boolean; id: string },
   DeleteNotificationVariables,
   Error,
   { snapshot: NotificationListSnapshot }

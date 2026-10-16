@@ -1,6 +1,12 @@
 import { CORSPlugin, SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins";
 import { RPCHandler } from "@orpc/server/fetch";
-import { appRouter, createContext, type ApiServices } from "@my-tuums/api/cloudflare-app";
+import { OpenAPIHandler } from "@orpc/openapi/fetch";
+import {
+  appRouter,
+  createContext,
+  isClientSurfaceProcedure,
+  type ApiServices,
+} from "@my-tuums/api/cloudflare-app";
 import type { Auth } from "@my-tuums/auth";
 
 /** Bind the real RPC router once per isolate, after HTTP admission has bounded its request. */
@@ -19,6 +25,25 @@ export function createWorkerApi(auth: Auth, services: ApiServices) {
   return async (request: Request, requestId: string): Promise<Response | null> => {
     const context = await createContext({ ...services, auth, headers: request.headers, requestId });
     const result = await handler.handle(request, { prefix: "/rpc", context });
+    return result.response ?? null;
+  };
+}
+
+/**
+ * The app-client surface: the same router and gates in oRPC's OpenAPI encoding.
+ *
+ * It deliberately has no CORS plugin (no web page may call it with ambient
+ * credentials) and no CSRF plugin (the HTTP boundary removes cookies before
+ * this runs, so there is no ambient credential to forge). The session comes
+ * only from the bearer credential the boundary admitted.
+ */
+export function createWorkerClientApi(auth: Auth, services: ApiServices) {
+  const handler = new OpenAPIHandler(appRouter, {
+    filter: ({ path }) => isClientSurfaceProcedure(path),
+  });
+  return async (request: Request, requestId: string): Promise<Response | null> => {
+    const context = await createContext({ ...services, auth, headers: request.headers, requestId });
+    const result = await handler.handle(request, { prefix: "/api/v1", context });
     return result.response ?? null;
   };
 }

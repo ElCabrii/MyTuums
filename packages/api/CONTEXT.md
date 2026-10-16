@@ -277,7 +277,9 @@ over HTTP and imports only its browser-safe subpaths.
 
 | Intent                                                                | Primary                                                                                                    | Also touch                                                                                                                                                                                                         |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Add a procedure                                                       | the group's file (`src/posts.ts`, `src/users.ts`, `src/search.ts`, `src/moderation*.ts`)                   | `src/router.ts` if it is a new group; an `.int.test.ts`                                                                                                                                                            |
+| Add a procedure                                                       | the group's file (`src/posts.ts`, `src/users.ts`, `src/search.ts`, `src/moderation*.ts`)                   | an `.output()` schema (shared shapes in `src/outputs.ts`); `src/router.ts` if it is a new group; an `.int.test.ts`; `generate:contract`                                                                            |
+| Change a response shape                                               | the procedure's `.output()` schema, `src/outputs.ts`                                                       | additive only (add fields or enum values); `generate:contract`; CI's compatibility job refuses breaking changes                                                                                                    |
+| Change what app clients see before sign-in                            | `src/client.ts` (`client.config`), `src/client-constants.ts`                                               | `generate:contract`; `client-constants.json`                                                                                                                                                                       |
 | Add a paginated list                                                  | `src/pagination.ts` (`keysetPage`) at the call site                                                        | a matching index in `packages/db/src/schema/app.ts`                                                                                                                                                                |
 | Change a rate limit                                                   | `src/rate-limit.ts` (`RATE_LIMITS`)                                                                        | `src/rate-limit.test.ts`                                                                                                                                                                                           |
 | Change the public profile shape                                       | `src/users.ts` (`publicUserColumns`)                                                                       | `src/users.int.test.ts` pins the invariant first                                                                                                                                                                   |
@@ -345,9 +347,13 @@ account access and deployment allow remote validation.
   `rateLimitCapability` is what throttles `moderation.appealOpen`
   (`appeal:<nonce>` or `appeal:<actionId>`) and is deliberately not a
   middleware — the key only exists after the handler's own branch work.
-- **`baseProcedure` has exactly one consumer.** `moderation.appealOpen` is
+- **`baseProcedure` has an enumerated set of consumers, pinned by
+  `router.int.test.ts`'s sessionless inventory.** `moderation.appealOpen` is
   capability-gated rather than session-gated because a banned user cannot
-  sign in to appeal. The session-OPTIONAL reads live on
+  sign in to appeal. `client.config` returns only static deployment
+  configuration and reads nothing about its caller; it must load before
+  sign-in and for a session that still owes consent, which
+  `publicReadProcedure` would refuse. The session-OPTIONAL reads live on
   `publicReadProcedure` instead (0.4.0): `post.thread`, the reply modes of
   `post.list`, and `post.linkCard` — the public post permalink's halves,
   whose sessionless inventory `router.int.test.ts` pins. Anything else built

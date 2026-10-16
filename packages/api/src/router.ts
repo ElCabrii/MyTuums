@@ -1,3 +1,4 @@
+import { clientRouter } from "./client.js";
 import { gameRouter } from "./games.js";
 import { messageRouter } from "./messages.js";
 import { moderationRouter } from "./moderation.js";
@@ -9,6 +10,7 @@ import { userRouter } from "./users.js";
 import { videoRouter } from "./videos.js";
 import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
+import { SessionUser } from "./outputs.js";
 
 /**
  * The oRPC router: `me`, plus the `post`, `user`, `game`, `search`,
@@ -22,9 +24,12 @@ import { RATE_LIMITS } from "./rate-limit.js";
  */
 export const appRouter = {
   /** The caller's own session user, email included. Requires a session. */
-  me: protectedProcedure.use(rateLimit(RATE_LIMITS.read)).handler(({ context }) => {
-    return context.user;
-  }),
+  me: protectedProcedure
+    .use(rateLimit(RATE_LIMITS.read))
+    .output(SessionUser)
+    .handler(({ context }) => {
+      return context.user;
+    }),
   post: postRouter,
   user: userRouter,
   game: gameRouter,
@@ -34,6 +39,7 @@ export const appRouter = {
   message: messageRouter,
   moderation: moderationRouter,
   video: videoRouter,
+  client: clientRouter,
 };
 
 /** The inferred router type, for callers that import the contract (tests, the client). */

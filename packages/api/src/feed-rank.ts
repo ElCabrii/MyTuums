@@ -1106,7 +1106,10 @@ export interface LoadedRankSnapshot {
 }
 
 function invalidSnapshot(): never {
-  throw new ORPCError("BAD_REQUEST", { message: RANK_SNAPSHOT_INVALID_MESSAGE });
+  throw new ORPCError("BAD_REQUEST", {
+    message: RANK_SNAPSHOT_INVALID_MESSAGE,
+    data: { code: "RANK_SNAPSHOT_INVALID" },
+  });
 }
 
 /**

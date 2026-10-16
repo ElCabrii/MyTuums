@@ -671,7 +671,11 @@ describe("ranked contract guards", () => {
         { feed: "global", ranked: true, snapshotId },
         { context: rankedContext(otherViewer) },
       ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: RANK_SNAPSHOT_INVALID_MESSAGE });
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: RANK_SNAPSHOT_INVALID_MESSAGE,
+      data: { code: "RANK_SNAPSHOT_INVALID" },
+    });
 
     await expect(
       call(
@@ -679,7 +683,11 @@ describe("ranked contract guards", () => {
         { feed: "discover", ranked: true, snapshotId },
         { context: context() },
       ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: RANK_SNAPSHOT_INVALID_MESSAGE });
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: RANK_SNAPSHOT_INVALID_MESSAGE,
+      data: { code: "RANK_SNAPSHOT_INVALID" },
+    });
 
     const other = await call(
       appRouter.post.list,
@@ -708,7 +716,11 @@ describe("ranked contract guards", () => {
         { feed: "global", ranked: true, cursor, q: "coffee", snapshotId },
         { context: context() },
       ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: RANK_SNAPSHOT_INVALID_MESSAGE });
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: RANK_SNAPSHOT_INVALID_MESSAGE,
+      data: { code: "RANK_SNAPSHOT_INVALID" },
+    });
   });
 
   it("refuses expired snapshots and cleans them up boundedly", async () => {
@@ -729,7 +741,11 @@ describe("ranked contract guards", () => {
         { feed: "global", ranked: true, snapshotId },
         { context: context() },
       ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: RANK_SNAPSHOT_INVALID_MESSAGE });
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: RANK_SNAPSHOT_INVALID_MESSAGE,
+      data: { code: "RANK_SNAPSHOT_INVALID" },
+    });
 
     const rebuilt = await call(
       appRouter.post.list,

@@ -32,6 +32,11 @@ administration tools.
 ## Change map
 
 - HTTP gates or headers: native handler/header modules, native tests, E2E HTTP contracts.
+- The app-client surface (`/api/v1`): `createWorkerClientApi` in `worker/api.ts`,
+  the `/api/v1` block and cookie stripping in `src/worker-request-handler.ts`,
+  client identification and version floors in `src/app-client.ts`
+  (`APP_CLIENT_MINIMUM_VERSIONS` in every `wrangler*.jsonc`), and
+  `e2e/tests/api/client-surface.spec.ts`.
 - The message-event stream (`GET /events/messages`, session-gated between
   `/media` and the page gate): `worker/message-hub.ts`, the
   `streamMessageEvents` dependency in `src/worker-request-handler.ts`, the

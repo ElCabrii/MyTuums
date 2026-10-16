@@ -118,6 +118,8 @@ These artifacts are generator-owned. Run the generator and commit its output
 | `packages/api/src/unicode-case-folding.generated.ts` | `pnpm --filter @my-tuums/api generate:case-folding`, then `pnpm format`   |
 | `packages/api/src/search-folding.generated.ts`       | `pnpm --filter @my-tuums/api generate:search-folding`, then `pnpm format` |
 | `packages/db/drizzle-d1`                             | `pnpm db:generate` (committed, applied before Worker deployment)          |
+| `packages/api/openapi.json`                          | `pnpm --filter @my-tuums/api generate:contract`, then `pnpm format`       |
+| `packages/api/client-constants.json`                 | `pnpm --filter @my-tuums/api generate:contract`, then `pnpm format`       |
 | `apps/link-fetcher/worker/worker-configuration.d.ts` | `pnpm --filter @my-tuums/link-fetcher types`, then `pnpm format`          |
 | `apps/jobs/worker-configuration.d.ts`                | `pnpm --filter @my-tuums/jobs types`, then `pnpm format`                  |
 | `apps/branding/worker/worker-configuration.d.ts`     | `pnpm --filter @my-tuums/branding types`, then `pnpm format`              |

@@ -1197,7 +1197,7 @@ describe("post.list", () => {
     );
 
     expect(page.items.map((item) => item.id)).toEqual([directReply.id]);
-    if (!("continuations" in page)) throw new Error("Direct reply page omitted continuations");
+    if (!page.continuations) throw new Error("Direct reply page omitted continuations");
     expect(page.continuations).toEqual([]);
   });
 
@@ -1221,7 +1221,7 @@ describe("post.list", () => {
       { parentId: focused.id },
       { context: contextFor(participant) },
     );
-    if (!("continuations" in directPage)) {
+    if (!directPage.continuations) {
       throw new Error("Direct reply page omitted continuations");
     }
     const embedded = directPage.continuations[0];
@@ -1289,7 +1289,7 @@ describe("post.list", () => {
       { parentId: focused.id },
       { context: contextFor(viewer) },
     );
-    if (!("continuations" in page)) throw new Error("Direct reply page omitted continuations");
+    if (!page.continuations) throw new Error("Direct reply page omitted continuations");
     const items = page.continuations[0]?.items ?? [];
 
     expect(items.map((item) => item.id)).toEqual([removedAuthorReply.id, deletedContinuation.id]);
@@ -1325,7 +1325,7 @@ describe("post.list", () => {
       { parentId: focused.id },
       { context: contextFor(participant) },
     );
-    if (!("continuations" in page)) throw new Error("Direct reply page omitted continuations");
+    if (!page.continuations) throw new Error("Direct reply page omitted continuations");
 
     expect(page.continuations[0]?.items.map((item) => item.id)).toEqual([authorReply.id]);
   });
@@ -1354,7 +1354,7 @@ describe("post.list", () => {
       { parentId: focused.id },
       { context: contextFor(participant) },
     );
-    if (!("continuations" in page)) throw new Error("Direct reply page omitted continuations");
+    if (!page.continuations) throw new Error("Direct reply page omitted continuations");
 
     expect(page.continuations).toEqual([]);
   });

@@ -10,6 +10,7 @@ import { effectivelyBanned } from "./visibility.js";
 import { publishMessageEvent, type MessagePushEvent } from "./message-events.js";
 import { jsonDecoder } from "./sql.js";
 import { GROUP_MEMBER_LIMIT, GROUP_NAME_MAX_LENGTH } from "./constants.js";
+import { ConversationRef } from "./outputs.js";
 
 const now = sql`cast(unixepoch('subsec') * 1000 as integer)`;
 const day = 86_400_000;
@@ -111,6 +112,7 @@ export const messageGroupRouter = {
           .max(GROUP_MEMBER_LIMIT - 1),
       }),
     )
+    .output(ConversationRef)
     .handler(async ({ input, context }) => {
       const me = context.user.id;
       const ids = [...new Set(input.recipientIds)];
@@ -152,6 +154,7 @@ export const messageGroupRouter = {
   invite: protectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput.extend({ userId: z.string().min(1) }))
+    .output(ConversationRef)
     .handler(async ({ input, context }) => {
       const me = context.user.id;
       await requireGroup(context.db, input.conversationId, me);
@@ -201,6 +204,7 @@ export const messageGroupRouter = {
   join: protectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput.extend({ confirmBlocked: z.boolean().default(false) }))
+    .output(z.object({ conversationId: z.string(), requiresConfirmation: z.boolean() }))
     .handler(async ({ input, context }) => {
       const me = context.user.id;
       const invitation = and(
@@ -247,6 +251,7 @@ export const messageGroupRouter = {
   renameGroup: protectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput.extend({ name: groupName }))
+    .output(ConversationRef)
     .handler(async ({ input, context }) => {
       const rows = await context.db
         .update(conversation)
@@ -266,12 +271,14 @@ export const messageGroupRouter = {
   leaveGroup: protectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput)
+    .output(ConversationRef)
     .handler(async ({ input, context }) =>
       depart(context, input.conversationId, context.user.id, context.user.id),
     ),
   removeMember: protectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput.extend({ userId: z.string().min(1) }))
+    .output(ConversationRef)
     .handler(async ({ input, context }) =>
       depart(context, input.conversationId, context.user.id, input.userId),
     ),

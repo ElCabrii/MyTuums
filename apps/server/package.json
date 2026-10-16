@@ -23,6 +23,7 @@
     "@my-tuums/api": "workspace:*",
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
+    "@orpc/openapi": "1.14.13",
     "@orpc/server": "^1.5.0",
     "better-auth": "catalog:",
     "jose": "6.2.5",

@@ -38,11 +38,12 @@ describe("getFeedRanking", () => {
 });
 
 describe("isSnapshotExpiredError", () => {
-  it("matches the invalid-ranking resume refusal", () => {
+  it("matches the invalid-ranking resume refusal by its stable code, not its wording", () => {
     expect(
       isSnapshotExpiredError(
         new ORPCError("BAD_REQUEST", {
-          message: "This ranking is no longer valid. Refresh the feed to build a new one.",
+          message: "Any wording, in any language.",
+          data: { code: "RANK_SNAPSHOT_INVALID" },
         }),
       ),
     ).toBe(true);

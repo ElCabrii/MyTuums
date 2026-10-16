@@ -160,6 +160,13 @@ export default defineConfig({
         target: rpcTarget,
         changeOrigin: true,
       },
+      // The app-client surface (bearer-only OpenAPI encoding of the same router),
+      // so Android, iOS and desktop builds can reach a local Worker through this
+      // development origin.
+      "/api/v1": {
+        target: rpcTarget,
+        changeOrigin: true,
+      },
       // Uploaded avatars and banners. The server answers these with a 302 to a
       // presigned bucket URL, so the proxy must NOT follow the redirect —
       // `autoRedirect` is off by default, and the browser has to be the one

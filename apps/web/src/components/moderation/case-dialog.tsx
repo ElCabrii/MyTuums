@@ -303,7 +303,7 @@ function TargetMessageCard({
                   {": "}
                 </span>
                 {row.body}
-                {"attachments" in row && (
+                {row.attachments && (
                   <MessageAttachments attachments={row.attachments} mine={false} />
                 )}
               </div>

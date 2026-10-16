@@ -47,6 +47,16 @@ import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { requireStorage } from "./profile-media.js";
 import { effectivelyBanned } from "./visibility.js";
+import {
+  ConversationEntry,
+  ConversationRef,
+  DirectConversation,
+  MessageRequestEntry,
+  MessageThread,
+  SentMessage,
+  page,
+} from "./outputs.js";
+import { uploadedFile } from "./upload-file.js";
 
 /**
  * Direct and group messaging. Direct threads retain their unique pair and
@@ -214,8 +224,8 @@ export const messageRouter = {
           // the database check pins the upper bound alone because it cannot
           // see the attachment table.
           body: z.string().trim().max(MESSAGE_BODY_MAX_LENGTH).default(""),
-          images: z.array(z.instanceof(File)).max(MESSAGE_IMAGE_MAX_COUNT).default([]),
-          voice: z.instanceof(File).optional(),
+          images: z.array(uploadedFile).max(MESSAGE_IMAGE_MAX_COUNT).default([]),
+          voice: uploadedFile.optional(),
           /** The composer's measured recording length; the byte cap bounds any lie. */
           voiceDurationMs: z
             .number()
@@ -247,6 +257,7 @@ export const messageRouter = {
           path: ["voiceDurationMs"],
         }),
     )
+    .output(SentMessage)
     .handler(async ({ input, context }) => {
       const senderId = context.user.id;
       const groupId = input.recipientId ? undefined : input.conversationId;
@@ -657,6 +668,7 @@ export const messageRouter = {
   conversations: protectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(pagedInput)
+    .output(page(ConversationEntry))
     .handler(async ({ input, context }) => {
       const me = context.user.id;
       const selection = {
@@ -737,6 +749,7 @@ export const messageRouter = {
   requests: protectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(pagedInput)
+    .output(page(MessageRequestEntry))
     .handler(async ({ input, context }) => {
       const me = context.user.id;
       const selection = {
@@ -807,6 +820,7 @@ export const messageRouter = {
   thread: protectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(pagedInput.extend({ conversationId: z.uuid() }))
+    .output(MessageThread)
     .handler(async ({ input, context }) => {
       const me = context.user.id;
       const [header] = await context.db
@@ -896,6 +910,7 @@ export const messageRouter = {
   unreadCount: protectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({}))
+    .output(z.object({ unreadCount: z.number().int(), requestCount: z.number().int() }))
     .handler(async ({ context }) => {
       const me = context.user.id;
       const notBlocked = sql`(${conversation.kind} = 'group' or not ${blockedBetween(me, otherOfConversation(me))})`;
@@ -950,6 +965,7 @@ export const messageRouter = {
   accept: protectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ conversationId: z.uuid() }))
+    .output(ConversationRef)
     .handler(async ({ input, context }) => {
       const accepted = await context.db
         .update(conversationParticipant)
@@ -983,6 +999,7 @@ export const messageRouter = {
   decline: protectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ conversationId: z.uuid() }))
+    .output(ConversationRef)
     .handler(async ({ input, context }) => {
       const declined = await context.db
         .update(conversationParticipant)
@@ -1020,6 +1037,7 @@ export const messageRouter = {
   hide: protectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ conversationId: z.uuid() }))
+    .output(ConversationRef)
     .handler(async ({ input, context }) => {
       const hidden = await context.db
         .update(conversationParticipant)
@@ -1076,6 +1094,7 @@ export const messageRouter = {
   conversationWith: protectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({ userId: z.string().min(1) }))
+    .output(DirectConversation)
     .handler(async ({ input, context }) => {
       const me = context.user.id;
       if (input.userId === me) return { conversationId: null, user: null, hidden: false };
@@ -1131,6 +1150,7 @@ export const messageRouter = {
   markRead: protectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({ conversationId: z.uuid(), lastSeenMessageId: z.uuid() }))
+    .output(z.object({ lastReadAt: z.date().nullable(), advanced: z.boolean() }))
     .handler(async ({ input, context }) => {
       const me = context.user.id;
       const seenAt = sql`(select ${message.createdAt} from ${message}
@@ -1195,6 +1215,9 @@ export const messageRouter = {
   deleteMessage: protectedProcedure
     .use(rateLimit(RATE_LIMITS.messageSend))
     .input(z.object({ messageId: z.uuid() }))
+    .output(
+      z.object({ id: z.string(), conversationId: z.string(), deletedAt: z.date().nullable() }),
+    )
     .handler(async ({ input, context }) => {
       const me = context.user.id;
       const tombstoned = await context.db

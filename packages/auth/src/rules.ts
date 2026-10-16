@@ -196,12 +196,15 @@ export function normalizeUsername(username: string): string {
   return username.toLowerCase();
 }
 
+/** The handle charset as a pattern string, for clients that compile their own regex. */
+export const USERNAME_PATTERN = "^[a-zA-Z0-9_-]+$";
+
 /**
  * The handle charset. Anchored and without the `g` flag on purpose — `test` on
  * a global regex carries `lastIndex` between calls, which would make this
  * return alternating answers for the same input.
  */
-const USERNAME_RE = /^[a-zA-Z0-9_-]+$/;
+const USERNAME_RE = new RegExp(USERNAME_PATTERN);
 
 /** Whether a handle carries only the allowed characters. Says nothing about length. */
 export function isAllowedUsernameCharset(username: string): boolean {

@@ -28,6 +28,7 @@ import { jsonDecoder, runSql, textIn } from "./sql.js";
 import { publicUserColumns } from "./users.js";
 import { effectivelyBanned } from "./visibility.js";
 import { quotedPostEvidence } from "./posts.js";
+import { ModerationCase, ModerationQueueEntry, ModerationTargetType, page } from "./outputs.js";
 
 /**
  * The moderator triage procedures: the merged queue, the case view, and
@@ -146,6 +147,7 @@ export const queueRouter = {
   queue: moderatorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(queueInput)
+    .output(page(ModerationQueueEntry))
     .handler(async ({ input, context }) => {
       const limit = input.limit;
       const decoded = input.cursor ? caseCursor.decode(input.cursor) : undefined;
@@ -327,6 +329,7 @@ export const queueRouter = {
   case: moderatorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(targetInput)
+    .output(ModerationCase)
     .handler(async ({ input, context }) => {
       const reports = await context.db
         .select({
@@ -537,6 +540,13 @@ export const queueRouter = {
   resolve: moderatorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(resolveInput)
+    .output(
+      z.object({
+        targetType: ModerationTargetType,
+        targetId: z.string(),
+        resolved: z.number().int(),
+      }),
+    )
     .handler(async ({ input, context }) => {
       const actionId = crypto.randomUUID();
       // A message case resolves against its SENDER (issue #408): the audit

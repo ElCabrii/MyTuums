@@ -10,6 +10,7 @@ export const pushRouter = {
   status: protectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({}))
+    .output(z.object({ publicKey: z.string().nullable(), endpoint: z.string().nullable() }))
     .handler(async ({ context }) => {
       if (!context.session) throw new ORPCError("UNAUTHORIZED");
       const [subscription] = await context.db
@@ -32,6 +33,7 @@ export const pushRouter = {
         applicationServerKey: webPushPublicKey,
       }),
     )
+    .output(z.object({ enabled: z.boolean() }))
     .handler(async ({ input, context }) => {
       if (!context.session) throw new ORPCError("UNAUTHORIZED");
       if (!context.webPushPublicKey || input.applicationServerKey !== context.webPushPublicKey)
@@ -82,6 +84,7 @@ export const pushRouter = {
   unsubscribe: protectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({}))
+    .output(z.object({ enabled: z.boolean() }))
     .handler(async ({ context }) => {
       if (!context.session) throw new ORPCError("UNAUTHORIZED");
       await context.db

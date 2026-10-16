@@ -12,6 +12,7 @@ import { noteInput } from "./moderation-inputs.js";
 import { postAttachmentsSelection } from "./post-media.js";
 import { baseProcedure, moderatorProcedure, protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
+import { AppealPreviewPost } from "./outputs.js";
 
 /**
  * The three appeal procedures: `appealOpen` — the app's ONE public surface (a
@@ -110,6 +111,7 @@ export const appealsRouter = {
         reason: z.string().trim().min(APPEAL_REASON_MIN_LENGTH).max(APPEAL_REASON_MAX_LENGTH),
       }),
     )
+    .output(z.object({ appealId: z.string(), status: z.enum(["open"]) }))
     .handler(({ input, context }) => openAppeal(context, input)),
 
   /**
@@ -144,6 +146,7 @@ export const appealsRouter = {
         postId: z.uuid().optional(),
       }),
     )
+    .output(z.object({ post: AppealPreviewPost.nullable() }))
     .handler(async ({ input, context }) => {
       const actionId = await previewActionId(context, input);
       const [actionRow] = await context.db
@@ -207,6 +210,7 @@ export const appealsRouter = {
         note: noteInput,
       }),
     )
+    .output(z.object({ appealId: z.string(), status: z.enum(["upheld", "overturned"]) }))
     .handler(({ input, context }) =>
       reviewAppeal(context, {
         ...input,

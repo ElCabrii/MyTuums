@@ -77,6 +77,8 @@
     "STREAM_NAMESPACE": "mytuums-preview",
     "EMAIL_FROM": "noreply@mytuums.com",
     "GOOGLE_ANALYTICS": "enabled",
+    // Per-platform app floors on /api/v1, e.g. {"android":"1.2.0"}. Empty refuses no app.
+    "APP_CLIENT_MINIMUM_VERSIONS": "{}",
   },
   "secrets": {
     "required": [

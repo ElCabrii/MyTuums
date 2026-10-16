@@ -10,8 +10,7 @@ import { replyContinuationAtom } from "@/atoms/reply-continuation";
 import type { PostListPage } from "@/lib/orpc";
 import { m } from "@/paraglide/messages.js";
 
-type DirectReplyPage = Extract<PostListPage, { continuations: unknown }>;
-type ReplyContinuation = DirectReplyPage["continuations"][number];
+type ReplyContinuation = NonNullable<PostListPage["continuations"]>[number];
 
 function ShowMoreButton({ pending = false, onClick }: { pending?: boolean; onClick?: () => void }) {
   return (
@@ -97,10 +96,7 @@ export function ThreadReplyFeed({
   const conversations =
     feed.data?.pages.flatMap((page) => {
       const continuationByRoot = new Map(
-        ("continuations" in page ? page.continuations : []).map((continuation) => [
-          continuation.rootPostId,
-          continuation,
-        ]),
+        (page.continuations ?? []).map((continuation) => [continuation.rootPostId, continuation]),
       );
       return page.items.map((reply) => ({
         reply,

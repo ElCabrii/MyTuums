@@ -325,7 +325,10 @@ describe("ranked snapshot continuity (issue #305)", () => {
   // a missing `retry` rule pass by accident instead of by contract.
   it("does not retry an expired snapshot BAD_REQUEST", async () => {
     fakeClient.post.list.mockRejectedValue(
-      new ORPCError("BAD_REQUEST", { message: RANK_SNAPSHOT_INVALID_MESSAGE }),
+      new ORPCError("BAD_REQUEST", {
+        message: RANK_SNAPSHOT_INVALID_MESSAGE,
+        data: { code: "RANK_SNAPSHOT_INVALID" },
+      }),
     );
 
     const store = createStore();

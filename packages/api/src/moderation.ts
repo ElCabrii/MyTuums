@@ -42,6 +42,7 @@ import { RATE_LIMITS } from "./rate-limit.js";
 import { roleAtLeast, roleRank, USER_ROLES } from "./roles.js";
 import { matchesUserQuery, userQueryRank } from "./search.js";
 import { publicUserColumns } from "./users.js";
+import { AuditDetails, AuditEntry, BlockedUser, StaffUserEntry, page } from "./outputs.js";
 
 /**
  * The moderation router (issue #38): reports, blocks, the staff actions and
@@ -149,6 +150,7 @@ export const moderationRouter = {
   report: protectedProcedure
     .use(rateLimit(RATE_LIMITS.report))
     .input(reportInput)
+    .output(z.object({ reported: z.boolean() }))
     .handler(async ({ input, context }) => {
       if (input.targetType === "user" && input.targetId === context.user.id) {
         throw new ORPCError("BAD_REQUEST", { message: "You can't report yourself." });
@@ -254,6 +256,7 @@ export const moderationRouter = {
   block: protectedProcedure
     .use(rateLimit(RATE_LIMITS.block))
     .input(z.object({ userId: z.string().min(1) }))
+    .output(z.object({ userId: z.string(), blocked: z.boolean() }))
     .handler(async ({ input, context }) => {
       if (input.userId === context.user.id) {
         throw new ORPCError("BAD_REQUEST", { message: "You can't block yourself." });
@@ -290,6 +293,7 @@ export const moderationRouter = {
   unblock: protectedProcedure
     .use(rateLimit(RATE_LIMITS.block))
     .input(z.object({ userId: z.string().min(1) }))
+    .output(z.object({ userId: z.string(), blocked: z.boolean() }))
     .handler(async ({ input, context }) => {
       const [target] = await context.db
         .select({ id: user.id })
@@ -313,18 +317,21 @@ export const moderationRouter = {
    * list is personal, bounded by the block rate tier, and read in full on a
    * single settings screen — a keyset cursor would buy nothing here.
    */
-  listBlocked: protectedProcedure.use(rateLimit(RATE_LIMITS.block)).handler(async ({ context }) => {
-    const rows = await context.db
-      .select({
-        ...publicUserColumns,
-        blockedAt: userBlock.createdAt,
-      })
-      .from(userBlock)
-      .innerJoin(user, eq(user.id, userBlock.blockedId))
-      .where(eq(userBlock.blockerId, context.user.id))
-      .orderBy(desc(userBlock.createdAt), desc(userBlock.blockedId));
-    return { items: rows };
-  }),
+  listBlocked: protectedProcedure
+    .use(rateLimit(RATE_LIMITS.block))
+    .output(z.object({ items: z.array(BlockedUser) }))
+    .handler(async ({ context }) => {
+      const rows = await context.db
+        .select({
+          ...publicUserColumns,
+          blockedAt: userBlock.createdAt,
+        })
+        .from(userBlock)
+        .innerJoin(user, eq(user.id, userBlock.blockedId))
+        .where(eq(userBlock.blockerId, context.user.id))
+        .orderBy(desc(userBlock.createdAt), desc(userBlock.blockedId));
+      return { items: rows };
+    }),
 
   /**
    * Removes a post: tombstones it (feeds keep showing a bare stub), stamps
@@ -339,6 +346,7 @@ export const moderationRouter = {
         reason: z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH),
       }),
     )
+    .output(z.object({ postId: z.string(), removed: z.boolean() }))
     .handler(async ({ input, context }) => {
       // The effect commits the tombstone + stamps + audit row, then the
       // author is emailed — a failed send must not roll the removal back.
@@ -354,6 +362,7 @@ export const moderationRouter = {
   restorePost: moderatorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(z.object({ postId: z.uuid(), note: noteInput }))
+    .output(z.object({ postId: z.string(), restored: z.boolean() }))
     .handler(async ({ input, context }) => {
       // The effect commits the tombstone clear + audit row, then the author
       // is emailed — and an already-restored post (a race with the appeal
@@ -377,6 +386,7 @@ export const moderationRouter = {
   purgeLinkCard: moderatorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(linkCardPurgeInput)
+    .output(z.object({ url: z.string(), purged: z.boolean() }))
     .handler(async ({ input, context }) => {
       await purgeLinkCard(context, {
         url: input.url,
@@ -398,6 +408,7 @@ export const moderationRouter = {
   suspendUser: moderatorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(suspensionInput)
+    .output(z.object({ userId: z.string(), suspended: z.boolean(), banExpires: z.date() }))
     .handler(async ({ input, context }) => {
       // The effect commits the ban + session sweep + stamps + audit row,
       // then the user is emailed with the stored expiry.
@@ -420,6 +431,7 @@ export const moderationRouter = {
         reason: z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH),
       }),
     )
+    .output(z.object({ userId: z.string(), banned: z.boolean() }))
     .handler(async ({ input, context }) => {
       // The effect commits the ban + session sweep + stamps + audit row,
       // then the user is emailed.
@@ -436,6 +448,7 @@ export const moderationRouter = {
   unbanUser: staffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(z.object({ userId: z.string().min(1), note: noteInput }))
+    .output(z.object({ userId: z.string(), unbanned: z.boolean() }))
     .handler(async ({ input, context }) => {
       // The rank guard lives in the effect (shared with the appeal
       // overturn), so no inverse path can skip it: lifting a sentence is as
@@ -464,6 +477,7 @@ export const moderationRouter = {
   setRole: staffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(z.object({ userId: z.string().min(1), role: z.enum(USER_ROLES) }))
+    .output(z.object({ userId: z.string(), role: z.enum(USER_ROLES) }))
     .handler(async ({ input, context }) => {
       if (
         roleRank(input.role) >= roleRank("staff") &&
@@ -484,17 +498,20 @@ export const moderationRouter = {
     }),
 
   /** The moderation team: every account holding a role, ranked then by name. */
-  team: staffProcedure.use(rateLimit(RATE_LIMITS.moderate)).handler(async ({ context }) => {
-    const rows = await context.db
-      .select(rosterColumns)
-      .from(user)
-      .where(sql`${user.role} in ('moderator', 'staff', 'admin')`)
-      .orderBy(
-        sql`case ${user.role} when 'admin' then 0 when 'staff' then 1 else 2 end`,
-        asc(user.name),
-      );
-    return { items: rows };
-  }),
+  team: staffProcedure
+    .use(rateLimit(RATE_LIMITS.moderate))
+    .output(z.object({ items: z.array(StaffUserEntry) }))
+    .handler(async ({ context }) => {
+      const rows = await context.db
+        .select(rosterColumns)
+        .from(user)
+        .where(sql`${user.role} in ('moderator', 'staff', 'admin')`)
+        .orderBy(
+          sql`case ${user.role} when 'admin' then 0 when 'staff' then 1 else 2 end`,
+          asc(user.name),
+        );
+      return { items: rows };
+    }),
 
   /**
    * Finds accounts by handle or name — how staff reach someone the roster
@@ -522,6 +539,7 @@ export const moderationRouter = {
   searchUsers: staffProcedure
     .use(rateLimit(RATE_LIMITS.search))
     .input(z.object({ q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH) }))
+    .output(z.object({ items: z.array(StaffUserEntry) }))
     .handler(async ({ input, context }) => {
       const rows = await context.db
         .select(rosterColumns)
@@ -538,6 +556,7 @@ export const moderationRouter = {
   auditLog: staffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(queueInput)
+    .output(page(AuditEntry))
     .handler(async ({ input, context }) => {
       const selection = {
         id: moderationAction.id,
@@ -565,7 +584,7 @@ export const moderationRouter = {
           image: targetUserTable.image,
         },
       };
-      return keysetPage({
+      const entries = await keysetPage({
         codec: auditCursor,
         cursor: input.cursor,
         limit: input.limit,
@@ -584,6 +603,14 @@ export const moderationRouter = {
             .orderBy(desc(moderationAction.createdAt), desc(moderationAction.id))
             .limit(input.limit + 1),
       });
+      // The JSON column decodes to `unknown`; publish it only once it is an object.
+      return {
+        ...entries,
+        items: entries.items.map((entry) => ({
+          ...entry,
+          details: AuditDetails.parse(entry.details),
+        })),
+      };
     }),
 };
 

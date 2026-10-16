@@ -40,6 +40,22 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
 
+  # Apps built against an earlier contract must keep working: evolution within
+  # /api/v1 is additive only. Compares packages/api/openapi.json with the PR
+  # base, or with the commit a push replaced.
+  contract:
+    name: API contract compatibility
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: scripts/check-contract-compatibility.sh "$BASE_REVISION"
+        env:
+          BASE_REVISION: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+
   e2e:
     name: E2E tests
     runs-on: self-hosted
@@ -94,7 +110,7 @@ jobs:
   deploy-production:
     name: Deploy production
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [verify, e2e, docker]
+    needs: [verify, contract, e2e, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:

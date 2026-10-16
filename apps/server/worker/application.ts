@@ -15,7 +15,7 @@ import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
 import { createWorkerDocumentTransform } from "../src/worker-document.js";
 import { createPublicHeadTransform } from "../src/public-heads.js";
 import { workerResponseHeaders } from "../src/worker-response-headers.js";
-import { createWorkerApi } from "./api.js";
+import { createWorkerApi, createWorkerClientApi } from "./api.js";
 import { createWorkerMediaResolver } from "./media.js";
 
 /** Compose one environment's services behind the mandatory HTTP security boundary. */
@@ -62,6 +62,8 @@ export async function createWorkerApplication(options: {
     },
     handleAuth: (request) => auth.handler(request),
     handleRpc: createWorkerApi(auth, services),
+    handleClientApi: createWorkerClientApi(auth, services),
+    minimumClientVersions: services.clientPolicy?.minimumVersions,
     async resolveMedia(key, viewerId, request, waitUntil) {
       if (!key.startsWith("videos/")) return images(key, viewerId, request, waitUntil);
       const media = await resolveVideoMedia(db, options.stream, key, viewerId, (event) =>

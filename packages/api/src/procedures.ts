@@ -16,11 +16,13 @@ const base = os.$context<Context>();
  * The session-less base procedure — the app's one public surface.
  *
  * Every procedure in this app is built from `protectedProcedure` (issue #36);
- * this export is the single exception, used by exactly one procedure
- * (`moderation.appealOpen`), which is capability-gated by an HMAC token
- * rather than by a session — a suspended or banned user cannot sign in, so
- * the appeal link in their email must work signed-out. The hole exists so a
- * banned account can be heard, not as a door: nothing else may build from it.
+ * this export is the exception, for an enumerated set pinned by
+ * `router.int.test.ts`'s sessionless inventory. `moderation.appealOpen` is
+ * capability-gated by an HMAC token rather than by a session — a suspended
+ * or banned user cannot sign in, so the appeal link in their email must work
+ * signed-out. `client.config` returns static deployment configuration and
+ * reads nothing about the caller. The hole exists for those, not as a door:
+ * nothing else may build from it.
  *
  * The one procedure that does build from it is not unthrottled for that:
  * `appealOpen` consumes a budget keyed on the capability the caller
@@ -66,7 +68,7 @@ export function rateLimit(policy: RateLimitPolicy) {
     if (!result.allowed) {
       throw new ORPCError("TOO_MANY_REQUESTS", {
         message: "You're doing that too fast. Try again in a moment.",
-        data: { retryAfterSeconds: result.retryAfterSeconds },
+        data: { code: "RATE_LIMITED", retryAfterSeconds: result.retryAfterSeconds },
       });
     }
 
@@ -111,7 +113,7 @@ export async function rateLimitCapability(
   if (!result.allowed) {
     throw new ORPCError("TOO_MANY_REQUESTS", {
       message: "You're doing that too fast. Try again in a moment.",
-      data: { retryAfterSeconds: result.retryAfterSeconds },
+      data: { code: "RATE_LIMITED", retryAfterSeconds: result.retryAfterSeconds },
     });
   }
 }
@@ -156,7 +158,10 @@ export const protectedProcedure = base
    */
   .use(({ context, next }) => {
     if (!hasCurrentLegalConsent(context.user)) {
-      throw new ORPCError("FORBIDDEN", { message: LEGAL_CONSENT_REQUIRED_MESSAGE });
+      throw new ORPCError("FORBIDDEN", {
+        message: LEGAL_CONSENT_REQUIRED_MESSAGE,
+        data: { code: "LEGAL_CONSENT_REQUIRED" },
+      });
     }
     return next();
   })
@@ -184,7 +189,10 @@ export const protectedProcedure = base
    */
   .use(({ context, next }) => {
     if (!hasCompletedOnboarding(context.user)) {
-      throw new ORPCError("FORBIDDEN", { message: ONBOARDING_REQUIRED_MESSAGE });
+      throw new ORPCError("FORBIDDEN", {
+        message: ONBOARDING_REQUIRED_MESSAGE,
+        data: { code: "ONBOARDING_REQUIRED" },
+      });
     }
     return next();
   });
@@ -210,10 +218,16 @@ export const publicReadProcedure = base.use(({ context, next }) => {
   const user = context.session?.user;
   if (user) {
     if (!hasCurrentLegalConsent(user)) {
-      throw new ORPCError("FORBIDDEN", { message: LEGAL_CONSENT_REQUIRED_MESSAGE });
+      throw new ORPCError("FORBIDDEN", {
+        message: LEGAL_CONSENT_REQUIRED_MESSAGE,
+        data: { code: "LEGAL_CONSENT_REQUIRED" },
+      });
     }
     if (!hasCompletedOnboarding(user)) {
-      throw new ORPCError("FORBIDDEN", { message: ONBOARDING_REQUIRED_MESSAGE });
+      throw new ORPCError("FORBIDDEN", {
+        message: ONBOARDING_REQUIRED_MESSAGE,
+        data: { code: "ONBOARDING_REQUIRED" },
+      });
     }
   }
   return next({ context: { ...context, user } });
@@ -235,7 +249,7 @@ export function publicRateLimit(policy: RateLimitPolicy) {
     if (!result.allowed) {
       throw new ORPCError("TOO_MANY_REQUESTS", {
         message: "You're doing that too fast. Try again in a moment.",
-        data: { retryAfterSeconds: result.retryAfterSeconds },
+        data: { code: "RATE_LIMITED", retryAfterSeconds: result.retryAfterSeconds },
       });
     }
     return next();

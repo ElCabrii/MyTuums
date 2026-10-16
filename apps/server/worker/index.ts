@@ -13,9 +13,16 @@ import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-lim
 import { createMessageNotifier } from "@my-tuums/api/message-events";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { createWorkerApplication } from "./application.js";
+import { APP_PLATFORMS } from "@my-tuums/api/constants";
 export { RateLimitCounter } from "./rate-limit-counter.js";
 export { AuthRateLimitCounter } from "./auth-rate-limit-counter.js";
 export { MessageHub } from "./message-hub.js";
+
+/** `{"android":"1.2.0"}`: per-platform app floors on the client surface. */
+const minimumClientVersions = z.partialRecord(
+  z.enum(APP_PLATFORMS),
+  z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/),
+);
 
 const configuration = z
   .object({
@@ -43,6 +50,7 @@ const configuration = z
     DISCORD_CLIENT_SECRET: z.string().min(1),
     TWITCH_CLIENT_ID: z.string().min(1),
     TWITCH_CLIENT_SECRET: z.string().min(1),
+    APP_CLIENT_MINIMUM_VERSIONS: z.string().optional(),
   })
   .refine((config) => {
     if (config.WEB_ORIGIN === "https://mytuums.com")
@@ -91,6 +99,14 @@ async function application(env: AppEnv) {
       emailSender: { send: sendEmail },
       messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
       linkTransport: createWorkerLinkTransport(env.LINK_FETCHER),
+      clientPolicy: {
+        minimumVersions:
+          config.APP_CLIENT_MINIMUM_VERSIONS === undefined
+            ? {}
+            : minimumClientVersions.parse(JSON.parse(config.APP_CLIENT_MINIMUM_VERSIONS)),
+        appleSignIn: false,
+        pushChannels: config.WEB_PUSH_PUBLIC_KEY ? ["webpush"] : [],
+      },
     },
     messageHub: env.MESSAGE_HUB,
     bucket: env.MEDIA,

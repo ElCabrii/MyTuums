@@ -119,7 +119,10 @@ describe("rate limiting", () => {
     const rateLimitError = z
       .object({
         code: z.literal("TOO_MANY_REQUESTS"),
-        data: z.object({ retryAfterSeconds: z.number().positive() }),
+        data: z.object({
+          code: z.literal("RATE_LIMITED"),
+          retryAfterSeconds: z.number().positive(),
+        }),
       })
       .parse(caught);
     expect(rateLimitError.data.retryAfterSeconds).toBeGreaterThan(0);
@@ -194,7 +197,11 @@ describe("legal consent gate", () => {
         { content: "before accepting" },
         { context: contextWithConsent(user, { legalAcceptedAt: null, legalVersion: null }) },
       ),
-    ).rejects.toMatchObject({ code: "FORBIDDEN", message: LEGAL_CONSENT_REQUIRED_MESSAGE });
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: LEGAL_CONSENT_REQUIRED_MESSAGE,
+      data: { code: "LEGAL_CONSENT_REQUIRED" },
+    });
   });
 
   it("lets a current acceptance through — the gate is not simply closed", async () => {

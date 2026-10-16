@@ -16,6 +16,7 @@ import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { publicUserColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
 import { invisibleAuthor, privatePostHidden, visibleUser } from "./visibility.js";
+import { Post, PostSearchPage, TypeaheadGame, UserSearchResult, page } from "./outputs.js";
 
 /**
  * User handles match a literal lowercase prefix; display fields and post text
@@ -107,6 +108,13 @@ export const searchRouter = {
   typeahead: protectedProcedure
     .use(rateLimit(RATE_LIMITS.search))
     .input(z.object({ q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH) }))
+    .output(
+      z.object({
+        users: z.array(UserSearchResult),
+        games: z.array(TypeaheadGame),
+        posts: z.array(Post),
+      }),
+    )
     .handler(async ({ input, context }) => {
       const viewerId = context.user.id;
 
@@ -173,6 +181,7 @@ export const searchRouter = {
         limit: z.number().int().min(1).max(SEARCH_PAGE_SIZE_MAX).default(SEARCH_PAGE_SIZE),
       }),
     )
+    .output(page(UserSearchResult))
     .handler(async ({ input, context }) => {
       const viewerId = context.user.id;
 
@@ -218,6 +227,7 @@ export const searchRouter = {
         limit: z.number().int().min(1).max(SEARCH_PAGE_SIZE_MAX).default(SEARCH_PAGE_SIZE),
       }),
     )
+    .output(PostSearchPage)
     .handler(async ({ input, context }) => {
       const viewerId = context.user.id;
 

@@ -5,6 +5,7 @@ import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES } from "./constants.js";
 import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { VideoLifecycleError } from "./video-lifecycle.js";
+import { PendingVideoPost, VIDEO_STATES, VideoUpload } from "./outputs.js";
 
 export function requireVideoUploads(context: Pick<Context, "videoUploads">) {
   if (!context.videoUploads)
@@ -42,25 +43,32 @@ export const videoRouter = {
         contentType: z.enum(VIDEO_INPUT_TYPES),
       }),
     )
+    .output(z.object({ id: z.string(), byteSize: z.number().int(), expiresAt: z.date() }))
     .handler(({ input, context }) =>
       videoAction(() => requireVideoUploads(context).begin(context.user.id, input.byteSize)),
     ),
   status: read
     .input(uploadId)
+    .output(VideoUpload)
     .handler(({ input, context }) =>
       videoAction(() => requireVideoUploads(context).status(input.videoId, context.user.id)),
     ),
   finish: write
     .input(uploadId)
+    .output(z.object({ id: z.string(), state: z.enum(VIDEO_STATES) }))
     .handler(({ input, context }) =>
       videoAction(() => requireVideoUploads(context).finish(input.videoId, context.user.id)),
     ),
-  cancel: write.input(uploadId).handler(async ({ input, context }) => {
-    await videoAction(() => requireVideoUploads(context).cancel(input.videoId, context.user.id));
-    return { videoId: input.videoId };
-  }),
+  cancel: write
+    .input(uploadId)
+    .output(z.object({ videoId: z.string() }))
+    .handler(async ({ input, context }) => {
+      await videoAction(() => requireVideoUploads(context).cancel(input.videoId, context.user.id));
+      return { videoId: input.videoId };
+    }),
   pending: read
     .input(z.object({}))
+    .output(z.array(PendingVideoPost))
     .handler(({ context }) =>
       videoAction(() => requireVideoUploads(context).pending(context.user.id)),
     ),

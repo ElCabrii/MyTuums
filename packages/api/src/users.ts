@@ -20,6 +20,8 @@ import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { replaceProfileMedia, removeProfileMedia, requireStorage } from "./profile-media.js";
 import { effectivelyBanned, invisibleUser, privateUserHidden, visibleUser } from "./visibility.js";
+import { FollowListEntry, FollowRequestEntry, FollowState, Profile, page } from "./outputs.js";
+import { uploadedFile } from "./upload-file.js";
 
 /**
  * The public shape of a user — deliberately not `select()`-all.
@@ -234,6 +236,7 @@ export const userRouter = {
   byUsername: protectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({ username: usernameInput }))
+    .output(Profile)
     .handler(async ({ input, context }) => {
       // A profile blocked in either direction reads as nonexistent — the
       // same "no such user" as a missing handle, so the block doesn't leak
@@ -317,9 +320,12 @@ export const userRouter = {
     .input(
       z.object({
         kind: z.enum(IMAGE_KINDS),
-        original: z.instanceof(File),
-        display: z.instanceof(File),
+        original: uploadedFile,
+        display: uploadedFile,
       }),
+    )
+    .output(
+      z.object({ kind: z.enum(["avatar", "banner"]), url: z.string(), originalUrl: z.string() }),
     )
     .handler(async ({ input, context }) => {
       const storage = requireStorage(context);
@@ -364,6 +370,7 @@ export const userRouter = {
   removeImage: protectedProcedure
     .use(rateLimit(RATE_LIMITS.upload))
     .input(z.object({ kind: z.enum(IMAGE_KINDS) }))
+    .output(z.object({ kind: z.enum(["avatar", "banner"]), url: z.string().nullable() }))
     .handler(async ({ input, context }) => {
       const storage = requireStorage(context);
 
@@ -381,6 +388,7 @@ export const userRouter = {
   follow: protectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ userId: z.string().min(1) }))
+    .output(FollowState)
     .handler(({ input, context }) => followUser(context.db, context.user.id, input.userId)),
 
   /**
@@ -394,6 +402,7 @@ export const userRouter = {
   unfollow: protectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ userId: z.string().min(1) }))
+    .output(FollowState)
     .handler(async ({ input, context }) => {
       const [target] = await context.db
         .select({ id: user.id })
@@ -443,6 +452,7 @@ export const userRouter = {
         limit: z.number().int().min(1).max(FOLLOW_PAGE_SIZE_MAX).default(FOLLOW_PAGE_SIZE),
       }),
     )
+    .output(page(FollowListEntry))
     .handler(async ({ input, context }) => {
       const target = await resolveGraphTarget(context.db, input.username, context.user.id);
 
@@ -514,6 +524,7 @@ export const userRouter = {
         limit: z.number().int().min(1).max(FOLLOW_PAGE_SIZE_MAX).default(FOLLOW_PAGE_SIZE),
       }),
     )
+    .output(page(FollowListEntry))
     .handler(async ({ input, context }) => {
       const target = await resolveGraphTarget(context.db, input.username, context.user.id);
 
@@ -589,6 +600,7 @@ export const userRouter = {
           limit: z.number().int().min(1).max(FOLLOW_PAGE_SIZE_MAX).default(FOLLOW_PAGE_SIZE),
         }),
       )
+      .output(page(FollowRequestEntry))
       .handler(async ({ input, context }) => {
         const filters = [eq(followRequest.targetId, context.user.id), visibleUser(context.user.id)];
 
@@ -628,6 +640,13 @@ export const userRouter = {
     accept: protectedProcedure
       .use(rateLimit(RATE_LIMITS.follow))
       .input(z.object({ requesterId: z.string().min(1) }))
+      .output(
+        z.object({
+          userId: z.string(),
+          followerCount: z.number().int(),
+          viewerIsFollowing: z.boolean(),
+        }),
+      )
       .handler(async ({ input, context }) => {
         const followerCount = await acceptFollowRequest(
           context.db,
@@ -661,6 +680,7 @@ export const userRouter = {
     reject: protectedProcedure
       .use(rateLimit(RATE_LIMITS.follow))
       .input(z.object({ requesterId: z.string().min(1) }))
+      .output(z.object({ userId: z.string(), rejected: z.boolean() }))
       .handler(async ({ input, context }) => {
         await context.db
           .delete(followRequest)
@@ -683,6 +703,7 @@ export const userRouter = {
     cancel: protectedProcedure
       .use(rateLimit(RATE_LIMITS.follow))
       .input(z.object({ targetId: z.string().min(1) }))
+      .output(z.object({ userId: z.string(), cancelled: z.boolean() }))
       .handler(async ({ input, context }) => {
         await context.db
           .delete(followRequest)

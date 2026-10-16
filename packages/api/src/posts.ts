@@ -86,6 +86,16 @@ import {
 import { requireStorage } from "./profile-media.js";
 import { selectReplyBranch, type ReplyBranchNode } from "./reply-branch.js";
 import { viewerHasRequested, viewerIsFollowing } from "./users.js";
+import {
+  BookmarkState,
+  CreatedPost,
+  LikeState,
+  LinkCard,
+  PostListPage,
+  PostThread,
+  RepostState,
+} from "./outputs.js";
+import { uploadedFile } from "./upload-file.js";
 
 /**
  * Feeds are keyset-paginated on `(post.created_at, post.id) DESC`; see
@@ -1462,7 +1472,7 @@ export const postRouter = {
            */
           quotedPostId: z.uuid().optional(),
           /** The same ordered image capability is available to posts and replies. */
-          attachments: z.array(z.instanceof(File)).max(POST_ATTACHMENT_MAX_COUNT).default([]),
+          attachments: z.array(uploadedFile).max(POST_ATTACHMENT_MAX_COUNT).default([]),
           videoId: z.uuid().optional(),
           // Reject obsolete clients explicitly instead of silently dropping their subtitles.
           captions: z.never().optional(),
@@ -1500,6 +1510,7 @@ export const postRouter = {
           path: ["attachments"],
         }),
     )
+    .output(CreatedPost)
     .handler(async ({ input, context }) => {
       // The foreign key already rejects a parent that doesn't exist, but it
       // surfaces as an unexplained INTERNAL_SERVER_ERROR. Checking first is
@@ -1714,6 +1725,7 @@ export const postRouter = {
   edit: protectedProcedure
     .use(rateLimit(RATE_LIMITS.write))
     .input(z.object({ postId: z.uuid(), content: postContentInput }))
+    .output(z.object({ postId: z.string(), content: z.string(), editedAt: z.date().nullable() }))
     .handler(({ input, context }) =>
       editPost(context.db, context.user.id, input.postId, input.content),
     ),
@@ -1740,6 +1752,7 @@ export const postRouter = {
   delete: protectedProcedure
     .use(rateLimit(RATE_LIMITS.write))
     .input(z.object({ postId: z.uuid() }))
+    .output(z.object({ postId: z.string(), deletedAt: z.date() }))
     .handler(async ({ input, context }) => {
       const result = await deletePost(context.db, context.user.id, input.postId);
       await cleanupDeletedPostAttachments(context.db, context.storage, input.postId);
@@ -1946,6 +1959,7 @@ export const postRouter = {
           }
         }),
     )
+    .output(PostListPage)
     .handler(async ({ input, context }) => {
       // The anonymous boundary: reply modes are the public thread page, every
       // other mode is a signed-in surface. Checked before any query runs so
@@ -1978,6 +1992,7 @@ export const postRouter = {
           if (input.snapshotId && input.snapshotId !== decoded.snapshotId) {
             throw new ORPCError("BAD_REQUEST", {
               message: RANK_SNAPSHOT_INVALID_MESSAGE,
+              data: { code: "RANK_SNAPSHOT_INVALID" },
             });
           }
           snapshot = await loadRankSnapshot(context.db, {
@@ -2341,6 +2356,7 @@ export const postRouter = {
   thread: publicReadProcedure
     .use(publicRateLimit(RATE_LIMITS.read))
     .input(z.object({ postId: z.uuid() }))
+    .output(PostThread)
     .handler(async ({ input, context }) => {
       const viewerId = context.user?.id ?? null;
 
@@ -2459,6 +2475,7 @@ export const postRouter = {
         url: z.url({ protocol: /^https?$/ }).max(LINK_CARD_URL_MAX_LENGTH),
       }),
     )
+    .output(z.object({ card: LinkCard.nullable() }))
     .handler(async ({ input, context }) => {
       return { card: await resolveLinkCard(context, input.url) };
     }),
@@ -2475,6 +2492,7 @@ export const postRouter = {
   like: protectedProcedure
     .use(rateLimit(RATE_LIMITS.like))
     .input(z.object({ postId: z.uuid() }))
+    .output(LikeState)
     .handler(async ({ input, context }) => {
       const likeCount = await addPostReaction(context.db, {
         postId: input.postId,
@@ -2496,6 +2514,7 @@ export const postRouter = {
   unlike: protectedProcedure
     .use(rateLimit(RATE_LIMITS.like))
     .input(z.object({ postId: z.uuid() }))
+    .output(LikeState)
     .handler(async ({ input, context }) => {
       await context.db
         .delete(postLike)
@@ -2541,6 +2560,7 @@ export const postRouter = {
   repost: protectedProcedure
     .use(rateLimit(RATE_LIMITS.repost))
     .input(z.object({ postId: z.uuid() }))
+    .output(RepostState)
     .handler(async ({ input, context }) => {
       const repostCount = await addPostReaction(context.db, {
         postId: input.postId,
@@ -2559,6 +2579,7 @@ export const postRouter = {
   unrepost: protectedProcedure
     .use(rateLimit(RATE_LIMITS.repost))
     .input(z.object({ postId: z.uuid() }))
+    .output(RepostState)
     .handler(async ({ input, context }) => {
       await context.db
         .delete(postRepost)
@@ -2607,6 +2628,7 @@ export const postRouter = {
   bookmark: protectedProcedure
     .use(rateLimit(RATE_LIMITS.bookmark))
     .input(z.object({ postId: z.uuid() }))
+    .output(BookmarkState)
     .handler(async ({ input, context }) => {
       const [target] = await context.db
         .select({ id: post.id })
@@ -2652,6 +2674,7 @@ export const postRouter = {
   unbookmark: protectedProcedure
     .use(rateLimit(RATE_LIMITS.bookmark))
     .input(z.object({ postId: z.uuid() }))
+    .output(BookmarkState)
     .handler(async ({ input, context }) => {
       await context.db
         .delete(postBookmark)
