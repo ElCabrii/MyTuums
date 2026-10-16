@@ -240,7 +240,7 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   updates. The API returns a current French translation or the English source.
   Locale changes use the existing document reload behavior.
 - **A link preview card belongs to its URL, not to the viewer (issue #260).**
-  `PostCard` asks `firstLinkUrl` (exported by `linked-text.tsx`, the same
+  `PostCard` asks `firstLinkUrl` (exported by `src/lib/linked-segments.ts`, the same
   scanner that renders the inline links) for the first URL only, and
   `linkCardAtom` (`src/atoms/link-card.ts`) queries `post.linkCard` per URL —
   deliberately absent from the sign-out sweep, because no field in a card is
@@ -336,6 +336,14 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 Both are git-ignored, and both are why `lint` and `typecheck` depend on
 `build` in `turbo.json`. The package's own `test` script compiles Paraglide
 first.
+
+`test-vectors/*.json` are committed: the native apps' test vectors, generated
+from `src/lib/test-vectors.ts` by `pnpm --filter @my-tuums/web vectors`.
+`src/lib/test-vectors.test.ts` fails when a file no longer matches what the web
+computes, so changing a vectored rule (`src/lib/linked-segments.ts`,
+`src/lib/composer-mentions.ts`, `src/lib/message-preview.ts`,
+`src/lib/media-layout.ts`) means regenerating them and telling the app owners;
+the contract doc lists them.
 
 The committed install icons are rendered assets too, produced from
 `public/mytuums.svg` by hand-run commands (no build hook): the `maskable`

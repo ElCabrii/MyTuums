@@ -72,6 +72,7 @@ import {
   visibleUser,
 } from "./visibility.js";
 import { acceptPostImage, type ImageRejection } from "./post-image.js";
+import { refuseLocatedImage } from "./image-location.js";
 import {
   cleanupDeletedPostAttachments,
   outerPost,
@@ -255,6 +256,7 @@ async function readPostAttachments(files: readonly File[]): Promise<PostAttachme
     ) {
       rejectPostImage(verdict.reason ?? "content");
     }
+    refuseLocatedImage(bytes, verdict.type);
     attachments.push({
       bytes,
       type: verdict.type,

@@ -120,6 +120,7 @@ These artifacts are generator-owned. Run the generator and commit its output
 | `packages/db/drizzle-d1`                             | `pnpm db:generate` (committed, applied before Worker deployment)          |
 | `packages/api/openapi.json`                          | `pnpm --filter @my-tuums/api generate:contract`, then `pnpm format`       |
 | `packages/api/client-constants.json`                 | `pnpm --filter @my-tuums/api generate:contract`, then `pnpm format`       |
+| `apps/web/test-vectors`                              | `pnpm --filter @my-tuums/web vectors` (checked by the web unit tests)     |
 | `apps/link-fetcher/worker/worker-configuration.d.ts` | `pnpm --filter @my-tuums/link-fetcher types`, then `pnpm format`          |
 | `apps/jobs/worker-configuration.d.ts`                | `pnpm --filter @my-tuums/jobs types`, then `pnpm format`                  |
 | `apps/branding/worker/worker-configuration.d.ts`     | `pnpm --filter @my-tuums/branding types`, then `pnpm format`              |

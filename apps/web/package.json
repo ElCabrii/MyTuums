@@ -14,7 +14,8 @@
     "test:unit": "pnpm paraglide && vitest run",
     "test:watch": "pnpm paraglide && vitest",
     "test:node": "pnpm paraglide && vitest run --project node",
-    "test:dom": "pnpm paraglide && vitest run --project dom"
+    "test:dom": "pnpm paraglide && vitest run --project dom",
+    "vectors": "pnpm paraglide && cross-env UPDATE_TEST_VECTORS=1 vitest run --project node src/lib/test-vectors.test.ts && prettier --write test-vectors"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

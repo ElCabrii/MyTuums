@@ -260,7 +260,7 @@ export type GameCardRow = {
 /**
  * The hashtag tokens the client's linkifier can produce, as one regex — the
  * server-side mirror of `matchHashtag`'s word charset (`[a-zA-Z0-9_]`, apps/
- * web `linked-text.tsx`). Extracting a SUPERSET of what the client will
+ * web `linked-segments.ts`). Extracting a SUPERSET of what the client will
  * actually linkify is harmless (extra map keys are never read); a subset
  * would silently drop resolutions.
  */

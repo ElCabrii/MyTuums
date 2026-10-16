@@ -169,22 +169,24 @@ itself (schema `Error` in `packages/api/openapi.json`):
 `packages/api/client-constants.json`). Never compare `message`: it is
 human-readable and may be translated or reworded.
 
-| `data.code`                                                                                                                 | HTTP | Client action                                                            |
-| --------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------ |
-| `LEGAL_CONSENT_REQUIRED`                                                                                                    | 403  | read account state, show the current documents, record acceptance        |
-| `ONBOARDING_REQUIRED`                                                                                                       | 403  | read account state, finish onboarding                                    |
-| `RANK_SNAPSHOT_INVALID`                                                                                                     | 400  | drop the ranked feed's snapshot and request a fresh first page (Refresh) |
-| `RATE_LIMITED`                                                                                                              | 429  | wait `data.retryAfterSeconds`, then retry once                           |
-| `CLIENT_UPGRADE_REQUIRED`                                                                                                   | 426  | show the upgrade screen; `data.minimumVersion` is the floor              |
-| `INVALID_CLIENT_HEADER`                                                                                                     | 400  | a client bug: fix the `X-MyTuums-Client` header                          |
-| `INVALID_GRANT`                                                                                                             | 400  | the sign-in code is unusable; start sign-in again                        |
-| `ACCOUNT_BANNED`                                                                                                            | 403  | show that the account is suspended; do not retry                         |
-| `LEGAL_VERSION_OUTDATED`                                                                                                    | 409  | show the current documents again, then retry with their version          |
-| `USERNAME_TAKEN`                                                                                                            | 409  | ask for another handle                                                   |
-| `USERNAME_INVALID_LENGTH`, `USERNAME_INVALID_CHARACTERS`, `DATE_OF_BIRTH_INVALID`, `UNDER_MINIMUM_AGE`, `VALIDATION_FAILED` | 400  | show the field error (limits are in `client.config`)                     |
-| `INVALID_DELETION_TOKEN`                                                                                                    | 400  | the deletion link is stale; request deletion again                       |
-| `REAUTHENTICATION_REQUIRED`                                                                                                 | 403  | sign in again on the web before deleting                                 |
-| `INVALID_AUTHORIZATION_REQUEST`                                                                                             | 400  | web-only: the authorize page shows it when a request is not registered   |
+| `data.code`                                                                                                                 | HTTP | Client action                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------ |
+| `LEGAL_CONSENT_REQUIRED`                                                                                                    | 403  | read account state, show the current documents, record acceptance                          |
+| `ONBOARDING_REQUIRED`                                                                                                       | 403  | read account state, finish onboarding                                                      |
+| `RANK_SNAPSHOT_INVALID`                                                                                                     | 400  | drop the ranked feed's snapshot and request a fresh first page (Refresh)                   |
+| `RATE_LIMITED`                                                                                                              | 429  | wait `data.retryAfterSeconds`, then retry once                                             |
+| `CLIENT_UPGRADE_REQUIRED`                                                                                                   | 426  | show the upgrade screen; `data.minimumVersion` is the floor                                |
+| `INVALID_CLIENT_HEADER`                                                                                                     | 400  | a client bug: fix the `X-MyTuums-Client` header                                            |
+| `INVALID_GRANT`                                                                                                             | 400  | the sign-in code is unusable; start sign-in again                                          |
+| `ACCOUNT_BANNED`                                                                                                            | 403  | show that the account is suspended; do not retry                                           |
+| `LEGAL_VERSION_OUTDATED`                                                                                                    | 409  | show the current documents again, then retry with their version                            |
+| `USERNAME_TAKEN`                                                                                                            | 409  | ask for another handle                                                                     |
+| `USERNAME_INVALID_LENGTH`, `USERNAME_INVALID_CHARACTERS`, `DATE_OF_BIRTH_INVALID`, `UNDER_MINIMUM_AGE`, `VALIDATION_FAILED` | 400  | show the field error (limits are in `client.config`)                                       |
+| `INVALID_DELETION_TOKEN`                                                                                                    | 400  | the deletion link is stale; request deletion again                                         |
+| `REAUTHENTICATION_REQUIRED`                                                                                                 | 403  | sign in again on the web before deleting                                                   |
+| `PUSH_CHANNEL_UNAVAILABLE`                                                                                                  | 412  | this deployment does not deliver that channel; check `client.config` and skip registration |
+| `IMAGE_LOCATION_METADATA`                                                                                                   | 400  | a client bug: re-encode the image without metadata (section 10)                            |
+| `INVALID_AUTHORIZATION_REQUEST`                                                                                             | 400  | web-only: the authorize page shows it when a request is not registered                     |
 
 Clients must accept `data.code` values they do not know and fall back to the
 error class. Other classes: `UNAUTHORIZED` (401) means the token is missing,
@@ -303,7 +305,79 @@ or `... apns <apns.json> <token> sandbox` (see `packages/api/scripts/send-test-p
 
 ## 10. Media policy
 
-Pending in this pass (milestone M8).
+Every number below is in `client-constants.json` under `limits`; read it from
+there rather than copying it. The server never trusts the client: it sniffs
+the bytes, checks every limit again and stores the sniffed type. These rules
+describe what the client must produce to be accepted, and what keeps people's
+privacy.
+
+**Accepted image types:** PNG, JPEG, WebP and GIF (`limits.post.images.acceptedTypes`).
+Decode HEIC, AVIF and anything else on the device and re-encode it.
+
+**Post and message images** (`limits.post.images`, `limits.message.images`):
+up to 4 per post or message, 5 MiB each, 12 MiB together, at most 4096 × 4096
+and 50 megapixels.
+
+1. Apply the EXIF orientation to the pixels first, so the encoded image is
+   upright with no orientation tag.
+2. Re-encode to fresh pixels: WebP (the web uses quality 0.85; 0.9 for avatars),
+   or PNG where WebP encoding is unavailable. Downscale to fit the box, never
+   upscale. Never upload the picked file's bytes.
+3. The output carries no metadata: no EXIF, no XMP, no GPS, no camera data.
+   The server refuses an image whose EXIF has a GPS directory or whose XMP
+   names coordinates, with 400 `IMAGE_LOCATION_METADATA` (question 9), but a
+   client must never rely on that.
+4. If the encode is over the byte cap, halve the dimensions and encode again
+   until it fits, as the web does.
+
+**Animated GIFs** keep their animation: decode every frame, composite it,
+scale and re-encode as GIF (the web uses `gifuct-js` and `gifenc` in
+`apps/web/src/lib/gif-pipeline.ts`). The loop count is copied, including
+"play once" when the source has no loop extension. Limits: 500 frames,
+200 seconds in total, and 50 million composited pixels across all frames
+(`limits.gif`). A GIF over these limits is refused, not flattened.
+
+**Profile pictures** (`user.uploadImage`, `limits.profile`). One upload carries
+two files:
+
+- `original`: the picked image as it is (avatar up to 5 MiB, banner 8 MiB,
+  50 megapixels), kept so the person can re-crop later. The web keeps its
+  metadata, behind profile-media authorization. Apps should still remove
+  location metadata from the original (the platform photo pickers can omit it).
+- `display`: the framed, re-encoded variant everyone sees: avatar 1:1 at most
+  1024 × 1024, banner 3:1 at most 3840 × 1280, WebP (PNG fallback), no metadata.
+  The framing math (cover crop, the editor's crop window and zoom, rounding) is
+  in `apps/web/src/lib/media-layout.ts` and pinned by the `image-layout` test
+  vectors.
+
+The profile page shows the 3:1 banner in a frame between 150 and 320 CSS pixels
+high, at most 1500 wide (`apps/web/src/lib/banner-frame.ts`), cropping the sides
+on narrow screens and the top and bottom on wide ones. Apps may adapt this to
+their layouts; the encoded banner is always the whole 3:1 image.
+
+**Display variants.** A WebP variant of a media URL is the same path plus
+`.w<width>.webp` (`/media/posts/x.webp` → `/media/posts/x.webp.w640.webp`),
+for the widths in `limits.mediaVariantWidths` (posts 640 and 1280, avatars 96
+and 256, ...). Request the smallest width at least as wide as the slot in
+physical pixels; other widths are refused.
+
+**Video** (`video.begin`, `video.status`, `video.finish`; `limits.video`): MP4,
+QuickTime or WebM, up to 100 MB, 5 minutes, 1920 × 1080 (either orientation)
+and 60 fps. Apps may transcode on the device to fit (H.264 or HEVC in MP4)
+instead of refusing. Upload with tus 1.0.0 to the `uploadUrl` from
+`video.status`: `HEAD` for `Upload-Offset` (check `Upload-Length` equals the
+size), then `PATCH` 8 MiB parts with `Tus-Resumable: 1.0.0`,
+`Upload-Offset` and `Content-Type: application/offset+octet-stream`, each
+answered 204 with the new offset. Resume after any failure from the offset
+`HEAD` reports, including after a `PATCH` whose response was lost. Send no
+credentials to the upload URL. Then call `video.finish`. Processing happens on
+Cloudflare Stream; a failed video produces a `video_failed` notification.
+
+**Voice messages** (`limits.message.voice`): up to 10 MB and 5 minutes. The
+server accepts WebM, MP4, Ogg, MPEG, AAC and WAV containers. Apps record AAC
+in MP4 (`audio/mp4`), which every client plays. Stored voice messages also
+include the web's WebM/Opus (Chrome, Firefox) and Ogg/Opus recordings, so
+every app must play those too (question 2).
 
 ## 11. Deep links and associated domains
 
@@ -412,12 +486,60 @@ they work while consent or onboarding is owed.
 | -------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `packages/api/openapi.json`            | the OpenAPI 3.1 document for `/api/v1`, every request/response         | `pnpm --filter @my-tuums/api generate:contract`, then `pnpm format` |
 | `packages/api/client-constants.json`   | limits, the legal version, the error-code list and the deep-link table | the same command                                                    |
-| `apps/web/messages/en.json`, `fr.json` | the translation catalogs                                               | hand-edited (milestone M8 documents the conventions)                |
+| `apps/web/messages/en.json`, `fr.json` | the translation catalogs                                               | hand-edited; conventions below                                      |
+| `apps/web/test-vectors/*.json`         | inputs and the web's outputs for the rules each app reimplements       | `pnpm --filter @my-tuums/web vectors`                               |
 
 `pnpm verify` runs `pnpm contract:check`, which fails when either generated file
 no longer matches the router. CI's "API contract compatibility" job runs
 `scripts/check-contract-compatibility.sh` (oasdiff 1.33.0, checksum-pinned)
 against the previous release's document and fails on any breaking change.
+
+### Test vectors
+
+Each file has `description`, `units` and `cases`. An app's unit tests run
+every case through its own implementation and compare the result. The web's
+`apps/web/src/lib/test-vectors.test.ts` fails when a file no longer matches the
+web's code, so the files cannot drift.
+
+| File                   | Rule                                                                       | Web source                               |
+| ---------------------- | -------------------------------------------------------------------------- | ---------------------------------------- |
+| `text-segments.json`   | linkified text: plain text, `@mentions`, http(s) URLs, `#tags`, first link | `apps/web/src/lib/linked-segments.ts`    |
+| `composer-tokens.json` | the mention or tag token at the caret, and accepting a suggestion          | `apps/web/src/lib/composer-mentions.ts`  |
+| `message-preview.json` | the inbox line for a conversation's last message                           | `apps/web/src/lib/message-preview.ts`    |
+| `text-length.json`     | how the server trims and counts text before checking limits                | `String.prototype.trim()`, UTF-16 length |
+| `image-layout.json`    | avatar and banner framing: the source rectangle and output size            | `apps/web/src/lib/media-layout.ts`       |
+
+Mind the units: rendered segments count Unicode code points, composer offsets
+count UTF-16 code units (DOM selection offsets), and limits count UTF-16 code
+units after JavaScript's trim, which removes a different set of whitespace than
+Kotlin's, Swift's or Rust's `trim`.
+
+### Translations
+
+`apps/web/messages/en.json` (the source) and `fr.json` are the only catalogs,
+with the same keys. App builds convert them; nothing is translated twice.
+
+- Keys are flat `snake_case`, grouped by prefix (`nav_`, `messages_`, ...).
+  Values are plain strings: no ICU syntax, no markup, no nesting.
+- Placeholders are `{name}`, an identifier in braces; there is no escaping
+  syntax and no literal braces. Arguments are strings, already formatted:
+  numbers go through the locale's number formatter first (the web uses
+  `Intl.NumberFormat`). Convert `{name}` to `%1$s`-style positional arguments
+  for Android and String Catalog arguments for iOS, in order of first
+  appearance in the English string, and check French uses the same names.
+- Plurals are two keys, `<base>_one` and `<base>_many`, chosen by the caller:
+  `_one` when the count is exactly 1, `_many` otherwise (zero included). Do not
+  map them onto platform plural rules: CLDR French puts 0 in "one", which
+  would show "0 réponse" where the web shows "0 réponses". A key ending in
+  `_other` is not a plural form (`profile_favorites_empty_other` means
+  "someone else's profile").
+- Typography is literal (curly quotes, `…`, French spacing before `:` and `?`);
+  copy strings byte for byte.
+- App-only strings live in the same files under the `appclient_` prefix (for
+  example `appclient_push_message_body`), so translators keep one catalog. The
+  web never references them, and its message compiler tree-shakes unused keys,
+  so they cost the web nothing. Keys shared with the web (for example
+  `push_notification_body`) keep their web names.
 
 ### Evolution rules
 
@@ -488,6 +610,20 @@ request from local workerd (`wrangler dev` without `--remote`) failed with
 "Network connection lost": local workerd's outbound client is HTTP/1.1 only, so
 APNs cannot be exercised from `pnpm dev`; use the Node script above or a
 hosted preview. The iOS app therefore does not embed Firebase.
+
+### Q2. How do Apple platforms play WebM/Opus voice messages?
+
+On the device. AVFoundation cannot open WebM or Ogg containers, but
+AudioToolbox has decoded Opus (`kAudioFormatOpus`) since iOS 11 and macOS
+10.13. The iOS and macOS apps demux the container themselves (WebM/Matroska
+`SimpleBlock`s, or Ogg pages) and feed the Opus packets to `AVAudioConverter`,
+or bundle a small decoder library. A server-side transcode was rejected: the
+Workers have no audio codec, and existing messages would still need it.
+Changing the web recorder was rejected too: Chrome and Firefox record Opus in
+WebM, and the stored history stays WebM regardless. Apps themselves record AAC
+in MP4, which the web plays everywhere. Android plays WebM/Opus and Ogg/Opus
+natively; the desktop app needs a Matroska/Ogg demuxer plus an Opus decoder
+(libopus bindings).
 
 ### Q3. Generalize `push_subscription`, or add a sibling table?
 
@@ -564,6 +700,21 @@ appeals reviewable.
 Ban evasion: a banned or suspended account cannot hold a session, so it cannot
 use self-serve deletion; its deletion goes through the contact address. After
 any deletion the email address can register again; no hash of it is kept.
+
+### Q9. Server-side image metadata stripping: yes or no?
+
+No stripping, but refusal: the server rejects a post or message image that
+still carries a location (an EXIF GPS directory or XMP coordinates) with 400
+`IMAGE_LOCATION_METADATA` (`packages/api/src/image-location.ts`). That makes the
+"a photo never reveals where it was taken" guarantee independent of client
+behavior without touching the bytes. Stripping on the server was rejected:
+the Worker has no image codec, re-encoding through Cloudflare Images would
+re-encode the web's already-clean output a second time (quality loss, animated
+GIF risk, cost per upload), and silently fixing a client hides its bug. The web
+is unaffected because its canvas encode emits no metadata. Re-encoding stays
+mandatory for every client (section 10). Profile originals and link-card images
+are out of scope: originals are deliberately untouched and private, and
+link-card images come from the linked site.
 
 ### Recorded deviations from the pass-1 guide
 

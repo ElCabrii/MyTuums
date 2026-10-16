@@ -517,7 +517,7 @@ describe("search.posts", () => {
 
   it("finds a tagged post through the `#tag` query a hashtag link issues — case-folded, and not the bare word", async () => {
     // The hashtag tokenizer linkifies `#Tag` to post search with the
-    // lowercased, hash-prefixed query `#tag` (apps/web linked-text.tsx) —
+    // lowercased, hash-prefixed query `#tag` (apps/web linked-segments.ts) —
     // unless the post batch's gameMentions map resolves the tag, in which
     // case it links to `/games/{slug}` instead (issue #314, Q3; that half's
     // server contract lives in games-mentions.int.test.ts). This pins the

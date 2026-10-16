@@ -1,3 +1,4 @@
+import { crc32 } from "node:zlib";
 import { closeDb } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 import { call } from "@orpc/server";
@@ -367,6 +368,37 @@ describe("post.create", () => {
         { context: contextFor(author) },
       ),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(testStorageObjects.size).toBe(0);
+  });
+
+  it("refuses an image that still carries a GPS location before writing storage", async () => {
+    const author = await createTestUser();
+    // POST_PNG with an eXIf chunk after IHDR whose first directory points at GPS data.
+    const gpsTiff = [
+      0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x25, 0x88, 4, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    const body = Buffer.from([...Buffer.from("eXIf"), ...gpsTiff]);
+    const chunk = Buffer.alloc(body.length + 8);
+    chunk.writeUInt32BE(gpsTiff.length, 0);
+    body.copy(chunk, 4);
+    chunk.writeUInt32BE(crc32(body), body.length + 4);
+    const afterHeader = 8 + 25;
+    const located = Buffer.concat([
+      POST_PNG.subarray(0, afterHeader),
+      chunk,
+      POST_PNG.subarray(afterHeader),
+    ]);
+
+    await expect(
+      call(
+        appRouter.post.create,
+        {
+          content: "holiday",
+          attachments: [new File([located], "photo.png", { type: "image/png" })],
+        },
+        { context: contextFor(author) },
+      ),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST", data: { code: "IMAGE_LOCATION_METADATA" } });
     expect(testStorageObjects.size).toBe(0);
   });
 

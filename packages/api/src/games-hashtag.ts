@@ -7,7 +7,7 @@
  * (`FINAL FANTASY VII` → `finalfantasyvii`, `Baldur's Gate 3` →
  * `baldursgate3` — digits and Roman numerals untouched by design). Keys must
  * stay alphanumeric because the client's hashtag tokenizer treats exactly
- * `[a-zA-Z0-9_]` as a tag word (apps/web `linked-text.tsx`): a hyphen or
+ * `[a-zA-Z0-9_]` as a tag word (apps/web `linked-segments.ts`): a hyphen or
  * accent would split the very tag the key is meant to resolve.
  *
  * ## Stickiness

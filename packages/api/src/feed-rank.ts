@@ -193,7 +193,7 @@ export function diversifyScores<T>(
 
 /**
  * The ranker's hashtag scan mirrors the client's linkifier
- * (`matchHashtag`/`matchUrl` in apps/web `linked-text.tsx`) so ranking never
+ * (`matchHashtag`/`matchUrl` in apps/web `linked-segments.ts`) so ranking never
  * trusts a token the renderer would not link: the tag charset is ASCII
  * `[a-zA-Z0-9_]` (`#foo_bar` is one valid tag), overlong tags are inert, and
  * the boundaries are Unicode-aware. A tag glued to a word (`a#doom`), after

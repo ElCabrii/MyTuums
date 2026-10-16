@@ -28,6 +28,7 @@ import {
   type AllowedImageType,
 } from "./constants.js";
 import { acceptPostImage, type ImageRejection } from "./post-image.js";
+import { refuseLocatedImage } from "./image-location.js";
 import { roleAtLeast } from "./roles.js";
 
 /** One validated image attachment ready for storage. */
@@ -127,6 +128,7 @@ export function readMessageImages(
       ) {
         reject(verdict.reason ?? "content");
       }
+      refuseLocatedImage(bytes, verdict.type);
       return { bytes, type: verdict.type, width: verdict.width, height: verdict.height };
     }),
   );

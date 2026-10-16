@@ -86,7 +86,7 @@ export function insertMention(
 /**
  * The `#tag` half of composer completion (issue #314, Q4). The word charset
  * and the boundary rules are the RENDERER's (`matchHashtag` in
- * linked-text.tsx), restated here so a token this function offers to
+ * linked-segments.ts), restated here so a token this function offers to
  * complete is exactly a token the published text would linkify: ASCII
  * alphanumerics and `_`, refused after a word character (`word#tag`) or
  * another `#` (`##tag`), capped at the length whose query search still

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { SEARCH_QUERY_MAX_LENGTH } from "@my-tuums/api/constants";
-import { firstLinkUrl, LinkedText } from "@/components/linked-text";
+import { LinkedText } from "@/components/linked-text";
+import { firstLinkUrl } from "@/lib/linked-segments";
 import { insertMention, mentionAtCaret } from "@/lib/composer-mentions";
 
 import { renderWithProviders } from "@/test/render";

@@ -75,7 +75,7 @@ function isHtmlContentType(contentType: string): boolean {
 /**
  * Normalizes a card target: absolute, http(s), fragment dropped. Returns
  * `null` for anything else — the caller treats that as "no card", mirroring
- * the client's own scheme rule (`linked-text.tsx` never links anything else).
+ * the client's own scheme rule (`linked-segments.ts` never links anything else).
  */
 export function normalizeCardUrl(raw: string): string | null {
   let parsed: URL;
