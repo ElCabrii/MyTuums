@@ -5,7 +5,7 @@ import { useAtomValue } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { orpc } from "@/lib/orpc";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
-import { messagesUnreadQueryOptions } from "@/lib/query-definitions";
+import { messagesUnreadQueryOptions, unreadCountQueryOptions } from "@/lib/query-definitions";
 
 /**
  * The real-time half of private messages (issue #408): one EventSource for
@@ -62,6 +62,11 @@ export function useMessageEvents(): void {
     for (const kind of ["message", "read", "conversation", "unread"] as const) {
       source.addEventListener(kind, refreshLists);
     }
+    // The notification badge: someone's action may have added to the inbox,
+    // or another device of this account read it.
+    source.addEventListener("notification", () => {
+      void queryClient.invalidateQueries({ queryKey: unreadCountQueryOptions().queryKey });
+    });
 
     return () => source.close();
   }, [ready, queryClient]);

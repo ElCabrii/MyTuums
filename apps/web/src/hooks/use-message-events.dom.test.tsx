@@ -4,7 +4,7 @@ import { renderWithProviders } from "@/test/render";
 import { useMessageEvents } from "@/hooks/use-message-events";
 import { messageDraftFor, setMessageDraft } from "@/atoms/messages";
 import { orpc } from "@/lib/orpc";
-import { messagesUnreadQueryOptions } from "@/lib/query-definitions";
+import { messagesUnreadQueryOptions, unreadCountQueryOptions } from "@/lib/query-definitions";
 
 /**
  * The message-event subscription contract (issue #408): one EventSource for
@@ -94,6 +94,11 @@ describe("useMessageEvents", () => {
       act(() => constructors[0].emit(kind));
     }
     expect(refreshedKeys().length).toBeGreaterThanOrEqual(5);
+    expect(refreshedKeys()).not.toContainEqual(unreadCountQueryOptions().queryKey);
+
+    // The notification kind refreshes the inbox badge.
+    act(() => constructors[0].emit("notification"));
+    expect(refreshedKeys()).toContainEqual(unreadCountQueryOptions().queryKey);
 
     unmount();
     expect(constructors[0].closed).toHaveBeenCalled();

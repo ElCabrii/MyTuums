@@ -3,7 +3,12 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { moderationAction, notification, notificationLastSeen } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
-import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import {
+  contextFor,
+  createTestUser,
+  recordedMessageEvents,
+  truncateAll,
+} from "./testing/harness.js";
 import { appRouter } from "./router.js";
 import { pruneExpiredNotifications } from "./notification-retention.js";
 
@@ -117,5 +122,30 @@ describe("D1 notification lifecycle", () => {
     expect(
       await db.select().from(moderationAction).where(eq(moderationAction.id, action.id)),
     ).toHaveLength(1);
+  });
+});
+
+describe("live notification badge events", () => {
+  const badgeEvents = () =>
+    recordedMessageEvents
+      .filter(({ event }) => event.kind === "notification")
+      .map(({ userId }) => userId);
+
+  it("tells the recipient, never the actor, and only when a reaction is new", async () => {
+    const author = await createTestUser();
+    const liker = await createTestUser();
+    const post = await call(
+      appRouter.post.create,
+      { content: "badge" },
+      { context: contextFor(author) },
+    );
+
+    await call(appRouter.post.like, { postId: post.id }, { context: contextFor(liker) });
+    await call(appRouter.post.like, { postId: post.id }, { context: contextFor(liker) });
+    expect(badgeEvents()).toEqual([author.id]);
+
+    // Reading the inbox clears the badge on the account's other devices.
+    await call(appRouter.notification.markRead, {}, { context: contextFor(author) });
+    expect(badgeEvents()).toEqual([author.id, author.id]);
   });
 });

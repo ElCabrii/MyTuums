@@ -11,6 +11,7 @@ import {
   POST_AUTHOR_DELETED_MESSAGE,
 } from "./moderation-post.js";
 import { deliverModerationEmails } from "./moderation-email.js";
+import { announceNotifications } from "./message-events.js";
 import type { UserRole } from "./roles.js";
 import type { ModerationActionCode } from "./constants.js";
 export { POST_AUTHOR_DELETED_MESSAGE } from "./moderation-post.js";
@@ -25,8 +26,17 @@ export type DbLike = Database;
 type AppealContext = Pick<Context, "db" | "appealToken" | "webOrigin" | "headers">;
 type EffectContext = Pick<
   Context,
-  "db" | "headers" | "emailSender" | "webOrigin" | "requestId" | "appealToken"
+  "db" | "headers" | "emailSender" | "webOrigin" | "requestId" | "appealToken" | "messageNotifier"
 >;
+
+/** After commit: the moderation notices' emails, and the recipients' live badge refresh. */
+async function deliverNotices(context: EffectContext, pending: PendingEmail[]): Promise<void> {
+  for (const email of pending) await deliverModerationEmails(context, email.sourceId);
+  await announceNotifications(
+    context.messageNotifier,
+    pending.map((email) => email.userId),
+  );
+}
 
 /** A durable notice reference; immediate delivery is optional after commit. */
 export type PendingEmail = { sourceId: string; userId: string };
@@ -205,7 +215,7 @@ export async function removePost(
   // has already committed, and the refusal must not roll it back.
   await refuseIfAuthorDeleted(context.db, args.postId);
   const { pending } = await removePostEffect(context, args, true);
-  for (const email of pending) await deliverModerationEmails(context, email.sourceId);
+  await deliverNotices(context, pending);
 }
 
 /** Restores a removed post and emails the author when something was actually restored. */
@@ -221,7 +231,7 @@ export async function restorePost(
     { ...args, emailLocale: localeFromRequest(context.headers) },
     true,
   );
-  for (const email of pending) await deliverModerationEmails(context, email.sourceId);
+  await deliverNotices(context, pending);
 }
 
 /** Suspends and sends after commit, returning the stored expiry. */
@@ -236,7 +246,7 @@ export async function suspendUser(
   },
 ): Promise<Date> {
   const { banExpires, pending } = await suspendUserEffect(context, args, true);
-  for (const email of pending) await deliverModerationEmails(context, email.sourceId);
+  await deliverNotices(context, pending);
   return banExpires;
 }
 
@@ -246,7 +256,7 @@ export async function banUser(
   args: { userId: string; actorId: string; actorRole: string; reason: string },
 ): Promise<void> {
   const { pending } = await banUserEffect(context, args, true);
-  for (const email of pending) await deliverModerationEmails(context, email.sourceId);
+  await deliverNotices(context, pending);
 }
 
 /** Unbans or unsuspends, closes sanction appeals, then sends the precise notice. */
@@ -259,7 +269,7 @@ export async function unbanUser(
     { ...args, emailLocale: localeFromRequest(context.headers) },
     true,
   );
-  for (const email of pending) await deliverModerationEmails(context, email.sourceId);
+  await deliverNotices(context, pending);
 }
 
 /** Changes role and closes only role appeals, then sends the notice. */
@@ -272,5 +282,5 @@ export async function setRole(
     { ...args, emailLocale: localeFromRequest(context.headers) },
     true,
   );
-  for (const email of pending) await deliverModerationEmails(context, email.sourceId);
+  await deliverNotices(context, pending);
 }

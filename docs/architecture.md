@@ -124,8 +124,10 @@ coverage are in [Worker context](../apps/server/worker/CONTEXT.md).
 The message-event stream is the one non-RPC data route: `GET /events/messages`
 authorizes the app session itself (like `/media`), then proxies the user's
 `MessageHub` Durable Object — one instance per user id, holding that user's
-live SSE connections (bounded, keep-alive pings, lifetime-bounded so a revoked
-session reauthorizes on reconnect). Events are thin invalidation notices;
+live SSE connections (three per session under a ten-per-user ceiling,
+keep-alive pings, lifetime-bounded so a revoked session reauthorizes on
+reconnect). Events are thin invalidation notices, including a `notification`
+kind that refreshes the inbox badge;
 every payload comes back from D1-backed procedures, and D1 remains the single
 source of truth (issue #408).
 

@@ -10,6 +10,7 @@ import type { Context } from "./context.js";
 import { moderationActionState } from "./moderation-action-state.js";
 import { refuseIfAuthorDeleted } from "./moderation-actions.js";
 import { deliverModerationEmails, moderationEmailInsert } from "./moderation-email.js";
+import { announceNotifications } from "./message-events.js";
 import { postModerationStatements } from "./moderation-post.js";
 import { userModerationStatements } from "./moderation-user.js";
 import { notificationInsert } from "./notification-writer.js";
@@ -128,7 +129,7 @@ function reviewInverse(
 export async function reviewAppeal(
   context: Pick<
     Context,
-    "db" | "headers" | "emailSender" | "webOrigin" | "requestId" | "appealToken"
+    "db" | "headers" | "emailSender" | "webOrigin" | "requestId" | "appealToken" | "messageNotifier"
   >,
   input: ReviewRequest,
 ) {
@@ -244,5 +245,6 @@ export async function reviewAppeal(
   }
   if (inverse) await deliverModerationEmails(context, inverse.actionId);
   await deliverModerationEmails(context, resolutionId);
+  await announceNotifications(context.messageNotifier, [initial.appellantId]);
   return { appealId: input.appealId, status: input.outcome };
 }

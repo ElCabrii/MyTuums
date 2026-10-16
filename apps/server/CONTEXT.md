@@ -45,7 +45,12 @@ administration tools.
   `/media` and the page gate): `worker/message-hub.ts`, the
   `streamMessageEvents` dependency in `src/worker-request-handler.ts`, the
   `MESSAGE_HUB` binding in every `wrangler*.jsonc` (migration tag `v2`), and
-  the `messageNotifier` service wired from `createMessageNotifier`.
+  the `messageNotifier` service wired from `createMessageNotifier`. Its
+  per-session and per-user connection caps live in the hub; the app-facing
+  rules are in `docs/native-clients/contract.md` section 8.
+- App push: the `APP_PUSH_CHANNELS` var and `PUSH_DISPATCH` service binding
+  (jobs Worker's `PushDispatch` entrypoint) in every `wrangler*.jsonc`, read
+  in `worker/index.ts`; credentials live on the jobs Worker only.
 - Binding/configuration: entrypoint and Wrangler config; regenerate Worker types.
 - Email/runtime dependency compatibility: `src/native-auth-email.test.ts` and its
   fixture in `worker/tests`; React Email must select its `workerd` export.

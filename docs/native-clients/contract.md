@@ -198,7 +198,57 @@ Pending in this pass.
 
 ## 8. The event stream
 
-Pending in this pass (milestone M6).
+Code: `apps/server/worker/message-hub.ts` (the stream),
+`packages/api/src/message-events.ts` (event kinds),
+`apps/web/src/hooks/use-message-events.ts` (the web's reference client).
+
+`GET /events/messages` on the API origin is a Server-Sent Events stream of
+"something changed, refetch" notices for the signed-in account. Send the
+session token as `Authorization: Bearer <token>` (section 4); without a valid
+session the response is 401 and the client must not retry until it signs in
+again. Open it once account state is ready (section 5) and keep one stream per
+running app; close it when the app goes to the background on mobile.
+
+**Frames.** Each event is `event: <kind>` plus `data: <json>`, and the JSON
+repeats the kind. Comment lines (`: ping`) arrive every 25 seconds as
+keep-alive; ignore them. The first frame is `retry: 5000`. Events carry ids
+only, never text, names or counts: refetch through `/api/v1`.
+
+| `kind`         | `data`                                | Meaning and what to refetch                                                                                                                 |
+| -------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`      | `{ kind, conversationId }`            | A message was sent or deleted in a conversation the account has joined. Refetch that thread, the inbox, requests and `message.unreadCount`. |
+| `read`         | `{ kind, conversationId }`            | The account read a conversation on another device. Refetch the inbox and `message.unreadCount`.                                             |
+| `conversation` | `{ kind, conversationId }`            | Membership, name, acceptance, hiding or a new request changed. Refetch the inbox, requests and that conversation.                           |
+| `revoked`      | `{ kind, conversationId }`            | The account was removed from a group. Drop that thread's cached messages and drafts, then refetch the inbox.                                |
+| `unread`       | `{ kind }`                            | Reserved: the message unread count changed. Refetch `message.unreadCount`.                                                                  |
+| `notification` | `{ kind }`                            | The unread notification count may have changed. Refetch `notification.unreadCount` (and the list if it is on screen) and update the badge.  |
+| `session`      | `{ kind: "session", state: "ended" }` | This session was revoked or signed out. The stream closes next. Treat it as a 401: clear the token and sign out locally.                    |
+
+Ignore unknown kinds and unknown fields: new kinds may be added without a
+version change.
+
+`notification` is sent after another person's action creates a notification
+for the account (reply, quote, like, repost, follow, follow request), after a
+moderation decision or appeal outcome, and to the account's other streams when
+it marks notifications read or deletes them. Notifications written by
+background jobs (a failed video, a reply published once its video finishes
+processing) send no event; the app push and the refetch rules below cover them.
+
+**Lifetime and limits.** The server closes every stream after 10 minutes; that
+is how a revoked session stops receiving events, so a close is normal. One
+session may hold three streams (a browser's tabs share one session); a fourth
+closes that session's oldest. One account may hold ten streams across all its
+sessions; beyond that the oldest overall is closed. Each app install has its own
+session, so a phone, a desktop app and a browser do not evict one another.
+
+**Reconnecting.** After any close or network error, reconnect with jittered
+exponential backoff: start at the server's `retry` hint (5 s), double up to
+60 s, add up to 50% random jitter, and reset after a stream stays open for a
+minute. Do not reconnect after 401 or a `session` frame. There is no replay and
+no `Last-Event-ID` support: after every (re)connect, refetch what is on screen,
+the inbox, both unread counts and the notification badge, exactly as the web
+does in its `onopen` handler. Also refetch when the app returns to the
+foreground. A missed event loses nothing: D1 is the source of truth.
 
 ## 9. Push
 

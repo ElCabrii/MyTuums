@@ -50,6 +50,7 @@ import {
 import { gameMentionsFor } from "./games.js";
 import { resolveLinkCard } from "./link-card.js";
 import { addPostReaction } from "./post-reactions.js";
+import { announceNotifications } from "./message-events.js";
 import { publishPost, resolvePostTarget } from "./post-publication.js";
 import { editPost, deletePost } from "./post-mutations.js";
 import { requireVideoUploads, videoAction } from "./videos.js";
@@ -1655,6 +1656,13 @@ export const postRouter = {
         quotedAuthorId,
         imageUpload: storage !== null,
       });
+      await announceNotifications(
+        context.messageNotifier,
+        [parentAuthorId, quotedAuthorId].filter(
+          (recipient): recipient is string =>
+            recipient !== undefined && recipient !== context.user.id,
+        ),
+      );
 
       return {
         ...created,
@@ -2494,11 +2502,12 @@ export const postRouter = {
     .input(z.object({ postId: z.uuid() }))
     .output(LikeState)
     .handler(async ({ input, context }) => {
-      const likeCount = await addPostReaction(context.db, {
+      const { count: likeCount, notified } = await addPostReaction(context.db, {
         postId: input.postId,
         actorId: context.user.id,
         kind: "like",
       });
+      if (notified) await announceNotifications(context.messageNotifier, [notified]);
       return { postId: input.postId, likeCount, viewerHasLiked: true };
     }),
 
@@ -2562,11 +2571,12 @@ export const postRouter = {
     .input(z.object({ postId: z.uuid() }))
     .output(RepostState)
     .handler(async ({ input, context }) => {
-      const repostCount = await addPostReaction(context.db, {
+      const { count: repostCount, notified } = await addPostReaction(context.db, {
         postId: input.postId,
         actorId: context.user.id,
         kind: "repost",
       });
+      if (notified) await announceNotifications(context.messageNotifier, [notified]);
       return { postId: input.postId, repostCount, viewerHasReposted: true };
     }),
 

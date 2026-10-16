@@ -20,7 +20,9 @@ export type MessagePushEvent =
   | { kind: "revoked"; conversationId: string }
   | { kind: "read"; conversationId: string }
   | { kind: "conversation"; conversationId: string }
-  | { kind: "unread" };
+  | { kind: "unread" }
+  /** The recipient's unread notification count may have changed; refetch it. */
+  | { kind: "notification" };
 
 /**
  * Publishes `event` to `userId`'s live connections. Implementations must
@@ -91,5 +93,21 @@ export async function publishMessageEvent(
     await notifier.notify(userId, event);
   } catch {
     // D1 already committed the truth; the next refetch reconciles.
+  }
+}
+
+/**
+ * Tells each account its notification badge may have changed, after the
+ * mutation that wrote (or read, or deleted) its notifications committed. A
+ * spurious notice only costs a count refetch, so callers announce the
+ * candidate recipient without proving a row was inserted. The actor is never
+ * told about its own action on someone else.
+ */
+export async function announceNotifications(
+  notifier: MessageNotifier | null,
+  userIds: Iterable<string>,
+): Promise<void> {
+  for (const userId of new Set(userIds)) {
+    await publishMessageEvent(notifier, userId, { kind: "notification" });
   }
 }

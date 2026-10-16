@@ -8,11 +8,15 @@ import { badgeTierStatements } from "./badge-stamping.js";
 import { notificationInsert } from "./notification-writer.js";
 import { invisibleAuthor, privatePostHidden } from "./visibility.js";
 
-/** Add an idempotent reaction with its notification and earned badges atomically. */
+/**
+ * Add an idempotent reaction with its notification and earned badges
+ * atomically. `notified` names the post's author when this call added the
+ * reaction (and so may have notified them), for the post-commit live event.
+ */
 export async function addPostReaction(
   db: Database,
   args: { postId: string; actorId: string; kind: "like" | "repost" },
-): Promise<number> {
+): Promise<{ count: number; notified: string | null }> {
   const reaction = args.kind === "like" ? postLike : postRepost;
   const visible = and(
     eq(post.id, args.postId),
@@ -79,5 +83,9 @@ export async function addPostReaction(
       .onConflictDoNothing(),
   ]);
   if (!state[0]) throw new ORPCError("NOT_FOUND", { message: "Post not found." });
-  return state[0].count + (state[0].exists ? 0 : 1);
+  const added = !state[0].exists;
+  return {
+    count: state[0].count + (added ? 1 : 0),
+    notified: added && target.authorId !== args.actorId ? target.authorId : null,
+  };
 }

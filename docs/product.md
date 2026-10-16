@@ -338,7 +338,9 @@ messages in inbox conversations only (requests carry their own count on the
 requests entry), and opening a thread marks it read through the newest
 displayed message. Live delivery rides a server-sent event stream —
 `/events/messages` — that pushes thin refresh notices; a missed push loses
-nothing, and the badge and open thread refetch on reconnect and focus.
+nothing, and the badge and open thread refetch on reconnect and focus. The
+same stream refreshes the notifications badge when someone's action reaches
+the inbox or another device marks it read.
 
 Reporting a message works from the thread (tombstones included): the report
 snapshots the message plus up to ten before it, moderators see that snapshot

@@ -22,6 +22,7 @@ import {
   type PostAttachment,
 } from "./post-media.js";
 import { jsonDecoder } from "./sql.js";
+import { announceNotifications } from "./message-events.js";
 import { withinNotificationRetention } from "./notification-retention.js";
 import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
@@ -335,7 +336,10 @@ export const notificationRouter = {
         countUnread(),
       ]);
 
-      return { read: (before[0]?.count ?? 0) - (after[0]?.count ?? 0) };
+      const read = (before[0]?.count ?? 0) - (after[0]?.count ?? 0);
+      // The account's other devices clear their badge too.
+      if (read > 0) await announceNotifications(context.messageNotifier, [context.user.id]);
+      return { read };
     }),
 
   /**
@@ -360,6 +364,7 @@ export const notificationRouter = {
         .returning({ id: notification.id });
 
       if (deleted.length === 0) throw new ORPCError("NOT_FOUND");
+      await announceNotifications(context.messageNotifier, [context.user.id]);
       return { success: true as const, id: input.id };
     }),
 
@@ -379,6 +384,8 @@ export const notificationRouter = {
         .where(eq(notification.recipientId, context.user.id))
         .returning({ id: notification.id });
 
+      if (deleted.length > 0)
+        await announceNotifications(context.messageNotifier, [context.user.id]);
       return { deletedCount: deleted.length };
     }),
 };

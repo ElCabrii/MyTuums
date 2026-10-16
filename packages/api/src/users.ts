@@ -13,6 +13,7 @@ import {
 } from "./constants.js";
 import { createCursorCodec } from "./cursor.js";
 import { acceptFollowRequest, followUser } from "./follow-lifecycle.js";
+import { announceNotifications } from "./message-events.js";
 import { jsonDecoder } from "./sql.js";
 import { keysetPage } from "./pagination.js";
 import { acceptImage, type ImageRejection } from "./image.js";
@@ -389,7 +390,12 @@ export const userRouter = {
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ userId: z.string().min(1) }))
     .output(FollowState)
-    .handler(({ input, context }) => followUser(context.db, context.user.id, input.userId)),
+    .handler(async ({ input, context }) => {
+      const state = await followUser(context.db, context.user.id, input.userId);
+      // A follow or a follow request may have reached the target's inbox.
+      await announceNotifications(context.messageNotifier, [input.userId]);
+      return state;
+    }),
 
   /**
    * Unfollows a user. Requires a session.
@@ -653,6 +659,8 @@ export const userRouter = {
           input.requesterId,
           context.user.id,
         );
+        // Approval turns the request into a follow notice in the caller's own inbox.
+        await announceNotifications(context.messageNotifier, [context.user.id]);
 
         // Whether the acceptor follows the requester back — the profile shape
         // this returns names the requester, so its viewer-relative flag reads

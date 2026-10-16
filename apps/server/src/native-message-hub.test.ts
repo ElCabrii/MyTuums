@@ -149,22 +149,38 @@ it("keeps one user's events out of another user's hub", async () => {
   await bob.reader.cancel();
 });
 
-it("bounds one user to three connections, evicting the oldest", async () => {
-  const oldest = await connect("capped-user");
-  const second = await connect("capped-user");
-  const third = await connect("capped-user");
-  // The fourth connection evicts the oldest, not the newest.
-  const fourth = await connect("capped-user");
+it("bounds one session to three connections, evicting that session's oldest only", async () => {
+  const phone = await connect("capped-user", "phone");
+  const oldestTab = await connect("capped-user", "browser");
+  const secondTab = await connect("capped-user", "browser");
+  const thirdTab = await connect("capped-user", "browser");
+  // A fourth tab evicts the browser's oldest tab, never another device.
+  const fourthTab = await connect("capped-user", "browser");
 
-  expect((await oldest.read()).done).toBe(true);
+  expect((await oldestTab.read()).done).toBe(true);
 
   await HUBS.getByName("capped-user").publish({ kind: "unread" });
-  for (const connection of [second, third, fourth]) {
+  for (const connection of [phone, secondTab, thirdTab, fourthTab]) {
     expect((await connection.read()).chunk).toContain(`"kind":"unread"`);
   }
-  for (const connection of [oldest, second, third, fourth]) {
+  for (const connection of [phone, oldestTab, secondTab, thirdTab, fourthTab]) {
     await connection.reader.cancel();
   }
+});
+
+it("holds a hard per-user ceiling of ten streams across sessions", async () => {
+  const devices = [];
+  for (let index = 0; index < 10; index += 1) {
+    devices.push(await connect("ceiling-user", `device-${index}`));
+  }
+  const eleventh = await connect("ceiling-user", "device-10");
+
+  expect((await devices[0].read()).done).toBe(true);
+  await HUBS.getByName("ceiling-user").publish({ kind: "unread" });
+  for (const connection of [...devices.slice(1), eleventh]) {
+    expect((await connection.read()).chunk).toContain(`"kind":"unread"`);
+  }
+  for (const connection of [...devices, eleventh]) await connection.reader.cancel();
 });
 
 it("a disconnected reader drops out without breaking fan-out to the rest", async () => {

@@ -15,8 +15,16 @@ import type { MessagePushEvent } from "@my-tuums/api/message-events";
  * `/connect` is the stream the HTTP route proxies.
  */
 
-/** How many concurrent streams one user may hold (multiple tabs). */
-const MAX_CONNECTIONS = 3;
+/**
+ * How many concurrent streams one login session may hold: a browser's tabs
+ * share one session, so this is the multiple-tabs bound. Each app install has
+ * its own session, so a phone, a desktop app and a browser no longer evict
+ * one another.
+ */
+const MAX_SESSION_CONNECTIONS = 3;
+
+/** The hard ceiling across all of one user's sessions. */
+const MAX_USER_CONNECTIONS = 10;
 
 /** Keep-alive comment frames keep intermediaries from idling the stream out. */
 const KEEP_ALIVE_MS = 25_000;
@@ -90,9 +98,17 @@ export class MessageHub extends DurableObject {
           close,
         };
 
-        // Bounded per user: the oldest stream is evicted when a new one
-        // arrives, so a tab spree cannot accumulate streams indefinitely.
-        while (this.#connections.length >= MAX_CONNECTIONS) {
+        // Bounded per session, then per user: the oldest stream of the same
+        // session is evicted first, and the user's oldest stream overall only
+        // at the hard ceiling, so a tab spree cannot accumulate streams and
+        // one device cannot evict another's below the ceiling.
+        const sessionId = connection.sessionId;
+        let sameSession = this.#connections.filter((open) => open.sessionId === sessionId);
+        while (sameSession.length >= MAX_SESSION_CONNECTIONS) {
+          sameSession[0].close();
+          sameSession = sameSession.slice(1);
+        }
+        while (this.#connections.length >= MAX_USER_CONNECTIONS) {
           this.#connections[0].close();
         }
         this.#connections.push(connection);
