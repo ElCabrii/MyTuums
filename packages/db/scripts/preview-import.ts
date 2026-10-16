@@ -147,6 +147,9 @@ function prepareImport(
       "push_subscription",
       "push_delivery",
       "app_authorization_code",
+      "push_device",
+      "push_device_delivery",
+      "push_device_message",
 
       "message_attachment",
     ]);

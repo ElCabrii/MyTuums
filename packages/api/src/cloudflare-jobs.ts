@@ -18,3 +18,5 @@ export { createAppealTokenSigner } from "./appeal-token.js";
 
 export { createPushSender } from "./web-push.js";
 export { deliverPushNotifications } from "./push-delivery.js";
+export { deliverDevicePush, type DevicePushSenders } from "./device-push.js";
+export { createApnsSender, createFcmSender } from "./device-push-senders.js";

@@ -42,6 +42,11 @@ export interface ApiServices {
   appealToken: AppealTokenSigner;
   /** What `client.config` publishes to app clients; defaults to no floors or optional features. */
   clientPolicy?: ClientPolicy;
+  /**
+   * Immediate app push delivery (the jobs Worker's `PushDispatch` entrypoint),
+   * absent where no binding exists; the minute sweep delivers either way.
+   */
+  pushDispatch?: { deliver(): Promise<void> };
 }
 
 export interface Context extends ApiServices {
@@ -53,14 +58,22 @@ export interface Context extends ApiServices {
   requestId: string;
   /** The HTTP boundary must establish trusted client identity before passing these headers. */
   headers?: Headers;
+  /** Keeps post-response work (an immediate push kick) alive after the response. */
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 export async function createContext({
   auth,
   headers,
   requestId,
+  waitUntil,
   ...services
-}: ApiServices & { auth: Auth; headers: Headers; requestId: string }): Promise<Context> {
+}: ApiServices & {
+  auth: Auth;
+  headers: Headers;
+  requestId: string;
+  waitUntil?: (promise: Promise<unknown>) => void;
+}): Promise<Context> {
   const session = await auth.api.getSession({ headers });
-  return { ...services, auth, session, requestId, headers };
+  return { ...services, auth, session, requestId, headers, waitUntil };
 }

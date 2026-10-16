@@ -723,6 +723,20 @@ contain no user content and display a generic inbox alert. An already-accepted
 provider message can outlive logout briefly. See [browser notifications](browser-notifications.md)
 for key custody, delivery semantics and the endpoint allowlist.
 
+## App push registrations
+
+App push tokens (FCM, APNs) belong to one session, like browser subscriptions,
+and go with it on sign-out, revocation or account deletion. Registration is
+accepted only for channels the deployment advertises. Pushes carry a kind and
+an opaque id, never text, names or previews: Google and Apple see that a
+MyTuums event happened, not what it was. The app fetches details with its own
+token. Before every send the jobs Worker rechecks the session, bans, the
+inbox's visibility rule, read state, message-request status, group membership
+and direct-message blocks. Provider tokens and error bodies are never logged.
+Only fixed provider hosts are contacted, with redirects refused. The jobs
+Worker's `PushDispatch` entrypoint has no route and is reachable only over the
+app Worker's service binding.
+
 ## Private message storage
 
 Message text is stored as plaintext in D1 and is accessible to the service.

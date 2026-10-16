@@ -289,3 +289,16 @@ test verifies both preservation and subsequent real account-deletion cleanup.
 single-use app sign-in codes that cascade with the account) and the nullable
 `session.client_id` column generated from `packages/auth`'s session
 `additionalFields`. Browser sessions keep `client_id` null.
+
+## App push migrations
+
+`0020_empty_naoko.sql` adds `push_device` (one FCM or APNs token per session,
+unique token, cascading with session and account) and its queues
+`push_device_delivery` (per device and notification) and `push_device_message`
+(per device and conversation). `0021_push_device_triggers.sql` is hand-written:
+`notification_enqueue_device_push` records an obligation in the notification's
+own transaction, and `message_enqueue_device_push` upserts one row per device
+and conversation for the other joined, non-pending participants, so a burst
+collapses to the newest message. Browser push tables are unchanged. Preserve
+both triggers when rebuilding `notification`, `message`,
+`conversation_participant` or `push_device`.

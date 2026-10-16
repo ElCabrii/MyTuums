@@ -1095,5 +1095,6 @@
   "delete_account_keeps": "Les dossiers de modération concernant votre compte, et les signalements faits à son sujet par d'autres personnes, sont conservés afin que les décisions de modération restent vérifiables. Les sauvegardes sont purgées sous 90 jours.",
   "delete_account_irreversible": "Cette action est irréversible.",
   "delete_account_confirm": "Supprimer définitivement",
-  "delete_account_invalid_link": "Ce lien de suppression n'est pas valide ou a expiré. Demandez-en un nouveau depuis les Paramètres."
+  "delete_account_invalid_link": "Ce lien de suppression n'est pas valide ou a expiré. Demandez-en un nouveau depuis les Paramètres.",
+  "appclient_push_message_body": "Vous avez un nouveau message"
 }

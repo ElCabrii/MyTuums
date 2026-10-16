@@ -24,8 +24,18 @@ export function createWorkerApi(auth: Auth, services: ApiServices) {
       new SimpleCsrfProtectionHandlerPlugin(),
     ],
   });
-  return async (request: Request, requestId: string): Promise<Response | null> => {
-    const context = await createContext({ ...services, auth, headers: request.headers, requestId });
+  return async (
+    request: Request,
+    requestId: string,
+    waitUntil?: (promise: Promise<unknown>) => void,
+  ): Promise<Response | null> => {
+    const context = await createContext({
+      ...services,
+      auth,
+      headers: request.headers,
+      requestId,
+      waitUntil,
+    });
     const result = await handler.handle(request, { prefix: "/rpc", context });
     return result.response ?? null;
   };
@@ -47,8 +57,18 @@ export function createWorkerClientApi(auth: Auth, services: ApiServices) {
     // that do not convert cleanly stay strings and fail validation as before.
     plugins: [new ZodSmartCoercionPlugin()],
   });
-  return async (request: Request, requestId: string): Promise<Response | null> => {
-    const context = await createContext({ ...services, auth, headers: request.headers, requestId });
+  return async (
+    request: Request,
+    requestId: string,
+    waitUntil?: (promise: Promise<unknown>) => void,
+  ): Promise<Response | null> => {
+    const context = await createContext({
+      ...services,
+      auth,
+      headers: request.headers,
+      requestId,
+      waitUntil,
+    });
     await slideAppSession(services.db, context.session);
     const result = await handler.handle(request, { prefix: "/api/v1", context });
     return result.response ?? null;

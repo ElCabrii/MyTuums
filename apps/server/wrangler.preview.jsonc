@@ -56,6 +56,12 @@
   ],
   "services": [
     {
+      // Immediate app push delivery after a message is sent (RPC only).
+      "binding": "PUSH_DISPATCH",
+      "service": "mytuums-preview-jobs",
+      "entrypoint": "PushDispatch",
+    },
+    {
       "binding": "LINK_FETCHER",
       "service": "mytuums-preview-link-fetcher",
       "entrypoint": "LinkFetchService",
@@ -79,6 +85,8 @@
     "GOOGLE_ANALYTICS": "enabled",
     // Per-platform app floors on /api/v1, e.g. {"android":"1.2.0"}. Empty refuses no app.
     "APP_CLIENT_MINIMUM_VERSIONS": "{}",
+    // App push channels whose credentials the jobs Worker holds, e.g. ["fcm","apns"].
+    "APP_PUSH_CHANNELS": "[]",
   },
   "secrets": {
     "required": [

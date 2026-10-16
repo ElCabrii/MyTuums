@@ -297,6 +297,41 @@ D1 subscriptions. Configure the environment's VAPID secrets before enabling the
 feature; see [browser notification operations](browser-notifications.md#configuration-and-rollout)
 for generation, rollout order, retries and hosted-device verification.
 
+## App push delivery
+
+Native app push is optional and off by default. The jobs Worker sends; the app
+Worker only accepts registrations for the channels it advertises.
+
+| Worker      | Setting               | Kind   | Value                                                                    |
+| ----------- | --------------------- | ------ | ------------------------------------------------------------------------ |
+| Jobs        | `FCM_SERVICE_ACCOUNT` | secret | a Google service-account JSON key with the Firebase Cloud Messaging role |
+| Jobs        | `APNS_TEAM_ID`        | secret | the ten-character Apple Developer team ID                                |
+| Jobs        | `APNS_KEY_ID`         | secret | the APNs authentication key's ID                                         |
+| Jobs        | `APNS_PRIVATE_KEY`    | secret | that key's `.p8` file contents (PKCS #8 PEM)                             |
+| Jobs        | `APNS_TOPIC`          | secret | the iOS app's bundle ID                                                  |
+| Application | `APP_PUSH_CHANNELS`   | var    | a JSON array of enabled channels, `[]`, `["fcm"]` or `["fcm","apns"]`    |
+
+APNs needs all four `APNS_*` values or it is skipped. Use one APNs key for both
+gateways: each registration carries its own `sandbox` or `production`
+environment. Set the jobs secrets first, deploy, then list the channel in the
+environment's `wrangler.<env>.jsonc` `APP_PUSH_CHANNELS`, so no app registers a
+token nothing can deliver to. Turning a channel off later stops new
+registrations; queued pushes for a channel without credentials are dropped.
+
+The app Worker's `PUSH_DISPATCH` service binding calls the jobs Worker's
+`PushDispatch` entrypoint right after a message is sent; the minute
+maintenance pass delivers notifications and retries. To try a credential before
+enabling a channel, from a machine holding it outside the repository:
+
+```sh
+pnpm --filter @my-tuums/api send:test-push fcm /path/service-account.json <device-token>
+pnpm --filter @my-tuums/api send:test-push apns /path/apns.json <device-token> sandbox
+```
+
+`apns.json` holds `{ teamId, keyId, privateKeyPath, topic }`. APNs is HTTP/2
+only: it works from the deployed Worker and from this Node script, not from
+local `wrangler dev` (see the contract's question 1).
+
 ## Messaging rollback before 0.6.0
 
 Apply migrations 0015/0016 through the normal pre-deploy workflow. They discard

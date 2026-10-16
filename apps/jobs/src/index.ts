@@ -1,4 +1,9 @@
-import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import {
+  WorkerEntrypoint,
+  WorkflowEntrypoint,
+  type WorkflowEvent,
+  type WorkflowStep,
+} from "cloudflare:workers";
 import { createDatabase } from "@my-tuums/db";
 import {
   advanceStreamVideo,
@@ -27,13 +32,45 @@ import {
   createAppealTokenSigner,
   createPushSender,
   deliverPushNotifications,
+  createApnsSender,
+  createFcmSender,
+  deliverDevicePush,
+  type DevicePushSenders,
 } from "@my-tuums/api/cloudflare-jobs";
 import { translateGameSummary } from "./translate-summary.js";
 
 type JobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED"> & {
   GAME_TRANSLATION_ENABLED: string;
   WEB_PUSH_PRIVATE_JWK?: string;
+  /** App push (optional): a Google service-account JSON key for FCM HTTP v1. */
+  FCM_SERVICE_ACCOUNT?: string;
+  /** App push (optional): APNs token authentication; all four or none. */
+  APNS_TEAM_ID?: string;
+  APNS_KEY_ID?: string;
+  APNS_PRIVATE_KEY?: string;
+  APNS_TOPIC?: string;
 };
+
+/** The app push transports this Worker holds credentials for; channels without them are skipped. */
+function appPushSenders(env: JobsEnv): DevicePushSenders {
+  const senders: DevicePushSenders = {};
+  if (env.FCM_SERVICE_ACCOUNT) senders.fcm = createFcmSender(env.FCM_SERVICE_ACCOUNT);
+  if (env.APNS_TEAM_ID && env.APNS_KEY_ID && env.APNS_PRIVATE_KEY && env.APNS_TOPIC)
+    senders.apns = createApnsSender({
+      teamId: env.APNS_TEAM_ID,
+      keyId: env.APNS_KEY_ID,
+      privateKey: env.APNS_PRIVATE_KEY,
+      topic: env.APNS_TOPIC,
+    });
+  return senders;
+}
+
+/** One delivery pass over app device pushes; a no-op without app push credentials. */
+async function deliverAppPush(env: JobsEnv) {
+  const senders = appPushSenders(env);
+  if (!senders.fcm && !senders.apns) return { processed: 0, sent: 0 };
+  return deliverDevicePush(createDatabase(env.DB), senders);
+}
 
 type JobParams = { entityId: string };
 
@@ -305,8 +342,37 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> 
           }
         });
       }
+      // The retry path for app pushes; new messages are also delivered at once
+      // through `PushDispatch` below.
+      await step.do("deliver-app-push", { timeout: "3 minutes" }, async () => {
+        try {
+          return await deliverAppPush(this.env);
+        } catch {
+          throw new Error("App push delivery is temporarily unavailable.");
+        }
+      });
     }
     return { jobId: entityId };
+  }
+}
+
+/**
+ * Immediate app push delivery, reached only over the app Worker's
+ * `PUSH_DISPATCH` service binding right after a message is sent, so chat
+ * pushes do not wait for the minute sweep. A named entrypoint has no route,
+ * workers.dev or preview URL: nothing outside the binding can call it. Leases
+ * make it safe to run beside the sweep; it answers only counts.
+ */
+export class PushDispatch extends WorkerEntrypoint<JobsEnv> {
+  async fetch(request: Request): Promise<Response> {
+    if (request.method !== "POST" || new URL(request.url).pathname !== "/deliver")
+      return new Response("Not found", { status: 404 });
+    try {
+      return Response.json(await deliverAppPush(this.env));
+    } catch {
+      console.error({ event: "app_push_dispatch_failed" });
+      return Response.json({ processed: 0, sent: 0 }, { status: 503 });
+    }
   }
 }
 

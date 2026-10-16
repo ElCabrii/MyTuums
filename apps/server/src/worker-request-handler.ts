@@ -22,9 +22,17 @@ export interface WorkerRequestDependencies {
   resolveSession(request: Request): Promise<SessionLookup>;
   /** Better Auth must retain its request-phase limiter, before parsing the bounded stream. */
   handleAuth(request: Request): Promise<Response>;
-  handleRpc(request: Request, requestId: string): Promise<Response | null>;
+  handleRpc(
+    request: Request,
+    requestId: string,
+    waitUntil?: (promise: Promise<unknown>) => void,
+  ): Promise<Response | null>;
   /** The app-client surface (`/api/v1`): the same router in its OpenAPI encoding. */
-  handleClientApi(request: Request, requestId: string): Promise<Response | null>;
+  handleClientApi(
+    request: Request,
+    requestId: string,
+    waitUntil?: (promise: Promise<unknown>) => void,
+  ): Promise<Response | null>;
   /** Per-platform app floors on the client surface. The web sends no client header. */
   minimumClientVersions?: MinimumClientVersions;
   /** The session cookie name a bearer credential is presented as to session resolution. */
@@ -321,7 +329,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
             request,
             large ? RPC_MAX_BODY_BYTES : RPC_SMALL_BODY_BYTES,
           );
-          return (await deps.handleRpc(bounded, requestId)) ?? reply(404, "Not found");
+          return (await deps.handleRpc(bounded, requestId, waitUntil)) ?? reply(404, "Not found");
         } finally {
           if (large) largeRpcInFlight -= 1;
         }
@@ -388,7 +396,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
             large ? RPC_MAX_BODY_BYTES : RPC_SMALL_BODY_BYTES,
           );
           return (
-            (await deps.handleClientApi(bounded, requestId)) ??
+            (await deps.handleClientApi(bounded, requestId, waitUntil)) ??
             clientApiError(new ORPCError("NOT_FOUND"))
           );
         } finally {

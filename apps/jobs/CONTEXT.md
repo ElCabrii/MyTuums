@@ -9,7 +9,10 @@ in [the production execution record](../../docs/cloudflare-production-migration.
 ## Entry points and ownership
 
 - `src/index.ts` exports `VideoWorkflow`, `GameSyncWorkflow`, `MaintenanceWorkflow` and the Cron
-  handler. It has no HTTP handler. All configurations disable workers.dev and
+  handler, plus the `PushDispatch` entrypoint. It has no public HTTP handler.
+  `PushDispatch` answers `POST /deliver` only over the app Worker's
+  `PUSH_DISPATCH` service binding, so a sent message is pushed to apps without
+  waiting for the minute sweep. All configurations disable workers.dev and
   preview URLs. Preview and production declare the one-minute Cron; the default
   build configuration has no schedule and uses local resource identities.
 - `packages/api/src/cloudflare-jobs.ts` is the runtime's import boundary. It
@@ -21,6 +24,12 @@ in [the production execution record](../../docs/cloudflare-production-migration.
   Workflow kinds are now bound.
 
 ## Invariants
+
+- App push (`packages/api/src/device-push.ts`) runs in every maintenance pass
+  and from `PushDispatch`. Leases make concurrent runs safe. It sends a kind
+  and opaque ids, never content. It needs the optional `FCM_SERVICE_ACCOUNT`
+  and `APNS_*` secrets; a channel without credentials is skipped. Results hold
+  counts only, and provider tokens and error bodies are never logged.
 
 - Workflow payloads and results contain identifiers and control flags/counts.
   Private post text and captions are loaded inside a step. Errors are sanitized

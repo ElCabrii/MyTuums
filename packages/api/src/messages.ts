@@ -656,6 +656,11 @@ export const messageRouter = {
       ];
 
       await notifyConversation(context, sent.conversationId, "message");
+      // The message's app pushes were enqueued in the send batch; deliver them
+      // now rather than at the next minute sweep. Failure is harmless: the
+      // sweep retries every obligation.
+      if (context.pushDispatch && context.waitUntil)
+        context.waitUntil(context.pushDispatch.deliver().catch(() => undefined));
       return { ...sent, body: input.body, attachments };
     }),
 

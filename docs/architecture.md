@@ -149,7 +149,7 @@ The router's top-level groups:
 - `user` — `byUsername`, `uploadImage`, `removeImage`, `follow`, `unfollow`, `followers`, `following`
 - `game` — `bySlug`, `list` (public: the `/games` directory, issue #314)
 - `search` — `typeahead`, `users`, `posts`
-- `push` — session-bound browser notification status, subscribe and unsubscribe
+- `push` — session-bound browser notification status, subscribe and unsubscribe; app device `registerDevice` and `unregisterDevice` (FCM, APNs)
 - `notification` — `list`, `unreadCount`, `markRead`
 - `message` — `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember` (direct and group private messages)
 - `moderation` — reports, blocks, the queue, the staff actions, the audit log, appeals

@@ -202,7 +202,54 @@ Pending in this pass (milestone M6).
 
 ## 9. Push
 
-Pending in this pass (milestone M5).
+Code: `packages/api/src/push.ts` (registration), `packages/api/src/device-push.ts`
+(what is sent when), `packages/api/src/device-push-senders.ts` (FCM and APNs).
+
+**Registration.** After sign-in and whenever the OS issues a new token, call
+`push.registerDevice({ channel, token, appBuild, locale, environment? })`:
+`channel` is `fcm` (Android) or `apns` (iOS); APNs also sends `environment`
+(`sandbox` for development builds, `production` for TestFlight and the store),
+FCM sends none. One registration exists per session: registering again
+replaces it, and a token already registered for another session moves to this
+one. Signing out, revoking the session or deleting the account removes it.
+`push.unregisterDevice()` removes it explicitly (call it when the person turns
+notifications off). Only channels listed in `client.config.features.pushChannels`
+are accepted; others answer 412 `PUSH_CHANNEL_UNAVAILABLE`. The desktop app has
+no closed-app push: it relies on the event stream while running.
+
+**What triggers a push.**
+
+- Every new notification in the inbox (the same events as the web's
+  notification list), unless it is hidden by the inbox's visibility rules, the
+  account has already marked the inbox read, or it is older than a day.
+- New private messages in conversations the account has joined and accepted:
+  never for message requests or group invitations, never for messages the
+  account has already read, never across a direct-message block, never for its
+  own messages. A burst collapses to one pending push per conversation.
+- Delivery is best effort, retried with backoff for up to six attempts; a
+  crash after the provider accepted a push can repeat it. Message pushes are
+  sent immediately after the send; notification pushes within about a minute.
+
+**Payloads carry no private content.** No text, names, handles or previews
+leave the server through Google or Apple; the app fetches details with its
+own token.
+
+| Channel       | Payload                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FCM (Android) | a high-priority data message, no `notification` block: `data = { kind: "notification", notificationId }` or `{ kind: "message", conversationId }`; `collapse_key` is the conversation id or `notifications`; TTL one day. The app posts its own notification after fetching the details.                                                                                                           |
+| APNs (iOS)    | a visible alert with `aps.alert["loc-key"]` (`push_notification_body` or `appclient_push_message_body`), `mutable-content: 1`, `sound: default`, `thread-id` and `apns-collapse-id` set to the conversation id or `notifications`, plus the same top-level `kind` and id. A Notification Service Extension may replace the text after fetching the details with the app's token (shared keychain). |
+
+The loc-keys are entries of the shared catalogs (section 13): the iOS build
+must include them. There is no `badge` in the payload: an app sets its badge
+from `notification.unreadCount` and `message.unreadCount` after fetching.
+
+A provider that reports a dead token (FCM `UNREGISTERED` or 404; APNs 410,
+`BadDeviceToken` or `DeviceTokenNotForTopic`) deletes the registration; the app
+registers again on its next start.
+
+To test delivery by hand, with credentials kept outside the repository:
+`pnpm --filter @my-tuums/api send:test-push fcm <service-account.json> <token>`
+or `... apns <apns.json> <token> sandbox` (see `packages/api/scripts/send-test-push.ts`).
 
 ## 10. Media policy
 
@@ -322,6 +369,30 @@ Known generator limitations:
 
 ## 15. Decisions and answers
 
+### Q1. APNs directly from the Worker, or iOS through FCM?
+
+APNs directly. Tested on 2026-10-16 with `wrangler dev --remote` (Cloudflare's
+edge, colo CDG, compatibility date 2026-09-01): a Worker `fetch` to
+`https://api.sandbox.push.apple.com/3/device/<64 zeros>` with an invalid
+provider token answered `403 {"reason":"InvalidProviderToken"}` with an
+`apns-id` header, and so did `https://api.push.apple.com`. APNs speaks only
+HTTP/2, so a JSON error from it proves the edge negotiated HTTP/2. The same
+request from local workerd (`wrangler dev` without `--remote`) failed with
+"Network connection lost": local workerd's outbound client is HTTP/1.1 only, so
+APNs cannot be exercised from `pnpm dev`; use the Node script above or a
+hosted preview. The iOS app therefore does not embed Firebase.
+
+### Q3. Generalize `push_subscription`, or add a sibling table?
+
+A sibling table, `push_device`, with its own `push_device_delivery` and the
+per-conversation `push_device_message` queue (migrations 0020 and 0021).
+Generalizing `push_subscription` would need its `endpoint` and
+`application_server_key` to become nullable, which SQLite can only do by
+rebuilding the table under the 0014 trigger and the `push_delivery` foreign key,
+and D1 cannot disable foreign keys during a rebuild. Browser and app pushes also
+differ in payload, provider and message support. Both tables keep one
+registration per session and cascade from it.
+
 ### Q4. How long do app sessions live?
 
 Thirty days from last use, slid forward by any `/api/v1` request at most once a
@@ -354,6 +425,15 @@ a native button. The provider already accepts the bundle ID
 later as an additive `appAuth` procedure that verifies the ID token and creates
 the session the same way the exchange does. Sign in with Apple is enabled in
 `client.config.features.appleSignIn` only where the four secrets are set.
+
+### Q7. Do message requests send a push? Does Web Push get messages?
+
+Message requests do not push, and neither do group invitations: requests are
+the anti-spam gate and deliberately tick no badge on the web, so a push would
+undo that. Accepted conversations push once per conversation burst. Web Push
+does not get messages in this pass: browser notifications stay exactly as they
+are (generic inbox alerts), and adding messages there is a product change for
+the web to decide separately.
 
 ### Q8. What survives account deletion?
 

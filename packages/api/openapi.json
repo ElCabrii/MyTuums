@@ -2453,7 +2453,7 @@
             "properties": {
               "code": {
                 "type": "string",
-                "description": "Known values: LEGAL_CONSENT_REQUIRED, ONBOARDING_REQUIRED, RANK_SNAPSHOT_INVALID, RATE_LIMITED, CLIENT_UPGRADE_REQUIRED, INVALID_CLIENT_HEADER, INVALID_AUTHORIZATION_REQUEST, INVALID_GRANT, ACCOUNT_BANNED, LEGAL_VERSION_OUTDATED, USERNAME_TAKEN, USERNAME_INVALID_LENGTH, USERNAME_INVALID_CHARACTERS, DATE_OF_BIRTH_INVALID, UNDER_MINIMUM_AGE, VALIDATION_FAILED, INVALID_DELETION_TOKEN, REAUTHENTICATION_REQUIRED."
+                "description": "Known values: LEGAL_CONSENT_REQUIRED, ONBOARDING_REQUIRED, RANK_SNAPSHOT_INVALID, RATE_LIMITED, CLIENT_UPGRADE_REQUIRED, INVALID_CLIENT_HEADER, INVALID_AUTHORIZATION_REQUEST, INVALID_GRANT, ACCOUNT_BANNED, LEGAL_VERSION_OUTDATED, USERNAME_TAKEN, USERNAME_INVALID_LENGTH, USERNAME_INVALID_CHARACTERS, DATE_OF_BIRTH_INVALID, UNDER_MINIMUM_AGE, VALIDATION_FAILED, INVALID_DELETION_TOKEN, REAUTHENTICATION_REQUIRED, PUSH_CHANNEL_UNAVAILABLE."
               },
               "retryAfterSeconds": {
                 "type": "integer"
@@ -4752,6 +4752,120 @@
                     }
                   },
                   "required": ["enabled"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/push/registerDevice": {
+      "post": {
+        "operationId": "pushRegisterDevice",
+        "tags": ["push"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "enum": ["fcm", "apns"],
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 4096,
+                    "pattern": "^[A-Za-z0-9:_\\-.]+$"
+                  },
+                  "environment": {
+                    "enum": ["production", "sandbox"],
+                    "type": "string"
+                  },
+                  "appBuild": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "locale": {
+                    "enum": ["en", "fr"],
+                    "type": "string"
+                  }
+                },
+                "required": ["channel", "token", "appBuild", "locale"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registered": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["registered"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. See `data.code` for the stable reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/push/unregisterDevice": {
+      "post": {
+        "operationId": "pushUnregisterDevice",
+        "tags": ["push"],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registered": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["registered"]
                 }
               }
             }

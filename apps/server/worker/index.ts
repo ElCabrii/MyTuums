@@ -19,6 +19,8 @@ export { RateLimitCounter } from "./rate-limit-counter.js";
 export { AuthRateLimitCounter } from "./auth-rate-limit-counter.js";
 export { MessageHub } from "./message-hub.js";
 
+const appPushChannels = z.array(z.enum(["fcm", "apns"])).max(2);
+
 /** `{"android":"1.2.0"}`: per-platform app floors on the client surface. */
 const minimumClientVersions = z.partialRecord(
   z.enum(APP_PLATFORMS),
@@ -52,6 +54,8 @@ const configuration = z
     TWITCH_CLIENT_ID: z.string().min(1),
     TWITCH_CLIENT_SECRET: z.string().min(1),
     APP_CLIENT_MINIMUM_VERSIONS: z.string().optional(),
+    // App push channels whose credentials the jobs Worker holds, e.g. ["fcm","apns"].
+    APP_PUSH_CHANNELS: z.string().optional(),
     // Sign in with Apple: optional, but all four secrets or none.
     APPLE_CLIENT_ID: z.string().min(1).optional(),
     APPLE_TEAM_ID: z
@@ -115,6 +119,13 @@ async function application(env: AppEnv) {
           appBundleIdentifier: config.APPLE_APP_BUNDLE_ID,
         }
       : null;
+  // Push channels app clients may register for: browser push needs the public
+  // VAPID key here; FCM and APNs credentials live on the jobs Worker, which
+  // this configuration names.
+  const pushChannels: ("webpush" | "fcm" | "apns")[] = [];
+  if (config.WEB_PUSH_PUBLIC_KEY) pushChannels.push("webpush");
+  if (config.APP_PUSH_CHANNELS !== undefined)
+    pushChannels.push(...appPushChannels.parse(JSON.parse(config.APP_PUSH_CHANNELS)));
   // Minted per isolate from the .p8 secret; valid far longer than any isolate lives.
   const apple = appleCredentials
     ? { ...appleCredentials, clientSecret: await appleClientSecret(appleCredentials) }
@@ -152,7 +163,15 @@ async function application(env: AppEnv) {
             ? {}
             : minimumClientVersions.parse(JSON.parse(config.APP_CLIENT_MINIMUM_VERSIONS)),
         appleSignIn: apple !== undefined,
-        pushChannels: config.WEB_PUSH_PUBLIC_KEY ? ["webpush"] : [],
+        pushChannels,
+      },
+      pushDispatch: {
+        async deliver() {
+          const response = await env.PUSH_DISPATCH.fetch("https://push-dispatch/deliver", {
+            method: "POST",
+          });
+          await response.body?.cancel();
+        },
       },
     },
     messageHub: env.MESSAGE_HUB,

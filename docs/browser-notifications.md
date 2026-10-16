@@ -13,6 +13,13 @@ or opens `/notifications`. The worker ignores incoming payloads and cannot open 
 sender-provided URL. No private content, actor names or message previews leave the
 server through push. Browser and operating-system settings ultimately control delivery.
 
+Native apps get closed-app push through FCM (Android) and APNs (iOS). That is a
+separate path with its own tables (`push_device`), sender
+(`packages/api/src/device-push.ts`) and rules: apps also get pushes for accepted
+private messages. It changes nothing on this page. See
+[the app-client contract](native-clients/contract.md#9-push) and
+[operations](operations.md#app-push-delivery).
+
 ## Ownership and delivery
 
 - `packages/api/src/push.ts` owns authenticated status, subscribe and unsubscribe.

@@ -1095,5 +1095,6 @@
   "delete_account_keeps": "Moderation records about your account, and reports other people filed about it, are kept so that moderation decisions stay accountable. Backups are purged within 90 days.",
   "delete_account_irreversible": "This can't be undone.",
   "delete_account_confirm": "Delete permanently",
-  "delete_account_invalid_link": "This deletion link is invalid or has expired. Request a new one from Settings."
+  "delete_account_invalid_link": "This deletion link is invalid or has expired. Request a new one from Settings.",
+  "appclient_push_message_body": "You have a new message"
 }

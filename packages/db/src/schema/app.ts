@@ -1869,6 +1869,96 @@ export const pushSubscription = sqliteTable(
 );
 
 /**
+ * App push registrations (the native client program): one FCM or APNs device
+ * token per login session, a sibling of the browser `push_subscription` table
+ * so neither table is rebuilt. Revoking the session, signing out or deleting
+ * the account cascades here and to the queued deliveries. A token is unique:
+ * registering it for a new session moves it.
+ */
+export const pushDevice = sqliteTable(
+  "push_device",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => session.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<"fcm" | "apns">().notNull(),
+    token: text("token").notNull(),
+    // APNs only: the gateway that issued the token (debug builds use sandbox).
+    environment: text("environment").$type<"production" | "sandbox">(),
+    appBuild: text("app_build").notNull(),
+    locale: text("locale").$type<"en" | "fr">().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(cast(unixepoch('subsec') * 1000 as integer))`),
+  },
+  (t) => [
+    uniqueIndex("push_device_token_idx").on(t.token),
+    uniqueIndex("push_device_session_idx").on(t.sessionId),
+    index("push_device_user_idx").on(t.userId),
+    check("push_device_channel", sql`${t.channel} in ('fcm', 'apns')`),
+    check(
+      "push_device_environment",
+      sql`(${t.channel} = 'apns' and ${t.environment} in ('production', 'sandbox')) or (${t.channel} = 'fcm' and ${t.environment} is null)`,
+    ),
+  ],
+);
+
+/** Notification pushes owed to app devices; the notification-insert trigger writes them. */
+export const pushDeviceDelivery = sqliteTable(
+  "push_device_delivery",
+  {
+    deviceId: text("device_id")
+      .notNull()
+      .references(() => pushDevice.id, { onDelete: "cascade" }),
+    notificationId: text("notification_id")
+      .notNull()
+      .references(() => notification.id, { onDelete: "cascade" }),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: integer("next_attempt_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(cast(unixepoch('subsec') * 1000 as integer))`),
+    lease: text("lease"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.deviceId, t.notificationId] }),
+    index("push_device_delivery_due_idx").on(t.nextAttemptAt),
+  ],
+);
+
+/**
+ * Message pushes owed to app devices, collapsed per conversation: the
+ * message-insert trigger replaces the row's message and resets its schedule,
+ * so a burst of messages is one pending push naming the newest.
+ */
+export const pushDeviceMessage = sqliteTable(
+  "push_device_message",
+  {
+    deviceId: text("device_id")
+      .notNull()
+      .references(() => pushDevice.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => message.id, { onDelete: "cascade" }),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: integer("next_attempt_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(cast(unixepoch('subsec') * 1000 as integer))`),
+    lease: text("lease"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.deviceId, t.conversationId] }),
+    index("push_device_message_due_idx").on(t.nextAttemptAt),
+  ],
+);
+
+/**
  * Single-use app sign-in codes (the native client program, RFC 8252 + PKCE).
  *
  * The authorize page mints one after the signed-in person confirms; the app

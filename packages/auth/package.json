@@ -28,6 +28,10 @@
       "types": "./src/email.ts",
       "default": "./src/email.ts"
     },
+    "./jwt": {
+      "types": "./src/jwt.ts",
+      "default": "./src/jwt.ts"
+    },
     "./apple": {
       "types": "./src/apple.ts",
       "default": "./src/apple.ts"
