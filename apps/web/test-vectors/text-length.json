@@ -19,6 +19,11 @@
       "length": 5
     },
     {
+      "input": "\u001c\u001finformation separators are not trimmed\u001f",
+      "trimmed": "\u001c\u001finformation separators are not trimmed\u001f",
+      "length": 41
+    },
+    {
       "input": "​zero-width space is not trimmed​",
       "trimmed": "​zero-width space is not trimmed​",
       "length": 33

@@ -32,19 +32,20 @@ on Node 24, TypeScript strict everywhere.
 
 ## Context routing
 
-| If the change is about                                    | Go to                                                        |
-| --------------------------------------------------------- | ------------------------------------------------------------ |
-| UI, routes, client state, i18n copy, theme                | [apps/web/CONTEXT.md](apps/web/CONTEXT.md)                   |
-| The public landing site at `about.mytuums.com`            | [apps/branding/CONTEXT.md](apps/branding/CONTEXT.md)         |
-| HTTP routing, config validation, headers, Worker runtime  | [apps/server/CONTEXT.md](apps/server/CONTEXT.md)             |
-| Cloudflare background execution and scheduled recovery    | [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                 |
-| Outbound rich-link networking                             | [apps/link-fetcher/CONTEXT.md](apps/link-fetcher/CONTEXT.md) |
-| Business rules, RPC procedures, moderation, media/storage | [packages/api/CONTEXT.md](packages/api/CONTEXT.md)           |
-| Sign-in, OAuth providers, sessions, auth email            | [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)         |
-| Schema, migrations, test databases                        | [packages/db/CONTEXT.md](packages/db/CONTEXT.md)             |
-| End-to-end journeys                                       | [e2e/CONTEXT.md](e2e/CONTEXT.md)                             |
-| Workflows, CI jobs                                        | [.github/CONTEXT.md](.github/CONTEXT.md)                     |
-| Repository lint and TypeScript tooling                    | root configs, `package.json`, `tools/oxlint/`                |
+| If the change is about                                       | Go to                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------ |
+| UI, routes, client state, i18n copy, theme                   | [apps/web/CONTEXT.md](apps/web/CONTEXT.md)                         |
+| The public landing site at `about.mytuums.com`               | [apps/branding/CONTEXT.md](apps/branding/CONTEXT.md)               |
+| HTTP routing, config validation, headers, Worker runtime     | [apps/server/CONTEXT.md](apps/server/CONTEXT.md)                   |
+| Cloudflare background execution and scheduled recovery       | [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                       |
+| Outbound rich-link networking                                | [apps/link-fetcher/CONTEXT.md](apps/link-fetcher/CONTEXT.md)       |
+| Business rules, RPC procedures, moderation, media/storage    | [packages/api/CONTEXT.md](packages/api/CONTEXT.md)                 |
+| Sign-in, OAuth providers, sessions, auth email               | [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)               |
+| Schema, migrations, test databases                           | [packages/db/CONTEXT.md](packages/db/CONTEXT.md)                   |
+| End-to-end journeys                                          | [e2e/CONTEXT.md](e2e/CONTEXT.md)                                   |
+| The app-client surface the Android, iOS and desktop apps use | [docs/native-clients/contract.md](docs/native-clients/contract.md) |
+| Workflows, CI jobs                                           | [.github/CONTEXT.md](.github/CONTEXT.md)                           |
+| Repository lint and TypeScript tooling                       | root configs, `package.json`, `tools/oxlint/`                      |
 
 Cross-package questions — how the pieces fit, what a request does end to end —
 are answered in [docs/architecture.md](docs/architecture.md).
@@ -89,6 +90,12 @@ to the owning context.
 - **Rate limiting is not uniform.** Most policies key on `user:<id>`; the
   signed-out appeal path keys on the capability the caller presented. See
   [docs/security.md](docs/security.md).
+- **The app-client contract only grows within v1.** `/api/v1` is the same
+  router as `/rpc` in its OpenAPI encoding, so every procedure change is an app
+  contract change: add fields, procedures and enum values, never remove, rename
+  or retype them. Regenerate `packages/api/openapi.json` with the procedure;
+  CI's oasdiff job refuses breaking changes. Shipped apps cannot be updated in
+  lockstep. See [the contract](docs/native-clients/contract.md).
 - **Destructive database helpers refuse any database not ending in `_test`.**
 - **Migrations run as a pre-deploy step, never at server boot.** N replicas
   would race the same DDL.

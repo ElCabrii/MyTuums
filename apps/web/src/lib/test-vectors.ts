@@ -69,12 +69,14 @@ const PREVIEW_INPUTS: ({ body: string | null; mediaKind: string | null } | null)
 const LENGTH_INPUTS = [
   "  hello  ",
   "\t\n\r\u000b\u000chello\n",
-  "        　﻿hello　",
-  "​zero-width space is not trimmed​",
+  "\u00a0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000\ufeffhello\u3000",
+  // Kotlin and Java trim these information separators; JavaScript keeps them.
+  "\u001c\u001finformation separators are not trimmed\u001f",
+  "\u200bzero-width space is not trimmed\u200b",
   "\u0085next line is not trimmed\u0085",
   "😀 counts as two",
-  "é composed vs é decomposed",
-  "👩‍👩‍👧 family emoji",
+  "é composed vs e\u0301 decomposed",
+  "👩\u200d👩\u200d👧 family emoji",
 ];
 
 const LAYOUT_INPUTS: { source: { width: number; height: number }; kind: ImageKind; crop?: Crop }[] =

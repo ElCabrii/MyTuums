@@ -11,14 +11,30 @@ platform.
 
 ## 1. Environments and base URLs
 
-| Environment       | Web origin                    | Client surface                       | Notes                                                                 |
-| ----------------- | ----------------------------- | ------------------------------------ | --------------------------------------------------------------------- |
-| Production        | `https://mytuums.com`         | `https://mytuums.com/api/v1`         | public                                                                |
-| Preview           | `https://preview.mytuums.com` | `https://preview.mytuums.com/api/v1` | behind Cloudflare Access; debug builds need an Access service token   |
-| Local development | `http://localhost:5173`       | `http://localhost:5173/api/v1`       | `pnpm dev`; Vite proxies `/api/v1`, `/media` and `/events` to `:3001` |
+| Environment       | Web origin                    | Client surface                       | Notes                                                                    |
+| ----------------- | ----------------------------- | ------------------------------------ | ------------------------------------------------------------------------ |
+| Production        | `https://mytuums.com`         | `https://mytuums.com/api/v1`         | public                                                                   |
+| Preview           | `https://preview.mytuums.com` | `https://preview.mytuums.com/api/v1` | behind Cloudflare Access; debug builds need an Access service token      |
+| Local development | `http://localhost:5173`       | `http://localhost:5173/api/v1`       | `pnpm dev`; Vite proxies the API, auth, media and event paths to `:3001` |
 
 There is one origin per environment. Media paths in responses are relative
 (`/media/<key>`) and resolve against the same origin as the API.
+
+**Local development from devices.** Use the Vite origin (port 5173), never the
+Worker's port 3001 directly: the sign-in pages, `/api/app-auth`, `/app/callback`
+and the API all have to share one origin.
+
+- Android emulator or a USB device: `adb reverse tcp:5173 tcp:5173`, then use
+  `http://localhost:5173`. Debug builds must allow cleartext HTTP to
+  `localhost` only (a network security config), never in release builds.
+- iOS simulator: `http://localhost:5173` reaches the Mac directly; allow it with
+  an App Transport Security exception for `localhost` in debug builds only.
+- Desktop: `http://localhost:5173`.
+
+**Preview** needs a Cloudflare Access service token on every request:
+`CF-Access-Client-Id` and `CF-Access-Client-Secret` headers, including the event
+stream and media. The system browser used for sign-in passes Access with the
+developer's own Access login instead.
 
 ## 2. Client identification
 
@@ -196,7 +212,44 @@ means a body exceeded the published limits.
 
 ## 7. Pagination, cursors and ranked feeds
 
-Pending in this pass.
+Code: `packages/api/src/cursor.ts`, `packages/api/src/pagination.ts`, the
+`post.list` input in `packages/api/src/posts.ts`, `apps/web/src/lib/ranking.ts`.
+
+**Pages.** Every list returns `{ items, nextCursor }`. Request the next page by
+sending `nextCursor` back as `cursor` with the same other inputs; `nextCursor:
+null` means the end. Cursors are opaque strings of at most 512 characters
+(`limits.cursor.maxEncodedLength`): never parse, build or store them across app
+versions. `limit` is optional; each list publishes its maximum
+(`limits.*.pageSizeMax`, usually 50) and the server refuses larger values.
+
+**Chronological lists** (profiles, replies, bookmarks, search, notifications,
+follow lists, the chronological feeds) are keyset pages, newest first. A row
+inserted after the first page appears on a later refresh, never as a duplicate
+in the current walk; a deleted row simply disappears. Dedupe by `id` when you
+merge a refreshed first page into a loaded list. Message threads page from the
+newest message backwards in the same way.
+
+**Ranked feeds.** `post.list` with `ranked: true` serves the `global` (For
+you), `following` and `discover` feeds in a scored order:
+
+1. The first page (no `cursor`, no `snapshotId`) freezes the order into a
+   snapshot and returns `ranking: { snapshotId, expiresAt, hasInterests,
+suggestions }`. Later pages pass the cursor; their order never shifts while
+   the person scrolls.
+2. To refetch the same order from the top (pull to refresh without reordering,
+   returning to the screen), send `snapshotId` with no cursor.
+3. A real Refresh is a first page without `snapshotId`, which builds a new
+   snapshot.
+4. Snapshots expire 30 minutes after creation (`limits.rankedFeed.snapshotTtlMs`,
+   `expiresAt` on the page). Resuming an expired, unknown or other person's
+   snapshot, or one with different filters, answers 400
+   `RANK_SNAPSHOT_INVALID`: drop the loaded pages and start a new first page.
+   Never retry with the same snapshot.
+
+Items are hydrated live: a post deleted or hidden since the snapshot is left
+out, so a ranked page can hold fewer items than `limit` and still have a
+`nextCursor`. Keep requesting until `nextCursor` is null. `discover` exists only
+ranked; a chronological `discover` request is refused.
 
 ## 8. The event stream
 
@@ -511,8 +564,11 @@ web's code, so the files cannot drift.
 
 Mind the units: rendered segments count Unicode code points, composer offsets
 count UTF-16 code units (DOM selection offsets), and limits count UTF-16 code
-units after JavaScript's trim, which removes a different set of whitespace than
-Kotlin's, Swift's or Rust's `trim`.
+units after JavaScript's trim. No platform's default trim matches it: Kotlin's
+`trim()` also removes U+001C to U+001F, Swift's `.whitespacesAndNewlines` and
+Rust's `trim()` also remove U+0085, and all three keep U+FEFF, which
+JavaScript removes. Implement the JavaScript set (`text-length.json` covers
+each difference).
 
 ### Translations
 
@@ -757,7 +813,54 @@ link-card images come from the linked site.
 - **`/api/v1` coerces multipart fields.** oRPC's Zod smart-coercion plugin turns
   multipart strings into the declared types (`isPrivate=true`). It runs on the
   client surface only.
+- **Message pushes bypass the minute sweep.** The guide's push design delivers
+  from the jobs Worker's maintenance pass. A chat push a minute late reads as
+  broken, so the app Worker also calls the jobs Worker's `PushDispatch`
+  entrypoint over a new `PUSH_DISPATCH` service binding right after a message
+  is sent. The entrypoint has no route; leases keep it safe beside the sweep.
+- **Stream caps are per session.** Three streams per login session (a browser's
+  tabs share one) under a hard ceiling of ten per account, instead of one
+  raised per-account number, so devices never evict one another below the
+  ceiling.
+- **The `notification` event carries no count.** Like every other kind it is an
+  invalidation notice, so it stays correct when two changes race; the app reads
+  `notification.unreadCount`.
+- **Image metadata is refused, not stripped.** See question 9.
+- **A guide fact was wrong.** The guide says Kotlin's `trim()` happens to match
+  the server's JavaScript trim. It does not (see "Test vectors" in section 13).
+  Everything else in "Where things stand" matched release 0.6.2, except that
+  the route order also has `/health`, `/live` and an `/api/auth/admin` 404
+  ahead of `/api/auth`.
 
 ## 16. Known gaps and deferred work
 
-Pending in this pass.
+- **Not provisioned yet.** FCM and APNs credentials, Sign in with Apple, the
+  Android package names and signing digests, and the Apple team and bundle IDs
+  are configuration the deployments do not hold yet (operations: "Sign in with
+  Apple", "App associations", "App push delivery"). Until they are set,
+  `client.config.features` reports Apple sign-in and push off, and the
+  association files answer 404.
+- **Real-device push is untested.** The senders are tested against synthetic
+  transports and APNs reachability against Apple's gateways; a push to a
+  real device needs the credentials above
+  (`pnpm --filter @my-tuums/api send:test-push`).
+- **No closed-app push on desktop.** The desktop app receives events only while
+  its stream is open.
+- **No event replay.** The stream has no `Last-Event-ID` support; apps refetch
+  after every reconnect (section 8).
+- **Job-written notifications send no live event.** A failed video and a reply
+  published when its video finishes processing reach the badge through push and
+  the next refetch, not through a `notification` event.
+- **Web Push does not carry messages.** Browser notifications are unchanged
+  (question 7).
+- **No native Sign in with Apple button.** Apple sign-in runs through the
+  browser flow (question 6); a native ID-token procedure can be added later.
+- **Preview needs an Access service token.** Debug builds that talk to preview
+  must send a Cloudflare Access service token; keep it in local configuration
+  and debug builds only, never in a release build or the repository. App Links
+  and universal links cannot verify on preview at all.
+- **APNs cannot be exercised from `pnpm dev`.** Local workerd's outbound fetch
+  is HTTP/1.1 only (question 1); use the Node script or a hosted environment.
+- **Profile originals keep their metadata.** The web uploads the picked file
+  untouched as the private original (section 10); only the display variant is
+  clean. Apps are asked to strip location from originals.
