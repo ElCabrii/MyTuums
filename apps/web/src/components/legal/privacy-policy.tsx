@@ -199,6 +199,10 @@ export function PrivacyPolicy() {
           <strong>{m.legal_privacy_retention_li6_strong()}</strong>
           {m.legal_privacy_retention_li6_after()}
         </li>
+        <li>
+          <strong>{m.legal_privacy_retention_li7_strong()}</strong>
+          {m.legal_privacy_retention_li7_after()}
+        </li>
       </ul>
 
       <h2>{m.legal_privacy_security_title()}</h2>

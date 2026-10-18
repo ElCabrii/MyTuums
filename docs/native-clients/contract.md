@@ -834,6 +834,12 @@ link-card images come from the linked site.
 
 ## 16. Known gaps and deferred work
 
+- **No iOS app for now.** There is no Apple Developer Program membership
+  (decided 2026-10-18), so pass 3 is deferred, and Sign in with Apple, APNs and
+  the Apple association file stay unconfigured. Everything Apple on the server
+  is built and tested and turns on by configuration alone. iPhone users use the
+  web app from the Home Screen, with browser notifications. macOS desktop builds
+  ship unsigned until then.
 - **Not provisioned yet.** FCM and APNs credentials, Sign in with Apple, the
   Android package names and signing digests, and the Apple team and bundle IDs
   are configuration the deployments do not hold yet (operations: "Sign in with
