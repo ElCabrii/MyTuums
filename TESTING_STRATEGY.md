@@ -20,7 +20,7 @@ while iterating: `pnpm --filter @my-tuums/web exec vitest run src/atoms/like.tes
 
 Routine branch CI has a five-minute job timeout and runs builds, static checks,
 migration metadata checks and `pnpm test:fast`: API/auth/db/link-fetcher unit
-suites plus web's Node project. DOM, native Worker/Workflow, D1 integration,
+suites, the server pure project (no workerd) plus web's Node project. DOM, native Worker/Workflow, D1 integration,
 browser and Container checks run on PRs targeting `main` and pushes to `main`.
 This changes when tests run, not which tests exist. Local completion still
 requires `pnpm verify`. Queue time and preview deployment are outside the

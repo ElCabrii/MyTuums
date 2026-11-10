@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm typecheck:worker",
     "test": "vitest run",
     "test:unit": "vitest run",
+    "test:pure": "vitest run --project pure",
     "games:sync": "tsx src/games-sync.ts",
     "typecheck:worker": "tsc --noEmit -p worker/tsconfig.json",
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/dist",

@@ -21,7 +21,7 @@ checks pass, `main` deploys production and `release/**` deploys preview through 
 
 - Add repository-wide checks to `../package.json`'s `verify` script.
 - `verify:fast` keeps build, lint, typecheck, formatting, docs, migration metadata
-  and `test:fast`. The latter runs API/auth/db/link-fetcher unit suites and web's
+  and `test:fast`. The latter runs API/auth/db/link-fetcher unit suites, the server pure project and web's
   Node project. DOM, native Worker/Workflow and D1 integration suites stay in full
   verification; no tests are deleted. Keep the shared checks aligned with `verify`.
 - Change browser setup in the `e2e` job and `../e2e/CONTEXT.md` together.

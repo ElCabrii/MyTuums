@@ -178,7 +178,7 @@ for hosted diagnosis.
 
 GitHub Actions runs `Fast checks` (`pnpm verify:fast`) on `release/**` pushes
 and PRs targeting branches other than `main`. It keeps build, lint, types,
-formatting, docs, migration metadata and the API/auth/db/link-fetcher unit suites
+formatting, docs, migration metadata and the API/auth/db/link-fetcher unit suites, the server pure project
 plus web's Node tests. Its five-minute timeout includes setup; runner queue time
 and the subsequent preview deployment are outside that budget. A timeout fails
 the check rather than accepting an incomplete suite.
