@@ -33,6 +33,7 @@ import { MessageThreadPane, NewMessagePane } from "@/components/message-thread";
 import { renderWithProviders } from "@/test/render";
 import { createTestQueryClient } from "@/test/factories";
 import { m } from "@/paraglide/messages.js";
+import { createPostAttachment, installTestPostAttachment } from "@/lib/media";
 import type { QueryClient } from "@tanstack/react-query";
 
 /** The seeded-thread cache shape read back in the first-contact test. */
@@ -619,4 +620,70 @@ it("keeps the caption unsendable until the selected video upload finishes", asyn
   expect(screen.getByRole("button", { name: m.messages_send() })).toBeDisabled();
   act(() => store.set(draftAtom, { ...draft, status: "uploaded" }));
   expect(screen.getByRole("button", { name: m.messages_send() })).toBeEnabled();
+});
+
+const VALID_PNG_BYTES = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  ),
+  (character) => character.charCodeAt(0),
+);
+
+it("locks draft image removal while a selection is still processing", async () => {
+  const realProcessor = createPostAttachment;
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:draft");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  installTestPostAttachment((file: File) => Promise.resolve(file));
+  try {
+    const conversationId = "image-lock";
+    const queryClient = createTestQueryClient();
+    seedThread(queryClient, conversationId, [], null);
+    fakeClient.message.thread.mockResolvedValue({
+      conversationId,
+      lastReadAt: null,
+      hidden: false,
+      user: { id: OTHER, name: "Other", username: "other", displayUsername: "Other", image: null },
+      items: [],
+      nextCursor: null,
+    });
+    const screen = await renderWithProviders(
+      <MessageThreadPane conversationId={conversationId} />,
+      { store: createStore(), queryClient, signedInAs: { id: VIEWER } },
+    );
+    const user = userEvent.setup();
+    const select = async (name: string) => {
+      await user.click(await screen.findByRole("button", { name: m.post_add_media() }));
+      fireEvent.change(screen.getByLabelText(m.post_media_choose()), {
+        target: { files: [new File([VALID_PNG_BYTES], name, { type: "image/png" })] },
+      });
+    };
+
+    await select("first.png");
+    expect(
+      await screen.findByRole("button", { name: m.messages_attachment_remove() }),
+    ).toBeEnabled();
+
+    let release: (() => void) | null = null;
+    installTestPostAttachment(
+      (file: File) =>
+        new Promise<File>((resolve) => {
+          release = () => resolve(file);
+        }),
+    );
+    await select("second.png");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: m.messages_attachment_remove() })).toBeDisabled(),
+    );
+
+    // The processor runs only after the file bytes are read; release it once it is held.
+    await waitFor(() => expect(release).not.toBeNull());
+    act(() => release?.());
+    await waitFor(() => {
+      const buttons = screen.getAllByRole("button", { name: m.messages_attachment_remove() });
+      expect(buttons).toHaveLength(2);
+      for (const button of buttons) expect(button).toBeEnabled();
+    });
+  } finally {
+    installTestPostAttachment(realProcessor);
+  }
 });

@@ -811,7 +811,7 @@ function Composer({
             <MessageImageDraft
               key={attachment.id}
               attachment={attachment}
-              disabled={send.isPending}
+              disabled={send.isPending || validating}
               onRemove={() =>
                 setImages((current) => current.filter((item) => item.id !== attachment.id))
               }
