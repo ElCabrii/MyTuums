@@ -85,7 +85,7 @@ import {
 } from "./post-media.js";
 import { requireStorage } from "./profile-media.js";
 import { selectReplyBranch, type ReplyBranchNode } from "./reply-branch.js";
-import { viewerHasRequested, viewerIsFollowing } from "./users.js";
+import { userCardColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
 
 /**
  * Feeds are keyset-paginated on `(post.created_at, post.id) DESC`; see
@@ -609,13 +609,7 @@ export const postSelection = (viewerId: string | null) => ({
   // specifically by privacy, so the client renders the private copy.
   quotedPrivate: quotedPrivateFlag(viewerId),
   attachments: postAttachments,
-  author: {
-    id: user.id,
-    name: user.name,
-    username: user.username,
-    displayUsername: user.displayUsername,
-    image: user.image,
-  },
+  author: userCardColumns(),
   likeCount,
   replyCount,
   repostCount,
@@ -1120,11 +1114,7 @@ async function feedEventPage(
   const reposters = reposterIds.length
     ? await db
         .select({
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
+          ...userCardColumns(),
         })
         .from(user)
         .where(
@@ -1319,11 +1309,7 @@ async function hydrateRankedSlice(args: {
       ? []
       : await args.db
           .select({
-            id: user.id,
-            name: user.name,
-            username: user.username,
-            displayUsername: user.displayUsername,
-            image: user.image,
+            ...userCardColumns(),
           })
           .from(user)
           .where(
@@ -1409,11 +1395,7 @@ async function hydrateRankSuggestions(
   if (authorIds.length === 0) return [];
   const rows = await db
     .select({
-      id: user.id,
-      name: user.name,
-      username: user.username,
-      displayUsername: user.displayUsername,
-      image: user.image,
+      ...userCardColumns(),
       viewerIsFollowing: viewerIsFollowing(viewerId),
       hasRequested: viewerHasRequested(viewerId),
     })
