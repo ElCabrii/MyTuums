@@ -6,6 +6,7 @@ import { PaginatedState } from "@/components/paginated-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { postFeedAtom } from "@/atoms/post-feed";
 import { mergedGameMentions } from "@/lib/game-mentions";
+import { flattenFeedPages } from "@/lib/ranking";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -35,7 +36,7 @@ export function PostFeed({
   autoLoad?: boolean;
 }) {
   const feed = useAtomValue(feedAtom);
-  const posts = feed.data?.pages.flatMap((page) => page.items) ?? [];
+  const posts = flattenFeedPages(feed.data?.pages);
   const gameMentions = mergedGameMentions(feed.data?.pages ?? []);
 
   return (

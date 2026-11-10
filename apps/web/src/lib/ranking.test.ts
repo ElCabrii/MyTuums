@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ORPCError } from "@orpc/client";
-import { getFeedRanking, getPageRanking, isSnapshotExpiredError } from "@/lib/ranking";
+import { flattenFeedPages, getFeedRanking, getPageRanking, isSnapshotExpiredError } from "@/lib/ranking";
 import { makePost, makePostListPage, makeRanking, makeRankSuggestion } from "@/test/factories";
 
 describe("getPageRanking", () => {
@@ -34,6 +34,32 @@ describe("getFeedRanking", () => {
       }),
     ];
     expect(getFeedRanking(pages)?.suggestions.map((item) => item.id)).toEqual(["user-1"]);
+  });
+});
+
+describe("flattenFeedPages", () => {
+  it("keeps the first occurrence of a post a ranked feed re-serves on a later page", () => {
+    const first = makePost({ id: "post-1" });
+    const repeat = makePost({ id: "post-1" });
+    const pages = [
+      makePostListPage({
+        items: [first, makePost({ id: "post-2" })],
+        nextCursor: "cursor-1",
+        ranking: makeRanking(),
+      }),
+      makePostListPage({ items: [repeat, makePost({ id: "post-3" })] }),
+    ];
+    const flat = flattenFeedPages(pages);
+    expect(flat.map((post) => post.id)).toEqual(["post-1", "post-2", "post-3"]);
+    expect(flat[0]).toBe(first);
+  });
+
+  it("keeps every event of a chronological feed", () => {
+    const pages = [
+      makePostListPage({ items: [makePost({ id: "post-1" })], nextCursor: "cursor-1" }),
+      makePostListPage({ items: [makePost({ id: "post-1" })] }),
+    ];
+    expect(flattenFeedPages(pages)).toHaveLength(2);
   });
 });
 
