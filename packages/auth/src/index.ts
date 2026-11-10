@@ -354,7 +354,7 @@ export function configureAuth({
       //
       // Two deliberate non-uses, both covered elsewhere:
       // - The plugin's own `/api/auth/admin/*` endpoints are unreachable —
-      //   `apps/server/src/request-handler.ts` 404s the prefix. They gate on
+      //   `apps/server/src/worker-request-handler.ts` 404s the prefix. They gate on
       //   `adminRoles` only, which cannot express our staff-vs-admin hierarchy,
       //   and every moderation action must go through the `/rpc` procedures,
       //   which enforce that hierarchy AND write the audit log.

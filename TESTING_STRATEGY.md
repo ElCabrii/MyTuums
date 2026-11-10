@@ -86,9 +86,9 @@ blank `DATABASE_URL` for their unit projects, so a unit test that grows a
 database dependency fails immediately and by name — on a developer's machine
 as well as in CI.
 
-`apps/server`'s tests belong here too: they drive the real request handler
-against socket stubs, which is where the routing order, the body caps, the page
-gate and the security headers are pinned.
+`apps/server`'s tests belong here too: they drive the Worker request handler
+with Web `Request` objects, which is where the routing order, the body caps, the
+page gate and the security headers are pinned.
 
 ### Integration — `*.int.test.ts` in `packages/api`
 

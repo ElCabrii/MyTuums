@@ -4,7 +4,7 @@ import { test, expect } from "@playwright/test";
 // project in playwright.config.ts.
 
 /**
- * The server-side page gate (`apps/server/src/request-handler.ts`): every
+ * The server-side page gate (`apps/server/src/worker-request-handler.ts`): every
  * extension-less GET/HEAD path outside the signed-out allowlist
  * (`isSignedOutPath` in packages/api/src/constants.ts) requires a live
  * session, checked with a real `auth.api.getSession` lookup — not just cookie
@@ -60,7 +60,7 @@ test.describe("page gate", () => {
 });
 
 /**
- * `/media/<key>` (`apps/server/src/request-handler.ts`): session-optional
+ * `/media/<key>` (`apps/server/src/worker-request-handler.ts`): session-optional
  * since 0.4.0 — the public post permalink renders media, so an anonymous
  * caller is answered per key by the resolver's authorization (a null viewer:
  * no owner exemptions, no moderator bypass) rather than by a blanket 401.

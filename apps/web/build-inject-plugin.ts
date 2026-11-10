@@ -50,7 +50,7 @@ export function preloadInjectionPlugin(): Plugin {
       // literal `&` would let the browser's attribute-value parsing treat
       // whatever follows as a character reference — either way, the parsed
       // `onload` value would silently stop matching the constant this
-      // module hashed the CSP source from (`response-decorators.ts`), which
+      // module hashed the CSP source from (`worker-response-headers.ts`), which
       // is exactly the drift the shared-constant design exists to prevent.
       // The handler is a fixed literal today with neither character, but
       // escaping here makes that a property of the code, not a fact someone
@@ -84,7 +84,7 @@ export function preloadInjectionPlugin(): Plugin {
         source = source.replace(
           stylesheetTags[0][0],
           // The `onload` value is the shared constant, not a literal, so the
-          // server's CSP (apps/server/src/response-decorators.ts) can allow
+          // server's CSP (apps/server/src/worker-response-headers.ts) can allow
           // this exact inline handler by hash — see the constant's doc
           // comment for why that has to stay in sync rather than hand-copied.
           // `escapeAttr` keeps the *parsed* attribute value equal to the

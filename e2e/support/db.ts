@@ -417,7 +417,7 @@ export async function deleteConversationBetween(aId: string, bId: string): Promi
  * Sets a user's role directly in the database.
  *
  * The admin plugin's own endpoints are 404'd in the request handler
- * (apps/server/src/request-handler.ts), so the only way a spec gets a
+ * (apps/server/src/worker-request-handler.ts), so the only way a spec gets a
  * moderator fixture is the same row update `pnpm db:promote` performs. The
  * role lands on the next `getSession` — the app runs no session cookie cache,
  * so a fixture promoted at sign-up time carries the role from its first

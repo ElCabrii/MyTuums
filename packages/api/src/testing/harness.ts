@@ -576,7 +576,7 @@ export async function freshSessionFor(testUser: TestUser): Promise<TestUser> {
  * Sets a user's role directly in the database.
  *
  * The admin plugin's own `/api/auth/admin/*` endpoints are 404'd
- * (apps/server/src/request-handler.ts) — our role gates are the only surface,
+ * (apps/server/src/worker-request-handler.ts) — our role gates are the only surface,
  * and to exercise a moderator gate a test needs a moderator. Promoting
  * through the row is the same path `pnpm db:promote` uses; the new role lands
  * on the next `getSession` (see `freshSessionFor`).

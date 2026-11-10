@@ -11,7 +11,7 @@ import type { ObjectStorage, ObjectStorageMaintenance } from "./object-storage.j
  * Railway buckets are **private**, with no public-bucket option. So nothing
  * here ever hands out a bucket URL. Objects are reached through this app's own
  * `/media/<key>` route, which presigns a short-lived GET and redirects to it
- * (see `apps/server/src/request-handler.ts`). That indirection is what lets the
+ * (see `apps/server/src/worker-request-handler.ts`). That indirection is what lets the
  * database store a stable `/media/...` path: a presigned URL expires, and one
  * written into a `user` row would rot.
  *

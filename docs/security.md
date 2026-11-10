@@ -29,8 +29,7 @@ The live trust boundaries are:
 
 The app serves auth, RPC, media and SPA assets on one origin; there is no separate
 production API origin or cross-origin RPC surface. Workers.dev and version preview
-URLs remain disabled. The old Railway edge-secret gate belongs only to retained
-Node transport helpers and their tests; it is not a live ingress path. The source
+URLs remain disabled. The source
 Railway database is read-only and legacy application writers are stopped during
 the retention period recorded in [the migration record](cloudflare-production-migration.md).
 
@@ -232,8 +231,6 @@ There is no fallback to `X-Forwarded-For`.
 
 The separate loopback development entrypoint accepts only its fixed HTTP local
 origin and supplies the loopback identity. Production cannot select that entrypoint.
-Legacy Node transport tests retain Railway/edge-secret/socket-address contracts,
-but those helpers are not deployed listeners.
 
 `@my-tuums/auth/client-ip` owns the internal header and Better Auth IP options.
 Both limiters reuse Better Auth's IPv4-mapped IPv6 normalization and IPv6 /64

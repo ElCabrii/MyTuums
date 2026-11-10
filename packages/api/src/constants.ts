@@ -609,7 +609,7 @@ export const GAME_PLATFORMS_MAX = 10;
  * headroom above the largest slot total covers the multipart framing oRPC's
  * file encoding adds around the payload (boundaries and part headers).
  *
- * Enforced in `apps/server/src/request-handler.ts`, which is the one chokepoint
+ * Enforced in `apps/server/src/worker-request-handler.ts`, which is the one chokepoint
  * that runs before oRPC buffers a body in memory. Chunked (`Transfer-Encoding`)
  * bodies carry no Content-Length and are bounded at this ceiling by oRPC's
  * BodyLimitPlugin (wired in `apps/server/src/index.ts`).
@@ -634,7 +634,7 @@ export const RPC_MAX_BODY_BYTES =
  * few kilobytes) or a file upload, which is the one thing that crosses this
  * line. So a declared body above this bound is an upload by definition — and
  * every upload procedure is session-gated, so an anonymous caller has no
- * legitimate use for it. `apps/server/src/request-handler.ts` therefore:
+ * legitimate use for it. `apps/server/src/worker-request-handler.ts` therefore:
  *
  * - refuses an appeal body above this bound — the public appeal surface's low
  *   limit, where the biggest legitimate body is the token plus the reason;
@@ -649,7 +649,7 @@ export const RPC_MAX_BODY_BYTES =
  * reaches that link sends plain JSON with a declared length. What an
  * AUTHENTICATED chunked body can still do (buffer up to `RPC_MAX_BODY_BYTES`
  * under oRPC's BodyLimitPlugin) is bounded in number by the RPC concurrency
- * admission cap in `request-handler.ts`.
+ * admission cap in `worker-request-handler.ts`.
  */
 export const RPC_SMALL_BODY_BYTES = 16 * 1024;
 
@@ -680,7 +680,7 @@ export const MEDIA_URL_PREFIX = "/media/";
  *
  * Shared, deliberately, between the client gate (`apps/web/src/hooks/
  * use-require-signed-in.ts`) and the server gate (`apps/server/src/
- * request-handler.ts`): if the two ever drifted, a path gated on one side but
+ * worker-request-handler.ts`): if the two ever drifted, a path gated on one side but
  * not the other could send a signed-out visitor into a redirect loop between
  * the server and `/login`. One list is what makes that impossible rather than
  * merely unlikely.
@@ -847,7 +847,7 @@ export function mediaVariantKeys(key: string): string[] {
  * the server's Content-Security-Policy can allow *this one* inline event
  * handler by hash instead of weakening `script-src` with `'unsafe-inline'`.
  *
- * `apps/server/src/response-decorators.ts` hashes this constant into the
+ * `apps/server/src/worker-response-headers.ts` hashes this constant into the
  * `'unsafe-hashes' 'sha256-…'` source it adds to `script-src` — computed at
  * module load, never hand-copied — so the two sides cannot drift: change the
  * handler here (or in the build plugin) and the header's hash updates with

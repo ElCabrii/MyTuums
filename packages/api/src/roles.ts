@@ -6,7 +6,7 @@
  * in packages/auth/src/index.ts), which stamps every account `user` and
  * carries the column on `session.user.role`. The plugin itself only ever
  * checks *membership* in a set (`adminRoles`) — it cannot express an ordering,
- * which is why its own endpoints are 404'd (apps/server/src/request-handler.ts)
+ * which is why its own endpoints are 404'd (apps/server/src/worker-request-handler.ts)
  * and every gate here goes through the ordering below instead.
  *
  * Deliberately dependency-free and exposed under its own package subpath
