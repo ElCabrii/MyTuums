@@ -50,3 +50,31 @@ behaviour, if you changed code).
 ## STOP conditions
 
 - Any change would alter scroll restoration or what a feed shows after navigation.
+
+## Outcome (executed 2026-11-10): investigation only, no code change
+
+Measured in a scratch jsdom test (deleted) on the chronological Following feed with a mounted
+QueryClient and no `staleTime`:
+
+| Pages loaded | `post.list` calls on a window focus | on a repost success |
+| ------------ | ----------------------------------- | ------------------- |
+| 1            | 1                                   | 1                   |
+| 3            | 3                                   | 3                   |
+| 10           | 10                                  | 10                  |
+
+Options considered:
+
+- **`maxPages`** caps the refetch width but needs a previous-page parameter: chronological feeds
+  would need the server to return a previous keyset cursor (a contract change), ranked feeds would
+  lose the snapshot id the resume logic reads from page 0, and dropped pages change scroll
+  restoration.
+- **First-page-only refetch** has no TanStack v5 primitive (`refetchPage` was removed); splicing a
+  fresh first page onto stale keyset pages can duplicate or gap rows at the seam, and a withdrawn
+  repost can sit on any loaded page.
+- **In-place repost counts** already happen: `apps/web/src/atoms/repost.ts` patches counts
+  optimistically and with the server's result. The broad `post.list` invalidation that follows
+  exists for event ordering and removal, across Following, Global, Discover and profile feeds.
+
+Step 3's condition did not hold, so nothing changed. Bounding the refetch width needs a product
+decision on the paging contract: a `maxPages` design with previous-page cursors, or a "reset to the
+first page after a mutation" policy like ranked Refresh.

@@ -60,3 +60,19 @@ continuation cost).
 
 - The ranked list is rendered from more than one flattening path and they cannot share the dedupe.
 - A query change would alter which posts appear (beyond removing duplicates).
+
+## Outcome (executed 2026-11-10)
+
+- **Client dedupe**: `flattenFeedPages` in `apps/web/src/lib/ranking.ts` (used by
+  `apps/web/src/components/post-feed.tsx`) keeps the first occurrence of a post id across pages of
+  a ranked feed; chronological feeds keep every event.
+- **Repeat reproduced**: a following feed paged with limit 1 (post P, post Q, a followed account's
+  repost of P) served P, Q, P after the repost was deleted between page fetches — the re-served P
+  carries the same post id, which is what the client dedupe relies on. No test pins the duplicate.
+- **Query plan**: the authored arm searches `post_parent_created_idx` bounded by the snapshot
+  time; the repost arm searches `post_parent_created_idx` joined to the `post_repost` primary key,
+  with no time bound; the outer window over the merged events scans and sorts in a temporary
+  B-tree. The committed query-plan test pins both index searches.
+- **Timings** (scratch run, deleted; following feed, limit 20, every post reposted once): 1 000
+  posts and reposts — pages of 244, 95, 100 and 99 ms; 4 000 — 310, 149, 129 and 144 ms. The query
+  was left unchanged: bounding it would need a correlated per-post rewrite for a small gain.
