@@ -286,6 +286,36 @@ describe("deleteNotificationAtom", () => {
   });
 });
 
+describe("deleteNotificationAtom overlapping deletes", () => {
+  it("restores only the refused row when another delete succeeded meanwhile", async () => {
+    const rows = [makeNotification({ id: "n-1" }), makeNotification({ id: "n-2" })];
+    singletonQueryClient.setQueryData(orpc.notification.list.key(), {
+      pages: [{ items: rows, nextCursor: null }],
+      pageParams: [undefined],
+    });
+    let refuse: (error: Error) => void = () => {};
+    fakeClient.notification.delete.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        refuse = reject;
+      }),
+    );
+    fakeClient.notification.delete.mockResolvedValueOnce({ success: true, id: "n-2" });
+
+    const first = singletonStore.get(deleteNotificationAtom).mutateAsync({ id: "n-1" });
+    const firstResult = expect(first).rejects.toThrow("NOT_FOUND");
+    const second = singletonStore.get(deleteNotificationAtom).mutateAsync({ id: "n-2" });
+    await second;
+    refuse(new Error("NOT_FOUND"));
+    await firstResult;
+
+    // SAFETY: the shape seeded above — read back through the same key the rollback wrote.
+    const list = singletonQueryClient.getQueryData(orpc.notification.list.key()) as {
+      pages: Array<{ items: NotificationItem[] }>;
+    };
+    expect(list.pages[0].items.map((item) => item.id)).toEqual(["n-1"]);
+  });
+});
+
 /**
  * The clear-all contract (issue #330): every loaded page empties
  * optimistically and the badge is authoritative at zero — an empty inbox has

@@ -137,6 +137,59 @@ it("an optimistic send appends, rolls back on refusal, and reconciles — touchi
   expect(threadItems("c-2").map((item) => item.id)).toEqual(["theirs"]);
 });
 
+it("a refused send removes only its own optimistic row, keeping a message that arrived while it was in flight", async () => {
+  seedThread("c-1", [makeMessage({ id: "kept" })]);
+  let refuse: (error: Error) => void = () => {};
+  fakeClient.message.send.mockReturnValueOnce(
+    new Promise((_resolve, reject) => {
+      refuse = reject;
+    }),
+  );
+  const pending = singletonStore
+    .get(sendMessageAtom)
+    .mutateAsync({ recipientId: OTHER, body: "doomed", conversationId: "c-1" });
+  const result = expect(pending).rejects.toThrow("NOT_FOUND");
+  await vi.waitFor(() => expect(threadItems("c-1").some((item) => item.pending)).toBe(true));
+
+  // The other participant's message lands (SSE refetch) before the send fails.
+  const key = orpc.message.thread.key({ input: { conversationId: "c-1" } });
+  singletonQueryClient.setQueryData(key, {
+    pages: [
+      {
+        items: [makeMessage({ id: "arrived" }), ...threadItems("c-1")],
+        nextCursor: null,
+      },
+    ],
+    pageParams: [undefined],
+  });
+  refuse(new Error("NOT_FOUND"));
+  await result;
+
+  expect(threadItems("c-1").map((item) => item.id)).toEqual(["arrived", "kept"]);
+});
+
+it("a refused delete restores only its own message, leaving other cached threads as they are", async () => {
+  seedThread("c-a", [makeMessage({ id: "mine", senderId: VIEWER, body: "words" })]);
+  seedThread("c-b", [makeMessage({ id: "b-1" })]);
+  let refuse: (error: Error) => void = () => {};
+  fakeClient.message.deleteMessage.mockReturnValueOnce(
+    new Promise((_resolve, reject) => {
+      refuse = reject;
+    }),
+  );
+  const pending = singletonStore.get(deleteMessageAtom).mutateAsync({ messageId: "mine" });
+  const result = expect(pending).rejects.toThrow("refused");
+  await vi.waitFor(() => expect(threadItems("c-a")[0].body).toBeNull());
+
+  // Thread B changes while the delete is in flight.
+  seedThread("c-b", [makeMessage({ id: "b-2" }), makeMessage({ id: "b-1" })]);
+  refuse(new Error("refused"));
+  await result;
+
+  expect(threadItems("c-a")[0].body).toBe("words");
+  expect(threadItems("c-b").map((item) => item.id)).toEqual(["b-2", "b-1"]);
+});
+
 it("reconciliation is idempotent when the SSE-driven refetch lands the message before the send response", async () => {
   seedThread("c-1", [makeMessage({ id: "older" })]);
   const sent: SentMessage = {
