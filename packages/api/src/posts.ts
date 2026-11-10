@@ -1049,7 +1049,7 @@ export interface RankingMetadata {
   expiresAt: string;
   /** False marks a cold start — the client prompts for game interests. */
   hasInterests: boolean;
-  /** Follow suggestions; empty on the Following feed and every chronological page. */
+  /** Follow suggestions; empty on the Following feed, cursor pages and every chronological page. */
   suggestions: RankSuggestion[];
 }
 
@@ -1092,21 +1092,6 @@ async function hydrateRankedSlice(args: {
     removedAt: post.removedAt,
     deletedAt: post.deletedAt,
   };
-  const rows = await args.db
-    .select(selection)
-    .from(post)
-    .innerJoin(user, eq(user.id, post.authorId))
-    .where(
-      and(
-        textIn(post.id, postIds),
-        args.q ? containsText(post.content, args.q) : undefined,
-        not(invisibleAuthor(args.viewerId)),
-        not(privatePostHidden(args.viewerId)),
-      ),
-    );
-  const rowById = new Map(rows.map((row) => [row.id, row]));
-
-  const authorIds = [...new Set(rows.map((row) => row.authorId))];
   const reposterIds = [
     ...new Set(args.slice.map((item) => item.reposterId).filter((id): id is string => id !== null)),
   ];
@@ -1121,8 +1106,21 @@ async function hydrateRankedSlice(args: {
   const repostPairs = args.slice.filter(
     (item): item is FeedRankSnapshotItem & { reposterId: string } => item.reposterId !== null,
   );
-  const [followedAuthors, followedReposters, liveReposts] = await Promise.all([
-    followedOf(authorIds),
+  // Everything the slice's IDs alone determine starts together with the rows
+  // query; only the author follow lookup has to wait for the rows' authors.
+  const [rows, followedReposters, liveReposts, reposterRows] = await Promise.all([
+    args.db
+      .select(selection)
+      .from(post)
+      .innerJoin(user, eq(user.id, post.authorId))
+      .where(
+        and(
+          textIn(post.id, postIds),
+          args.q ? containsText(post.content, args.q) : undefined,
+          not(invisibleAuthor(args.viewerId)),
+          not(privatePostHidden(args.viewerId)),
+        ),
+      ),
     followedOf(reposterIds),
     repostPairs.length === 0
       ? Promise.resolve(new Set<string>())
@@ -1137,12 +1135,9 @@ async function hydrateRankedSlice(args: {
             ),
           )
           .then((found) => new Set(found.map((row) => `${row.postId}:${row.userId}`))),
-  ]);
-
-  const reposterRows =
     reposterIds.length === 0
-      ? []
-      : await args.db
+      ? Promise.resolve([])
+      : args.db
           .select({
             ...userCardColumns(),
           })
@@ -1153,7 +1148,10 @@ async function hydrateRankedSlice(args: {
               visibleUser(args.viewerId),
               not(privateUserHidden(args.viewerId)),
             ),
-          );
+          ),
+  ]);
+  const rowById = new Map(rows.map((row) => [row.id, row]));
+  const followedAuthors = await followedOf([...new Set(rows.map((row) => row.authorId))]);
   const reposterById = new Map(reposterRows.map((row) => [row.id, row]));
 
   const matchesFilters = (rawContent: string | null): boolean => {
@@ -1829,6 +1827,21 @@ export const postRouter = {
             expiresAt: built.expiresAt,
           };
         }
+        // For you and Discover derive their follow suggestions from the same
+        // frozen order, on the first page only (the web reads them from there);
+        // cursor pages carry an empty list. Following carries none by design —
+        // its candidates are the viewer and followed authors, which the live
+        // follow filter leaves empty. The reads depend only on the snapshot,
+        // so they run alongside page hydration.
+        const suggestionsPromise: Promise<RankSuggestion[]> =
+          scope !== "following" && !input.cursor
+            ? suggestRankAuthorIds(context.db, viewerId, snapshot.items, {
+                q,
+                gameHashtagKey: snapshot.gameHashtagKey,
+              }).then((authorIds) => hydrateRankSuggestions(context.db, viewerId, authorIds))
+            : Promise.resolve([]);
+        // A hydration failure abandons this promise; keep its rejection handled.
+        suggestionsPromise.catch(() => undefined);
         const items: Awaited<ReturnType<typeof hydrateRankedSlice>> = [];
         // Advance over hidden entries too, so an empty slice cannot strand
         // the reader before eligible posts later in the frozen sequence.
@@ -1895,24 +1908,13 @@ export const postRouter = {
           items,
           nextCursor: hasMore ? postRankCursor.encode(snapshot.id, offset, after) : null,
         };
-        // For you and Discover derive their follow suggestions from the same
-        // frozen order; Following carries none by design — its candidates are
-        // the viewer and followed authors, which the live follow filter
-        // leaves empty.
-        const suggestions =
-          scope !== "following"
-            ? await hydrateRankSuggestions(
-                context.db,
-                viewerId,
-                await suggestRankAuthorIds(context.db, viewerId, snapshot.items, {
-                  q,
-                  gameHashtagKey: snapshot.gameHashtagKey,
-                }),
-              )
-            : [];
+        const [gameMentions, suggestions] = await Promise.all([
+          gameMentionsFor(context.db, pageTextsForMentions(rankedPage)),
+          suggestionsPromise,
+        ]);
         return {
           ...rankedPage,
-          gameMentions: await gameMentionsFor(context.db, pageTextsForMentions(rankedPage)),
+          gameMentions,
           ranking: {
             snapshotId: snapshot.id,
             expiresAt: snapshot.expiresAt.toISOString(),

@@ -556,9 +556,9 @@ pure JS function scores them, and a snapshot freezes the order for paging.
    tombstoned rows drop (ranked pages never stub), withdrawn amplifications
    downgrade to the original in place or drop. Following an author keeps their
    posts in Discover; the viewer's own posts remain excluded. The For you and
-   Discover pages also carry the first three
+   Discover first pages also carry the first three
    snapshot-derived follow suggestions, filtered live with no refill until
-   Refresh — Following carries none, its candidates being accounts already
+   Refresh (cursor pages carry an empty list) — Following carries none, its candidates being accounts already
    followed. Chronological branches of `post.list` (profiles, bookmarks,
    search, replies, continuations) carry `ranking: null` and are untouched;
    `discover` has no chronological mode and a non-ranked `discover` call is
