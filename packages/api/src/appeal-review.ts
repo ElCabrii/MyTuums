@@ -4,7 +4,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
 import { localeFromRequest, type EmailLocale } from "@my-tuums/auth";
 import type { Database } from "@my-tuums/db";
-import { appeal, moderationAction, user } from "@my-tuums/db/schema";
+import { appeal, moderationAction, post, user } from "@my-tuums/db/schema";
 import { APPEALABLE_ACTIONS } from "./constants.js";
 import type { Context } from "./context.js";
 import { moderationActionState } from "./moderation-action-state.js";
@@ -13,7 +13,7 @@ import { deliverModerationEmails, moderationEmailInsert } from "./moderation-ema
 import { postModerationStatements } from "./moderation-post.js";
 import { userModerationStatements } from "./moderation-user.js";
 import { notificationInsert } from "./notification-writer.js";
-import { canManageRole } from "./roles.js";
+import { canManageRole, roleRank, USER_ROLES } from "./roles.js";
 
 type ReviewRequest = {
   appealId: string;
@@ -40,6 +40,9 @@ function reviewSnapshot(db: Database, appealId: string) {
       current: moderationActionState.current,
       latest: moderationActionState.latest,
       role: user.role,
+      postAuthorRole: sql<
+        string | null
+      >`(select ${user.role} from ${user} where ${user.id} = (select ${post.authorId} from ${post} where ${post.id} = ${moderationAction.targetPostId}))`,
     })
     .from(appeal)
     .innerJoin(moderationAction, eq(moderationAction.id, appeal.actionId))
@@ -55,6 +58,13 @@ function assertOpenReview(row: ReviewRow | undefined, actorId: string): asserts 
     throw new ORPCError("BAD_REQUEST", { message: "This appeal has already been resolved." });
   if (row.action.actorId === actorId)
     throw new ORPCError("FORBIDDEN", { message: "You can't review your own action." });
+  if (row.appellantId === actorId)
+    throw new ORPCError("FORBIDDEN", { message: "You can't review your own appeal." });
+}
+
+/** The role of the account an appeal is about: the sanctioned user, or the removed post's author. */
+function subjectRole(row: ReviewRow): string {
+  return (row.action.targetType === "user" ? row.role : row.postAuthorRole) ?? "user";
 }
 
 const roleChange = z.object({ oldRole: z.string().min(1), newRole: z.string().min(1) });
@@ -135,6 +145,7 @@ export async function reviewAppeal(
   const db = context.db;
   const [initial] = await reviewSnapshot(db, input.appealId);
   assertOpenReview(initial, input.actorId);
+  if (!canManageRole(input.actorRole, subjectRole(initial))) throw new ORPCError("FORBIDDEN");
   if (input.outcome === "overturned" && initial.action.targetPostId)
     await refuseIfAuthorDeleted(db, initial.action.targetPostId);
 
@@ -143,6 +154,13 @@ export async function reviewAppeal(
     where ${appeal.id} = ${input.appealId} and ${appeal.status} = 'open'
       and ${moderationAction.id} = ${initial.action.id}
       and ${moderationAction.actorId} is not ${input.actorId}
+      and ${appeal.appellantId} is not ${input.actorId}
+      and ${roleRank(input.actorRole)} > coalesce((
+        select key from json_each(${JSON.stringify(USER_ROLES)})
+        where value = coalesce((select ${user.role} from ${user} where ${user.id} = coalesce(
+          ${moderationAction.targetUserId},
+          (select ${post.authorId} from ${post} where ${post.id} = ${moderationAction.targetPostId}))), 'user')
+      ), -1)
       and (${moderationActionState.latest})
       and (${input.outcome === "overturned" ? moderationActionState.current : sql`1`}))`;
   const inverse =
@@ -214,6 +232,7 @@ export async function reviewAppeal(
   if (committed.length === 0) {
     const snapshot = snapshots[0];
     assertOpenReview(snapshot, input.actorId);
+    if (!canManageRole(input.actorRole, subjectRole(snapshot))) throw new ORPCError("FORBIDDEN");
     if (!snapshot.latest)
       throw new ORPCError("BAD_REQUEST", {
         message: "A newer moderation action has superseded this one.",
