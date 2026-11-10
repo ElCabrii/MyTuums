@@ -96,7 +96,8 @@ uses, deletes the rest, drops the dependencies and fixes the change map.
   module, and the PostgreSQL connection module (the four source files named in Current state plus
   their two test files).
 - Modify: `packages/api/src/index.ts`, `packages/api/src/game-media.ts`,
-  `packages/api/src/profile-media-authorization.ts`, `packages/api/src/profile-media-authorization.test.ts`,
+  `packages/api/src/profile-media-authorization.ts`, packages/api/src/profile-media-authorization.test.ts
+  (deleted on execution: it held only the redirect cache-control cases),
   `packages/api/src/post-media-upload.ts`, `packages/api/src/testing/harness.ts`,
   `packages/api/src/object-storage.ts` (only if a moved type needs a home),
   `packages/api/package.json`, `packages/api/CONTEXT.md`, and comments that name the deleted files
