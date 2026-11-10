@@ -26,10 +26,17 @@ at about 80 ms — the same shape in the fast gate.
 
 ## Steps
 
-1. **Spec**: in each positive case, keep the touch held until the dialog is visible —
-   `await expect(actions).toBeVisible()` (or the dialog locator) _before_ sending touchEnd — and
-   remove the fixed `waitForTimeout(600)` there. Keep fixed waits only in negative cases (waiting
-   longer than 500 ms there cannot cause a false failure). Do not change the component.
+1. **Spec** (revised after a first execution stopped correctly: the 500 ms timer only marks the
+   touch as held, and `onPointerUp` opens the dialog on release, by design — so the dialog can
+   never be visible while the touch is still down). Make the hold itself deterministic instead:
+   install Playwright's clock before the page loads (`await page.clock.install()` before
+   `page.goto`), and in each positive case replace the `page.waitForTimeout(600)` between
+   touchStart and touchEnd with `await page.clock.runFor(600)`, which fires the page's 500 ms
+   timer before the release whatever the main thread's load. Time still flows normally after
+   `install`, so the negative cases keep their meaning; leave them as they are. Do not change the
+   component. If the E2E stack cannot run in this container, do not make an unverified clock
+   change: lengthen each positive hold to `page.waitForTimeout(1_500)` (three times the
+   component's timer) instead, and record the clock approach in NOTES as the follow-up.
 2. **Deadline tests**: give the two link-card tests a wide ratio (for example a 20 ms deadline
    against a 1 000 ms timer, and await the cancellation signal instead of a fixed sleep) or fake
    timers, keeping what each asserts.
@@ -48,11 +55,12 @@ at about 80 ms — the same shape in the fast gate.
 
 ## Done criteria
 
-- [ ] No `waitForTimeout` remains in a positive hold case
+- [ ] Each positive hold advances the page clock with `page.clock.runFor` (or, if the E2E
+      stack cannot run here, holds for 1 500 ms and NOTES records why)
 - [ ] The link-card unit file passes five consecutive runs; lint, typecheck, format pass
 - [ ] No files outside scope changed
 
 ## STOP conditions
 
-- Holding until visible changes what a positive case proves (for example the dialog only appears
-  after touchEnd by design): report instead of reshaping the test.
+- With the clock installed, a positive or negative hold case fails, or another case in the spec
+  depends on real timers in a way the clock breaks: report instead of reshaping the test.
