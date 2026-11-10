@@ -27,6 +27,7 @@ import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { privatePostHidden } from "./visibility.js";
 import { visibleNotification } from "./notification-visibility.js";
+import { userCardColumns } from "./users.js";
 
 /**
  * The notification surface (issue #259): the one place a like, reply,
@@ -174,13 +175,7 @@ export const notificationRouter = {
           when ${privatePostHidden(context.user.id)} then '[]'
           else ${postAttachmentsSelection()}
         end`.mapWith(jsonDecoder(z.array(postAttachmentSchema))),
-        actor: {
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
-        },
+        actor: userCardColumns(),
         action: {
           code: moderationAction.action,
           reason: moderationAction.reason,
