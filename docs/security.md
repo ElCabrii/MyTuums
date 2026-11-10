@@ -62,7 +62,8 @@ keeps `/rpc` the only route to a moderation action, so the rank hierarchy and
 the audit log stay the only enforcement surface.
 
 Post and account moderation check target state
-and rank inside D1 write batches. Audit records, in-app notices, report stamps,
+and rank inside D1 write batches; post moderation compares the actor with the
+post's author (never the author, and must outrank them). Audit records, in-app notices, report stamps,
 session revocation and applicable appeal closure roll back together. The role
 catalog remains the authority for rank checks; restoring a contested role must
 not overwrite a newer grant. Email intent commits with the action and the jobs
@@ -554,6 +555,9 @@ view-history store to leak.
   appeal row and then the target row, matching review's appeal-before-target
   order.
 - Appeal review excludes the moderator who took the original action.
+- Nobody moderates their own post, reviews their own appeal, or opens or
+  resolves a case about themselves. Appeal review requires the reviewer to
+  outrank the account concerned, for both outcomes, inside the review batch.
 - **Moderators never browse private conversations.** There is no surface —
   queue, case view, audit or CLI — that lists or searches `conversation` or
   `message` rows, and no per-message removal power. DM content reaches

@@ -668,7 +668,8 @@ post only its author may see. The removal email itself names the post the same
 way: it quotes the text, counts the images, and for an image-only post says so
 rather than quoting nothing. The appeal lands in the moderation queue labelled
 as such, and is reviewed by any moderator **except the one who took the
-original action**. Overturning an appeal applies the inverse action, which —
+original action, the appellant themselves, and anyone who does not outrank the
+account concerned**. Overturning an appeal applies the inverse action, which —
 like any action — emails the user. An appeal's own text is between 10 and 2000
 characters. If a moderator reverses the contested action directly, the appeal
 closes as `reversed` and leaves the queue; the inverse action still emails the

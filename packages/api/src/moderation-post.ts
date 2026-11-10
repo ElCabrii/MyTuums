@@ -3,14 +3,7 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@my-tuums/db";
 import type { EmailLocale } from "@my-tuums/auth";
-import {
-  appeal,
-  moderationAction,
-  post,
-  postAttachment,
-  report,
-  user,
-} from "@my-tuums/db/schema";
+import { appeal, moderationAction, post, postAttachment, report, user } from "@my-tuums/db/schema";
 import { notificationInsert } from "./notification-writer.js";
 import { outerPost } from "./post-media.js";
 import { moderationEmailInsert } from "./moderation-email.js";
