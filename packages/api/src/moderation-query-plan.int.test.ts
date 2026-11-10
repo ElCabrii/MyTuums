@@ -21,7 +21,12 @@ it("appeal lookups use the target index, including both target keys in the lates
   const author = await createTestUser();
   const moderator = await createTestUser();
   const [target] = await seedPosts(author.id, 1);
-  await removePost(anonContext, { postId: target.id, actorId: moderator.id, reason: "Fixture" });
+  await removePost(anonContext, {
+    postId: target.id,
+    actorId: moderator.id,
+    actorRole: "moderator",
+    reason: "Fixture",
+  });
   const captured: { sql: string; params: unknown[] }[] = [];
   const loggedDb = drizzle(db.$client, {
     schema,

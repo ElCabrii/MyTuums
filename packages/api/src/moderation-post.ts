@@ -157,22 +157,17 @@ export function postModerationStatements(db: Database, args: PostModeration, whe
 export async function moderatePost(
   db: Database,
   args: PostModeration,
-  actor?: { id: string; role: string },
+  actor: { id: string; role: string },
 ) {
-  const plan = postModerationStatements(
-    db,
-    args,
-    actor ? actorMayModeratePost(actor.id, actor.role) : undefined,
-  );
+  const plan = postModerationStatements(db, args, actorMayModeratePost(actor.id, actor.role));
   const [targets] = await db.batch([plan.snapshot, ...plan.statements]);
   const target = targets[0];
   if (!target) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
   if (target.deletedAt)
     throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
-  if (actor && target.authorId === actor.id)
+  if (target.authorId === actor.id)
     throw new ORPCError("FORBIDDEN", { message: "You can't moderate your own post." });
-  if (actor && !canManageRole(actor.role, target.authorRole ?? "user"))
-    throw new ORPCError("FORBIDDEN");
+  if (!canManageRole(actor.role, target.authorRole ?? "user")) throw new ORPCError("FORBIDDEN");
   if (args.operation === "remove" && target.removedAt)
     throw new ORPCError("BAD_REQUEST", { message: "This post is already removed." });
   return {

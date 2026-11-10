@@ -3272,10 +3272,15 @@ describe("appeal flow", () => {
     // Use raw effects as fixtures so this test can isolate the latest-action
     // gate. The public wrappers now close the old appeal as superseded, which
     // is covered by the forward-action tests above.
-    await restorePostEffect(anonContext.db, { postId: postRow.id, actorId: mod.id });
+    await restorePostEffect(anonContext.db, {
+      postId: postRow.id,
+      actorId: mod.id,
+      actorRole: "moderator",
+    });
     await removePostEffect(anonContext, {
       postId: postRow.id,
       actorId: mod.id,
+      actorRole: "moderator",
       reason: "second offense",
     });
 
@@ -3850,110 +3855,119 @@ describe("actor versus subject", () => {
   });
 
   it("a moderator can neither review their own appeal nor, as a peer, overturn it", async () => {
-    const author = await moderatorUser();
-    const peer = await moderatorUser();
-    const s1 = await staffUser();
-    const s2 = await staffUser();
-    const postRow = await seedPostContent(author.id, "removed moderator post");
-    await removeAs(s1, postRow.id);
-    const opened = await call(
-      appRouter.moderation.appealOpen,
-      { postId: postRow.id, reason: "Appealing my own post" },
-      { context: contextFor(author) },
-    );
+    try {
+      const author = await moderatorUser();
+      const peer = await moderatorUser();
+      const s1 = await staffUser();
+      const s2 = await staffUser();
+      const postRow = await seedPostContent(author.id, "removed moderator post");
+      await removeAs(s1, postRow.id);
+      const opened = await call(
+        appRouter.moderation.appealOpen,
+        { postId: postRow.id, reason: "Appealing my own post" },
+        { context: contextFor(author) },
+      );
 
-    await expect(reviewAs(author, opened.appealId, "overturned")).rejects.toMatchObject({
-      code: "FORBIDDEN",
-      message: "You can't review your own appeal.",
-    });
-    await expect(reviewAs(peer, opened.appealId, "overturned")).rejects.toMatchObject({
-      code: "FORBIDDEN",
-    });
-    expect((await postState(postRow.id))?.removedAt).not.toBeNull();
+      await expect(reviewAs(author, opened.appealId, "overturned")).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        message: "You can't review your own appeal.",
+      });
+      await expect(reviewAs(peer, opened.appealId, "overturned")).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      expect((await postState(postRow.id))?.removedAt).not.toBeNull();
 
-    await reviewAs(s2, opened.appealId, "overturned");
-    expect((await postState(postRow.id))?.removedAt).toBeNull();
-    await clearQueueFixtures();
+      await reviewAs(s2, opened.appealId, "overturned");
+      expect((await postState(postRow.id))?.removedAt).toBeNull();
+    } finally {
+      await clearQueueFixtures();
+    }
   });
 
   it("a moderator cannot uphold an appeal against a sanction on staff; another admin can", async () => {
-    const admin = await adminUser();
-    const admin2 = await adminUser();
-    const mod = await moderatorUser();
-    const victim = await staffUser();
+    try {
+      const admin = await adminUser();
+      const admin2 = await adminUser();
+      const mod = await moderatorUser();
+      const victim = await staffUser();
 
-    await call(
-      appRouter.moderation.suspendUser,
-      { userId: victim.id, reason: "spam", durationSeconds: 3600 },
-      { context: contextFor(admin) },
-    );
-    const suspension = await latestAction("user_suspended", "user", victim.id);
-    const opened = await call(
-      appRouter.moderation.appealOpen,
-      { token: await appealLink(suspension!.id, victim.id), reason: "Unfair suspension" },
-      { context: anonContext },
-    );
+      await call(
+        appRouter.moderation.suspendUser,
+        { userId: victim.id, reason: "spam", durationSeconds: 3600 },
+        { context: contextFor(admin) },
+      );
+      const suspension = await latestAction("user_suspended", "user", victim.id);
+      const opened = await call(
+        appRouter.moderation.appealOpen,
+        { token: await appealLink(suspension!.id, victim.id), reason: "Unfair suspension" },
+        { context: anonContext },
+      );
 
-    await expect(reviewAs(mod, opened.appealId, "upheld")).rejects.toMatchObject({
-      code: "FORBIDDEN",
-    });
-    const [still] = await anonContext.db
-      .select({ status: appeal.status })
-      .from(appeal)
-      .where(eq(appeal.id, opened.appealId));
-    expect(still?.status).toBe("open");
+      await expect(reviewAs(mod, opened.appealId, "upheld")).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      const [still] = await anonContext.db
+        .select({ status: appeal.status })
+        .from(appeal)
+        .where(eq(appeal.id, opened.appealId));
+      expect(still?.status).toBe("open");
 
-    await expect(reviewAs(admin2, opened.appealId, "upheld")).resolves.toMatchObject({
-      status: "upheld",
-    });
-    await clearQueueFixtures();
+      await expect(reviewAs(admin2, opened.appealId, "upheld")).resolves.toMatchObject({
+        status: "upheld",
+      });
+    } finally {
+      await clearQueueFixtures();
+    }
   });
 
   it("a reported moderator cannot open or resolve a case about themselves or their post", async () => {
-    const subject = await moderatorUser();
-    const other = await moderatorUser();
-    const r1 = await createTestUser();
-    const r2 = await createTestUser();
-    const subjectPost = await seedPostContent(subject.id, "reported moderator post");
-    await seedReport(r1.id, "user", subject.id, "spam");
-    await seedReport(r2.id, "user", subject.id, "spam");
-    await seedReport(r1.id, "post", subjectPost.id, "spam");
-    await seedReport(r2.id, "post", subjectPost.id, "spam");
+    try {
+      const subject = await moderatorUser();
+      const other = await moderatorUser();
+      const r1 = await createTestUser();
+      const r2 = await createTestUser();
+      const subjectPost = await seedPostContent(subject.id, "reported moderator post");
+      await seedReport(r1.id, "user", subject.id, "spam");
+      await seedReport(r2.id, "user", subject.id, "spam");
+      await seedReport(r1.id, "post", subjectPost.id, "spam");
+      await seedReport(r2.id, "post", subjectPost.id, "spam");
 
-    const targets = [
-      { targetType: "user", targetId: subject.id },
-      { targetType: "post", targetId: subjectPost.id },
-    ] as const;
-    for (const target of targets) {
-      await expect(
-        call(appRouter.moderation.case, target, { context: contextFor(subject) }),
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
-      await expect(
-        call(
-          appRouter.moderation.resolve,
-          { ...target, outcome: "dismissed" },
-          { context: contextFor(subject) },
-        ),
-      ).rejects.toMatchObject({
-        code: "FORBIDDEN",
-        message: "You can't resolve a case about yourself.",
-      });
-    }
-    const open = await anonContext.db
-      .select({ reporterId: report.reporterId })
-      .from(report)
-      .where(and(inArray(report.reporterId, [r1.id, r2.id]), sql`${report.resolvedAt} is null`));
-    expect(open).toHaveLength(4);
+      const targets = [
+        { targetType: "user", targetId: subject.id },
+        { targetType: "post", targetId: subjectPost.id },
+      ] as const;
+      for (const target of targets) {
+        await expect(
+          call(appRouter.moderation.case, target, { context: contextFor(subject) }),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(
+          call(
+            appRouter.moderation.resolve,
+            { ...target, outcome: "dismissed" },
+            { context: contextFor(subject) },
+          ),
+        ).rejects.toMatchObject({
+          code: "FORBIDDEN",
+          message: "You can't resolve a case about yourself.",
+        });
+      }
+      const open = await anonContext.db
+        .select({ reporterId: report.reporterId })
+        .from(report)
+        .where(and(inArray(report.reporterId, [r1.id, r2.id]), sql`${report.resolvedAt} is null`));
+      expect(open).toHaveLength(4);
 
-    for (const target of targets) {
-      await expect(
-        call(
-          appRouter.moderation.resolve,
-          { ...target, outcome: "dismissed" },
-          { context: contextFor(other) },
-        ),
-      ).resolves.toMatchObject({ resolved: 2 });
+      for (const target of targets) {
+        await expect(
+          call(
+            appRouter.moderation.resolve,
+            { ...target, outcome: "dismissed" },
+            { context: contextFor(other) },
+          ),
+        ).resolves.toMatchObject({ resolved: 2 });
+      }
+    } finally {
+      await clearQueueFixtures();
     }
-    await clearQueueFixtures();
   });
 });

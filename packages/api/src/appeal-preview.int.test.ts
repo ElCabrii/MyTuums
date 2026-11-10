@@ -87,6 +87,7 @@ async function removedPost(
   await removePostEffect(anonContext, {
     postId: row.id,
     actorId: moderator.id,
+    actorRole: "moderator",
     reason: "spam",
   });
   return { postId: row.id, actionId: await latestActionFor(row.id) };
