@@ -1,17 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, isNull, not, or, sql } from "drizzle-orm";
-import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@my-tuums/db";
-import {
-  follow,
-  game,
-  post,
-  postBookmark,
-  postLike,
-  postRepost,
-  user,
-  userBlock,
-} from "@my-tuums/db/schema";
+import { follow, game, post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/schema";
 import type { FeedRankSnapshotItem } from "@my-tuums/db/schema";
 import { z } from "zod";
 import {
@@ -66,8 +57,11 @@ import { jsonDecoder, runSql, textIn } from "./sql.js";
 import { containsText } from "./search-text.js";
 import {
   invisibleAuthor,
+  invisibleAuthorOf,
   privatePostHidden,
+  privatePostHiddenOf,
   privateUserHidden,
+  privateUserHiddenOf,
   visibleUser,
 } from "./visibility.js";
 import { acceptPostImage, type ImageRejection } from "./post-image.js";
@@ -263,17 +257,6 @@ async function readPostAttachments(files: readonly File[]): Promise<PostAttachme
  * rendering.
  */
 function parentPreview(viewerId: string | null) {
-  const privateHidden =
-    viewerId === null
-      ? sql`(${parentAuthor.isPrivate} is true or ${parentPost.isPrivate} is true)`
-      : sql`(
-          (${parentAuthor.isPrivate} is true or ${parentPost.isPrivate} is true)
-          and ${parentPost.authorId} <> ${viewerId}
-          and not exists (
-            select 1 from ${follow}
-            where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${parentPost.authorId}
-          )
-        )`;
   return sql<ParentPreview | null>`(
     select json_object(
       'id', ${parentPost.id},
@@ -297,23 +280,8 @@ function parentPreview(viewerId: string | null) {
     inner join ${user} as "parent_author" on ${parentAuthor.id} = ${parentPost.authorId}
     where ${parentPost.id} = ${post.parentId}
       and ${parentPost.deletedAt} is null
-      and not (
-        (
-          ${parentAuthor.banned}
-          and (${parentAuthor.banExpires} is null or ${parentAuthor.banExpires} > cast(unixepoch('subsec') * 1000 as integer))
-        )
-        or exists (
-          select 1 from ${userBlock}
-          where ${userBlock.blockerId} = ${parentPost.authorId}
-            and ${userBlock.blockedId} = ${viewerId}
-        )
-        or exists (
-          select 1 from ${userBlock}
-          where ${userBlock.blockerId} = ${viewerId}
-            and ${userBlock.blockedId} = ${parentPost.authorId}
-        )
-      )
-      and not (${privateHidden})
+      and not ${invisibleAuthorOf(viewerId, parentPost.authorId, parentAuthor)}
+      and not ${privatePostHiddenOf(viewerId, parentPost, parentAuthor)}
     limit 1
   )`.mapWith(jsonDecoder(parentPreviewSchema.nullable()));
 }
@@ -327,24 +295,11 @@ function parentPreview(viewerId: string | null) {
  * parent to be private.
  */
 function parentPrivateFlag(viewerId: string | null) {
-  if (viewerId === null) {
-    return sql<boolean>`exists (
-      select 1 from ${post} as "parent_post"
-      inner join ${user} as "parent_author" on ${parentAuthor.id} = ${parentPost.authorId}
-      where ${parentPost.id} = ${post.parentId}
-        and (${parentAuthor.isPrivate} is true or ${parentPost.isPrivate} is true)
-    )`.mapWith(Boolean);
-  }
   return sql<boolean>`exists (
     select 1 from ${post} as "parent_post"
     inner join ${user} as "parent_author" on ${parentAuthor.id} = ${parentPost.authorId}
     where ${parentPost.id} = ${post.parentId}
-      and ((${parentAuthor.isPrivate} is true or ${parentPost.isPrivate} is true)
-        and ${parentPost.authorId} <> ${viewerId}
-        and not exists (
-          select 1 from ${follow}
-          where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${parentPost.authorId}
-        ))
+      and ${privatePostHiddenOf(viewerId, parentPost, parentAuthor)}
   )`.mapWith(Boolean);
 }
 
@@ -399,17 +354,6 @@ export type QuotedPostPreview = z.infer<typeof quotedPostPreviewSchema>;
  *   must not render.
  */
 function quotedPreview(viewerId: string | null) {
-  const privateHidden =
-    viewerId === null
-      ? sql`(${quotedAuthor.isPrivate} is true or ${quotedPostTable.isPrivate} is true)`
-      : sql`(
-          (${quotedAuthor.isPrivate} is true or ${quotedPostTable.isPrivate} is true)
-          and ${quotedPostTable.authorId} <> ${viewerId}
-          and not exists (
-            select 1 from ${follow}
-            where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${quotedPostTable.authorId}
-          )
-        )`;
   return sql<QuotedPostPreview | null>`(
     select json_object(
       'id', ${quotedPostTable.id},
@@ -436,23 +380,8 @@ function quotedPreview(viewerId: string | null) {
     from ${post} as "quoted_post"
     inner join ${user} as "quoted_author" on ${quotedAuthor.id} = ${quotedPostTable.authorId}
     where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
-      and not (
-        (
-          ${quotedAuthor.banned}
-          and (${quotedAuthor.banExpires} is null or ${quotedAuthor.banExpires} > cast(unixepoch('subsec') * 1000 as integer))
-        )
-        or exists (
-          select 1 from ${userBlock}
-          where ${userBlock.blockerId} = ${quotedPostTable.authorId}
-            and ${userBlock.blockedId} = ${viewerId}
-        )
-        or exists (
-          select 1 from ${userBlock}
-          where ${userBlock.blockerId} = ${viewerId}
-            and ${userBlock.blockedId} = ${quotedPostTable.authorId}
-        )
-      )
-      and not (${privateHidden})
+      and not ${invisibleAuthorOf(viewerId, quotedPostTable.authorId, quotedAuthor)}
+      and not ${privatePostHiddenOf(viewerId, quotedPostTable, quotedAuthor)}
     limit 1
   )`.mapWith(jsonDecoder(quotedPostPreviewSchema.nullable()));
 }
@@ -465,24 +394,11 @@ function quotedPreview(viewerId: string | null) {
  * unavailable card. Null `quotedPostId` rows yield false.
  */
 function quotedPrivateFlag(viewerId: string | null) {
-  if (viewerId === null) {
-    return sql<boolean>`exists (
-      select 1 from ${post} as "quoted_post"
-      inner join ${user} as "quoted_author" on ${quotedAuthor.id} = ${quotedPostTable.authorId}
-      where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
-        and (${quotedAuthor.isPrivate} is true or ${quotedPostTable.isPrivate} is true)
-    )`.mapWith(Boolean);
-  }
   return sql<boolean>`exists (
     select 1 from ${post} as "quoted_post"
     inner join ${user} as "quoted_author" on ${quotedAuthor.id} = ${quotedPostTable.authorId}
     where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
-      and ((${quotedAuthor.isPrivate} is true or ${quotedPostTable.isPrivate} is true)
-        and ${quotedPostTable.authorId} <> ${viewerId}
-        and not exists (
-          select 1 from ${follow}
-          where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${quotedPostTable.authorId}
-        ))
+      and ${privatePostHiddenOf(viewerId, quotedPostTable, quotedAuthor)}
   )`.mapWith(Boolean);
 }
 
@@ -790,87 +706,6 @@ const feedOriginal = alias(post, "feed_original");
 const feedReposter = alias(user, "feed_reposter");
 const feedOriginalAuthor = alias(user, "feed_original_author");
 
-/** The columns the per-alias visibility predicates read — any `alias(user, …)` provides them. */
-type UserVisibilityColumns = {
-  id: SQLiteColumn;
-  banned: SQLiteColumn;
-  banExpires: SQLiteColumn;
-  isPrivate: SQLiteColumn;
-};
-
-/**
- * The block/ban visibility half of `invisibleAuthor` (./visibility.ts),
- * restated over an aliased `user` row because the repost arm of the merged
- * feed has two of them (the reposter and the original's author) and the
- * shared helper is bound to the un-aliased table. Must stay in step with it.
- */
-function aliasVisibleTo(viewerId: string | null, u: UserVisibilityColumns) {
-  return sql<boolean>`not (
-    (${u.banned} and (${u.banExpires} is null or ${u.banExpires} > cast(unixepoch('subsec') * 1000 as integer)))
-    or exists (
-      select 1 from ${userBlock}
-      where ${userBlock.blockerId} = ${u.id} and ${userBlock.blockedId} = ${viewerId}
-    )
-    or exists (
-      select 1 from ${userBlock}
-      where ${userBlock.blockerId} = ${viewerId} and ${userBlock.blockedId} = ${u.id}
-    )
-  )`.mapWith(Boolean);
-}
-
-/**
- * The private-account half of visibility (issue #328), restated over an
- * aliased `user` row: true when the aliased account is private and the viewer
- * is neither the account nor an approved follower. Null `is_private`
- * reads as public. Composed alongside `aliasVisibleTo` wherever a reposter
- * or preview author is filtered.
- */
-function aliasPrivateUserHidden(viewerId: string | null, u: UserVisibilityColumns) {
-  if (viewerId === null) {
-    return sql<boolean>`${u.isPrivate} is true`.mapWith(Boolean);
-  }
-  return sql<boolean>`(
-    ${u.isPrivate} is true
-    and ${u.id} <> ${viewerId}
-    and not exists (
-      select 1 from ${follow}
-      where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${u.id}
-    )
-  )`.mapWith(Boolean);
-}
-
-/** The columns the aliased post-privacy predicate reads — any `alias(post, …)` provides them. */
-type PostVisibilityColumns = {
-  isPrivate: SQLiteColumn;
-  authorId: SQLiteColumn;
-};
-
-/**
- * The private-post half of visibility (issue #328), restated over an aliased
- * post row and its aliased author: true when the original is followers-only
- * (its own flag or its author's) and the viewer is neither the author nor an
- * approved follower. The repost arm uses it to exclude private originals from
- * text-filtered reads, where matching their raw text while redacting the event
- * would otherwise be a one-bit oracle for the hidden words.
- */
-function aliasPrivatePostHidden(
-  viewerId: string | null,
-  p: PostVisibilityColumns,
-  u: UserVisibilityColumns,
-) {
-  if (viewerId === null) {
-    return sql<boolean>`(${u.isPrivate} is true or ${p.isPrivate} is true)`.mapWith(Boolean);
-  }
-  return sql<boolean>`(
-    (${u.isPrivate} is true or ${p.isPrivate} is true)
-    and ${p.authorId} <> ${viewerId}
-    and not exists (
-      select 1 from ${follow}
-      where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${u.id}
-    )
-  )`.mapWith(Boolean);
-}
-
 /** One row of the merged event timeline the home feeds walk (raw keys, as selected). */
 type FeedEventRow = {
   /**
@@ -1016,8 +851,8 @@ async function feedEventPage(
     // which is the same "the author is gone" result blocked profiles use.
     // Private reposters (issue #328) hide the same way: a private account's
     // amplifications are visible only to their followers.
-    aliasVisibleTo(args.viewerId, feedReposter),
-    not(aliasPrivateUserHidden(args.viewerId, feedReposter)),
+    not(invisibleAuthorOf(args.viewerId, feedReposter.id, feedReposter)),
+    not(privateUserHiddenOf(args.viewerId, feedReposter)),
     // The text and game filters read the ORIGINAL's text on the repost arm —
     // a repost amplifies the original, so a filtered feed matches what the
     // event is about, not who amplified it. The `q` tombstone exclusion
@@ -1028,7 +863,7 @@ async function feedEventPage(
     args.q ? isNull(feedOriginal.deletedAt) : undefined,
     args.q ? isNull(feedOriginal.removedAt) : undefined,
     args.q || args.gameHashtagKey
-      ? not(aliasPrivatePostHidden(args.viewerId, feedOriginal, feedOriginalAuthor))
+      ? not(privatePostHiddenOf(args.viewerId, feedOriginal, feedOriginalAuthor))
       : undefined,
     args.q ? containsText(feedOriginal.content, args.q) : undefined,
     args.gameHashtagKey ? containsText(feedOriginal.content, `#${args.gameHashtagKey}`) : undefined,

@@ -34,7 +34,6 @@ import {
   postLike,
   postRepost,
   user,
-  userBlock,
   type FeedRankSnapshotItem,
 } from "@my-tuums/db/schema";
 import {
@@ -72,7 +71,12 @@ import {
 } from "./constants.js";
 import { textIn } from "./sql.js";
 import { containsText } from "./search-text.js";
-import { invisibleAuthor, privatePostHidden } from "./visibility.js";
+import {
+  invisibleAuthor,
+  invisibleAuthorOf,
+  privatePostHidden,
+  privateUserHiddenOf,
+} from "./visibility.js";
 import type { RankContinuationPosition } from "./cursor.js";
 
 /** The ranked scopes — the `feed` values a ranked `post.list` call may carry. */
@@ -359,46 +363,6 @@ const candidateReplyCount = sql<number>`(
 /** The repost arm's reposter — aliased because the original owns `post`/`user`. */
 const rankReposter = alias(user, "rank_reposter");
 
-/**
- * The block/ban visibility half of `invisibleAuthor` (./visibility.ts),
- * restated over an aliased `user` row — the same restatement posts.ts keeps
- * for its own repost arm. Must stay in step with it.
- */
-function aliasHiddenFromViewer(
-  viewerId: string,
-  u: { id: unknown; banned: unknown; banExpires: unknown },
-): ReturnType<typeof sql<boolean>> {
-  return sql<boolean>`(
-    (${u.banned} and (${u.banExpires} is null or ${u.banExpires} > cast(unixepoch('subsec') * 1000 as integer)))
-    or exists (
-      select 1 from ${userBlock}
-      where ${userBlock.blockerId} = ${u.id} and ${userBlock.blockedId} = ${viewerId}
-    )
-    or exists (
-      select 1 from ${userBlock}
-      where ${userBlock.blockerId} = ${viewerId} and ${userBlock.blockedId} = ${u.id}
-    )
-  )`;
-}
-
-/**
- * The private-account half for an aliased reposter: a private account's
- * amplifications are visible only to themselves and their followers.
- */
-function aliasPrivateHidden(
-  viewerId: string,
-  u: { id: unknown; isPrivate: unknown },
-): ReturnType<typeof sql<boolean>> {
-  return sql<boolean>`(
-    ${u.isPrivate} is true
-    and ${u.id} <> ${viewerId}
-    and not exists (
-      select 1 from ${follow}
-      where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${u.id}
-    )
-  )`;
-}
-
 interface RankSource {
   viewerId: string;
   scope: RankScope;
@@ -437,8 +401,8 @@ function rankReposterFilters(args: RankSource) {
           where ${follow.followingId} = ${postRepost.userId} and ${follow.followerId} = ${args.viewerId}
         ))`
       : undefined,
-    not(aliasHiddenFromViewer(args.viewerId, rankReposter)),
-    not(aliasPrivateHidden(args.viewerId, rankReposter)),
+    not(invisibleAuthorOf(args.viewerId, rankReposter.id, rankReposter)),
+    not(privateUserHiddenOf(args.viewerId, rankReposter)),
   );
 }
 
