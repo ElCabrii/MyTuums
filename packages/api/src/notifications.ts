@@ -42,7 +42,7 @@ import { userCardColumns } from "./users.js";
  */
 
 /**
- * The seven notification type codes — the `notification.type` check
+ * The eight notification type codes — the `notification.type` check
  * constraint's list (packages/db/src/schema/app.ts).
  *
  * Server-side only, unlike the moderation action codes in `./constants.ts`:
@@ -61,7 +61,7 @@ export const NOTIFICATION_TYPES = [
   "video_failed",
 ] as const;
 
-/** One of the seven notification type codes. */
+/** One of the eight notification type codes. */
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /**

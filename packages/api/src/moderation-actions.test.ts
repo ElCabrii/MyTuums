@@ -62,30 +62,7 @@ describe("APPEALABLE_ACTIONS", () => {
   });
 });
 
-describe("report reason enums vs the schema's check constraint", () => {
-  /**
-   * The exact list `report_reason` accepts, copied from the check constraint
-   * in packages/db/src/schema/app.ts (the union of both per-kind sets). The
-   * DB side is additionally pinned by db:check (drizzle-kit drift) and by the
-   * integration suite exercising every code through the real procedure.
-   */
-  const checkConstraintCodes = [
-    "spam",
-    "harassment",
-    "hate_speech",
-    "misinformation",
-    "self_harm",
-    "illegal_content",
-    "nsfw",
-    "impersonation",
-    "underage",
-  ];
-
-  it("the two per-kind sets union to exactly the check constraint's list — the shared codes (spam, harassment) dedupe", () => {
-    const union = [...new Set([...POST_REPORT_REASONS, ...USER_REPORT_REASONS])];
-    expect(union.sort()).toEqual([...checkConstraintCodes].sort());
-  });
-
+describe("report reason enums", () => {
   it("each set is distinct and non-empty — no duplicate codes, no empty picker", () => {
     expect(new Set(POST_REPORT_REASONS).size).toBe(POST_REPORT_REASONS.length);
     expect(new Set(USER_REPORT_REASONS).size).toBe(USER_REPORT_REASONS.length);

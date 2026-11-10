@@ -1041,7 +1041,7 @@ export const notification = sqliteTable(
     actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
     // `'like'`, `'reply'`, `'repost'`, `'quote'`, `'follow'`,
     // `'follow_request'` or `'moderation'` (checked below). The `$type` union
-    // mirrors that check constraint so selects carry the seven codes to
+    // mirrors that check constraint so selects carry the eight codes to
     // TypeScript consumers — the same mirroring `MODERATION_ACTION_CODES` in
     // packages/api does for `moderation_action`.
     type: text("type")

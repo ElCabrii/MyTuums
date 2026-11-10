@@ -2,8 +2,9 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "./index.js";
 import { user } from "./schema/index.js";
 
-// The database package cannot import API roles. Keep these in step with USER_ROLES.
-const PROMOTABLE_ROLES = ["moderator", "staff", "admin"];
+// The database package cannot import API roles. Pinned against USER_ROLES by
+// packages/api/src/check-constraints.test.ts.
+export const PROMOTABLE_ROLES = ["moderator", "staff", "admin"];
 
 /** Expected operator refusals, distinct from private database errors. */
 export class PromotionError extends Error {}
