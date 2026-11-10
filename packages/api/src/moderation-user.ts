@@ -41,6 +41,7 @@ export function userModerationStatements(db: Database, args: UserModeration, whe
       details = sql`json_object('durationSeconds', ${args.durationSeconds})`;
       break;
     case "ban":
+      permitted = sql`${manageable} and not (coalesce(${user.banned}, 0) and ${user.banExpires} is null)`;
       action = sql`'user_banned'`;
       break;
     case "unban":
@@ -225,6 +226,8 @@ export async function moderateUser(db: Database, args: UserModeration) {
     throw new ORPCError("BAD_REQUEST", {
       message: "This account is permanently banned. Unban it before suspending.",
     });
+  if (args.operation === "ban" && target.banned && !target.banExpires)
+    throw new ORPCError("BAD_REQUEST", { message: "This account is already permanently banned." });
   if (args.operation === "role" && target.role === args.role)
     throw new ORPCError("BAD_REQUEST", { message: "This account already has that role." });
   return result;

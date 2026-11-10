@@ -1849,6 +1849,62 @@ describe("suspendUser", () => {
     expect(row?.banned).toBe(true);
     expect(row?.banExpires).toBeNull();
   });
+
+  it("refuses a repeated permanent ban: one audit row, one email, the appeal stays open", async () => {
+    const victim = await createTestUser();
+    const staff = await staffUser();
+    const otherStaff = await staffUser();
+
+    try {
+      await call(
+        appRouter.moderation.banUser,
+        { userId: victim.id, reason: "first ban" },
+        { context: contextFor(staff) },
+      );
+      const first = await latestAction("user_banned", "user", victim.id);
+      const opened = await call(
+        appRouter.moderation.appealOpen,
+        { token: await appealLink(first!.id, victim.id), reason: "The ban was mistaken" },
+        { context: anonContext },
+      );
+      const emailsBefore = vi.mocked(testEmailSender.send).mock.calls.length;
+
+      await expect(
+        call(
+          appRouter.moderation.banUser,
+          { userId: victim.id, reason: "second ban" },
+          { context: contextFor(otherStaff) },
+        ),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: "This account is already permanently banned.",
+      });
+
+      const bans = await anonContext.db
+        .select({ id: moderationAction.id })
+        .from(moderationAction)
+        .where(
+          and(
+            eq(moderationAction.action, "user_banned"),
+            eq(moderationAction.targetUserId, victim.id),
+          ),
+        );
+      expect(bans).toHaveLength(1);
+      const [openedRow] = await anonContext.db
+        .select({ status: appeal.status })
+        .from(appeal)
+        .where(eq(appeal.id, opened.appealId));
+      expect(openedRow?.status).toBe("open");
+      expect(vi.mocked(testEmailSender.send).mock.calls).toHaveLength(emailsBefore);
+      const [row] = await anonContext.db
+        .select({ banned: user.banned, banExpires: user.banExpires, banReason: user.banReason })
+        .from(user)
+        .where(eq(user.id, victim.id));
+      expect(row).toEqual({ banned: true, banExpires: null, banReason: "first ban" });
+    } finally {
+      await clearQueueFixtures();
+    }
+  });
 });
 
 describe("banUser and unbanUser", () => {
