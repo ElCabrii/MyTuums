@@ -271,9 +271,10 @@ Better Auth uses a separate durable counter with inactivity-window semantics.
 makes the server dial out (issue #260):
 
 - Only `http`/`https` targets are fetched — the same scheme rule the client's
-  linkifier applies. The procedure is session-optional (the public permalink
-  renders the same cards a signed-in feed does), so the `linkCard` tier that
-  rates it is IP-keyed and must bound anonymous dial-outs, not just members'.
+  linkifier applies. The procedure is session-optional so the public permalink
+  can render cached cards, but only a signed-in member's cache miss dials out or
+  stores a row; an anonymous caller is served the cached card, fresh or stale,
+  or none. The `linkCard` tier still rates anonymous reads by IP.
 - The hostname is resolved by the server and **every** resolved address must be
   global unicast before any request is made. Loopback, RFC 1918 private,
   link-local (including `169.254.169.254`), CGNAT, unique-local, NAT64 (both

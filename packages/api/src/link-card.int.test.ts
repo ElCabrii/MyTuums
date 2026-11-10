@@ -204,29 +204,68 @@ describe("post.linkCard", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
-  it("serves an unauthenticated caller the card a public permalink renders (0.4.0)", async () => {
-    // linkCard became session-optional with the public post permalink: an
-    // anonymous reader resolves the same cached card a feed does, and the
-    // outbound fetch behind a miss stays bounded by the transport scripted
-    // below (in production: the SSRF guard, size/time caps and the IP-keyed
-    // rate limit) — and can only be spent on a URL off a readable post.
+  it("an anonymous caller never fetches or stores a card for an uncached URL", async () => {
     const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+    const target = url("/anon-miss");
+    const objectsBefore = testStorageObjects.size;
+
     const result = await call(
       appRouter.post.linkCard,
-      { url: url("/auth") },
+      { url: target },
       { context: { ...anonContext, linkTransport: transport } },
     );
 
-    expect(result.card).not.toBeNull();
-    // The negative-cache and single-fetch-per-window rules apply to the
-    // anonymous caller exactly as to a signed-in one.
-    await call(
+    expect(result).toEqual({ card: null });
+    expect(transport.htmlRequests).toBe(0);
+    expect(transport.imageRequests).toBe(0);
+    expect(await db.select().from(linkCard).where(eq(linkCard.url, target))).toEqual([]);
+    expect(testStorageObjects.size).toBe(objectsBefore);
+  });
+
+  it("an anonymous caller is served the card a member already unfurled", async () => {
+    const user = await createTestUser();
+    const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+    const target = url("/anon-hit");
+    const member = await call(
       appRouter.post.linkCard,
-      { url: url("/auth") },
+      { url: target },
+      { context: { ...contextFor(user), linkTransport: transport } },
+    );
+    expect(member.card).not.toBeNull();
+
+    const anonymous = await call(
+      appRouter.post.linkCard,
+      { url: target },
       { context: { ...anonContext, linkTransport: transport } },
     );
+
+    expect(anonymous).toEqual(member);
     expect(transport.htmlRequests).toBe(1);
-    expect(transport.imageRequests).toBe(1);
+  });
+
+  it("an anonymous caller is served a stale card without revalidating it", async () => {
+    const user = await createTestUser();
+    const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+    const target = url("/anon-stale");
+    const member = await call(
+      appRouter.post.linkCard,
+      { url: target },
+      { context: { ...contextFor(user), linkTransport: transport } },
+    );
+    expect(member.card).not.toBeNull();
+    await db
+      .update(linkCard)
+      .set({ fetchedAt: new Date(0) })
+      .where(eq(linkCard.url, target));
+
+    const anonymous = await call(
+      appRouter.post.linkCard,
+      { url: target },
+      { context: { ...anonContext, linkTransport: transport } },
+    );
+
+    expect(anonymous).toEqual(member);
+    expect(transport.htmlRequests).toBe(1);
   });
 
   it("returns the card, stores the lead image under /media/, and fetches the URL only once per window", async () => {

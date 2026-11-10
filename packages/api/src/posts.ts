@@ -2438,12 +2438,12 @@ export const postRouter = {
   /**
    * Resolves the link preview card for one absolute http(s) URL — the first
    * URL of a post, as recognized by the client's own linkifier (issue #260).
-   * Session-optional since 0.4.0: a public post permalink renders the same
-   * cards a feed does, so an anonymous caller may resolve one. The outbound
-   * fetch behind a cache miss stays bounded by the SSRF guard, the size and
-   * time caps in `./link-card-http.ts`, and the IP-keyed rate limit — and it
-   * can only ever be spent on a URL the caller already read off a post they
-   * can see.
+   * Session-optional since 0.4.0: a public post permalink renders the cards
+   * already cached, so an anonymous caller may resolve one. A signed-out
+   * caller is served only cached cards and never triggers an outbound fetch
+   * or a stored row; a signed-in caller's cache miss is bounded by the SSRF
+   * guard, the size and time caps in `link-card-http.ts`, and the per-user
+   * rate limit.
    *
    * Every failure mode — refused address, dead target, timeout, no Open
    * Graph payload — answers `{ card: null }` so the post degrades to the
@@ -2460,7 +2460,11 @@ export const postRouter = {
       }),
     )
     .handler(async ({ input, context }) => {
-      return { card: await resolveLinkCard(context, input.url) };
+      return {
+        card: await resolveLinkCard(context, input.url, {
+          fetchOnMiss: context.user !== undefined,
+        }),
+      };
     }),
 
   /**

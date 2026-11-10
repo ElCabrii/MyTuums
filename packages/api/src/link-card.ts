@@ -142,12 +142,13 @@ async function fetchCardImage(
  * Resolves the card for one URL through the cache.
  *
  * `options.timeoutMs` exists for tests; production always uses the default
- * deadline from `constants.ts`.
+ * deadline from `constants.ts`. `options.fetchOnMiss: false` serves the cache
+ * only (fresh or stale) and never fetches or writes.
  */
 export async function resolveLinkCard(
   context: Context,
   rawUrl: string,
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; fetchOnMiss?: boolean } = {},
 ): Promise<LinkCardView | null> {
   const url = normalizeCardUrl(rawUrl);
   if (url === null) return null;
@@ -159,6 +160,10 @@ export async function resolveLinkCard(
   if (cached && Date.now() - cached.fetchedAt.getTime() < LINK_CARD_REFRESH_MS) {
     return cardView(cached);
   }
+  // Only a signed-in member may spend a fetch and a stored row on a URL. An
+  // anonymous reader gets what the cache already holds — fresh or stale — or
+  // nothing; it never dials out or writes.
+  if (options.fetchOnMiss === false) return cached ? cardView(cached) : null;
 
   const fetched = await fetchCardMetadata(url, context.linkTransport, options.timeoutMs);
   const metadata = fetched?.metadata ?? null;
