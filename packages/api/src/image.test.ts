@@ -11,10 +11,9 @@ import {
 import { acceptPostImage } from "./post-image.js";
 
 /**
- * A unit suite, not an integration one — none of this touches Postgres or a
- * bucket, which is the point of `image.ts` being pure. See CONTEXT.md: a
- * `*.test.ts` must not import `@my-tuums/db`, and this file is careful to pull
- * only from `./image.js` and `./constants.js`.
+ * A unit suite, not an integration one — none of this touches the database or
+ * a bucket, which is the point of `image.ts` being pure: this file pulls only
+ * from `./image.js`, `./post-image.js` and `./constants.js`.
  */
 
 /**
