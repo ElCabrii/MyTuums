@@ -349,7 +349,9 @@ After decline, departure or removal, all inviters share a 24-hour cooldown for
 that group/person. Invitation budgets count recipients across groups: ten per
 hour and thirty per day per inviter. Existing invitations and memberships are
 idempotent and do not consume another recipient slot. A group with no joined
-members cannot accept further joins.
+members cannot accept further joins. Invitations from an
+account blocked in either direction are not shown, and a group with no joined
+members drops out of Message requests.
 
 ## Notifications
 

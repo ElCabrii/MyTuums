@@ -80,6 +80,22 @@ function blockedBetween(me: string, other: string | SQLWrapper) {
        or (${userBlock.blockerId} = ${other} and ${userBlock.blockedId} = ${me}))`;
 }
 
+/**
+ * Whether a pending row is worth showing in the viewer's requests: a one-to-one
+ * request must not cross a block; a group invitation needs at least one joined
+ * member (a join is refused otherwise) and must not come from an inviter the
+ * viewer has a block with in either direction. Hidden silently, so the
+ * inviter learns nothing.
+ */
+function requestVisible(me: string) {
+  return sql`(case when ${conversation.kind} = 'group'
+    then exists (select 1 from ${conversationParticipant} joined
+        where joined.conversation_id = ${conversation.id} and joined.membership = 'joined')
+      and (${conversationParticipant.invitedBy} is null
+        or not ${blockedBetween(me, conversationParticipant.invitedBy)})
+    else not ${blockedBetween(me, otherOfConversation(me))} end)`;
+}
+
 /** The conversation row's other participant, whichever side the viewer is on. */
 function otherOfConversation(me: string) {
   return sql`(case when ${conversation.userAId} = ${me}
@@ -762,7 +778,7 @@ export const messageRouter = {
                 eq(conversationParticipant.userId, me),
                 eq(conversationParticipant.status, "pending"),
                 sql`${conversationParticipant.membership} in ('joined', 'invited')`,
-                sql`(${conversation.kind} = 'group' or not ${blockedBetween(me, otherOfConversation(me))})`,
+                requestVisible(me),
                 cursorFilter,
               ),
             )
@@ -913,7 +929,7 @@ export const messageRouter = {
               eq(conversationParticipant.userId, me),
               eq(conversationParticipant.status, "pending"),
               sql`${conversationParticipant.membership} in ('joined', 'invited')`,
-              notBlocked,
+              requestVisible(me),
             ),
           ),
       ]);

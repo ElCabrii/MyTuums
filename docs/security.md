@@ -679,3 +679,7 @@ direction. Confirmation is generic and does not reveal who initiated the block.
 Moderation still receives only submitted evidence; no group browse privilege is
 added. Invitation cooldowns and per-inviter budgets are enforced in D1 across
 all groups and all inviters of a particular group/person pair.
+
+A group invitation from an account blocked in either direction with the invitee
+is not shown in Message requests or the request count, and a group with no
+joined members drops out of Message requests; neither reveals the block.
