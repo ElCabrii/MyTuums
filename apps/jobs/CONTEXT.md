@@ -34,13 +34,17 @@ in [the production execution record](../../docs/cloudflare-production-migration.
   twenty seconds between pending responses and has at most ninety polls. D1
   enforces the original thirty-minute deadline, including time spent queued.
   Retry exhaustion fails the submission atomically. Minute recovery expires
-  overdue work even if its Workflow is absent or terminated.
+  overdue work even if its Workflow is absent or terminated. Minute duties run
+  independently: a failing duty is logged by step name only, the remaining duties
+  still run, and the instance then ends errored.
 - Cron commits a stable maintenance intent before dispatch. Monday at 04:00 UTC
   also commits a pruning intent. Pruning uses 250-row batches, at most 100 steps
   per instance, and records a continuation intent if more work remains.
 - Dispatch acknowledges only confirmed instance creation. Monitoring visits at
   most fifty due instances, retires confirmed completion and restarts errored
-  instances under the same ID with backoff. Unconfirmed status returns the intent
+  instances under the same ID with backoff; an errored minute-recovery intent
+  (`recover-*`) is retired after three restarts because Cron files a fresh one
+  every minute. Unconfirmed status returns the intent
   to dispatch under its original ID, including after provider history expires;
   paused or terminated instances require operator action. Only IDs/counts enter
   application logs. The database guards make replay safe.
