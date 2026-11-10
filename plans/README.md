@@ -27,24 +27,43 @@ the security hardening and the clean-up and guardrails — so sixteen findings b
 plans live on branch `ccr-e35eb454-fc6f5x`; their drift checks compare against `0c17edd`, which is
 on `main`.
 
-| Plan                                                    | Finding | Title                                                                 | Priority | Effort | Depends on | Status |
-| ------------------------------------------------------- | ------- | --------------------------------------------------------------------- | -------- | ------ | ---------- | ------ |
-| [001](001-bound-display-name.md)                        | F01     | Bound the display name on the server and in both forms                | P1       | S      | —          | TODO   |
-| [002](002-pin-media-inventory-references.md)            | F02     | Pin the daily media inventory's reference query                       | P1       | S      | —          | TODO   |
-| [003](003-poll-pending-videos-only-when-pending.md)     | F03     | Poll `video.pending` only while a video is pending                    | P1       | S      | —          | TODO   |
-| [004](004-refuse-repeated-permanent-ban.md)             | F04     | Refuse a repeated permanent ban                                       | P1       | S      | —          | TODO   |
-| [005](005-anonymous-link-cards-read-only.md)            | F05     | Make anonymous `post.linkCard` calls read the cache only              | P1       | S–M    | —          | TODO   |
-| [006](006-keep-discover-trailing-space.md)              | F07     | Keep what the person typed in the Discover search box                 | P2       | S      | —          | TODO   |
-| [007](007-lock-message-image-edits-while-processing.md) | F08     | Lock message-draft image edits while a selection is processing        | P2       | S      | —          | TODO   |
-| [008](008-self-healing-scoped-message-events.md)        | F06     | Make the message event stream self-healing and event-scoped           | P1       | M      | —          | TODO   |
-| [009](009-patch-link-fetcher-undici.md)                 | F09     | Patch the link fetcher's HTTP stack for the October undici advisories | P1       | S      | —          | TODO   |
-| [010](010-refuse-client-avatar-urls.md)                 | F13     | Refuse client-written avatar and banner URLs                          | P2       | M      | 001        | TODO   |
-| [011](011-moderation-actor-subject-rule.md)             | F14     | Apply the actor-versus-subject rule to moderation paths               | P2       | M      | —          | TODO   |
-| [012](012-tear-down-viewer-state-on-session-end.md)     | F15     | Tear down viewer state whenever a session ends                        | P2       | M      | —          | TODO   |
-| [013](013-correct-stale-agent-docs.md)                  | F10     | Correct the agent-facing statements the code contradicts              | P2       | S      | —          | TODO   |
-| [014](014-lint-browser-safe-import-boundary.md)         | F11     | Enforce the browser-safe import boundary with lint rules              | P2       | S      | 013        | TODO   |
-| [015](015-retire-node-request-path.md)                  | F16     | Retire the undeployed Node request path                               | P2       | M      | —          | TODO   |
-| [016](016-retire-legacy-s3-media-adapters.md)           | F20     | Retire the legacy S3, presigned-redirect and sharp media adapters     | P3       | S–M    | 015        | TODO   |
+The owner then asked for every finding to be fixed, so plans 017–031 cover the remaining
+twenty-one findings. Each plan was executed by an executor in its own worktree, reviewed, and
+cherry-picked onto the session branch; the Status column names the integrated commits.
+
+| Plan                                                    | Finding       | Title                                                                  | Priority | Effort | Depends on | Status                                    |
+| ------------------------------------------------------- | ------------- | ---------------------------------------------------------------------- | -------- | ------ | ---------- | ----------------------------------------- |
+| [001](001-bound-display-name.md)                        | F01           | Bound the display name on the server and in both forms                 | P1       | S      | —          | DONE `31d971c`                            |
+| [002](002-pin-media-inventory-references.md)            | F02           | Pin the daily media inventory's reference query                        | P1       | S      | —          | DONE `f3e46fc`                            |
+| [003](003-poll-pending-videos-only-when-pending.md)     | F03           | Poll `video.pending` only while a video is pending                     | P1       | S      | —          | DONE `95ab59a`                            |
+| [004](004-refuse-repeated-permanent-ban.md)             | F04           | Refuse a repeated permanent ban                                        | P1       | S      | —          | DONE `514a208`                            |
+| [005](005-anonymous-link-cards-read-only.md)            | F05           | Make anonymous `post.linkCard` calls read the cache only               | P1       | S–M    | —          | DONE `6338979`                            |
+| [006](006-keep-discover-trailing-space.md)              | F07           | Keep what the person typed in the Discover search box                  | P2       | S      | —          | DONE `5ba2ba8`                            |
+| [007](007-lock-message-image-edits-while-processing.md) | F08           | Lock message-draft image edits while a selection is processing         | P2       | S      | —          | DONE `0cf1f2e`                            |
+| [008](008-self-healing-scoped-message-events.md)        | F06           | Make the message event stream self-healing and event-scoped            | P1       | M      | —          | DONE `21cd4a6`                            |
+| [009](009-patch-link-fetcher-undici.md)                 | F09           | Patch the link fetcher's HTTP stack for the October undici advisories  | P1       | S      | —          | DONE `39d81bc`                            |
+| [010](010-refuse-client-avatar-urls.md)                 | F13           | Refuse client-written avatar and banner URLs                           | P2       | M      | 001        | DONE `f7057bc`                            |
+| [011](011-moderation-actor-subject-rule.md)             | F14           | Apply the actor-versus-subject rule to moderation paths                | P2       | M      | —          | DONE `60dfa27`–`63c236d`                  |
+| [012](012-tear-down-viewer-state-on-session-end.md)     | F15           | Tear down viewer state whenever a session ends                         | P2       | M      | —          | DONE `aa14f10`                            |
+| [013](013-correct-stale-agent-docs.md)                  | F10           | Correct the agent-facing statements the code contradicts               | P2       | S      | —          | DONE `720e2e6`                            |
+| [014](014-lint-browser-safe-import-boundary.md)         | F11           | Enforce the browser-safe import boundary with lint rules               | P2       | S      | 013        | DONE `9b35e13`, `f8d943d`                 |
+| [015](015-retire-node-request-path.md)                  | F16           | Retire the undeployed Node request path                                | P2       | M      | —          | DONE `4f41464`–`562b6ca`                  |
+| [016](016-retire-legacy-s3-media-adapters.md)           | F20           | Retire the legacy S3, presigned-redirect and sharp media adapters      | P3       | S–M    | 015        | DONE `bc02fd5`                            |
+| [017](017-pin-api-invariants.md)                        | F12, F21, F25 | Pin three unguarded API invariants with tests                          | P2       | S      | —          | DONE `115b244`–`19a54d2`                  |
+| [018](018-group-invitation-hygiene.md)                  | F30, F34      | Hide dead and blocked group invitations from Message requests          | P2       | S      | —          | DONE `2eb4b5e`                            |
+| [019](019-latch-reply-visibility.md)                    | F31           | Latch reply and quote target visibility inside the publication batch   | P3       | S      | —          | DONE `52e3c60`                            |
+| [020](020-degrade-search-params.md)                     | F32           | Degrade numeric or boolean-looking search params instead of throwing   | P3       | S      | —          | DONE `ce30b92`–`aeefee6`                  |
+| [021](021-ci-workflow-hygiene.md)                       | F33, F29      | Move CI actions to their Node 24 majors and tighten the agent trigger  | P3       | S      | —          | DONE `7261cea`                            |
+| [022](022-uncache-link-card-images.md)                  | F27           | Keep link-card images out of the Worker media cache                    | P3       | S      | —          | DONE `e901ba2`, `e6ec51a`                 |
+| [023](023-deflake-timing-tests.md)                      | F28           | Remove the timing races from the message-hold spec and link-card tests | P3       | S      | —          | DONE `2014da6` (spec fallback; see below) |
+| [024](024-entity-scoped-rollbacks.md)                   | F18           | Roll back message and notification optimistic writes per entity        | P2       | M      | —          | DONE `588cd9f`, `c7a063a`                 |
+| [025](025-isolate-maintenance-duties.md)                | F19           | Isolate minute-maintenance duties and retire stale recovery runs       | P2       | M      | —          | DONE `8253377`–`bc72c22`                  |
+| [026](026-user-card-projection.md)                      | F17           | Define the user-card projection once and pin that it carries no email  | P2       | S–M    | 005, 011   | DONE `43c436a`–`cf18704`                  |
+| [027](027-server-tests-in-fast-gate.md)                 | F24           | Run the pure server tests in the fast gate                             | P3       | S–M    | 015        | DONE `5d16f35`                            |
+| [028](028-parameterise-visibility-predicates.md)        | F23           | Give the visibility predicates a table parameter                       | P3       | S–M    | 026        | DONE `39bd823`–`80f76a1`                  |
+| [029](029-ranked-feed-page-cost.md)                     | F22, F26      | Cut a ranked feed page's database cost                                 | P3       | M      | 028        | DONE `e38daf4`, `434746a`                 |
+| [030](030-ranked-continuation.md)                       | F35, F36      | Stop duplicate cards in ranked continuation; measure the query         | P3       | M      | 029        | DONE `c9b24aa`, `e2db143`                 |
+| [031](031-investigate-feed-refetch-width.md)            | F37           | Investigate bounding how many pages a feed refetch requests            | P3       | M      | 029, 030   | IN PROGRESS                               |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with
 one-line rationale — finding fixed independently or approach abandoned)
@@ -62,6 +81,22 @@ Decisions applied while planning, for the owner to overrule before execution:
   to a visible post; a never-unfurled URL shows no card to a signed-out visitor.
 - **F08 (plan 007)**: re-scoped while planning. The post composer already locks image edits while
   a selection is processing; only the message composer has the bug.
+
+Decisions and deviations recorded while executing:
+
+- **F34 (plan 018)**: no owner decision was available, so the conservative default applies — a
+  group invitation whose inviter and invitee are blocked in either direction is hidden from Message
+  requests and the request count, without revealing who blocked whom.
+- **F14 (plan 011)**: the reviewer made the moderating actor's role a required argument of the
+  post-moderation helpers, so the actor-versus-subject guard cannot be skipped by omission.
+- **F28 (plan 023)**: the first execution stopped correctly — the hold dialog opens on release by
+  design — and Step 1 was revised. The E2E stack could not launch a browser in the execution
+  container (Playwright expects Chromium revision 1234; 1243 is installed), so the spec took the
+  fallback of a 1 500 ms hold instead of advancing the page clock; CI is its first real run.
+- **F32 (plan 020)**: `z.coerce.string()` turned objects into `"[object Object]"`, so the schema
+  accepts only strings, numbers and booleans and drops anything else.
+- **F35 and F36 (plan 030)**: the reviewer ruled out committing a test that pins the duplicate as
+  expected behaviour, and moved the large timing measurement to an uncommitted scratch run.
 
 ## Findings (vetted, ordered by leverage)
 
@@ -149,8 +184,8 @@ Already in flight elsewhere, so not proposed: native clients, and Steam account 
   F24 (pure server tests in the fast gate) is simpler after 015.
 - 004 and 011 both add tests to `packages/api/src/moderation.int.test.ts`; run them one after the
   other to avoid merge conflicts, in either order.
-- Not planned, for later: F17 and F23 both rewrite large regions of `packages/api/src/posts.ts` and
-  must never run in parallel; F34 needs a product decision before any plan.
+- F17 and F23 both rewrite large regions of `packages/api/src/posts.ts`; they ran in sequence as
+  plans 026 then 028, followed by 029, 030 and 031 on the same files.
 
 ## Findings considered and rejected
 
