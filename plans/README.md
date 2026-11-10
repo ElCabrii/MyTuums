@@ -98,6 +98,31 @@ Decisions and deviations recorded while executing:
 - **F35 and F36 (plan 030)**: the reviewer ruled out committing a test that pins the duplicate as
   expected behaviour, and moved the large timing measurement to an uncommitted scratch run.
 
+## Follow-ups found during execution
+
+Not fixed in this run; each needs its own plan or an owner decision.
+
+- **Identifier search params throw on numeric values.** `token`, `postId`, `error` and `redirect`
+  on `apps/web/src/routes/appeal.tsx`, `reset-password.tsx`, `login.tsx`, `register.tsx`,
+  `verify-email.tsx` and `two-factor.tsx` use `z.string().optional()`; the router JSON-parses
+  query values, so `?error=true` or an all-digit token errors the route, and a long all-digit
+  token loses precision before any schema sees it. The fix belongs at the router's search parser,
+  not in per-route coercion.
+- **Stale `/media` rationale.** `apps/web/pwa-plugin.ts`, `apps/web/vite.config.ts` and
+  `apps/web/src/lib/pwa-plugin.test.ts` still explain the service worker's and the dev proxy's
+  handling of `/media` by a 302 to a presigned bucket URL; the Worker now streams media
+  same-origin. The real reason the service worker skips `/media` needs to be established first.
+- **Deterministic hold spec.** `e2e/tests/specs/message-hold.spec.ts` holds for 1 500 ms; advancing
+  the page clock during the hold (plan 023's revised Step 1) needs an environment where the E2E
+  suite runs.
+- **Clear-all notifications** (`clearAllNotificationsAtom` in `apps/web/src/atoms/notifications.ts`)
+  still restores a whole-list snapshot on failure; single deletes are entity-scoped since plan 024.
+- **Manifest and service-worker caching** are no longer pinned by any test: the deleted Node static
+  file tests asserted `no-cache`, and Workers Assets now decides those headers.
+- **CI runners**: every job runs on a self-hosted runner, and the Node 24 action majors pinned by
+  plan 021 need Actions runner 2.327.1 or newer.
+- **Feed refetch width** (plan 031): bounding it needs a paging-contract decision.
+
 ## Findings (vetted, ordered by leverage)
 
 Leverage is impact ÷ effort, discounted by confidence and fix risk. Line numbers refer to
