@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import {
   createTestQueryClient,
   makeGameCard,
@@ -275,5 +275,50 @@ describe("DiscoverPage", () => {
       "/games",
     );
     expect(screen.getByText("A community post")).toBeInTheDocument();
+  });
+
+  it("keeps a trailing space when the debounced search lands in the URL", async () => {
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).postList.data(
+      [makePostListPage({ ranking: makeRanking({ suggestions: [] }) })],
+      { feed: "discover", ranked: true },
+    );
+    const { router } = await renderWithProviders(<DiscoverPage />, {
+      queryClient,
+      signedInAs: true,
+      initialPath: "/discover",
+    });
+    const user = userEvent.setup();
+    const input = screen.getByRole("searchbox", { name: m.discover_search_aria() });
+
+    await user.type(input, "elden ");
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({ q: "elden" });
+    });
+    expect(input).toHaveValue("elden ");
+
+    await user.type(input, "ring");
+    expect(input).toHaveValue("elden ring");
+  });
+
+  it("still follows the URL when it changes underneath the input", async () => {
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).postList.data(
+      [makePostListPage({ ranking: makeRanking({ suggestions: [] }) })],
+      { feed: "discover", ranked: true },
+    );
+    const { router } = await renderWithProviders(<DiscoverPage />, {
+      queryClient,
+      signedInAs: true,
+      initialPath: "/discover?q=first",
+    });
+    const input = screen.getByRole("searchbox", { name: m.discover_search_aria() });
+    expect(input).toHaveValue("first");
+
+    await act(async () => {
+      await router.navigate({ to: "/discover", search: { q: "second" } });
+    });
+
+    expect(input).toHaveValue("second");
   });
 });
