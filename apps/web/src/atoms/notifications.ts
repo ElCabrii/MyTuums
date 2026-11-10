@@ -6,6 +6,8 @@ import {
 } from "jotai-tanstack-query";
 import { orpc } from "@/lib/orpc";
 import type { NotificationItem } from "@/lib/orpc";
+import { removeRows, restoreRows } from "@/lib/optimistic-rows";
+import type { RemovedRow } from "@/lib/optimistic-rows";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { notificationsQueryOptions, unreadCountQueryOptions } from "@/lib/query-definitions";
 
@@ -95,6 +97,10 @@ type NotificationListCache = {
 
 type NotificationListSnapshot = Array<[readonly unknown[], NotificationListCache | undefined]>;
 
+function notificationKey(item: NotificationItem): string {
+  return item.id;
+}
+
 interface DeleteNotificationVariables {
   id: string;
 }
@@ -113,41 +119,29 @@ export const deleteNotificationAtom = atomWithMutation<
   { success: true; id: string },
   DeleteNotificationVariables,
   Error,
-  { snapshot: NotificationListSnapshot }
+  { removed: Array<RemovedRow<NotificationItem>> }
 >((get) => {
   const queryClient = get(queryClientAtom);
 
   return {
     ...orpc.notification.delete.mutationOptions(),
     onMutate: (variables) => {
-      const key = orpc.notification.list.key();
-      // Cancel before snapshotting, like `beginPostPatch`: an in-flight
-      // refetch landing after the patch would overwrite the removal with
-      // pre-click server state.
-      void queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueriesData<NotificationListCache>({ queryKey: key });
-      const snapshot: NotificationListSnapshot = previous.map(([queryKey, data]) => [
-        queryKey,
-        data,
-      ]);
-      queryClient.setQueriesData<NotificationListCache>({ queryKey: key }, (data) =>
-        data
-          ? {
-              ...data,
-              pages: data.pages.map((page) => ({
-                ...page,
-                items: page.items.filter((item) => item.id !== variables.id),
-              })),
-            }
-          : data,
+      // Cancels in-flight reads first (inside `removeRows`), like
+      // `beginPostPatch`: a refetch landing after the patch would overwrite
+      // the removal with pre-click server state.
+      const removed = removeRows<NotificationItem>(
+        queryClient,
+        orpc.notification.list.key(),
+        notificationKey,
+        (item) => item.id === variables.id,
       );
-      return { snapshot };
+      return { removed };
     },
     onError: (_error, _variables, context) => {
       if (!context) return;
-      for (const [queryKey, data] of context.snapshot) {
-        queryClient.setQueryData(queryKey, data);
-      }
+      // Only this row returns; rows another delete removed, or that arrived
+      // since, stay as the cache holds them now.
+      restoreRows(queryClient, context.removed, notificationKey);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: unreadCountQueryOptions().queryKey });

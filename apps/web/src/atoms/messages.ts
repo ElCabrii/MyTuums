@@ -7,6 +7,7 @@ import {
   queryClientAtom,
 } from "jotai-tanstack-query";
 import { orpc } from "@/lib/orpc";
+import { removeRows, restoreRows } from "@/lib/optimistic-rows";
 import type { ConversationItem, MessageItem, MessageRequestItem, SentMessage } from "@/lib/orpc";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { viewerIdAtom } from "@/atoms/session";
@@ -85,7 +86,6 @@ export const conversationWithFamily = atomFamily((userId: string) =>
 /** A thread row as it lives in the cache; `pending` marks an optimistic send. */
 export type ThreadItem = MessageItem & { pending?: boolean; pendingMedia?: PendingMedia };
 type ThreadCache = { pages: Array<{ items: ThreadItem[]; nextCursor: string | null }> };
-type ThreadSnapshot = Array<[readonly unknown[], ThreadCache | undefined, number]>;
 let messageAccessGeneration = 0;
 
 /** Revocation also invalidates rollback snapshots captured by in-flight mutations. */
@@ -96,7 +96,18 @@ export function revokeMessageAccess(): void {
 /** Pending callbacks can outlive logout, so ownership belongs to each invocation. */
 interface MessageMutationContext {
   viewerId: string | undefined;
-  snapshot?: ThreadSnapshot;
+  rollback?: Rollback;
+}
+
+/**
+ * What a failed mutation undoes, scoped to the entity it changed. `generation`
+ * is the revocation counter at `onMutate` time; `keys` are the caches the
+ * undo would write, invalidated instead when access was revoked meanwhile.
+ */
+interface Rollback {
+  generation: number;
+  keys: ReadonlyArray<readonly unknown[]>;
+  undo: () => void;
 }
 
 /**
@@ -155,23 +166,25 @@ export function seedFirstMessageThread(
 }
 
 type InboxCache = { pages: Array<{ items: ConversationItem[] }> };
-type RequestsCache = { pages: Array<{ items: MessageRequestItem[] }> };
 
-function snapshotOf(queryClient: QueryClient, queryKey: readonly unknown[]): ThreadSnapshot {
-  return queryClient
-    .getQueriesData<ThreadCache>({ queryKey })
-    .map(([key, data]) => [key, data, messageAccessGeneration]);
-}
-
-function restoreSnapshot(queryClient: QueryClient, snapshot: ThreadSnapshot | undefined): void {
-  if (!snapshot) return;
-  for (const [queryKey, data, generation] of snapshot) {
-    if (generation !== messageAccessGeneration) {
-      void queryClient.invalidateQueries({ queryKey });
-      continue;
-    }
-    queryClient.setQueryData(queryKey, data);
+/**
+ * Runs a mutation's entity-scoped undo — unless the viewer changed (a late
+ * callback must never write the previous viewer's pages back) or message
+ * access was revoked since `onMutate`, when the affected caches refetch
+ * instead.
+ */
+function rollbackIfCurrent(
+  queryClient: QueryClient,
+  currentViewerId: string | undefined,
+  context: MessageMutationContext | undefined,
+): void {
+  const rollback = context?.rollback;
+  if (!context?.viewerId || currentViewerId !== context.viewerId || !rollback) return;
+  if (rollback.generation !== messageAccessGeneration) {
+    for (const queryKey of rollback.keys) void queryClient.invalidateQueries({ queryKey });
+    return;
   }
+  rollback.undo();
 }
 
 interface SendVariables {
@@ -244,7 +257,7 @@ export const sendMessageAtom = atomWithMutation<
       if (!conversationId || !viewerId) return { viewerId };
       const key = threadKeyOf(conversationId);
       void queryClient.cancelQueries({ queryKey: key });
-      const snapshot = snapshotOf(queryClient, key);
+      const optimisticId = `optimistic-${crypto.randomUUID()}`;
       const pendingMedia = pendingMediaOf({ body, ...media });
       queryClient.setQueriesData<ThreadCache>({ queryKey: key }, (data) =>
         data
@@ -258,7 +271,7 @@ export const sendMessageAtom = atomWithMutation<
                       // `pending` is what the success path keys on.
                       items: [
                         {
-                          id: `optimistic-${crypto.randomUUID()}`,
+                          id: optimisticId,
                           senderId: viewerId,
                           senderName: "",
                           body,
@@ -276,11 +289,31 @@ export const sendMessageAtom = atomWithMutation<
             }
           : data,
       );
-      return { snapshot, viewerId };
+      return {
+        viewerId,
+        rollback: {
+          generation: messageAccessGeneration,
+          keys: [key],
+          // Only the optimistic row leaves; rows that landed while the send
+          // was in flight stay in the thread.
+          undo: () => {
+            queryClient.setQueriesData<ThreadCache>({ queryKey: key }, (data) =>
+              data
+                ? {
+                    ...data,
+                    pages: data.pages.map((page) => ({
+                      ...page,
+                      items: page.items.filter((item) => item.id !== optimisticId),
+                    })),
+                  }
+                : data,
+            );
+          },
+        },
+      };
     },
     onError: (_error, _variables, context) => {
-      if (context?.viewerId && get(viewerIdAtom) === context.viewerId)
-        restoreSnapshot(queryClient, context.snapshot);
+      rollbackIfCurrent(queryClient, get(viewerIdAtom), context);
     },
     onSuccess: (message, _variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;
@@ -334,7 +367,16 @@ export const deleteMessageAtom = atomWithMutation<
     onMutate: ({ messageId }) => {
       const key = orpc.message.thread.key();
       void queryClient.cancelQueries({ queryKey: key });
-      const snapshot = snapshotOf(queryClient, key);
+      // The rows this delete tombstones, by cache: the rollback restores
+      // exactly these, leaving every other thread and row as it is now.
+      const originals: Array<[readonly unknown[], ThreadItem]> = [];
+      for (const [queryKey, data] of queryClient.getQueriesData<ThreadCache>({ queryKey: key })) {
+        for (const page of data?.pages ?? []) {
+          for (const item of page.items) {
+            if (item.id === messageId) originals.push([queryKey, item]);
+          }
+        }
+      }
       queryClient.setQueriesData<ThreadCache>({ queryKey: key }, (data) =>
         data
           ? {
@@ -356,11 +398,33 @@ export const deleteMessageAtom = atomWithMutation<
             }
           : data,
       );
-      return { snapshot, viewerId: get(viewerIdAtom) };
+      return {
+        viewerId: get(viewerIdAtom),
+        rollback: {
+          generation: messageAccessGeneration,
+          keys: originals.map(([queryKey]) => queryKey),
+          undo: () => {
+            for (const [queryKey, original] of originals) {
+              queryClient.setQueryData<ThreadCache>(queryKey, (data) =>
+                data
+                  ? {
+                      ...data,
+                      pages: data.pages.map((page) => ({
+                        ...page,
+                        items: page.items.map((item) =>
+                          item.id === original.id ? original : item,
+                        ),
+                      })),
+                    }
+                  : data,
+              );
+            }
+          },
+        },
+      };
     },
     onError: (_error, _variables, context) => {
-      if (context?.viewerId && get(viewerIdAtom) === context.viewerId)
-        restoreSnapshot(queryClient, context.snapshot);
+      rollbackIfCurrent(queryClient, get(viewerIdAtom), context);
     },
     onSuccess: (_message, _variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;
@@ -417,22 +481,28 @@ export const markThreadReadAtom = atomWithMutation<
 });
 
 /** The requests feed's optimistic removal — shared by accept and decline. */
-function removeRequestRow(queryClient: QueryClient, conversationId: string): ThreadSnapshot {
+function removeRequestRow(
+  queryClient: QueryClient,
+  conversationId: string,
+  viewerId: string | undefined,
+): MessageMutationContext {
   const key = orpc.message.requests.key();
-  void queryClient.cancelQueries({ queryKey: key });
-  const snapshot = snapshotOf(queryClient, key);
-  queryClient.setQueriesData<RequestsCache>({ queryKey: key }, (data) =>
-    data
-      ? {
-          ...data,
-          pages: data.pages.map((page) => ({
-            ...page,
-            items: page.items.filter((item) => item.conversationId !== conversationId),
-          })),
-        }
-      : data,
+  const removed = removeRows<MessageRequestItem>(
+    queryClient,
+    key,
+    (item) => item.conversationId,
+    (item) => item.conversationId === conversationId,
   );
-  return snapshot;
+  return {
+    viewerId,
+    rollback: {
+      generation: messageAccessGeneration,
+      keys: [key],
+      undo: () => {
+        restoreRows(queryClient, removed, (item) => item.conversationId);
+      },
+    },
+  };
 }
 
 /**
@@ -449,13 +519,10 @@ export const acceptRequestAtom = atomWithMutation<
 
   return {
     ...orpc.message.accept.mutationOptions(),
-    onMutate: ({ conversationId }) => ({
-      snapshot: removeRequestRow(queryClient, conversationId),
-      viewerId: get(viewerIdAtom),
-    }),
+    onMutate: ({ conversationId }) =>
+      removeRequestRow(queryClient, conversationId, get(viewerIdAtom)),
     onError: (_error, _variables, context) => {
-      if (context?.viewerId && get(viewerIdAtom) === context.viewerId)
-        restoreSnapshot(queryClient, context.snapshot);
+      rollbackIfCurrent(queryClient, get(viewerIdAtom), context);
     },
     onSuccess: (_request, _variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;
@@ -479,13 +546,10 @@ export const declineRequestAtom = atomWithMutation<
 
   return {
     ...orpc.message.decline.mutationOptions(),
-    onMutate: ({ conversationId }) => ({
-      snapshot: removeRequestRow(queryClient, conversationId),
-      viewerId: get(viewerIdAtom),
-    }),
+    onMutate: ({ conversationId }) =>
+      removeRequestRow(queryClient, conversationId, get(viewerIdAtom)),
     onError: (_error, _variables, context) => {
-      if (context?.viewerId && get(viewerIdAtom) === context.viewerId)
-        restoreSnapshot(queryClient, context.snapshot);
+      rollbackIfCurrent(queryClient, get(viewerIdAtom), context);
     },
     onSuccess: (_request, _variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;
