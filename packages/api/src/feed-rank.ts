@@ -21,7 +21,7 @@
  */
 import { ORPCError } from "@orpc/server";
 import { isAllowedUsernameCharset } from "@my-tuums/auth/rules";
-import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql, type AnyColumn } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@my-tuums/db";
 import {
@@ -342,23 +342,23 @@ async function collectRankCandidates(
   return candidates;
 }
 
-const candidateLikeCount = sql<number>`(
-  select count(*) from ${postLike} where ${postLike.postId} = ${post.id}
-)`;
+/**
+ * Count subqueries keyed on a post-id expression, so the repost arm can run
+ * them over its deduplicated rows instead of once per repost event.
+ */
+const likeCountOf = (postId: AnyColumn) =>
+  sql<number>`(select count(*) from ${postLike} where ${postLike.postId} = ${postId})`;
 
-const candidateRepostCount = sql<number>`(
-  select count(*) from ${postRepost} where ${postRepost.postId} = ${post.id}
-)`;
+const repostCountOf = (postId: AnyColumn) =>
+  sql<number>`(select count(*) from ${postRepost} where ${postRepost.postId} = ${postId})`;
 
 /**
- * Derived like `likeCount` above, over the post's own replies — the same
- * author-deleted exclusion the shared `replyCount` applies, so the feature
- * counts what a feed would render.
+ * Derived over the post's own replies, with the same author-deleted
+ * exclusion the shared `replyCount` applies, so the feature counts what a
+ * feed would render.
  */
-const candidateReplyCount = sql<number>`(
-  select count(*) from ${post} as reply
-  where reply.parent_id = ${post.id} and reply.deleted_at is null
-)`;
+const replyCountOf = (postId: AnyColumn) =>
+  sql<number>`(select count(*) from ${post} as reply where reply.parent_id = ${postId} and reply.deleted_at is null)`;
 
 /** The repost arm's reposter — aliased because the original owns `post`/`user`. */
 const rankReposter = alias(user, "rank_reposter");
@@ -428,9 +428,9 @@ async function fetchAuthoredCandidates(
         authorId: post.authorId,
         content: post.content,
         createdAt: post.createdAt,
-        likeCount: candidateLikeCount,
-        repostCount: candidateRepostCount,
-        replyCount: candidateReplyCount,
+        likeCount: likeCountOf(post.id),
+        repostCount: repostCountOf(post.id),
+        replyCount: replyCountOf(post.id),
       })
       .from(post)
       .innerJoin(user, eq(user.id, post.authorId))
@@ -489,9 +489,6 @@ async function fetchRepostCandidates(
       createdAt: post.createdAt,
       reposterId: sql<string>`${rankReposter.id}`.as("reposter_id"),
       eventAt: sql<Date>`${postRepost.createdAt}`.mapWith(postRepost.createdAt).as("event_at"),
-      likeCount: candidateLikeCount.as("like_count"),
-      repostCount: candidateRepostCount.as("repost_count"),
-      replyCount: candidateReplyCount.as("reply_count"),
     })
     .from(postRepost)
     .innerJoin(rankReposter, eq(rankReposter.id, postRepost.userId))
@@ -504,7 +501,17 @@ async function fetchRepostCandidates(
   return collectRankCandidates(
     async (after) =>
       db
-        .select()
+        .select({
+          postId: latestReposts.postId,
+          authorId: latestReposts.authorId,
+          content: latestReposts.content,
+          createdAt: latestReposts.createdAt,
+          reposterId: latestReposts.reposterId,
+          eventAt: latestReposts.eventAt,
+          likeCount: likeCountOf(latestReposts.postId),
+          repostCount: repostCountOf(latestReposts.postId),
+          replyCount: replyCountOf(latestReposts.postId),
+        })
         .from(latestReposts)
         .where(
           and(
