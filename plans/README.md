@@ -22,13 +22,46 @@ conditions, and update your row when done.
 
 ## Execution order & status
 
-No plans have been written yet: the vetted findings below await the owner's selection.
+The owner selected four bundles on 2026-11-10 — the top five findings, the messaging and UX bugs,
+the security hardening and the clean-up and guardrails — so sixteen findings became plans. The
+plans live on branch `ccr-e35eb454-fc6f5x`; their drift checks compare against `0c17edd`, which is
+on `main`.
 
-| Plan | Title | Priority | Effort | Depends on | Status |
-| ---- | ----- | -------- | ------ | ---------- | ------ |
+| Plan                                                    | Finding | Title                                                                 | Priority | Effort | Depends on | Status |
+| ------------------------------------------------------- | ------- | --------------------------------------------------------------------- | -------- | ------ | ---------- | ------ |
+| [001](001-bound-display-name.md)                        | F01     | Bound the display name on the server and in both forms                | P1       | S      | —          | TODO   |
+| [002](002-pin-media-inventory-references.md)            | F02     | Pin the daily media inventory's reference query                       | P1       | S      | —          | TODO   |
+| [003](003-poll-pending-videos-only-when-pending.md)     | F03     | Poll `video.pending` only while a video is pending                    | P1       | S      | —          | TODO   |
+| [004](004-refuse-repeated-permanent-ban.md)             | F04     | Refuse a repeated permanent ban                                       | P1       | S      | —          | TODO   |
+| [005](005-anonymous-link-cards-read-only.md)            | F05     | Make anonymous `post.linkCard` calls read the cache only              | P1       | S–M    | —          | TODO   |
+| [006](006-keep-discover-trailing-space.md)              | F07     | Keep what the person typed in the Discover search box                 | P2       | S      | —          | TODO   |
+| [007](007-lock-message-image-edits-while-processing.md) | F08     | Lock message-draft image edits while a selection is processing        | P2       | S      | —          | TODO   |
+| [008](008-self-healing-scoped-message-events.md)        | F06     | Make the message event stream self-healing and event-scoped           | P1       | M      | —          | TODO   |
+| [009](009-patch-link-fetcher-undici.md)                 | F09     | Patch the link fetcher's HTTP stack for the October undici advisories | P1       | S      | —          | TODO   |
+| [010](010-refuse-client-avatar-urls.md)                 | F13     | Refuse client-written avatar and banner URLs                          | P2       | M      | 001        | TODO   |
+| [011](011-moderation-actor-subject-rule.md)             | F14     | Apply the actor-versus-subject rule to moderation paths               | P2       | M      | —          | TODO   |
+| [012](012-tear-down-viewer-state-on-session-end.md)     | F15     | Tear down viewer state whenever a session ends                        | P2       | M      | —          | TODO   |
+| [013](013-correct-stale-agent-docs.md)                  | F10     | Correct the agent-facing statements the code contradicts              | P2       | S      | —          | TODO   |
+| [014](014-lint-browser-safe-import-boundary.md)         | F11     | Enforce the browser-safe import boundary with lint rules              | P2       | S      | 013        | TODO   |
+| [015](015-retire-node-request-path.md)                  | F16     | Retire the undeployed Node request path                               | P2       | M      | —          | TODO   |
+| [016](016-retire-legacy-s3-media-adapters.md)           | F20     | Retire the legacy S3, presigned-redirect and sharp media adapters     | P3       | S–M    | 015        | TODO   |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with
 one-line rationale — finding fixed independently or approach abandoned)
+
+Decisions applied while planning, for the owner to overrule before execution:
+
+- **F14 (plan 011)**: post targets are rank-guarded, as `docs/security.md:65-66` states, and an
+  appeal uphold requires the same rank as an overturn. Whether a moderator may overturn a
+  staff-imposed ban stays an open question (recorded in the plan).
+- **F16 and F20 (plans 015, 016)**: the selection is taken as approval to remove the Railway-era
+  code; each plan re-confirms that nothing loads it before deleting anything.
+- **F01 (plan 001)**: the display-name bound is 50 characters; sign-up shortens an over-long
+  provider name instead of failing.
+- **F05 (plan 005)**: anonymous callers are served cached cards only, instead of binding each fetch
+  to a visible post; a never-unfurled URL shows no card to a signed-out visitor.
+- **F08 (plan 007)**: re-scoped while planning. The post composer already locks image edits while
+  a selection is processing; only the message composer has the bug.
 
 ## Findings (vetted, ordered by leverage)
 
@@ -44,7 +77,7 @@ Leverage is impact ÷ effort, discounted by confidence and fix risk. Line number
 | F05 | Stop anonymous `post.linkCard` calls from fetching and persisting new URLs                | security      | Without a session, each client address can add 300 `link_card` rows a minute (URL up to 2 KiB plus text) and lead images up to 5 MiB, with no retention; the docstring's "a URL the caller already read off a post" is enforced nowhere       | S–M    | MED     | HIGH       | `packages/api/src/posts.ts:2438-2464`, `packages/api/src/link-card.ts:147-234`, `packages/api/src/constants.ts:500-514`                                                                                                                                              |
 | F06 | Make the message event stream self-healing and event-scoped                               | bug + perf    | A reconnect answered with a non-200 (503 on a session-store blip at one of the forced 10-minute reconnects) closes the `EventSource` for good; every event, including echoes of your own sends and reads, refetches every message query       | M      | LOW–MED | HIGH       | `apps/web/src/hooks/use-message-events.ts:34-67`, `apps/server/worker/message-hub.ts:31-34`, `apps/server/src/worker-request-handler.ts:286-291`                                                                                                                     |
 | F07 | Keep the trailing space in the Discover search box                                        | bug           | Typing "elden " and pausing for 300 ms trims the input through the URL round trip, so the next word is glued on ("eldenring")                                                                                                                 | S      | LOW     | HIGH       | `apps/web/src/components/discover-page.tsx:69-73`, `:94-102`; `apps/web/src/routes/discover.tsx:21-24`                                                                                                                                                               |
-| F08 | Stage composer images in one routine that never resurrects a removed image                | bug + debt    | A photo removed from a DM draft while another is still re-encoding comes back when processing ends and can be sent; the same loop is duplicated in the post composer                                                                          | S–M    | LOW     | HIGH       | `apps/web/src/components/message-thread.tsx:709`, `:745-748`, `:810-818`; `apps/web/src/components/composer-form.tsx:229`, `:285`                                                                                                                                    |
+| F08 | Lock message-draft image edits while a selection is processing                            | bug           | A photo removed from a DM draft while another is still re-encoding comes back when processing ends and can be sent; the post composer already locks its edits during processing, the message composer does not                                | S      | LOW     | HIGH       | `apps/web/src/components/message-thread.tsx:709`, `:745-748`, `:810-818`; the post composer's lock at `apps/web/src/components/composer-form.tsx:387`                                                                                                                |
 | F09 | Patch the link fetcher's HTTP stack for the October undici advisories                     | security/deps | GHSA-xjj6-f33q-929c: one hostile response with more than five content codings crashes the process running undici's `fetch()`; the Container fetches attacker-chosen URLs, reachable anonymously through F05's path                            | S      | LOW–MED | MED        | `packages/api/src/link-card-node.ts:6`, `:74`, `:120`; `apps/link-fetcher/Dockerfile:1` pins Node 24.20.0; locked undici 7.29.0, fixed in 7.30.1                                                                                                                     |
 | F10 | Correct the agent-facing statements the code contradicts                                  | docs          | Documents agents are told to obey describe row locks D1 does not have, a renamed function, a removed Docker build, a session-only `/media`, a dormant 2FA offer as live, and 22 of 34 browser specs; `pnpm docs:check` fails on a fresh clone | S      | LOW     | HIGH       | `docs/security.md:207-212`, `:544-557`; `docs/architecture.md:229-231`; `TESTING_STRATEGY.md:44`, `:117-133`; `docs/product.md:38-39`; `scripts/check-docs.ts:156-162`                                                                                               |
 | F11 | Enforce the browser-safe import boundary with lint rules                                  | tech-debt     | The "a database import throws at module load" guard is gone (`@my-tuums/db` no longer reads `DATABASE_URL`), so nothing stops `apps/web` from bundling server code; three documents and about eight comments restate the dead mechanism       | S      | LOW     | HIGH       | `packages/db/src/index.ts:11-14`; `packages/api/vitest.config.ts:7`, `:20`; `CONTEXT.md:72-77`; `TESTING_STRATEGY.md:83-86`; `packages/api/CONTEXT.md:849-852`                                                                                                       |
@@ -56,7 +89,7 @@ Leverage is impact ÷ effort, discounted by confidence and fix risk. Line number
 | F17 | Define the user-card projection once and pin it                                           | tests + debt  | `{ id, name, username, displayUsername, image }` is hand-picked at 17 select sites and no procedure declares an output schema; no test asserts that DM or notification reads omit email                                                       | S–M    | LOW     | HIGH       | `packages/api/src/users.ts:56-66`; `messages.ts:679-685`, `:748-754`, `:821-825`, `:1105-1109`; `notifications.ts:177-183`                                                                                                                                           |
 | F18 | Roll back message and notification optimistic writes per entity                           | bug           | Whole-snapshot restores overwrite what arrived meanwhile: a failed send can erase a received message from the open thread, and overlapping notification deletes resurrect or drop rows                                                        | M      | MED     | HIGH       | `apps/web/src/atoms/messages.ts:160-175`, `:242-284`, `:334-364`; `apps/web/src/atoms/notifications.ts:122-151`; prescribed pattern at `apps/web/CONTEXT.md:27`                                                                                                      |
 | F19 | Isolate minute-maintenance duties and stop endless restarts                               | bug           | The first duty that exhausts its retries ends the run, so video-deadline expiry, upload expiry, Stream cleanup and push stop during an R2 or D1 incident; errored `recover-*` intents (1,440 a day) restart forever                           | M      | MED     | MED        | `apps/jobs/src/index.ts:226-308`, `:319-320`; `packages/api/src/jobs.ts:109-145`; contradicts `apps/jobs/CONTEXT.md:36-37`                                                                                                                                           |
-| F20 | Retire the legacy S3, presign and sharp media adapters                                    | tech-debt     | About 545 lines, 16 tests and three production dependencies (one native) serve a delivery path production does not have, and the package change map routes media work to them                                                                 | S–M    | LOW     | HIGH       | `packages/api/src/storage.ts:136`, `:147`; `media.ts:67`; `media-variants.ts:28`; `packages/db/src/connection.ts`; `packages/api/package.json:98-104`                                                                                                                |
+| F20 | Retire the legacy S3, presign and sharp media adapters                                    | tech-debt     | About 545 lines, 16 tests and three production dependencies (one native) serve a delivery path production does not have, and the package change map routes media work to them                                                                 | S–M    | LOW     | HIGH       | `packages/api/src/storage.ts:136`, `:147`; `media.ts:67`; `media-variants.ts:28`; `packages/db/src/connection.ts:1`; `packages/api/package.json:98-104`                                                                                                              |
 | F21 | Pin that audit rows survive account deletion                                              | tests         | Survival rests on `set null` and FK-less schema choices that no test exercises; a future cascade would silently erase moderation evidence                                                                                                     | S      | LOW     | HIGH       | `packages/db/src/schema/app.ts:850-885`                                                                                                                                                                                                                              |
 | F22 | Cut ranked-feed page latency (parallel reads, suggestions on the first page only)         | perf          | Up to eight sequential D1 round trips per For you or Discover page; three of them rebuild follow suggestions the client ignores after the first page                                                                                          | M      | LOW–MED | MED        | `packages/api/src/posts.ts:1270-1320`, `:2085-2098`; `apps/web/src/lib/ranking.ts:23-30`                                                                                                                                                                             |
 | F23 | Parameterise the visibility predicates by table alias                                     | tech-debt     | The ban, block and private rules live in `visibility.ts` and in six "must stay in step" twins inside the two largest API files; a missed twin leaks hidden content silently                                                                   | S–M    | MED     | HIGH       | `packages/api/src/visibility.ts:31-58`, `:108-145`; `posts.ts:807-862`; `feed-rank.ts:362-382`                                                                                                                                                                       |
@@ -106,18 +139,18 @@ Already in flight elsewhere, so not proposed: native clients, and Steam account 
 
 ## Dependency notes
 
-- F01 and F13 edit the same Better Auth hooks (`packages/auth/src/profile.ts`,
-  `packages/auth/src/index.ts`): run them one after the other, F01 first.
-- F05 shrinks the anonymous reach of F09 and shares `packages/api/src/link-card.ts` with F27: run
-  F05 before F27.
-- F16 and F20 need one owner confirmation that the retained Node-era code has no remaining use (the
-  Railway retention window closed on 2026-09-26). F24 is simpler after F16, because most of the
-  pure server suite F24 would add to the fast gate is the dead suite F16 deletes.
-- F10 and F11 both edit `TESTING_STRATEGY.md`, `CONTEXT.md` and `packages/api/CONTEXT.md`; F11 owns
-  every `DATABASE_URL` statement. Run them one after the other.
-- F17 and F23 both rewrite large regions of `packages/api/src/posts.ts`; never run them in parallel.
-- F14 needs the owner to state whether post targets are rank-guarded (as `docs/security.md:65-66`
-  says) before any guard is written. F34 needs a product decision before any plan.
+- 001 before 010: both edit the Better Auth hooks (`packages/auth/src/profile.ts`,
+  `packages/auth/src/index.ts`) and `packages/api/src/auth.int.test.ts`.
+- 005 before 009 is preferable: 005 removes anonymous access to the link fetcher, which shrinks
+  what 009 defends against. F27 (purged card images in the cache) also touches
+  `packages/api/src/link-card.ts` and should follow 005 if it is ever planned.
+- 013 before 014: both edit `TESTING_STRATEGY.md`; 014 owns every `DATABASE_URL` statement.
+- 015 before 016: the dead Node handler is the only code that wired the legacy media adapters.
+  F24 (pure server tests in the fast gate) is simpler after 015.
+- 004 and 011 both add tests to `packages/api/src/moderation.int.test.ts`; run them one after the
+  other to avoid merge conflicts, in either order.
+- Not planned, for later: F17 and F23 both rewrite large regions of `packages/api/src/posts.ts` and
+  must never run in parallel; F34 needs a product decision before any plan.
 
 ## Findings considered and rejected
 
