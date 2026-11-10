@@ -65,6 +65,24 @@ type OpenAppealRow = {
   target_id: string;
 };
 
+const SELF_CASE_MESSAGE = "You can't resolve a case about yourself.";
+
+/** The account a case is about: the user, the post's author, or the message's sender. */
+async function caseSubjectId(
+  db: Database,
+  targetType: "post" | "user" | "message",
+  targetId: string,
+): Promise<string | null> {
+  if (targetType === "user") return targetId;
+  if (targetType === "message") return messageCaseSender(db, targetId);
+  const [row] = await db
+    .select({ authorId: post.authorId })
+    .from(post)
+    .where(eq(post.id, targetId))
+    .limit(1);
+  return row?.authorId ?? null;
+}
+
 const targetInput = z.discriminatedUnion("targetType", [
   z.object({ targetType: z.literal("post"), targetId: z.uuid() }),
   z.object({ targetType: z.literal("user"), targetId: z.string().min(1) }),
@@ -328,6 +346,8 @@ export const queueRouter = {
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(targetInput)
     .handler(async ({ input, context }) => {
+      if ((await caseSubjectId(context.db, input.targetType, input.targetId)) === context.user.id)
+        throw new ORPCError("FORBIDDEN", { message: SELF_CASE_MESSAGE });
       const reports = await context.db
         .select({
           reporterId: report.reporterId,
@@ -538,6 +558,8 @@ export const queueRouter = {
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(resolveInput)
     .handler(async ({ input, context }) => {
+      if ((await caseSubjectId(context.db, input.targetType, input.targetId)) === context.user.id)
+        throw new ORPCError("FORBIDDEN", { message: SELF_CASE_MESSAGE });
       const actionId = crypto.randomUUID();
       // A message case resolves against its SENDER (issue #408): the audit
       // trail names the account that misbehaved — sanctions are sender-side
