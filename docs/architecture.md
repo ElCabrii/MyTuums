@@ -575,7 +575,14 @@ pure JS function scores them, and a snapshot freezes the order for paging.
    another page exists. Only the initial recommendation pool is scored and
    persisted. The web observes the pagination control near the viewport and
    fetches another page only while the query is idle, retaining the manual
-   Load more button.
+   Load more button. Each continuation page recomputes every original's
+   latest event before the keyset applies, so its cost follows visible
+   history rather than page size (the repost and authored arms use their
+   indexes; the window over the merged events scans). A repost undone between
+   two page fetches can move a post already served below the cursor, and the
+   server cannot see the withdrawn repost; the web list therefore drops a
+   post id already shown on an earlier page of a ranked feed, keeping the
+   first occurrence.
 4. **Bounded maintenance, no cron.** Expiry is enforced at read time
    (`loadRankSnapshot` refuses an expired row immediately); physical cleanup
    is opportunistic and request-time only. Each build sweeps at most 100

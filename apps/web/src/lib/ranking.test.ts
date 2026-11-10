@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ORPCError } from "@orpc/client";
-import { flattenFeedPages, getFeedRanking, getPageRanking, isSnapshotExpiredError } from "@/lib/ranking";
+import {
+  flattenFeedPages,
+  getFeedRanking,
+  getPageRanking,
+  isSnapshotExpiredError,
+} from "@/lib/ranking";
 import { makePost, makePostListPage, makeRanking, makeRankSuggestion } from "@/test/factories";
 
 describe("getPageRanking", () => {
