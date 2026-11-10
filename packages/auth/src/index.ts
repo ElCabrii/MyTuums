@@ -10,7 +10,7 @@ import type { Database } from "@my-tuums/db";
 import { stampJoinBadges } from "@my-tuums/db/stamp-join-badges";
 import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
-import { shortenedName, validateProfileFieldsHook } from "./profile.js";
+import { shortenedName, validateProfileFieldsHook, type ImageWritePolicy } from "./profile.js";
 import { validateLegalAcceptanceHook } from "./legal.js";
 import {
   isAllowedUsernameCharset,
@@ -44,9 +44,9 @@ type AuthUserWrite = Parameters<typeof validateDateOfBirthHook>[0] &
     displayUsername?: string | null;
   };
 
-const validateUserWrite = async (user: AuthUserWrite) => {
+const validateUserWrite = async (user: AuthUserWrite, imagePolicy: ImageWritePolicy) => {
   await validateDateOfBirthHook(user);
-  await validateProfileFieldsHook(user);
+  await validateProfileFieldsHook(user, imagePolicy);
 
   if (user.username !== undefined && user.username !== null) {
     const username = normalizeUsername(user.username);
@@ -81,6 +81,7 @@ const validateUserCreate = async (
   const shortened = shortenedName(user);
   const normalized = await validateUserWrite(
     shortened === null ? user : { ...user, name: shortened },
+    context?.path === "/sign-up/email" ? "none" : "provider",
   );
   await validateLegalAcceptanceHook(user, context);
   return shortened === null ? normalized : { data: { ...normalized.data, name: shortened } };
@@ -318,7 +319,7 @@ export function configureAuth({
         // the same field rules, and this is the only place they actually hold —
         // the columns are bare `text` and the client's checks are skippable.
         // Deliberately not the legal rule: see validateUserCreate.
-        update: { before: validateUserWrite },
+        update: { before: (user) => validateUserWrite(user, "none") },
       },
     },
 

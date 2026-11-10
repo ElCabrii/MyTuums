@@ -118,15 +118,18 @@ Each of these is a deliberate, non-default setting. The inline comment in
   name is repeated on every row that joins its owner, like the images below.
   Update-user refuses a longer name; the create path shortens it with
   `truncateName`, so OAuth sign-ups never fail on a long provider name.
-- **`image`/`bannerImage` provider URLs are bounded to
-  `PROVIDER_IMAGE_MAX_URL_LENGTH` (4 KiB).** The two columns are repeated on
-  every feed row that joins their owner (the avatar join), so an unbounded URL
-  — a bare `text` column a client could fill with a near-body-limit string via
-  `updateUser` — would amplify a single write into a per-row payload on reads.
-  The bound lives in `src/profile.ts` (server authority; there is no browser
-  counter for it) and applies to both columns and both create and update paths,
-  throwing the same `MANAGED_IMAGE_MESSAGE` the other image protections use so
-  the client lookup keeps one entry.
+- **Client writes of `image`/`bannerImage` are refused.** The web app only
+  sets them through the upload procedure (Drizzle, bypassing hooks), and a
+  client-chosen URL would make every browser that renders the account contact
+  a host it controls. `validateProfileFieldsHook` takes an `ImageWritePolicy`:
+  update-user and email sign-up use `"none"` and refuse any non-blank image or
+  banner; only the OAuth and One Tap create paths use `"provider"`, which
+  accepts an absolute http(s) avatar URL bounded to
+  `PROVIDER_IMAGE_MAX_URL_LENGTH` (4 KiB; the avatar is repeated on every feed
+  row that joins its owner). No provider supplies a banner, so banner writes
+  are always refused. Refusals throw `MANAGED_IMAGE_MESSAGE`, so the client
+  lookup keeps one entry. Enabling `overrideUserInfoOnSignIn` or
+  `updateUserInfoOnLink` would need the update policy revisited.
 - **Handles have one lowercase representation.** `normalizeUsername` in
   `src/rules.ts` is shared by the Better Auth username plugin, the browser's
   three handle-claiming writes and API lookups. The plugin normalises both
