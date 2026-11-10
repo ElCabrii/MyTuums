@@ -3,10 +3,18 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@my-tuums/db";
 import type { EmailLocale } from "@my-tuums/auth";
-import { appeal, moderationAction, post, postAttachment, report } from "@my-tuums/db/schema";
+import {
+  appeal,
+  moderationAction,
+  post,
+  postAttachment,
+  report,
+  user,
+} from "@my-tuums/db/schema";
 import { notificationInsert } from "./notification-writer.js";
 import { outerPost } from "./post-media.js";
 import { moderationEmailInsert } from "./moderation-email.js";
+import { canManageRole, roleRank, USER_ROLES } from "./roles.js";
 
 export const POST_AUTHOR_DELETED_MESSAGE =
   "This post was deleted by its author and can no longer be moderated.";
@@ -20,6 +28,14 @@ type PostModeration = {
   | { operation: "remove"; reason: string; note?: never }
   | { operation: "restore"; note?: string; reason?: never }
 );
+
+/** The post's author is not the actor, and the actor outranks the author's current role. */
+export function actorMayModeratePost(actorId: string, actorRole: string): SQL {
+  return sql`${post.authorId} is not ${actorId} and ${roleRank(actorRole)} > coalesce((
+    select key from json_each(${JSON.stringify(USER_ROLES)})
+    where value = coalesce((select ${user.role} from ${user} where ${user.id} = ${post.authorId}), 'user')
+  ), -1)`;
+}
 
 /**
  * The audit row is the batch's change marker. Every dependent write requires
@@ -39,6 +55,9 @@ export function postModerationStatements(db: Database, args: PostModeration, whe
   const snapshot = db
     .select({
       authorId: post.authorId,
+      authorRole: sql<
+        string | null
+      >`(select ${user.role} from ${user} where ${user.id} = ${post.authorId})`,
       content: post.content,
       removedAt: post.removedAt,
       deletedAt: post.deletedAt,
@@ -142,13 +161,25 @@ export function postModerationStatements(db: Database, args: PostModeration, whe
   return { snapshot, statements, actionId };
 }
 
-export async function moderatePost(db: Database, args: PostModeration) {
-  const plan = postModerationStatements(db, args);
+export async function moderatePost(
+  db: Database,
+  args: PostModeration,
+  actor?: { id: string; role: string },
+) {
+  const plan = postModerationStatements(
+    db,
+    args,
+    actor ? actorMayModeratePost(actor.id, actor.role) : undefined,
+  );
   const [targets] = await db.batch([plan.snapshot, ...plan.statements]);
   const target = targets[0];
   if (!target) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
   if (target.deletedAt)
     throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
+  if (actor && target.authorId === actor.id)
+    throw new ORPCError("FORBIDDEN", { message: "You can't moderate your own post." });
+  if (actor && !canManageRole(actor.role, target.authorRole ?? "user"))
+    throw new ORPCError("FORBIDDEN");
   if (args.operation === "remove" && target.removedAt)
     throw new ORPCError("BAD_REQUEST", { message: "This post is already removed." });
   return {

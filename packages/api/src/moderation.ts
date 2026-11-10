@@ -345,6 +345,7 @@ export const moderationRouter = {
       await removePost(context, {
         postId: input.postId,
         actorId: context.user.id,
+        actorRole: context.user.role ?? "user",
         reason: input.reason,
       });
       return { postId: input.postId, removed: true };
@@ -361,6 +362,7 @@ export const moderationRouter = {
       await restorePost(context, {
         postId: input.postId,
         actorId: context.user.id,
+        actorRole: context.user.role ?? "user",
         note: input.note,
       });
       return { postId: input.postId, restored: true };
