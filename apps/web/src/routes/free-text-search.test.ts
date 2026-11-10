@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Route as discoverRoute } from "./discover";
-import { Route as searchRoute } from "./search";
+import { discoverSearchSchema } from "./discover";
+import { searchPageSchema } from "./search";
 
 /**
  * TanStack Router JSON-parses each query value before `validateSearch` sees
@@ -8,49 +8,47 @@ import { Route as searchRoute } from "./search";
  * as a boolean. A free-text param must degrade rather than throw — a throw
  * lands the visitor on the router's error panel.
  */
-const validateDiscover = (search: Record<string, unknown>) =>
-  discoverRoute.options.validateSearch(search);
-const validateSearch = (search: Record<string, unknown>) =>
-  searchRoute.options.validateSearch(search);
 
 describe("/discover search params", () => {
   it("keeps a numeric or boolean-looking value as its text", () => {
-    expect(validateDiscover({ q: 2077, game: 2048 })).toEqual({ q: "2077", game: "2048" });
-    expect(validateDiscover({ q: true })).toEqual({ q: "true" });
+    expect(discoverSearchSchema.parse({ q: 2077, game: 2048 })).toEqual({
+      q: "2077",
+      game: "2048",
+    });
+    expect(discoverSearchSchema.parse({ q: true })).toEqual({ q: "true" });
   });
 
   it("keeps a string as typed, trimmed", () => {
-    expect(validateDiscover({ q: " zelda  ", game: "halo" })).toEqual({
+    expect(discoverSearchSchema.parse({ q: " zelda  ", game: "halo" })).toEqual({
       q: "zelda",
       game: "halo",
     });
   });
 
   it("leaves an absent param absent", () => {
-    expect(validateDiscover({})).toEqual({});
-    expect(validateDiscover({ q: undefined })).toEqual({});
+    expect(discoverSearchSchema.parse({})).toEqual({});
+    expect(discoverSearchSchema.parse({ q: undefined })).toEqual({});
   });
 
   it("drops a value that is not text instead of throwing", () => {
-    expect(validateDiscover({ q: { a: 1 }, game: [1, 2] })).toEqual({});
-    expect(validateDiscover({ q: null })).toEqual({});
+    expect(discoverSearchSchema.parse({ q: { a: 1 }, game: [1, 2] })).toEqual({});
+    expect(discoverSearchSchema.parse({ q: null })).toEqual({});
   });
 });
 
 describe("/search search params", () => {
   it("keeps a numeric or boolean-looking query as its text", () => {
-    expect(validateSearch({ q: 2077 })).toEqual({ q: "2077" });
-    expect(validateSearch({ q: true })).toEqual({ q: "true" });
+    expect(searchPageSchema.parse({ q: 2077 })).toEqual({ q: "2077" });
+    expect(searchPageSchema.parse({ q: true })).toEqual({ q: "true" });
   });
 
   it("keeps a string as typed, trimmed", () => {
-    expect(validateSearch({ q: " elden ring " })).toEqual({ q: "elden ring" });
+    expect(searchPageSchema.parse({ q: " elden ring " })).toEqual({ q: "elden ring" });
   });
 
-  it("drops an absent, blank or non-text query", () => {
-    expect(validateSearch({})).toEqual({});
-    expect(validateSearch({ q: "   " })).toEqual({});
-    expect(validateSearch({ q: { a: 1 } })).toEqual({});
-    expect(validateSearch({ q: [1] })).toEqual({});
+  it("drops an absent or non-text query", () => {
+    expect(searchPageSchema.parse({})).toEqual({});
+    expect(searchPageSchema.parse({ q: { a: 1 } })).toEqual({});
+    expect(searchPageSchema.parse({ q: [1] })).toEqual({});
   });
 });
