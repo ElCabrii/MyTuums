@@ -1,7 +1,7 @@
 /**
  * What the server will accept as a profile image, and where it stores it.
  *
- * Kept separate from `./storage.ts` because none of it is about object storage
+ * Kept separate from `./object-storage.ts` because none of it is about object storage
  * — it is the rule for turning an untrusted upload into bytes we are willing to
  * serve back from our own origin, and it is pure, so it is testable without a
  * bucket.

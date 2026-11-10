@@ -759,7 +759,7 @@ export function isSignedOutPath(pathname: string): boolean {
  * The widths (in CSS pixels) the server will derive a WebP variant of a media
  * object at, by key prefix. One shared definition so the browser's `srcset`
  * and the server's on-demand generation can never name a width the other
- * does not know (see `media-variants.ts` in this package for the server
+ * does not know (see `apps/server/worker/media.ts` for the server
  * half; the client half is `apps/web`'s `mediaVariantPath` usage).
  *
  * Posts: 640 covers the feed's single-image column and a 2x grid cell,

@@ -11,8 +11,7 @@ export type PostAttachmentView = Post["attachments"][number];
  * Builds the `srcset` for one attachment: every derivable variant narrower
  * than the original, then the original itself — the last resort that also
  * covers a client that ignores `srcset` entirely. The server generates a
- * variant on its first request (see `media-variants.ts` in
- * `@my-tuums/api`), so every URL here resolves.
+ * variant on its first request (see `apps/server/worker/media.ts`), so every URL here resolves.
  */
 function attachmentSrcSet(attachment: PostAttachmentView): string | undefined {
   const variants = MEDIA_VARIANT_WIDTHS.posts

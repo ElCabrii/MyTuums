@@ -2,7 +2,7 @@ import { eq, lte, sql } from "drizzle-orm";
 import type { Database } from "@my-tuums/db";
 import { postAttachment, postMediaUpload } from "@my-tuums/db/schema";
 import { mediaVariantKeys } from "./constants.js";
-import type { Storage } from "./storage.js";
+import type { ObjectStorage } from "./object-storage.js";
 
 const UPLOAD_LIFETIME_MS = 30 * 60 * 1000;
 
@@ -36,7 +36,7 @@ export function readPostMediaReferences(db: Database): Promise<{ mediaPath: stri
  */
 export async function cleanupExpiredPostMediaUploads(
   db: Database,
-  storage: Pick<Storage, "remove">,
+  storage: Pick<ObjectStorage, "remove">,
 ) {
   const expired = await db
     .select()

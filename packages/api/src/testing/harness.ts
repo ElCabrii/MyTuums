@@ -35,7 +35,7 @@ import { createLinkFetchTransport } from "../link-card-node.js";
 import type { MessageNotifier, MessagePushEvent } from "../message-events.js";
 import { createRateLimiter, type RateLimiter } from "../rate-limit.js";
 import type { UserRole } from "../roles.js";
-import type { DestructiveStorage, Storage } from "../storage.js";
+import type { ObjectStorage, ObjectStorageMaintenance } from "../object-storage.js";
 
 /**
  * `context.ts` types `Context.session` as `Awaited<ReturnType<typeof
@@ -165,7 +165,7 @@ export async function buildPendingEmail(
  */
 export const testStorageObjects = new Map<string, { contentType: string; bytes: Uint8Array }>();
 
-export const testStorage: DestructiveStorage = {
+export const testStorage: ObjectStorageMaintenance = {
   put(key, bytes, contentType) {
     testStorageObjects.set(key, { contentType, bytes });
     return Promise.resolve();
@@ -200,9 +200,6 @@ export const testStorage: DestructiveStorage = {
       }
     }
     return Promise.resolve(removed);
-  },
-  signedGetUrl(key) {
-    return Promise.resolve(`https://storage.test.invalid/${key}?signed=1`);
   },
 };
 
@@ -425,7 +422,7 @@ export const anonContext: Context = {
 export function contextFor(
   user: TestUser,
   rateLimiter: RateLimiter = forwardingRateLimiter,
-  storage: Storage | null = testStorage,
+  storage: ObjectStorage | null = testStorage,
   emailSender: EmailSender = testEmailSender,
 ): Context {
   return {

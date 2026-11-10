@@ -233,8 +233,8 @@ sides by CI. See [operations.md](operations.md).
 ## Media — upload, retrieval, reconciliation
 
 **Source of truth:** `packages/api/src/profile-media.ts`,
-`packages/api/src/image.ts`, `packages/api/src/storage.ts`,
-`packages/api/src/media.ts`, `packages/api/src/reconcile-media.ts`,
+`packages/api/src/image.ts`, `packages/api/src/r2-storage.ts`,
+`apps/server/worker/media.ts`, `packages/api/src/reconcile-media.ts`,
 `apps/web/src/lib/media.ts`
 
 - **Crop is baked, not stored.** The browser re-encodes every picked file into

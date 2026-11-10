@@ -32,8 +32,8 @@ interface UserAvatarProps {
 /**
  * The responsive sources for OUR avatars (`/media/avatars/…`): a 96 px
  * variant for the feed chrome sizes and a 256 px one for the profile header,
- * both at 2x DPR — generated on demand by the server (see `media-variants.ts`
- * in `@my-tuums/api`). An OAuth provider's absolute avatar URL returns
+ * both at 2x DPR — generated on demand by the server (see
+ * `apps/server/worker/media.ts`). An OAuth provider's absolute avatar URL returns
  * `undefined`, and the single `src` stands alone exactly as before — that is
  * also the graceful path for any non-avatar media path.
  */
