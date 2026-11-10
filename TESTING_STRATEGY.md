@@ -41,7 +41,9 @@ it probably should not exist.
 3. **Appeals cannot be replayed or aimed at a superseded action.**
 4. **Media authorization.** A viewer can resolve a display object they are
    allowed to see and never someone else's untouched original; blocks and bans
-   remove access; `/media` demands a session before it parses a key.
+   remove access; `/media` is session-optional: an anonymous caller is authorized
+   per key as a null viewer (no owner exemption, no moderator bypass), and a
+   presented session that cannot be read fails closed with 503.
 5. **Uploads cannot carry script.** Types are sniffed from bytes, not trusted
    from the declaration; SVG is refused on both sides.
 6. **Session and page gates.** A signed-out visitor is redirected with their
@@ -122,15 +124,23 @@ width, or an axe scan.
 
 What is currently there and why it is there:
 
-| Spec                                                                                     | Why no cheaper layer can do it                                             |
-| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `auth`, `welcome`, `legal-consent`, `email-verification`, `password-reset`               | the gates compose across navigations and real redirects                    |
-| `two-factor`                                                                             | a real WebAuthn authenticator and a live TOTP round trip                   |
-| `compose`, `thread`, `like`, `repost`, `bookmark`, `follow`, `feed`, `search`, `profile` | optimistic cache patches, ordering and layout in a real browser            |
-| `notifications`                                                                          | the unread badge and mark-read journey across two live sessions            |
-| `settings`                                                                               | a canvas re-encode reaching a real bucket and coming back through `/media` |
-| `moderation`                                                                             | report → queue → remove → appeal across two signed-in people               |
-| `a11y`, `csp`, `i18n`, `theme`                                                           | properties of a rendered document                                          |
+| Spec                                                                                     | Why no cheaper layer can do it                                                                                                                                    |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`, `welcome`, `legal-consent`, `email-verification`, `password-reset`               | the gates compose across navigations and real redirects                                                                                                           |
+| `two-factor`                                                                             | a real WebAuthn authenticator and a live TOTP round trip                                                                                                          |
+| `compose`, `thread`, `like`, `repost`, `bookmark`, `follow`, `feed`, `search`, `profile` | optimistic cache patches, ordering and layout in a real browser                                                                                                   |
+| `notifications`                                                                          | the unread badge and mark-read journey across two live sessions                                                                                                   |
+| `settings`                                                                               | a canvas re-encode reaching a real bucket and coming back through `/media`                                                                                        |
+| `moderation`                                                                             | report → queue → remove → appeal across two signed-in people                                                                                                      |
+| `messages`, `message-groups`                                                             | a first message landing as a request across two sessions; live membership changes reconciling two open panes without a reload                                     |
+| `message-media`, `video-upload`                                                          | canvas to multipart, MediaRecorder to audio playback, tus to a processing message; the composer preflight reading real container metadata and uploading resumably |
+| `message-hold`                                                                           | touch timing on a mobile viewport: a hold, not a tap or scroll, opens message actions                                                                             |
+| `games`, `games-favorites`                                                               | the public directory driven as an anonymous visitor; the favorite journey across pages                                                                            |
+| `action-bar`, `responsiveness`                                                           | hit areas and layout at real viewport widths, which jsdom cannot see                                                                                              |
+| `video-player`                                                                           | media-element playback ownership and fullscreen layout                                                                                                            |
+| `analytics-consent`                                                                      | a real browser emits no analytics event before opt-in                                                                                                             |
+| `changelog`                                                                              | the version-change release dialog surviving a reload                                                                                                              |
+| `a11y`, `csp`, `i18n`, `theme`                                                           | properties of a rendered document                                                                                                                                 |
 
 ### Native runtime and artifact tests
 

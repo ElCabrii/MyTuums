@@ -205,9 +205,10 @@ Anything else building on `baseProcedure` is a bug.
 ### Redirects
 
 `?redirect=` round-trips through OAuth, so nothing in its path is trusted.
-`sanitizeRedirect` in `apps/web/src/lib/redirect.ts` accepts only a value that
-starts with a single `/`, contains no whitespace, is at most 2048 characters,
-and does not point back at an auth page. Everything else — absolute URLs,
+`sanitizeDestination` in `apps/web/src/lib/redirect.ts` accepts only a value
+that starts with a single `/`, contains no whitespace or backslash (browsers
+treat `\` as `/` in special URLs), is at most 2048 characters, and does not
+point back at an auth page. Everything else — absolute URLs,
 protocol-relative `//host` — becomes `null` and the caller falls back to its
 default.
 
@@ -541,19 +542,18 @@ view-history store to leak.
 - The rank guard lives in `packages/api/src/moderation-actions.ts`, on the
   inverse paths as well as the forward ones, so no restore can skip it.
 - The audit log is **append-only**. Every effect — forward and inverse —
-  reads its guard `FOR UPDATE` inside its own transaction: an unlocked
-  pre-read is a TOCTOU that two concurrent restores both pass and both log,
-  and a double log is a lie about what happened. The role overturn checks the
-  contested grant under that same lock (`restoreRoleEffect`), so a racing
-  `setRoleEffect` can never be clobbered by an appeal that already passed its
-  currency check. Moving any of these reads out of the transaction re-opens
-  the race.
-- Appeal intake and manual reversal lock the contested `moderation_action` row
-  before touching appeals. Holding that stable row through intake's validation
-  and insert prevents a reversal from observing no appeal and then committing
-  before a concurrent intake creates one. Manual reversal continues with the
-  appeal row and then the target row, matching review's appeal-before-target
-  order.
+  evaluates its guard inside the same D1 batch as its writes, and D1
+  serializes the batch: of two concurrent restores only one can pass its guard
+  and log, whereas an unguarded pre-read is a TOCTOU that both pass and both
+  log, and a double log is a lie about what happened. The role overturn
+  re-checks the contested grant inside the batch (`restoreRoleEffect`), so a
+  racing `setRoleEffect` can never be clobbered by an appeal that already
+  passed its currency check. Moving any of these guards out of the batch
+  re-opens the race.
+- Appeal intake and manual reversal guard on the contested
+  `moderation_action`'s current state inside their batches, so a reversal
+  cannot commit after observing no appeal while a concurrent intake creates
+  one, nor can an intake attach to an action a reversal already settled.
 - Appeal review excludes the moderator who took the original action.
 - Nobody moderates their own post, reviews their own appeal, or opens or
   resolves a case about themselves. Appeal review requires the reviewer to

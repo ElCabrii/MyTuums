@@ -8,8 +8,8 @@ that gate. For the mechanics behind the behavior, see
 
 MyTuums is a Twitter-style social app: short posts, replies, likes, a follow
 graph, profiles, search, and a moderation system with appeals. **The site is
-private with one public surface** — everything except the auth/legal pages and
-the `/post/<id>` permalinks requires a session, enforced both by the server's
+private with two public surfaces** — everything except the auth/legal pages,
+the `/post/<id>` permalinks and the game directory (`/games`) requires a session, enforced both by the server's
 page gate and by the client. A signed-out visitor on a permalink reads the
 thread (post, ancestors, replies) with interaction controls replaced by a
 sign-in link; post-level privacy beyond the existing visibility rules is a
@@ -36,7 +36,8 @@ sign-in link; post-level privacy beyond the existing visibility rules is a
 - **Google One Tap.** _Configuration-dependent_ on `VITE_GOOGLE_CLIENT_ID`;
   it is offered only to visitors who have had a session before.
 - OAuth sign-ups arrive without a handle or date of birth, so `/welcome`
-  claims both before the account can be used, then offers two-factor once.
+  claims both before the account can be used. Two-factor is offered from
+  Settings; the automatic post-signup offer is dormant.
 - Email verification and password reset use the configured Cloudflare Email
   Service sender. Delivery failures are logged without recipients or capabilities;
   documented temporary failures receive bounded retries. Password accounts need
@@ -83,7 +84,9 @@ menu; the navigation bar has no standalone theme button.
   as does any hash that is not followed by a complete tag (a lone `#`,
   `##tag`, `word#tag`, `#tag-way`), exactly like a malformed handle. A tag
   link is nothing more than an entry into chronological post search: there is
-  no trending, no tag ranking, no suggested tags and no tag follow.
+  no trending, no tag ranking, no recommended tags and no tag follow (the
+  composer's suggestion of a game's full key for a partial tag is separate;
+  see Games).
 - The first URL in a post or reply may render a link preview card beneath the
   text: domain, title, description and — when the target provides one — a lead
   image (issue #260). The second and later URLs stay plain links. Fetching is

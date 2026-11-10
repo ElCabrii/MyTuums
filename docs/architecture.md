@@ -226,8 +226,8 @@ signing out and reading the documents touch no procedure at all.
 knowing. The server registers a provider only when _both_ halves of its
 credential pair exist (`packages/auth/src/social.ts`). The browser cannot read
 server env, so the button list comes from `VITE_SOCIAL_PROVIDERS`, which Vite
-inlines into the bundle **at build time** — inside the Docker build, via
-`ARG`. The two lists are kept in agreement by hand and asserted from both
+inlines into the bundle **at build time** — from the deployment environment
+(`VITE_*` values the deploy jobs pass to the ordered deployment command). The two lists are kept in agreement by hand and asserted from both
 sides by CI. See [operations.md](operations.md).
 
 ## Media — upload, retrieval, reconciliation
