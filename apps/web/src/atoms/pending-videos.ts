@@ -10,7 +10,10 @@ export const pendingVideosAtom = atomWithQuery((get) => {
     ...options,
     enabled: get(protectedProductReadyAtom),
     retry: retryUnlessClientError,
-    refetchInterval: 5000,
+    // Poll only while something is processing; every submit and cancel path
+    // invalidates this key, which restarts the poll (see atoms/composer.ts).
+    refetchInterval: (query: { state: { data?: readonly unknown[] } }) =>
+      query.state.data?.length ? 5000 : false,
     queryFn: async (context: QueryFunctionContext<typeof options.queryKey>) => {
       const previous = queryClient.getQueryData(options.queryKey);
       const pending = await options.queryFn(context);

@@ -76,7 +76,9 @@ app's build from the same origin.
   and playback ownership with feed players through `src/hooks/use-video-visibility.ts`.
 - **Pending videos are server state.** `src/atoms/pending-videos.ts` polls
   author-only submissions. When a pending item disappears, ranked feeds need a
-  new snapshot (`resetQueries`), not a refetch of the old pinned snapshot.
+  new snapshot (`resetQueries`), not a refetch of the old pinned snapshot. It
+  polls every five seconds only while the last result is non-empty; submit and
+  cancel paths invalidate the key, which starts the poll again.
 - **Playback has one visible owner.** `src/atoms/video-playback.ts` coordinates
   all full players and the persisted autoplay preference. Autoplay is muted;
   sound requires explicit interaction. `src/components/video-player.tsx` loads
