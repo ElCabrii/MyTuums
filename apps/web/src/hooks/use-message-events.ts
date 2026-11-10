@@ -7,6 +7,10 @@ import { orpc } from "@/lib/orpc";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { messagesUnreadQueryOptions } from "@/lib/query-definitions";
 
+const conversationEventSchema = z.object({ conversationId: z.uuid() });
+const BASE_RETRY_MS = 5_000;
+const MAX_RETRY_MS = 300_000;
+
 /**
  * The real-time half of private messages (issue #408): one EventSource for
  * the whole app, opened only once the protected product is ready (session +
@@ -15,16 +19,20 @@ import { messagesUnreadQueryOptions } from "@/lib/query-definitions";
  * unmounting the signed-in tree.
  *
  * Events are thin invalidation notices carrying ids only. Each one
- * invalidates the cheapest set of keys that cannot be patched from an id:
- * the affected thread (any loaded page), the inbox, the requests feed, and
- * the counts. D1 stays the source of truth — a missed push loses nothing.
+ * invalidates only the keys it can affect: `message` and `conversation`
+ * refresh that conversation's thread (any loaded page), the inbox, the
+ * requests feed and the counts; `read` and `unread` refresh the inbox and
+ * counts only; an unreadable payload falls back to refreshing everything.
+ * D1 stays the source of truth — a missed push loses nothing.
  *
  * `onopen` is the recovery path, not a formality: it fires on the INITIAL
  * connection (closing the race between the first fetches and the first
  * events) and on every RECONNECT (EventSource retries per the server's
  * `retry:` hint after a dropped stream, a deploy, or the hub's stream
  * lifetime bound). Both moments refresh everything that could have changed
- * while no stream was connected. Focus refetch — the QueryClient default —
+ * while no stream was connected. If the browser closes the stream for good
+ * (an HTTP error status on reconnect), it is recreated after 5 s, doubling
+ * to at most 5 minutes; a successful open resets the backoff. Focus refetch — the QueryClient default —
  * covers the in-between gaps the same way it always has.
  */
 export function useMessageEvents(): void {
@@ -33,36 +41,87 @@ export function useMessageEvents(): void {
 
   useEffect(() => {
     if (!ready) return;
-    const source = new EventSource("/events/messages");
+    let source: EventSource | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    let disposed = false;
 
-    const refreshLists = () => {
-      void queryClient.invalidateQueries({ queryKey: orpc.message.conversations.key() });
-      void queryClient.invalidateQueries({ queryKey: orpc.message.requests.key() });
-      void queryClient.invalidateQueries({ queryKey: messagesUnreadQueryOptions().queryKey });
-      void queryClient.invalidateQueries({ queryKey: orpc.message.thread.key() });
+    const invalidate = (queryKey: readonly unknown[]) =>
+      void queryClient.invalidateQueries({ queryKey });
+    const lists = () => {
+      invalidate(orpc.message.conversations.key());
+      invalidate(messagesUnreadQueryOptions().queryKey);
+    };
+    const requests = () => invalidate(orpc.message.requests.key());
+    const thread = (conversationId: string) =>
+      invalidate(orpc.message.thread.key({ input: { conversationId } }));
+    const refreshEverything = () => {
+      lists();
+      requests();
+      invalidate(orpc.message.thread.key());
+    };
+    const parseConversationId = (event: MessageEvent<string>): string | null => {
+      try {
+        return conversationEventSchema.parse(JSON.parse(event.data)).conversationId;
+      } catch {
+        return null;
+      }
     };
 
-    source.addEventListener("revoked", (event: MessageEvent<string>) => {
-      try {
-        const payload = z.object({ conversationId: z.uuid() }).parse(JSON.parse(event.data));
-        clearGroupDraft(payload.conversationId);
-        void queryClient.resetQueries({
-          queryKey: orpc.message.thread.key({ input: { conversationId: payload.conversationId } }),
-        });
-      } catch {
-        // Ignore malformed transport frames; reconnect/focus still reconciles.
-        return;
-      }
-      refreshLists();
-    });
-    source.onopen = refreshLists;
-    // The hub names every frame (`event: message|read|conversation|unread`);
-    // each kind invalidates the same bounded key set, so one handler serves
-    // all four — the payloads are ids, never patchable state.
-    for (const kind of ["message", "read", "conversation", "unread"] as const) {
-      source.addEventListener(kind, refreshLists);
-    }
+    const connect = () => {
+      const current = new EventSource("/events/messages");
+      source = current;
+      current.onopen = () => {
+        attempt = 0;
+        refreshEverything();
+      };
+      current.onerror = () => {
+        // The browser retries network drops itself (readyState CONNECTING).
+        // An HTTP error status closes the source for good: replace it.
+        if (disposed || current.readyState !== EventSource.CLOSED) return;
+        current.close();
+        const delay = Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** attempt);
+        attempt += 1;
+        retry = setTimeout(connect, delay);
+      };
 
-    return () => source.close();
+      current.addEventListener("revoked", (event: MessageEvent<string>) => {
+        const conversationId = parseConversationId(event);
+        // Ignore malformed transport frames; reconnect/focus still reconciles.
+        if (conversationId === null) return;
+        clearGroupDraft(conversationId);
+        void queryClient.resetQueries({
+          queryKey: orpc.message.thread.key({ input: { conversationId } }),
+        });
+        refreshEverything();
+      });
+      // The hub names every frame (`event: message|read|conversation|unread`).
+      // Payloads are ids, never patchable state; an unreadable one falls back
+      // to refreshing everything.
+      for (const kind of ["message", "conversation"] as const) {
+        current.addEventListener(kind, (event: MessageEvent<string>) => {
+          const conversationId = parseConversationId(event);
+          if (conversationId === null) {
+            refreshEverything();
+            return;
+          }
+          lists();
+          requests();
+          thread(conversationId);
+        });
+      }
+      current.addEventListener("read", (event: MessageEvent<string>) => {
+        if (parseConversationId(event) === null) refreshEverything();
+        else lists();
+      });
+      current.addEventListener("unread", lists);
+    };
+
+    connect();
+    return () => {
+      disposed = true;
+      clearTimeout(retry);
+      source?.close();
+    };
   }, [ready, queryClient]);
 }
