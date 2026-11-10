@@ -58,14 +58,14 @@ it("keeps moderation_action rows when the target's and then the actor's account 
     .select()
     .from(moderationAction)
     .where(eq(moderationAction.actorId, mod.id));
-  expect(before.map((row) => row.action).toSorted()).toEqual(["post_removed", "user_suspended"]);
+  expect(before.map((row) => row.action).sort()).toEqual(["post_removed", "user_suspended"]);
 
   // The target goes first. Its post cascades away with it; the audit rows stay
   // exactly what they were.
   await db.delete(user).where(eq(user.id, author.id));
   expect(await db.select().from(post).where(eq(post.id, seeded.id))).toEqual([]);
   const afterTarget = await db.select().from(moderationAction);
-  expect(afterTarget.toSorted(byId)).toEqual(before.toSorted(byId));
+  expect(afterTarget.sort(byId)).toEqual(before.sort(byId));
 
   // Then the actor: only the link to the deleted account breaks.
   await db.delete(user).where(eq(user.id, mod.id));
@@ -78,7 +78,7 @@ it("keeps moderation_action rows when the target's and then the actor's account 
         before.map((row) => row.id),
       ),
     );
-  expect(afterActor.toSorted(byId)).toEqual(
-    before.map((row) => ({ ...row, actorId: null })).toSorted(byId),
+  expect(afterActor.sort(byId)).toEqual(
+    before.map((row) => ({ ...row, actorId: null })).sort(byId),
   );
 });

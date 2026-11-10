@@ -30,8 +30,8 @@ function checkLiterals(table: SQLiteTable, name: string): string[] {
 
 describe("SQL CHECK lists match their TypeScript constants", () => {
   it("notification.type", () => {
-    expect(checkLiterals(notification, "notification_type").toSorted()).toEqual(
-      [...NOTIFICATION_TYPES].toSorted(),
+    expect(checkLiterals(notification, "notification_type").sort()).toEqual(
+      [...NOTIFICATION_TYPES].sort(),
     );
   });
 
@@ -43,14 +43,14 @@ describe("SQL CHECK lists match their TypeScript constants", () => {
 
   it("report.reason is the union of the per-kind report reasons", () => {
     const union = [...new Set([...POST_REPORT_REASONS, ...USER_REPORT_REASONS])];
-    expect(checkLiterals(report, "report_reason").toSorted()).toEqual(union.toSorted());
+    expect(checkLiterals(report, "report_reason").sort()).toEqual(union.sort());
   });
 });
 
 describe("PROMOTABLE_ROLES", () => {
   it("is every API role except the default one", () => {
-    expect([...PROMOTABLE_ROLES].toSorted()).toEqual(
-      USER_ROLES.filter((role) => role !== "user").toSorted(),
+    expect([...PROMOTABLE_ROLES].sort()).toEqual(
+      USER_ROLES.filter((role) => role !== "user").sort(),
     );
   });
 });
