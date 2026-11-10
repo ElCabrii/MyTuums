@@ -136,6 +136,8 @@ app's build from the same origin.
   added there, not in `signOutAtom`. Its lightweight coordinator clears the QueryClient
   synchronously, then dynamically imports each family for an independent,
   best-effort sweep so chunk loading cannot block sign-out.
+  The sign-in gate runs the same teardown when a session ends any other way
+  (expiry, revocation, another tab), after redirecting to `/login`.
   Notifications, the moderation queue and the audit log use single query
   atoms: their data is cleared by the QueryClient, with no family to sweep.
 - **Message mutation callbacks belong to their initiating viewer.** QueryClient

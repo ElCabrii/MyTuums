@@ -62,9 +62,10 @@ function sweepFamily<Module>(
  * *intent*, which is viewer-relative — a stale `true` would make the next
  * viewer's first response look superseded and be dropped.
  *
- * Callers must run this only when nothing is mounted against those families,
- * which sign-out satisfies: it is the one moment the app renders nothing that
- * reads them, so a full sweep cannot hand two live readers of the same param
+ * Callers must run this only when nothing is mounted against those families.
+ * Two moments satisfy that: sign-out, and the sign-in gate right after it has
+ * navigated a lapsed session (expiry, revocation, another tab) to /login. At
+ * both the app renders nothing that reads them, so a full sweep cannot hand two live readers of the same param
  * two different atoms. That is exactly the split the families avoid by
  * refusing `setShouldRemove` (see `profileAtomFamily`), and it is why the
  * sweep is safe here and nowhere else.

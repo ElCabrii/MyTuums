@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, waitFor } from "@testing-library/react";
-import { setTestSession } from "@/test/auth-fixture";
+import { messageDraftFor, setMessageDraft } from "@/atoms/messages";
+import { setTestSession, signedOutSession } from "@/test/auth-fixture";
 import { renderWithProviders } from "@/test/render";
 import { useRequireSignedIn } from "@/hooks/use-require-signed-in";
 
@@ -193,5 +194,41 @@ describe("useRequireSignedIn", () => {
 
     await new Promise((resolve) => setTimeout(resolve, PAST_CONFIRM_WINDOW_MS));
     expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("discards the previous viewer's cache and drafts once the gate moves a lapsed session to /login", async () => {
+    const { router, queryClient } = await renderWithProviders(<GateProbe />, {
+      initialPath: "/",
+      signedInAs: true,
+    });
+    queryClient.setQueryData(["viewer-probe"], { secret: "A" });
+    setMessageDraft("recipient", "unsent");
+
+    act(() => {
+      setTestSession(signedOutSession());
+    });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"), {
+      timeout: 1000,
+    });
+    // The family sweeps are asynchronous (dynamic imports).
+    await waitFor(() => {
+      expect(queryClient.getQueryData(["viewer-probe"])).toBeUndefined();
+      expect(messageDraftFor("recipient")).toBe("");
+    });
+  });
+
+  it("leaves the cache alone for a visitor who was never signed in in this document", async () => {
+    const { router, queryClient } = await renderWithProviders(<GateProbe />, {
+      initialPath: "/",
+      signedInAs: false,
+    });
+    queryClient.setQueryData(["viewer-probe"], { secret: "A" });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"), {
+      timeout: 1000,
+    });
+    await new Promise((resolve) => setTimeout(resolve, PAST_CONFIRM_WINDOW_MS));
+    expect(queryClient.getQueryData(["viewer-probe"])).toEqual({ secret: "A" });
   });
 });
