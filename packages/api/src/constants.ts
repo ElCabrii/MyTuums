@@ -1,8 +1,8 @@
 // Deliberately dependency-free and exposed under its own package subpath
 // (`@my-tuums/api/constants`). The web app needs these values at runtime for
 // the composer's character counter, and importing them from the package root
-// would drag ./router.js -> @my-tuums/db into the browser bundle — where the
-// `DATABASE_URL` check in that module throws on import.
+// would drag ./router.js -> @my-tuums/db into the browser bundle; the lint
+// rule in `eslint.config.ts` refuses that import.
 //
 // Account rules — the bio limit, the handle bounds, the date-of-birth and
 // preference rules — are deliberately NOT here. They belong to
@@ -267,8 +267,8 @@ export const EDIT_HISTORY_CASE_LIMIT = 50;
  *
  * These live here, in the dependency-free constants module, so unit tests can
  * pin them without importing `moderation-actions.ts` — which pulls in
- * `@my-tuums/auth` → `@my-tuums/db`, and the latter throws at module scope
- * when `DATABASE_URL` is unset. `moderation-actions.ts` re-exports them, so
+ * `@my-tuums/auth` → `@my-tuums/db`, which would bundle server code into the
+ * browser. `moderation-actions.ts` re-exports them, so
  * every runtime importer keeps working unchanged.
  */
 export const MODERATION_ACTION_CODES = [

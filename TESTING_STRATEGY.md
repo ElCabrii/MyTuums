@@ -82,11 +82,10 @@ globals cannot hide behind the test environment. When a rendered behaviour is
 already owned by the atom/helper underneath it, the component test only proves
 its wiring (see `paginated-state.test.tsx` vs its consumers).
 
-Must pass with **no database reachable**. This is structural, not a
-convention: `packages/api/vitest.config.ts` and `packages/auth/vitest.config.ts`
-blank `DATABASE_URL` for their unit projects, so a unit test that grows a
-database dependency fails immediately and by name — on a developer's machine
-as well as in CI.
+Must pass with **no database reachable**. The `*.int.test.ts` file name is what
+moves a test into the integration project, and no unit test may import a
+database harness (`@my-tuums/db/testing/d1`, `"./testing/runtime.js"`,
+`"./testing/harness.js"`) — reviewers reject one.
 
 `apps/server`'s tests belong here too: they drive the Worker request handler
 with Web `Request` objects, which is where the routing order, the body caps, the

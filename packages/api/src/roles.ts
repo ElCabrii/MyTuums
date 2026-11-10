@@ -13,8 +13,8 @@
  * (`@my-tuums/api/roles`), on the same terms as `./constants.ts` and
  * `./dimensions.ts`: the web app imports it to draw the right moderation
  * buttons, and importing it from the package root would drag `./router.js` ->
- * `@my-tuums/db` into the browser bundle — where the `DATABASE_URL` check in
- * that module throws on import. The procedures are the real enforcement; this
+ * `@my-tuums/db` into the browser bundle, which the lint rule in `eslint.config.ts`
+ * refuses. The procedures are the real enforcement; this
  * only decides what the UI shows.
  */
 

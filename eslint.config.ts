@@ -157,8 +157,7 @@ export default tseslint.config(
                 "node:*",
                 "cloudflare:*",
               ],
-              message:
-                "Browser-safe modules must not import server, database or runtime packages.",
+              message: "Browser-safe modules must not import server, database or runtime packages.",
             },
           ],
         },

@@ -842,9 +842,10 @@ reposter_key)` — so it hand-rolls the same three parts the skeleton owns
 
 Suites split by filename: `*.test.ts` is unit (no I/O), `*.int.test.ts` is
 integration. `fileParallelism: false` is deliberate — the harness in
-`src/testing/harness.ts` shares one pool and one truncate. The unit project
-blanks `DATABASE_URL`, so a unit test that reaches for the database fails by
-name rather than quietly connecting to whatever the shell pointed at.
+`src/testing/harness.ts` shares one pool and one truncate. No unit test
+may import a database harness; the `*.int.test.ts` name is what moves a test
+into the integration project, and reviewers reject a unit test that reaches for
+the database.
 
 **Fixtures.** `createTestUser` mints an account and a real session through
 `@my-tuums/auth/testing` — about 95ms, no password. `createPasswordTestUser`

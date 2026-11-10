@@ -73,8 +73,10 @@ to the owning context.
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
   `@my-tuums/api/roles` and `@my-tuums/auth/rules` must never import
-  `@my-tuums/db`; the web app imports them, and a database import throws at
-  module load in a browser.
+  `@my-tuums/db`; the web app imports them, and `eslint.config.ts` enforces
+  both halves: apps/web may import only these subpaths (plus types from the
+  API root), and these modules may not import server, database or runtime
+  packages.
   Those subpaths are the only imports `apps/web` may take from the API/auth
   packages.
 - **Auth-owned user fields are written through the auth client only.**

@@ -17,10 +17,9 @@ async function getDb() {
  * row, username normalisation) rather than an `insert(user)` — a direct
  * insert would skip all of that and produce a user nothing could sign in as.
  * Hits the server's HTTP endpoint directly rather than importing
- * `@my-tuums/auth`: that package also reads `DATABASE_URL` at module scope
- * (via its own `@my-tuums/db` import), which would mean a second `ensureTestDatabaseUrl`-style
- * dance for no benefit — the server process this suite already boots is
- * right there.
+ * `@my-tuums/auth`: that package pulls in the auth instance and
+ * `@my-tuums/db`, which a worker spec has no use for — the server process this
+ * suite already boots is right there.
  *
  * No cookies are kept; seeded users besides alice/bob never need a browser
  * session; only their id and normalised handle.
@@ -221,9 +220,8 @@ export async function getUserId(username: string): Promise<string> {
  *
  * Mirrors `signVerificationJwt` in packages/api/src/auth.int.test.ts rather
  * than sharing it: the integration test resolves the secret from
- * `auth.$context` (it can import `@my-tuums/auth`), while a worker spec cannot
- * do the module-scope `DATABASE_URL` dance that import would trigger (see
- * `createUser`). The expression below matches what create-context.mjs sets.
+ * `auth.$context` (it can import `@my-tuums/auth`), while a worker spec should not
+ * import the auth instance (see `createUser`). The expression below matches what create-context.mjs sets.
  */
 export function emailVerificationLinkFor(email: string, callbackURL: string): string {
   const secret = E2E_AUTH_SECRET;

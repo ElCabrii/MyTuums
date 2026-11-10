@@ -4,7 +4,6 @@ const integrationEnvironment = {
   BETTER_AUTH_SECRET: "vitest-integration-secret-at-least-32-chars",
   BETTER_AUTH_URL: "http://localhost:3001",
   WEB_ORIGIN: "http://localhost:3001",
-  DATABASE_URL: "",
 };
 
 export default defineConfig({
@@ -17,7 +16,6 @@ export default defineConfig({
           environment: "node",
           include: ["src/**/*.test.ts"],
           exclude: ["src/**/*.int.test.ts"],
-          env: { DATABASE_URL: "" },
         },
       },
       {

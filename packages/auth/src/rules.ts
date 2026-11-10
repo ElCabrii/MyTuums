@@ -16,12 +16,11 @@
  * The browser reads it as `@my-tuums/auth/rules`
  * (`apps/web/src/lib/auth-validation.ts`), which is the only part of this
  * package `apps/web` may import. The package root pulls in `better-auth` and
- * `@my-tuums/db`, and the latter reads `DATABASE_URL` at module scope and
- * throws on import — so the subpath is browser-safe exactly as long as its
- * module graph stays this one file. That is the same guarantee
- * `@my-tuums/api/constants` carries, and it is asserted the same way:
- * `packages/api/src/account-rules.test.ts` imports this module from the *unit*
- * project, which runs with no database environment at all.
+ * `@my-tuums/db`, and importing them would bundle server code into the browser
+ * — so the subpath is browser-safe exactly as long as its module graph stays
+ * this one file. That is the same guarantee `@my-tuums/api/constants` carries,
+ * and the lint rule in `eslint.config.ts` enforces it: this file may not import
+ * server, database or runtime packages.
  *
  * ## What is deliberately NOT here
  *

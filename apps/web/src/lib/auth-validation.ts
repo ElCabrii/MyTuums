@@ -6,8 +6,8 @@
  * carries — live in `@my-tuums/auth/rules`, the one dependency-free module
  * `packages/auth` also enforces them from. That subpath is browser-safe on the
  * same terms as `@my-tuums/api/constants`: it imports nothing, so importing it
- * cannot drag `@my-tuums/db` (which reads `DATABASE_URL` at module scope and
- * throws) or the Better Auth instance into the bundle.
+ * cannot drag `@my-tuums/db` or the Better Auth instance into the bundle
+ * (the lint rule in `eslint.config.ts` enforces it).
  *
  * What is left here is what only a form knows:
  *
