@@ -1,4 +1,9 @@
-import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import {
+  WorkflowEntrypoint,
+  type WorkflowEvent,
+  type WorkflowStep,
+  type WorkflowStepConfig,
+} from "cloudflare:workers";
 import { createDatabase } from "@my-tuums/db";
 import {
   advanceStreamVideo,
@@ -186,6 +191,8 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
   }
 }
 
+type Duty = () => Promise<Rpc.Serializable<unknown>>;
+
 export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
   async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
     const entityId = event.payload.entityId;
@@ -224,14 +231,29 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> 
         if (!more) break;
       }
     } else {
-      await step.do("clean-moderation-email", async () => {
+      // Each duty is independent: one failing duty must not stop the others from
+      // running. Logs carry the step name only, never error contents.
+      const failedDuties: string[] = [];
+      const duty = async (
+        name: string,
+        ...rest: [callback: Duty] | [config: WorkflowStepConfig, callback: Duty]
+      ) => {
+        try {
+          if (rest.length === 1) await step.do(name, rest[0]);
+          else await step.do(name, rest[0], rest[1]);
+        } catch {
+          failedDuties.push(name);
+          console.error({ event: "maintenance_duty_failed", duty: name });
+        }
+      };
+      await duty("clean-moderation-email", async () => {
         try {
           return await cleanupModerationEmails(db);
         } catch {
           throw new Error("Moderation email cleanup is temporarily unavailable.");
         }
       });
-      await step.do("deliver-moderation-email", { timeout: "2 minutes" }, async () => {
+      await duty("deliver-moderation-email", { timeout: "2 minutes" }, async () => {
         try {
           return await deliverModerationEmails({
             db,
@@ -244,42 +266,42 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> 
           throw new Error("Moderation email recovery is temporarily unavailable.");
         }
       });
-      await step.do("clean-media", async () => {
+      await duty("clean-media", async () => {
         try {
           return await cleanupMediaIntents(db, createR2Storage(this.env.MEDIA));
         } catch {
           throw new Error("Media cleanup is temporarily unavailable.");
         }
       });
-      await step.do("expire-post-uploads", async () => {
+      await duty("expire-post-uploads", async () => {
         try {
           return await cleanupExpiredPostMediaUploads(db, createR2Storage(this.env.MEDIA));
         } catch {
           throw new Error("Post upload cleanup is temporarily unavailable.");
         }
       });
-      await step.do("clean-catalog-versions", async () => {
+      await duty("clean-catalog-versions", async () => {
         try {
           await cleanupGameCatalogVersions(db);
         } catch {
           throw new Error("Catalog cleanup is temporarily unavailable.");
         }
       });
-      await step.do("expire-processing", async () => {
+      await duty("expire-processing", async () => {
         try {
           return await expireStreamProcessing(db);
         } catch {
           throw new Error("Video deadline recovery is temporarily unavailable.");
         }
       });
-      await step.do("expire-uploads", async () => {
+      await duty("expire-uploads", async () => {
         try {
           return await expireStreamUploads(db);
         } catch {
           throw new Error("Video upload expiry is temporarily unavailable.");
         }
       });
-      await step.do(
+      await duty(
         "clean-stream",
         {
           timeout: "5 minutes",
@@ -296,7 +318,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> 
       // Optional push configuration must not prevent the existing maintenance steps.
       const pushPrivateKey = this.env.WEB_PUSH_PRIVATE_JWK;
       if (pushPrivateKey) {
-        await step.do("deliver-browser-push", { timeout: "3 minutes" }, async () => {
+        await duty("deliver-browser-push", { timeout: "3 minutes" }, async () => {
           try {
             const sender = await createPushSender(pushPrivateKey, `mailto:${this.env.EMAIL_FROM}`);
             return await deliverPushNotifications(db, sender);
@@ -305,6 +327,9 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> 
           }
         });
       }
+      // Fail the instance after every duty ran so monitoring still sees an errored run.
+      if (failedDuties.length > 0)
+        throw new Error(`Maintenance duties failed: ${failedDuties.join(", ")}.`);
     }
     return { jobId: entityId };
   }

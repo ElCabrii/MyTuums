@@ -66,8 +66,21 @@ const appealSecret = "synthetic-appeal-secret-at-least-32-characters";
 // which cannot serialize that signal at this compatibility date. Keep its
 // immediate response behind an in-process adapter, preserving the real Workflow.
 const jobsFixture = `
-import { GameSyncWorkflow as CatalogWorkflow } from "./jobs.js";
-export { default, VideoWorkflow, MaintenanceWorkflow } from "./jobs.js";
+import { GameSyncWorkflow as CatalogWorkflow, MaintenanceWorkflow as BaseMaintenance } from "./jobs.js";
+export { default, VideoWorkflow } from "./jobs.js";
+// Failing duties must surface immediately instead of waiting out production retry
+// delays. Only the retry policy changes; each duty keeps its own name and body.
+export class MaintenanceWorkflow extends BaseMaintenance {
+  run(event, step) {
+    const immediate = {
+      do: (name, ...rest) => {
+        const callback = rest.pop();
+        return step.do(name, { ...rest[0], retries: { limit: 0, delay: 0 } }, callback);
+      },
+    };
+    return super.run(event, immediate);
+  }
+}
 export class GameSyncWorkflow extends CatalogWorkflow {
   constructor(ctx, env) {
     super(ctx, { ...env, AI: { run: (model, input) => env.AI.run(model, input) } });
@@ -470,4 +483,47 @@ it("paginates R2 listings and deletes more than one provider batch", async () =>
   expect(await storage.listByPrefix("pagination/")).toHaveLength(1001);
   expect(await storage.removeByPrefix("pagination/")).toBe(1001);
   expect(await storage.listByPrefix("pagination/")).toEqual([]);
+}, 30_000);
+
+it("keeps running later minute duties when an early duty fails, then ends the instance errored", async () => {
+  const authorId = crypto.randomUUID();
+  const videoId = crypto.randomUUID();
+  await db
+    .insert(user)
+    .values({ id: authorId, email: `${authorId}@example.test`, name: "Synthetic overdue author" });
+  await db.batch([
+    db.insert(video).values({
+      id: videoId,
+      authorId,
+      state: "queued",
+      byteSize: 10,
+      streamCreatorId: `mytuums-test:${videoId}`,
+      streamUid: videoId.replaceAll("-", ""),
+      expiresAt: new Date(0),
+    }),
+    db.insert(videoSubmission).values({
+      videoId,
+      authorId,
+      content: "Overdue private submission",
+      isPrivate: true,
+    }),
+  ]);
+  // The first two duties read this table; renaming it makes them fail.
+  await binding.prepare("alter table moderation_email rename to moderation_email_offline").run();
+  const id = `recover-${Date.now()}`;
+  let instance: WorkflowInstance;
+  try {
+    instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    await expect
+      .poll(async () => (await instance.status()).status, { timeout: 20_000 })
+      .toBe("errored");
+  } finally {
+    await binding.prepare("alter table moderation_email_offline rename to moderation_email").run();
+  }
+  expect(await db.select().from(video).where(eq(video.id, videoId))).toMatchObject([
+    { state: "failed" },
+  ]);
+  expect(
+    await db.select().from(notification).where(eq(notification.videoId, videoId)),
+  ).toHaveLength(1);
 }, 30_000);
