@@ -10,7 +10,7 @@ import type { Database } from "@my-tuums/db";
 import { stampJoinBadges } from "@my-tuums/db/stamp-join-badges";
 import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
-import { validateProfileFieldsHook } from "./profile.js";
+import { shortenedName, validateProfileFieldsHook } from "./profile.js";
 import { validateLegalAcceptanceHook } from "./legal.js";
 import {
   isAllowedUsernameCharset,
@@ -77,10 +77,13 @@ const validateUserWrite = async (user: AuthUserWrite) => {
 const validateUserCreate = async (
   user: AuthUserWrite & Parameters<typeof validateLegalAcceptanceHook>[0],
   context: Parameters<typeof validateLegalAcceptanceHook>[1],
-): ReturnType<typeof validateUserWrite> => {
-  const normalized = await validateUserWrite(user);
+): Promise<{ data: { username?: string; displayUsername?: string; name?: string } }> => {
+  const shortened = shortenedName(user);
+  const normalized = await validateUserWrite(
+    shortened === null ? user : { ...user, name: shortened },
+  );
   await validateLegalAcceptanceHook(user, context);
-  return normalized;
+  return shortened === null ? normalized : { data: { ...normalized.data, name: shortened } };
 };
 
 export interface AuthOptions {

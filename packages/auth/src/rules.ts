@@ -317,6 +317,35 @@ export function hasCompletedOnboarding(
 }
 
 // --------------------------------------------------------------------------
+// Display name
+// --------------------------------------------------------------------------
+
+/**
+ * Long enough for a full name, short enough that every feed row, thread and
+ * DM list repeating it stays cheap. Counted in UTF-16 code units, like the bio.
+ */
+export const NAME_MAX_LENGTH = 50;
+
+/** Rejection for a display name over {@link NAME_MAX_LENGTH}. */
+export const NAME_TOO_LONG_MESSAGE = "Your display name must be 50 characters or fewer.";
+
+/** Whether a display name fits. Callers decide whether to trim first. */
+export function isNameWithinLimit(name: string): boolean {
+  return name.length <= NAME_MAX_LENGTH;
+}
+
+/**
+ * A name shortened to the bound, for the create path only (OAuth and One Tap
+ * sign-ups must not fail on a long provider name). Never ends on half of a
+ * surrogate pair.
+ */
+export function truncateName(name: string): string {
+  if (isNameWithinLimit(name)) return name;
+  const cut = name.slice(0, NAME_MAX_LENGTH);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+// --------------------------------------------------------------------------
 // Bio
 // --------------------------------------------------------------------------
 

@@ -36,6 +36,7 @@ const USERNAME_REQUIRED = "Username is required.";
 const USERNAME_LENGTH = "Username must be between 3 and 20 characters long.";
 const USERNAME_CHARS = "Username can only contain letters, numbers, underscores, and hyphens.";
 const NAME_REQUIRED = "Display Name is required.";
+const NAME_TOO_LONG = "Your display name must be 50 characters or fewer.";
 const EMAIL_INVALID = "Please enter a valid email address.";
 const PASSWORD_LENGTH = "Password must be at least 8 characters long.";
 const PASSWORD_MISMATCH = "Passwords do not match.";
@@ -94,6 +95,11 @@ describe("validateRegister", () => {
 
   it("requires a display name", () => {
     expect(validateRegister({ ...validFields, name: "" })).toBe(NAME_REQUIRED);
+  });
+
+  it("bounds the display name after trimming", () => {
+    expect(validateRegister({ ...validFields, name: "x".repeat(51) })).toBe(NAME_TOO_LONG);
+    expect(validateRegister({ ...validFields, name: ` ${"x".repeat(50)} ` })).toBeNull();
   });
 
   it("requires an email with an @", () => {

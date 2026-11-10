@@ -22,9 +22,12 @@ import {
   BIO_TOO_LONG_MESSAGE,
   isBioWithinLimit,
   isLocalePreference,
+  isNameWithinLimit,
   isThemePreference,
   LOCALE_PREFERENCE_INVALID_MESSAGE,
+  NAME_TOO_LONG_MESSAGE,
   THEME_PREFERENCE_INVALID_MESSAGE,
+  truncateName,
 } from "./rules.js";
 
 /** Message for any attempt to set an image field by hand — uploads are the only legitimate writer. */
@@ -48,6 +51,7 @@ export const PROVIDER_IMAGE_MAX_URL_LENGTH = 4096;
 type BetterAuthFieldValue = string | number | boolean | Date | object | null | undefined;
 
 export interface ProfileFieldWrite {
+  name?: BetterAuthFieldValue;
   bio?: BetterAuthFieldValue;
   image?: BetterAuthFieldValue;
   bannerImage?: BetterAuthFieldValue;
@@ -138,6 +142,17 @@ function assertNoClientOriginalImageWrite<Value>(value: Value): void {
 }
 
 /**
+ * The shortened display name for the create path, or `null` when the value is
+ * absent, not a string, or already fits — i.e. when nothing needs rewriting.
+ */
+export function shortenedName(user: ProfileFieldWrite): string | null {
+  const name = stringFieldValue(user.name);
+  if (name === null) return null;
+  const shortened = truncateName(name);
+  return shortened === name ? null : shortened;
+}
+
+/**
  * The rule Better Auth runs before a user row is created or updated, beside
  * `validateDateOfBirthHook`.
  *
@@ -159,6 +174,13 @@ export function validateProfileFieldsHook(user: ProfileFieldWrite): Promise<void
     const bio = stringFieldValue(user.bio);
     if (bio === null || !isBioWithinLimit(bio)) {
       throw new APIError("BAD_REQUEST", { message: BIO_TOO_LONG_MESSAGE });
+    }
+  }
+
+  if (!isBlank(user.name)) {
+    const name = stringFieldValue(user.name);
+    if (name === null || !isNameWithinLimit(name)) {
+      throw new APIError("BAD_REQUEST", { message: NAME_TOO_LONG_MESSAGE });
     }
   }
 

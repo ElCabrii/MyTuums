@@ -114,6 +114,10 @@ Each of these is a deliberate, non-default setting. The inline comment in
   none of them. `imageOriginal` and `bannerImageOriginal` are `input: false` —
   only the upload procedure in `packages/api` writes them, via Drizzle,
   bypassing hooks.
+- **The display name is bounded by `NAME_MAX_LENGTH` in `src/rules.ts`.** The
+  name is repeated on every row that joins its owner, like the images below.
+  Update-user refuses a longer name; the create path shortens it with
+  `truncateName`, so OAuth sign-ups never fail on a long provider name.
 - **`image`/`bannerImage` provider URLs are bounded to
   `PROVIDER_IMAGE_MAX_URL_LENGTH` (4 KiB).** The two columns are repeated on
   every feed row that joins their owner (the avatar join), so an unbounded URL

@@ -17,6 +17,7 @@ import {
   BIO_MAX_LENGTH,
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
   LEGAL_VERSION,
+  NAME_MAX_LENGTH,
   USERNAME_CANONICAL_WRITE_MESSAGE,
 } from "@my-tuums/auth/rules";
 
@@ -928,6 +929,28 @@ describe("profile field rules", () => {
     await expect(
       auth.api.updateUser({ body: { bio: "x".repeat(BIO_MAX_LENGTH) }, headers }),
     ).resolves.toBeDefined();
+  });
+
+  it("rejects a display name over the limit and accepts one exactly at it", async () => {
+    const { headers } = await signUp();
+
+    await expect(
+      auth.api.updateUser({ body: { name: "x".repeat(NAME_MAX_LENGTH + 1) }, headers }),
+    ).rejects.toThrow("Your display name must be 50 characters or fewer.");
+
+    await expect(
+      auth.api.updateUser({ body: { name: "x".repeat(NAME_MAX_LENGTH) }, headers }),
+    ).resolves.toBeDefined();
+  });
+
+  it("shortens an over-long name at sign-up instead of refusing the account", async () => {
+    const { email, body } = signUpBody({});
+    body.name = "x".repeat(NAME_MAX_LENGTH + 25);
+
+    await auth.api.signUpEmail({ body });
+
+    const [row] = await db.select({ name: user.name }).from(user).where(eq(user.email, email));
+    expect(row?.name).toBe("x".repeat(NAME_MAX_LENGTH));
   });
 
   it("rejects an image or banner URL long enough to amplify every feed row, and accepts one exactly at the bound", async () => {

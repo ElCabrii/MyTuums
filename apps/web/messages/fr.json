@@ -159,6 +159,7 @@
   "validation_username_characters": "Le nom d'utilisateur ne peut contenir que des lettres, des chiffres, des underscores et des tirets.",
   "validation_username_canonical_write": "Modifiez le pseudo via le champ du nom d'utilisateur, pas via celui du nom d'utilisateur affiché.",
   "validation_display_name_required": "Le nom affiché est requis.",
+  "validation_display_name_length": "Votre nom affiché ne doit pas dépasser 50 caractères.",
   "validation_email_invalid": "Veuillez saisir une adresse e-mail valide.",
   "validation_password_length": "Le mot de passe doit comporter au moins 8 caractères.",
   "validation_password_mismatch": "Les mots de passe ne correspondent pas.",

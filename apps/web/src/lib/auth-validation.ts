@@ -33,6 +33,8 @@ import {
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
   isAtLeastYearsOld,
   isBioWithinLimit,
+  isNameWithinLimit,
+  NAME_TOO_LONG_MESSAGE,
   parseDateOnlyParts,
   usernameRuleViolation,
 } from "@my-tuums/auth/rules";
@@ -110,11 +112,13 @@ export function validateEmail(rawEmail: string): string | null {
  *
  * The string is unchanged from when this was inline in `validateRegister`, so
  * the `validation_display_name_required` mapping in ./auth-error-message.ts
- * still hits.
+ * still hits. The length rule is the shared one, measured on the trimmed value
+ * like the bio; the server hook measures the stored string.
  */
 export function validateDisplayName(rawName: string): string | null {
-  if (!rawName.trim()) return "Display Name is required.";
-  return null;
+  const name = rawName.trim();
+  if (!name) return "Display Name is required.";
+  return isNameWithinLimit(name) ? null : NAME_TOO_LONG_MESSAGE;
 }
 
 /**

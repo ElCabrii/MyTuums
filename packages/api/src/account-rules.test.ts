@@ -14,7 +14,11 @@ import {
   LOCALE_PREFERENCE_INVALID_MESSAGE,
   LOCALE_PREFERENCES,
   MINIMUM_AGE_YEARS,
+  NAME_MAX_LENGTH,
+  NAME_TOO_LONG_MESSAGE,
+  isNameWithinLimit,
   normalizeUsername,
+  truncateName,
   parseDateOfBirthParts,
   parseDateOnlyParts,
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
@@ -240,6 +244,22 @@ describe("bio limit", () => {
   });
 });
 
+describe("display name limit", () => {
+  it("is inclusive at the bound", () => {
+    expect(isNameWithinLimit("")).toBe(true);
+    expect(isNameWithinLimit("x".repeat(NAME_MAX_LENGTH))).toBe(true);
+    expect(isNameWithinLimit("x".repeat(NAME_MAX_LENGTH + 1))).toBe(false);
+  });
+
+  it("truncates only what is over the bound, never splitting a surrogate pair", () => {
+    expect(truncateName("Alice")).toBe("Alice");
+    expect(truncateName("x".repeat(NAME_MAX_LENGTH + 25))).toHaveLength(NAME_MAX_LENGTH);
+    const cut = truncateName(`${"x".repeat(NAME_MAX_LENGTH - 1)}😀`);
+    expect(cut).toHaveLength(NAME_MAX_LENGTH - 1);
+    expect(cut).toBe("x".repeat(NAME_MAX_LENGTH - 1));
+  });
+});
+
 describe("stored preferences", () => {
   it("offers exactly the values the settings page renders", () => {
     // `apps/web/src/atoms/theme.ts` narrows to exactly these three and
@@ -300,6 +320,7 @@ describe("legal consent predicate", () => {
 describe("rejection messages", () => {
   it("states the bound each one is about", () => {
     expect(BIO_TOO_LONG_MESSAGE).toContain(String(BIO_MAX_LENGTH));
+    expect(NAME_TOO_LONG_MESSAGE).toContain(String(NAME_MAX_LENGTH));
     expect(USERNAME_LENGTH_MESSAGE).toContain(String(USERNAME_MIN_LENGTH));
     expect(USERNAME_LENGTH_MESSAGE).toContain(String(USERNAME_MAX_LENGTH));
     expect(DOB_UNDER_AGE_MESSAGE).toContain(String(MINIMUM_AGE_YEARS));
