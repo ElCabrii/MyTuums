@@ -84,4 +84,85 @@ export default tseslint.config(
       "@typescript-eslint/require-await": "error",
     },
   },
+  // The browser-safe boundary (CONTEXT.md, "The browser-safe subpaths stay
+  // dependency-free"): apps/web may take only these subpaths of the API and
+  // auth packages, plus types from the API root. A value import of a package
+  // root would bundle the router, the schema and Better Auth into the SPA.
+  {
+    files: ["apps/web/**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@my-tuums/api",
+              allowTypeImports: true,
+              message:
+                "apps/web may import only types from the API root; use a browser-safe subpath for values.",
+            },
+            {
+              name: "@my-tuums/auth",
+              message: "apps/web may import only @my-tuums/auth/rules.",
+            },
+            {
+              name: "@my-tuums/db",
+              message: "apps/web must never import the database package.",
+            },
+          ],
+          patterns: [
+            {
+              group: [
+                "@my-tuums/api/*",
+                "!@my-tuums/api/constants",
+                "!@my-tuums/api/badges",
+                "!@my-tuums/api/dimensions",
+                "!@my-tuums/api/post-image",
+                "!@my-tuums/api/roles",
+              ],
+              message: "apps/web may import only the browser-safe API subpaths.",
+            },
+            {
+              group: ["@my-tuums/auth/*", "!@my-tuums/auth/rules"],
+              message: "apps/web may import only @my-tuums/auth/rules.",
+            },
+            {
+              group: ["@my-tuums/db/*"],
+              message: "apps/web must never import the database package.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // The browser-safe modules themselves must not reach server code; their own
+  // relative imports stay within this list.
+  {
+    files: [
+      "packages/api/src/{constants,badges,dimensions,post-image,post-image-validation,roles}.ts",
+      "packages/auth/src/rules.ts",
+    ],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@my-tuums/*",
+                "drizzle-orm",
+                "drizzle-orm/*",
+                "better-auth",
+                "better-auth/*",
+                "node:*",
+                "cloudflare:*",
+              ],
+              message:
+                "Browser-safe modules must not import server, database or runtime packages.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 );
