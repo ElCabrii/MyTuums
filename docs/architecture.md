@@ -332,7 +332,8 @@ sides by CI. See [operations.md](operations.md).
   `apps/server/worker/media.ts` generates allowlisted widths on demand with
   Cloudflare Images and stores them in R2. A failed transformation serves the
   base image. Eligible immutable images can use a six-hour internal Workers
-  Cache API entry after authorization; profile originals are excluded. The
+  Cache API entry after authorization; profile originals and purgeable link-card images are
+  excluded. The
   browser response remains private and uncached, even for a cache hit.
 - **Reconciliation.** The reconciler deletes objects with no live reference or
   upload intent. It lists the bucket **before** reading all pending and published

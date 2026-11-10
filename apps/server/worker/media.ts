@@ -70,12 +70,15 @@ const MEDIA_CACHE_PATH_PREFIX = "/__media-edge-cache/";
 
 /**
  * Profile originals (`.orig`) are owner-only source material with little
- * repeat-view value; they stay out of the cache. Everything else the resolver
- * serves — post images, profile displays, link-card and game-cover images,
- * plus derived variants — lives under immutable UUID keys.
+ * repeat-view value; they stay out of the cache. Link-card images are
+ * purgeable by moderation and authorize with a constant, so a cached copy
+ * would outlive the purge; they always read R2, where the purge has already
+ * deleted the object. Everything else the resolver serves — post images,
+ * profile displays, game-cover images, plus derived variants — lives under
+ * immutable UUID keys.
  */
 function cacheEligible(key: string): boolean {
-  return !key.includes(".orig");
+  return !key.includes(".orig") && !key.startsWith("link-cards/");
 }
 
 /**

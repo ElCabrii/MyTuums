@@ -354,7 +354,7 @@ layer (issue #405) in the application Worker: the per-request D1 authorization
 runs before any cache consultation and again before delivering cached bytes,
 the cache key is a synthetic canonical URL derived from the object key alone
 (no cookies, session headers, query strings or viewer identity), profile
-originals (`.orig`) are excluded, and every browser-facing response stays
+originals (`.orig`) and link-card images (purgeable) are excluded, and every browser-facing response stays
 `private, no-store` — the stored cache copy is a separate internal response
 with a bounded TTL. No Cache Rule sits in front of `/media/*`, so no cache
 path can bypass the Worker authorization boundary. Only aggregate
@@ -432,7 +432,8 @@ not the boundary:
   change during I/O can still refuse delivery. Eligible immutable image bytes
   may be shared in a six-hour internal Workers Cache API entry, keyed only by
   object key. The cache never makes the authorization decision. Profile
-  originals (`.orig`) are excluded from that cache.
+  originals (`.orig`) and link-card images (so a moderation purge takes effect
+  at once) are excluded from that cache.
 - Every key is authorized **per viewer**, post attachments included
   (`canViewPostMedia`): a moderator may inspect a reported or tombstoned post,
   and an ordinary reader must clear both post tombstones and the author
