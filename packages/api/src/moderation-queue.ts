@@ -25,7 +25,7 @@ import { postAttachmentsSelection, type PostAttachment } from "./post-media.js";
 import { moderatorProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { jsonDecoder, runSql, textIn } from "./sql.js";
-import { publicUserColumns } from "./users.js";
+import { publicUserColumns, userCardColumns } from "./users.js";
 import { effectivelyBanned } from "./visibility.js";
 import { quotedPostEvidence } from "./posts.js";
 
@@ -424,13 +424,7 @@ export const queueRouter = {
                   body: message.body,
                   createdAt: message.createdAt,
                   deletedAt: message.deletedAt,
-                  sender: {
-                    id: user.id,
-                    name: user.name,
-                    username: user.username,
-                    displayUsername: user.displayUsername,
-                    image: user.image,
-                  },
+                  sender: userCardColumns(),
                   // The sender's sentence state — the actions a message case
                   // offers are the sender's, so the case view must show what
                   // the sender is already under (the user target's own rule).
@@ -484,13 +478,7 @@ export const queueRouter = {
                     removedReason: post.removedReason,
                     editedAt: post.editedAt,
                     attachments: postAttachmentsSelection(true),
-                    author: {
-                      id: user.id,
-                      name: user.name,
-                      username: user.username,
-                      displayUsername: user.displayUsername,
-                      image: user.image,
-                    },
+                    author: userCardColumns(),
                   })
                   .from(post)
                   .innerJoin(user, eq(user.id, post.authorId))
@@ -758,13 +746,7 @@ async function loadPreviews(
         // exactly what a moderator is here to look at, and the row should agree
         // with the case dialog the same click opens.
         attachments: postAttachmentsSelection(true),
-        author: {
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
-        },
+        author: userCardColumns(),
       })
       .from(post)
       .innerJoin(user, eq(user.id, post.authorId))
@@ -790,13 +772,7 @@ async function loadPreviews(
         id: message.id,
         body: message.body,
         deletedAt: message.deletedAt,
-        sender: {
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
-        },
+        sender: userCardColumns(),
       })
       .from(message)
       .innerJoin(user, eq(user.id, message.senderId))
@@ -814,11 +790,7 @@ async function loadPreviews(
   if (userIds.length > 0) {
     const rows = await db
       .select({
-        id: user.id,
-        name: user.name,
-        username: user.username,
-        displayUsername: user.displayUsername,
-        image: user.image,
+        ...userCardColumns(),
         banned: effectivelyBanned,
         banExpires: user.banExpires,
       })
