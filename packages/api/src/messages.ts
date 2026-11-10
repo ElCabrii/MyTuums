@@ -47,6 +47,7 @@ import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { requireStorage } from "./profile-media.js";
 import { effectivelyBanned } from "./visibility.js";
+import { userCardColumns } from "./users.js";
 
 /**
  * Direct and group messaging. Direct threads retain their unique pair and
@@ -676,13 +677,7 @@ export const messageRouter = {
             and ${message.createdAt} > coalesce(${conversationParticipant.lastReadAt}, 0))`.mapWith(
           Number,
         ),
-        user: {
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
-        },
+        user: userCardColumns(),
       };
       const page = await keysetPage({
         codec: conversationCursor,
@@ -745,13 +740,7 @@ export const messageRouter = {
         name: conversation.name,
         members: groupMembersSelection(),
         lastMessageAt: conversation.lastMessageAt,
-        user: {
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
-        },
+        user: userCardColumns(),
       };
       const page = await keysetPage({
         codec: requestCursor,
@@ -817,13 +806,7 @@ export const messageRouter = {
           members: groupMembersSelection(),
           lastReadAt: conversationParticipant.lastReadAt,
           status: conversationParticipant.status,
-          user: {
-            id: user.id,
-            name: user.name,
-            username: user.username,
-            displayUsername: user.displayUsername,
-            image: user.image,
-          },
+          user: userCardColumns(),
         })
         .from(conversationParticipant)
         .innerJoin(conversation, eq(conversation.id, conversationParticipant.conversationId))
@@ -1101,13 +1084,7 @@ export const messageRouter = {
                 or (c.user_a_id = ${input.userId} and c.user_b_id = ${me}))
             limit 1
           )`.mapWith(Boolean),
-          user: {
-            id: user.id,
-            name: user.name,
-            username: user.username,
-            displayUsername: user.displayUsername,
-            image: user.image,
-          },
+          user: userCardColumns(),
         })
         .from(user)
         .where(and(eq(user.id, input.userId), sql`not ${blockedBetween(me, input.userId)}`))
