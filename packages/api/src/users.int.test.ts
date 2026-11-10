@@ -4,6 +4,7 @@ import { call } from "@orpc/server";
 import { userBlock } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./router.js";
+import { userCardColumns } from "./users.js";
 import {
   anonContext,
   contextFor,
@@ -23,6 +24,14 @@ beforeAll(async () => {
 afterAll(async () => {
   await truncateAll();
   await closeDb();
+});
+
+describe("userCardColumns", () => {
+  it("is exactly the five author-card columns — widening it should fail this test", () => {
+    expect(Object.keys(userCardColumns()).sort()).toEqual(
+      ["displayUsername", "id", "image", "name", "username"].sort(),
+    );
+  });
 });
 
 describe("user.byUsername", () => {
