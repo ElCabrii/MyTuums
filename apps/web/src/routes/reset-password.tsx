@@ -33,18 +33,20 @@ export const Route = createFileRoute("/reset-password")({
    * Two params, and both arrive from *outside*: BetterAuth's own server
    * appends them when it validates the token from the email link — `?token=`
    * on success, `?error=INVALID_TOKEN` on a bad or expired one — and redirects
-   * the browser here. Same narrowing rule as /login's `?error=`: narrowed to a
-   * string, never trusted.
+   * the browser here. The router reads every query value as text
+   * (`lib/search-params.ts`), so the token reaches the reset request exactly
+   * as BetterAuth wrote it, even if it is all digits, and any `?error=` other
+   * than `INVALID_TOKEN` is just an unknown code. Neither is trusted: the
+   * server checks the token on submit.
    */
   validateSearch: (search) => resetPasswordSearchSchema.parse(search),
 });
 
+/** The two params BetterAuth's reset-password redirect carries, both optional. */
 const resetPasswordSearchSchema = z.object({
   token: z.string().optional(),
   error: z.string().optional(),
 });
-
-/** The two params BetterAuth's reset-password redirect carries, both optional. */
 
 /**
  * The token stage of a password reset.

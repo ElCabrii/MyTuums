@@ -107,7 +107,9 @@ Not fixed in this run; each needs its own plan or an owner decision.
   `verify-email.tsx` and `two-factor.tsx` use `z.string().optional()`; the router JSON-parses
   query values, so `?error=true` or an all-digit token errors the route, and a long all-digit
   token loses precision before any schema sees it. The fix belongs at the router's search parser,
-  not in per-route coercion.
+  not in per-route coercion. **Fixed after the run**: `apps/web/src/lib/search-params.ts` reads
+  every query value as text, which also replaced plan 020's per-route coercion on `/search` and
+  `/discover`.
 - **Stale `/media` rationale.** `apps/web/pwa-plugin.ts`, `apps/web/vite.config.ts` and
   `apps/web/src/lib/pwa-plugin.test.ts` still explain the service worker's and the dev proxy's
   handling of `/media` by a 302 to a presigned bucket URL; the Worker now streams media

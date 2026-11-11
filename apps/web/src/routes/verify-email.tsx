@@ -12,9 +12,10 @@ export const Route = createFileRoute("/verify-email")({
    * `error` arrives from *outside*: Better Auth's `/verify-email` endpoint
    * appends `?error=<code>` (`TOKEN_EXPIRED`, `INVALID_TOKEN`,
    * `USER_NOT_FOUND`, `INVALID_USER`) to the callbackURL when a verification
-   * link is bad, and redirects the browser here. Narrowed to a string, never
-   * trusted — and every code maps to the same generic message below, so the
-   * page cannot become an account-existence oracle (issue #172).
+   * link is bad, and redirects the browser here. Read as the text the URL
+   * carried (`lib/search-params.ts`), never trusted — and every code maps to
+   * the same generic message, so the page cannot become an account-existence
+   * oracle (issue #172).
    */
   validateSearch: (search) => verifyEmailSearchSchema.parse(search),
 });
