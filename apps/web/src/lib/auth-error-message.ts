@@ -8,6 +8,7 @@ const validationMessages = {
   "Change a handle through the username field, not the display username field.": () =>
     m.validation_username_canonical_write(),
   "Display Name is required.": () => m.validation_display_name_required(),
+  "Your display name must be 50 characters or fewer.": () => m.validation_display_name_length(),
   "Please enter a valid email address.": () => m.validation_email_invalid(),
   "Password must be at least 8 characters long.": () => m.validation_password_length(),
   "Passwords do not match.": () => m.validation_password_mismatch(),

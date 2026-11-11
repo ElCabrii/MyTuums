@@ -12,11 +12,11 @@ import { createHmac, randomUUID } from "node:crypto";
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
 import { desc, eq, like } from "drizzle-orm";
-import { PROVIDER_IMAGE_MAX_URL_LENGTH } from "@my-tuums/auth";
 import {
   BIO_MAX_LENGTH,
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
   LEGAL_VERSION,
+  NAME_MAX_LENGTH,
   USERNAME_CANONICAL_WRITE_MESSAGE,
 } from "@my-tuums/auth/rules";
 
@@ -930,30 +930,51 @@ describe("profile field rules", () => {
     ).resolves.toBeDefined();
   });
 
-  it("rejects an image or banner URL long enough to amplify every feed row, and accepts one exactly at the bound", async () => {
+  it("rejects a display name over the limit and accepts one exactly at it", async () => {
     const { headers } = await signUp();
 
-    // A provider avatar is a couple of hundred characters; this is orders of
-    // magnitude past that, still shaped like a real URL so only the length
-    // bound (not the scheme or parse checks) can trip.
-    const prefix = "https://cdn.example.test/avatar/";
-    const suffix = ".png";
-    const oversized = `${prefix}${"a".repeat(PROVIDER_IMAGE_MAX_URL_LENGTH - prefix.length - suffix.length + 1)}${suffix}`;
-    expect(oversized.length).toBe(PROVIDER_IMAGE_MAX_URL_LENGTH + 1);
+    await expect(
+      auth.api.updateUser({ body: { name: "x".repeat(NAME_MAX_LENGTH + 1) }, headers }),
+    ).rejects.toThrow("Your display name must be 50 characters or fewer.");
+
+    await expect(
+      auth.api.updateUser({ body: { name: "x".repeat(NAME_MAX_LENGTH) }, headers }),
+    ).resolves.toBeDefined();
+  });
+
+  it("shortens an over-long name at sign-up instead of refusing the account", async () => {
+    const { email, body } = signUpBody({});
+    body.name = "x".repeat(NAME_MAX_LENGTH + 25);
+
+    await auth.api.signUpEmail({ body });
+
+    const [row] = await db.select({ name: user.name }).from(user).where(eq(user.email, email));
+    expect(row?.name).toBe("x".repeat(NAME_MAX_LENGTH));
+  });
+
+  it("refuses any image or banner URL written through update-user, and lets a clear through", async () => {
+    const { headers } = await signUp();
+
     // Asserted as the literal, because the web app's render-boundary lookup
     // (lib/auth-error-message.ts) is keyed on exactly this sentence — a drift
     // here must fail this test so the translation table is updated too.
-    await expect(auth.api.updateUser({ body: { image: oversized }, headers })).rejects.toThrow(
-      "Profile images are set by uploading a file.",
-    );
     await expect(
-      auth.api.updateUser({ body: { bannerImage: oversized }, headers }),
+      auth.api.updateUser({ body: { image: "https://cdn.example.test/a.png" }, headers }),
+    ).rejects.toThrow("Profile images are set by uploading a file.");
+    await expect(
+      auth.api.updateUser({ body: { bannerImage: "https://cdn.example.test/a.png" }, headers }),
     ).rejects.toThrow("Profile images are set by uploading a file.");
 
-    // The bound is inclusive, like the bio's — a URL exactly at it passes.
-    const atBound = `${prefix}${"a".repeat(PROVIDER_IMAGE_MAX_URL_LENGTH - prefix.length - suffix.length)}${suffix}`;
-    expect(atBound.length).toBe(PROVIDER_IMAGE_MAX_URL_LENGTH);
-    await expect(auth.api.updateUser({ body: { image: atBound }, headers })).resolves.toBeDefined();
+    await expect(auth.api.updateUser({ body: { image: null }, headers })).resolves.toBeDefined();
+  });
+
+  it("refuses an image at email sign-up", async () => {
+    const { body } = signUpBody({});
+    body.image = "https://cdn.example.test/a.png";
+
+    await expect(auth.api.signUpEmail({ body })).rejects.toThrow(
+      "Profile images are set by uploading a file.",
+    );
   });
 
   it("rejects a theme or locale outside the offered values", async () => {

@@ -340,6 +340,9 @@ describe("ranked global (For you)", () => {
       { context: rankedContext(viewer) },
     );
     expect(second.ranking?.snapshotId).toBe(snapshotId);
+    // Suggestions ride the first page only; cursor pages keep the shape, empty.
+    expect(first.ranking?.suggestions.length).toBeGreaterThan(0);
+    expect(second.ranking?.suggestions).toEqual([]);
     const firstIds = first.items.map((item) => item.id);
     const secondIds = second.items.map((item) => item.id);
     expect(secondIds).toHaveLength(2);

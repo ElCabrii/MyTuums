@@ -47,6 +47,7 @@ import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { requireStorage } from "./profile-media.js";
 import { effectivelyBanned } from "./visibility.js";
+import { userCardColumns } from "./users.js";
 
 /**
  * Direct and group messaging. Direct threads retain their unique pair and
@@ -77,6 +78,22 @@ function blockedBetween(me: string, other: string | SQLWrapper) {
   return sql`exists (select 1 from ${userBlock}
     where (${userBlock.blockerId} = ${me} and ${userBlock.blockedId} = ${other})
        or (${userBlock.blockerId} = ${other} and ${userBlock.blockedId} = ${me}))`;
+}
+
+/**
+ * Whether a pending row is worth showing in the viewer's requests: a one-to-one
+ * request must not cross a block; a group invitation needs at least one joined
+ * member (a join is refused otherwise) and must not come from an inviter the
+ * viewer has a block with in either direction. Hidden silently, so the
+ * inviter learns nothing.
+ */
+function requestVisible(me: string) {
+  return sql`(case when ${conversation.kind} = 'group'
+    then exists (select 1 from ${conversationParticipant} joined
+        where joined.conversation_id = ${conversation.id} and joined.membership = 'joined')
+      and (${conversationParticipant.invitedBy} is null
+        or not ${blockedBetween(me, conversationParticipant.invitedBy)})
+    else not ${blockedBetween(me, otherOfConversation(me))} end)`;
 }
 
 /** The conversation row's other participant, whichever side the viewer is on. */
@@ -676,13 +693,7 @@ export const messageRouter = {
             and ${message.createdAt} > coalesce(${conversationParticipant.lastReadAt}, 0))`.mapWith(
           Number,
         ),
-        user: {
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
-        },
+        user: userCardColumns(),
       };
       const page = await keysetPage({
         codec: conversationCursor,
@@ -745,13 +756,7 @@ export const messageRouter = {
         name: conversation.name,
         members: groupMembersSelection(),
         lastMessageAt: conversation.lastMessageAt,
-        user: {
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
-        },
+        user: userCardColumns(),
       };
       const page = await keysetPage({
         codec: requestCursor,
@@ -773,7 +778,7 @@ export const messageRouter = {
                 eq(conversationParticipant.userId, me),
                 eq(conversationParticipant.status, "pending"),
                 sql`${conversationParticipant.membership} in ('joined', 'invited')`,
-                sql`(${conversation.kind} = 'group' or not ${blockedBetween(me, otherOfConversation(me))})`,
+                requestVisible(me),
                 cursorFilter,
               ),
             )
@@ -817,13 +822,7 @@ export const messageRouter = {
           members: groupMembersSelection(),
           lastReadAt: conversationParticipant.lastReadAt,
           status: conversationParticipant.status,
-          user: {
-            id: user.id,
-            name: user.name,
-            username: user.username,
-            displayUsername: user.displayUsername,
-            image: user.image,
-          },
+          user: userCardColumns(),
         })
         .from(conversationParticipant)
         .innerJoin(conversation, eq(conversation.id, conversationParticipant.conversationId))
@@ -930,7 +929,7 @@ export const messageRouter = {
               eq(conversationParticipant.userId, me),
               eq(conversationParticipant.status, "pending"),
               sql`${conversationParticipant.membership} in ('joined', 'invited')`,
-              notBlocked,
+              requestVisible(me),
             ),
           ),
       ]);
@@ -1101,13 +1100,7 @@ export const messageRouter = {
                 or (c.user_a_id = ${input.userId} and c.user_b_id = ${me}))
             limit 1
           )`.mapWith(Boolean),
-          user: {
-            id: user.id,
-            name: user.name,
-            username: user.username,
-            displayUsername: user.displayUsername,
-            image: user.image,
-          },
+          user: userCardColumns(),
         })
         .from(user)
         .where(and(eq(user.id, input.userId), sql`not ${blockedBetween(me, input.userId)}`))

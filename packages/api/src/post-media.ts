@@ -314,9 +314,9 @@ export const postAttachments = postAttachmentsSelection();
  * opposite reason: `cleanupDeletedPostAttachments` reaps those objects, so
  * there would be nothing behind the signature anyway.
  *
- * Variant keys (`…/uuid.png.w640.webp`, `media-variants.ts`) never reach this
- * function: `createMediaResolver` strips the marker and authorizes the BASE
- * key, which is what the row stores — so a variant is exactly as visible as
+ * Variant keys (`…/uuid.png.w640.webp`) never reach this
+ * function: the Worker media route (`apps/server/worker/media.ts`) strips the
+ * marker and authorizes the BASE key, which is what the row stores — so a variant is exactly as visible as
  * the object it derives from.
  */
 export async function canViewPostMedia(

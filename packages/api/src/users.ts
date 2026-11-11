@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, not, sql } from "drizzle-orm";
+import { and, desc, eq, not, sql, type Column } from "drizzle-orm";
 import type { Database } from "@my-tuums/db";
 import { follow, followRequest, user, userBadge } from "@my-tuums/db/schema";
 import { normalizeUsername, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@my-tuums/auth/rules";
@@ -20,6 +20,40 @@ import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { replaceProfileMedia, removeProfileMedia, requireStorage } from "./profile-media.js";
 import { effectivelyBanned, invisibleUser, privateUserHidden, visibleUser } from "./visibility.js";
+
+type UserCardTable = {
+  id: Column;
+  name: Column;
+  username: Column;
+  displayUsername: Column;
+  image: Column;
+};
+type UserCard<T extends UserCardTable> = {
+  id: T["id"];
+  name: T["name"];
+  username: T["username"];
+  displayUsername: T["displayUsername"];
+  image: T["image"];
+};
+
+/**
+ * The author card: the five columns every surface that names an account
+ * (post authors, message and notification counterparts, moderation subjects)
+ * shows. Defined once so no surface can grow a column the others lack, and
+ * so none can pick up an email address by hand-selecting one. Takes the table
+ * so aliased joins of `user` share the definition.
+ */
+export function userCardColumns(): UserCard<typeof user>;
+export function userCardColumns<T extends UserCardTable>(u: T): UserCard<T>;
+export function userCardColumns(u: UserCardTable = user): UserCard<UserCardTable> {
+  return {
+    id: u.id,
+    name: u.name,
+    username: u.username,
+    displayUsername: u.displayUsername,
+    image: u.image,
+  };
+}
 
 /**
  * The public shape of a user — deliberately not `select()`-all.

@@ -1,9 +1,16 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { notification, post, postAttachment, postMediaUpload, user } from "@my-tuums/db/schema";
+import {
+  notification,
+  post,
+  postAttachment,
+  postMediaUpload,
+  user,
+  userBlock,
+} from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
 import { createTestUser, testStorage, testStorageObjects, truncateAll } from "./testing/harness.js";
-import { publishPost } from "./post-publication.js";
+import { publishPost, resolvePostTarget } from "./post-publication.js";
 import {
   beginPostMediaUpload,
   cleanupExpiredPostMediaUploads,
@@ -51,6 +58,39 @@ describe("D1 post publication", () => {
       await db.select().from(notification).where(eq(notification.postId, selfReplyId)),
     ).toEqual([]);
   });
+
+  it.each([
+    ["reply", "parentId", "The post you replied to no longer exists."],
+    ["quote", "quotedPostId", "The post you quoted no longer exists."],
+  ] as const)(
+    "refuses a %s whose target hid itself after it was resolved",
+    async (type, field, message) => {
+      const author = await createTestUser();
+      const targetAuthor = await createTestUser();
+      const [target] = await db
+        .insert(post)
+        .values({ authorId: targetAuthor.id, content: "Target" })
+        .returning();
+      expect(await resolvePostTarget(db, author.id, target.id)).toBeDefined();
+      await db.insert(userBlock).values({ blockerId: targetAuthor.id, blockedId: author.id });
+      const postId = crypto.randomUUID();
+      await expect(
+        publishPost(db, {
+          postId,
+          authorId: author.id,
+          content: "Late",
+          parentId: field === "parentId" ? target.id : null,
+          quotedPostId: field === "quotedPostId" ? target.id : null,
+          parentAuthorId: field === "parentId" ? targetAuthor.id : undefined,
+          quotedAuthorId: field === "quotedPostId" ? targetAuthor.id : undefined,
+          isPrivate: false,
+          attachments: [],
+        }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", message });
+      expect(await db.select().from(post).where(eq(post.id, postId))).toEqual([]);
+      expect(await db.select().from(notification).where(eq(notification.type, type))).toEqual([]);
+    },
+  );
 
   it("rolls back attachments and the post when a later notice cannot commit", async () => {
     const author = await createTestUser();

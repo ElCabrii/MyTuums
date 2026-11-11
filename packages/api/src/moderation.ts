@@ -41,7 +41,7 @@ import { moderatorProcedure, protectedProcedure, rateLimit, staffProcedure } fro
 import { RATE_LIMITS } from "./rate-limit.js";
 import { roleAtLeast, roleRank, USER_ROLES } from "./roles.js";
 import { matchesUserQuery, userQueryRank } from "./search.js";
-import { publicUserColumns } from "./users.js";
+import { publicUserColumns, userCardColumns } from "./users.js";
 
 /**
  * The moderation router (issue #38): reports, blocks, the staff actions and
@@ -99,11 +99,7 @@ const reportInput = z.discriminatedUnion("targetType", [
  * renders exactly like a row of the roster it is about to join.
  */
 const rosterColumns = {
-  id: user.id,
-  name: user.name,
-  username: user.username,
-  displayUsername: user.displayUsername,
-  image: user.image,
+  ...userCardColumns(),
   role: user.role,
 };
 
@@ -345,6 +341,7 @@ export const moderationRouter = {
       await removePost(context, {
         postId: input.postId,
         actorId: context.user.id,
+        actorRole: context.user.role ?? "user",
         reason: input.reason,
       });
       return { postId: input.postId, removed: true };
@@ -361,6 +358,7 @@ export const moderationRouter = {
       await restorePost(context, {
         postId: input.postId,
         actorId: context.user.id,
+        actorRole: context.user.role ?? "user",
         note: input.note,
       });
       return { postId: input.postId, restored: true };
@@ -550,20 +548,8 @@ export const moderationRouter = {
         note: moderationAction.note,
         details: moderationAction.details,
         createdAt: moderationAction.createdAt,
-        actor: {
-          id: actorTable.id,
-          name: actorTable.name,
-          username: actorTable.username,
-          displayUsername: actorTable.displayUsername,
-          image: actorTable.image,
-        },
-        targetUser: {
-          id: targetUserTable.id,
-          name: targetUserTable.name,
-          username: targetUserTable.username,
-          displayUsername: targetUserTable.displayUsername,
-          image: targetUserTable.image,
-        },
+        actor: userCardColumns(actorTable),
+        targetUser: userCardColumns(targetUserTable),
       };
       return keysetPage({
         codec: auditCursor,

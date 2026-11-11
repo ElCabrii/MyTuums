@@ -60,15 +60,20 @@ export async function makeAppealUrl(
 /** State, audit, notifications and email content commit in one guarded D1 batch. */
 export async function removePostEffect(
   context: AppealContext,
-  args: { postId: string; actorId: string; reason: string },
+  args: { postId: string; actorId: string; actorRole: string; reason: string },
   closeAppeals = false,
 ): Promise<{ pending: PendingEmail[] }> {
-  const target = await moderatePost(context.db, {
-    ...args,
-    operation: "remove",
-    closeAppeals,
-    emailLocale: localeFromRequest(context.headers),
-  });
+  const { actorRole, ...rest } = args;
+  const target = await moderatePost(
+    context.db,
+    {
+      ...rest,
+      operation: "remove",
+      closeAppeals,
+      emailLocale: localeFromRequest(context.headers),
+    },
+    { id: args.actorId, role: actorRole },
+  );
   return { pending: [{ sourceId: target.actionId, userId: target.authorId }] };
 }
 
@@ -146,10 +151,21 @@ export async function restoreRoleEffect(
 
 export async function restorePostEffect(
   db: Database,
-  args: { postId: string; actorId: string; note?: string; emailLocale?: EmailLocale },
+  args: {
+    postId: string;
+    actorId: string;
+    actorRole: string;
+    note?: string;
+    emailLocale?: EmailLocale;
+  },
   closeAppeals = false,
 ): Promise<{ pending: PendingEmail[] }> {
-  const target = await moderatePost(db, { ...args, operation: "restore", closeAppeals });
+  const { actorRole, ...rest } = args;
+  const target = await moderatePost(
+    db,
+    { ...rest, operation: "restore", closeAppeals },
+    { id: args.actorId, role: actorRole },
+  );
   return {
     pending: target.changed ? [{ sourceId: target.actionId, userId: target.authorId }] : [],
   };
@@ -199,7 +215,7 @@ export async function refuseIfAuthorDeleted(db: Database, postId: string): Promi
  */
 export async function removePost(
   context: EffectContext & AppealContext,
-  args: { postId: string; actorId: string; reason: string },
+  args: { postId: string; actorId: string; actorRole: string; reason: string },
 ): Promise<void> {
   // Outside the effect transaction on purpose: when it fires, the withdrawal
   // has already committed, and the refusal must not roll it back.
@@ -211,7 +227,7 @@ export async function removePost(
 /** Restores a removed post and emails the author when something was actually restored. */
 export async function restorePost(
   context: EffectContext,
-  args: { postId: string; actorId: string; note?: string },
+  args: { postId: string; actorId: string; actorRole: string; note?: string },
 ): Promise<void> {
   // Same placement as `removePost`'s guard: the author-deleted withdrawal
   // must commit before the refusal, not roll back with it.

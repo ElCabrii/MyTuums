@@ -12,13 +12,23 @@ export const Route = createFileRoute("/discover")({
    * Discover filters live in the URL so a filtered view is shareable and the
    * back button restores it — the same stance as the `/games` sort. Both are
    * free-text from outside (a hashtag click navigates with `?game=slug`), so
-   * anything that is not a string is dropped and the page renders unfiltered
-   * instead of erroring the route.
+   * a number or boolean the router parsed out of the URL (`?q=2077`) is read
+   * as its text, and anything else that is not a string is dropped: the page
+   * renders unfiltered instead of erroring the route.
    */
   validateSearch: (search) => discoverSearchSchema.parse(search),
 });
 
-const discoverSearchSchema = z.object({
-  q: z.string().trim().optional(),
-  game: z.string().trim().optional(),
-});
+/**
+ * The router JSON-parses each query value, so `?q=2077` arrives as a number and
+ * `?q=true` as a boolean. Those become their text; anything else that is not a
+ * string (an object, an array, `null`) is dropped.
+ */
+const freeText = z
+  .union([z.string(), z.number(), z.boolean()])
+  .transform(String)
+  .pipe(z.string().trim())
+  .optional()
+  .catch(undefined);
+
+export const discoverSearchSchema = z.object({ q: freeText, game: freeText });

@@ -200,6 +200,25 @@ it("serves authorized R2 images and derives bounded variants in the Worker runti
         .status,
     ).toBe(404);
 
+    // Link-card images are purgeable by moderation, which deletes the stored
+    // object; they authorize with a constant, so a cached copy would outlive
+    // the purge. They always read R2.
+    const linkCardKey = "link-cards/55555555-5555-4555-8555-555555555555.png";
+    await bucket.put(linkCardKey, bytes, { httpMetadata: { contentType: "image/png" } });
+    const linkCardHeaders = { "x-authorized-key": linkCardKey };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const served = await worker.fetch(`https://media.test/${linkCardKey}`, {
+        headers: linkCardHeaders,
+      });
+      expect(served.status).toBe(200);
+      await served.arrayBuffer();
+    }
+    await bucket.delete(linkCardKey);
+    expect(
+      (await worker.fetch(`https://media.test/${linkCardKey}`, { headers: linkCardHeaders }))
+        .status,
+    ).toBe(404);
+
     const gifKey = key.replace(/png$/, "gif");
     const gif = await sharp(bytes).gif().toBuffer();
     await bucket.put(gifKey, gif, { httpMetadata: { contentType: "image/gif" } });

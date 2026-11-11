@@ -1,7 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
+import { queryClientAtom } from "jotai-tanstack-query";
 import { isSignedOutPath } from "@my-tuums/api/constants";
+import { clearViewerState } from "@/atoms/session-teardown";
 import { isSignedInAtom, sessionErrorAtom, sessionPendingAtom } from "@/atoms/session";
 import { sanitizeDestination } from "@/lib/redirect";
 
@@ -43,7 +45,13 @@ export function useRequireSignedIn(): void {
   const isSignedIn = useAtomValue(isSignedInAtom);
   const isSessionPending = useAtomValue(sessionPendingAtom);
   const sessionError = useAtomValue(sessionErrorAtom);
+  const queryClient = useAtomValue(queryClientAtom);
   const { pathname, href } = useLocation();
+  const hadViewer = useRef(false);
+
+  useEffect(() => {
+    if (isSignedIn) hadViewer.current = true;
+  }, [isSignedIn]);
 
   useEffect(() => {
     if (isSessionPending) return;
@@ -62,8 +70,16 @@ export function useRequireSignedIn(): void {
         to: "/login",
         search: { redirect: sanitizeDestination(href) ?? undefined },
         replace: true,
+      }).then(() => {
+        // The session ended without this tab's Sign out (expiry, a ban, a
+        // password reset, another tab): discard the previous viewer's state
+        // now that the signed-in tree is no longer mounted (see
+        // atoms/session-teardown.ts).
+        if (!hadViewer.current) return;
+        hadViewer.current = false;
+        clearViewerState(queryClient);
       });
     }, GATE_CONFIRM_MS);
     return () => clearTimeout(timeout);
-  }, [isSessionPending, isSignedIn, sessionError, pathname, href, navigate]);
+  }, [isSessionPending, isSignedIn, sessionError, pathname, href, navigate, queryClient]);
 }

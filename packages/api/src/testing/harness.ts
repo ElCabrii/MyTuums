@@ -35,7 +35,7 @@ import { createLinkFetchTransport } from "../link-card-node.js";
 import type { MessageNotifier, MessagePushEvent } from "../message-events.js";
 import { createRateLimiter, type RateLimiter } from "../rate-limit.js";
 import type { UserRole } from "../roles.js";
-import type { DestructiveStorage, Storage } from "../storage.js";
+import type { ObjectStorage, ObjectStorageMaintenance } from "../object-storage.js";
 
 /**
  * `context.ts` types `Context.session` as `Awaited<ReturnType<typeof
@@ -165,7 +165,7 @@ export async function buildPendingEmail(
  */
 export const testStorageObjects = new Map<string, { contentType: string; bytes: Uint8Array }>();
 
-export const testStorage: DestructiveStorage = {
+export const testStorage: ObjectStorageMaintenance = {
   put(key, bytes, contentType) {
     testStorageObjects.set(key, { contentType, bytes });
     return Promise.resolve();
@@ -200,9 +200,6 @@ export const testStorage: DestructiveStorage = {
       }
     }
     return Promise.resolve(removed);
-  },
-  signedGetUrl(key) {
-    return Promise.resolve(`https://storage.test.invalid/${key}?signed=1`);
   },
 };
 
@@ -425,7 +422,7 @@ export const anonContext: Context = {
 export function contextFor(
   user: TestUser,
   rateLimiter: RateLimiter = forwardingRateLimiter,
-  storage: Storage | null = testStorage,
+  storage: ObjectStorage | null = testStorage,
   emailSender: EmailSender = testEmailSender,
 ): Context {
   return {
@@ -576,7 +573,7 @@ export async function freshSessionFor(testUser: TestUser): Promise<TestUser> {
  * Sets a user's role directly in the database.
  *
  * The admin plugin's own `/api/auth/admin/*` endpoints are 404'd
- * (apps/server/src/request-handler.ts) — our role gates are the only surface,
+ * (apps/server/src/worker-request-handler.ts) — our role gates are the only surface,
  * and to exercise a moderator gate a test needs a moderator. Promoting
  * through the row is the same path `pnpm db:promote` uses; the new role lands
  * on the next `getSession` (see `freshSessionFor`).

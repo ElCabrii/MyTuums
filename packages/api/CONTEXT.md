@@ -11,8 +11,8 @@ the badge suite exercises competing grants. `bootstrap.int.test.ts` checks that
 concurrent promotion cannot appoint multiple admins or change roles afterward.
 
 `src/object-storage.ts` owns the native object contract. API context, profile/post
-uploads, game fixtures and cleanup use it directly; signed URLs belong only to
-legacy S3 delivery. `createR2Storage` implements the maintenance extension, while
+uploads, game fixtures and cleanup use it directly; delivery is separate and
+lives in the Worker. `createR2Storage` implements the maintenance extension, while
 API context exposes no listing or bulk deletion. `src/cloudflare-app.ts` is the
 application Worker's import surface; `apps/server/worker/api.ts` binds its real
 router and per-request auth context through oRPC's fetch adapter, preserving the
@@ -77,7 +77,7 @@ failed storage removals remain retryable. The jobs Worker wires bounded recovery
 The native Images/R2 delivery adapter lives in `apps/server/worker/media.ts`;
 the deployed HTTP entrypoint uses it. The narrow
 `@my-tuums/api/image` export shares key and raster validation with that Worker
-without importing the legacy S3/Sharp media resolver. See
+without importing the Worker delivery code. See
 [the Worker context](../../apps/server/worker/CONTEXT.md) for delivery and cache rules.
 
 `src/jobs.ts` records scheduling intent in the source transition's D1 batch.
@@ -302,8 +302,8 @@ over HTTP and imports only its browser-safe subpaths.
 | Change follow, block or unblock                                       | `src/follow-lifecycle.ts`, `src/users.ts`, `src/moderation.ts`                                             | `src/follow-lifecycle.int.test.ts`; every multi-statement relationship write uses one D1 batch                                                                                                                     |
 | Change the notifications inbox                                        | `src/notifications.ts`                                                                                     | `src/notifications.int.test.ts`; the read-time filters live with the table in `packages/db`                                                                                                                        |
 | Change when an event notifies                                         | the cause's own file (`src/posts.ts`, `src/users.ts`, the moderation statement builders)                   | `notificationInsert` is the conditional mint point inside the cause's D1 batch                                                                                                                                     |
-| Change media URLs or caching                                          | `src/media.ts`, `src/storage.ts`                                                                           | `apps/server/src/request-handler.ts`                                                                                                                                                                               |
-| Change image variant widths                                           | `src/constants.ts` (`MEDIA_VARIANT_WIDTHS`)                                                                | `src/media-variants.ts`, `src/reconcile-media.ts`, the web app's `srcset` builders, `reconcile-media.test.ts`                                                                                                      |
+| Change media URLs or caching                                          | `apps/server/worker/media.ts`, `src/r2-storage.ts`                                                         | `apps/server/worker/CONTEXT.md`                                                                                                                                                                                    |
+| Change image variant widths                                           | `src/constants.ts` (`MEDIA_VARIANT_WIDTHS`)                                                                | `apps/server/worker/media.ts` (Cloudflare Images generates the variants), `src/reconcile-media.ts`, the web app's `srcset` builders, `reconcile-media.test.ts`                                                     |
 | Change the link-card wire rules                                       | `src/link-card-http.ts`                                                                                    | `src/link-card-http.test.ts`                                                                                                                                                                                       |
 | Purge or re-serve link cards                                          | `src/link-card.ts` (`resolveLinkCard`, `purgeLinkCard`)                                                    | `src/moderation.ts` (the procedure); `link-card.int.test.ts`                                                                                                                                                       |
 | Add a shared constant for the web app                                 | `src/constants.ts`                                                                                         | must stay free of `@my-tuums/db`                                                                                                                                                                                   |
@@ -759,10 +759,6 @@ reposter_key)` — so it hand-rolls the same three parts the skeleton owns
   Reject oversized or malformed base64url input before decoding or hashing so
   the one anonymous procedure cannot turn attacker-controlled strings into
   unbounded work.
-- **Legacy S3 bulk deletion trusts only provider-confirmed `Deleted` entries.**
-  The retained Node adapter must preserve the confirmed count and throw
-  `StorageDeleteError` for each unconfirmed key. The deployed Worker uses
-  `createR2Storage` for maintenance deletion.
 - **D1 owns suspension expiry time.** `suspendUser` returns the
   `banExpires` value from the update and uses that exact timestamp in both the
   response and notification; do not calculate a second application-clock
@@ -824,8 +820,7 @@ reposter_key)` — so it hand-rolls the same three parts the skeleton owns
 - `Context.session` comes from `@my-tuums/auth`; `db` and the schema from
   `@my-tuums/db`. `apps/server` mounts `appRouter` at `/rpc` and serves
   `/media` through `createWorkerMediaResolver`.
-- `src/media.ts` retains the legacy S3 redirect resolver. The deployed Worker
-  composes `canViewPostMedia`, `canViewProfileMedia`, `canViewLinkCardMedia`
+- The deployed Worker composes `canViewPostMedia`, `canViewProfileMedia`, `canViewLinkCardMedia`
   and `canViewGameCoverMedia` from this package, including null-viewer rules
   for public content. It checks authorization before R2 or cache access and
   again before delivery.
@@ -847,9 +842,10 @@ reposter_key)` — so it hand-rolls the same three parts the skeleton owns
 
 Suites split by filename: `*.test.ts` is unit (no I/O), `*.int.test.ts` is
 integration. `fileParallelism: false` is deliberate — the harness in
-`src/testing/harness.ts` shares one pool and one truncate. The unit project
-blanks `DATABASE_URL`, so a unit test that reaches for the database fails by
-name rather than quietly connecting to whatever the shell pointed at.
+`src/testing/harness.ts` shares one pool and one truncate. No unit test
+may import a database harness; the `*.int.test.ts` name is what moves a test
+into the integration project, and reviewers reject a unit test that reaches for
+the database.
 
 **Fixtures.** `createTestUser` mints an account and a real session through
 `@my-tuums/auth/testing` — about 95ms, no password. `createPasswordTestUser`

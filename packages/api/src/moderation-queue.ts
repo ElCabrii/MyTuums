@@ -25,7 +25,7 @@ import { postAttachmentsSelection, type PostAttachment } from "./post-media.js";
 import { moderatorProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { jsonDecoder, runSql, textIn } from "./sql.js";
-import { publicUserColumns } from "./users.js";
+import { publicUserColumns, userCardColumns } from "./users.js";
 import { effectivelyBanned } from "./visibility.js";
 import { quotedPostEvidence } from "./posts.js";
 
@@ -64,6 +64,24 @@ type OpenAppealRow = {
   target_type: "post" | "user" | "message";
   target_id: string;
 };
+
+const SELF_CASE_MESSAGE = "You can't resolve a case about yourself.";
+
+/** The account a case is about: the user, the post's author, or the message's sender. */
+async function caseSubjectId(
+  db: Database,
+  targetType: "post" | "user" | "message",
+  targetId: string,
+): Promise<string | null> {
+  if (targetType === "user") return targetId;
+  if (targetType === "message") return messageCaseSender(db, targetId);
+  const [row] = await db
+    .select({ authorId: post.authorId })
+    .from(post)
+    .where(eq(post.id, targetId))
+    .limit(1);
+  return row?.authorId ?? null;
+}
 
 const targetInput = z.discriminatedUnion("targetType", [
   z.object({ targetType: z.literal("post"), targetId: z.uuid() }),
@@ -328,6 +346,8 @@ export const queueRouter = {
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(targetInput)
     .handler(async ({ input, context }) => {
+      if ((await caseSubjectId(context.db, input.targetType, input.targetId)) === context.user.id)
+        throw new ORPCError("FORBIDDEN", { message: SELF_CASE_MESSAGE });
       const reports = await context.db
         .select({
           reporterId: report.reporterId,
@@ -404,13 +424,7 @@ export const queueRouter = {
                   body: message.body,
                   createdAt: message.createdAt,
                   deletedAt: message.deletedAt,
-                  sender: {
-                    id: user.id,
-                    name: user.name,
-                    username: user.username,
-                    displayUsername: user.displayUsername,
-                    image: user.image,
-                  },
+                  sender: userCardColumns(),
                   // The sender's sentence state — the actions a message case
                   // offers are the sender's, so the case view must show what
                   // the sender is already under (the user target's own rule).
@@ -464,13 +478,7 @@ export const queueRouter = {
                     removedReason: post.removedReason,
                     editedAt: post.editedAt,
                     attachments: postAttachmentsSelection(true),
-                    author: {
-                      id: user.id,
-                      name: user.name,
-                      username: user.username,
-                      displayUsername: user.displayUsername,
-                      image: user.image,
-                    },
+                    author: userCardColumns(),
                   })
                   .from(post)
                   .innerJoin(user, eq(user.id, post.authorId))
@@ -538,6 +546,8 @@ export const queueRouter = {
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(resolveInput)
     .handler(async ({ input, context }) => {
+      if ((await caseSubjectId(context.db, input.targetType, input.targetId)) === context.user.id)
+        throw new ORPCError("FORBIDDEN", { message: SELF_CASE_MESSAGE });
       const actionId = crypto.randomUUID();
       // A message case resolves against its SENDER (issue #408): the audit
       // trail names the account that misbehaved — sanctions are sender-side
@@ -736,13 +746,7 @@ async function loadPreviews(
         // exactly what a moderator is here to look at, and the row should agree
         // with the case dialog the same click opens.
         attachments: postAttachmentsSelection(true),
-        author: {
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
-        },
+        author: userCardColumns(),
       })
       .from(post)
       .innerJoin(user, eq(user.id, post.authorId))
@@ -768,13 +772,7 @@ async function loadPreviews(
         id: message.id,
         body: message.body,
         deletedAt: message.deletedAt,
-        sender: {
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
-        },
+        sender: userCardColumns(),
       })
       .from(message)
       .innerJoin(user, eq(user.id, message.senderId))
@@ -792,11 +790,7 @@ async function loadPreviews(
   if (userIds.length > 0) {
     const rows = await db
       .select({
-        id: user.id,
-        name: user.name,
-        username: user.username,
-        displayUsername: user.displayUsername,
-        image: user.image,
+        ...userCardColumns(),
         banned: effectivelyBanned,
         banExpires: user.banExpires,
       })

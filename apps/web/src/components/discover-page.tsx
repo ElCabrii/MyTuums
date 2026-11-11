@@ -64,12 +64,13 @@ export function DiscoverPage() {
   // Back/forward and hashtag clicks rewrite the URL under the inputs — the
   // inputs follow it rather than own it. Adjusted during render (not in an
   // effect): when the URL's `q` moves under an editing input, the input
-  // resets to it; typing itself never changes `urlQ` synchronously, so this
-  // never fights the keystroke handler below.
+  // resets to it. The debounced push below writes the trimmed input, so a URL
+  // that merely caught up with the person's own typing must not overwrite
+  // what they typed (a trailing space included); only a different value resets.
   const [lastUrlQ, setLastUrlQ] = useState(urlQ);
   if (urlQ !== lastUrlQ) {
     setLastUrlQ(urlQ);
-    setQInput(urlQ ?? "");
+    if ((urlQ ?? "") !== qInput.trim()) setQInput(urlQ ?? "");
   }
   const [lastUrlGame, setLastUrlGame] = useState(trimmedGame);
   if (trimmedGame !== lastUrlGame) {

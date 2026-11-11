@@ -93,7 +93,7 @@ function hashedRefsOf(html: string): string[] {
  *   *from* a worker is a `connect-src` request whatever the original
  *   destination was, and its redirect target has to pass the same directive.
  *   `/media/<key>` 302s to a presigned URL on the storage bucket, an origin
- *   the policy in `apps/server/src/response-decorators.ts` allows under
+ *   the policy in `apps/server/src/worker-response-headers.ts` allows under
  *   `img-src 'self' https:` and deliberately does not enumerate under
  *   `connect-src`. Re-fetch it here and the browser blocks the redirect, the
  *   `respondWith` promise rejects, and every avatar and post image breaks for

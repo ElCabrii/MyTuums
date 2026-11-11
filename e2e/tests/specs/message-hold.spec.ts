@@ -49,7 +49,7 @@ test("mobile messages have no invisible delete target and require a hold then an
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await start();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(1_500);
   await end();
   const actions = page.getByRole("dialog", { name: "Message actions" });
   await expect(actions).toBeVisible();
@@ -72,7 +72,7 @@ test("mobile messages have no invisible delete target and require a hold then an
 
   await page.setViewportSize({ width: 393, height: 760 });
   await start();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(1_500);
   await end();
   const deleted = page.waitForResponse(
     (response) => response.url().includes("/message/deleteMessage") && response.ok(),

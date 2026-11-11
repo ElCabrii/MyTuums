@@ -156,6 +156,7 @@ const REMOVED_DOCS = ["PRODUCT.md"];
 const GENERATED_PATHS = [
   "apps/web/src/routeTree.gen.ts",
   "apps/web/src/paraglide",
+  "apps/branding/src/paraglide",
   "packages/db/src/schema/auth.ts",
   "packages/db/drizzle",
   "pnpm-lock.yaml",

@@ -22,9 +22,12 @@ import {
   BIO_TOO_LONG_MESSAGE,
   isBioWithinLimit,
   isLocalePreference,
+  isNameWithinLimit,
   isThemePreference,
   LOCALE_PREFERENCE_INVALID_MESSAGE,
+  NAME_TOO_LONG_MESSAGE,
   THEME_PREFERENCE_INVALID_MESSAGE,
+  truncateName,
 } from "./rules.js";
 
 /** Message for any attempt to set an image field by hand — uploads are the only legitimate writer. */
@@ -48,6 +51,7 @@ export const PROVIDER_IMAGE_MAX_URL_LENGTH = 4096;
 type BetterAuthFieldValue = string | number | boolean | Date | object | null | undefined;
 
 export interface ProfileFieldWrite {
+  name?: BetterAuthFieldValue;
   bio?: BetterAuthFieldValue;
   image?: BetterAuthFieldValue;
   bannerImage?: BetterAuthFieldValue;
@@ -56,6 +60,13 @@ export interface ProfileFieldWrite {
   themePreference?: BetterAuthFieldValue;
   localePreference?: BetterAuthFieldValue;
 }
+
+/**
+ * Which image writes a hook call may accept: `"provider"` lets `image` carry an
+ * OAuth provider's avatar URL (the OAuth and One Tap create paths); `"none"`
+ * refuses every non-blank image or banner.
+ */
+export type ImageWritePolicy = "provider" | "none";
 
 /** Absent in the sense every one of these rules means: nothing to check. */
 const isBlank = <Value>(value: Value): boolean =>
@@ -70,7 +81,8 @@ function stringFieldValue<Value>(value: Value): string | null {
 /**
  * `image` and `bannerImage` hold one of exactly two things: an absolute URL an
  * OAuth provider gave us at sign-up, or a `/media/<key>` path pointing at this
- * app's own object storage.
+ * app's own object storage. This check runs only on the OAuth and One Tap
+ * create paths, the one place a provider avatar URL may be stored.
  *
  * Only the second kind is ours to trust, and only the upload procedure
  * (`packages/api/src/users.ts`) may write it — it writes through Drizzle, which
@@ -83,8 +95,9 @@ function stringFieldValue<Value>(value: Value): string | null {
  * prefix closes the rest of the space in the same line: no `data:` payloads
  * inflating the row, no relative path aimed at some other route of ours.
  *
- * Both columns carry the same rule and deliberately the same message, so the
- * client's lookup needs one entry rather than two that say the same thing.
+ * Only `image` is checked here: no provider supplies a banner, so every banner
+ * write is refused outright. Every refusal uses the same message as the other
+ * image protections, so the client's lookup needs one entry.
  */
 function assertProviderImage<Value>(value: Value): void {
   if (isBlank(value)) return;
@@ -122,19 +135,29 @@ function assertPreference<Value>(
 }
 
 /**
- * The original-image columns are the one place "no client writes, ever" is the
- * rule. They are declared `input: false` in the auth config, and Better Auth's
- * own input parser rejects `input: false` fields before they ever reach a
- * hook — so this check is defense-in-depth against an upstream change, not a
- * second line against a current bypass. The hook sees *every* user write, and
- * any non-blank value here is illegitimate by construction, because the only
- * legitimate writer is the upload procedure, which writes through Drizzle and
- * skips these hooks.
+ * No client may write any image column through Better Auth: the upload
+ * procedure writes them through Drizzle, which skips these hooks, so a non-blank
+ * value reaching a hook is illegitimate by construction. The original-image
+ * columns are also declared `input: false`, and Better Auth's own input parser
+ * rejects those before they reach a hook, so for them this is defense-in-depth
+ * against an upstream change. Rendering a client-chosen URL would let any account
+ * make every viewer's browser contact a host it controls.
  */
-function assertNoClientOriginalImageWrite<Value>(value: Value): void {
+function assertNoClientImageWrite<Value>(value: Value): void {
   if (!isBlank(value)) {
     throw new APIError("BAD_REQUEST", { message: MANAGED_IMAGE_MESSAGE });
   }
+}
+
+/**
+ * The shortened display name for the create path, or `null` when the value is
+ * absent, not a string, or already fits — i.e. when nothing needs rewriting.
+ */
+export function shortenedName(user: ProfileFieldWrite): string | null {
+  const name = stringFieldValue(user.name);
+  if (name === null) return null;
+  const shortened = truncateName(name);
+  return shortened === name ? null : shortened;
 }
 
 /**
@@ -152,7 +175,10 @@ function assertNoClientOriginalImageWrite<Value>(value: Value): void {
  * await. The named write contract keeps the fields this module owns explicit;
  * the index module composes it with the date-of-birth contract.
  */
-export function validateProfileFieldsHook(user: ProfileFieldWrite): Promise<void> {
+export function validateProfileFieldsHook(
+  user: ProfileFieldWrite,
+  imagePolicy: ImageWritePolicy,
+): Promise<void> {
   // Measured untrimmed, unlike the browser's counterpart: what this hook is
   // about to store is exactly what arrived, so that is what has to fit.
   if (!isBlank(user.bio)) {
@@ -162,11 +188,20 @@ export function validateProfileFieldsHook(user: ProfileFieldWrite): Promise<void
     }
   }
 
-  assertProviderImage(user.image);
-  assertProviderImage(user.bannerImage);
+  if (!isBlank(user.name)) {
+    const name = stringFieldValue(user.name);
+    if (name === null || !isNameWithinLimit(name)) {
+      throw new APIError("BAD_REQUEST", { message: NAME_TOO_LONG_MESSAGE });
+    }
+  }
+
+  if (imagePolicy === "provider") assertProviderImage(user.image);
+  else assertNoClientImageWrite(user.image);
+  // No provider supplies a banner; every client banner write is refused.
+  assertNoClientImageWrite(user.bannerImage);
   // No legitimate client write ever touches these — see the helper's comment.
-  assertNoClientOriginalImageWrite(user.imageOriginal);
-  assertNoClientOriginalImageWrite(user.bannerImageOriginal);
+  assertNoClientImageWrite(user.imageOriginal);
+  assertNoClientImageWrite(user.bannerImageOriginal);
 
   assertPreference(user.themePreference, isThemePreference, THEME_PREFERENCE_INVALID_MESSAGE);
   assertPreference(user.localePreference, isLocalePreference, LOCALE_PREFERENCE_INVALID_MESSAGE);

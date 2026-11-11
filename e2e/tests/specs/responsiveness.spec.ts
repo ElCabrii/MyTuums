@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { NAME_MAX_LENGTH } from "@my-tuums/auth/rules";
 import { test, expect } from "../../support/fixtures";
 import { ALICE, uniqueUser } from "../../support/users";
 
@@ -91,7 +92,9 @@ test("issue 352: long profile names wrap without widening phone, tablet or deskt
   page,
   db,
 }) => {
-  const name = "W".repeat(80);
+  // The longest name the server stores (sign-up shortens anything longer);
+  // wide glyphs at that length are still far wider than a phone.
+  const name = "W".repeat(NAME_MAX_LENGTH);
   const target = await db.createUser({ ...uniqueUser("longlayout"), name });
   await page.goto(`/@${target.username}`);
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -105,7 +108,10 @@ test("issue 352: long-author quotes scroll within short viewports and keep submi
   page,
   db,
 }) => {
-  const target = await db.createUser({ ...uniqueUser("quotelayout"), name: "W".repeat(80) });
+  const target = await db.createUser({
+    ...uniqueUser("quotelayout"),
+    name: "W".repeat(NAME_MAX_LENGTH),
+  });
   const [post] = await db.seedPosts(target.id, 1, {
     content: () => Array.from({ length: 20 }, (_, i) => `Line ${i + 1}: audit`).join("\n"),
   });

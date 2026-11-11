@@ -241,6 +241,34 @@ it("retires confirmed completion, restarts errors, and preserves unknown or oper
   });
 });
 
+it("retires an errored minute-recovery intent after three restarts but keeps restarting other kinds", async () => {
+  const exhausted = { dispatchedAt: new Date(), nextAttemptAt: new Date(0), attempts: 3 };
+  await db.insert(jobIntent).values([
+    { id: "recover-1", kind: "maintenance", entityId: "recover-1", ...exhausted },
+    { id: "recover-2", kind: "maintenance", entityId: "recover-2", ...exhausted, attempts: 2 },
+    { id: "prune-1", kind: "maintenance", entityId: "prune-1", ...exhausted },
+    { id: "games-1", kind: "game-sync", entityId: "games-1", ...exhausted },
+  ]);
+  const restarts: string[] = [];
+  const errored: MonitoredWorkflow = {
+    get: (id) =>
+      Promise.resolve({
+        status: () => Promise.resolve({ status: "errored" }),
+        restart: () => {
+          restarts.push(id);
+          return Promise.resolve();
+        },
+      }),
+  };
+  await monitorDispatchedJobs(db, { maintenance: errored, "game-sync": errored });
+  expect(restarts.sort()).toEqual(["games-1", "prune-1", "recover-2"]);
+  expect((await db.select().from(jobIntent)).map((job) => job.id).sort()).toEqual([
+    "games-1",
+    "prune-1",
+    "recover-2",
+  ]);
+});
+
 it("keeps an intent when the restart acknowledgement is lost", async () => {
   await db.insert(jobIntent).values({
     id: "restart-lost",

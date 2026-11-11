@@ -462,10 +462,19 @@ describe("guardedLinkFetch", () => {
 
   it("includes DNS in the deadline and never fetches after a late lookup", async () => {
     let requests = 0;
+    let releaseLookup: () => void = () => undefined;
+    const lookupGate = new Promise<void>((resolve) => {
+      releaseLookup = resolve;
+    });
+    let lookupDone: () => void = () => undefined;
+    const lookupFinished = new Promise<void>((resolve) => {
+      lookupDone = resolve;
+    });
     const pending = guardedLinkFetch(new URL("https://slow.example/"), {
       transport: {
         async lookup() {
-          await delay(80);
+          await lookupGate;
+          lookupDone();
           return GLOBAL;
         },
         fetch() {
@@ -479,9 +488,11 @@ describe("guardedLinkFetch", () => {
       maxBytes: 1024,
       acceptContentType: () => true,
     });
-    const result = await Promise.race([pending, delay(50, "deadline missed")]);
+    const result = await Promise.race([pending, delay(1_000, "deadline missed")]);
     expect(result).toEqual({ ok: false, reason: "timeout" });
-    await delay(100);
+    releaseLookup();
+    await lookupFinished;
+    await delay(0);
     expect(requests).toBe(0);
   });
 
@@ -513,17 +524,24 @@ describe("guardedLinkFetch", () => {
   });
 
   it("cancels a response that arrives after the fetch deadline", async () => {
-    let cancelled = false;
+    let releaseFetch: () => void = () => undefined;
+    const fetchGate = new Promise<void>((resolve) => {
+      releaseFetch = resolve;
+    });
+    let markCancelled: () => void = () => undefined;
+    const cancelled = new Promise<void>((resolve) => {
+      markCancelled = resolve;
+    });
     const result = await guardedLinkFetch(new URL("https://example.com/"), {
       transport: {
         lookup: () => Promise.resolve(GLOBAL),
         async fetch() {
-          await delay(80);
+          await fetchGate;
           return new Response(
             new ReadableStream<Uint8Array>(
               {
                 cancel() {
-                  cancelled = true;
+                  markCancelled();
                 },
               },
               { highWaterMark: 0 },
@@ -536,8 +554,8 @@ describe("guardedLinkFetch", () => {
       acceptContentType: () => true,
     });
     expect(result).toEqual({ ok: false, reason: "timeout" });
-    await delay(100);
-    expect(cancelled).toBe(true);
+    releaseFetch();
+    await cancelled;
   });
 
   it("refuses a non-HTML content type before reading the body", async () => {

@@ -19,7 +19,12 @@ describe("D1 post moderation appeal state", () => {
     const author = await createTestUser();
     const moderator = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
-    await removePost(anonContext, { postId: target.id, actorId: moderator.id, reason: "Fixture" });
+    await removePost(anonContext, {
+      postId: target.id,
+      actorId: moderator.id,
+      actorRole: "moderator",
+      reason: "Fixture",
+    });
     const [action] = await db.select().from(moderationAction);
     const [opened] = await db
       .insert(appeal)
@@ -30,7 +35,12 @@ describe("D1 post moderation appeal state", () => {
         reason: "Please review this removal.",
       })
       .returning();
-    const restore = () => restorePost(anonContext, { postId: target.id, actorId: moderator.id });
+    const restore = () =>
+      restorePost(anonContext, {
+        postId: target.id,
+        actorId: moderator.id,
+        actorRole: "moderator",
+      });
     vi.mocked(testEmailSender.send).mockClear();
     await db.run(sql`create trigger reject_restore_test before update on post
       when old.removed_at is not null and new.removed_at is null
@@ -63,7 +73,12 @@ describe("D1 post moderation appeal state", () => {
     const author = await createTestUser();
     const moderator = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
-    await removePost(anonContext, { postId: target.id, actorId: moderator.id, reason: "Fixture" });
+    await removePost(anonContext, {
+      postId: target.id,
+      actorId: moderator.id,
+      actorRole: "moderator",
+      reason: "Fixture",
+    });
     const [action] = await db.select().from(moderationAction);
     const [opened] = await db
       .insert(appeal)
@@ -79,7 +94,11 @@ describe("D1 post moderation appeal state", () => {
     await db.update(post).set({ deletedAt: new Date() }).where(eq(post.id, target.id));
     vi.mocked(testEmailSender.send).mockClear();
     await expect(
-      restorePost(anonContext, { postId: target.id, actorId: moderator.id }),
+      restorePost(anonContext, {
+        postId: target.id,
+        actorId: moderator.id,
+        actorRole: "moderator",
+      }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect((await db.select().from(appeal).where(eq(appeal.id, opened.id)))[0]).toMatchObject({
       status: "withdrawn",

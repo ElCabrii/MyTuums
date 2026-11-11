@@ -21,7 +21,7 @@ checks pass, `main` deploys production and `release/**` deploys preview through 
 
 - Add repository-wide checks to `../package.json`'s `verify` script.
 - `verify:fast` keeps build, lint, typecheck, formatting, docs, migration metadata
-  and `test:fast`. The latter runs API/auth/db/link-fetcher unit suites and web's
+  and `test:fast`. The latter runs API/auth/db/link-fetcher unit suites, the server pure project and web's
   Node project. DOM, native Worker/Workflow and D1 integration suites stay in full
   verification; no tests are deleted. Keep the shared checks aligned with `verify`.
 - Change browser setup in the `e2e` job and `../e2e/CONTEXT.md` together.
@@ -61,7 +61,14 @@ checks pass, `main` deploys production and `release/**` deploys preview through 
   main's existing required check without restoring the removed Node app/video
   images or PostgreSQL services. Branch protection remains unchanged.
 - The comment-triggered `opencode` workflow retains its own authorization and
-  provider configuration; it is not part of native CI migration.
+  provider configuration; it is not part of native CI migration. It starts only
+  when an owner, member or collaborator comment begins with `/oc` or
+  `/opencode` as a whole leading token (the bare command or the command followed
+  by a space); a command appearing elsewhere in a comment does not start it.
+  Runs are serialized per issue or pull request by the `opencode-<number>`
+  concurrency group without cancelling a run in progress. Its write authority
+  comes from the action's GitHub App token (OIDC `id-token: write`), not from
+  the job's read-only `permissions:` block.
 - Production and preview deployments have separate concurrency groups. Different
   release branches therefore serialize writes to the one preview environment.
   The deploy jobs use the repository's `CLOUDFLARE_API_TOKEN` secret and public

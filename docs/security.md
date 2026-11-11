@@ -29,8 +29,7 @@ The live trust boundaries are:
 
 The app serves auth, RPC, media and SPA assets on one origin; there is no separate
 production API origin or cross-origin RPC surface. Workers.dev and version preview
-URLs remain disabled. The old Railway edge-secret gate belongs only to retained
-Node transport helpers and their tests; it is not a live ingress path. The source
+URLs remain disabled. The source
 Railway database is read-only and legacy application writers are stopped during
 the retention period recorded in [the migration record](cloudflare-production-migration.md).
 
@@ -63,7 +62,8 @@ keeps `/rpc` the only route to a moderation action, so the rank hierarchy and
 the audit log stay the only enforcement surface.
 
 Post and account moderation check target state
-and rank inside D1 write batches. Audit records, in-app notices, report stamps,
+and rank inside D1 write batches; post moderation compares the actor with the
+post's author (never the author, and must outrank them). Audit records, in-app notices, report stamps,
 session revocation and applicable appeal closure roll back together. The role
 catalog remains the authority for rank checks; restoring a contested role must
 not overwrite a newer grant. Email intent commits with the action and the jobs
@@ -205,9 +205,10 @@ Anything else building on `baseProcedure` is a bug.
 ### Redirects
 
 `?redirect=` round-trips through OAuth, so nothing in its path is trusted.
-`sanitizeRedirect` in `apps/web/src/lib/redirect.ts` accepts only a value that
-starts with a single `/`, contains no whitespace, is at most 2048 characters,
-and does not point back at an auth page. Everything else — absolute URLs,
+`sanitizeDestination` in `apps/web/src/lib/redirect.ts` accepts only a value
+that starts with a single `/`, contains no whitespace or backslash (browsers
+treat `\` as `/` in special URLs), is at most 2048 characters, and does not
+point back at an auth page. Everything else — absolute URLs,
 protocol-relative `//host` — becomes `null` and the caller falls back to its
 default.
 
@@ -232,8 +233,6 @@ There is no fallback to `X-Forwarded-For`.
 
 The separate loopback development entrypoint accepts only its fixed HTTP local
 origin and supplies the loopback identity. Production cannot select that entrypoint.
-Legacy Node transport tests retain Railway/edge-secret/socket-address contracts,
-but those helpers are not deployed listeners.
 
 `@my-tuums/auth/client-ip` owns the internal header and Better Auth IP options.
 Both limiters reuse Better Auth's IPv4-mapped IPv6 normalization and IPv6 /64
@@ -271,9 +270,10 @@ Better Auth uses a separate durable counter with inactivity-window semantics.
 makes the server dial out (issue #260):
 
 - Only `http`/`https` targets are fetched — the same scheme rule the client's
-  linkifier applies. The procedure is session-optional (the public permalink
-  renders the same cards a signed-in feed does), so the `linkCard` tier that
-  rates it is IP-keyed and must bound anonymous dial-outs, not just members'.
+  linkifier applies. The procedure is session-optional so the public permalink
+  can render cached cards, but only a signed-in member's cache miss dials out or
+  stores a row; an anonymous caller is served the cached card, fresh or stale,
+  or none. The `linkCard` tier still rates anonymous reads by IP.
 - The hostname is resolved by the server and **every** resolved address must be
   global unicast before any request is made. Loopback, RFC 1918 private,
   link-local (including `169.254.169.254`), CGNAT, unique-local, NAT64 (both
@@ -354,7 +354,7 @@ layer (issue #405) in the application Worker: the per-request D1 authorization
 runs before any cache consultation and again before delivering cached bytes,
 the cache key is a synthetic canonical URL derived from the object key alone
 (no cookies, session headers, query strings or viewer identity), profile
-originals (`.orig`) are excluded, and every browser-facing response stays
+originals (`.orig`) and link-card images (purgeable) are excluded, and every browser-facing response stays
 `private, no-store` — the stored cache copy is a separate internal response
 with a bounded TTL. No Cache Rule sits in front of `/media/*`, so no cache
 path can bypass the Worker authorization boundary. Only aggregate
@@ -432,7 +432,8 @@ not the boundary:
   change during I/O can still refuse delivery. Eligible immutable image bytes
   may be shared in a six-hour internal Workers Cache API entry, keyed only by
   object key. The cache never makes the authorization decision. Profile
-  originals (`.orig`) are excluded from that cache.
+  originals (`.orig`) and link-card images (so a moderation purge takes effect
+  at once) are excluded from that cache.
 - Every key is authorized **per viewer**, post attachments included
   (`canViewPostMedia`): a moderator may inspect a reported or tombstoned post,
   and an ordinary reader must clear both post tombstones and the author
@@ -542,20 +543,22 @@ view-history store to leak.
 - The rank guard lives in `packages/api/src/moderation-actions.ts`, on the
   inverse paths as well as the forward ones, so no restore can skip it.
 - The audit log is **append-only**. Every effect — forward and inverse —
-  reads its guard `FOR UPDATE` inside its own transaction: an unlocked
-  pre-read is a TOCTOU that two concurrent restores both pass and both log,
-  and a double log is a lie about what happened. The role overturn checks the
-  contested grant under that same lock (`restoreRoleEffect`), so a racing
-  `setRoleEffect` can never be clobbered by an appeal that already passed its
-  currency check. Moving any of these reads out of the transaction re-opens
-  the race.
-- Appeal intake and manual reversal lock the contested `moderation_action` row
-  before touching appeals. Holding that stable row through intake's validation
-  and insert prevents a reversal from observing no appeal and then committing
-  before a concurrent intake creates one. Manual reversal continues with the
-  appeal row and then the target row, matching review's appeal-before-target
-  order.
+  evaluates its guard inside the same D1 batch as its writes, and D1
+  serializes the batch: of two concurrent restores only one can pass its guard
+  and log, whereas an unguarded pre-read is a TOCTOU that both pass and both
+  log, and a double log is a lie about what happened. The role overturn
+  re-checks the contested grant inside the batch (`restoreRoleEffect`), so a
+  racing `setRoleEffect` can never be clobbered by an appeal that already
+  passed its currency check. Moving any of these guards out of the batch
+  re-opens the race.
+- Appeal intake and manual reversal guard on the contested
+  `moderation_action`'s current state inside their batches, so a reversal
+  cannot commit after observing no appeal while a concurrent intake creates
+  one, nor can an intake attach to an action a reversal already settled.
 - Appeal review excludes the moderator who took the original action.
+- Nobody moderates their own post, reviews their own appeal, or opens or
+  resolves a case about themselves. Appeal review requires the reviewer to
+  outrank the account concerned, for both outcomes, inside the review batch.
 - **Moderators never browse private conversations.** There is no surface —
   queue, case view, audit or CLI — that lists or searches `conversation` or
   `message` rows, and no per-message removal power. DM content reaches
@@ -677,3 +680,7 @@ direction. Confirmation is generic and does not reveal who initiated the block.
 Moderation still receives only submitted evidence; no group browse privilege is
 added. Invitation cooldowns and per-inviter budgets are enforced in D1 across
 all groups and all inviters of a particular group/person pair.
+
+A group invitation from an account blocked in either direction with the invitee
+is not shown in Message requests or the request count, and a group with no
+joined members drops out of Message requests; neither reveals the block.

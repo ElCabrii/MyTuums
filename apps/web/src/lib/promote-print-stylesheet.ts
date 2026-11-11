@@ -5,7 +5,7 @@
  * That plugin ships the app's stylesheet as `<link rel="stylesheet"
  * media="print" onload="this.media='all'">` so it downloads without blocking
  * first paint, then flips itself to `media="all"` once loaded. The server's
- * Content-Security-Policy (`apps/server/src/response-decorators.ts`) allows
+ * Content-Security-Policy (`apps/server/src/worker-response-headers.ts`) allows
  * that one inline `onload` by `'unsafe-hashes'` hash-source rather than
  * widening `script-src` — but `'unsafe-hashes'` itself is not universally
  * supported (Firefox < 109, Safari < 15.4, per MDN's compat data), and a

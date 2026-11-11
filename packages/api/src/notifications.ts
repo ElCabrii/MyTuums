@@ -27,6 +27,7 @@ import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { privatePostHidden } from "./visibility.js";
 import { visibleNotification } from "./notification-visibility.js";
+import { userCardColumns } from "./users.js";
 
 /**
  * The notification surface (issue #259): the one place a like, reply,
@@ -41,7 +42,7 @@ import { visibleNotification } from "./notification-visibility.js";
  */
 
 /**
- * The seven notification type codes — the `notification.type` check
+ * The eight notification type codes — the `notification.type` check
  * constraint's list (packages/db/src/schema/app.ts).
  *
  * Server-side only, unlike the moderation action codes in `./constants.ts`:
@@ -60,7 +61,7 @@ export const NOTIFICATION_TYPES = [
   "video_failed",
 ] as const;
 
-/** One of the seven notification type codes. */
+/** One of the eight notification type codes. */
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /**
@@ -174,13 +175,7 @@ export const notificationRouter = {
           when ${privatePostHidden(context.user.id)} then '[]'
           else ${postAttachmentsSelection()}
         end`.mapWith(jsonDecoder(z.array(postAttachmentSchema))),
-        actor: {
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
-        },
+        actor: userCardColumns(),
         action: {
           code: moderationAction.action,
           reason: moderationAction.reason,

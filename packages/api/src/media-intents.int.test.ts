@@ -1,3 +1,4 @@
+import { call } from "@orpc/server";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { mediaIntent, user, post, postAttachment, linkCard } from "@my-tuums/db/schema";
@@ -5,6 +6,7 @@ import { db, closeDb } from "./testing/runtime.js";
 import {
   contextFor,
   createTestUser,
+  seedPosts,
   testStorage,
   testStorageObjects,
   truncateAll,
@@ -15,6 +17,7 @@ import { reconcileMedia } from "./reconcile-media.js";
 import { purgeLinkCard, resolveLinkCard } from "./link-card.js";
 import type { Context } from "./context.js";
 import { deletePost } from "./post-mutations.js";
+import { appRouter } from "./router.js";
 
 beforeEach(truncateAll);
 afterAll(closeDb);
@@ -241,4 +244,88 @@ it("returns a text-only card after an ambiguous image PUT and later cleans the u
   await db.update(mediaIntent).set({ readyAt: new Date(0) });
   expect(await cleanupMediaIntents(db, testStorage)).toEqual({ completed: 1, failed: 0 });
   expect(testStorageObjects.size).toBe(0);
+});
+
+it("the daily inventory keeps every committed media object and deletes only orphans", async () => {
+  // 1. Profile media: avatar and banner, each a display object plus an original.
+  const owner = await createTestUser();
+  await replaceProfileMedia(db, testStorage, owner.id, image);
+  await replaceProfileMedia(db, testStorage, owner.id, { ...image, kind: "banner" });
+
+  // 2. A committed post attachment.
+  const [seeded] = await seedPosts(owner.id, 1);
+  const postKey = `posts/${owner.id}/${seeded.id}/${crypto.randomUUID()}.png`;
+  await testStorage.put(postKey, png, "image/png");
+  await db.insert(postAttachment).values({
+    postId: seeded.id,
+    position: 0,
+    mediaPath: `/media/${postKey}`,
+    contentType: "image/png",
+    byteSize: png.byteLength,
+    width: 2,
+    height: 2,
+  });
+
+  // 3. A message image and a voice note, through the real procedure.
+  const recipient = await createTestUser();
+  await call(appRouter.user.follow, { userId: owner.id }, { context: contextFor(recipient) });
+  await call(
+    appRouter.message.send,
+    {
+      recipientId: recipient.id,
+      body: "photo",
+      images: [new File([png], "a.png", { type: "image/png" })],
+    },
+    { context: contextFor(owner) },
+  );
+  await call(
+    appRouter.message.send,
+    {
+      recipientId: recipient.id,
+      body: "listen",
+      voice: new File(
+        [new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03, 0x04])],
+        "note.webm",
+        { type: "audio/webm" },
+      ),
+      voiceDurationMs: 4200,
+    },
+    { context: contextFor(owner) },
+  );
+
+  // 4. A committed link-card image.
+  const cardKey = `link-cards/${crypto.randomUUID()}.png`;
+  await testStorage.put(cardKey, png, "image/png");
+  await db.insert(linkCard).values({
+    url: "https://example.test/article",
+    domain: "example.test",
+    title: "Article",
+    imageMediaPath: `/media/${cardKey}`,
+  });
+
+  const live = new Set(testStorageObjects.keys());
+  // One orphan per prefix the inventory sweeps (games/ is pinned by game-catalog.int.test.ts).
+  const orphans = [
+    `avatars/${crypto.randomUUID()}.png`,
+    `banners/${crypto.randomUUID()}.png`,
+    `posts/${owner.id}/${crypto.randomUUID()}/${crypto.randomUUID()}.png`,
+    `messages/${crypto.randomUUID()}/${crypto.randomUUID()}.png`,
+    `link-cards/${crypto.randomUUID()}.png`,
+  ];
+  for (const key of orphans) await testStorage.put(key, png, "image/png");
+
+  const result = await reconcileMedia({
+    storage: testStorage,
+    readReferences: () => readMediaReferences(db),
+  });
+
+  expect(result.deleted).toBe(orphans.length);
+  expect(new Set(testStorageObjects.keys())).toEqual(live);
+  // Every media-bearing table contributed at least one live object.
+  for (const prefix of ["avatars/", "banners/", "posts/", "messages/", "link-cards/"]) {
+    expect(
+      [...live].some((key) => key.startsWith(prefix)),
+      prefix,
+    ).toBe(true);
+  }
 });

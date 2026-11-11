@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/server";
 import { and, eq, not, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Database } from "@my-tuums/db";
@@ -120,13 +121,32 @@ export function postPublicationStatements(
   return { insertPost, effects };
 }
 
-/** Post, attachments, owed notifications and upload consumption commit together. */
+/**
+ * Post, attachments, owed notifications and upload consumption commit together.
+ * Reply and quote targets must still be visible to the author when the batch
+ * commits: a target that blocked the author or went private after the caller
+ * resolved it publishes nothing, leaves any image-upload intent for recovery,
+ * and reads as a missing target.
+ */
 export async function publishPost(
   db: Database,
   args: Parameters<typeof postPublicationStatements>[1],
 ): Promise<CreatedPost> {
-  const statements = postPublicationStatements(db, args);
+  const targetVisible = (targetId: string | null) =>
+    targetId
+      ? sql`exists (${postTargetSelection(db, args.authorId, targetId).getSQL()})`
+      : sql`true`;
+  const statements = postPublicationStatements(
+    db,
+    args,
+    sql`${targetVisible(args.parentId)} and ${targetVisible(args.quotedPostId)}`,
+  );
   const [[inserted]] = await db.batch([statements.insertPost, ...statements.effects]);
-  if (!inserted) throw new Error("Post publication did not return its row.");
-  return inserted;
+  if (inserted) return inserted;
+  if (args.parentId && !(await resolvePostTarget(db, args.authorId, args.parentId)))
+    throw new ORPCError("NOT_FOUND", { message: "The post you replied to no longer exists." });
+  if (args.quotedPostId)
+    throw new ORPCError("NOT_FOUND", { message: "The post you quoted no longer exists." });
+  // Without a target the latch is `true`, so an empty result is unexpected.
+  throw new Error("Post publication did not return its row.");
 }

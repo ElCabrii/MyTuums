@@ -96,10 +96,13 @@ export interface MonitoredWorkflow {
   get(id: string): Promise<Pick<WorkflowInstance, "status" | "restart">>;
 }
 
+const MAX_RECOVERY_RESTARTS = 3;
+
 /**
  * Instance creation is not completion. Retry an errored instance under its
  * original ID, leaving application idempotency/deadline guards in charge.
- * Only confirmed completion retires the intent. Unconfirmed status returns to
+ * Only confirmed completion retires the intent, except errored minute-recovery
+ * intents, which are retired after three restarts. Unconfirmed status returns to
  * dispatch under the same ID, covering expired provider instance retention.
  */
 export async function monitorDispatchedJobs(
@@ -133,6 +136,19 @@ export async function monitorDispatchedJobs(
           .returning({ id: jobIntent.id });
         completed += removed.length;
       } else if (status.status === "errored") {
+        // Cron files a fresh minute-recovery intent every minute, so a stale one that
+        // keeps failing is retired instead of restarting without a ceiling.
+        if (
+          job.kind === "maintenance" &&
+          job.id.startsWith("recover-") &&
+          job.attempts >= MAX_RECOVERY_RESTARTS
+        ) {
+          await db
+            .delete(jobIntent)
+            .where(and(eq(jobIntent.id, job.id), isNotNull(jobIntent.dispatchedAt)));
+          console.error({ event: "job_retired", jobId: job.id, kind: job.kind });
+          continue;
+        }
         await instance.restart();
         restarted += 1;
         await db

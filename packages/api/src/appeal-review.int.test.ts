@@ -21,7 +21,12 @@ async function removedPostAppeal() {
   const author = await createTestUser();
   const moderator = await createTestUser();
   const [target] = await seedPosts(author.id, 1);
-  await removePost(anonContext, { postId: target.id, actorId: moderator.id, reason: "Fixture" });
+  await removePost(anonContext, {
+    postId: target.id,
+    actorId: moderator.id,
+    actorRole: "moderator",
+    reason: "Fixture",
+  });
   const opened = await openAppeal(contextFor(author), {
     postId: target.id,
     reason: "Please review this removal.",

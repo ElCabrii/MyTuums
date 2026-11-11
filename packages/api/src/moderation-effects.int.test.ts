@@ -89,6 +89,7 @@ describe("forward moderation effects", () => {
       const { pending } = await removePostEffect(anonContext, {
         postId: row.id,
         actorId: mod.id,
+        actorRole: "moderator",
         reason: "spam content",
       });
       return {
@@ -128,6 +129,7 @@ describe("forward moderation effects", () => {
     const { pending } = await removePostEffect(anonContext, {
       postId,
       actorId: mod.id,
+      actorRole: "moderator",
       reason: "spam content",
     });
 
@@ -196,6 +198,7 @@ describe("forward moderation effects", () => {
         removePostEffect(anonContext, {
           postId,
           actorId: mod.id,
+          actorRole: "moderator",
           reason: "spam content",
         }),
       ).rejects.toThrow();
@@ -412,6 +415,7 @@ describe("moderation commit and send", () => {
         removePost(anonContext, {
           postId,
           actorId: mod.id,
+          actorRole: "moderator",
           reason: "spam",
         }),
       ).resolves.toBeUndefined();
@@ -453,6 +457,7 @@ describe("moderation commit and send", () => {
         removePost(anonContext, {
           postId,
           actorId: mod.id,
+          actorRole: "moderator",
           reason: "spam content",
         }),
       ).rejects.toThrow();
@@ -485,7 +490,12 @@ describe("the moderation entry points deliver their notices", () => {
     await setUserRole(mod.id, "moderator");
     const postId = await seedPost(author.id, "remove <script>alert('x')</script>");
 
-    await removePost(anonContext, { postId, actorId: mod.id, reason: "spam & scams" });
+    await removePost(anonContext, {
+      postId,
+      actorId: mod.id,
+      actorRole: "moderator",
+      reason: "spam & scams",
+    });
 
     const email = vi
       .mocked(testEmailSender.send)
@@ -517,7 +527,12 @@ describe("the moderation entry points deliver their notices", () => {
     await anonContext.db.update(user).set({ localePreference: "fr" }).where(eq(user.id, author.id));
     const postId = await seedPost(author.id, "publication en français");
 
-    await removePost(anonContext, { postId, actorId: mod.id, reason: "contenu indésirable" });
+    await removePost(anonContext, {
+      postId,
+      actorId: mod.id,
+      actorRole: "moderator",
+      reason: "contenu indésirable",
+    });
 
     const email = vi.mocked(testEmailSender.send).mock.calls[0]?.[0];
     if (!email) throw new Error("expected the French removal email to be delivered");
@@ -543,8 +558,13 @@ describe("the moderation entry points deliver their notices", () => {
 
     const restoreMe = await createTestUser();
     const postId = await seedPost(restoreMe.id, "restore me");
-    await removePost(anonContext, { postId, actorId: mod.id, reason: "spam" });
-    await restorePost(anonContext, { postId, actorId: mod.id });
+    await removePost(anonContext, {
+      postId,
+      actorId: mod.id,
+      actorRole: "moderator",
+      reason: "spam",
+    });
+    await restorePost(anonContext, { postId, actorId: mod.id, actorRole: "moderator" });
 
     const suspendMe = await createTestUser();
     await suspendUser(anonContext, {
@@ -601,7 +621,7 @@ describe("the moderation entry points deliver their notices", () => {
     await setUserRole(mod.id, "moderator");
     const postId = await seedPost(author.id, "never removed");
 
-    await restorePost(anonContext, { postId, actorId: mod.id });
+    await restorePost(anonContext, { postId, actorId: mod.id, actorRole: "moderator" });
 
     const afterNoOp = vi.mocked(testEmailSender.send).mock.calls.map(([mail]) => mail.subject);
     expect(afterNoOp).not.toContain("Your post was restored");

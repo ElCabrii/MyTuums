@@ -4,7 +4,7 @@ import { NONBLOCKING_STYLESHEET_ONLOAD_HANDLER } from "@my-tuums/api/constants";
 
 /**
  * Closes a real gap in this suite (issue #61's finding, not the issue itself):
- * every other CSP check — `apps/server/src/response-decorators.test.ts`,
+ * every other CSP check — `apps/server/src/worker-response-headers.test.ts`,
  * `e2e/tests/api/headers.spec.ts` — asserts the header's *string*, never
  * hands it to a browser. Nothing in the suite loads a DOCUMENT under this
  * policy, and a CSP header on a subresource or XHR response (which is all the
@@ -23,7 +23,7 @@ import { NONBLOCKING_STYLESHEET_ONLOAD_HANDLER } from "@my-tuums/api/constants";
  * assertion would be the kind of e2e restructuring this suite's speed
  * depends on avoiding. Instead, this test fetches the real header from the
  * real running server (`GET /health`, which — like every response —
- * carries it, per `response-decorators.ts`) and hands that exact string to a
+ * carries it, per `worker-response-headers.ts`) and hands that exact string to a
  * synthetic document containing the specific cross-origin resources and the
  * exact shared-constant inline handler this policy's directives exist for:
  * Google's script and stylesheet (`script-src`/`style-src`

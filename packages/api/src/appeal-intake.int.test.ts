@@ -56,6 +56,7 @@ async function removedPost(author: TestUser): Promise<{ postId: string; actionId
   await removePostEffect(anonContext, {
     postId: row.id,
     actorId: moderator.id,
+    actorRole: "moderator",
     reason: "spam",
   });
   const [action] = await anonContext.db

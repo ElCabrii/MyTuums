@@ -84,7 +84,7 @@ it("a blocked member requires explicit confirmation in either direction; shared 
     { name: "Shared space", recipientIds: [b.session!.user.id] },
     { context: a },
   );
-  expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(1);
+  expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(0);
   expect(await call(appRouter.message.join, { conversationId }, { context: b })).toMatchObject({
     requiresConfirmation: true,
   });
@@ -99,6 +99,68 @@ it("a blocked member requires explicit confirmation in either direction; shared 
   await expect(
     call(appRouter.message.send, { recipientId: a.session!.user.id, body: "DM" }, { context: b }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
+});
+
+it("the last member leaving retires the group's pending invitations from requests", async () => {
+  const a = contextFor(await createTestUser());
+  const b = contextFor(await createTestUser());
+  const { conversationId } = await call(
+    appRouter.message.createGroup,
+    { name: "Short lived", recipientIds: [b.session!.user.id] },
+    { context: a },
+  );
+  expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(1);
+  await call(appRouter.message.leaveGroup, { conversationId }, { context: a });
+  expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(0);
+  expect(await call(appRouter.message.unreadCount, {}, { context: b })).toEqual({
+    unreadCount: 0,
+    requestCount: 0,
+  });
+});
+
+it("an invitation from a blocked inviter is hidden from the invitee, whichever side blocked", async () => {
+  for (const inviteeBlocks of [true, false]) {
+    const a = contextFor(await createTestUser());
+    const b = contextFor(await createTestUser());
+    const [blockerId, blockedId] = inviteeBlocks
+      ? [b.session!.user.id, a.session!.user.id]
+      : [a.session!.user.id, b.session!.user.id];
+    await a.db.insert(userBlock).values({ blockerId, blockedId });
+    await call(
+      appRouter.message.createGroup,
+      { name: "Hidden invite", recipientIds: [b.session!.user.id] },
+      { context: a },
+    );
+    expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(0);
+    expect(await call(appRouter.message.unreadCount, {}, { context: b })).toEqual({
+      unreadCount: 0,
+      requestCount: 0,
+    });
+  }
+});
+
+it("an invitation from an unblocked member still shows when another member is blocked", async () => {
+  const a = contextFor(await createTestUser());
+  const b = contextFor(await createTestUser());
+  const c = contextFor(await createTestUser());
+  await b.db
+    .insert(userBlock)
+    .values({ blockerId: b.session!.user.id, blockedId: c.session!.user.id });
+  const { conversationId } = await call(
+    appRouter.message.createGroup,
+    { name: "Mixed", recipientIds: [c.session!.user.id] },
+    { context: a },
+  );
+  await call(appRouter.message.join, { conversationId }, { context: c });
+  await call(
+    appRouter.message.invite,
+    { conversationId, userId: b.session!.user.id },
+    { context: a },
+  );
+  expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(1);
+  expect(await call(appRouter.message.join, { conversationId }, { context: b })).toMatchObject({
+    requiresConfirmation: true,
+  });
 });
 
 it("any member can rename and remove the creator; removal revokes text/media/report access and reinvitation restores all history", async () => {

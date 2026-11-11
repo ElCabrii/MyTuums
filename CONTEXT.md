@@ -73,8 +73,10 @@ to the owning context.
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
   `@my-tuums/api/roles` and `@my-tuums/auth/rules` must never import
-  `@my-tuums/db`; the web app imports them, and a database import throws at
-  module load in a browser.
+  `@my-tuums/db`; the web app imports them, and `eslint.config.ts` enforces
+  both halves: apps/web may import only these subpaths (plus types from the
+  API root), and these modules may not import server, database or runtime
+  packages.
   Those subpaths are the only imports `apps/web` may take from the API/auth
   packages.
 - **Auth-owned user fields are written through the auth client only.**
@@ -135,12 +137,12 @@ the D1 outbox and Workflows; see [video operations](docs/video-operations.md#mig
 Use the narrowest level that can see your change while
 you iterate, and `pnpm verify` before you call the work done.
 
-| Level         | Command            | Covers                                                                                     |
-| ------------- | ------------------ | ------------------------------------------------------------------------------------------ |
-| **fast**      | `pnpm test:unit`   | pure logic, atoms, components, the server's request handling                               |
-| **branch CI** | `pnpm verify:fast` | build, static checks, migration metadata, API/auth/db/link-fetcher unit and web Node tests |
-| **PR**        | `pnpm verify`      | build, lint, typecheck, format, docs, unit **and** integration                             |
-| **full**      | `pnpm verify:full` | the above plus the browser journeys (`pnpm test:e2e`)                                      |
+| Level         | Command            | Covers                                                                                                  |
+| ------------- | ------------------ | ------------------------------------------------------------------------------------------------------- |
+| **fast**      | `pnpm test:unit`   | pure logic, atoms, components, the server's request handling                                            |
+| **branch CI** | `pnpm verify:fast` | build, static checks, migration metadata, API/auth/db/link-fetcher unit, server pure and web Node tests |
+| **PR**        | `pnpm verify`      | build, lint, typecheck, format, docs, unit **and** integration                                          |
+| **full**      | `pnpm verify:full` | the above plus the browser journeys (`pnpm test:e2e`)                                                   |
 
 `pnpm verify` is exactly what CI's `Verify` job runs — one script, so the two
 cannot drift. Full CI runs on PRs targeting `main` and pushes to `main`.

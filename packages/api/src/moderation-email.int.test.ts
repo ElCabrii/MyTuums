@@ -20,7 +20,12 @@ async function removal() {
       content: "Committed moderation snapshot",
     })
     .returning();
-  const args = { postId: target.id, actorId: actor.id, reason: "Synthetic moderation reason" };
+  const args = {
+    postId: target.id,
+    actorId: actor.id,
+    actorRole: "moderator",
+    reason: "Synthetic moderation reason",
+  };
   return { author, actor, target, args };
 }
 
@@ -70,7 +75,11 @@ it("rolls back the moderation action when its durable notice cannot be stored", 
 it("retains recipient order while a temporary refusal backs off", async () => {
   const { target, actor, args } = await removal();
   await removePostEffect(anonContext, args);
-  await restorePostEffect(anonContext.db, { postId: target.id, actorId: actor.id });
+  await restorePostEffect(anonContext.db, {
+    postId: target.id,
+    actorId: actor.id,
+    actorRole: "moderator",
+  });
   let attempts = 0;
   const delivered: OutgoingEmail[] = [];
   const context = {

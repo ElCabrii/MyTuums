@@ -431,3 +431,180 @@ it("never reports query tokens or raw dependency errors", async () => {
     { event: "request_failed", requestId: response.headers.get("x-request-id") },
   ]);
 });
+
+it("treats /health as an exact match: a query string is an ordinary gated page", async () => {
+  let pings = 0;
+  const handle = await fixture({
+    pingDb: () => {
+      pings += 1;
+      return Promise.resolve();
+    },
+  });
+  const response = await handle(request("/health?x=1"));
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe("/login?redirect=%2Fhealth%3Fx%3D1");
+  expect(pings).toBe(0);
+  expect((await handle(request("/health"))).status).toBe(200);
+  expect(pings).toBe(1);
+});
+
+it("checks the real session before showing a page, so a stale cookie still redirects", async () => {
+  const cookie = { cookie: "__Secure-better-auth.session_token=stale" };
+  const stale = await fixture({ resolveSession: () => Promise.resolve({ kind: "anonymous" }) });
+  const redirect = await stale(request("/settings", { headers: cookie }));
+  expect(redirect.status).toBe(302);
+  expect(redirect.headers.get("location")).toBe("/login?redirect=%2Fsettings");
+  const live = await fixture();
+  expect((await live(request("/settings", { headers: cookie }))).status).toBe(200);
+});
+
+it("keeps the public page prefixes exact: bare /post and encoded spellings stay gated", async () => {
+  const handle = await fixture();
+  for (const path of ["/post", "/post%2Fpublic-id", "/games%2Fpublic-game", "/%70ost/public-id"]) {
+    expect((await handle(request(path))).status).toBe(302);
+  }
+  // The signed-out appeal link is the one surface a banned user has.
+  expect((await handle(request("/appeal"))).status).toBe(200);
+});
+
+it("does not run the page gate for a write verb on a page path", async () => {
+  const handle = await fixture();
+  const response = await handle(request("/settings", { method: "POST", body: "{}" }));
+  expect(response.status).toBe(405);
+  expect(response.headers.get("allow")).toBe("GET, HEAD");
+});
+
+it("gives media a decoded, query-free key and the viewer, or null when anonymous", async () => {
+  const seen: [string, string | null][] = [];
+  const handle = await fixture({
+    resolveMedia: (key, viewer) => {
+      seen.push([key, viewer]);
+      return Promise.resolve(key.includes("..") ? null : new Response("bytes"));
+    },
+  });
+  const session = { cookie: "__Secure-better-auth.session_token=valid" };
+  await handle(request("/media/avatars/user-1/abc.webp?v=2", { headers: session }));
+  // The resolver must see the decoded form its key check is written against.
+  const traversal = await handle(
+    request("/media/avatars%2F..%2Fsecret.webp", { headers: session }),
+  );
+  await handle(request("/media/posts/public.webp"));
+  const stale = await fixture({
+    resolveSession: () => Promise.resolve({ kind: "anonymous" }),
+    resolveMedia: (key, viewer) => {
+      seen.push([key, viewer]);
+      return Promise.resolve(new Response("bytes"));
+    },
+  });
+  await stale(request("/media/posts/public.webp", { headers: session }));
+  expect(traversal.status).toBe(404);
+  expect(seen).toEqual([
+    ["avatars/user-1/abc.webp", "viewer"],
+    ["avatars/../secret.webp", "viewer"],
+    ["posts/public.webp", null],
+    ["posts/public.webp", null],
+  ]);
+});
+
+it("gives every response, including a 404, an x-request-id", async () => {
+  const handle = await fixture();
+  const missing = await handle(request("/api/missing"));
+  expect(missing.status).toBe(404);
+  expect(missing.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
+});
+
+it("admits an RPC body exactly at the ceiling once signed in, and checks the session only for large bodies", async () => {
+  let lookups = 0;
+  const handle = await fixture({
+    resolveSession: () => {
+      lookups += 1;
+      return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+    },
+  });
+  const cookie = { cookie: "__Secure-better-auth.session_token=valid" };
+  expect(
+    (
+      await handle(
+        request("/rpc/post/create", {
+          method: "POST",
+          body: "{}",
+          headers: { "content-length": "2" },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(lookups).toBe(0);
+  const atCeiling = await handle(
+    request("/rpc/profile/uploadImage", {
+      method: "POST",
+      body: "x".repeat(RPC_MAX_BODY_BYTES),
+      headers: { ...cookie, "content-length": String(RPC_MAX_BODY_BYTES) },
+    }),
+  );
+  expect(atCeiling.status).toBe(200);
+  expect(lookups).toBe(1);
+  const chunked = await handle(
+    new Request(`${origin}/rpc/profile/uploadImage`, {
+      method: "POST",
+      headers: { ...accessHeaders, ...cookie },
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("chunked"));
+          controller.close();
+        },
+      }),
+      duplex: "half",
+    }),
+  );
+  expect(await chunked.json()).toMatchObject({ route: "rpc", body: "chunked" });
+});
+
+it("refuses an upload-sized body with a stale session cookie, and 404s an RPC nobody handles", async () => {
+  const stale = await fixture({ resolveSession: () => Promise.resolve({ kind: "anonymous" }) });
+  expect(
+    (
+      await stale(
+        request("/rpc/profile/uploadImage", {
+          method: "POST",
+          body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+          headers: { cookie: "__Secure-better-auth.session_token=stale" },
+        }),
+      )
+    ).status,
+  ).toBe(401);
+  const unhandled = await fixture({ handleRpc: () => Promise.resolve(null) });
+  expect((await unhandled(request("/rpc/nothing/here"))).status).toBe(404);
+});
+
+it("replays a chunked auth body at exactly the limit with the validated client identity", async () => {
+  let received = 0;
+  let ip: string | null = null;
+  const handle = await fixture({
+    async handleAuth(request) {
+      received = (await request.arrayBuffer()).byteLength;
+      ip = request.headers.get("x-mytuums-client-ip");
+      return new Response("ok");
+    },
+  });
+  const response = await handle(
+    new Request(`${origin}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { ...accessHeaders, "x-mytuums-client-ip": "198.51.100.2" },
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(WORKER_AUTH_MAX_BODY_BYTES));
+          controller.close();
+        },
+      }),
+      duplex: "half",
+    }),
+  );
+  expect(response.status).toBe(200);
+  expect(received).toBe(WORKER_AUTH_MAX_BODY_BYTES);
+  expect(ip).toBe("192.0.2.8");
+});
+
+it("passes a non-admin auth path through even when its raw spelling has a dot segment", async () => {
+  const handle = await fixture();
+  expect((await handle(request("/api/auth/admin/../get-session"))).status).toBe(200);
+});

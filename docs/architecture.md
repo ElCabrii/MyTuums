@@ -226,15 +226,15 @@ signing out and reading the documents touch no procedure at all.
 knowing. The server registers a provider only when _both_ halves of its
 credential pair exist (`packages/auth/src/social.ts`). The browser cannot read
 server env, so the button list comes from `VITE_SOCIAL_PROVIDERS`, which Vite
-inlines into the bundle **at build time** — inside the Docker build, via
-`ARG`. The two lists are kept in agreement by hand and asserted from both
+inlines into the bundle **at build time** — from the deployment environment
+(`VITE_*` values the deploy jobs pass to the ordered deployment command). The two lists are kept in agreement by hand and asserted from both
 sides by CI. See [operations.md](operations.md).
 
 ## Media — upload, retrieval, reconciliation
 
 **Source of truth:** `packages/api/src/profile-media.ts`,
-`packages/api/src/image.ts`, `packages/api/src/storage.ts`,
-`packages/api/src/media.ts`, `packages/api/src/reconcile-media.ts`,
+`packages/api/src/image.ts`, `packages/api/src/r2-storage.ts`,
+`apps/server/worker/media.ts`, `packages/api/src/reconcile-media.ts`,
 `apps/web/src/lib/media.ts`
 
 - **Crop is baked, not stored.** The browser re-encodes every picked file into
@@ -332,7 +332,8 @@ sides by CI. See [operations.md](operations.md).
   `apps/server/worker/media.ts` generates allowlisted widths on demand with
   Cloudflare Images and stores them in R2. A failed transformation serves the
   base image. Eligible immutable images can use a six-hour internal Workers
-  Cache API entry after authorization; profile originals are excluded. The
+  Cache API entry after authorization; profile originals and purgeable link-card images are
+  excluded. The
   browser response remains private and uncached, even for a cache hit.
 - **Reconciliation.** The reconciler deletes objects with no live reference or
   upload intent. It lists the bucket **before** reading all pending and published
@@ -556,9 +557,9 @@ pure JS function scores them, and a snapshot freezes the order for paging.
    tombstoned rows drop (ranked pages never stub), withdrawn amplifications
    downgrade to the original in place or drop. Following an author keeps their
    posts in Discover; the viewer's own posts remain excluded. The For you and
-   Discover pages also carry the first three
+   Discover first pages also carry the first three
    snapshot-derived follow suggestions, filtered live with no refill until
-   Refresh — Following carries none, its candidates being accounts already
+   Refresh (cursor pages carry an empty list) — Following carries none, its candidates being accounts already
    followed. Chronological branches of `post.list` (profiles, bookmarks,
    search, replies, continuations) carry `ranking: null` and are untouched;
    `discover` has no chronological mode and a non-ranked `discover` call is
@@ -574,7 +575,14 @@ pure JS function scores them, and a snapshot freezes the order for paging.
    another page exists. Only the initial recommendation pool is scored and
    persisted. The web observes the pagination control near the viewport and
    fetches another page only while the query is idle, retaining the manual
-   Load more button.
+   Load more button. Each continuation page recomputes every original's
+   latest event before the keyset applies, so its cost follows visible
+   history rather than page size (the repost and authored arms use their
+   indexes; the window over the merged events scans). A repost undone between
+   two page fetches can move a post already served below the cursor, and the
+   server cannot see the withdrawn repost; the web list therefore drops a
+   post id already shown on an earlier page of a ranked feed, keeping the
+   first occurrence.
 4. **Bounded maintenance, no cron.** Expiry is enforced at read time
    (`loadRankSnapshot` refuses an expired row immediately); physical cleanup
    is opportunistic and request-time only. Each build sweeps at most 100

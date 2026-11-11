@@ -8,8 +8,8 @@ that gate. For the mechanics behind the behavior, see
 
 MyTuums is a Twitter-style social app: short posts, replies, likes, a follow
 graph, profiles, search, and a moderation system with appeals. **The site is
-private with one public surface** — everything except the auth/legal pages and
-the `/post/<id>` permalinks requires a session, enforced both by the server's
+private with two public surfaces** — everything except the auth/legal pages,
+the `/post/<id>` permalinks and the game directory (`/games`) requires a session, enforced both by the server's
 page gate and by the client. A signed-out visitor on a permalink reads the
 thread (post, ancestors, replies) with interaction controls replaced by a
 sign-in link; post-level privacy beyond the existing visibility rules is a
@@ -36,7 +36,8 @@ sign-in link; post-level privacy beyond the existing visibility rules is a
 - **Google One Tap.** _Configuration-dependent_ on `VITE_GOOGLE_CLIENT_ID`;
   it is offered only to visitors who have had a session before.
 - OAuth sign-ups arrive without a handle or date of birth, so `/welcome`
-  claims both before the account can be used, then offers two-factor once.
+  claims both before the account can be used. Two-factor is offered from
+  Settings; the automatic post-signup offer is dormant.
 - Email verification and password reset use the configured Cloudflare Email
   Service sender. Delivery failures are logged without recipients or capabilities;
   documented temporary failures receive bounded retries. Password accounts need
@@ -83,7 +84,9 @@ menu; the navigation bar has no standalone theme button.
   as does any hash that is not followed by a complete tag (a lone `#`,
   `##tag`, `word#tag`, `#tag-way`), exactly like a malformed handle. A tag
   link is nothing more than an entry into chronological post search: there is
-  no trending, no tag ranking, no suggested tags and no tag follow.
+  no trending, no tag ranking, no recommended tags and no tag follow (the
+  composer's suggestion of a game's full key for a partial tag is separate;
+  see Games).
 - The first URL in a post or reply may render a link preview card beneath the
   text: domain, title, description and — when the target provides one — a lead
   image (issue #260). The second and later URLs stay plain links. Fetching is
@@ -346,7 +349,9 @@ After decline, departure or removal, all inviters share a 24-hour cooldown for
 that group/person. Invitation budgets count recipients across groups: ten per
 hour and thirty per day per inviter. Existing invitations and memberships are
 idempotent and do not consume another recipient slot. A group with no joined
-members cannot accept further joins.
+members cannot accept further joins. Invitations from an
+account blocked in either direction are not shown, and a group with no joined
+members drops out of Message requests.
 
 ## Notifications
 
@@ -668,7 +673,8 @@ post only its author may see. The removal email itself names the post the same
 way: it quotes the text, counts the images, and for an image-only post says so
 rather than quoting nothing. The appeal lands in the moderation queue labelled
 as such, and is reviewed by any moderator **except the one who took the
-original action**. Overturning an appeal applies the inverse action, which —
+original action, the appellant themselves, and anyone who does not outrank the
+account concerned**. Overturning an appeal applies the inverse action, which —
 like any action — emails the user. An appeal's own text is between 10 and 2000
 characters. If a moderator reverses the contested action directly, the appeal
 closes as `reversed` and leaves the queue; the inverse action still emails the

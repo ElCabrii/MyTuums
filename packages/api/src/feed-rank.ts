@@ -21,7 +21,7 @@
  */
 import { ORPCError } from "@orpc/server";
 import { isAllowedUsernameCharset } from "@my-tuums/auth/rules";
-import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql, type AnyColumn } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@my-tuums/db";
 import {
@@ -34,7 +34,6 @@ import {
   postLike,
   postRepost,
   user,
-  userBlock,
   type FeedRankSnapshotItem,
 } from "@my-tuums/db/schema";
 import {
@@ -72,7 +71,12 @@ import {
 } from "./constants.js";
 import { textIn } from "./sql.js";
 import { containsText } from "./search-text.js";
-import { invisibleAuthor, privatePostHidden } from "./visibility.js";
+import {
+  invisibleAuthor,
+  invisibleAuthorOf,
+  privatePostHidden,
+  privateUserHiddenOf,
+} from "./visibility.js";
 import type { RankContinuationPosition } from "./cursor.js";
 
 /** The ranked scopes — the `feed` values a ranked `post.list` call may carry. */
@@ -338,66 +342,26 @@ async function collectRankCandidates(
   return candidates;
 }
 
-const candidateLikeCount = sql<number>`(
-  select count(*) from ${postLike} where ${postLike.postId} = ${post.id}
-)`;
+/**
+ * Count subqueries keyed on a post-id expression, so the repost arm can run
+ * them over its deduplicated rows instead of once per repost event.
+ */
+const likeCountOf = (postId: AnyColumn) =>
+  sql<number>`(select count(*) from ${postLike} where ${postLike.postId} = ${postId})`;
 
-const candidateRepostCount = sql<number>`(
-  select count(*) from ${postRepost} where ${postRepost.postId} = ${post.id}
-)`;
+const repostCountOf = (postId: AnyColumn) =>
+  sql<number>`(select count(*) from ${postRepost} where ${postRepost.postId} = ${postId})`;
 
 /**
- * Derived like `likeCount` above, over the post's own replies — the same
- * author-deleted exclusion the shared `replyCount` applies, so the feature
- * counts what a feed would render.
+ * Derived over the post's own replies, with the same author-deleted
+ * exclusion the shared `replyCount` applies, so the feature counts what a
+ * feed would render.
  */
-const candidateReplyCount = sql<number>`(
-  select count(*) from ${post} as reply
-  where reply.parent_id = ${post.id} and reply.deleted_at is null
-)`;
+const replyCountOf = (postId: AnyColumn) =>
+  sql<number>`(select count(*) from ${post} as reply where reply.parent_id = ${postId} and reply.deleted_at is null)`;
 
 /** The repost arm's reposter — aliased because the original owns `post`/`user`. */
 const rankReposter = alias(user, "rank_reposter");
-
-/**
- * The block/ban visibility half of `invisibleAuthor` (./visibility.ts),
- * restated over an aliased `user` row — the same restatement posts.ts keeps
- * for its own repost arm. Must stay in step with it.
- */
-function aliasHiddenFromViewer(
-  viewerId: string,
-  u: { id: unknown; banned: unknown; banExpires: unknown },
-): ReturnType<typeof sql<boolean>> {
-  return sql<boolean>`(
-    (${u.banned} and (${u.banExpires} is null or ${u.banExpires} > cast(unixepoch('subsec') * 1000 as integer)))
-    or exists (
-      select 1 from ${userBlock}
-      where ${userBlock.blockerId} = ${u.id} and ${userBlock.blockedId} = ${viewerId}
-    )
-    or exists (
-      select 1 from ${userBlock}
-      where ${userBlock.blockerId} = ${viewerId} and ${userBlock.blockedId} = ${u.id}
-    )
-  )`;
-}
-
-/**
- * The private-account half for an aliased reposter: a private account's
- * amplifications are visible only to themselves and their followers.
- */
-function aliasPrivateHidden(
-  viewerId: string,
-  u: { id: unknown; isPrivate: unknown },
-): ReturnType<typeof sql<boolean>> {
-  return sql<boolean>`(
-    ${u.isPrivate} is true
-    and ${u.id} <> ${viewerId}
-    and not exists (
-      select 1 from ${follow}
-      where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${u.id}
-    )
-  )`;
-}
 
 interface RankSource {
   viewerId: string;
@@ -437,8 +401,8 @@ function rankReposterFilters(args: RankSource) {
           where ${follow.followingId} = ${postRepost.userId} and ${follow.followerId} = ${args.viewerId}
         ))`
       : undefined,
-    not(aliasHiddenFromViewer(args.viewerId, rankReposter)),
-    not(aliasPrivateHidden(args.viewerId, rankReposter)),
+    not(invisibleAuthorOf(args.viewerId, rankReposter.id, rankReposter)),
+    not(privateUserHiddenOf(args.viewerId, rankReposter)),
   );
 }
 
@@ -464,9 +428,9 @@ async function fetchAuthoredCandidates(
         authorId: post.authorId,
         content: post.content,
         createdAt: post.createdAt,
-        likeCount: candidateLikeCount,
-        repostCount: candidateRepostCount,
-        replyCount: candidateReplyCount,
+        likeCount: likeCountOf(post.id),
+        repostCount: repostCountOf(post.id),
+        replyCount: replyCountOf(post.id),
       })
       .from(post)
       .innerJoin(user, eq(user.id, post.authorId))
@@ -525,9 +489,6 @@ async function fetchRepostCandidates(
       createdAt: post.createdAt,
       reposterId: sql<string>`${rankReposter.id}`.as("reposter_id"),
       eventAt: sql<Date>`${postRepost.createdAt}`.mapWith(postRepost.createdAt).as("event_at"),
-      likeCount: candidateLikeCount.as("like_count"),
-      repostCount: candidateRepostCount.as("repost_count"),
-      replyCount: candidateReplyCount.as("reply_count"),
     })
     .from(postRepost)
     .innerJoin(rankReposter, eq(rankReposter.id, postRepost.userId))
@@ -540,7 +501,17 @@ async function fetchRepostCandidates(
   return collectRankCandidates(
     async (after) =>
       db
-        .select()
+        .select({
+          postId: latestReposts.postId,
+          authorId: latestReposts.authorId,
+          content: latestReposts.content,
+          createdAt: latestReposts.createdAt,
+          reposterId: latestReposts.reposterId,
+          eventAt: latestReposts.eventAt,
+          likeCount: likeCountOf(latestReposts.postId),
+          repostCount: repostCountOf(latestReposts.postId),
+          replyCount: replyCountOf(latestReposts.postId),
+        })
         .from(latestReposts)
         .where(
           and(

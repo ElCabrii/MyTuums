@@ -29,6 +29,25 @@ export function getFeedRanking(pages: PostListPage[] | undefined): RankingMetada
   return undefined;
 }
 
+/**
+ * Flatten a feed's pages into one list. A ranked feed shows each original
+ * post once: an earlier page's post that reappears later (its latest event
+ * moved below the cursor between page fetches) is dropped, keeping the first
+ * occurrence. Chronological feeds keep every event, since one post can be
+ * both authored and reposted.
+ */
+export function flattenFeedPages(pages: PostListPage[] | undefined): PostListPage["items"] {
+  if (!pages) return [];
+  const items = pages.flatMap((page) => page.items);
+  if (!getFeedRanking(pages)) return items;
+  const seen = new Set<string>();
+  return items.filter((post) => {
+    if (seen.has(post.id)) return false;
+    seen.add(post.id);
+    return true;
+  });
+}
+
 /** Invalid snapshot resumes need Refresh, not a retry with the same snapshot. */
 export function isSnapshotExpiredError(error: Error | null): boolean {
   return (

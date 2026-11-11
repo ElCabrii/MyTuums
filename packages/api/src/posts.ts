@@ -1,17 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, isNull, not, or, sql } from "drizzle-orm";
-import { alias, type SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@my-tuums/db";
-import {
-  follow,
-  game,
-  post,
-  postBookmark,
-  postLike,
-  postRepost,
-  user,
-  userBlock,
-} from "@my-tuums/db/schema";
+import { follow, game, post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/schema";
 import type { FeedRankSnapshotItem } from "@my-tuums/db/schema";
 import { z } from "zod";
 import {
@@ -66,8 +57,11 @@ import { jsonDecoder, runSql, textIn } from "./sql.js";
 import { containsText } from "./search-text.js";
 import {
   invisibleAuthor,
+  invisibleAuthorOf,
   privatePostHidden,
+  privatePostHiddenOf,
   privateUserHidden,
+  privateUserHiddenOf,
   visibleUser,
 } from "./visibility.js";
 import { acceptPostImage, type ImageRejection } from "./post-image.js";
@@ -85,7 +79,7 @@ import {
 } from "./post-media.js";
 import { requireStorage } from "./profile-media.js";
 import { selectReplyBranch, type ReplyBranchNode } from "./reply-branch.js";
-import { viewerHasRequested, viewerIsFollowing } from "./users.js";
+import { userCardColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
 
 /**
  * Feeds are keyset-paginated on `(post.created_at, post.id) DESC`; see
@@ -263,17 +257,6 @@ async function readPostAttachments(files: readonly File[]): Promise<PostAttachme
  * rendering.
  */
 function parentPreview(viewerId: string | null) {
-  const privateHidden =
-    viewerId === null
-      ? sql`(${parentAuthor.isPrivate} is true or ${parentPost.isPrivate} is true)`
-      : sql`(
-          (${parentAuthor.isPrivate} is true or ${parentPost.isPrivate} is true)
-          and ${parentPost.authorId} <> ${viewerId}
-          and not exists (
-            select 1 from ${follow}
-            where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${parentPost.authorId}
-          )
-        )`;
   return sql<ParentPreview | null>`(
     select json_object(
       'id', ${parentPost.id},
@@ -297,23 +280,8 @@ function parentPreview(viewerId: string | null) {
     inner join ${user} as "parent_author" on ${parentAuthor.id} = ${parentPost.authorId}
     where ${parentPost.id} = ${post.parentId}
       and ${parentPost.deletedAt} is null
-      and not (
-        (
-          ${parentAuthor.banned}
-          and (${parentAuthor.banExpires} is null or ${parentAuthor.banExpires} > cast(unixepoch('subsec') * 1000 as integer))
-        )
-        or exists (
-          select 1 from ${userBlock}
-          where ${userBlock.blockerId} = ${parentPost.authorId}
-            and ${userBlock.blockedId} = ${viewerId}
-        )
-        or exists (
-          select 1 from ${userBlock}
-          where ${userBlock.blockerId} = ${viewerId}
-            and ${userBlock.blockedId} = ${parentPost.authorId}
-        )
-      )
-      and not (${privateHidden})
+      and not ${invisibleAuthorOf(viewerId, parentPost.authorId, parentAuthor)}
+      and not ${privatePostHiddenOf(viewerId, parentPost, parentAuthor)}
     limit 1
   )`.mapWith(jsonDecoder(parentPreviewSchema.nullable()));
 }
@@ -327,24 +295,11 @@ function parentPreview(viewerId: string | null) {
  * parent to be private.
  */
 function parentPrivateFlag(viewerId: string | null) {
-  if (viewerId === null) {
-    return sql<boolean>`exists (
-      select 1 from ${post} as "parent_post"
-      inner join ${user} as "parent_author" on ${parentAuthor.id} = ${parentPost.authorId}
-      where ${parentPost.id} = ${post.parentId}
-        and (${parentAuthor.isPrivate} is true or ${parentPost.isPrivate} is true)
-    )`.mapWith(Boolean);
-  }
   return sql<boolean>`exists (
     select 1 from ${post} as "parent_post"
     inner join ${user} as "parent_author" on ${parentAuthor.id} = ${parentPost.authorId}
     where ${parentPost.id} = ${post.parentId}
-      and ((${parentAuthor.isPrivate} is true or ${parentPost.isPrivate} is true)
-        and ${parentPost.authorId} <> ${viewerId}
-        and not exists (
-          select 1 from ${follow}
-          where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${parentPost.authorId}
-        ))
+      and ${privatePostHiddenOf(viewerId, parentPost, parentAuthor)}
   )`.mapWith(Boolean);
 }
 
@@ -399,17 +354,6 @@ export type QuotedPostPreview = z.infer<typeof quotedPostPreviewSchema>;
  *   must not render.
  */
 function quotedPreview(viewerId: string | null) {
-  const privateHidden =
-    viewerId === null
-      ? sql`(${quotedAuthor.isPrivate} is true or ${quotedPostTable.isPrivate} is true)`
-      : sql`(
-          (${quotedAuthor.isPrivate} is true or ${quotedPostTable.isPrivate} is true)
-          and ${quotedPostTable.authorId} <> ${viewerId}
-          and not exists (
-            select 1 from ${follow}
-            where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${quotedPostTable.authorId}
-          )
-        )`;
   return sql<QuotedPostPreview | null>`(
     select json_object(
       'id', ${quotedPostTable.id},
@@ -436,23 +380,8 @@ function quotedPreview(viewerId: string | null) {
     from ${post} as "quoted_post"
     inner join ${user} as "quoted_author" on ${quotedAuthor.id} = ${quotedPostTable.authorId}
     where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
-      and not (
-        (
-          ${quotedAuthor.banned}
-          and (${quotedAuthor.banExpires} is null or ${quotedAuthor.banExpires} > cast(unixepoch('subsec') * 1000 as integer))
-        )
-        or exists (
-          select 1 from ${userBlock}
-          where ${userBlock.blockerId} = ${quotedPostTable.authorId}
-            and ${userBlock.blockedId} = ${viewerId}
-        )
-        or exists (
-          select 1 from ${userBlock}
-          where ${userBlock.blockerId} = ${viewerId}
-            and ${userBlock.blockedId} = ${quotedPostTable.authorId}
-        )
-      )
-      and not (${privateHidden})
+      and not ${invisibleAuthorOf(viewerId, quotedPostTable.authorId, quotedAuthor)}
+      and not ${privatePostHiddenOf(viewerId, quotedPostTable, quotedAuthor)}
     limit 1
   )`.mapWith(jsonDecoder(quotedPostPreviewSchema.nullable()));
 }
@@ -465,24 +394,11 @@ function quotedPreview(viewerId: string | null) {
  * unavailable card. Null `quotedPostId` rows yield false.
  */
 function quotedPrivateFlag(viewerId: string | null) {
-  if (viewerId === null) {
-    return sql<boolean>`exists (
-      select 1 from ${post} as "quoted_post"
-      inner join ${user} as "quoted_author" on ${quotedAuthor.id} = ${quotedPostTable.authorId}
-      where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
-        and (${quotedAuthor.isPrivate} is true or ${quotedPostTable.isPrivate} is true)
-    )`.mapWith(Boolean);
-  }
   return sql<boolean>`exists (
     select 1 from ${post} as "quoted_post"
     inner join ${user} as "quoted_author" on ${quotedAuthor.id} = ${quotedPostTable.authorId}
     where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
-      and ((${quotedAuthor.isPrivate} is true or ${quotedPostTable.isPrivate} is true)
-        and ${quotedPostTable.authorId} <> ${viewerId}
-        and not exists (
-          select 1 from ${follow}
-          where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${quotedPostTable.authorId}
-        ))
+      and ${privatePostHiddenOf(viewerId, quotedPostTable, quotedAuthor)}
   )`.mapWith(Boolean);
 }
 
@@ -609,13 +525,7 @@ export const postSelection = (viewerId: string | null) => ({
   // specifically by privacy, so the client renders the private copy.
   quotedPrivate: quotedPrivateFlag(viewerId),
   attachments: postAttachments,
-  author: {
-    id: user.id,
-    name: user.name,
-    username: user.username,
-    displayUsername: user.displayUsername,
-    image: user.image,
-  },
+  author: userCardColumns(),
   likeCount,
   replyCount,
   repostCount,
@@ -796,87 +706,6 @@ const feedOriginal = alias(post, "feed_original");
 const feedReposter = alias(user, "feed_reposter");
 const feedOriginalAuthor = alias(user, "feed_original_author");
 
-/** The columns the per-alias visibility predicates read — any `alias(user, …)` provides them. */
-type UserVisibilityColumns = {
-  id: SQLiteColumn;
-  banned: SQLiteColumn;
-  banExpires: SQLiteColumn;
-  isPrivate: SQLiteColumn;
-};
-
-/**
- * The block/ban visibility half of `invisibleAuthor` (./visibility.ts),
- * restated over an aliased `user` row because the repost arm of the merged
- * feed has two of them (the reposter and the original's author) and the
- * shared helper is bound to the un-aliased table. Must stay in step with it.
- */
-function aliasVisibleTo(viewerId: string | null, u: UserVisibilityColumns) {
-  return sql<boolean>`not (
-    (${u.banned} and (${u.banExpires} is null or ${u.banExpires} > cast(unixepoch('subsec') * 1000 as integer)))
-    or exists (
-      select 1 from ${userBlock}
-      where ${userBlock.blockerId} = ${u.id} and ${userBlock.blockedId} = ${viewerId}
-    )
-    or exists (
-      select 1 from ${userBlock}
-      where ${userBlock.blockerId} = ${viewerId} and ${userBlock.blockedId} = ${u.id}
-    )
-  )`.mapWith(Boolean);
-}
-
-/**
- * The private-account half of visibility (issue #328), restated over an
- * aliased `user` row: true when the aliased account is private and the viewer
- * is neither the account nor an approved follower. Null `is_private`
- * reads as public. Composed alongside `aliasVisibleTo` wherever a reposter
- * or preview author is filtered.
- */
-function aliasPrivateUserHidden(viewerId: string | null, u: UserVisibilityColumns) {
-  if (viewerId === null) {
-    return sql<boolean>`${u.isPrivate} is true`.mapWith(Boolean);
-  }
-  return sql<boolean>`(
-    ${u.isPrivate} is true
-    and ${u.id} <> ${viewerId}
-    and not exists (
-      select 1 from ${follow}
-      where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${u.id}
-    )
-  )`.mapWith(Boolean);
-}
-
-/** The columns the aliased post-privacy predicate reads — any `alias(post, …)` provides them. */
-type PostVisibilityColumns = {
-  isPrivate: SQLiteColumn;
-  authorId: SQLiteColumn;
-};
-
-/**
- * The private-post half of visibility (issue #328), restated over an aliased
- * post row and its aliased author: true when the original is followers-only
- * (its own flag or its author's) and the viewer is neither the author nor an
- * approved follower. The repost arm uses it to exclude private originals from
- * text-filtered reads, where matching their raw text while redacting the event
- * would otherwise be a one-bit oracle for the hidden words.
- */
-function aliasPrivatePostHidden(
-  viewerId: string | null,
-  p: PostVisibilityColumns,
-  u: UserVisibilityColumns,
-) {
-  if (viewerId === null) {
-    return sql<boolean>`(${u.isPrivate} is true or ${p.isPrivate} is true)`.mapWith(Boolean);
-  }
-  return sql<boolean>`(
-    (${u.isPrivate} is true or ${p.isPrivate} is true)
-    and ${p.authorId} <> ${viewerId}
-    and not exists (
-      select 1 from ${follow}
-      where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${u.id}
-    )
-  )`.mapWith(Boolean);
-}
-
 /** One row of the merged event timeline the home feeds walk (raw keys, as selected). */
 type FeedEventRow = {
   /**
@@ -1022,8 +851,8 @@ async function feedEventPage(
     // which is the same "the author is gone" result blocked profiles use.
     // Private reposters (issue #328) hide the same way: a private account's
     // amplifications are visible only to their followers.
-    aliasVisibleTo(args.viewerId, feedReposter),
-    not(aliasPrivateUserHidden(args.viewerId, feedReposter)),
+    not(invisibleAuthorOf(args.viewerId, feedReposter.id, feedReposter)),
+    not(privateUserHiddenOf(args.viewerId, feedReposter)),
     // The text and game filters read the ORIGINAL's text on the repost arm —
     // a repost amplifies the original, so a filtered feed matches what the
     // event is about, not who amplified it. The `q` tombstone exclusion
@@ -1034,7 +863,7 @@ async function feedEventPage(
     args.q ? isNull(feedOriginal.deletedAt) : undefined,
     args.q ? isNull(feedOriginal.removedAt) : undefined,
     args.q || args.gameHashtagKey
-      ? not(aliasPrivatePostHidden(args.viewerId, feedOriginal, feedOriginalAuthor))
+      ? not(privatePostHiddenOf(args.viewerId, feedOriginal, feedOriginalAuthor))
       : undefined,
     args.q ? containsText(feedOriginal.content, args.q) : undefined,
     args.gameHashtagKey ? containsText(feedOriginal.content, `#${args.gameHashtagKey}`) : undefined,
@@ -1120,11 +949,7 @@ async function feedEventPage(
   const reposters = reposterIds.length
     ? await db
         .select({
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-          image: user.image,
+          ...userCardColumns(),
         })
         .from(user)
         .where(
@@ -1224,7 +1049,7 @@ export interface RankingMetadata {
   expiresAt: string;
   /** False marks a cold start — the client prompts for game interests. */
   hasInterests: boolean;
-  /** Follow suggestions; empty on the Following feed and every chronological page. */
+  /** Follow suggestions; empty on the Following feed, cursor pages and every chronological page. */
   suggestions: RankSuggestion[];
 }
 
@@ -1267,21 +1092,6 @@ async function hydrateRankedSlice(args: {
     removedAt: post.removedAt,
     deletedAt: post.deletedAt,
   };
-  const rows = await args.db
-    .select(selection)
-    .from(post)
-    .innerJoin(user, eq(user.id, post.authorId))
-    .where(
-      and(
-        textIn(post.id, postIds),
-        args.q ? containsText(post.content, args.q) : undefined,
-        not(invisibleAuthor(args.viewerId)),
-        not(privatePostHidden(args.viewerId)),
-      ),
-    );
-  const rowById = new Map(rows.map((row) => [row.id, row]));
-
-  const authorIds = [...new Set(rows.map((row) => row.authorId))];
   const reposterIds = [
     ...new Set(args.slice.map((item) => item.reposterId).filter((id): id is string => id !== null)),
   ];
@@ -1296,8 +1106,21 @@ async function hydrateRankedSlice(args: {
   const repostPairs = args.slice.filter(
     (item): item is FeedRankSnapshotItem & { reposterId: string } => item.reposterId !== null,
   );
-  const [followedAuthors, followedReposters, liveReposts] = await Promise.all([
-    followedOf(authorIds),
+  // Everything the slice's IDs alone determine starts together with the rows
+  // query; only the author follow lookup has to wait for the rows' authors.
+  const [rows, followedReposters, liveReposts, reposterRows] = await Promise.all([
+    args.db
+      .select(selection)
+      .from(post)
+      .innerJoin(user, eq(user.id, post.authorId))
+      .where(
+        and(
+          textIn(post.id, postIds),
+          args.q ? containsText(post.content, args.q) : undefined,
+          not(invisibleAuthor(args.viewerId)),
+          not(privatePostHidden(args.viewerId)),
+        ),
+      ),
     followedOf(reposterIds),
     repostPairs.length === 0
       ? Promise.resolve(new Set<string>())
@@ -1312,18 +1135,11 @@ async function hydrateRankedSlice(args: {
             ),
           )
           .then((found) => new Set(found.map((row) => `${row.postId}:${row.userId}`))),
-  ]);
-
-  const reposterRows =
     reposterIds.length === 0
-      ? []
-      : await args.db
+      ? Promise.resolve([])
+      : args.db
           .select({
-            id: user.id,
-            name: user.name,
-            username: user.username,
-            displayUsername: user.displayUsername,
-            image: user.image,
+            ...userCardColumns(),
           })
           .from(user)
           .where(
@@ -1332,7 +1148,10 @@ async function hydrateRankedSlice(args: {
               visibleUser(args.viewerId),
               not(privateUserHidden(args.viewerId)),
             ),
-          );
+          ),
+  ]);
+  const rowById = new Map(rows.map((row) => [row.id, row]));
+  const followedAuthors = await followedOf([...new Set(rows.map((row) => row.authorId))]);
   const reposterById = new Map(reposterRows.map((row) => [row.id, row]));
 
   const matchesFilters = (rawContent: string | null): boolean => {
@@ -1409,11 +1228,7 @@ async function hydrateRankSuggestions(
   if (authorIds.length === 0) return [];
   const rows = await db
     .select({
-      id: user.id,
-      name: user.name,
-      username: user.username,
-      displayUsername: user.displayUsername,
-      image: user.image,
+      ...userCardColumns(),
       viewerIsFollowing: viewerIsFollowing(viewerId),
       hasRequested: viewerHasRequested(viewerId),
     })
@@ -2012,6 +1827,21 @@ export const postRouter = {
             expiresAt: built.expiresAt,
           };
         }
+        // For you and Discover derive their follow suggestions from the same
+        // frozen order, on the first page only (the web reads them from there);
+        // cursor pages carry an empty list. Following carries none by design —
+        // its candidates are the viewer and followed authors, which the live
+        // follow filter leaves empty. The reads depend only on the snapshot,
+        // so they run alongside page hydration.
+        const suggestionsPromise: Promise<RankSuggestion[]> =
+          scope !== "following" && !input.cursor
+            ? suggestRankAuthorIds(context.db, viewerId, snapshot.items, {
+                q,
+                gameHashtagKey: snapshot.gameHashtagKey,
+              }).then((authorIds) => hydrateRankSuggestions(context.db, viewerId, authorIds))
+            : Promise.resolve([]);
+        // A hydration failure abandons this promise; keep its rejection handled.
+        suggestionsPromise.catch(() => undefined);
         const items: Awaited<ReturnType<typeof hydrateRankedSlice>> = [];
         // Advance over hidden entries too, so an empty slice cannot strand
         // the reader before eligible posts later in the frozen sequence.
@@ -2078,24 +1908,13 @@ export const postRouter = {
           items,
           nextCursor: hasMore ? postRankCursor.encode(snapshot.id, offset, after) : null,
         };
-        // For you and Discover derive their follow suggestions from the same
-        // frozen order; Following carries none by design — its candidates are
-        // the viewer and followed authors, which the live follow filter
-        // leaves empty.
-        const suggestions =
-          scope !== "following"
-            ? await hydrateRankSuggestions(
-                context.db,
-                viewerId,
-                await suggestRankAuthorIds(context.db, viewerId, snapshot.items, {
-                  q,
-                  gameHashtagKey: snapshot.gameHashtagKey,
-                }),
-              )
-            : [];
+        const [gameMentions, suggestions] = await Promise.all([
+          gameMentionsFor(context.db, pageTextsForMentions(rankedPage)),
+          suggestionsPromise,
+        ]);
         return {
           ...rankedPage,
-          gameMentions: await gameMentionsFor(context.db, pageTextsForMentions(rankedPage)),
+          gameMentions,
           ranking: {
             snapshotId: snapshot.id,
             expiresAt: snapshot.expiresAt.toISOString(),
@@ -2438,12 +2257,12 @@ export const postRouter = {
   /**
    * Resolves the link preview card for one absolute http(s) URL — the first
    * URL of a post, as recognized by the client's own linkifier (issue #260).
-   * Session-optional since 0.4.0: a public post permalink renders the same
-   * cards a feed does, so an anonymous caller may resolve one. The outbound
-   * fetch behind a cache miss stays bounded by the SSRF guard, the size and
-   * time caps in `./link-card-http.ts`, and the IP-keyed rate limit — and it
-   * can only ever be spent on a URL the caller already read off a post they
-   * can see.
+   * Session-optional since 0.4.0: a public post permalink renders the cards
+   * already cached, so an anonymous caller may resolve one. A signed-out
+   * caller is served only cached cards and never triggers an outbound fetch
+   * or a stored row; a signed-in caller's cache miss is bounded by the SSRF
+   * guard, the size and time caps in `link-card-http.ts`, and the per-user
+   * rate limit.
    *
    * Every failure mode — refused address, dead target, timeout, no Open
    * Graph payload — answers `{ card: null }` so the post degrades to the
@@ -2460,7 +2279,11 @@ export const postRouter = {
       }),
     )
     .handler(async ({ input, context }) => {
-      return { card: await resolveLinkCard(context, input.url) };
+      return {
+        card: await resolveLinkCard(context, input.url, {
+          fetchOnMiss: context.user !== undefined,
+        }),
+      };
     }),
 
   /**

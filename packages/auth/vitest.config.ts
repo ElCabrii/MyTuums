@@ -15,8 +15,5 @@ export default defineConfig({
     // the repo's integration naming convention can never land in this
     // database-less project.
     exclude: ["src/**/*.int.test.ts"],
-
-    // Legacy tooling must never inherit a developer's PostgreSQL target here.
-    env: { DATABASE_URL: "" },
   },
 });

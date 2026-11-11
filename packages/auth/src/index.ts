@@ -10,7 +10,7 @@ import type { Database } from "@my-tuums/db";
 import { stampJoinBadges } from "@my-tuums/db/stamp-join-badges";
 import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
-import { validateProfileFieldsHook } from "./profile.js";
+import { shortenedName, validateProfileFieldsHook, type ImageWritePolicy } from "./profile.js";
 import { validateLegalAcceptanceHook } from "./legal.js";
 import {
   isAllowedUsernameCharset,
@@ -44,9 +44,9 @@ type AuthUserWrite = Parameters<typeof validateDateOfBirthHook>[0] &
     displayUsername?: string | null;
   };
 
-const validateUserWrite = async (user: AuthUserWrite) => {
+const validateUserWrite = async (user: AuthUserWrite, imagePolicy: ImageWritePolicy) => {
   await validateDateOfBirthHook(user);
-  await validateProfileFieldsHook(user);
+  await validateProfileFieldsHook(user, imagePolicy);
 
   if (user.username !== undefined && user.username !== null) {
     const username = normalizeUsername(user.username);
@@ -77,10 +77,14 @@ const validateUserWrite = async (user: AuthUserWrite) => {
 const validateUserCreate = async (
   user: AuthUserWrite & Parameters<typeof validateLegalAcceptanceHook>[0],
   context: Parameters<typeof validateLegalAcceptanceHook>[1],
-): ReturnType<typeof validateUserWrite> => {
-  const normalized = await validateUserWrite(user);
+): Promise<{ data: { username?: string; displayUsername?: string; name?: string } }> => {
+  const shortened = shortenedName(user);
+  const normalized = await validateUserWrite(
+    shortened === null ? user : { ...user, name: shortened },
+    context?.path === "/sign-up/email" ? "none" : "provider",
+  );
   await validateLegalAcceptanceHook(user, context);
-  return normalized;
+  return shortened === null ? normalized : { data: { ...normalized.data, name: shortened } };
 };
 
 export interface AuthOptions {
@@ -315,7 +319,7 @@ export function configureAuth({
         // the same field rules, and this is the only place they actually hold —
         // the columns are bare `text` and the client's checks are skippable.
         // Deliberately not the legal rule: see validateUserCreate.
-        update: { before: validateUserWrite },
+        update: { before: (user) => validateUserWrite(user, "none") },
       },
     },
 
@@ -350,7 +354,7 @@ export function configureAuth({
       //
       // Two deliberate non-uses, both covered elsewhere:
       // - The plugin's own `/api/auth/admin/*` endpoints are unreachable —
-      //   `apps/server/src/request-handler.ts` 404s the prefix. They gate on
+      //   `apps/server/src/worker-request-handler.ts` 404s the prefix. They gate on
       //   `adminRoles` only, which cannot express our staff-vs-admin hierarchy,
       //   and every moderation action must go through the `/rpc` procedures,
       //   which enforce that hierarchy AND write the audit log.

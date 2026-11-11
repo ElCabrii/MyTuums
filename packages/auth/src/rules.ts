@@ -16,12 +16,11 @@
  * The browser reads it as `@my-tuums/auth/rules`
  * (`apps/web/src/lib/auth-validation.ts`), which is the only part of this
  * package `apps/web` may import. The package root pulls in `better-auth` and
- * `@my-tuums/db`, and the latter reads `DATABASE_URL` at module scope and
- * throws on import — so the subpath is browser-safe exactly as long as its
- * module graph stays this one file. That is the same guarantee
- * `@my-tuums/api/constants` carries, and it is asserted the same way:
- * `packages/api/src/account-rules.test.ts` imports this module from the *unit*
- * project, which runs with no database environment at all.
+ * `@my-tuums/db`, and importing them would bundle server code into the browser
+ * — so the subpath is browser-safe exactly as long as its module graph stays
+ * this one file. That is the same guarantee `@my-tuums/api/constants` carries,
+ * and the lint rule in `eslint.config.ts` enforces it: this file may not import
+ * server, database or runtime packages.
  *
  * ## What is deliberately NOT here
  *
@@ -314,6 +313,35 @@ export function hasCompletedOnboarding(
   const dob = parseDateOfBirthParts(user.dateOfBirth);
   if (!dob) return false;
   return isAtLeastYearsOld(dob, MINIMUM_AGE_YEARS, today);
+}
+
+// --------------------------------------------------------------------------
+// Display name
+// --------------------------------------------------------------------------
+
+/**
+ * Long enough for a full name, short enough that every feed row, thread and
+ * DM list repeating it stays cheap. Counted in UTF-16 code units, like the bio.
+ */
+export const NAME_MAX_LENGTH = 50;
+
+/** Rejection for a display name over {@link NAME_MAX_LENGTH}. */
+export const NAME_TOO_LONG_MESSAGE = "Your display name must be 50 characters or fewer.";
+
+/** Whether a display name fits. Callers decide whether to trim first. */
+export function isNameWithinLimit(name: string): boolean {
+  return name.length <= NAME_MAX_LENGTH;
+}
+
+/**
+ * A name shortened to the bound, for the create path only (OAuth and One Tap
+ * sign-ups must not fail on a long provider name). Never ends on half of a
+ * surrogate pair.
+ */
+export function truncateName(name: string): string {
+  if (isNameWithinLimit(name)) return name;
+  const cut = name.slice(0, NAME_MAX_LENGTH);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 }
 
 // --------------------------------------------------------------------------
