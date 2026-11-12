@@ -19,8 +19,10 @@ export const Route = createFileRoute("/login")({
    * provider during OAuth. A query param is the only channel either has, so
    * the exception stands.
    *
-   * Both are narrowed to a string rather than trusted: they arrive from
-   * outside, so anything else is dropped instead of being rendered — and
+   * Both arrive as the text the URL carried — the router reads every query
+   * value as text (`lib/search-params.ts`), so `?error=true` is the unknown
+   * code "true", not a boolean — and neither is trusted: `error` only picks
+   * which localized message (or the `/banned` screen) to show, and
    * `redirect` is sanitized again in `lib/redirect.ts` before any navigation
    * honours it.
    *

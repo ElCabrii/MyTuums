@@ -8,6 +8,7 @@ import {
   RouterProvider,
   type AnyRoute,
 } from "@tanstack/react-router";
+import { parseSearch, stringifySearch } from "@/lib/search-params";
 
 /**
  * A minimal stand-in for `routeTree.gen.ts`, covering every path a component
@@ -188,6 +189,10 @@ export function buildTestRouter(ui: ReactNode, initialPath: string) {
   return createRouter({
     routeTree: createTestRouteTree(ui),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
+    // The app's search codec, as main.tsx passes it, so a component under
+    // test reads the same values from `initialPath` as it would in the app.
+    parseSearch,
+    stringifySearch,
   });
 }
 

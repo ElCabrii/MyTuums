@@ -9,10 +9,10 @@ export const Route = createFileRoute("/search")({
   component: SearchPage,
   /**
    * `q` arrives from *outside* — the header's search box navigates here with
-   * whatever was typed into it — so it is narrowed to a string rather than
-   * trusted: a number or boolean the router parsed out of the URL (`?q=2077`)
-   * is read as its text, anything else that isn't a string is dropped, and the
-   * page renders its "type something" prompt instead of erroring the route.
+   * whatever was typed into it. The router reads every query value as text
+   * (`lib/search-params.ts`), so `?q=2077` searches for "2077" and `?q=true`
+   * for "true". The query is trimmed, and an empty one renders the page's
+   * "type something" prompt.
    */
   validateSearch: (search) => {
     const parsed = searchPageSchema.parse(search);
@@ -20,16 +20,4 @@ export const Route = createFileRoute("/search")({
   },
 });
 
-/**
- * The router JSON-parses each query value, so `?q=2077` arrives as a number and
- * `?q=true` as a boolean. Those become their text; anything else that is not a
- * string (an object, an array, `null`) is dropped.
- */
-const freeText = z
-  .union([z.string(), z.number(), z.boolean()])
-  .transform(String)
-  .pipe(z.string().trim())
-  .optional()
-  .catch(undefined);
-
-export const searchPageSchema = z.object({ q: freeText });
+const searchPageSchema = z.object({ q: z.string().trim().optional() });

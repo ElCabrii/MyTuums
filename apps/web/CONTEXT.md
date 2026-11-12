@@ -183,6 +183,18 @@ app's build from the same origin.
 - **Exactly one effect owns each redirect.** Auth pages call
   `useRedirectWhenSignedIn` and never navigate on success themselves;
   double-navigation races were real bugs.
+- **Search params reach routes as text.** `src/lib/search-params.ts` is the
+  router's search codec; `main.tsx` and the test router both pass it. Every
+  query value is read as the text the URL carried, and a repeated key keeps
+  its first value (the one `postSignInDestination` reads). The one decoding
+  step unwraps a JSON string literal, so links quoted by TanStack's default
+  serializer (`?game=%221942%22`) still read; the writer quotes only text that
+  is itself one, so app-written values read back unchanged. TanStack's default
+  JSON parsing must not come back: it rounds a long all-digit token before any
+  `validateSearch` runs, and turns `?error=true` into a boolean the route
+  rejects with the router's error panel. Route schemas therefore narrow text
+  only. `src/routes/search-params.test.tsx` loads raw hrefs through the codec
+  and each route's real `validateSearch`.
 - **Product queries wait for account readiness without unmounting pages.**
   `src/atoms/query-readiness.ts` combines the existing session, legal-consent,
   and onboarding atoms for query `enabled` conditions. Public thread, reply,
