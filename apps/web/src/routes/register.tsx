@@ -10,9 +10,9 @@ export const Route = createFileRoute("/register")({
   /**
    * The `redirect` param is the one the signed-in gate set on `/login`
    * (`use-require-signed-in.ts`) and that the "Register here" link carried
-   * here — see login.tsx for the rationale. Narrowed to a string: it arrives
-   * in the URL, and it is sanitized again in `lib/redirect.ts` before any
-   * navigation honours it.
+   * here — see login.tsx for the rationale. It is read as the text the URL
+   * carried (`lib/search-params.ts`), and it is sanitized again in
+   * `lib/redirect.ts` before any navigation honours it.
    */
   validateSearch: (search) => redirectSearchSchema.parse(search),
 });

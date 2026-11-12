@@ -8,6 +8,7 @@ import { queryClient } from "@/lib/query-client";
 import { store } from "@/lib/store";
 import { promotePrintStylesheet } from "@/lib/promote-print-stylesheet";
 import { registerServiceWorker } from "@/lib/register-service-worker";
+import { parseSearch, stringifySearch } from "@/lib/search-params";
 import { routeTree } from "./routeTree.gen";
 
 // Boot-time fallback for the non-blocking stylesheet trick — see the
@@ -18,7 +19,9 @@ promotePrintStylesheet();
 registerServiceWorker();
 
 // The single router for the app, built from the Vite-generated route tree.
-const router = createRouter({ routeTree });
+// Its search codec hands every route its query values as text; see
+// lib/search-params.ts for why the router's JSON parsing cannot be kept.
+const router = createRouter({ routeTree, parseSearch, stringifySearch });
 
 // Registers the router's generated types (routeTree.gen.ts) with TanStack
 // Router, which is what makes typed navigation, params and search resolve
