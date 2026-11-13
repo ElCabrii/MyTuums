@@ -141,8 +141,8 @@ describe("generated service worker subresource handling", () => {
     expect(harness.intercepts("/assets/index-B5y7ISu1.js")).toBe(true);
     expect(harness.intercepts("/mytuums.svg")).toBe(true);
 
-    // /media 302s to a presigned URL on the storage bucket; re-fetching it from
-    // the worker turns an img-src load into a connect-src one the CSP blocks.
+    // /media is authorized per viewer and private, no-store: a worker cache
+    // would outlive sign-out and revocation, and a pass-through adds nothing.
     expect(harness.intercepts("/media/posts/42/photo.webp")).toBe(false);
     expect(harness.intercepts("/rpc/posts.feed")).toBe(false);
     expect(harness.intercepts("/api/auth/get-session")).toBe(false);

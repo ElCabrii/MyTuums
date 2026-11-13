@@ -110,10 +110,12 @@ Not fixed in this run; each needs its own plan or an owner decision.
   not in per-route coercion. **Fixed after the run**: `apps/web/src/lib/search-params.ts` reads
   every query value as text, which also replaced plan 020's per-route coercion on `/search` and
   `/discover`.
-- **Stale `/media` rationale.** `apps/web/pwa-plugin.ts`, `apps/web/vite.config.ts` and
-  `apps/web/src/lib/pwa-plugin.test.ts` still explain the service worker's and the dev proxy's
-  handling of `/media` by a 302 to a presigned bucket URL; the Worker now streams media
-  same-origin. The real reason the service worker skips `/media` needs to be established first.
+- **Stale `/media` rationale** — resolved after this run. The comments in
+  `apps/web/pwa-plugin.ts`, `apps/web/vite.config.ts`, `apps/web/src/lib/pwa-plugin.test.ts` and
+  `e2e/tests/specs/settings.spec.ts` now give the current reasons: the Worker authorizes every
+  `/media` request and serves it `private, no-store`, so the service worker must not cache it (its
+  caches outlive sign-out and revocation) and gains nothing by passing it through. Only video
+  manifests, covers and previews still redirect, to one-hour signed Stream URLs.
 - **Deterministic hold spec.** `e2e/tests/specs/message-hold.spec.ts` holds for 1 500 ms; advancing
   the page clock during the hold (plan 023's revised Step 1) needs an environment where the E2E
   suite runs.

@@ -138,7 +138,7 @@ test.describe("images", () => {
     await expect(avatar).toHaveAttribute("src", /^\/media\/avatars\//);
 
     // The stored path is relative and private-bucket-backed, so this proves the
-    // whole read path: /media -> presign -> 302 -> bucket.
+    // whole read path: /media -> Worker authorization -> R2 object.
     const src = await avatar.getAttribute("src");
     const response = await page.request.get(src!);
     expect(response.status()).toBe(200);

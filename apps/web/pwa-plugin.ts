@@ -88,16 +88,19 @@ function hashedRefsOf(html: string): string[] {
  * here and invisible until production:
  *
  * - **The worker only answers for paths it precached, plus `/assets/*` at
- *   runtime.** Every other same-origin GET is left to the browser, which
- *   matters beyond avoiding a pointless cache miss: a `fetch()` issued
- *   *from* a worker is a `connect-src` request whatever the original
- *   destination was, and its redirect target has to pass the same directive.
- *   `/media/<key>` 302s to a presigned URL on the storage bucket, an origin
- *   the policy in `apps/server/src/worker-response-headers.ts` allows under
- *   `img-src 'self' https:` and deliberately does not enumerate under
- *   `connect-src`. Re-fetch it here and the browser blocks the redirect, the
- *   `respondWith` promise rejects, and every avatar and post image breaks for
- *   anyone with the worker installed.
+ *   runtime.** Every other same-origin GET is left to the browser, `/media`
+ *   above all. The application Worker authorizes each `/media/<key>` request
+ *   for the requesting viewer and answers `private, no-store`: stored objects
+ *   stream from R2 (`apps/server/worker/media.ts`), and video manifests,
+ *   covers and previews 302 to a Stream URL signed for one hour. This
+ *   worker's caches belong to the origin, not the account — they survive
+ *   sign-out, ignore `no-store` and never see a block, deletion or moderation
+ *   purge — so a cached copy would serve one account's media to the next and
+ *   outlive both the server's refusal and the Stream token. Uncached,
+ *   intercepting gains nothing, and a `fetch()` issued *from* a worker is
+ *   checked against `connect-src`, not the `img-src` or `media-src` that
+ *   governs the browser following the Stream redirect itself
+ *   (`apps/server/src/worker-response-headers.ts`).
  * - **The shell clone is taken synchronously.** `caches.open()` is disk-backed
  *   and settles well after the navigation response is handed back, by which
  *   point the browser has consumed its body and `clone()` throws. Cloning

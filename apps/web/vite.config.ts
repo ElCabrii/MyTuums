@@ -160,10 +160,10 @@ export default defineConfig({
         target: rpcTarget,
         changeOrigin: true,
       },
-      // Uploaded avatars and banners. The server answers these with a 302 to a
-      // presigned bucket URL, so the proxy must NOT follow the redirect —
-      // `autoRedirect` is off by default, and the browser has to be the one
-      // that follows it or the bytes would be pulled through this dev server.
+      // Stored media. Paths are kept relative (`/media/<key>`), so the browser
+      // requests them here with its session cookie; the local Worker
+      // authorizes each key for that viewer and streams the bytes from its R2
+      // bucket back through this proxy.
       //
       // In production there is no proxy: the web app and the API are one
       // origin, which is the same assumption `src/lib/orpc.ts` already makes
