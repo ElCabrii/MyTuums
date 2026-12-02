@@ -191,7 +191,9 @@ source maps; the link fetcher enables observability without source maps. The app
 branding and link-fetcher Workers redact query strings because authentication and
 appeal URLs can contain capabilities. Automatic invocation logs remain disabled on
 the public HTTP Workers; application failures emit content-free events with
-request IDs.
+request IDs. Unexpected oRPC procedure failures add one `api_failed` event with
+the matched procedure path and the error class name; messages, SQL and caller
+values stay out.
 
 `/live` answers process liveness without touching D1; `/health` checks the
 environment's D1 connection. Production serves both publicly; preview serves both

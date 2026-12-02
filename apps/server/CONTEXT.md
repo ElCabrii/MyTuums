@@ -61,6 +61,10 @@ tests and the maintenance CLIs.
   only through the API's hierarchy and audit guards.
 - Bound declared and actual bodies before framework parsing. Auth rate limiting
   runs before its lazy body stream is read; large RPC admission checks sessions.
+  Reading an RPC body has a total 120-second deadline; a stalled upload answers
+  408 and frees the large-upload slot. Unexpected API failures log one
+  content-free `api_failed` event (request ID, matched procedure, error class
+  name, database code only when it looks like one).
 - Hono routes and middleware run in registration order, which is the HTTP route
   order. Four Hono defaults are overridden and pinned by
   `src/worker-request-handler.test.ts`: `getPath` returns the canonical path

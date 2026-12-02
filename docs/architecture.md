@@ -112,18 +112,18 @@ body limit trusts the declared length), the media key (read from the raw URL,
 never normalized) and the response headers (set by the outermost middleware, so
 errors, 404s, redirects and HEAD get them too).
 
-| Order | Match                          | Gate                                                                    |
-| ----- | ------------------------------ | ----------------------------------------------------------------------- |
-| 0     | any other host                 | 404 (the app Worker serves only its own origin)                         |
-| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings D1 |
-| 2     | normalized `/api/auth/admin/*` | always 404                                                              |
-| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                   |
-| 4     | `/rpc`                         | declared/actual byte caps, large-body session gate, bounded concurrency |
-| 5     | `/media`                       | GET/HEAD, current per-key authorization                                 |
-| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream   |
-| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate            |
-| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                 |
-| 9     | missing/fault                  | private 404/500 with content-free event                                 |
+| Order | Match                          | Gate                                                                                              |
+| ----- | ------------------------------ | ------------------------------------------------------------------------------------------------- |
+| 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                   |
+| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings D1                           |
+| 2     | normalized `/api/auth/admin/*` | always 404                                                                                        |
+| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                             |
+| 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency |
+| 5     | `/media`                       | GET/HEAD, current per-key authorization                                                           |
+| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                             |
+| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                      |
+| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                           |
+| 9     | missing/fault                  | private 404/500 with content-free event                                                           |
 
 Media authorization runs before I/O and again before delivery; session-store
 failure denies media. Only the page shell retains its fail-open presentation

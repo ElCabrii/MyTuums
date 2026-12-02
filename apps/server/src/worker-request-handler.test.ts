@@ -1,12 +1,14 @@
-import { expect, it } from "vitest";
+import { expect, it, afterEach, vi } from "vitest";
 import {
   RPC_MAX_BODY_BYTES,
   RPC_SMALL_BODY_BYTES,
   SIGNED_OUT_PATHS,
 } from "@my-tuums/api/constants";
 import {
+  boundedRequest,
   createWorkerRequestHandler,
   WORKER_AUTH_MAX_BODY_BYTES,
+  WORKER_BODY_READ_TIMEOUT_MS,
   type WorkerRequestDependencies,
 } from "./worker-request-handler.js";
 import { workerResponseHeaders } from "./worker-response-headers.js";
@@ -296,6 +298,211 @@ it("bounds simultaneous large uploads while allowing small RPCs and releases adm
   notifyFinished();
   expect((await pending).status).toBe(500);
   expect((await handle(upload())).status).toBe(500);
+});
+
+const largeUploadHeaders = {
+  cookie: "__Secure-better-auth.session_token=valid",
+  "content-length": String(RPC_SMALL_BODY_BYTES + 1),
+};
+
+function uploadWithBody(
+  body: ReadableStream<Uint8Array>,
+  headers: Record<string, string> = largeUploadHeaders,
+) {
+  return new Request(new URL("/rpc/profile/uploadImage", origin), {
+    method: "POST",
+    headers: { ...accessHeaders, ...headers },
+    body,
+    duplex: "half",
+  });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("times out a stalled upload, answers 408 and frees the large-upload slot", async () => {
+  vi.useFakeTimers();
+  const handle = await fixture();
+  const stalled = handle(uploadWithBody(new ReadableStream<Uint8Array>({ start() {} })));
+
+  await vi.advanceTimersByTimeAsync(WORKER_BODY_READ_TIMEOUT_MS);
+  const response = await stalled;
+  expect(response.status).toBe(408);
+  expect(await response.text()).toBe("Request timeout");
+  expect(vi.getTimerCount()).toBe(0);
+
+  expect(
+    (
+      await handle(
+        request("/rpc/profile/uploadImage", {
+          method: "POST",
+          body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+          headers: largeUploadHeaders,
+        }),
+      )
+    ).status,
+  ).toBe(200);
+});
+
+it("accepts a slow upload that finishes just under the limit", async () => {
+  vi.useFakeTimers();
+  const handle = await fixture();
+  let push!: (bytes: Uint8Array) => void;
+  let close!: () => void;
+  const uploading = handle(
+    uploadWithBody(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          push = (bytes) => controller.enqueue(bytes);
+          close = () => controller.close();
+        },
+      }),
+    ),
+  );
+
+  await vi.advanceTimersByTimeAsync(WORKER_BODY_READ_TIMEOUT_MS - 1_000);
+  push(new Uint8Array(RPC_SMALL_BODY_BYTES + 1));
+  close();
+
+  expect((await uploading).status).toBe(200);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("times out a stalled small body too", async () => {
+  vi.useFakeTimers();
+  const handle = await fixture();
+  const stalled = handle(
+    uploadWithBody(new ReadableStream<Uint8Array>({ start() {} }), { "content-length": "5" }),
+  );
+
+  await vi.advanceTimersByTimeAsync(WORKER_BODY_READ_TIMEOUT_MS);
+  expect((await stalled).status).toBe(408);
+});
+
+it("frees the slot even when cancelling the timed-out body never settles", async () => {
+  vi.useFakeTimers();
+  const handle = await fixture();
+  const stalled = handle(
+    uploadWithBody(
+      new ReadableStream<Uint8Array>({
+        start() {},
+        cancel() {
+          return new Promise<void>(() => {});
+        },
+      }),
+    ),
+  );
+
+  await vi.advanceTimersByTimeAsync(WORKER_BODY_READ_TIMEOUT_MS);
+  expect((await stalled).status).toBe(408);
+  expect(
+    (
+      await handle(
+        request("/rpc/profile/uploadImage", {
+          method: "POST",
+          body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+          headers: largeUploadHeaders,
+        }),
+      )
+    ).status,
+  ).toBe(200);
+});
+
+it("does not wait for a cancel that never settles", async () => {
+  vi.useFakeTimers();
+  // Called directly: the handler's rebuilt Request hides its source's cancel in Node.
+  const reading = boundedRequest(
+    uploadWithBody(
+      new ReadableStream<Uint8Array>({
+        cancel: () => new Promise<void>(() => {}),
+      }),
+    ),
+    RPC_MAX_BODY_BYTES,
+  );
+  let settled = false;
+  const result = reading.then(
+    () => "read",
+    () => "timed out",
+  );
+  void result.then(() => {
+    settled = true;
+  });
+  await vi.advanceTimersByTimeAsync(WORKER_BODY_READ_TIMEOUT_MS);
+  expect(settled).toBe(true);
+  expect(await result).toBe("timed out");
+});
+
+it("counts all the bytes of a body sent in pieces, whatever length was declared", async () => {
+  let handled = 0;
+  const handle = await fixture({
+    handleRpc() {
+      handled += 1;
+      return Promise.resolve(new Response("handled"));
+    },
+  });
+  const piece = new Uint8Array(RPC_SMALL_BODY_BYTES - 1);
+  const response = await handle(
+    uploadWithBody(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(piece);
+          controller.enqueue(piece);
+          controller.close();
+        },
+      }),
+      { "content-length": "2" },
+    ),
+  );
+  expect(response.status).toBe(413);
+  expect(handled).toBe(0);
+});
+
+it("leaves no body-read timer after success, a too-large body or a handler error", async () => {
+  vi.useFakeTimers();
+  const handle = await fixture();
+  expect(
+    (
+      await handle(
+        request("/rpc/post/list", {
+          method: "POST",
+          body: "{}",
+          headers: { "content-length": "2" },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(vi.getTimerCount()).toBe(0);
+
+  expect(
+    (
+      await handle(
+        request("/rpc/profile/uploadImage", {
+          method: "POST",
+          body: "x".repeat(RPC_MAX_BODY_BYTES + 1),
+          headers: {
+            cookie: "__Secure-better-auth.session_token=valid",
+            "content-length": String(RPC_MAX_BODY_BYTES),
+          },
+        }),
+      )
+    ).status,
+  ).toBe(413);
+  expect(vi.getTimerCount()).toBe(0);
+
+  const broken = await fixture({ handleRpc: () => Promise.reject(new Error("synthetic")) });
+  expect(
+    (
+      await broken(
+        request("/rpc/post/list", {
+          method: "POST",
+          body: "{}",
+          headers: { "content-length": "2" },
+        }),
+      )
+    ).status,
+  ).toBe(500);
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it("fails media closed on a session outage while allowing only the page shell", async () => {

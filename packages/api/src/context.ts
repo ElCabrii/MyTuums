@@ -55,7 +55,11 @@ export async function createContext({
   headers,
   requestId,
   ...services
-}: ApiServices & { auth: Auth; headers: Headers; requestId: string }): Promise<Context> {
+}: ApiServices & {
+  auth: Pick<Auth, "api">;
+  headers: Headers;
+  requestId: string;
+}): Promise<Context> {
   const session = await auth.api.getSession({ headers });
   return { ...services, session, requestId, headers };
 }

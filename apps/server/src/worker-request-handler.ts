@@ -32,6 +32,9 @@ export interface WorkerRequestDependencies {
 }
 
 export const WORKER_AUTH_MAX_BODY_BYTES = 1024 * 1024;
+// Reading a body must finish in 120 s: 17 MiB in that time is ~1.2 Mbit/s, which
+// a slow phone can still do, while a stalled upload cannot hold the only slot.
+export const WORKER_BODY_READ_TIMEOUT_MS = 120_000;
 // A 17 MiB request can have multiple live copies while parsing multipart.
 // This is isolate-local memory protection; distributed abuse budgets live in DOs.
 export const WORKER_LARGE_RPC_CAPACITY = 1;
@@ -103,6 +106,8 @@ function payloadTooLarge(c: Context<HttpEnv>): Response {
 
 class BodyTooLarge extends Error {}
 
+class BodyTimeout extends Error {}
+
 /** Let Better Auth admit the request before its parser pulls any body bytes. */
 async function handleBoundedAuth(
   request: Request,
@@ -159,15 +164,19 @@ async function handleBoundedAuth(
   }
 }
 
-/** Read once with a strict byte bound before a framework can allocate a multipart body. */
-async function boundedRequest(request: Request, limit: number): Promise<Request> {
+/** Read once with a strict byte bound and a total time limit before a framework can allocate a multipart body. */
+export async function boundedRequest(request: Request, limit: number): Promise<Request> {
   if (!request.body) return request;
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let length = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new BodyTimeout()), WORKER_BODY_READ_TIMEOUT_MS);
+  });
   try {
     while (true) {
-      const chunk = await reader.read();
+      const chunk = await Promise.race([reader.read(), timeout]);
       if (chunk.done) break;
       const bytes: unknown = chunk.value;
       if (!(bytes instanceof Uint8Array)) throw new Error("Invalid request body.");
@@ -176,8 +185,10 @@ async function boundedRequest(request: Request, limit: number): Promise<Request>
       chunks.push(bytes);
     }
   } finally {
-    await reader.cancel().catch(() => {});
-    reader.releaseLock();
+    if (timer !== null) clearTimeout(timer);
+    // A cancel that never settles must not delay the answer, and a pending
+    // read keeps the lock, so this reader is not released.
+    void reader.cancel().catch(() => {});
   }
   const body = new Uint8Array(length);
   let offset = 0;
@@ -207,8 +218,9 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     getPath: (request) => canonicalPath(new URL(request.url).pathname) ?? "/",
   });
 
-  function failure(c: Context<HttpEnv>, tooLarge: boolean): Response {
-    if (tooLarge) return payloadTooLarge(c);
+  function failure(c: Context<HttpEnv>, cause: unknown): Response {
+    if (cause instanceof BodyTooLarge) return payloadTooLarge(c);
+    if (cause instanceof BodyTimeout) return reply(408, "Request timeout");
     // Do not expose/log a database error's bound values, tokens or request URL.
     try {
       deps.observe({ event: "request_failed", requestId: c.get("requestId") });
@@ -218,7 +230,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     return reply(500, "Internal server error");
   }
   // Replaces Hono's default, which logs the raw error.
-  app.onError((error, c) => failure(c, error instanceof BodyTooLarge));
+  app.onError((error, c) => failure(c, error));
 
   // Outermost: every response, error and 404 included, leaves through here.
   app.use(async (c, next) => {
@@ -228,7 +240,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
       await next();
     } catch (error) {
       // Hono routes Errors to onError; anything else thrown would escape unheadered.
-      c.res = failure(c, error instanceof BodyTooLarge);
+      c.res = failure(c, error);
     }
     // Rejections must not keep an unread upload flowing into a framework.
     const body = c.req.raw.body;
