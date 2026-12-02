@@ -104,11 +104,17 @@ async function createTemplate(): Promise<string> {
         await client.query(
           `CREATE DATABASE "${name}" LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8' TEMPLATE template0`,
         );
-        const pool = createPgPool(pgTestUrl(name));
         try {
-          await runPgMigrations(pool, committedPgMigrationsFolder);
-        } finally {
-          await pool.end();
+          const pool = createPgPool(pgTestUrl(name));
+          try {
+            await runPgMigrations(pool, committedPgMigrationsFolder);
+          } finally {
+            await pool.end();
+          }
+        } catch (error) {
+          // A half-built template must not be found and reused by the next run.
+          await client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+          throw error;
         }
       }
     } finally {
