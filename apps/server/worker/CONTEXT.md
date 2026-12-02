@@ -171,6 +171,9 @@ metadata. Construct it with one environment's services, asset binding and media
 resources. `index.ts` constructs those services from validated environment
 configuration. `link-transport.ts` delegates outbound HTTP to the private `LINK_FETCHER` service;
 its Cloudflare Container preserves Node connection-time DNS and TLS validation.
+The transport throws `LinkServiceUnavailableError` for HTTP 429, 500, 503, 504 or a
+throwing service call (not for the caller's own abort); the API retries that after
+a minute instead of caching "no card" for a week.
 
 `tests/rpc-media-entry.ts` exercises this composition with real RPC/auth, D1, R2,
 Images and both Durable Object counters. Access uses ephemeral RSA keys served

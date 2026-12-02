@@ -93,7 +93,9 @@ menu; the navigation bar has no standalone theme button.
   hop, only the scheme's own port dialled, and size and time caps on the
   fetch. A URL is fetched at most once per revalidation window and cached by
   URL, so every post carrying it shares one card; a URL with no Open Graph
-  payload is cached as "no card" the same way. The post's stored text is never
+  payload is cached as "no card" the same way (a week). When MyTuums's own link
+  service is busy or unavailable nothing is learned about the link: a saved card
+  is kept as it is and the URL is tried again after about a minute. The post's stored text is never
   modified. A fetched lead image is stored in the media bucket and served
   from `/media/` like any other object, never hot-linked from the target.
   Every failure mode — a dead or refused target, a timeout, a missing payload

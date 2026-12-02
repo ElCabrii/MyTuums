@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   guardedLinkFetch,
   isGlobalUnicastAddress,
+  LinkServiceUnavailableError,
   parseOpenGraphMetadata,
   type LinkFetchTransport,
 } from "./link-card-http.js";
@@ -269,6 +270,46 @@ describe("guardedLinkFetch", () => {
       acceptContentType: () => true,
     });
     expect(result).toEqual({ ok: false, reason: "address" });
+  });
+
+  it("tells our own service failing apart from a refused target, at lookup, fetch and a redirect hop", async () => {
+    const unavailable = () => Promise.reject(new LinkServiceUnavailableError());
+    const options = { maxBytes: 1024, acceptContentType: () => true };
+    const target = new URL("https://example.com/start");
+    const base = scriptableTransport({ addresses: GLOBAL });
+
+    expect(
+      await guardedLinkFetch(target, { ...options, transport: { ...base, lookup: unavailable } }),
+    ).toEqual({ ok: false, reason: "unavailable" });
+    expect(
+      await guardedLinkFetch(target, { ...options, transport: { ...base, fetch: unavailable } }),
+    ).toEqual({ ok: false, reason: "unavailable" });
+
+    let lookups = 0;
+    const hop = scriptableTransport({
+      addresses: GLOBAL,
+      responses: () => new Response(null, { status: 302, headers: { location: "/next" } }),
+    });
+    expect(
+      await guardedLinkFetch(target, {
+        ...options,
+        transport: {
+          ...hop,
+          lookup: (hostname) => (++lookups === 1 ? hop.lookup(hostname) : unavailable()),
+        },
+      }),
+    ).toEqual({ ok: false, reason: "unavailable" });
+
+    // An ordinary lookup failure is still a bad name, and a refused address never retries.
+    const failing = () => Promise.reject(new Error("ENOTFOUND"));
+    expect(
+      await guardedLinkFetch(target, { ...options, transport: { ...base, lookup: failing } }),
+    ).toEqual({ ok: false, reason: "address" });
+    const priv = scriptableTransport({ addresses: ["10.0.0.8"] });
+    expect(await guardedLinkFetch(target, { ...options, transport: priv })).toEqual({
+      ok: false,
+      reason: "address",
+    });
   });
 
   it.each(["https://example.com:8080/x", "http://example.com:8443/x"])(

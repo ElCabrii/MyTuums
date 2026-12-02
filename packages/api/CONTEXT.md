@@ -272,6 +272,15 @@ browser-safe subpaths plus the type-only `AppRouter`.
   `moderation.purgeLinkCard`, audited on the `link_card` row (`purgedAt/By/Reason`),
   not in `moderation_action`; the upsert's `setWhere: purgedAt is null` keeps an
   in-flight revalidation from undoing it.
+- **Our own link service failing is retried in a minute, a bad link is cached for
+  a week.** A transport throws `LinkServiceUnavailableError` only for the
+  service itself (the Worker transport maps HTTP 429/500/503/504 or a throwing
+  service call; the fetcher's 502 is about the link). `guardedLinkFetch` reports
+  it as `unavailable`; `retryLinkCardSoon` then moves only `fetchedAt` of a saved
+  row (UPDATE conditioned on `purgedAt is null`) or inserts an empty row, both
+  stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, so a
+  saved card with an image is never swapped for one without. A refused address,
+  port, redirect or size is never `unavailable`.
 - **Three unfinished video uploads per account.** `video.begin`'s insert counts
   live `uploading` rows in the same statement (`VIDEO_MAX_UNFINISHED_UPLOADS`),
   so concurrent requests cannot pass it; refusal is `TOO_MANY_REQUESTS` before

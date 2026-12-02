@@ -42,6 +42,18 @@ export interface LinkFetchTransport {
   fetch(url: URL, init: { signal: AbortSignal }): Promise<Response>;
 }
 
+/**
+ * Thrown by a transport when OUR link service, not the target, could not take
+ * the request (busy, starting, unreachable). It is the only transport failure
+ * that is retried soon; every other one is a refusal about the link itself.
+ */
+export class LinkServiceUnavailableError extends Error {
+  constructor() {
+    super("Link service unavailable.");
+    this.name = "LinkServiceUnavailableError";
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Address classification
 // ---------------------------------------------------------------------------
@@ -206,8 +218,12 @@ export function isGlobalUnicastAddress(address: string): boolean {
 // The guarded fetch
 // ---------------------------------------------------------------------------
 
-/** Why a guarded fetch refused. Coarse on purpose — every reason degrades identically. */
+/**
+ * Why a guarded fetch refused. Coarse on purpose — every reason degrades to "no
+ * card"; only `unavailable` (our own service) is retried soon instead of cached.
+ */
 export type GuardedFetchFailure =
+  | "unavailable"
   | "scheme"
   | "port"
   | "address"
@@ -286,11 +302,14 @@ export async function guardedLinkFetch(
     let response: Response | "timeout" | "address" | "port" | "scheme";
     try {
       response = await openGuardedLinkResponse(options.transport, current, deadline);
-    } catch {
-      // A refused/dropped/reset connection is an ordinary dead target. The
-      // guard degrades to "no card"; a transport error must never surface as
-      // a procedure failure the post inherits.
-      return { ok: false, reason: "network" };
+    } catch (error) {
+      // Our own service failing is retried soon; any other refused/dropped/reset
+      // connection is an ordinary dead target. The guard degrades to "no card";
+      // a transport error must never surface as a procedure failure the post inherits.
+      return {
+        ok: false,
+        reason: error instanceof LinkServiceUnavailableError ? "unavailable" : "network",
+      };
     }
     if (
       response === "timeout" ||
@@ -377,7 +396,9 @@ export async function openGuardedLinkResponse(
     let addresses: string[];
     try {
       addresses = await transport.lookup(url.hostname, { signal: controller.signal });
-    } catch {
+    } catch (error) {
+      // Only our own service failing is retryable; an unresolvable name is a refusal.
+      if (error instanceof LinkServiceUnavailableError) throw error;
       return "address";
     }
     if (controller.signal.aborted) return "timeout";

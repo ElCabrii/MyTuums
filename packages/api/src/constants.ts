@@ -512,6 +512,8 @@ export const LINK_CARD_MAX_REDIRECTS = 4;
  * cost outbound fetches, longer ones serve stale titles.
  */
 export const LINK_CARD_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
+/** How long a URL waits before the next fetch when OUR link service was busy or down. */
+export const LINK_CARD_RETRY_MS = 60 * 1000;
 /** Longest card title stored, in characters; longer ones are truncated. */
 export const LINK_CARD_TITLE_MAX_LENGTH = 300;
 /** Longest card description stored, in characters; longer ones are truncated. */

@@ -17,7 +17,11 @@ original hostname. The bridge forwards only status, content type and Location.
 It caps each response at 5 MiB, limits work to four concurrent operations, and
 retains the five-second network deadline. The application's smaller HTML limit
 and total redirect deadline still apply. Failure leaves the ordinary plain-link
-fallback. Cold startup counts toward that application deadline.
+fallback. Cold startup counts toward that application deadline. A busy answer
+(503) or a platform error (429, 500, 504) from the service, or a failed service
+call, reaches the application as "our service is unavailable" and is retried
+after a minute; 502 means the link itself failed or was refused and stays a
+cached "no card".
 
 Each hosted environment has a separate `lite` Container that sleeps after 60
 seconds without requests. The default Wrangler file is a non-routable build
