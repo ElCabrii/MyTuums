@@ -10,12 +10,13 @@ The live trust boundaries are:
 
 1. **The browser → application and branding Workers.** Exact-origin admission
    runs first. Public mode is restricted to the fixed production hosts; preview
-   and PoC require verified Access JWTs before any route or asset. Application
+   requires a verified Access JWT before any route or asset. Application
    sessions and authorization still apply after environment admission.
 2. **Workers → D1 and private R2.** Native bindings select the environment's fixed
    resources. SQL parameters, constraints and atomic batches protect data writes;
    media authorization precedes storage access and delivery. Browsers receive no
-   public R2 URLs. The migration archive is never a runtime cleanup binding.
+   public R2 URLs. No Worker or cleanup job binds the archive buckets
+   ([operations](operations.md#resource-identities)).
 3. **The browser → Stream.** Owners receive bounded, expiring upload capabilities.
    Playback capabilities are issued only after current visibility checks and have
    the documented one-hour revocation window below.
@@ -79,13 +80,13 @@ same visibility rules that hide a post from a signed-in reader hide it — and
 its head, and its media — from an anonymous one.
 
 The branding site (`apps/branding`) is the one deliberately public
-**document**: it is routed by Host header ahead of the page gate, so it opens
-no path on the app's own hostnames, and it reads nothing — no session, no
-database, no bucket. Its scripts are same-origin module scripts from its own
-build, already covered by the enforced CSP's `script-src 'self'` (which has
+**document**. It is its own Worker on `about.mytuums.com`, with built assets only:
+it reads no session, database or bucket, and the app Worker answers 404 for any
+host but its own (`apps/server/src/worker-request-handler.ts`), so branding opens
+no path on the app's hostnames. Its scripts are same-origin module scripts from its
+own build, already covered by the enforced CSP's `script-src 'self'` (which has
 no inline allowance), and HSTS `includeSubDomains` — sent by the apex all
-along — now
-does real work keeping the subdomain HTTPS-only, which is intended.
+along — now does real work keeping the subdomain HTTPS-only, which is intended.
 
 ### The signed-out appeal mutation: `moderation.appealOpen`
 
@@ -141,9 +142,7 @@ Anything else building on `baseProcedure` is a bug.
   address, a flow this app deliberately keeps). `sendOnSignIn: true` makes the
   refused sign-in re-send the link, which is the whole recovery path; the
   resend and the failure states are worded generically so neither becomes an
-  account-existence oracle. Every account predating this rule was
-  grandfathered by the `0014_grandfather_email_verified` migration rather than
-  locked out.
+  account-existence oracle.
 - **OAuth credentials are all-or-nothing per provider.** A half-configured
   pair must not render a button that fails at the token exchange; the server
   refuses to boot on one.
@@ -186,9 +185,11 @@ Anything else building on `baseProcedure` is a bug.
   reported duplicate-persistence finding.
 - **The page gate must recognise the `__Secure-` cookie prefix** used over
   HTTPS. A mismatch redirects every signed-in visitor on every page.
-- **`hasValidSession` fails open.** A database blip degrades to "the client
-  gate decides", never to a mass sign-out — a deliberate availability trade
-  that the client-side gate still backstops.
+- **The page gate fails open when the session store is unavailable.** The
+  Worker serves the document shell (it only redirects an anonymous visitor), so a
+  database blip degrades to "the client gate decides", never to a mass sign-out —
+  a deliberate availability trade that the client-side gate still backstops. API
+  and media authorization still fail closed.
 - **Legal consent is refused server-side, not just asked for.** The dialog in
   the web app is a courtesy; `protectedProcedure` is the control. An account
   with no recorded acceptance, or one naming a superseded version, gets
@@ -272,8 +273,9 @@ makes the server dial out (issue #260):
   can render cached cards, but only a signed-in member's cache miss dials out or
   stores a row; an anonymous caller is served the cached card, fresh or stale,
   or none. The `linkCard` tier still rates anonymous reads by IP.
-- The hostname is resolved by the server and **every** resolved address must be
-  global unicast before any request is made. Loopback, RFC 1918 private,
+- The hostname is resolved inside the private link-fetcher Container (the app
+  Worker only sends it a bounded URL request) and **every** resolved address must
+  be global unicast before any request is made. Loopback, RFC 1918 private,
   link-local (including `169.254.169.254`), CGNAT, unique-local, NAT64 (both
   the well-known and local-use blocks), Teredo, benchmarking, multicast and
   the reserved/documentation ranges of both families are refused, as is
@@ -577,15 +579,15 @@ view-history store to leak.
   five-minute duration is a bounded client declaration, not trusted proof of
   the encoded audio length. Video access uses the existing short-lived Stream
   capability, with the same revocation window as post videos.
-- The bootstrap promotion (`pnpm db:promote`, with `--remote` for PoC D1)
-  is the one deliberate exception to "role changes go through `/rpc`": it
-  exists to appoint the first admin before anyone can moderate. It is
-  bootstrap-only by construction — `promoteUser` in `packages/db/src/promote.ts`
-  atomically refuses to run once an admin already exists, including concurrent
-  invocations. The CLI validates the isolated PoC account/database and defaults
-  to local bindings, so it cannot become an
-  unrestricted production role setter that bypasses the rank guard and the
-  audit log.
+- The bootstrap promotion (`pnpm db:promote`, with
+  `--remote --environment=preview|production` for hosted D1) is the one deliberate
+  exception to "role changes go through `/rpc`": it exists to appoint the first
+  admin before anyone can moderate. It is bootstrap-only by construction —
+  `promoteUser` in `packages/db/src/promote.ts` atomically refuses to run once an
+  admin already exists, including concurrent invocations. The CLI validates the
+  selected environment's account/database pair and defaults to local bindings, so
+  it cannot become an unrestricted role setter that bypasses the rank guard and
+  the audit log.
 
 ## Configuration and secrets
 
@@ -594,7 +596,7 @@ view-history store to leak.
   three OAuth credential pairs. Private environments also require an Access audience.
   Missing or malformed configuration fails closed with a content-free event;
   no environment values or validation details enter the response/log. Secrets
-  come from bindings, not process environment. The old Node application boot path is removed.
+  come from bindings, not process environment.
 - The Cloudflare auth factory receives explicit database, origin, secret,
   provider credentials and delivery transport. Its `packages/auth/src/env.ts` defines only
   the OAuth credential type; no auth module reads process environment or supplies
@@ -610,8 +612,8 @@ view-history store to leak.
   lease recovery; the provider binding supplies no idempotency key.
 - `.gitignore` covers `.env*` — including stray backups like `.env.bak`, which
   would otherwise be untracked-but-committable files holding live credentials.
-- The access log records the pathname only, never the raw URL, because query
-  strings are where tokens end up.
+- Worker observability redacts query strings (`redact_query_string`), because
+  query strings are where tokens end up, and automatic invocation logs are off.
 - Native auth/provider diagnostics must not include credentials, recipients,
   SQL parameters, media keys or capability URLs. Better Auth receives a safe
   logger; its API-error hook converts unexpected failures to a generic 500
@@ -630,21 +632,16 @@ view-history store to leak.
   `packages/db/src/testing/d1.ts` creates ephemeral D1 runtimes; E2E's explicit
   database/bucket names and persistence roots are guarded by
   `e2e/support/platform.ts`. No test selects a production URL or remote bucket.
-  Maintenance tools separately validate the exact PoC resource pair and default
-  to local storage; remote access requires an explicit flag.
+  Maintenance tools separately validate the selected environment's exact
+  app/D1/R2 tuple and default to local storage; remote access requires an
+  explicit `--remote --environment=preview|production`.
 - **Every hosted environment has its own D1/R2 pair and Stream creator namespace.**
-  A cleanup job must never cross that boundary or bind the migration archive.
+  A cleanup job must never cross that boundary or bind an archive bucket.
 - **E2E and local development capture mail through synthetic transports.**
   They load no provider credentials and cannot send fixture mail externally.
 - **`@my-tuums/auth/testing`** exposes privileged helpers (session minting, OTP
   capture) and is reachable only through that subpath. Never import it from
   application code.
-
-## Further reading
-
-- [../SECURITY.md](../SECURITY.md) — how to report a vulnerability.
-- [architecture.md](architecture.md) — the route order and flows referenced here.
-- [operations.md](operations.md) — environments, secrets, and CI.
 
 ## Browser notification subscriptions
 
@@ -682,3 +679,10 @@ all groups and all inviters of a particular group/person pair.
 A group invitation from an account blocked in either direction with the invitee
 is not shown in Message requests or the request count, and a group with no
 joined members drops out of Message requests; neither reveals the block.
+
+## Further reading
+
+- [../SECURITY.md](../SECURITY.md) — how to report a vulnerability.
+- [architecture.md](architecture.md) — the route order and flows referenced here.
+- [operations.md](operations.md) — environments, secrets, and CI.
+- [browser-notifications.md](browser-notifications.md) — push key custody and delivery semantics.

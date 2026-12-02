@@ -10,16 +10,16 @@ The checked-in Wrangler files are the source of truth (`wrangler.preview.jsonc`,
 (Ops), zone `mytuums.com` `e596b15a6c397986f91c737c156b7100`, Access team
 `https://mytuums.cloudflareaccess.com`.
 
-| Resource             | Preview                                                                                                                                       | Production                                                  |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Public host          | `preview.mytuums.com` (behind Access)                                                                                                         | `mytuums.com`, branding at `about.mytuums.com`              |
-| Workers              | `mytuums-preview-{app,jobs,link-fetcher}`                                                                                                     | `mytuums-production-{app,jobs,link-fetcher,branding}`       |
-| Workflows (jobs)     | `mytuums-preview-{video,maintenance,game-sync}`                                                                                               | `mytuums-production-{video,maintenance,game-sync}`          |
-| D1 (EU)              | `mytuums-preview` `c8ce4268-2a4c-4175-b574-93c1c45aac92`                                                                                      | `mytuums-production` `e80d3f42-4fe5-41fb-90b7-32de79d25e0b` |
-| Runtime R2 (EU)      | `mytuums-preview-media`                                                                                                                       | `mytuums-production-media`                                  |
-| Archive R2 (EU)      | `mytuums-preview-archive`                                                                                                                     | `mytuums-production-archive`                                |
-| Stream namespace     | `mytuums-preview`                                                                                                                             | `mytuums-production`                                        |
-| Access (application) | `32aef62f-57e1-4940-9def-c11c2a58e878`, policy `00c33257-20eb-4937-9869-62e52c7c695b`, audience `ACCESS_AUDIENCE` in `wrangler.preview.jsonc` | none: `ACCESS_MODE=public` for the two fixed hosts          |
+| Resource             | Preview                                                                                                                                                   | Production                                                  |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Public host          | `preview.mytuums.com` (behind Access)                                                                                                                     | `mytuums.com`, branding at `about.mytuums.com`              |
+| Workers              | `mytuums-preview-{app,jobs,link-fetcher}`                                                                                                                 | `mytuums-production-{app,jobs,link-fetcher,branding}`       |
+| Workflows (jobs)     | `mytuums-preview-{video,maintenance,game-sync}`                                                                                                           | `mytuums-production-{video,maintenance,game-sync}`          |
+| D1 (EU)              | `mytuums-preview` `c8ce4268-2a4c-4175-b574-93c1c45aac92`                                                                                                  | `mytuums-production` `e80d3f42-4fe5-41fb-90b7-32de79d25e0b` |
+| Runtime R2 (EU)      | `mytuums-preview-media`                                                                                                                                   | `mytuums-production-media`                                  |
+| Archive R2 (EU)      | `mytuums-preview-archive`                                                                                                                                 | `mytuums-production-archive`                                |
+| Stream namespace     | `mytuums-preview`                                                                                                                                         | `mytuums-production`                                        |
+| Access (application) | `32aef62f-57e1-4940-9def-c11c2a58e878`, policy `00c33257-20eb-4937-9869-62e52c7c695b`, audience `ACCESS_AUDIENCE` in `apps/server/wrangler.preview.jsonc` | none: `ACCESS_MODE=public` for the two fixed hosts          |
 
 The archive buckets hold pre-Cloudflare data snapshots (they can contain sessions
 and verification capabilities). No Worker binds them and no cleanup job may. Mail
@@ -80,7 +80,8 @@ Hosted deployments normally run from GitHub Actions after an eligible push.
 For an operator fallback, use a clean checkout of the target's admitted branch
 whose exact commit has successful `Fast checks` for preview, or `Verify`,
 `E2E tests` and `Docker image builds` for production. Provide the target's
-public Vite inputs and run:
+public Vite inputs (`VITE_GOOGLE_CLIENT_ID` and
+`VITE_SOCIAL_PROVIDERS=google,discord,twitch`) and run:
 
 ```bash
 pnpm --filter @my-tuums/db deploy:preview --target=preview
@@ -102,10 +103,8 @@ access to deploy the account's Workers, Container, Workflows, routes and D1
 migrations, plus a public `VITE_GOOGLE_CLIENT_ID` repository variable. Runtime
 application secrets remain on their Workers in Cloudflare.
 
-Never run the full snapshot importer against an environment accepting writes.
-Normal releases use incremental committed migrations. The retired migration
-candidate and proof-of-concept targets must not be recreated or selected by
-operator commands.
+Releases apply incremental committed migrations only; see
+[Migrations](#migrations).
 
 ## Build-time and runtime configuration
 
@@ -143,7 +142,8 @@ secret cannot alter values already baked into the browser bundle.
 ## Worker artifacts
 
 `pnpm build` builds both frontends and runs Wrangler deployment dry runs for the
-application, branding, jobs and link-fetcher Workers. It does not deploy.
+application, branding, jobs and link-fetcher Workers. It does not deploy. The
+link-fetcher dry run builds its Container image, so Docker must be running.
 Configuration changes require regenerated Worker bindings:
 
 ```bash
@@ -182,20 +182,22 @@ production without `--remote`. It validates the exact app/D1/R2 tuple before
 opening bindings and never loads `.env`. Migrations use Drizzle's committed
 ledger and run before deployment, never at Worker startup.
 
-Historical PostgreSQL migrations remain comparison material. They are not
-executed by the Cloudflare runtime.
+`packages/db/drizzle/` is frozen PostgreSQL history; nothing reads or applies it.
 
 ## Observability
 
-Hosted Worker configurations enable observability and source maps. The app and
-link fetcher redact query strings because authentication and appeal URLs can
-contain capabilities. Automatic invocation logs remain disabled on the public
-HTTP Workers; application failures emit content-free events with request IDs.
+Hosted app, branding and jobs configurations enable observability and upload
+source maps; the link fetcher enables observability without source maps. The app,
+branding and link-fetcher Workers redact query strings because authentication and
+appeal URLs can contain capabilities. Automatic invocation logs remain disabled on
+the public HTTP Workers; application failures emit content-free events with
+request IDs.
 
-`/health` checks the environment's D1 connection. Production is public; preview
-health is behind the same Access policy as the application. Use Cloudflare
-Workers logs, Workflow instance state, D1 metrics, R2 metrics and Stream status
-for hosted diagnosis.
+`/live` answers process liveness without touching D1; `/health` checks the
+environment's D1 connection. Production serves both publicly; preview serves both
+behind the same Access policy as the application. Use Cloudflare Workers logs,
+Workflow instance state, D1 metrics, R2 metrics and Stream status for hosted
+diagnosis.
 
 ## CI checks
 
@@ -291,13 +293,3 @@ Browser notifications use the existing minute maintenance Workflow and session-b
 D1 subscriptions. Configure the environment's VAPID secrets before enabling the
 feature; see [browser notification operations](browser-notifications.md#configuration-and-rollout)
 for generation, rollout order, retries and hosted-device verification.
-
-## Messaging rollback before 0.6.0
-
-Apply migrations 0015/0016 through the normal pre-deploy workflow. They discard
-unreleased encrypted test messages and keys, preserve plaintext history, and
-queue attachment cleanup through the existing triggers. The matching Worker
-and SPA send and read plain message text over HTTPS. The earlier encryption
-Worker cannot run against this schema; roll forward with the matching build.
-`MESSAGE_RECOVERY_KEYRING` is unused and can be removed from hosted environments
-after deployment. No messaging secret is needed for new environments.
