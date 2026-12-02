@@ -51,7 +51,7 @@ gates and the operator fallback are in
   libraries must already be installed on the self-hosted runner, and its Actions
   runner must be 2.327.1 or newer for the Node 24 action majors.
 - `Fast checks` has a five-minute timeout, including checkout and dependency
-  setup. Full verification jobs have a 30-minute timeout. `Integration tests`
+  setup. `Verify` has a 60-minute timeout; the other full jobs have 30. `Integration tests`
   runs `pnpm db:test:setup && pnpm test:integration` with a 45-minute timeout
   (the suite took 22 minutes on the runner, 11 on a fast machine). Runner queue time and
   deployment are outside the fast-check budget; a timeout fails the check and

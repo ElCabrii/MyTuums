@@ -224,8 +224,7 @@ and the subsequent preview deployment are outside that budget. A timeout fails
 the check rather than accepting an incomplete suite.
 
 The same workflow runs `Integration tests` (`pnpm db:test:setup` then
-`pnpm test:integration`) on the same events, with a 45-minute timeout for the
-eleven-minute suite. It is a required preview check alongside `Fast checks`.
+`pnpm test:integration`) on the same events, with a 45-minute timeout. It is a required preview check alongside `Fast checks`.
 There is one self-hosted runner that executes one job at a time, so the two
 branch jobs queue behind each other; PR updates still cancel the PR's older run,
 and push runs are never cancelled mid-deployment.
