@@ -3,12 +3,13 @@
 ## Responsibility
 
 Two verification workflows and one deployment path. `workflows/ci-fast.yml`
-(`Fast checks`, `pnpm verify:fast`) runs on `release/**` pushes and PRs targeting
-non-`main` branches; `workflows/ci.yml` (`Verify`, `E2E tests`, `Docker image
-builds`) runs on PRs targeting `main` and pushes to `main`. After the target's
-checks pass, a `release/**` push deploys preview and a `main` push deploys
-production, both through `packages/db/scripts/deploy-preview.ts`. Pull requests
-only verify. Which job covers which test level is in
+(`Fast checks` and `Integration tests`, `pnpm verify:fast` and the D1 integration
+suite) runs on `release/**` pushes and PRs targeting non-`main` branches;
+`workflows/ci.yml` (`Verify`, `E2E tests`, `Docker image builds`) runs on PRs
+targeting `main` and pushes to `main`. After the target's checks pass, a
+`release/**` push deploys preview and a `main` push deploys production, both
+through `packages/db/scripts/deploy-preview.ts`. Pull requests only verify. Which
+job covers which test level is in
 [TESTING_STRATEGY.md](../TESTING_STRATEGY.md#verification-levels); the deploy
 gates and the operator fallback are in
 [docs/operations.md](../docs/operations.md#ci-checks).
@@ -50,7 +51,9 @@ gates and the operator fallback are in
   libraries must already be installed on the self-hosted runner, and its Actions
   runner must be 2.327.1 or newer for the Node 24 action majors.
 - `Fast checks` has a five-minute timeout, including checkout and dependency
-  setup. Full verification jobs have a 30-minute timeout. Runner queue time and
+  setup. Full verification jobs have a 30-minute timeout. `Integration tests`
+  runs `pnpm db:test:setup && pnpm test:integration` with a 25-minute timeout
+  for the eleven-minute suite. Runner queue time and
   deployment are outside the fast-check budget; a timeout fails the check and
   blocks preview deployment. Confirm successful timings on the actual runner.
   Workflow concurrency is scoped by
@@ -58,6 +61,10 @@ gates and the operator fallback are in
   same PR without cancelling a push run. Active pushes finish because cancellation
   during migrations or a multi-Worker deployment could leave an environment on
   mixed versions; newer pushes to the same branch wait for the active run.
+  The self-hosted runner executes one job at a time, so `Fast checks` and
+  `Integration tests` queue behind each other. The deploy gate's thirty-minute
+  wait still covers one newer branch run of that commit; a second queued run is
+  outside it and fails the deployment instead of proceeding.
   `TMPDIR` uses the runner-owned temporary directory, avoiding the host
   `/tmp` quota that previously caused SQLite write failures during badge tests.
   Turbo explicitly passes `TMPDIR` through its strict environment filter; setting
