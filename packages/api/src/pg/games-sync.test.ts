@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
 import { game, mediaIntent } from "@my-tuums/db/pg/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
-import type { IgdbGameRow, IgdbTransport } from "../igdb.js";
+import type { IgdbGameRow, IgdbTransport, TwitchTopGame } from "../igdb.js";
+import { GAMES_CATALOG_SIZE, GAMES_TWITCH_SIZE } from "../constants.js";
 import type { ObjectStorage } from "../object-storage.js";
 import {
   addGameToCatalog,
@@ -22,6 +23,139 @@ import {
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x00, 0x10]);
 const NOSTALE = 55220;
 const SEEDED_AT = new Date("2026-01-01T00:00:00Z");
+
+let categorySeq = 0;
+function topEntry(igdbId: string): TwitchTopGame {
+  const categoryId = `cat-${categorySeq++}`;
+  return {
+    id: categoryId,
+    name: `Twitch ${igdbId}`,
+    box_art_url: `https://static-cdn.jtvnw.net/${categoryId}.jpg`,
+    igdb_id: igdbId,
+  };
+}
+
+function snapshotTransport(options: {
+  top: TwitchTopGame[];
+  games: Map<number, IgdbGameRow>;
+  covers: Map<string, Uint8Array>;
+  popularIds: number[];
+}): IgdbTransport {
+  const pages: TwitchTopGame[][] = [];
+  for (let index = 0; index < options.top.length; index += 100) {
+    pages.push(options.top.slice(index, index + 100));
+  }
+  type FakeBody =
+    | readonly unknown[]
+    | { data: readonly unknown[]; pagination: { cursor?: string } }
+    | { access_token: string; expires_in: number };
+  const json = (body: FakeBody) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  return {
+    fetch(url, init) {
+      if (url.startsWith("https://id.twitch.tv/")) {
+        return Promise.resolve(json({ access_token: "test-token", expires_in: 3600 }));
+      }
+      if (url.startsWith("https://api.twitch.tv/helix/games/top")) {
+        const after = new URL(url).searchParams.get("after");
+        const pageIndex = after === null ? 0 : Number(/^cursor-(\d+)$/.exec(after)?.[1] ?? -1);
+        const entries = pages[pageIndex] ?? [];
+        const cursor = pageIndex + 1 < pages.length ? { cursor: `cursor-${pageIndex + 1}` } : {};
+        return Promise.resolve(json({ data: entries, pagination: cursor }));
+      }
+      if (url.endsWith("/v4/popularity_primitives")) {
+        const offset = Number(/offset (\d+)/.exec(init.body ?? "")?.[1] ?? 0);
+        const limit = Number(/limit (\d+)/.exec(init.body ?? "")?.[1] ?? 10);
+        return Promise.resolve(
+          json(options.popularIds.slice(offset, offset + limit).map((game_id) => ({ game_id }))),
+        );
+      }
+      if (url.endsWith("/v4/games")) {
+        const requested =
+          /where id = \(([\d,]+)\)/
+            .exec(init.body ?? "")?.[1]
+            ?.split(",")
+            .map(Number) ?? [];
+        return Promise.resolve(
+          json(
+            requested
+              .map((id) => options.games.get(id))
+              .filter((entry): entry is IgdbGameRow => entry !== undefined),
+          ),
+        );
+      }
+      if (url.startsWith("https://images.igdb.com/")) {
+        const imageId = /t_cover_big\/([a-z0-9]+)\.jpg/.exec(url)?.[1] ?? "";
+        const bytes = options.covers.get(imageId);
+        return Promise.resolve(bytes ? new Response(bytes) : new Response("gone", { status: 404 }));
+      }
+      return Promise.resolve(new Response("unexpected", { status: 404 }));
+    },
+  };
+}
+
+function fillerGame(id: number): IgdbGameRow {
+  return { id, name: `Filler Game ${id}`, slug: `filler-game-${id}` };
+}
+
+function snapshot() {
+  const head = [20, 10];
+  const avoid = new Set(head);
+  const fillers: number[] = [];
+  for (let id = 5000; fillers.length < GAMES_CATALOG_SIZE - head.length; id++) {
+    if (!avoid.has(id)) {
+      avoid.add(id);
+      fillers.push(id);
+    }
+  }
+  const games = new Map<number, IgdbGameRow>([
+    [
+      10,
+      {
+        id: 10,
+        name: "DOOM",
+        slug: "doom",
+        summary: "  The 1993 classic.  ",
+        first_release_date: Date.UTC(1993, 11, 10) / 1000,
+        cover: { image_id: "co1993" },
+        genres: [{ name: " Shooter " }, { name: "" }, { name: "Shooter" }],
+        platforms: [{ abbreviation: "DOS" }, { abbreviation: null, name: "SNES" }],
+      },
+    ],
+    [
+      20,
+      {
+        id: 20,
+        name: "DOOM",
+        slug: "doom-2016",
+        summary: null,
+        first_release_date: Date.UTC(2016, 4, 13) / 1000,
+        cover: { image_id: "co2016" },
+        genres: [{ name: "Shooter" }],
+        platforms: [],
+      },
+    ],
+    ...fillers.map((id) => [id, fillerGame(id)] as const),
+  ]);
+  return {
+    transport: snapshotTransport({
+      top: [
+        ...head.map((id) => topEntry(String(id))),
+        ...fillers.slice(0, GAMES_TWITCH_SIZE - head.length).map((id) => topEntry(String(id))),
+      ],
+      popularIds: [...head, ...fillers],
+      games,
+      covers: new Map([
+        ["co1993", JPEG],
+        ["co2016", JPEG],
+      ]),
+    }),
+    games,
+  };
+}
 
 let pg: PgTestDatabase;
 let db: PgDatabase;
@@ -229,4 +363,42 @@ it("leaves the catalog byte-identical when the sync's API fails", async () => {
     }),
   ).rejects.toThrow();
   expect(await db.select().from(game)).toEqual(before);
+});
+
+it("commits a full snapshot: sticky keys, dense ranks, normalized labels, covers", async () => {
+  const { transport } = snapshot();
+  const result = await syncGamesCatalog({
+    db,
+    storage,
+    transport,
+    clientId: "client-id",
+    clientSecret: "client-secret",
+    now: () => new Date("2026-09-04T00:00:00Z"),
+  });
+
+  expect(result).toMatchObject({
+    scanned: GAMES_TWITCH_SIZE,
+    knownIds: 0,
+    newGames: GAMES_CATALOG_SIZE,
+    coversUploaded: 2,
+    coversFailed: 0,
+  });
+
+  const rows = await db.select().from(game);
+  expect(rows).toHaveLength(GAMES_CATALOG_SIZE);
+  const byId = new Map(rows.map((entry) => [entry.igdbId, entry]));
+  expect(byId.get(10)).toMatchObject({
+    slug: "doom",
+    hashtagKey: "doom",
+    popularityRank: 2,
+    summary: "The 1993 classic.",
+    firstReleaseYear: 1993,
+    genres: ["Shooter"],
+    platforms: ["DOS", "SNES"],
+    coverImageId: "co1993",
+  });
+  expect(byId.get(10)?.coverMediaPath).toMatch(/^\/media\/games\/10-co1993\.[a-f0-9]{32}\.jpg$/);
+  expect(byId.get(20)).toMatchObject({ hashtagKey: "doom2016", popularityRank: 1, summary: null });
+  expect([...objects.keys()]).toContain(byId.get(10)?.coverMediaPath?.slice("/media/".length));
+  expect([...objects.keys()]).toContain(byId.get(20)?.coverMediaPath?.slice("/media/".length));
 });
