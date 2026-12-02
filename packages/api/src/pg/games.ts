@@ -29,7 +29,7 @@ const favoriteCursor = createCursorCodec(
 );
 
 type GameReader = Pick<PgDatabase, "select">;
-type GameWriter = Pick<PgDatabase, "insert" | "delete" | "select" | "transaction">;
+type GameWriter = Pick<PgDatabase, "execute" | "select">;
 
 /** The D1 predicate's pg shape: a ban in force, or a block in either direction. */
 function visibleUserPg(viewerId: string | null) {
@@ -267,28 +267,30 @@ export async function setGameFavorite(
     throw new ORPCError("NOT_FOUND", { message: "No such game." });
   }
 
-  return db.transaction(async (tx) => {
-    const [target] = await tx
-      .select({ igdbId: game.igdbId })
-      .from(game)
-      .where(eq(game.slug, slug))
-      .limit(1);
-    if (!target) throw new ORPCError("NOT_FOUND", { message: "No such game." });
+  // Two trips, deliberately. The count is maintained by a trigger that runs
+  // after the mutation statement, and a CTE's SELECT cannot see a trigger's
+  // update. Returning the pre-trigger count would make the second click of a
+  // double-click report the old number. The mutation is one statement; the
+  // read is the second and sees the committed trigger result.
+  if (favorited) {
+    await db.execute(sql`
+      insert into game_favorite (game_id, user_id)
+      select igdb_id, ${userId} from game where slug = ${slug}
+      on conflict (game_id, user_id) do nothing`);
+  } else {
+    await db.execute(sql`
+      delete from game_favorite
+      where user_id = ${userId}
+        and game_id = (select igdb_id from game where slug = ${slug})`);
+  }
 
-    if (favorited) {
-      await tx.insert(gameFavorite).values({ gameId: target.igdbId, userId }).onConflictDoNothing();
-    } else {
-      await tx
-        .delete(gameFavorite)
-        .where(and(eq(gameFavorite.gameId, target.igdbId), eq(gameFavorite.userId, userId)));
-    }
-
-    const [row] = await tx
-      .select({ favoriteCount: game.favoriteCount })
-      .from(game)
-      .where(eq(game.igdbId, target.igdbId));
-    return { slug, favoriteCount: row.favoriteCount, viewerHasFavoritedGame: favorited };
-  });
+  const [row] = await db
+    .select({ favoriteCount: game.favoriteCount })
+    .from(game)
+    .where(eq(game.slug, slug))
+    .limit(1);
+  if (!row) throw new ORPCError("NOT_FOUND", { message: "No such game." });
+  return { slug, favoriteCount: row.favoriteCount, viewerHasFavoritedGame: favorited };
 }
 
 export async function listGameFavorites(

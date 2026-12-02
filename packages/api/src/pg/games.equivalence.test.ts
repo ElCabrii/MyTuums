@@ -96,6 +96,15 @@ const SEED: StagedGameRow[] = [
       firstReleaseYear: 2000 + index,
     });
   }),
+  // The name sort must agree across collations, not just for ASCII.
+  row({ igdbId: 41, name: "École", slug: "ecole-name", hashtagKey: "ecolename" }),
+  row({ igdbId: 42, name: "écureuil", slug: "ecureuil-name", hashtagKey: "ecureuilname" }),
+  row({ igdbId: 43, name: "Ωmega", slug: "omega-name", hashtagKey: "omeganame" }),
+  row({ igdbId: 44, name: "Οδύσσεια", slug: "odyssey-name", hashtagKey: "odysseyname" }),
+  row({ igdbId: 45, name: "日本語のゲーム", slug: "japanese-name", hashtagKey: "japanesename" }),
+  row({ igdbId: 46, name: "ゲーム・センター", slug: "center-name", hashtagKey: "centername" }),
+  row({ igdbId: 47, name: "🐈 Cat", slug: "cat-name", hashtagKey: "catname" }),
+  row({ igdbId: 48, name: "🎮 Game", slug: "emoji-game", hashtagKey: "emojigame" }),
 ];
 
 const SORTS = ["popularity", "name", "year", "favorites", "upcoming"] as const;

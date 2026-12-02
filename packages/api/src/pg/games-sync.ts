@@ -294,12 +294,11 @@ interface SyncGamesDeps {
 
 export async function syncGamesCatalog(deps: SyncGamesDeps): Promise<SyncGamesResult> {
   const now = deps.now?.() ?? new Date();
-  const leaseUntil = await beginGameCatalog(deps.db, now, deps.skipIfCurrent);
-  const version = leaseUntil.toISOString();
+  const runningId = await beginGameCatalog(deps.db, now, deps.skipIfCurrent);
   try {
-    return await buildGamesCatalog(deps, leaseUntil, version, now);
+    return await buildGamesCatalog(deps, runningId, now);
   } finally {
-    await releaseGameCatalog(deps.db, leaseUntil);
+    await releaseGameCatalog(deps.db, runningId);
     await cleanupGameCatalogLease(deps.db).catch(() => {
       console.error({ event: "catalog_lease_cleanup_deferred" });
     });
@@ -308,8 +307,7 @@ export async function syncGamesCatalog(deps: SyncGamesDeps): Promise<SyncGamesRe
 
 async function buildGamesCatalog(
   deps: SyncGamesDeps,
-  leaseUntil: Date,
-  version: string,
+  runningId: string,
   now: Date,
 ): Promise<SyncGamesResult> {
   const client = createIgdbClient({
@@ -552,9 +550,9 @@ async function buildGamesCatalog(
               row.igdbId,
               desiredImageId,
               IMAGE_EXTENSION[cover.contentType],
-              version,
+              runningId,
             );
-            await beginMediaUpload(deps.db, `catalog:${version}`, [mediaPathFor(key)]);
+            await beginMediaUpload(deps.db, `catalog:${runningId}`, [mediaPathFor(key)]);
             await storage.put(key, cover.bytes, cover.contentType);
             row.coverMediaPath = mediaPathFor(key);
             row.coverImageId = desiredImageId;
@@ -582,7 +580,7 @@ async function buildGamesCatalog(
   }
 
   // 8. Stage invisibly, then publish the complete projection and pointer atomically.
-  await publishGameCatalog(deps.db, leaseUntil, staged, now, `catalog:${version}`);
+  await publishGameCatalog(deps.db, runningId, staged, now, staged.length);
 
   // Failed removals retry; the catalog itself already committed.
   if (deps.storage) {
@@ -626,12 +624,11 @@ interface AddGameDeps {
  */
 export async function addGameToCatalog(deps: AddGameDeps): Promise<AddGameResult> {
   const now = deps.now?.() ?? new Date();
-  const leaseUntil = await beginGameCatalog(deps.db, now);
-  const version = leaseUntil.toISOString();
+  const runningId = await beginGameCatalog(deps.db, now);
   try {
-    return await appendGameToCatalog(deps, leaseUntil, version, now);
+    return await appendGameToCatalog(deps, runningId, now);
   } finally {
-    await releaseGameCatalog(deps.db, leaseUntil);
+    await releaseGameCatalog(deps.db, runningId);
     await cleanupGameCatalogLease(deps.db).catch(() => {
       console.error({ event: "catalog_lease_cleanup_deferred" });
     });
@@ -640,8 +637,7 @@ export async function addGameToCatalog(deps: AddGameDeps): Promise<AddGameResult
 
 async function appendGameToCatalog(
   deps: AddGameDeps,
-  leaseUntil: Date,
-  version: string,
+  runningId: string,
   now: Date,
 ): Promise<AddGameResult> {
   const incumbents = await deps.db.select().from(game);
@@ -696,9 +692,9 @@ async function appendGameToCatalog(
       deps.igdbId,
       desiredImageId,
       IMAGE_EXTENSION[cover.contentType],
-      version,
+      runningId,
     );
-    await beginMediaUpload(deps.db, `catalog:${version}`, [mediaPathFor(key)]);
+    await beginMediaUpload(deps.db, `catalog:${runningId}`, [mediaPathFor(key)]);
     await deps.storage.put(key, cover.bytes, cover.contentType);
     coverMediaPath = mediaPathFor(key);
     coverImageId = desiredImageId;
@@ -742,7 +738,7 @@ async function appendGameToCatalog(
   // The same fail-closed gate as the sync: every incumbent re-staged verbatim,
   // the newcomer complete, or nothing publishes.
   validateStaged(staged, now.getUTCFullYear() + 5);
-  await publishGameCatalog(deps.db, leaseUntil, staged, now, `catalog:${version}`);
+  await publishGameCatalog(deps.db, runningId, staged, now, staged.length);
 
   return { status: "added", name: added.name, hashtagKey: added.hashtagKey, coverUploaded };
 }
