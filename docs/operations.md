@@ -231,7 +231,8 @@ and push runs are never cancelled mid-deployment.
 
 PRs targeting `main` and pushes to `main` run all three release checks:
 `Verify` (`pnpm verify`), native browser E2E, and the private Container image build.
-DOM, native Worker/Workflow and D1 integration tests remain in that full suite.
+DOM, native Worker/Workflow and D1 integration tests stay in that full suite;
+the D1 integration suite is also the branch workflow's `Integration tests` job.
 All tests use local or disposable D1/R2
 resources and synthetic provider transports. Only the branch-gated deployment
 jobs receive the Cloudflare token after those checks pass; verification jobs do
