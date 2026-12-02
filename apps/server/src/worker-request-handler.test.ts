@@ -960,3 +960,23 @@ it("answers 500 without details for anything a dependency throws, not only Error
     { event: "request_failed", requestId: response.headers.get("x-request-id") },
   ]);
 });
+
+it("drops a forged client address where no edge address is required, so it never reaches the page code", async () => {
+  const seen: string[] = [];
+  const handle = await fixture({
+    fetchAsset(request) {
+      seen.push(request.headers.get("x-mytuums-client-ip") ?? "absent");
+      return Promise.resolve(new Response("asset"));
+    },
+  });
+  // A query string makes /health and /live ordinary pages, which still skip the edge-address check.
+  for (const path of ["/health?x=1", "/live?x=1"])
+    for (const edge of ["", "not-an-ip"]) {
+      const forged = { ...sessionCookie, "cf-connecting-ip": edge };
+      const response = await handle(
+        request(path, { headers: { ...forged, "x-mytuums-client-ip": "198.51.100.2" } }),
+      );
+      expect(response.status, `${path} ${edge}`).toBe(200);
+      expect(seen.splice(0), `${path} ${edge}`).toEqual(["absent"]);
+    }
+});

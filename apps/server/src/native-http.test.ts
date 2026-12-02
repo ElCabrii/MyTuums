@@ -81,6 +81,12 @@ it("runs admission, bounded bodies, private routing and headers in the actual Wo
     const shell = await dispatch("https://preview.example.test/login", { headers });
     expect(await shell.text()).toContain("synthetic shell");
     expect(shell.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    // Hono answers HEAD with the GET route and drops the body; check it in workerd itself.
+    const head = await dispatch("https://preview.example.test/login", { method: "HEAD", headers });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+    expect(head.headers.get("content-type")).toContain("text/html");
+    expect(head.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     expect(
       (await dispatch("https://preview.example.test/assets/missing.js", { headers })).status,
     ).toBe(404);
