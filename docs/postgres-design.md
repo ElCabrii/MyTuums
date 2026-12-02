@@ -126,7 +126,7 @@ select (running_id = $1 and lease_until > clock_timestamp()) as owned
 from game_catalog_lease where id = 1 for no key update
 ```
 
-`releaseGameCatalog` clears the row only for the same id, and a takeover writes a different id, so the old run cannot publish or release.
+`releaseGameCatalog` clears the row only for the same id, and a takeover writes a different id, so the old run cannot publish or release. The lease also keeps a bounded `published_running_ids` history: a Workflow retry of a run that already committed returns `{written: 0, unchanged: n}` without writing, even after release or after a newer run published. It never overwrites the newer run.
 
 **Locks.** Lock the deciding row first, in its own statement, with `FOR NO KEY UPDATE`; then check, then write. Keep the transaction short and put network calls before it. The catalog publisher locks the lease, then re-checks D1's four rules before writing: an exact row count, no known game dropped, no existing hashtag key changed, and every new or changed cover claimed by a live upload intent. The claim is a `DELETE ... RETURNING`, so cleanup cannot take a file the transaction is publishing:
 
@@ -138,7 +138,9 @@ where scope = $1 and kind = 'upload' and ready_at > clock_timestamp()
 returning paths
 ```
 
-Favourite/unfavourite is two trips, not a transaction: the trigger updates `game.favorite_count` after the mutation statement, so a CTE could only return the old count. Run the mutation, then read the count. Cleanup likewise claims due intents in one `DELETE ... RETURNING` with `FOR UPDATE SKIP LOCKED` before deleting files.
+Favourite/unfavourite is two trips, not a transaction: the trigger updates `game.favorite_count` after the mutation statement, so a CTE could only return the old count. Run the mutation, then read the count.
+
+Cleanup claims due intents in one `UPDATE ... RETURNING`, not a delete: it sets `kind = 'cleanup'` and `ready_at = clock_timestamp() + interval '5 minutes'`, taking up to 50 with `FOR UPDATE SKIP LOCKED`. Files are removed outside any transaction; the row is deleted only after every file went and only while it still has the claimed `ready_at`. A storage failure leaves the row for the retry after five minutes, and a bad row moves behind the others. Publishing only claims `kind = 'upload'`, so a cleanup-owned row can never be published.
 
 **Paging.** Row-value comparison over the same tuple the index orders, `limit(n + 1)` for the look-ahead, anchor on the last returned row. Indexes are ascending; Postgres reads them backwards for DESC walks. `game.name` sorts under the database's C.UTF-8 collation; the equivalence fixture covers accented Latin, Greek, Japanese and emoji names and matched SQLite exactly.
 
