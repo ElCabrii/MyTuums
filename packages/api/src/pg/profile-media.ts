@@ -1,0 +1,110 @@
+import { ORPCError } from "@orpc/server";
+import { eq, sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db/pg";
+import { user } from "@my-tuums/db/pg/schema";
+import type { AllowedImageType, ImageKind } from "../constants.js";
+import { imageObjectKey, mediaPathFor } from "../image.js";
+import type { ObjectStorage } from "../object-storage.js";
+import { beginMediaUpload, cleanupMediaIntents } from "./media-intents.js";
+import type { PgTx } from "./transactions.js";
+import { withTransactionRetry } from "./transactions.js";
+
+/**
+ * The Postgres port of `../profile-media.ts`. Fresh immutable paths, recorded
+ * in an upload intent before any PUT; the publication transaction claims that
+ * intent with `DELETE ... RETURNING` before touching the row, exactly as the
+ * catalog publisher claims its covers. Storage I/O stays outside every
+ * transaction.
+ */
+
+export interface ReplaceInput {
+  kind: ImageKind;
+  displayBytes: Uint8Array;
+  displayType: AllowedImageType;
+  originalBytes: Uint8Array;
+  originalType: AllowedImageType;
+}
+
+export interface ReplaceResult {
+  kind: ImageKind;
+  url: string;
+  originalUrl: string;
+}
+
+export interface RemoveResult {
+  kind: ImageKind;
+  url: null;
+}
+
+/** Claim a live upload intent; the row disappears in the same statement. */
+async function claimUpload(tx: PgTx, uploadId: string): Promise<boolean> {
+  const claimed = await tx.execute<{ id: string }>(sql`
+    delete from media_intent
+    where id = ${uploadId} and kind = 'upload' and ready_at > clock_timestamp()
+    returning id`);
+  return claimed.rows.length > 0;
+}
+
+export async function replaceProfileMedia(
+  db: PgDatabase,
+  storage: ObjectStorage,
+  userId: string,
+  input: ReplaceInput,
+): Promise<ReplaceResult> {
+  const id = crypto.randomUUID();
+  const scope = `profile:${userId}`;
+  const displayKey = imageObjectKey(input.kind, userId, input.displayType, "display", id);
+  const originalKey = imageObjectKey(input.kind, userId, input.originalType, "original", id);
+  const url = mediaPathFor(displayKey);
+  const originalUrl = mediaPathFor(originalKey);
+
+  const uploadId = await beginMediaUpload(db, scope, [url, originalUrl]);
+  await storage.put(displayKey, input.displayBytes, input.displayType);
+  await storage.put(originalKey, input.originalBytes, input.originalType);
+
+  const updated = await withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      if (!(await claimUpload(tx, uploadId))) return [];
+      return tx
+        .update(user)
+        .set(
+          input.kind === "avatar"
+            ? { image: url, imageOriginal: originalUrl }
+            : { bannerImage: url, bannerImageOriginal: originalUrl },
+        )
+        .where(eq(user.id, userId))
+        .returning({ id: user.id });
+    }),
+  );
+
+  if (updated.length === 0) {
+    throw new ORPCError("CONFLICT", {
+      message: "The image upload expired or the account no longer exists.",
+    });
+  }
+
+  await cleanupMediaIntents(db, storage, scope).catch(() => {
+    console.error({ event: "profile_media_cleanup_deferred" });
+  });
+  return { kind: input.kind, url, originalUrl };
+}
+
+export async function removeProfileMedia(
+  db: PgDatabase,
+  storage: ObjectStorage,
+  userId: string,
+  kind: ImageKind,
+): Promise<RemoveResult> {
+  await db
+    .update(user)
+    .set(
+      kind === "avatar"
+        ? { image: null, imageOriginal: null }
+        : { bannerImage: null, bannerImageOriginal: null },
+    )
+    .where(eq(user.id, userId));
+  await cleanupMediaIntents(db, storage, `profile:${userId}`).catch(() => {
+    console.error({ event: "profile_media_cleanup_deferred" });
+  });
+  return { kind, url: null };
+}
