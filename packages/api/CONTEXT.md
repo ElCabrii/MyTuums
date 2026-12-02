@@ -215,7 +215,7 @@ browser-safe subpaths plus the type-only `AppRouter`.
   target still visible), so a retry mints nothing while like → unlike → like is
   honestly three events; a reply or quote rides `post-publication.ts`; moderation
   builders gate on their own new audit ID. Self-caused events mint nothing.
-  `insertNotification` is an async wrapper that no production code calls. Edits,
+  Edits,
   bookmarks, link-card fetches and case resolutions never notify. There are eight
   types (`NOTIFICATION_TYPES`, mirrored by a SQL CHECK).
 - **Reading notifications.** The list and the unread count share one visibility

@@ -48,7 +48,6 @@
     "db:grant:founder": "tsx scripts/admin.ts founder",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "db:prepare:preview": "tsx scripts/prepare-preview-import.ts",
     "test:unit": "tsx --test scripts/*.test.ts",
     "deploy:preview": "tsx scripts/deploy-preview.ts"
   },

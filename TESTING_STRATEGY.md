@@ -20,10 +20,12 @@ while iterating: `pnpm --filter @my-tuums/web exec vitest run src/atoms/like.tes
 
 `verify:fast` runs builds, static checks, migration metadata checks and
 `pnpm test:fast`: the API/auth/db/link-fetcher unit suites, the server pure
-project (no workerd) and web's Node project. DOM, native Worker/Workflow, D1
-integration, browser and Container checks run on PRs targeting `main` and pushes
-to `main`. This changes when tests run, not which tests exist; local completion
-still requires `pnpm verify`. Job names, timeouts and deploy gates:
+project (no workerd) and web's Node project. DOM, native Worker/Workflow,
+browser and Container checks run on PRs targeting `main` and pushes
+to `main`. The D1 API integration suite cannot fit the five-minute fast budget,
+so branch CI runs it as its own `Integration tests` job, and it stays part of
+the full suite too. This changes when tests run, not which tests exist; local
+completion still requires `pnpm verify`. Job names, timeouts and deploy gates:
 [operations](docs/operations.md#ci-checks).
 
 ## Critical behaviours

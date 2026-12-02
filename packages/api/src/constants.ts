@@ -872,9 +872,6 @@ export const VIDEO_MAX_DURATION_SECONDS = 300;
 export const VIDEO_MAX_LONG_EDGE = 1920;
 export const VIDEO_MAX_SHORT_EDGE = 1080;
 export const VIDEO_MAX_FPS = 60;
-export const VIDEO_SEGMENT_SECONDS = 4;
-export const VIDEO_PREVIEW_SECONDS = 2;
-export const VIDEO_RENDITION_HEIGHTS = [360, 720, 1080] as const;
 export const VIDEO_INPUT_TYPES = ["video/mp4", "video/quicktime", "video/webm"] as const;
 
 /** Small private groups keep membership and live delivery bounded. */

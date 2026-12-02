@@ -28,7 +28,8 @@
 
 1. Run the database tests before preview deploys.
 2. Deploy the link fetcher before database changes, because it does not use the database.
-3. Show which migration failed, and its error code only.
+3. Show the error code of a failed migration, and nothing else. D1 applies all waiting migrations
+   together or none, so naming the file would mean giving that up.
 4. Every database change must also work with the previous version of the app.
 5. After a deploy, check `/health`.
 

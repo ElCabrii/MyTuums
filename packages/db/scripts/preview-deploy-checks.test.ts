@@ -149,9 +149,10 @@ await test("pending checks cannot hold a deployment indefinitely", async (t) => 
   assert.equal(outcome, "rejected");
 });
 
-await test("preview accepts fast checks without release checks; production cannot substitute them", () => {
+await test("preview accepts both branch checks without release checks; production cannot substitute them", () => {
   const fast = { ...checks[0], name: "Fast checks" };
-  const response = JSON.stringify({ total_count: 1, check_runs: [fast] });
+  const integration = { ...checks[1], name: "Integration tests" };
+  const response = JSON.stringify({ total_count: 2, check_runs: [fast, integration] });
   assert.doesNotThrow(() => requirePreviewChecks(commit, response, "preview"));
   assert.throws(() => requirePreviewChecks(commit, response, "production"), /Verify/);
   assert.throws(() => requirePreviewChecks("b".repeat(40), response, "preview"), /Fast checks/);
@@ -161,8 +162,12 @@ await test("preview accepts fast checks without release checks; production canno
     requirePreviewChecks(
       commit,
       JSON.stringify({
-        total_count: 4,
-        check_runs: [fast, ...checks.map((check) => ({ ...check, conclusion: "skipped" }))],
+        total_count: 5,
+        check_runs: [
+          fast,
+          integration,
+          ...checks.map((check) => ({ ...check, conclusion: "skipped" })),
+        ],
       }),
       "preview",
     ),
@@ -179,15 +184,18 @@ await test("preview accepts fast checks without release checks; production canno
         requirePreviewChecks(
           commit,
           JSON.stringify({
-            total_count: 2,
-            check_runs: [fast, { ...replacement, id: 100 }],
+            total_count: 3,
+            check_runs: [fast, integration, { ...replacement, id: 100 }],
           }),
           "preview",
         ),
       /Fast checks/,
     );
   }
-  for (const runs of [checks, [{ ...fast, app: { slug: "another-app" } }]]) {
+  for (const [runs, expected] of [
+    [[...checks, integration], /Fast checks/],
+    [[fast, { ...integration, app: { slug: "another-app" } }], /Integration tests/],
+  ] as const) {
     assert.throws(
       () =>
         requirePreviewChecks(
@@ -198,7 +206,61 @@ await test("preview accepts fast checks without release checks; production canno
           }),
           "preview",
         ),
-      /Fast checks/,
+      expected,
     );
   }
+});
+
+await test("a missing, failing or pending integration check stops a preview deployment", async (t) => {
+  const fast = { ...checks[0], name: "Fast checks" };
+  const integration = { ...checks[1], name: "Integration tests" };
+  const parse = (runs: unknown[]) => JSON.stringify({ total_count: runs.length, check_runs: runs });
+
+  // Missing: a passing fast-check run cannot stand in for the database suite.
+  assert.throws(() => requirePreviewChecks(commit, parse([fast]), "preview"), /Integration tests/);
+  // Failing or cancelled is final, even below an older success.
+  for (const conclusion of ["failure", "cancelled", "skipped"]) {
+    assert.throws(
+      () =>
+        requirePreviewChecks(
+          commit,
+          parse([fast, integration, { ...integration, id: 100, conclusion }]),
+          "preview",
+        ),
+      /Integration tests/,
+    );
+  }
+
+  // Pending: the deployment waits, and only a later success releases it.
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const queued = { ...integration, id: 100, status: "queued", conclusion: null };
+  let runs = [fast, integration, queued];
+  let outcome = "pending";
+  const result = waitForPreviewChecks(commit, () => Promise.resolve(parse(runs)), "preview").then(
+    () => {
+      outcome = "passed";
+    },
+    () => {
+      outcome = "rejected";
+    },
+  );
+  await setImmediate();
+  assert.equal(outcome, "pending");
+
+  runs = [fast, integration, { ...integration, id: 101 }];
+  t.mock.timers.tick(10_000);
+  await result;
+  assert.equal(outcome, "passed");
+});
+
+await test("more check runs than one page shows stop a deployment", () => {
+  assert.throws(
+    () =>
+      requirePreviewChecks(
+        commit,
+        JSON.stringify({ total_count: 101, check_runs: checks }),
+        "production",
+      ),
+    /Too many check runs/,
+  );
 });

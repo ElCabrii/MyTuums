@@ -30,10 +30,3 @@ export function notificationInsert(
     )
     .onConflictDoNothing({ target: notification.videoId });
 }
-
-export async function insertNotification(
-  db: Pick<Database, "insert">,
-  args: Parameters<typeof notificationInsert>[1],
-): Promise<void> {
-  await notificationInsert(db, args);
-}

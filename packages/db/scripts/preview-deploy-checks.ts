@@ -37,7 +37,9 @@ export function requirePreviewChecks(
     throw new Error("Too many check runs; inspect CI before deploying.");
   let pendingCheck: string | undefined;
   const requiredChecks =
-    target === "preview" ? ["Fast checks"] : ["Verify", "E2E tests", "Docker image builds"];
+    target === "preview"
+      ? ["Fast checks", "Integration tests"]
+      : ["Verify", "E2E tests", "Docker image builds"];
   for (const name of requiredChecks) {
     const latest = checks.check_runs
       .filter(

@@ -133,9 +133,6 @@ deletion stays a tombstone.
   rehearses a D1 SQL export/import between two fresh `_test` databases through
   Wrangler, then compares schema, data and restored triggers. It accepts no target
   or `--remote` and opens no real resource.
-- `scripts/preview-import.ts` and `db:prepare:preview` convert a PostgreSQL
-  snapshot into D1 SQL. They served the finished one-time move to Cloudflare and
-  must never run against an environment that accepts writes.
 
 ## Dependencies and boundaries
 

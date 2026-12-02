@@ -78,8 +78,8 @@ rich-link Container. Cloudflare Email Service sends application mail.
 
 Hosted deployments normally run from GitHub Actions after an eligible push.
 For an operator fallback, use a clean checkout of the target's admitted branch
-whose exact commit has successful `Fast checks` for preview, or `Verify`,
-`E2E tests` and `Docker image builds` for production. Provide the target's
+whose exact commit has successful `Fast checks` and `Integration tests` for
+preview, or `Verify`, `E2E tests` and `Docker image builds` for production. Provide the target's
 public Vite inputs (`VITE_GOOGLE_CLIENT_ID` and
 `VITE_SOCIAL_PROVIDERS=google,discord,twitch`) and run:
 
@@ -89,10 +89,15 @@ pnpm --filter @my-tuums/db deploy:preview --target=production
 ```
 
 The command derives the target origin and analytics build flag, builds the
-repository, applies committed D1 migrations, deploys and verifies the link
-fetcher, then deploys jobs and the application. Production also deploys
-branding. Both hosted jobs Workers keep their minute Cron schedule so durable
-video, notification and game-sync recovery continues after deployment.
+repository, deploys and verifies the link fetcher, applies committed D1
+migrations, then deploys jobs and the application. The link fetcher has no
+database binding, so it is replaced and proven ready before any schema change.
+Production also deploys branding and then requires `/health` to report ok within
+a minute. Preview's `/health` sits behind the same Access policy as the
+application, so a plain request only reaches the Access login page; check it
+through Access before reopening writes. Both hosted jobs Workers keep their
+minute Cron schedule so durable video, notification and game-sync recovery
+continues after deployment.
 
 GitHub Actions runs that same command after the target's required checks
 pass for the exact pushed commit. `main` targets production and
@@ -182,6 +187,14 @@ production without `--remote`. It validates the exact app/D1/R2 tuple before
 opening bindings and never loads `.env`. Migrations use Drizzle's committed
 ledger and run before deployment, never at Worker startup.
 
+Every database change must also work with the previous application version:
+add tables, columns, indexes and triggers first and remove them in a later
+release, so a mixed rollout during the deploy keeps both versions working. If a
+deploy fails after migrations were applied, fix the cause and rerun the
+deployment; never undo a schema change by hand. D1 applies all waiting migrations
+together or none. A failed run reports only a SQLite error code, never the file or
+SQL.
+
 `packages/db/drizzle/` is frozen PostgreSQL history; nothing reads or applies it.
 
 ## Observability
@@ -210,17 +223,25 @@ plus web's Node tests. Its five-minute timeout includes setup; runner queue time
 and the subsequent preview deployment are outside that budget. A timeout fails
 the check rather than accepting an incomplete suite.
 
+The same workflow runs `Integration tests` (`pnpm db:test:setup` then
+`pnpm test:integration`) on the same events, with a 25-minute timeout for the
+eleven-minute suite. It is a required preview check alongside `Fast checks`.
+There is one self-hosted runner that executes one job at a time, so the two
+branch jobs queue behind each other; PR updates still cancel the PR's older run,
+and push runs are never cancelled mid-deployment.
+
 PRs targeting `main` and pushes to `main` run all three release checks:
 `Verify` (`pnpm verify`), native browser E2E, and the private Container image build.
-DOM, native Worker/Workflow and D1 integration tests remain in that full suite.
+DOM, native Worker/Workflow and D1 integration tests stay in that full suite;
+the D1 integration suite is also the branch workflow's `Integration tests` job.
 All tests use local or disposable D1/R2
 resources and synthetic provider transports. Only the branch-gated deployment
 jobs receive the Cloudflare token after those checks pass; verification jobs do
 not receive deployment credentials.
 
-Before deployment, the command confirms `Fast checks` for preview or all three
-release checks for production passed on the exact clean commit. If newer
-required checks for that commit are queued or
+Before deployment, the command confirms `Fast checks` and `Integration tests`
+for preview, or all three release checks for production, passed on the exact
+clean commit. If newer required checks for that commit are queued or
 running, it waits up to thirty minutes before any build, migration or deployment.
 Failed or cancelled checks still stop deployment. Eligible pushes to `main` deploy production;
 eligible pushes to `release/**` deploy preview. Other branches do not deploy.
