@@ -7,11 +7,15 @@ import { sql, type SQLWrapper } from "drizzle-orm";
  * in JavaScript against the D1 dictionary was exactly that bug: `Ί`, `ΐ` and
  * `ϊ` fold to a form the SQL fold does not produce.
  */
-export function matchesUsernamePrefix(column: SQLWrapper, query: string) {
-  const prefix = query
+/** Handles remain ASCII; fold the query without wrapping the indexed column. */
+export const foldHandleQuery = (value: string) =>
+  value
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
+
+export function matchesUsernamePrefix(column: SQLWrapper, query: string) {
+  const prefix = foldHandleQuery(query);
   return sql`${column} >= ${prefix} and ${column} < ${`${prefix}\uffff`}`;
 }
 
