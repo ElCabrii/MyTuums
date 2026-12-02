@@ -2,9 +2,7 @@
 
 Production and preview use Stream for video storage/encoding and Cloudflare
 Workflows for processing coordination. The native owner is
-[apps/jobs/CONTEXT.md](../apps/jobs/CONTEXT.md). Local runtime tests and hosted
-migration checks passed; current identities and preserved-video evidence are in
-[the production execution record](cloudflare-production-migration.md).
+[apps/jobs/CONTEXT.md](../apps/jobs/CONTEXT.md).
 
 ## Cloudflare runtime
 
@@ -84,7 +82,4 @@ prove hosted Stream behavior or complete feature parity.
 The FFmpeg application and Docker build are preserved at
 [commit 9365342](https://github.com/ElCabrii/MyTuums/tree/936534256487531ac426cae222399904dd59e0a9/apps/video-worker).
 Use its [versioned operations guide](https://github.com/ElCabrii/MyTuums/blob/936534256487531ac426cae222399904dd59e0a9/docs/video-operations.md)
-for original commands and recovery procedures. Its
-[implementation and measurement record](video-implementation.md) remains here
-for comparison. Removing that runtime from this PoC branch does not alter any
-Railway deployment.
+for original commands and recovery procedures.

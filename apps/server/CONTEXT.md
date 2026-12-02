@@ -4,14 +4,9 @@
 
 The Cloudflare application Worker serves auth, oRPC, private media and the built
 SPA on one origin. Native runtime ownership and detailed invariants live in
-[worker/CONTEXT.md](worker/CONTEXT.md). Production and preview are deployed and
-verified; see [the production execution record](../../docs/cloudflare-production-migration.md).
-
-The Node application entrypoint, Sentry adapter, Dockerfile and tsup production
-configuration were removed from main with the verified native migration. Older transport helpers
-and their tests remain as reference coverage while their native counterparts are
-verified. They are not deployment entrypoints. Node still runs local test and
-administration tools.
+[worker/CONTEXT.md](worker/CONTEXT.md). Resource identities and deploys:
+[docs/operations.md](../../docs/operations.md). Node runs only local development,
+tests and the maintenance CLIs.
 
 ## Start here
 

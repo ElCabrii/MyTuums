@@ -82,10 +82,8 @@ when this branch is pushed; local success does not prove the runner is available
 
 ## Cloudflare deployment
 
-The completed migration is recorded in
-[the execution record](../docs/cloudflare-production-migration.md). A successful
-push to `main` deploys production; a successful push to `release/**` deploys
-preview. The ordered command remains the only deployment implementation and
+A successful push to `main` deploys production; a successful push to
+`release/**` deploys preview. The ordered command remains the only deployment implementation and
 rechecks the exact commit's required GitHub Actions results before applying D1
 migrations and publishing the Worker stack. Preview requires `Fast checks`;
 production requires `Verify`, `E2E tests` and `Docker image builds`. Skipped,

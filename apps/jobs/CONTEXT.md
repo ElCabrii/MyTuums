@@ -2,9 +2,8 @@
 
 This workspace owns the isolated preview and production jobs Workers plus a
 non-routable build configuration. Each hosted environment has its own D1
-database, private media bucket, Stream namespace and Workflow names. Production
-activation and retained source data are recorded
-in [the production execution record](../../docs/cloudflare-production-migration.md).
+database, private media bucket, Stream namespace and Workflow names; identities
+are in [docs/operations.md](../../docs/operations.md#resource-identities).
 
 ## Entry points and ownership
 
@@ -111,6 +110,5 @@ production explicitly; each has its own scheduled recovery.
 ## Preview migration
 
 `wrangler.preview.jsonc` declares the isolated preview database, private media
-bucket, Stream creator namespace and three Workflow names. Minute Cron is enabled after the completed migration. The archive bucket is never bound to this
-Worker. Deploy preview jobs before its app from the same CI-verified commit;
-see [the execution record](../../docs/cloudflare-preview-migration.md).
+bucket, Stream creator namespace and three Workflow names. Deploy preview jobs
+before its app from the same CI-verified commit.

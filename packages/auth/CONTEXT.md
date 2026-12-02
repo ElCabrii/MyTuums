@@ -16,8 +16,7 @@ Every email builder receives this deployment's explicit origin as its first
 argument, including OTP messages with no action URL. There is no fallback logo
 origin or module-load environment access. `src/env.ts` now only defines the
 OAuth credential type. `schema.config.ts` shares the actual auth configuration with the SQLite generator.
-`createTestAuth` supplies isolated fixtures. Hosted composition is recorded in
-[the production execution record](../../docs/cloudflare-production-migration.md).
+`createTestAuth` supplies isolated fixtures.
 
 The server-only `./client-ip` export owns the internal HTTP identity header,
 Better Auth IP options and the shared reader used by anonymous RPC limiting.

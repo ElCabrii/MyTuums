@@ -1,9 +1,32 @@
 # Operations
 
-Production and preview run entirely on Cloudflare. The production release and
-the temporary Railway rollback retention window are recorded in
-[the production migration record](cloudflare-production-migration.md). The
-earlier migration documents are historical evidence, not active runbooks.
+Production and preview run entirely on Cloudflare. The only environments are
+local, preview and production.
+
+## Resource identities
+
+The checked-in Wrangler files are the source of truth (`wrangler.preview.jsonc`,
+`wrangler.production.jsonc` per app). Cloudflare account `734f3b84571b1967e6940140a0b7d75f`
+(Ops), zone `mytuums.com` `e596b15a6c397986f91c737c156b7100`, Access team
+`https://mytuums.cloudflareaccess.com`.
+
+| Resource             | Preview                                                                                                                                       | Production                                                  |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Public host          | `preview.mytuums.com` (behind Access)                                                                                                         | `mytuums.com`, branding at `about.mytuums.com`              |
+| Workers              | `mytuums-preview-{app,jobs,link-fetcher}`                                                                                                     | `mytuums-production-{app,jobs,link-fetcher,branding}`       |
+| Workflows (jobs)     | `mytuums-preview-{video,maintenance,game-sync}`                                                                                               | `mytuums-production-{video,maintenance,game-sync}`          |
+| D1 (EU)              | `mytuums-preview` `c8ce4268-2a4c-4175-b574-93c1c45aac92`                                                                                      | `mytuums-production` `e80d3f42-4fe5-41fb-90b7-32de79d25e0b` |
+| Runtime R2 (EU)      | `mytuums-preview-media`                                                                                                                       | `mytuums-production-media`                                  |
+| Archive R2 (EU)      | `mytuums-preview-archive`                                                                                                                     | `mytuums-production-archive`                                |
+| Stream namespace     | `mytuums-preview`                                                                                                                             | `mytuums-production`                                        |
+| Access (application) | `32aef62f-57e1-4940-9def-c11c2a58e878`, policy `00c33257-20eb-4937-9869-62e52c7c695b`, audience `ACCESS_AUDIENCE` in `wrangler.preview.jsonc` | none: `ACCESS_MODE=public` for the two fixed hosts          |
+
+The archive buckets hold pre-Cloudflare data snapshots (they can contain sessions
+and verification capabilities). No Worker binds them and no cleanup job may. Mail
+is sent by Cloudflare Email Service from `noreply@mytuums.com`. R2 API calls
+outside Wrangler must send `cf-r2-jurisdiction: eu`; a location hint is not enough.
+The archive buckets and Access ids are recorded from the retired migration
+records, not from code: re-verify them in the dashboard before relying on them.
 
 ## Configuration
 

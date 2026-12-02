@@ -29,9 +29,7 @@ The live trust boundaries are:
 
 The app serves auth, RPC, media and SPA assets on one origin; there is no separate
 production API origin or cross-origin RPC surface. Workers.dev and version preview
-URLs remain disabled. The source
-Railway database is read-only and legacy application writers are stopped during
-the retention period recorded in [the migration record](cloudflare-production-migration.md).
+URLs remain disabled.
 
 ## Exposed surfaces
 

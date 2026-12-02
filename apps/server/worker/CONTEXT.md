@@ -1,8 +1,8 @@
 # Native HTTP Worker runtime
 
 This directory contains the deployed Cloudflare application runtime for production
-and preview. The deployment entrypoint is `index.ts`; verification and resource
-identities are in [the production execution record](../../../docs/cloudflare-production-migration.md).
+and preview. The deployment entrypoint is `index.ts`; resource identities are in
+[docs/operations.md](../../../docs/operations.md#resource-identities).
 
 `../src/worker-request-handler.ts` owns the Web Request/Response routing boundary:
 exact-origin and environment admission first, trusted edge identity, health,
@@ -241,8 +241,7 @@ No actual codec processing, hosted playback or external provider request occurs.
 The entrypoint permits the fixed preview origin paired with the
 `mytuums-preview` Stream namespace. `../wrangler.preview.jsonc` binds only the
 isolated EU preview D1/R2 pair and preview Access audience. Origin, route,
-audience and resource tuple must change together; see
-[the execution record](../../../docs/cloudflare-preview-migration.md).
+audience and resource tuple must change together.
 
 Preview and production set `GOOGLE_ANALYTICS=enabled`. The deployment command
 turns that Worker setting into the public build flag that exposes the consent UI

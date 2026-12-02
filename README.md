@@ -1,11 +1,8 @@
 # MyTuums
 
-Production and preview run on Cloudflare. The completed cutover and rollback
-retention window are tracked in
-[the production execution record](docs/cloudflare-production-migration.md).
-
-MyTuums is a social app with posts, replies, likes, follows, profiles, search and
-moderation with appeals. This branch runs its backend on Workers with D1 and R2.
+MyTuums is a social app with posts, replies, likes, follows, profiles, search,
+private messages and moderation with appeals. It runs on Cloudflare: Workers,
+D1 and R2, with preview and production environments.
 
 This README is about developing it. What the product _does_ is
 [docs/product.md](docs/product.md); if you are an AI coding agent, start at

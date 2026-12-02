@@ -1,13 +1,5 @@
 # Repository context
 
-Preview and production run on Cloudflare-native infrastructure. The production
-cutover, exact deployed versions and retained Railway rollback data are recorded
-in [the production execution record](docs/cloudflare-production-migration.md).
-Preview history is in [the preview migration record](docs/cloudflare-preview-migration.md).
-The original PoC history is in [the migration record](docs/cloudflare-migration.md).
-Local app/jobs development uses isolated persistent native resources; see
-[local development](docs/operations.md#local-development).
-
 The repository map for MyTuums. Use the routing table to reach the context that
 owns a change; use `docs/` for cross-package architecture, product behavior,
 operations, and security.
@@ -15,8 +7,11 @@ operations, and security.
 ## Repository
 
 MyTuums — a Twitter-style social app (posts, replies, likes, bookmarks,
-follows, profiles, moderation) with real authentication. pnpm 12 + Turborepo
-on Node 24, TypeScript strict everywhere.
+follows, profiles, messages, moderation) with real authentication. pnpm 12 +
+Turborepo on Node 24, TypeScript strict everywhere. It runs on Cloudflare
+(Workers, D1, R2, Durable Objects, Workflows, Stream, one Container). The
+environments are `local`, `preview` and `production`; deploys and resource
+identities are in [docs/operations.md](docs/operations.md).
 
 | Workspace           | Package                  | Owns                                                              |
 | ------------------- | ------------------------ | ----------------------------------------------------------------- |
@@ -129,9 +124,6 @@ The two git-ignored web artefacts are why `lint` and `typecheck` depend on
 `build` in `turbo.json`: `tsc` cannot resolve a route target or a message
 function until one build has run.
 
-The PostgreSQL migration history is preserved for comparison. Native jobs use
-the D1 outbox and Workflows; see [video operations](docs/video-operations.md#migrations).
-
 ## Verification matrix
 
 Use the narrowest level that can see your change while
@@ -170,7 +162,6 @@ What belongs in which suite, and when a test deserves to exist at all:
 - [README.md](README.md) — human setup and commands.
 - [docs/architecture.md](docs/architecture.md) — boundaries and executable flows.
 - [docs/product.md](docs/product.md) — implemented behaviour and vocabulary.
-- [docs/cloudflare-poc-report.md](docs/cloudflare-poc-report.md) — archived migration parity evidence.
 - [docs/operations.md](docs/operations.md) — environments, deploys, CI.
 - [docs/security.md](docs/security.md) — trust boundaries and sensitive invariants.
 - [TESTING_STRATEGY.md](TESTING_STRATEGY.md) — the test portfolio and its rules.
