@@ -19,7 +19,11 @@ Each submitted video commits a stable Workflow intent with its private pending
 post. A Workflow polls Stream and publishes only while D1 still permits it.
 Selection and upload completion are not author consent to publish. Processing
 expires after thirty minutes; abandoned uploads expire after twenty-four hours.
-Minute maintenance enforces deadlines even when the original Workflow never ran.
+An account may hold three unfinished uploads (`uploading` and not expired); the
+insert in `video.begin` enforces it, and a cancelled, finished or expired upload
+frees its place. A failed Stream request is cancelled at once, so it frees its
+place while its cleanup record stays. Minute maintenance enforces deadlines even
+when the original Workflow never ran.
 
 Monitoring removes completed intents, restarts errored instances under the same
 ID and retries unconfirmed creation/status without inventing a replacement ID.

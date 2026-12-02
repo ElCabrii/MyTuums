@@ -272,6 +272,10 @@ browser-safe subpaths plus the type-only `AppRouter`.
   `moderation.purgeLinkCard`, audited on the `link_card` row (`purgedAt/By/Reason`),
   not in `moderation_action`; the upsert's `setWhere: purgedAt is null` keeps an
   in-flight revalidation from undoing it.
+- **Three unfinished video uploads per account.** `video.begin`'s insert counts
+  live `uploading` rows in the same statement (`VIDEO_MAX_UNFINISHED_UPLOADS`),
+  so concurrent requests cannot pass it; refusal is `TOO_MANY_REQUESTS` before
+  Stream is contacted.
 - **Video submissions are not posts.** Tus upload completion cannot publish; an
   explicit submission stores private text plus a stable Workflow intent, and
   publication latches eligibility in the batch's first statement before inserting

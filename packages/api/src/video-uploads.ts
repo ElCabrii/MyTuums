@@ -4,7 +4,7 @@ import { video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
 import { submitVideo, VideoLifecycleError } from "./video-lifecycle.js";
 import type { JobDispatcher } from "./jobs.js";
 import type { StreamService } from "./stream.js";
-import { VIDEO_MAX_BYTES } from "./constants.js";
+import { VIDEO_MAX_BYTES, VIDEO_MAX_UNFINISHED_UPLOADS } from "./constants.js";
 
 /** Native Stream uploads; post text is stored only by explicit submission. */
 export function createVideoUploads(db: Database, stream: StreamService, jobs: JobDispatcher) {
@@ -53,17 +53,19 @@ export function createVideoUploads(db: Database, stream: StreamService, jobs: Jo
       if (!Number.isSafeInteger(byteSize) || byteSize <= 0 || byteSize > VIDEO_MAX_BYTES)
         throw new VideoLifecycleError("unavailable");
       const id = crypto.randomUUID();
+      const now = sql`cast(unixepoch('subsec') * 1000 as integer)`;
+      // One statement counts and inserts, so two requests at once cannot both take the
+      // last place. INSERT SELECT follows the video schema's column order.
       const [row] = await db
         .insert(video)
-        .values({
-          id,
-          authorId,
-          byteSize,
-          streamCreatorId: stream.creatorId(id),
-          expiresAt: sql`cast(unixepoch('subsec') * 1000 as integer) + 86400000`,
-        })
+        .select(
+          sql`select ${id}, ${authorId}, null, 'uploading', ${byteSize}, ${stream.creatorId(id)},
+          null, null, null, ${now} + 86400000, ${now}
+          where (select count(*) from video where author_id = ${authorId} and state = 'uploading'
+            and expires_at > ${now}) < ${VIDEO_MAX_UNFINISHED_UPLOADS}`,
+        )
         .returning();
-      if (!row) throw new VideoLifecycleError("unavailable");
+      if (!row) throw new VideoLifecycleError("limit");
       try {
         const capability = await stream.createUpload(id, byteSize, row.expiresAt);
         const registered = await db

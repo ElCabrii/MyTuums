@@ -4,7 +4,7 @@ import { video, videoSubmission } from "@my-tuums/db/schema";
 import { jobIntentInsert, type JobDispatcher } from "./jobs.js";
 
 export class VideoLifecycleError extends Error {
-  constructor(readonly reason: "not_found" | "not_ready" | "unavailable") {
+  constructor(readonly reason: "not_found" | "not_ready" | "unavailable" | "limit") {
     super("The video is unavailable for this action.");
     this.name = "VideoLifecycleError";
   }
