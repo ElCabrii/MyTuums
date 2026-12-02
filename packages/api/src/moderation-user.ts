@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Database } from "@my-tuums/db";
 import type { EmailLocale } from "@my-tuums/auth";
 import { appeal, moderationAction, report, session, user } from "@my-tuums/db/schema";
-import { canManageRole, roleRank, USER_ROLES, type UserRole } from "./roles.js";
+import { canManageRole, roleAtLeast, roleRank, USER_ROLES, type UserRole } from "./roles.js";
 import { notificationInsert } from "./notification-writer.js";
 import { moderationEmailInsert } from "./moderation-email.js";
 
@@ -35,11 +35,17 @@ export function userModerationStatements(db: Database, args: UserModeration, whe
   let action: SQL;
   let details: SQL = sql`'{}'`;
   switch (args.operation) {
-    case "suspend":
+    case "suspend": {
       permitted = sql`${manageable} and not (coalesce(${user.banned}, 0) and ${user.banExpires} is null)`;
+      // Below staff, the new expiry must not fall short of a live one. An
+      // expired expiry is never later than a new one, so it never blocks.
+      if (!roleAtLeast(args.actorRole, "staff"))
+        permitted = sql`${permitted} and not (coalesce(${user.banned}, 0)
+          and coalesce(${user.banExpires}, 0) > cast(unixepoch('subsec') * 1000 as integer) + ${args.durationSeconds * 1000})`;
       action = sql`'user_suspended'`;
       details = sql`json_object('durationSeconds', ${args.durationSeconds})`;
       break;
+    }
     case "ban":
       permitted = sql`${manageable} and not (coalesce(${user.banned}, 0) and ${user.banExpires} is null)`;
       action = sql`'user_banned'`;
@@ -228,6 +234,9 @@ export async function moderateUser(db: Database, args: UserModeration) {
     });
   if (args.operation === "ban" && target.banned && !target.banExpires)
     throw new ORPCError("BAD_REQUEST", { message: "This account is already permanently banned." });
+  // Rank and permanent bans are refused above, so the batch's remaining refusal is a shorter term.
+  if (args.operation === "suspend" && !result.changed)
+    throw new ORPCError("FORBIDDEN", { message: "Only staff can shorten a suspension." });
   if (args.operation === "role" && target.role === args.role)
     throw new ORPCError("BAD_REQUEST", { message: "This account already has that role." });
   return result;

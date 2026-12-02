@@ -651,10 +651,12 @@ A role can only be granted or revoked by someone strictly above it.
 - **Queue.** Moderators see unresolved reports grouped by target, merged with
   every independently open appeal, newest first. Resolving a case marks it
   actioned or dismissed.
-- **Moderator powers.** Remove and restore posts; suspend and unsuspend users
-  for a fixed term between one hour and one year.
-- **Staff powers.** Everything a moderator can do, plus permanent bans and
-  unbans, granting and revoking roles, the team view and the audit log.
+- **Moderator powers.** Remove and restore posts; suspend users for a fixed
+  term between one hour and one year. A moderator may extend a live suspension
+  but not shorten it; an expired suspension does not count.
+- **Staff powers.** Everything a moderator can do, plus shortening a
+  suspension, unsuspending, permanent bans and unbans, granting and revoking
+  roles, the team view and the audit log.
 - **Notification.** Every moderation action on a user's content or account
   emails the affected user with the reason the moderator wrote — including
   when an action is undone — and leaves an in-app notification saying the
@@ -701,12 +703,13 @@ it. Every account has exactly one; `user` by default. _Avoid:_ rank,
 clearance.
 
 **Moderator** — the `moderator` role. Works the queue: resolves reports,
-removes and restores posts, applies timed suspensions, reviews appeals. Cannot
-appoint or demote anyone and cannot ban permanently. _Avoid:_ mod, helper.
+removes and restores posts, applies timed suspensions (and may extend one, never
+shorten it), reviews appeals. Cannot appoint or demote anyone, lift a
+suspension, or ban permanently. _Avoid:_ mod, helper.
 
-**Staff** — the `staff` role. Everything a moderator can do, plus permanent
-bans, managing moderators, the team view and the audit log. _Avoid:_ admin,
-supermod.
+**Staff** — the `staff` role. Everything a moderator can do, plus shortening or
+lifting a suspension, permanent bans, managing moderators, the team view and
+the audit log. _Avoid:_ admin, supermod.
 
 **Admin** — the `admin` role, the top of the hierarchy: everything staff can
 do, plus managing staff. _Avoid:_ owner, superuser.

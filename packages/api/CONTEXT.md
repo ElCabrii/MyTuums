@@ -155,6 +155,10 @@ browser-safe subpaths plus the type-only `AppRouter`.
   withdraw open appeals before refusal (`refuseIfAuthorDeleted`).
 - **D1 owns suspension expiry.** `suspendUser` returns `banExpires` from the
   update; use that value for the response and the notice.
+- **A moderator may extend a suspension, never shorten it.** The guard sits in
+  `userModerationStatements`' target predicate (database clock, below staff
+  only), so a refusal writes nothing and concurrent requests cannot slip past a
+  pre-read. An expired expiry never blocks; the permanent-ban refusal is separate.
 - **`src/moderation-inputs.ts` is a leaf.** The moderation router files never
   import each other; a cycle fails at module evaluation.
 
