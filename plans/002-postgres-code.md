@@ -31,7 +31,10 @@ release branch before plan 003, because that would update preview.
 4. **Pilot.** Port games from start to finish. Agree on patterns for time, JSON, counts and
    search before porting the rest.
 5. **Port the rest:** posts and feeds; users and follows; messages; moderation;
-   notifications and push; videos and jobs.
+   notifications and push; videos and jobs. The four `games-mentions.int.test.ts`
+   cases that ride `post.list`, `post.thread`, reply mode and `search.posts` were
+   left on D1 with the post surface; port them with posts (see
+   `packages/api/src/pg/games.test.ts` for the direct `gameMentionsFor` cases).
 6. **Tools.** Port the migrate, promote, badge, media and recovery commands. Delete the old
    one-time Postgres-to-D1 converter.
 7. **Docs.** Update the database, API, operations and security docs.
