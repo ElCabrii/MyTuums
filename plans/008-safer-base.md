@@ -6,8 +6,10 @@
 
 ## Packages
 
-1. Update Better Auth and its plugins together. Avoid 1.7.0 to 1.7.2. Read the 1.7 upgrade guide,
-   and test two-factor, One Tap and custom rate-limit storage.
+1. **Better Auth stays on 1.6.25 for now.** Tried 1.7.29: when an error happens it can log SQL and
+   password-reset tokens, because it ignores our error cleaner (upstream #12183). Try again when that
+   is fixed. The known 1.6.25 advisories need magic links, OAuth proxy, device login or database
+   rate limits, and this app uses none of them. Never skip the 7-day wait for new packages.
 2. Update Zod, which has a known security issue.
 3. Pin the tool that generates the auth tables. Today it runs with no fixed version.
 4. Remove `undici` and `better-auth` from `apps/server`, and `dotenv-cli` from `e2e`, if still unused.

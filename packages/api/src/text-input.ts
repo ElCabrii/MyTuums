@@ -18,10 +18,16 @@ import { containsNullCharacter, NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/ru
  * never an error. See the search handlers' early returns.
  */
 export function textInput<T extends z.ZodString>(schema: T) {
-  return schema.transform((value) => {
-    if (containsNullCharacter(value)) {
-      throw new ORPCError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
-    }
-    return value;
-  });
+  const maximum = schema.maxLength ?? Infinity;
+  return (
+    schema
+      // Zod 4.6 counts code points; the website's counter and these limits use `.length`.
+      .refine((value) => value.length <= maximum)
+      .transform((value) => {
+        if (containsNullCharacter(value)) {
+          throw new ORPCError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
+        }
+        return value;
+      })
+  );
 }
