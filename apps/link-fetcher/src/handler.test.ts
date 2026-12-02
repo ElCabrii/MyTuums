@@ -83,6 +83,72 @@ describe("private link fetch boundary", () => {
     expect(targets).toEqual(["example.com"]);
   });
 
+  it("reports a busy or unreachable service as unavailable, and a refused link as a plain failure", async () => {
+    const options = { maxBytes: 1024, acceptContentType: () => true };
+    const target = new URL("https://example.com/");
+
+    // Four requests hold every place, so the fifth is answered 503: our service is busy.
+    let release: (response: Response) => void = () => {};
+    const held = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const handle = createLinkFetchHandler({
+      lookup: () => Promise.resolve(["93.184.216.34"]),
+      fetch: () => held,
+    });
+    const running = Array.from({ length: 4 }, () =>
+      handle({ path: "/fetch", input: { url: target.toString() } }),
+    );
+    const busy = createWorkerLinkTransport({
+      fetch: async (request) =>
+        handle(
+          linkFetchRequestSchema.parse({
+            path: new URL(request.url).pathname,
+            input: await request.json(),
+          }),
+        ),
+    });
+    expect(await guardedLinkFetch(target, { ...options, transport: busy })).toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
+    release(new Response(null, { status: 404 }));
+    await Promise.all(running);
+
+    // A platform error or a service call that throws is the same: our service, not the link.
+    for (const status of [429, 500, 503, 504]) {
+      const transport = createWorkerLinkTransport({
+        fetch: () => Promise.resolve(new Response(null, { status })),
+      });
+      expect(await guardedLinkFetch(target, { ...options, transport })).toEqual({
+        ok: false,
+        reason: "unavailable",
+      });
+    }
+    const unreachable = createWorkerLinkTransport({ fetch: () => Promise.reject(new Error("x")) });
+    expect(await guardedLinkFetch(target, { ...options, transport: unreachable })).toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
+
+    // The fetcher refusing or failing on the link itself (502) is not retried soon.
+    const refusing = bridge({
+      lookup: () => Promise.resolve(["93.184.216.34"]),
+      fetch: () => Promise.reject(new Error("connection refused")),
+    });
+    expect(await guardedLinkFetch(target, { ...options, transport: refusing })).toEqual({
+      ok: false,
+      reason: "network",
+    });
+    const unresolvable = createWorkerLinkTransport({
+      fetch: () => Promise.resolve(new Response(null, { status: 502 })),
+    });
+    expect(await guardedLinkFetch(target, { ...options, transport: unresolvable })).toEqual({
+      ok: false,
+      reason: "address",
+    });
+  });
+
   it("rejects credential-bearing URLs and caps bytes before returning them to the Worker", async () => {
     const handle = createLinkFetchHandler({
       lookup: () => Promise.resolve(["93.184.216.34"]),

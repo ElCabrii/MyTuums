@@ -389,7 +389,9 @@ export const moderationRouter = {
    * deletes every session (the account locks immediately), stamps open
    * user-target reports actioned, logs `user_suspended`, emails with the
    * expiry and the appeal link. Re-suspending an already-suspended account
-   * just extends the clock. A permanently banned account (no expiry) is
+   * resets the clock: a moderator may only extend a live suspension, staff may
+   * also shorten it (the batch decides, so concurrent requests cannot get
+   * around it). A permanently banned account (no expiry) is
    * refused instead: the suspension would replace that sentence with a
    * lapsing one, silently undoing a staff decision.
    */

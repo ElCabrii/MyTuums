@@ -155,6 +155,12 @@ browser-safe subpaths plus the type-only `AppRouter`.
   withdraw open appeals before refusal (`refuseIfAuthorDeleted`).
 - **D1 owns suspension expiry.** `suspendUser` returns `banExpires` from the
   update; use that value for the response and the notice.
+- **A moderator may extend a suspension, never shorten it directly.**
+  Overturning an appeal does lift it, and nobody may review an appeal against
+  their own action. The guard sits in
+  `userModerationStatements`' target predicate (database clock, below staff
+  only), so a refusal writes nothing and concurrent requests cannot slip past a
+  pre-read. An expired expiry never blocks; the permanent-ban refusal is separate.
 - **`src/moderation-inputs.ts` is a leaf.** The moderation router files never
   import each other; a cycle fails at module evaluation.
 
@@ -268,6 +274,19 @@ browser-safe subpaths plus the type-only `AppRouter`.
   `moderation.purgeLinkCard`, audited on the `link_card` row (`purgedAt/By/Reason`),
   not in `moderation_action`; the upsert's `setWhere: purgedAt is null` keeps an
   in-flight revalidation from undoing it.
+- **Our own link service failing is retried in a minute, a bad link is cached for
+  a week.** A transport throws `LinkServiceUnavailableError` only for the
+  service itself (the Worker transport maps HTTP 429/500/503/504 or a throwing
+  service call; the fetcher's 502 is about the link). `guardedLinkFetch` reports
+  it as `unavailable`; `retryLinkCardSoon` then moves only `fetchedAt` of a saved
+  row (UPDATE conditioned on `purgedAt is null`) or inserts an empty row, both
+  stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, so a
+  saved card with an image is never swapped for one without. A refused address,
+  port, redirect or size is never `unavailable`.
+- **Three unfinished video uploads per account.** `video.begin`'s insert counts
+  live `uploading` rows in the same statement (`VIDEO_MAX_UNFINISHED_UPLOADS`),
+  so concurrent requests cannot pass it; refusal is `TOO_MANY_REQUESTS` before
+  Stream is contacted.
 - **Video submissions are not posts.** Tus upload completion cannot publish; an
   explicit submission stores private text plus a stable Workflow intent, and
   publication latches eligibility in the batch's first statement before inserting
