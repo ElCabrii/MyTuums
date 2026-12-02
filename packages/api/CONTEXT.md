@@ -204,13 +204,14 @@ browser-safe subpaths plus the type-only `AppRouter`.
   checks run in the same batch as the insert, notification and badge writes;
   approval consumes its request there; unfollow deletes edge and request together.
 - **A notification is minted only inside the batch of the event that caused it**
-  (issue #259). `notificationInsert` is conditional: like, repost and follow insert
-  only when their own idempotent insert took effect, so a retry mints nothing while
-  like → unlike → like is honestly three events; a reply or quote rides
-  `post-publication.ts`; moderation builders gate on their own new audit ID. Self-caused
-  events mint nothing. `insertNotification` is an async wrapper that no production
-  code calls. Edits, bookmarks, link-card fetches and case resolutions never notify.
-  There are eight types (`NOTIFICATION_TYPES`, mirrored by a SQL CHECK).
+  (issue #259). `notificationInsert` is conditional: like, repost and follow run it
+  before their own insert, guarded by "the reaction or edge is still absent" (and the
+  target still visible), so a retry mints nothing while like → unlike → like is
+  honestly three events; a reply or quote rides `post-publication.ts`; moderation
+  builders gate on their own new audit ID. Self-caused events mint nothing.
+  `insertNotification` is an async wrapper that no production code calls. Edits,
+  bookmarks, link-card fetches and case resolutions never notify. There are eight
+  types (`NOTIFICATION_TYPES`, mirrored by a SQL CHECK).
 - **Reading notifications.** The list and the unread count share one visibility
   predicate and one retention horizon (`NOTIFICATION_RETENTION_DAYS`, moderation rows
   exempt). Read state is a per-recipient seen-at cursor (`notification_last_seen`);
