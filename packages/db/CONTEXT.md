@@ -8,6 +8,11 @@ ephemeral local workerd test databases and the guarded maintenance/deploy CLIs.
 It serves data only — no HTTP. SQLite columns, including auth tables, store
 timestamps as epoch milliseconds.
 
+It also carries the Postgres schema and migration set the app moves to in
+[plan 002](../../plans/002-postgres-code.md), beside the D1 code (see
+[Postgres](#postgres-plan-002) below). Nothing reads it yet; the app still runs
+on D1.
+
 `packages/db/drizzle/` is **frozen PostgreSQL history** from before the move to
 Cloudflare. Nothing reads or generates it; never edit it. The live migrations are
 `drizzle-d1/`.
@@ -19,7 +24,11 @@ Cloudflare. Nothing reads or generates it; never edit it. The live migrations ar
 | `src/index.ts`                       | `createDatabase(binding)`, `Database` and `pingDb(db)`; no global connection. |
 | `src/schema/app.ts`                  | The hand-written tables; its comments record the load-bearing choices.        |
 | `src/testing/d1.ts`                  | Isolated local D1 databases with the actual committed migrations.             |
+| `src/pg/schema/app.ts`               | The Postgres tables from [the table design](../../docs/postgres-design.md).   |
+| `src/pg/client.ts`                   | `createPgPool`, `createPgDatabase`, `PgDatabase`; the one int8 parser.        |
+| `src/pg/testing.ts`                  | Guarded `_test` databases copied from one migrated template.                  |
 | `drizzle.d1.config.ts`               | The schema and the `drizzle-d1/` output directory.                            |
+| `drizzle.pg.config.ts`               | The pg schema and the `drizzle-pg/` output directory.                         |
 | `scripts/maintenance-environment.ts` | The guarded local/preview/production bindings every maintenance CLI opens.    |
 
 ## Change map
@@ -29,6 +38,7 @@ Cloudflare. Nothing reads or generates it; never edit it. The live migrations ar
 | Add or change an app table                 | `src/schema/app.ts`                                              | `pnpm db:generate`, then commit `drizzle-d1/`; an index if a cursor reads it                                                                                                                                                 |
 | Change an auth table                       | `packages/auth/src/index.ts`                                     | `pnpm --filter @my-tuums/db db:generate:auth`, then `pnpm db:generate`                                                                                                                                                       |
 | Add an index for a new list                | `src/schema/app.ts`                                              | the `keysetPage` call in `packages/api` it must mirror; the message lists scope through `conversation_participant_user_idx` and sort the bounded result — `conversation` deliberately carries no ordering index (issue #408) |
+| Add a table to the Postgres schema         | `src/pg/schema/app.ts`                                           | `pnpm --filter @my-tuums/db db:generate:pg`, commit `drizzle-pg/`, and extend the audit in `src/pg/schema-parity.test.ts`                                                                                                    |
 | Add or change a ranked-feed snapshot field | `src/schema/app.ts` (`feedRankSnapshot`, `FeedRankSnapshotItem`) | generate a new D1 migration; update `packages/api/src/feed-rank.ts` (the only reader/writer)                                                                                                                                 |
 | Add a trigger or other custom SQL          | a new hand-written `drizzle-d1/NNNN_*.sql`                       | preserve it in every later table rebuild; cover it in an API integration test                                                                                                                                                |
 | Change how migrations are applied          | `src/migrate.ts`                                                 | `scripts/migrate.ts`, `../../apps/server/wrangler.jsonc`                                                                                                                                                                     |
@@ -113,6 +123,44 @@ atomically (`user_delete_post_tree`); the parent foreign key is NO ACTION becaus
 recursive cascade exceeds D1's trigger depth on long conversations. Normal post
 deletion stays a tombstone.
 
+## Postgres (plan 002)
+
+The Postgres side is a fresh, self-contained pair of folders; the frozen `drizzle/`
+history is not reused. 39 tables (the design's 43 minus `rate_limit`,
+`post_media_upload` and the three `game_catalog_*` tables, plus
+`game_catalog_lease`), auth tables hand-copied from the `auth` CLI's pg-adapter
+output with `timestamptz(3)`, and text IDs throughout.
+
+| Path                           | What it is                                                                                                              |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `src/pg/schema/`               | `pgTable` schema; `src/pg/schema/auth.ts` mirrors Better Auth 1.6.25's pg adapter, `src/pg/schema/app.ts` is the design |
+| `src/pg/client.ts`             | Explicit pool + database; parses int8 as a number in one place                                                          |
+| `src/pg/migrate.ts`            | `runPgMigrations(pool, folder)` through Drizzle's own ledger                                                            |
+| `src/pg/testing.ts`            | `createPgTestDatabase()` — copies a migrated template, drops the copy                                                   |
+| `drizzle-pg/0000_init.sql`     | Drizzle-generated DDL for the whole schema                                                                              |
+| `drizzle-pg/0001_triggers.sql` | The 13 hand-written trigger functions and triggers                                                                      |
+
+- **Five D1 triggers are gone on purpose.** `user_delete_post_tree` is replaced by
+  `post.parent_id ... ON DELETE CASCADE`; `game_favorite_move_count`,
+  `link_card_media_deleted`, `game_cover_deleted` and `stream_video_deleted` were
+  checked against the code before dropping (only test truncation and the video
+  cleanup job delete those rows, and neither needs a cleanup intent).
+- **The 13 kept triggers are behaviour-identical.** Functions pin
+  `search_path = ''` and name `public.` explicitly.
+- **List indexes are declared ascending.** Postgres reads a btree backwards for the
+  DESC keyset walks; `src/pg/lists.test.ts` pins the planner choice with EXPLAIN.
+- **Test databases are guarded.** `src/pg/testing.ts` refuses any name not ending in
+  `_test` and any host other than localhost, and copies every per-file database from
+  one template migrated once per migration-set hash. Column defaults use `now()`.
+- **Local server.** `docker compose -f packages/db/compose.postgres.yml up -d --wait`
+  (image pinned by digest, `127.0.0.1:55432`, tmpfs data). `pnpm verify` does not need
+  it; the Postgres suite runs as `pnpm --filter @my-tuums/db db:test:pg:setup` then
+  `pnpm --filter @my-tuums/db test:pg`. CI must run those two commands after its
+  existing steps (no CI file is changed yet).
+- **`resolvePeersFromWorkspaceRoot: true`** in `pnpm-workspace.yaml` keeps one
+  drizzle-orm instance: `@types/pg` in this package's devDependencies would otherwise
+  give it a second peer-resolution variant and break every consumer's typecheck.
+
 ## Maintenance and deploy tooling
 
 - `scripts/admin.ts` backs `pnpm db:promote <username> <role>` (bootstrap-only:
@@ -136,26 +184,31 @@ deletion stays a tombstone.
 
 ## Dependencies and boundaries
 
-| Subpath                     | Exports                                   | Consumers                                       |
-| --------------------------- | ----------------------------------------- | ----------------------------------------------- |
-| `.`                         | `createDatabase`, `Database`, `pingDb`    | `packages/api`, `packages/auth`, `apps/server`  |
-| `./schema`                  | tables and relations                      | `packages/api`, `e2e`                           |
-| `./testing/d1`              | guarded ephemeral D1 runtime              | native integration fixtures                     |
-| `./maintenance-environment` | guarded local/preview/production bindings | Node maintenance CLIs                           |
-| `./migrate`                 | `runMigrations`                           | `scripts/migrate.ts`                            |
-| `./promote`                 | `promoteUser`                             | `scripts/admin.ts`                              |
-| `./grant-founder-badge`     | `grantFounderBadge`                       | `scripts/admin.ts`, API badge integration tests |
-| `./stamp-join-badges`       | `stampJoinBadges`                         | `packages/auth` (the user-create hook)          |
+| Subpath                     | Exports                                          | Consumers                                       |
+| --------------------------- | ------------------------------------------------ | ----------------------------------------------- |
+| `.`                         | `createDatabase`, `Database`, `pingDb`           | `packages/api`, `packages/auth`, `apps/server`  |
+| `./schema`                  | tables and relations                             | `packages/api`, `e2e`                           |
+| `./testing/d1`              | guarded ephemeral D1 runtime                     | native integration fixtures                     |
+| `./pg`                      | `createPgPool`, `createPgDatabase`, `PgDatabase` | plan 002's ported code (nothing yet)            |
+| `./pg/schema`               | the Postgres tables                              | plan 002's ported code (nothing yet)            |
+| `./pg/migrate`              | `runPgMigrations`                                | the Postgres migrate CLI (not built yet)        |
+| `./pg/testing`              | guarded `_test` Postgres databases               | `src/pg/*.test.ts`                              |
+| `./maintenance-environment` | guarded local/preview/production bindings        | Node maintenance CLIs                           |
+| `./migrate`                 | `runMigrations`                                  | `scripts/migrate.ts`                            |
+| `./promote`                 | `promoteUser`                                    | `scripts/admin.ts`                              |
+| `./grant-founder-badge`     | `grantFounderBadge`                              | `scripts/admin.ts`, API badge integration tests |
+| `./stamp-join-badges`       | `stampJoinBadges`                                | `packages/auth` (the user-create hook)          |
 
 This package must not import `packages/api` or `packages/auth` — the dependency
 direction is one way.
 
 ## Generated files
 
-| Path                 | Generator                                     | Committed                           |
-| -------------------- | --------------------------------------------- | ----------------------------------- |
-| `src/schema/auth.ts` | `pnpm --filter @my-tuums/db db:generate:auth` | yes                                 |
-| `drizzle-d1/`        | `pnpm db:generate`                            | yes — generated SQL plus custom SQL |
+| Path                 | Generator                                     | Committed                                                   |
+| -------------------- | --------------------------------------------- | ----------------------------------------------------------- |
+| `src/schema/auth.ts` | `pnpm --filter @my-tuums/db db:generate:auth` | yes                                                         |
+| `drizzle-d1/`        | `pnpm db:generate`                            | yes — generated SQL plus custom SQL                         |
+| `drizzle-pg/`        | `pnpm --filter @my-tuums/db db:generate:pg`   | yes — generated DDL plus the hand-written trigger migration |
 
 ## Verification
 
@@ -165,6 +218,14 @@ Schema behaviour is exercised through the API's real-D1 integration suites
 (`pnpm db:test:setup` then `pnpm test:integration`); the badge and bootstrap
 suites exercise the administrative invariants against real D1, and
 `pnpm --filter @my-tuums/db test:unit` runs the script tests.
+
+The Postgres side has its own suite, `pnpm --filter @my-tuums/db test:pg`, which
+needs the local server: `pnpm --filter @my-tuums/db db:test:pg:setup` first. It
+covers migration idempotency and `drizzle-kit generate` drift, the D1-to-Postgres
+table/column audit, every kept CHECK and trigger (positive and refused), the new
+unique keys, account and 5,000-reply deletion, NUL/ordering/millisecond/count
+behaviour, and the list queries' EXPLAIN plans. `db:check:pg` is the pg schema
+check; `db:test:pg:down` stops the container.
 
 ## Further reading
 
