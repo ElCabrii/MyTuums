@@ -10,19 +10,26 @@ tests and the maintenance CLIs.
 
 ## Start here
 
-| File                             | Owns                                                     |
-| -------------------------------- | -------------------------------------------------------- |
-| `worker/index.ts`                | binding/config validation and application initialization |
-| `worker/application.ts`          | native auth/API/media composition                        |
-| `src/worker-request-handler.ts`  | Web Request/Response routing and admission               |
-| `src/worker-response-headers.ts` | native CSP, cache and response headers                   |
-| `src/worker-document.ts`         | bounded HTML transformation and metadata                 |
-| `src/access.ts`                  | fixed issuer/audience Access JWT verification            |
-| `worker/media.ts`                | private R2 delivery and Images variants                  |
-| `worker/message-hub.ts`          | the per-user SSE hub Durable Object (issue #408)         |
-| `wrangler*.jsonc`                | build, preview and production bindings and observability |
-| `src/e2e-server.ts`              | disposable local native E2E composition                  |
-| `src/games-sync.ts`              | guarded D1 CLI that queues GameSyncWorkflow intent       |
+| File                                | Owns                                                                                             |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `worker/index.ts`                   | binding/config validation, application initialization, DO exports                                |
+| `worker/application.ts`             | native auth/API/media composition                                                                |
+| `worker/api.ts`                     | the oRPC fetch adapter and per-request auth context                                              |
+| `worker/media.ts`                   | private R2 delivery and Images variants                                                          |
+| `worker/message-hub.ts`             | the per-user SSE hub Durable Object (issue #408)                                                 |
+| `worker/rate-limit-counter.ts`      | the API rate-limit Durable Object (`RateLimitCounter`)                                           |
+| `worker/auth-rate-limit-counter.ts` | Better Auth's separate counter (`AuthRateLimitCounter`)                                          |
+| `worker/link-transport.ts`          | outbound link fetches through the private `LINK_FETCHER` service                                 |
+| `src/worker-request-handler.ts`     | Web Request/Response routing and admission                                                       |
+| `src/worker-response-headers.ts`    | native CSP, cache and response headers                                                           |
+| `src/worker-document.ts`            | bounded HTML transformation and metadata                                                         |
+| `src/public-heads.ts`               | per-route crawler heads for the SPA document                                                     |
+| `src/access.ts`                     | fixed issuer/audience Access JWT verification                                                    |
+| `wrangler*.jsonc`                   | build, preview and production bindings and observability                                         |
+| `src/development-server.ts`         | `pnpm dev`: the loopback app/jobs stack (`worker/development.ts`, `src/development-platform.ts`) |
+| `src/development-maintenance.ts`    | `pnpm jobs:dev`: queues one local maintenance run                                                |
+| `src/e2e-server.ts`                 | disposable local native E2E composition                                                          |
+| `src/games-sync.ts`                 | guarded D1 CLI that queues GameSyncWorkflow intent                                               |
 
 ## Change map
 
@@ -38,6 +45,8 @@ tests and the maintenance CLIs.
 - Deployable artifact: `build:worker`, native application/branding artifact tests,
   and the CI-gated deployment command in `packages/db/scripts/deploy-preview.ts`.
 - Admin commands and migrations: `../../packages/db/scripts` and its context.
+- Crawler heads for public pages: `src/public-heads.ts` (the SQL is
+  `public-post-head.ts` / `public-game-head.ts` in `packages/api`).
 - Background processing: `../jobs/CONTEXT.md`; no encoding or Cron in this Worker.
 
 ## Invariants
@@ -56,27 +65,25 @@ tests and the maintenance CLIs.
   Eligible immutable R2 image bytes additionally serve from the Workers Cache
   API behind those same two authorizations (issue #405); see
   [worker/CONTEXT.md](worker/CONTEXT.md) for the cache-key and fallback rules.
-- No runtime migration or full data import. Each environment fixes its own D1/R2 pair; the archive is never bound to runtime cleanup.
+- No runtime migration or data import. Each environment fixes its own D1/R2 pair.
 - Requests carry generated IDs. Logs must exclude capabilities, user content and
   provider errors; dependency logging still requires its deployment audit.
 
 ## Verification
 
-Build the SPA first, then `pnpm --filter @my-tuums/server build:worker`.
-The Node tooling typecheck emits no files and follows the shared E2E fixtures;
-it has no obsolete server-only output root.
-Use scoped Vitest files while iterating, `typecheck:worker` for native binding
-code and `pnpm verify` for the repository gate. Artifact tests need completed app
-and branding builds; never rebuild their assets during a test run.
+Build the SPA first, then `pnpm --filter @my-tuums/server build:worker`. Use
+scoped Vitest files while iterating (`test:pure` runs the project that needs no
+workerd), `typecheck:worker` for native binding code and `pnpm verify` for the
+repository gate. Artifact tests need completed app and branding builds; never
+rebuild their assets during a test run.
 
-`pnpm dev` uses `src/development-platform.ts` and `worker/development.ts` for a
-separate loopback-only app/jobs composition. Local D1/R2 and captured mail persist
-under `.wrangler/development`; E2E state and hosted configuration are never loaded.
-`src/development-platform.test.ts` checks admission, account/mail persistence and
-maintenance cleanup across app/jobs storage. `pnpm jobs:dev` requests local
-maintenance. Provider limits and reset instructions are in
+`pnpm dev` runs `src/development-server.ts` through `src/development-platform.ts`
+and `worker/development.ts`: a separate loopback-only app/jobs composition. Local
+D1/R2 and captured mail persist under `.wrangler/development`; E2E state and
+hosted configuration are never loaded. `src/development-platform.test.ts` checks
+admission, account/mail persistence and maintenance cleanup across app/jobs
+storage. Provider limits and reset instructions are in
 [operations](../../docs/operations.md#local-development).
 
-The unused Node environment parser and its legacy configuration tests are also
-removed. `worker/index.ts` validates native bindings; `.env.example` contains
-public browser build inputs only. Host-side test tooling remains on Node.
+`worker/index.ts` validates native bindings; `.env.example` contains public
+browser build inputs only.

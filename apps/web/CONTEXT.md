@@ -313,13 +313,15 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 
 ## Dependencies and boundaries
 
-- Import exactly six workspace modules and no others:
+- Import exactly six runtime workspace modules and no others:
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`, `@my-tuums/api/roles`
   and `@my-tuums/auth/rules`. All six must stay free of `@my-tuums/db`, which
-  throws at module load in a browser. The production bundle contains those
-  six and nothing else from the packages — check a sourcemap's `sources` if
-  you need to confirm it after a change.
+  throws at module load in a browser. The one other import is type-only:
+  `import type { AppRouter } from "@my-tuums/api"` in `src/lib/orpc.ts`, which
+  types the oRPC client and emits nothing. The production bundle contains the
+  six and nothing else from the packages — check a sourcemap's `sources` if you
+  need to confirm it after a change.
 - **`src/lib/auth-validation.ts` is a form adapter, not a rule book.** The
   handle bounds and charset, the date-of-birth parse and age comparison, the
   bio limit and every English rejection string come from
@@ -334,7 +336,8 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   password sign-up returns no session — `/register` navigates to
   `/verify-email` itself rather than waiting on `useRedirectWhenSignedIn`, and
   `/login` does the same on the `EMAIL_NOT_VERIFIED` outcome.
-- In dev, Vite proxies `/rpc`, `/api/auth` and `/media` to the API on `:3001`.
+- In dev, Vite proxies `/rpc`, `/api/auth`, `/media` and `/events` (the
+  message stream) to the local Worker on `:3001`.
 - Four `VITE_*` variables are read: `VITE_SOCIAL_PROVIDERS`,
   `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_ANALYTICS`, and `VITE_WEB_ORIGIN`. All are inlined at build time — see
   [docs/operations.md](../../docs/operations.md).
