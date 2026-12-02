@@ -378,7 +378,11 @@ for native recovery and maintenance procedures.
   (a provider avatar URL, for instance).
 - The `/rpc` Content-Length cap is derived from those limits and enforced
   **before** oRPC buffers a multipart body — which happens before auth or rate
-  limiting would otherwise see the request.
+  limiting would otherwise see the request. Reading that body also has a total
+  120-second deadline (large and small RPCs alike): a stalled upload answers
+  `408 Request timeout`, cancels the reader and frees the one large-upload slot,
+  so it cannot hold admission while sending nothing. The deadline covers
+  reading only, never the handler's own work.
 
 **Upload processing** (`apps/web/src/lib/media.ts`) — the client pipeline,
 not the boundary:
@@ -621,6 +625,15 @@ view-history store to leak.
   mail failures retain only the generated request identifier. Local workerd
   and API regressions enforce these properties; hosted log inspection remains
   a deployment gate.
+- An unexpected oRPC procedure failure logs exactly one content-free
+  `api_failed` event: the request ID, the matched procedure path (such as
+  `post.create` — never the caller's URL), the error's class name when it is a
+  plain identifier, and a database code only when it looks like one
+  (`/^[A-Z0-9_]{1,40}$/`). Error messages, stacks, causes, SQL, parameters,
+  input, URLs, queries, user and network identifiers, cookies and headers never
+  enter it. Expected refusals (an `ORPCError` below 500) and a caller that
+  disconnected are not logged, and a throwing logger cannot change the
+  response.
 
 - Every third-party GitHub Action is pinned to a full commit SHA; every
   checkout sets `persist-credentials: false` so the `GITHUB_TOKEN` cannot ride

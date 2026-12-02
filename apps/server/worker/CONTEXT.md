@@ -19,7 +19,12 @@ Access policies or prove hosted behavior; release checks provide that evidence.
 Reuse one handler per isolate/environment. It permits one upload-sized RPC at a
 time, while small RPCs remain independent. Both declared and actual bytes are
 bounded before framework parsing; anonymous large/lengthless bodies are refused.
-Auth receives a lazy stream capped at 1 MiB. Better Auth's own request-phase
+Reading a `/rpc` body, large or small, has a total 120-second deadline: a stalled
+upload answers 408, cancels the reader and always frees the large-upload slot
+(the cancel is not awaited, so a reader whose `cancel()` never settles cannot
+delay the answer). The deadline covers reading only, not the handler's work.
+Auth receives a lazy stream capped at 1 MiB and no read deadline, because Better
+Auth reads that body itself. Better Auth's own request-phase
 limiter runs before its parser pulls any bytes; do not add a second limiter or
 pre-buffer the stream. This ordering is pinned to Better Auth 1.6.25 and its
 Better Call 1.3.7 router and exercised in the combined native test. Oversized
@@ -167,6 +172,13 @@ diagnostics. It is never deployed and does not prove hosted Email Service delive
 context from the current auth session for each request. Keep the CSRF plugin
 paired with the frontend client. It must run behind the HTTP boundary's Access,
 origin, identity and body-admission gates; it does not duplicate those gates.
+A request-level oRPC interceptor logs one content-free `api_failed` event for an
+unexpected procedure failure — request ID, matched procedure path, error class
+name and, only when it looks like one, a database code. Messages, stacks,
+causes, SQL, parameters, input and URLs stay out; expected errors and
+disconnects are not logged, and logging cannot change the response.
+`api.test.ts` drives the real router through `createWorkerApi` with a
+synthetic auth lookup and pins those properties.
 
 `application.ts` composes Access validation, the HTTP boundary, real auth/RPC,
 image authorizers and video capability delivery, database health and public page
