@@ -1,0 +1,179 @@
+import { createHash, randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+import { runPgMigrations } from "./migrate.js";
+import { createPgDatabase, createPgPool, type PgDatabase } from "./client.js";
+
+/** The committed Postgres migration set applied to the template database. */
+export const committedPgMigrationsFolder = fileURLToPath(
+  new URL("../../drizzle-pg", import.meta.url),
+);
+
+/**
+ * Local-only by default. CI may point `PG_TEST_ADMIN_URL` at a service
+ * container, but only on a localhost address — see `assertLocalDatabaseUrl`.
+ * The password is the compose file's fixed local value.
+ */
+const DEFAULT_ADMIN_URL = "postgres://mytuums:mytuums_local_only@127.0.0.1:55432/postgres";
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+const TEST_DATABASE_NAME = /^[a-z0-9_]+_test$/;
+const TEMPLATE_LOCK = "mytuums_postgres_template";
+
+export function pgTestAdminUrl(): string {
+  return process.env.PG_TEST_ADMIN_URL ?? DEFAULT_ADMIN_URL;
+}
+
+/**
+ * The guard every destructive helper goes through: test databases end in
+ * `_test`, and only a loopback server may be touched. Both halves are checked
+ * before anything is created or dropped.
+ */
+export function assertLocalTestDatabase(database: string): void {
+  if (!TEST_DATABASE_NAME.test(database) || database.length > 63) {
+    throw new Error(
+      `refusing database "${database}": a test database name must match ${TEST_DATABASE_NAME}`,
+    );
+  }
+}
+
+export function assertLocalDatabaseUrl(connectionString: string): void {
+  const { hostname } = new URL(connectionString);
+  if (!LOCAL_HOSTS.has(hostname)) {
+    throw new Error(`refusing database host "${hostname}": test databases only run on localhost`);
+  }
+}
+
+/** A connection string for one guarded test database. */
+export function pgTestUrl(database: string): string {
+  assertLocalTestDatabase(database);
+  const url = new URL(pgTestAdminUrl());
+  assertLocalDatabaseUrl(url.toString());
+  url.pathname = `/${database}`;
+  return url.toString();
+}
+
+async function withAdmin<T>(run: (client: pg.Client) => Promise<T>): Promise<T> {
+  const connectionString = pgTestAdminUrl();
+  assertLocalDatabaseUrl(connectionString);
+  const client = new pg.Client({ connectionString });
+  await client.connect();
+  try {
+    return await run(client);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * The template's name carries a hash of the migration set, so a schema change
+ * makes a fresh template instead of silently reusing a stale one. Stale
+ * templates are dropped by `dropStalePgTestDatabases` (the setup script).
+ */
+function templateDatabaseName(): string {
+  const folder = committedPgMigrationsFolder;
+  const hash = createHash("sha256");
+  for (const file of readdirSync(folder, { recursive: true }).sort()) {
+    const path = join(folder, String(file));
+    if (path.endsWith(".sql") || path.endsWith("_journal.json")) {
+      hash.update(String(file));
+      hash.update(readFileSync(path));
+    }
+  }
+  return `mytuums_template_${hash.digest("hex").slice(0, 12)}_test`;
+}
+
+let templateReady: Promise<string> | undefined;
+
+/** Migrate the template exactly once per process, under an advisory lock. */
+function ensureTemplate(): Promise<string> {
+  templateReady ??= createTemplate();
+  return templateReady;
+}
+
+async function createTemplate(): Promise<string> {
+  const name = templateDatabaseName();
+  await withAdmin(async (client) => {
+    await client.query("select pg_advisory_lock(hashtext($1))", [TEMPLATE_LOCK]);
+    try {
+      const existing = await client.query("select 1 from pg_database where datname = $1", [name]);
+      if (existing.rowCount === 0) {
+        // The design's database shape: C.UTF-8 letter order, builtin provider.
+        await client.query(
+          `CREATE DATABASE "${name}" LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8' TEMPLATE template0`,
+        );
+        const pool = createPgPool(pgTestUrl(name));
+        try {
+          await runPgMigrations(pool, committedPgMigrationsFolder);
+        } finally {
+          await pool.end();
+        }
+      }
+    } finally {
+      await client.query("select pg_advisory_unlock(hashtext($1))", [TEMPLATE_LOCK]);
+    }
+  });
+  return name;
+}
+
+export interface PgTestDatabase {
+  name: string;
+  pool: pg.Pool;
+  database: PgDatabase;
+  /** A second real backend connection, for the two-writer tests. */
+  connect(): Promise<pg.PoolClient>;
+  /** Idempotent; refuses an unguarded name or host first. */
+  drop(): Promise<void>;
+}
+
+/**
+ * A disposable database copied from the migrated template. One per test file:
+ * create at the top, `drop()` in `finally`. Two or more real connections are
+ * possible through the pool, so "two writers at once" tests can run.
+ */
+export async function createPgTestDatabase(
+  database = `mytuums_${randomUUID().replaceAll("-", "")}_test`,
+): Promise<PgTestDatabase> {
+  assertLocalTestDatabase(database);
+  const template = await ensureTemplate();
+  await withAdmin(async (client) => {
+    await client.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+    await client.query(
+      `CREATE DATABASE "${database}" LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8' TEMPLATE "${template}"`,
+    );
+  });
+
+  const pool = createPgPool(pgTestUrl(database));
+  return {
+    name: database,
+    pool,
+    database: createPgDatabase(pool),
+    connect: () => pool.connect(),
+    async drop() {
+      assertLocalTestDatabase(database);
+      await pool.end();
+      await withAdmin(async (client) => {
+        await client.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+      });
+    },
+  };
+}
+
+/**
+ * Drops every disposable database this suite owns: per-file copies and the
+ * migration templates. Setup-only — it must not run while tests are using
+ * them. The localhost and `_test` guards still apply.
+ */
+export async function dropStalePgTestDatabases(): Promise<void> {
+  await withAdmin(async (client) => {
+    const { rows } = await client.query<{ datname: string }>(
+      "select datname from pg_database where datname like 'mytuums\\_%\\_test'",
+    );
+    for (const { datname } of rows) {
+      assertLocalTestDatabase(datname);
+      await client.query(`DROP DATABASE IF EXISTS "${datname}" WITH (FORCE)`);
+    }
+  });
+}
