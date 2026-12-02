@@ -31,7 +31,7 @@ async function run() {
 try {
   await run();
 } catch (error) {
-  const code = migrationFailureCode(error);
+  const code = error instanceof Error ? migrationFailureCode(error) : undefined;
   if (code) console.error(`Database error code: ${code}.`);
   console.error(
     "D1 migration failed. Usage: pnpm --filter @my-tuums/db db:migrate [--remote --environment=preview|production]. Local is the safe default. Check Wrangler authentication, the selected configuration and migration state before retrying.",

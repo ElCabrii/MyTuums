@@ -15,8 +15,6 @@ await test("private text that looks like a code is never printed", () => {
     new Error("Failed query: insert\nparams: SECRET123"),
     new Error("token: ABC_123", { cause: new Error("password: HUNTER2") }),
     Object.assign(new Error("x"), { code: "SECRET_TOKEN" }),
-    "SQLITE_ERROR",
-    undefined,
   ])
     assert.equal(migrationFailureCode(error), undefined);
 });
