@@ -652,6 +652,34 @@ describe("thread reads and pagination", () => {
   });
 });
 
+describe("sent message text", () => {
+  it("cannot be changed, even by a direct database write (trigger message_content_immutable)", async () => {
+    const sender = await createTestUser();
+    const recipient = await createTestUser();
+    const sent = await send(contextFor(sender), recipient.id, "original words");
+    const client = sender.context.db.$client;
+
+    await expect(
+      client
+        .prepare("update message set body = ? where id = ?")
+        .bind("altered words", sent.id)
+        .run(),
+    ).rejects.toThrow("Message content is immutable");
+
+    const row = await client
+      .prepare("select body from message where id = ?")
+      .bind(sent.id)
+      .first<{ body: string }>();
+    expect(row?.body).toBe("original words");
+
+    // The tombstone path stays open: sender deletion changes only deleted_at.
+    await client
+      .prepare("update message set deleted_at = ? where id = ?")
+      .bind(Date.now(), sent.id)
+      .run();
+  });
+});
+
 describe("deleteMessage", () => {
   it("tombstones the sender's own message, redacts it everywhere, and is idempotent", async () => {
     const sender = await createTestUser();
