@@ -302,5 +302,6 @@ it("tells the caller the limit through the video.begin procedure", async () => {
   ).rejects.toMatchObject({
     code: "TOO_MANY_REQUESTS",
     message: "You already have 3 unfinished video uploads. Finish or cancel one, then try again.",
+    data: { code: "VIDEO_UPLOAD_LIMIT" },
   });
 });

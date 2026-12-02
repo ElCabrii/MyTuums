@@ -1,6 +1,6 @@
 import { useAtomValue, useSetAtom } from "jotai";
 import { Film, X } from "lucide-react";
-import { VIDEO_MAX_BYTES } from "@my-tuums/api/constants";
+import { VIDEO_MAX_BYTES, VIDEO_MAX_UNFINISHED_UPLOADS } from "@my-tuums/api/constants";
 import {
   clearVideoDraft,
   resumeVideoUploadAtomFamily,
@@ -36,9 +36,11 @@ export function ComposerVideo({ scope, disabled }: { scope: string; disabled: bo
           ? m.video_uploaded()
           : draft.status === "paused"
             ? m.video_upload_paused()
-            : m.video_upload_progress({
-                percent: String(Math.min(100, Math.floor((draft.bytes / draft.file.size) * 100))),
-              })}
+            : draft.status === "limit"
+              ? m.video_upload_limit({ max: String(VIDEO_MAX_UNFINISHED_UPLOADS) })
+              : m.video_upload_progress({
+                  percent: String(Math.min(100, Math.floor((draft.bytes / draft.file.size) * 100))),
+                })}
       </div>
       {draft.status !== "uploaded" && (
         <progress
@@ -48,7 +50,7 @@ export function ComposerVideo({ scope, disabled }: { scope: string; disabled: bo
           aria-label={m.video_upload_label()}
         />
       )}
-      {draft.status === "paused" && (
+      {(draft.status === "paused" || draft.status === "limit") && (
         <Button
           type="button"
           size="sm"

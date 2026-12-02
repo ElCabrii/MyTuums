@@ -20,6 +20,7 @@ export async function videoAction<T>(action: () => Promise<T>): Promise<T> {
     if (error instanceof VideoLifecycleError && error.reason === "limit")
       throw new ORPCError("TOO_MANY_REQUESTS", {
         message: `You already have ${VIDEO_MAX_UNFINISHED_UPLOADS} unfinished video uploads. Finish or cancel one, then try again.`,
+        data: { code: "VIDEO_UPLOAD_LIMIT" },
       });
     if (error instanceof VideoLifecycleError)
       throw new ORPCError(error.reason === "not_found" ? "NOT_FOUND" : "BAD_REQUEST", {
