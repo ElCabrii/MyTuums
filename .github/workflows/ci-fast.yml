@@ -35,10 +35,27 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
 
+  integration:
+    name: Integration tests
+    runs-on: self-hosted
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+        with:
+          runtime: node@24
+          cache: true
+          require-lockfile: true
+      - run: pnpm db:test:setup && pnpm test:integration
+        env:
+          TMPDIR: ${{ runner.temp }}
+
   deploy-preview:
     name: Deploy preview
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
-    needs: [fast]
+    needs: [fast, integration]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
