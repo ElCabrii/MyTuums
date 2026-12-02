@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { textInput } from "./text-input.js";
 import {
   MODERATION_NOTE_MAX_LENGTH,
   MODERATION_PAGE_SIZE,
@@ -19,7 +20,7 @@ import {
  */
 
 /** A moderator's stated reason or note on an action. */
-export const noteInput = z.string().trim().max(MODERATION_NOTE_MAX_LENGTH).optional();
+export const noteInput = textInput(z.string().trim().max(MODERATION_NOTE_MAX_LENGTH)).optional();
 
 /** The cursor + limit pair every paginated moderation list takes. */
 export const queueInput = z.object({

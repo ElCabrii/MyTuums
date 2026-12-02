@@ -46,6 +46,7 @@ import { keysetPage } from "./pagination.js";
 import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { requireStorage } from "./profile-media.js";
+import { textInput } from "./text-input.js";
 import { effectivelyBanned } from "./visibility.js";
 import { userCardColumns } from "./users.js";
 
@@ -230,7 +231,7 @@ export const messageRouter = {
           // legal only beside an attachment (the cross-field rule below) —
           // the database check pins the upper bound alone because it cannot
           // see the attachment table.
-          body: z.string().trim().max(MESSAGE_BODY_MAX_LENGTH).default(""),
+          body: textInput(z.string().trim().max(MESSAGE_BODY_MAX_LENGTH)).default(""),
           images: z.array(z.instanceof(File)).max(MESSAGE_IMAGE_MAX_COUNT).default([]),
           voice: z.instanceof(File).optional(),
           /** The composer's measured recording length; the byte cap bounds any lie. */
