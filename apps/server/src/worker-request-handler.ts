@@ -1,3 +1,4 @@
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
@@ -87,9 +88,13 @@ function addScriptNonce(policy: string): string {
     .join("; ");
 }
 
-function payloadTooLarge(request: Request): Response {
-  if (!prefix(canonicalPath(new URL(request.url).pathname) ?? "", "/rpc"))
-    return reply(413, "Payload too large");
+interface HttpEnv {
+  Bindings: { waitUntil: ((promise: Promise<unknown>) => void) | undefined };
+  Variables: { requestId: string; declared: number | null };
+}
+
+function payloadTooLarge(c: Context<HttpEnv>): Response {
+  if (!prefix(c.req.path, "/rpc")) return reply(413, "Payload too large");
   // The cap runs before oRPC parses a body. Preserve its documented wire
   // envelope so the real client still receives a typed PAYLOAD_TOO_LARGE error.
   const error = new ORPCError("PAYLOAD_TOO_LARGE");
@@ -186,160 +191,49 @@ async function boundedRequest(request: Request, limit: number): Promise<Request>
   return new Request(request, { method: request.method, headers, body });
 }
 
-/** Reuse one handler per isolate/environment so its upload admission counter is shared. */
+/**
+ * Reuse one handler per isolate/environment so its upload admission counter is shared.
+ *
+ * Routes and middleware run in registration order, which is the HTTP route order
+ * documented in docs/architecture.md: edit that order only together with the doc.
+ */
 export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   const origin = new URL(deps.origin).origin;
   let largeRpcInFlight = 0;
 
-  async function route(
-    request: Request,
-    requestId: string,
-    waitUntil?: (promise: Promise<unknown>) => void,
-  ): Promise<Response> {
-    const url = new URL(request.url);
-    // Reject alternate hosts even if someone presents a valid Access token there.
-    if (url.origin !== origin || !(await deps.authorizeAccess(request)))
-      return reply(404, "Not found");
+  const app = new Hono<HttpEnv>({
+    // Route on the canonical path every gate below reads. Hono's own would keep
+    // %2F and dot segments, so an admin spelling could miss its 404 route.
+    getPath: (request) => canonicalPath(new URL(request.url).pathname) ?? "/",
+  });
 
-    const path = canonicalPath(url.pathname);
-    if (path === null) return reply(400, "Invalid path");
-    const headers = new Headers(request.headers);
-    headers.delete("x-mytuums-client-ip");
-    const ip = clientAddress.safeParse(headers.get("cf-connecting-ip"));
-    if (ip.success) headers.set("x-mytuums-client-ip", ip.data);
-    else if (path !== "/health" && path !== "/live") return reply(400, "Invalid client address");
-    request = new Request(request, { headers });
+  function failure(c: Context<HttpEnv>, tooLarge: boolean): Response {
+    if (tooLarge) return payloadTooLarge(c);
+    // Do not expose/log a database error's bound values, tokens or request URL.
     try {
-      if ((path === "/health" || path === "/live") && !url.search) {
-        if (request.method !== "GET" && request.method !== "HEAD")
-          return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
-        try {
-          if (path === "/health") await deps.pingDb();
-          return Response.json({ status: "ok" });
-        } catch {
-          return Response.json(
-            { status: "error", reason: "database unreachable" },
-            { status: 503 },
-          );
-        }
-      }
-      if (prefix(path, "/api/auth/admin")) return reply(404, "Not found");
-
-      const lengthHeader = request.headers.get("content-length");
-      if (
-        lengthHeader !== null &&
-        (!/^\d+$/.test(lengthHeader) || !Number.isSafeInteger(Number(lengthHeader)))
-      )
-        return reply(400, "Invalid content length");
-      const declared = lengthHeader === null ? null : Number(lengthHeader);
-
-      if (prefix(path, "/api/auth")) {
-        if (declared !== null && declared > WORKER_AUTH_MAX_BODY_BYTES)
-          return payloadTooLarge(request);
-        return await handleBoundedAuth(request, (bounded) => deps.handleAuth(bounded));
-      }
-      if (prefix(path, "/rpc")) {
-        if (declared !== null && declared > RPC_MAX_BODY_BYTES) return payloadTooLarge(request);
-        const unknownLength = request.body !== null && declared === null;
-        const large = unknownLength || (declared !== null && declared > RPC_SMALL_BODY_BYTES);
-        if (path === appealPath && large)
-          return unknownLength ? reply(411, "Length required") : payloadTooLarge(request);
-        if (large) {
-          const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
-          if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
-          if (largeRpcInFlight >= WORKER_LARGE_RPC_CAPACITY) return reply(503, "Server busy");
-          largeRpcInFlight += 1;
-        }
-        try {
-          const bounded = await boundedRequest(
-            request,
-            large ? RPC_MAX_BODY_BYTES : RPC_SMALL_BODY_BYTES,
-          );
-          return (await deps.handleRpc(bounded, requestId)) ?? reply(404, "Not found");
-        } finally {
-          if (large) largeRpcInFlight -= 1;
-        }
-      }
-      if (prefix(path, "/media")) {
-        if (request.method !== "GET" && request.method !== "HEAD")
-          return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
-        const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
-        if (session?.kind === "unavailable") return reply(503, "Service unavailable");
-        // Pass the decoded, unnormalized key to its authorizer: normalization must
-        // never turn a traversal-shaped object key into a valid stored object.
-        const decoded = decodeURIComponent(url.pathname);
-        const key = decoded.startsWith("/media/") ? decoded.slice("/media/".length) : "";
-        return key
-          ? ((await deps.resolveMedia(
-              key,
-              session?.kind === "authenticated" ? session.userId : null,
-              request,
-              waitUntil,
-            )) ?? reply(404, "Not found"))
-          : reply(404, "Not found");
-      }
-      // Reserved prefixes never fall through to a successful app document.
-      if (prefix(path, "/api") || url.pathname.startsWith("/rpc")) return reply(404, "Not found");
-      // The message-event stream (issue #408): session-authorized here like
-      // /media — it is not oRPC — then served by the user's MessageHub. The
-      // stream's own lifetime bound is what reauthorizes on reconnect.
-      if (prefix(path, "/events/messages")) {
-        if (request.method !== "GET") return reply(405, "Method not allowed", { Allow: "GET" });
-        const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
-        if (session?.kind === "unavailable") return reply(503, "Service unavailable");
-        if (!session || session.kind !== "authenticated") return reply(401, "Unauthorized");
-        return deps.streamMessageEvents(session.userId, request);
-      }
-      if (request.method !== "GET" && request.method !== "HEAD")
-        return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
-
-      const isAsset = assetPath(url.pathname);
-      if (!isAsset && !isSignedOutPath(url.pathname)) {
-        const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
-        // Only page presentation fails open on a database outage. API and media
-        // authorization still fail closed, so a shell cannot grant data access.
-        if (!session || session.kind === "anonymous")
-          return reply(302, "", {
-            Location: `/login?redirect=${encodeURIComponent(url.pathname + url.search)}`,
-          });
-      }
-      const asset = await deps.fetchAsset(request);
-      if (asset.status !== 404) return asset;
-      if (isAsset || url.pathname.startsWith("/assets/")) return asset;
-      const documentUrl = new URL("/index.html", origin);
-      const documentHeaders = new Headers(request.headers);
-      documentHeaders.set("accept-encoding", "identity");
-      const document = await deps.fetchAsset(
-        new Request(documentUrl, { headers: documentHeaders }),
-      );
-      return document.ok ? deps.transformDocument(document, request) : document;
-    } finally {
-      if (request.body && !request.body.locked) await request.body.cancel().catch(() => {});
+      deps.observe({ event: "request_failed", requestId: c.get("requestId") });
+    } catch {
+      /* Logging cannot replace the response. */
     }
+    return reply(500, "Internal server error");
   }
+  // Replaces Hono's default, which logs the raw error.
+  app.onError((error, c) => failure(c, error instanceof BodyTooLarge));
 
-  return async (
-    request: Request,
-    waitUntil?: (promise: Promise<unknown>) => void,
-  ): Promise<Response> => {
+  // Outermost: every response, error and 404 included, leaves through here.
+  app.use(async (c, next) => {
     const requestId = crypto.randomUUID();
-    let response: Response;
+    c.set("requestId", requestId);
     try {
-      response = await route(request, requestId, waitUntil);
+      await next();
     } catch (error) {
-      if (error instanceof BodyTooLarge) response = payloadTooLarge(request);
-      else {
-        // Do not expose/log a database error's bound values, tokens or request URL.
-        try {
-          deps.observe({ event: "request_failed", requestId });
-        } catch {
-          /* Logging cannot replace the response. */
-        }
-        response = reply(500, "Internal server error");
-      }
+      // Hono routes Errors to onError; anything else thrown would escape unheadered.
+      c.res = failure(c, error instanceof BodyTooLarge);
     }
     // Rejections must not keep an unread upload flowing into a framework.
-    if (request.body && !request.body.locked) await request.body.cancel().catch(() => {});
+    const body = c.req.raw.body;
+    if (body && !body.locked) await body.cancel().catch(() => {});
+    const response = c.res;
     const headers = new Headers(response.headers);
     for (const [name, value] of Object.entries(deps.responseHeaders))
       if (!headers.has(name)) headers.set(name, value);
@@ -358,10 +252,167 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
       headers.set("vary", vary.join(", "));
     }
     if (!headers.has("cache-control")) headers.set("cache-control", "private, no-store");
-    return new Response(request.method === "HEAD" ? null : response.body, {
+    // Hono copies the replaced response's headers over its replacement, which
+    // would undo the overrides above. Drop it first. HEAD bodies are stripped by Hono.
+    c.res = undefined;
+    c.res = new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
       headers,
     });
-  };
+  });
+
+  // Reject alternate hosts even if someone presents a valid Access token there.
+  app.use(async (c, next) => {
+    if (new URL(c.req.url).origin !== origin || !(await deps.authorizeAccess(c.req.raw)))
+      return reply(404, "Not found");
+    return next();
+  });
+
+  // Path and trusted edge identity. Only a valid cf-connecting-ip is believed.
+  app.use(async (c, next) => {
+    if (canonicalPath(new URL(c.req.url).pathname) === null) return reply(400, "Invalid path");
+    const headers = new Headers(c.req.raw.headers);
+    headers.delete("x-mytuums-client-ip");
+    const ip = clientAddress.safeParse(headers.get("cf-connecting-ip"));
+    if (ip.success) headers.set("x-mytuums-client-ip", ip.data);
+    else if (c.req.path !== "/health" && c.req.path !== "/live")
+      return reply(400, "Invalid client address");
+    c.req.raw = new Request(c.req.raw, { headers });
+    return next();
+  });
+
+  const probe =
+    (check?: () => Promise<void>): MiddlewareHandler<HttpEnv> =>
+    async (c, next) => {
+      // Exact match only: with a query string this is an ordinary gated page.
+      if (new URL(c.req.url).search) return next();
+      if (c.req.method !== "GET" && c.req.method !== "HEAD")
+        return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
+      try {
+        await check?.();
+        return Response.json({ status: "ok" });
+      } catch {
+        return Response.json({ status: "error", reason: "database unreachable" }, { status: 503 });
+      }
+    };
+  app.all("/live", probe());
+  app.all(
+    "/health",
+    probe(() => deps.pingDb()),
+  );
+
+  app.all("/api/auth/admin/*", () => reply(404, "Not found"));
+
+  // Hono's bodyLimit trusts a declared length, so the byte counting stays in
+  // handleBoundedAuth and boundedRequest below.
+  app.use(async (c, next) => {
+    const lengthHeader = c.req.raw.headers.get("content-length");
+    if (
+      lengthHeader !== null &&
+      (!/^\d+$/.test(lengthHeader) || !Number.isSafeInteger(Number(lengthHeader)))
+    )
+      return reply(400, "Invalid content length");
+    c.set("declared", lengthHeader === null ? null : Number(lengthHeader));
+    return next();
+  });
+
+  app.all("/api/auth/*", (c) => {
+    const declared = c.get("declared");
+    if (declared !== null && declared > WORKER_AUTH_MAX_BODY_BYTES) return payloadTooLarge(c);
+    return handleBoundedAuth(c.req.raw, (bounded) => deps.handleAuth(bounded));
+  });
+
+  app.all("/rpc/*", async (c) => {
+    const request = c.req.raw;
+    const declared = c.get("declared");
+    if (declared !== null && declared > RPC_MAX_BODY_BYTES) return payloadTooLarge(c);
+    const unknownLength = request.body !== null && declared === null;
+    const large = unknownLength || (declared !== null && declared > RPC_SMALL_BODY_BYTES);
+    if (c.req.path === appealPath && large)
+      return unknownLength ? reply(411, "Length required") : payloadTooLarge(c);
+    if (large) {
+      const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+      if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
+      if (largeRpcInFlight >= WORKER_LARGE_RPC_CAPACITY) return reply(503, "Server busy");
+      largeRpcInFlight += 1;
+    }
+    try {
+      const bounded = await boundedRequest(
+        request,
+        large ? RPC_MAX_BODY_BYTES : RPC_SMALL_BODY_BYTES,
+      );
+      return (await deps.handleRpc(bounded, c.get("requestId"))) ?? reply(404, "Not found");
+    } finally {
+      if (large) largeRpcInFlight -= 1;
+    }
+  });
+
+  app.all("/media/*", async (c) => {
+    const request = c.req.raw;
+    if (request.method !== "GET" && request.method !== "HEAD")
+      return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
+    const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+    if (session?.kind === "unavailable") return reply(503, "Service unavailable");
+    // Pass the decoded, unnormalized key to its authorizer: normalization must
+    // never turn a traversal-shaped object key into a valid stored object.
+    const decoded = decodeURIComponent(new URL(request.url).pathname);
+    const key = decoded.startsWith("/media/") ? decoded.slice("/media/".length) : "";
+    return key
+      ? ((await deps.resolveMedia(
+          key,
+          session?.kind === "authenticated" ? session.userId : null,
+          request,
+          c.env.waitUntil,
+        )) ?? reply(404, "Not found"))
+      : reply(404, "Not found");
+  });
+
+  // Reserved prefixes never fall through to a successful app document.
+  app.use((c, next) =>
+    prefix(c.req.path, "/api") || new URL(c.req.url).pathname.startsWith("/rpc")
+      ? Promise.resolve(reply(404, "Not found"))
+      : next(),
+  );
+
+  // The message-event stream (issue #408): session-authorized here like
+  // /media — it is not oRPC — then served by the user's MessageHub. The
+  // stream's own lifetime bound is what reauthorizes on reconnect.
+  app.all("/events/messages/*", async (c) => {
+    const request = c.req.raw;
+    if (request.method !== "GET") return reply(405, "Method not allowed", { Allow: "GET" });
+    const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+    if (session?.kind === "unavailable") return reply(503, "Service unavailable");
+    if (!session || session.kind !== "authenticated") return reply(401, "Unauthorized");
+    return deps.streamMessageEvents(session.userId, request);
+  });
+
+  app.all("*", async (c) => {
+    const request = c.req.raw;
+    const url = new URL(request.url);
+    if (request.method !== "GET" && request.method !== "HEAD")
+      return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
+
+    const isAsset = assetPath(url.pathname);
+    if (!isAsset && !isSignedOutPath(url.pathname)) {
+      const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+      // Only page presentation fails open on a database outage. API and media
+      // authorization still fail closed, so a shell cannot grant data access.
+      if (!session || session.kind === "anonymous")
+        return reply(302, "", {
+          Location: `/login?redirect=${encodeURIComponent(url.pathname + url.search)}`,
+        });
+    }
+    const asset = await deps.fetchAsset(request);
+    if (asset.status !== 404) return asset;
+    if (isAsset || url.pathname.startsWith("/assets/")) return asset;
+    const documentUrl = new URL("/index.html", origin);
+    const documentHeaders = new Headers(request.headers);
+    documentHeaders.set("accept-encoding", "identity");
+    const document = await deps.fetchAsset(new Request(documentUrl, { headers: documentHeaders }));
+    return document.ok ? deps.transformDocument(document, request) : document;
+  });
+
+  return (request: Request, waitUntil?: (promise: Promise<unknown>) => void): Promise<Response> =>
+    Promise.resolve(app.fetch(request, { waitUntil }));
 }

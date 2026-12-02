@@ -102,6 +102,16 @@ request. Video source/encoding is owned by Stream; images and game covers use R2
 Every response carries a generated `x-request-id`. Exact host, Access and trusted
 edge identity admission precede dispatch, including health and static assets.
 
+The routes are one [Hono](https://hono.dev) app. Hono runs middleware and routes
+in registration order, so the table below is the order of the registrations in
+`createWorkerRequestHandler`: change them together. The app routes on the
+canonical path (decoded once, empty and dot segments removed), the same path the
+gates read, so no spelling of a path reaches a route its gate did not see. Three
+things deliberately stay out of Hono's helpers: byte counting for bodies (Hono's
+body limit trusts the declared length), the media key (read from the raw URL,
+never normalized) and the response headers (set by the outermost middleware, so
+errors, 404s, redirects and HEAD get them too).
+
 | Order | Match                          | Gate                                                                    |
 | ----- | ------------------------------ | ----------------------------------------------------------------------- |
 | 0     | any other host                 | 404 (the app Worker serves only its own origin)                         |
