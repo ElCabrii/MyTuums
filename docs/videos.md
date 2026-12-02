@@ -81,5 +81,5 @@ prove hosted Stream behavior or complete feature parity.
 
 The FFmpeg application and Docker build are preserved at
 [commit 9365342](https://github.com/ElCabrii/MyTuums/tree/936534256487531ac426cae222399904dd59e0a9/apps/video-worker).
-Use its [versioned operations guide](https://github.com/ElCabrii/MyTuums/blob/936534256487531ac426cae222399904dd59e0a9/docs/video-operations.md)
+Use its [versioned operations guide](https://github.com/ElCabrii/MyTuums/blob/936534256487531ac426cae222399904dd59e0a9/docs/videos.md)
 for original commands and recovery procedures.

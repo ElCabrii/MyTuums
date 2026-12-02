@@ -360,7 +360,7 @@ hit/miss/error events are recorded; media keys and viewer ids never enter
 logs.
 
 Worker routing, environment admission, exact Stream CSP destinations and
-scheduled recovery are deployed. Use [video operations](video-operations.md)
+scheduled recovery are deployed. Use [video processing](videos.md)
 for native recovery and maintenance procedures.
 
 **Upload validation** (`packages/api/src/image.ts`):
