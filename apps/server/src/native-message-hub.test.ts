@@ -158,7 +158,7 @@ it("bounds one user to twenty connections, evicting the oldest", async () => {
   // The twenty-first connection evicts the oldest, not the newest.
   const newest = await connect("capped-user");
   const [oldest, ...kept] = connections;
-  expect((await oldest!.read()).done).toBe(true);
+  expect((await oldest.read()).done).toBe(true);
 
   await HUBS.getByName("capped-user").publish({ kind: "unread" });
   for (const connection of [...kept, newest]) {
