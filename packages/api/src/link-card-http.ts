@@ -555,7 +555,9 @@ function decodeEntities(value: string): string {
  * bounded by the same rule.
  */
 export function truncateCardField(value: string, max: number): string {
-  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+  // Page text is not the poster's to fix, so a NUL (which Postgres cannot store) is dropped.
+  const text = value.replaceAll("\0", "");
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
 /**

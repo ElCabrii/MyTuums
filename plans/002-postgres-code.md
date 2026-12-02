@@ -44,6 +44,9 @@ release branch before plan 003, because that would update preview.
 - **Time.** Use `timestamptz`. JavaScript keeps milliseconds and Postgres keeps microseconds,
   so page cursors must not skip or repeat rows.
 - **Counts** come back as text unless converted.
+- **NUL in IDs, slugs and cursors.** Text people write already refuses it. Elsewhere Postgres answers
+  error `22021`: return 400 or 404, never 500. Also clean game names and summaries from IGDB and
+  translations, and names from social logins.
 - **Text sorting and search** can differ from SQLite. Keep the existing search tests.
 
 ## Fewer trips to the database
