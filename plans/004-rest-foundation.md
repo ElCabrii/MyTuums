@@ -6,17 +6,17 @@
 
 ## Steps
 
-1. **Contract.** Add a package for route definitions that has no server code in it, so the web
-   app can use it safely.
+1. **Contract.** Put route definitions in `packages/api`, in files with no server code. Keep the
+   lint rule that protects the web app. Do not add a new package.
 2. **Rules shared by all routes.** Build as Hono middleware: signed-in check, legal consent,
    onboarding, roles, and rate limits (still using the Durable Objects).
-3. **Errors.** One format and a fixed list of codes. Unexpected errors never show details.
+3. **Errors.** One format and a fixed list of codes. Replace the 143 oRPC error sites with one
+   `AppError` class in a single mechanical change. Unexpected errors never show details.
 4. **Safety for cookies.** A write that uses a cookie must come from our own site. Test it for JSON
    and for file uploads.
 5. **OpenAPI file.** Generate it and commit it. CI fails if it is out of date.
-6. **Web client.** Try `openapi-typescript`, `openapi-fetch` and `openapi-react-query`. The first
-   one asks for TypeScript 5 and this repo is newer, so test it before relying on it. If it fails,
-   compare one other generator and tell the lead.
+6. **Web client.** Try Orval first: it makes TanStack Query code and handles uploads. Test one photo
+   post. If it fails, try `openapi-typescript`, which may warn about this repo's TypeScript.
 7. **Games.** Move its 5 calls, switch the web app over, and delete its oRPC code.
 
 ## Route rules

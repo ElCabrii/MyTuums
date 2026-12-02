@@ -21,6 +21,8 @@
 7. **Safe changes.** CI blocks a change that would break an app already installed.
 8. **Account deletion.** App stores ask for it. It is a product decision, so ask the owner.
 
+9. **Live updates.** Compare today's streams with sleeping WebSockets on cost before choosing.
+
 ## Done when
 
 - A small test app on one platform can sign in, read the feed, post a photo, receive a

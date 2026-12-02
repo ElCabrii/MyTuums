@@ -14,13 +14,17 @@ release branch before plan 003, because that would update preview.
 - 65 API integration test files
 - 117 lines that use the SQLite clock, and 72 that use SQLite JSON
 
+## Read first
+
+- [The table design](../docs/postgres-design.md). It decides tables, locks and search.
+
 ## Steps
 
 1. **Local Postgres.** Add Postgres 18 in Docker for development and tests. Every test
    database name must end in `_test`.
-2. **Schema.** Write it from the current D1 schema. Do not restore the old Postgres one:
-   it lacks messages, push, job and other newer tables. Start a new migration folder.
-   Replace the frozen one.
+2. **Schema.** Build the tables in the table design. Do not restore the old Postgres schema:
+   it lacks newer tables. Start a new migration folder, and replace the frozen one.
+   For tests, migrate one template database and copy it for each test file.
 3. **Connection.** Use `pg`, with a new client for each request or Workflow step. The app
    currently builds its database and auth once per Worker (`apps/server/worker/index.ts`);
    change that first. Set Better Auth's adapter to `pg`.
@@ -41,6 +45,18 @@ release branch before plan 003, because that would update preview.
   so page cursors must not skip or repeat rows.
 - **Counts** come back as text unless converted.
 - **Text sorting and search** can differ from SQLite. Keep the existing search tests.
+
+## Fewer trips to the database
+
+A D1 batch is one trip. A Postgres transaction is one trip per statement, plus two. Cut these first:
+
+- Inbox previews: one query for all chats, instead of one per chat
+- Ranked feed: one recursive query, instead of up to 25
+- Likes, reposts and follows: one statement where it stays readable
+- Session: one lookup per request. Test Better Auth's join option, which is experimental.
+- Images: one permission check when the image is cached. Needs a security review.
+
+In plan 003, run the app near `aws:eu-central-1`. Check that visitor addresses and page speed stay right.
 
 ## Done when
 
