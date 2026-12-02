@@ -26,6 +26,7 @@
     "@my-tuums/db": "workspace:*",
     "@orpc/server": "^1.5.0",
     "better-auth": "catalog:",
+    "hono": "4.13.22",
     "jose": "6.2.5",
     "sharp": "^0.35.4",
     "undici": "^7.30.1",
