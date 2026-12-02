@@ -249,7 +249,7 @@ function outerPostOwner(): AttachmentOwnerPost {
  * hand-maintained copy in the quote preview omitted it, and the renderer
  * treated the HLS manifest as an image). Lives here rather than in `posts.ts`
  * so surfaces that must not import the post router — the notification list,
- * whose module `posts.ts` already imports for `insertNotification` — still
+ * whose module `posts.ts` already imports for `notificationInsert` — still
  * share the one definition instead of cycling two modules or forking the
  * projection.
  */

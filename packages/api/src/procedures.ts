@@ -272,6 +272,3 @@ export const moderatorProcedure = requireRole("moderator");
 
 /** Staff and above (staff, admin). */
 export const staffProcedure = requireRole("staff");
-
-/** Admin only. */
-export const adminProcedure = requireRole("admin");
