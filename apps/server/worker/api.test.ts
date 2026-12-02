@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { ApiServices } from "@my-tuums/api/cloudflare-app";
 import type { Auth } from "@my-tuums/auth";
+import { ORPCError } from "@orpc/server";
 import { createWorkerApi, type ApiFailureEvent } from "./api.js";
 
 const webOrigin = "https://preview.example.test";
@@ -89,12 +90,26 @@ it("logs one event for a thrown string", async () => {
 });
 
 it("never lets a throwing logger change the response", async () => {
-  const failing = () => Promise.reject(new Error("synthetic failure"));
+  // A distinctive public message shows which error was answered.
+  const failing = () =>
+    Promise.reject(new ORPCError("INTERNAL_SERVER_ERROR", { message: "distinctive" }));
   const baseline = await api(failing, () => {})(request(), "request-1");
   const logged = await api(failing, () => {
     throw new Error("logger down");
   })(request(), "request-1");
 
   expect(logged?.status).toBe(baseline?.status);
-  expect(await logged?.text()).toBe(await baseline?.text());
+  const text = await logged?.text();
+  expect(text).toBe(await baseline?.text());
+  expect(text).toContain("distinctive");
+});
+
+it("does not report an oRPC code as a database code", async () => {
+  const events: object[] = [];
+  await api(
+    () => Promise.reject(new ORPCError("INTERNAL_SERVER_ERROR")),
+    (event) => events.push(event),
+  )(request(), "request-1");
+
+  expect(events).toEqual([{ ...failure, error: "ORPCError" }]);
 });

@@ -165,7 +165,7 @@ async function handleBoundedAuth(
 }
 
 /** Read once with a strict byte bound and a total time limit before a framework can allocate a multipart body. */
-async function boundedRequest(request: Request, limit: number): Promise<Request> {
+export async function boundedRequest(request: Request, limit: number): Promise<Request> {
   if (!request.body) return request;
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];

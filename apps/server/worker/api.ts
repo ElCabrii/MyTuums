@@ -26,8 +26,9 @@ function failureDetails(cause: unknown) {
   const name = cause instanceof Error ? cause.constructor.name : "Error";
   return {
     error: errorName.safeParse(name).success ? name : "Error",
+    // oRPC's own codes have the same shape, so only its cause can hold a database code.
     code:
-      databaseCode.safeParse(cause).data?.code ??
+      (cause instanceof ORPCError ? undefined : databaseCode.safeParse(cause).data?.code) ??
       causedByDatabaseCode.safeParse(cause).data?.cause.code,
   };
 }
