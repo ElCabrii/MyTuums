@@ -36,6 +36,13 @@
       "when": 1796246328744,
       "tag": "0004_catalog_lease_running_id",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796249614464,
+      "tag": "0005_catalog_published_runs",
+      "breakpoints": true
     }
   ]
 }

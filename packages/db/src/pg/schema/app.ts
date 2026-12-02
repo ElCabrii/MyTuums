@@ -964,6 +964,14 @@ export const gameCatalogLease = pgTable(
     runningId: text("running_id"),
     leaseUntil: ts("lease_until"),
     lastSyncedAt: ts("last_synced_at"),
+    // Bounded history of runs that committed a publication. A Workflow retry
+    // of an already-published run must succeed without writing again, even
+    // after its lease was released or a newer run took over.
+    publishedRunningIds: text("published_running_ids")
+      .array()
+      .$type<string[]>()
+      .notNull()
+      .default([]),
   },
   (t) => [
     check("game_catalog_lease_singleton", sql`${t.id} = 1`),
