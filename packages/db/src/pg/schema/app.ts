@@ -958,10 +958,20 @@ export const gameCatalogLease = pgTable(
   "game_catalog_lease",
   {
     id: integer("id").primaryKey().default(1),
+    // The run that owns the lease. The fence it writes and reads back; a
+    // timestamp alone cannot distinguish two runs scheduled at the same
+    // instant (Workflow retries).
+    runningId: text("running_id"),
     leaseUntil: ts("lease_until"),
     lastSyncedAt: ts("last_synced_at"),
   },
-  (t) => [check("game_catalog_lease_singleton", sql`${t.id} = 1`)],
+  (t) => [
+    check("game_catalog_lease_singleton", sql`${t.id} = 1`),
+    check(
+      "game_catalog_lease_fence_pair",
+      sql`(${t.runningId} is null) = (${t.leaseUntil} is null)`,
+    ),
+  ],
 );
 
 /** Drizzle relations for `post` — the joins `with` queries can reach. */

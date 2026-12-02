@@ -51,6 +51,7 @@ void test("the schema carries every CHECK the design keeps, and nothing else", a
     "feed_rank_snapshot.feed_rank_snapshot_scope",
     "follow.follow_not_self",
     "follow_request.follow_request_not_self",
+    "game_catalog_lease.game_catalog_lease_fence_pair",
     "game_catalog_lease.game_catalog_lease_singleton",
     "job_intent.job_intent_kind",
     "link_card.link_card_title",

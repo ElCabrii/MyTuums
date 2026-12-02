@@ -290,9 +290,9 @@ const D1_TABLES = {
 /** Tables with no D1 ancestor. */
 const NEW_TABLES = {
   game_catalog_lease: {
-    columns: "id, lease_until, last_synced_at",
+    columns: "id, running_id, lease_until, last_synced_at",
     reason:
-      "the design's one lease row: replaces game_catalog_version/_state/_row and game.last_synced_at",
+      "the design's one lease row: replaces game_catalog_version/_state/_row and game.last_synced_at; running_id is the per-run fence",
   },
   // `__drizzle_migrations` lives in the `drizzle` schema, not public.
 } satisfies Record<string, { columns: string; reason: string }>;

@@ -29,6 +29,13 @@
       "when": 1796242000000,
       "tag": "0003_search_fold",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796246328744,
+      "tag": "0004_catalog_lease_running_id",
+      "breakpoints": true
     }
   ]
 }
