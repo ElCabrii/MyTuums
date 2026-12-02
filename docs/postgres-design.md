@@ -80,6 +80,75 @@ Each item below needs a test with two connections:
 Use `casefold(unaccent(...))`. A small test worked, but the full search tests must pass before the
 5,100 generated lines are deleted. Do not add `pg_trgm` now.
 
+## Patterns
+
+The shapes the ported Games code uses. Copy these, not a second variant.
+
+**Time.** Every instant is `timestamptz(3)`; a `Date` crosses the driver unchanged, so page cursors keep milliseconds. Compare keyset halves as a row:
+
+```ts
+sql`(${gameFavorite.createdAt}, ${gameFavorite.gameId}) <
+  (${sql.param(cursor.createdAt, gameFavorite.createdAt)}, ${Number(cursor.id)})`;
+```
+
+Relative cut-offs use the database clock, and a clock read after a lock uses `clock_timestamp()` (`now()` is transaction start):
+
+```ts
+sql`(${game.firstReleaseDate} is null or ${game.firstReleaseDate} >
+  floor(extract(epoch from clock_timestamp())))`;
+```
+
+**JSON.** `jsonb` for real documents (`feed_rank_snapshot.items`); `text[]` for a list read as a whole (`game.genres`). Do not parse a JSON string: the driver already returns an object.
+
+**Counts.** `count(*)` is bigint and arrives as text. One parser in `packages/db/src/pg/client.ts` turns every int8 into a number, so no caller writes `Number(...)`.
+
+**Conditional writes.** Let one statement decide. Favourites insert with `onConflictDoNothing()`; the catalog skips an unchanged row with a `setWhere`:
+
+```ts
+.onConflictDoUpdate({
+  target: game.igdbId,
+  set: { name: sql`excluded.name`, /* ... */ },
+  setWhere: sql`(game.slug, game.name, /* ... */)
+    is distinct from (excluded.slug, excluded.name, /* ... */)`,
+})
+```
+
+The lease fence is the same idea: `beginGameCatalog` returns the exact `lease_until` it wrote, and `publishGameCatalog` starts with
+
+```sql
+select (lease_until = $1 and lease_until > clock_timestamp()) as owned
+from game_catalog_lease where id = 1 for no key update
+```
+
+A takeover writes a different value, so the old transaction writes nothing.
+
+**Locks.** Lock the deciding row first, in its own statement, with `FOR NO KEY UPDATE`; then check, then write. Keep the transaction short and put network calls before it:
+
+```ts
+return db.transaction(async (tx) => {
+  const [target] = await tx
+    .select({ igdbId: game.igdbId })
+    .from(game)
+    .where(eq(game.slug, slug))
+    .limit(1);
+  // insert/delete + read the trigger-maintained count
+});
+```
+
+**Paging.** Row-value comparison over the same tuple the index orders, `limit(n + 1)` for the look-ahead, anchor on the last returned row. Indexes are ascending; Postgres reads them backwards for DESC walks.
+
+**Errors.** A NUL cannot be bound anywhere in Postgres (SQLSTATE `22021`). Clean provider text at the write boundary (`stripNul`), and turn a NUL in a visitor's slug or query into the same answer as a miss — `NOT_FOUND` or an empty page, never a 500. A failed connect throws `DatabaseConnectionError` with the driver code only; the connection string never reaches a log.
+
+**Search.** One immutable SQL function owns the fold:
+
+```sql
+select translate(casefold(public.unaccent('public.unaccent'::regdictionary, value)), 'ς', 'σ')
+```
+
+The bound query is folded with the same generated dictionary. Never build a `LIKE` pattern from visitor text.
+
+**Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`. `games.equivalence.test.ts` runs one fixture through both implementations and compares whole pages.
+
 ## Copying the data
 
 1. Check for duplicates, NUL characters, broken JSON and old cleanup rows. Report them before copying.
