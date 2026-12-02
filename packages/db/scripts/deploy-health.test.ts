@@ -63,7 +63,7 @@ await test("a 200 answer that is not the health report fails", async (t) => {
 });
 
 await test("the health check never follows a redirect", async () => {
-  let redirect: RequestRedirect | undefined;
+  let redirect: string | undefined;
   await waitForHealthy("https://mytuums.com", (_url, init) => {
     redirect = init?.redirect;
     return ok();
