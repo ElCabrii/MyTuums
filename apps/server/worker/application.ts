@@ -61,7 +61,7 @@ export async function createWorkerApplication(options: {
       }
     },
     handleAuth: (request) => auth.handler(request),
-    handleRpc: createWorkerApi(auth, services),
+    handleRpc: createWorkerApi(auth, services, (event) => console.error(event)),
     async resolveMedia(key, viewerId, request, waitUntil) {
       if (!key.startsWith("videos/")) return images(key, viewerId, request, waitUntil);
       const media = await resolveVideoMedia(db, options.stream, key, viewerId, (event) =>

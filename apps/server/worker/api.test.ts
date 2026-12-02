@@ -1,0 +1,100 @@
+import { expect, it } from "vitest";
+import type { ApiServices } from "@my-tuums/api/cloudflare-app";
+import type { Auth } from "@my-tuums/auth";
+import { createWorkerApi, type ApiFailureEvent } from "./api.js";
+
+const webOrigin = "https://preview.example.test";
+type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
+type RateLimitResult = Awaited<ReturnType<ApiServices["rateLimiter"]["consume"]>>;
+const getSession = (): Promise<Session | null> => Promise.resolve(null);
+// SAFETY: createContext reads only `auth.api.getSession`; the rest of the Auth API is unused.
+const auth = { api: { getSession } } as Pick<Auth, "api">;
+
+/** `moderation.appealOpen` is the one procedure that needs no session. */
+function api(
+  verify: ApiServices["appealToken"]["verify"],
+  observe: (event: ApiFailureEvent) => void,
+) {
+  // SAFETY: appealOpen reads only `appealToken` on the paths these tests take.
+  const services = { webOrigin, appealToken: { verify } } as ApiServices;
+  return createWorkerApi(auth, services, observe);
+}
+
+function request(input: { token?: string } = { token: "synthetic-token" }) {
+  return new Request(new URL("/rpc/moderation/appealOpen", webOrigin), {
+    method: "POST",
+    headers: { "x-csrf-token": "orpc", "content-type": "application/json" },
+    body: JSON.stringify({ json: { reason: "This removal is wrong.", ...input }, meta: [] }),
+  });
+}
+
+const failure = { event: "api_failed", requestId: "request-1", procedure: "moderation.appealOpen" };
+
+function secretsError() {
+  const error = new Error("secret-message");
+  error.cause = new Error("secret-cause");
+  Object.assign(error, { sql: "SELECT secret", params: ["secret-param"], code: "secret code" });
+  return error;
+}
+
+it("logs one content-free api_failed event per unexpected error", async () => {
+  const events: object[] = [];
+  const response = await api(
+    () => Promise.reject(secretsError()),
+    (event) => events.push(event),
+  )(request(), "request-1");
+
+  expect(response?.status).toBe(500);
+  expect(events).toEqual([{ ...failure, error: "Error" }]);
+  expect(JSON.stringify(events)).not.toContain("secret");
+});
+
+it("keeps only a database-shaped error code", async () => {
+  const events: object[] = [];
+  await api(
+    () => Promise.reject(Object.assign(new Error("synthetic"), { code: "23505" })),
+    (event) => events.push(event),
+  )(request(), "request-1");
+
+  expect(events).toEqual([{ ...failure, error: "Error", code: "23505" }]);
+});
+
+it("does not log an expected error", async () => {
+  const events: object[] = [];
+  const response = await api(
+    () => Promise.reject(new Error("unused")),
+    (event) => events.push(event),
+  )(request({}), "request-1");
+
+  expect(response?.status).toBe(400);
+  expect(events).toEqual([]);
+});
+
+/** A deliberate non-Error rejection; the boundary must survive it. */
+function thrownString(): Error & RateLimitResult {
+  // SAFETY: the string is the runtime value under test.
+  return "secret-string" as never;
+}
+
+it("logs one event for a thrown string", async () => {
+  const events: object[] = [];
+  const response = await api(
+    () => Promise.reject(thrownString()),
+    (event) => events.push(event),
+  )(request(), "request-1");
+
+  expect(response?.status).toBe(500);
+  expect(events).toEqual([{ ...failure, error: "Error" }]);
+  expect(JSON.stringify(events)).not.toContain("secret");
+});
+
+it("never lets a throwing logger change the response", async () => {
+  const failing = () => Promise.reject(new Error("synthetic failure"));
+  const baseline = await api(failing, () => {})(request(), "request-1");
+  const logged = await api(failing, () => {
+    throw new Error("logger down");
+  })(request(), "request-1");
+
+  expect(logged?.status).toBe(baseline?.status);
+  expect(await logged?.text()).toBe(await baseline?.text());
+});
