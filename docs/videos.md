@@ -1,16 +1,19 @@
-# Video worker operations
+# Videos
 
-Production and preview use Stream for video storage/encoding and Cloudflare
-Workflows for processing coordination. The native owner is
-[apps/jobs/CONTEXT.md](../apps/jobs/CONTEXT.md).
+How video upload, processing, playback and cleanup run in production and
+preview. Stream stores and encodes video; Cloudflare Workflows coordinate
+processing. Owners: [apps/jobs/CONTEXT.md](../apps/jobs/CONTEXT.md) for the
+Workflows and Cron, [packages/api/CONTEXT.md](../packages/api/CONTEXT.md) for the
+adapter and lifecycle rules, and
+[architecture.md](architecture.md#video-lifecycle-and-playback) for the flow.
 
-## Cloudflare runtime
+## Runtime
 
 The jobs Worker handles video processing, game sync and maintenance. It has no
 HTTP handler; workers.dev and preview URLs are disabled in its configuration.
 Each hosted environment has an isolated EU D1 database, private EU R2 bucket,
-Stream creator namespace and required secret bindings. Production and preview
-Cron schedules are enabled; keep their minute triggers in committed configuration.
+Stream creator namespace and required secret bindings. The minute Cron trigger is
+in committed configuration for both environments; keep it there.
 
 Each submitted video commits a stable Workflow intent with its private pending
 post. A Workflow polls Stream and publishes only while D1 still permits it.
@@ -20,37 +23,36 @@ Minute maintenance enforces deadlines even when the original Workflow never ran.
 
 Monitoring removes completed intents, restarts errored instances under the same
 ID and retries unconfirmed creation/status without inventing a replacement ID.
-Paused and terminated instances remain under operator control. A video still
-has its database processing deadline while paused. Inspect identifiers, statuses
-and counts; do not log captions, drafts or raw SQL/provider errors.
+An errored minute-recovery intent (`recover-*`) is retired after three restarts,
+because Cron files a fresh one every minute (`packages/api/src/jobs.ts`). Paused
+and terminated instances remain under operator control. A video still has its
+database processing deadline while paused. Inspect identifiers, statuses and
+counts; do not log captions, drafts or raw SQL/provider errors.
 
 ## Storage, playback and cleanup
 
-Stream owns encoded video and source retention. The native runtime does not reproduce the
-former FFmpeg codec, frame-rate, rendition, probe or source-deletion guarantees.
-Its accepted behavior is documented in the migration record; the original native
-media tests and benchmark measurements are historical evidence only.
+Stream owns encoded video and source retention. The schema keeps no FFmpeg-style
+codec, frame-rate, rendition, probe or source-deletion guarantees; the composer's
+local preflight and Stream's own limits are what bound an upload.
 
-Playback requires current application authorization before issuing a signed
-Stream capability. Preview and PoC also require Access before token issuance. A holder
-can use an issued playback capability directly until its one-hour expiry.
+Playback requires current application authorization before a signed Stream
+capability is issued; preview also requires Access before token issuance. A
+holder can use an issued playback capability directly until its one-hour expiry.
 
 D1 records durable Stream cleanup obligations before owning rows disappear.
 Retries survive post/account deletion, cancellation and ambiguous provider calls.
 R2 stores images and covers privately. Minute maintenance drains cleanup intents;
 a daily inventory lists objects before reading a consistent D1 reference snapshot.
-Keep the database, R2 bucket and Stream namespace isolated by environment. Never bind the migration archive to cleanup.
-Do not clear debt by deleting lifecycle or outbox rows. After a restore, pause
-cleanup until the restored database and provider inventories are reconciled.
+Keep the database, R2 bucket and Stream namespace isolated by environment. Do not
+clear debt by deleting lifecycle or outbox rows. After a D1 restore, pause cleanup
+until the restored database and provider inventories are reconciled.
 
 ## Migrations
 
 Use committed migrations in `packages/db/drizzle-d1`. Builds and Worker startup
-must not apply migrations. The original PostgreSQL history remains preserved in
-`packages/db/drizzle` for comparison; native jobs use the D1 outbox and Workflows,
-not the old pg-boss schema. The CI-gated deployment command applies the selected
-environment's committed migrations before replacing its Workers. Full snapshot
-imports are migration-only operations and must never run against a live environment.
+must not apply migrations; the deployment command applies the selected
+environment's migrations before replacing its Workers
+([operations](operations.md#migrations)).
 
 ## Local development and verification
 
@@ -69,17 +71,10 @@ The test script first builds through Wrangler, then runs the real local
 Workflows/D1/R2 engine with synthetic Stream and catalog responses. It covers
 video publication/captions, replay, cancellation/deadlines, cleanup, multi-batch
 pruning, a 5,000-game catalog and absence of HTTP access. A separate
-`pnpm --filter @my-tuums/jobs build` performs a deployment dry run only.
-It does not create resources, apply migrations or deploy.
+`pnpm --filter @my-tuums/jobs build` performs a deployment dry run only: it
+creates no resources, applies no migrations and deploys nothing. API D1
+lifecycle tests stay in `packages/api`. Local fixture responses do not prove
+hosted Stream behavior; that needs a deployed check.
 
-These checks replace the removed FFmpeg application's unit/media suites and
-Docker queue smoke on this branch. API D1 lifecycle tests remain in place.
-The Node app and E2E harness still need migration; local fixture responses do not
-prove hosted Stream behavior or complete feature parity.
-
-## Historical Railway implementation
-
-The FFmpeg application and Docker build are preserved at
+The earlier FFmpeg-based video worker is preserved at
 [commit 9365342](https://github.com/ElCabrii/MyTuums/tree/936534256487531ac426cae222399904dd59e0a9/apps/video-worker).
-Use its [versioned operations guide](https://github.com/ElCabrii/MyTuums/blob/936534256487531ac426cae222399904dd59e0a9/docs/videos.md)
-for original commands and recovery procedures.

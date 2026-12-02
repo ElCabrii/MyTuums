@@ -1,19 +1,17 @@
 # Product
 
-The application behavior and the words the code uses for it. Production and
-preview run on Cloudflare; preview has an outer owner-only Cloudflare Access
-gate. Application authentication and content authorization remain underneath
-that gate. For the mechanics behind the behavior, see
-[architecture.md](architecture.md).
+The application behavior and the words the code uses for it. Preview has an
+outer owner-only Cloudflare Access gate; application authentication and content
+authorization apply underneath it in every environment. For the mechanics behind
+the behavior, see [architecture.md](architecture.md).
 
 MyTuums is a Twitter-style social app: short posts, replies, likes, a follow
-graph, profiles, search, and a moderation system with appeals. **The site is
-private with two public surfaces** — everything except the auth/legal pages,
-the `/post/<id>` permalinks and the game directory (`/games`) requires a session, enforced both by the server's
-page gate and by the client. A signed-out visitor on a permalink reads the
-thread (post, ancestors, replies) with interaction controls replaced by a
-sign-in link; post-level privacy beyond the existing visibility rules is a
-0.5.0 concern.
+graph, profiles, search, private messages, and a moderation system with appeals.
+**The site is private with three public surfaces** — everything except the
+auth/legal pages, the `/post/<id>` permalinks and the game directory (`/games`)
+requires a session, enforced both by the server's page gate and by the client. A
+signed-out visitor on a permalink reads the thread (post, ancestors, replies)
+with interaction controls replaced by a sign-in link.
 
 ## Accounts and authentication
 
@@ -41,8 +39,8 @@ sign-in link; post-level privacy beyond the existing visibility rules is a
 - Email verification and password reset use the configured Cloudflare Email
   Service sender. Delivery failures are logged without recipients or capabilities;
   documented temporary failures receive bounded retries. Password accounts need
-  verification before sign-in. Local tests use synthetic delivery; the
-  production cutover verified delivery to the approved test inbox.
+  verification before sign-in. Local development and tests capture mail instead
+  of delivering it.
 - Sessions are revoked on password reset, and a revoked session stops
   authenticating immediately — there is no session cookie cache.
 
@@ -357,9 +355,10 @@ members drops out of Message requests.
 
 A like on your post, a reply to your post, a repost of your post, a quote of
 your post, a new follower, a follow request against your private account
-(issue #328), and a moderation action on your content or account
-each leave one in-app notification — written in the same transaction as the
-event that caused it, and exactly once per event: a retried like, repost or
+(issue #328), a moderation action on your content or account, and a video of
+yours that failed processing each leave one in-app notification (eight types),
+written in the same transaction as the event that caused it, and exactly once
+per event: a retried like, repost or
 follow mints no second notice, while like → unlike → like again is honestly
 three events, not one collapsed one.
 
@@ -398,12 +397,17 @@ three events, not one collapsed one.
   the quote itself — the thing the recipient will click through to is what
   the quoter said, not their own post back. An unrepost removes nothing:
   notification rows are historical, the same deal like notifications get.
-- The release's other actions stay silent, and the silence is decided, not
+- Other actions stay silent, and the silence is decided, not
   open. Edits never notify — an edit is not an event about the recipient.
   Bookmarks never notify — they are private by design, and no emission point
   exists. Link-card fetches and purges never notify — neither is an action
   on a person, and the purge audit trail lives on the link card itself, by
   design.
+- Browser push is an explicit per-browser opt-in on the notifications page:
+  generic alerts with no content that open the inbox, revoked when that login
+  signs out. Private messages and per-type preferences are not part of it. See
+  [browser notifications](browser-notifications.md) for requirements and delivery
+  limits.
 
 ## Mobile navigation
 
@@ -440,7 +444,7 @@ safe-area inset.
   User results rank handle-prefix matches ahead of substring matches; game
   results match on name or hashtag key in the catalog's popularity order.
   Text matching folds case and accents using the generated Unicode and
-  PostgreSQL unaccent dictionary. It keeps punctuation literal and expands
+  unaccent dictionaries. It keeps punctuation literal and expands
   mapped letters where needed: `ecole` matches `école`, and `STRASSE`
   matches `straße`.
   Private accounts appear in user search and the typeahead like any other
@@ -476,14 +480,14 @@ one dependency-free module shared by server and browser
   family, so an account carries the higher of what its rank earned and never
   both. Stamped at account creation (the rank is fixed the moment the account
   exists, and the count is capped so the check costs the same forever after),
-  with migration 0028 backfilling accounts that predate the stamping hook.
+  with the join badges of earlier accounts already stamped in the data.
 - **Founder** (`founder`): granted out of band to the three founder accounts
   by the committed one-off script (`pnpm db:grant:founder <username>` locally,
-  adding `--remote` for the isolated Cloudflare PoC D1 database); no API, no
+  `--remote --environment=preview|production` for a hosted database); no API, no
   UI, and the mechanism refuses a re-grant and refuses once three accounts
   hold it.
 
-Out of scope for 0.5.0: badges on post cards, staff-granted badges, and any
+Not implemented: badges on post cards, staff-granted badges, and any
 notification when a badge is earned.
 
 ## Games
@@ -552,7 +556,7 @@ notification when a badge is earned.
 - Video selection uploads with progress, cancellation and recovery from brief network
   interruptions. Submission remains explicit. After submission, an author-only
   pending card survives navigation/reload; it has no public post link or counters.
-  A ready video publishes automatically after its raw source is removed.
+  A ready video publishes automatically.
 - A terminal failure removes the pending draft and produces exactly one durable,
   link-free notice: “Your video couldn’t be processed, so your post wasn’t
   published. Please create a new post to try again.” There is no failed-post archive.
@@ -566,9 +570,9 @@ notification when a badge is earned.
 Images use the environment's private R2 bucket. Local development uses its
 isolated persistent bucket; preview and production each bind their own bucket.
 
-- Accepted types are WebP, PNG and JPEG everywhere, decided by sniffing the
-  bytes — never by the declared content type — with per-slot size limits and
-  a 50-megapixel ceiling.
+- Accepted types are WebP, PNG, JPEG and GIF (animated GIFs are re-encoded
+  frame by frame in the browser), decided by sniffing the bytes — never by the
+  declared content type — with per-slot size limits and a 50-megapixel ceiling.
 - Avatars and banners are stored as a pair: the browser uploads a
   display-sized WebP variant plus the untouched original, sharing one
   identifier. The original keeps whatever metadata it arrived with, so a
@@ -833,23 +837,14 @@ Opened from the notification email or a removed-post stub, reviewed by any
 moderator except the one who acted. _Avoid:_ dispute, complaint.
 
 **Notification** — one in-app notice of something that happened to you: a like
-on your post, a reply to it, a repost of it, a quote of it, a new follower,
-or a moderation action on your content or account. Newest first on
-`/notifications`, unread until the page is opened. One per event, never one
-per retry. Likes, replies, reposts, quotes and follows older than ninety
-days fall out of the page and the badge together; moderation notices are
-kept. _Avoid:_ alert, ping, message (a separate private-conversation term).
+on your post, a reply to it, a repost of it, a quote of it, a new follower or
+follow request, a moderation action on your content or account, or one of your videos failing
+to process. Newest first on `/notifications`, unread until the page is opened.
+One per event, never one per retry. Everything but moderation notices falls
+out of the page and the badge together once it is older than ninety days;
+moderation notices are kept. _Avoid:_ alert, ping, message (a separate private-conversation term).
 
 ## Further reading
 
 - [architecture.md](architecture.md) — how each of these is implemented.
 - [security.md](security.md) — what is public, what is gated, and why.
-
-### Browser notifications
-
-The Notifications page includes a per-browser opt-in for background alerts about
-new inbox activity. Alerts use generic text and open the inbox; signing out revokes
-delivery for that login. Permission and unsupported-browser guidance are localized
-in English and French. Private messages and per-type preferences are outside this
-release. See [browser notifications](browser-notifications.md) for browser requirements
-and delivery limits.
