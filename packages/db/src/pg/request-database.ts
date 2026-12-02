@@ -48,9 +48,11 @@ export function createRequestDatabase(
 ): RequestDatabase {
   let client: pg.Client | undefined;
   let opening: Promise<PgDatabase> | undefined;
+  let closed = false;
 
   return {
     database() {
+      if (closed) throw new Error("This request's database is already closed.");
       if (opening) return opening;
       const dialing = new pg.Client({
         connectionString,
@@ -58,6 +60,8 @@ export function createRequestDatabase(
         application_name: options.applicationName,
       });
       client = dialing;
+      // A lost connection also emits "error", which would crash the process. Queries still reject.
+      dialing.on("error", () => {});
       opening = (async () => {
         try {
           await dialing.connect();
@@ -74,11 +78,12 @@ export function createRequestDatabase(
     },
 
     async close() {
+      closed = true;
       if (!client) return;
       if (opening) await opening.catch(() => {});
-      await client.end();
+      const ending = client;
       client = undefined;
-      opening = undefined;
+      await ending.end();
     },
   };
 }

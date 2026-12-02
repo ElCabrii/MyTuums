@@ -40,8 +40,9 @@ export function assertLocalTestDatabase(database: string): void {
 }
 
 export function assertLocalDatabaseUrl(connectionString: string): void {
-  const { hostname } = new URL(connectionString);
-  if (!LOCAL_HOSTS.has(hostname)) {
+  const { hostname, search } = new URL(connectionString);
+  // pg reads `?host=` from the query, so a local-looking URL could reach another server.
+  if (!LOCAL_HOSTS.has(hostname) || search !== "") {
     throw new Error(`refusing database host "${hostname}": test databases only run on localhost`);
   }
 }

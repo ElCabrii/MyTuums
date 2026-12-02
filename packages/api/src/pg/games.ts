@@ -34,8 +34,7 @@ type GameWriter = Pick<PgDatabase, "execute" | "select">;
 /** The D1 predicate's pg shape: a ban in force, or a block in either direction. */
 function visibleUserPg(viewerId: string | null) {
   return sql<boolean>`(
-    coalesce(${user.banned}, false) = false
-    and (${user.banExpires} is null or ${user.banExpires} > now())
+    not (${user.banned} and (${user.banExpires} is null or ${user.banExpires} > clock_timestamp()))
     and not exists (
       select 1 from ${userBlock}
       where (${userBlock.blockerId} = ${user.id} and ${userBlock.blockedId} = ${viewerId})
