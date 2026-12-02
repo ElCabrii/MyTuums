@@ -11,13 +11,13 @@ and we will acknowledge a report as soon as we have read it.
 
 ## Supported versions
 
-`main` is the only supported branch. Production runs from it, on Railway in a
-European region.
+`main` is the only supported branch. Production runs from it on Cloudflare
+(Workers, D1 and R2 in the EU, plus a private link-fetcher Container).
 
 ## Scope
 
 In scope: the deployed application at its production domain, and the code in
-this repository — the HTTP server, the oRPC API, authentication, media
+this repository — the Workers, the oRPC API, authentication, media
 handling and the moderation system.
 
 Out of scope: findings that require a compromised developer machine, reports

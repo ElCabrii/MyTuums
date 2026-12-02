@@ -1,13 +1,5 @@
 # Repository context
 
-Preview and production run on Cloudflare-native infrastructure. The production
-cutover, exact deployed versions and retained Railway rollback data are recorded
-in [the production execution record](docs/cloudflare-production-migration.md).
-Preview history is in [the preview migration record](docs/cloudflare-preview-migration.md).
-The original PoC history is in [the migration record](docs/cloudflare-migration.md).
-Local app/jobs development uses isolated persistent native resources; see
-[local development](docs/operations.md#local-development).
-
 The repository map for MyTuums. Use the routing table to reach the context that
 owns a change; use `docs/` for cross-package architecture, product behavior,
 operations, and security.
@@ -15,8 +7,11 @@ operations, and security.
 ## Repository
 
 MyTuums — a Twitter-style social app (posts, replies, likes, bookmarks,
-follows, profiles, moderation) with real authentication. pnpm 12 + Turborepo
-on Node 24, TypeScript strict everywhere.
+follows, profiles, messages, moderation) with real authentication. pnpm 12 +
+Turborepo on Node 24, TypeScript strict everywhere. It runs on Cloudflare
+(Workers, D1, R2, Durable Objects, Workflows, Stream, one Container). The
+environments are `local`, `preview` and `production`; deploys and resource
+identities are in [docs/operations.md](docs/operations.md).
 
 | Workspace           | Package                  | Owns                                                              |
 | ------------------- | ------------------------ | ----------------------------------------------------------------- |
@@ -32,19 +27,21 @@ on Node 24, TypeScript strict everywhere.
 
 ## Context routing
 
-| If the change is about                                    | Go to                                                        |
-| --------------------------------------------------------- | ------------------------------------------------------------ |
-| UI, routes, client state, i18n copy, theme                | [apps/web/CONTEXT.md](apps/web/CONTEXT.md)                   |
-| The public landing site at `about.mytuums.com`            | [apps/branding/CONTEXT.md](apps/branding/CONTEXT.md)         |
-| HTTP routing, config validation, headers, Worker runtime  | [apps/server/CONTEXT.md](apps/server/CONTEXT.md)             |
-| Cloudflare background execution and scheduled recovery    | [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                 |
-| Outbound rich-link networking                             | [apps/link-fetcher/CONTEXT.md](apps/link-fetcher/CONTEXT.md) |
-| Business rules, RPC procedures, moderation, media/storage | [packages/api/CONTEXT.md](packages/api/CONTEXT.md)           |
-| Sign-in, OAuth providers, sessions, auth email            | [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)         |
-| Schema, migrations, test databases                        | [packages/db/CONTEXT.md](packages/db/CONTEXT.md)             |
-| End-to-end journeys                                       | [e2e/CONTEXT.md](e2e/CONTEXT.md)                             |
-| Workflows, CI jobs                                        | [.github/CONTEXT.md](.github/CONTEXT.md)                     |
-| Repository lint and TypeScript tooling                    | root configs, `package.json`, `tools/oxlint/`                |
+| If the change is about                                    | Go to                                                                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| UI, routes, client state, i18n copy, theme                | [apps/web/CONTEXT.md](apps/web/CONTEXT.md)                                                                         |
+| The public landing site at `about.mytuums.com`            | [apps/branding/CONTEXT.md](apps/branding/CONTEXT.md)                                                               |
+| HTTP routing, config validation, headers, Worker runtime  | [apps/server/CONTEXT.md](apps/server/CONTEXT.md)                                                                   |
+| Cloudflare background execution and scheduled recovery    | [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                                                                       |
+| Outbound rich-link networking                             | [apps/link-fetcher/CONTEXT.md](apps/link-fetcher/CONTEXT.md)                                                       |
+| Business rules, RPC procedures, moderation, media/storage | [packages/api/CONTEXT.md](packages/api/CONTEXT.md)                                                                 |
+| Browser push (subscriptions, delivery, keys)              | [packages/api/CONTEXT.md](packages/api/CONTEXT.md), [docs/browser-notifications.md](docs/browser-notifications.md) |
+| Video upload, processing, playback                        | [docs/videos.md](docs/videos.md), [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                                     |
+| Sign-in, OAuth providers, sessions, auth email            | [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                                                               |
+| Schema, migrations, test databases                        | [packages/db/CONTEXT.md](packages/db/CONTEXT.md)                                                                   |
+| End-to-end journeys                                       | [e2e/CONTEXT.md](e2e/CONTEXT.md)                                                                                   |
+| Workflows, CI jobs                                        | [.github/CONTEXT.md](.github/CONTEXT.md)                                                                           |
+| Repository lint and TypeScript tooling                    | root configs, `package.json`, `tools/oxlint/`                                                                      |
 
 Cross-package questions — how the pieces fit, what a request does end to end —
 are answered in [docs/architecture.md](docs/architecture.md).
@@ -82,21 +79,25 @@ to the owning context.
 - **Auth-owned user fields are written through the auth client only.**
   `packages/auth`'s database hooks enforce their user-field rules; an oRPC
   procedure writing them bypasses validation. The duplicated handle columns
-  have one additional database invariant: migration `0015_lowercase_usernames`
-  derives both lowercase values from `username`, including during a rolling
-  deploy while the previous server version can still write.
+  have one additional database invariant: the triggers in
+  `packages/db/drizzle-d1/0001_database_invariants.sql` derive both lowercase
+  values from `username` on every write, so a direct writer or a Worker version
+  still running during a rollout cannot split them.
 - **The client's provider list and the server's credentials must agree.**
   `VITE_SOCIAL_PROVIDERS` is baked into the bundle at build time and the
-  browser cannot see server env. CI asserts both halves.
+  browser cannot see server env. The deploy command pins it to
+  `google,discord,twitch`, and the app Worker refuses to start without all three
+  credential pairs.
 - **Rate limiting is not uniform.** Most policies key on `user:<id>`; the
   signed-out appeal path keys on the capability the caller presented. See
   [docs/security.md](docs/security.md).
 - **Destructive database helpers refuse any database not ending in `_test`.**
-- **Migrations run as a pre-deploy step, never at server boot.** N replicas
-  would race the same DDL.
-- **A video worker's database owns its whole video bucket namespace.** Keep
-  database/bucket pairs isolated by environment. An orphan scan against a
-  different database can delete another environment's videos.
+- **Migrations run before the Workers are replaced, never at Worker startup.**
+  The deployment command applies them once per release.
+- **A D1 database owns its whole R2 bucket namespace.** Image reconciliation
+  deletes every listed object the database does not reference, so a database/bucket
+  pair mismatch destroys media. Keep database, bucket and Stream namespace
+  isolated by environment; maintenance CLIs validate the tuple.
 - **The account rules have exactly one definition.**
   `packages/auth/src/rules.ts` (`@my-tuums/auth/rules`) owns the handle bounds,
   charset and lowercase normalization, the date-of-birth parse and age
@@ -129,25 +130,14 @@ The two git-ignored web artefacts are why `lint` and `typecheck` depend on
 `build` in `turbo.json`: `tsc` cannot resolve a route target or a message
 function until one build has run.
 
-The PostgreSQL migration history is preserved for comparison. Native jobs use
-the D1 outbox and Workflows; see [video operations](docs/video-operations.md#migrations).
-
 ## Verification matrix
 
-Use the narrowest level that can see your change while
-you iterate, and `pnpm verify` before you call the work done.
-
-| Level         | Command            | Covers                                                                                                  |
-| ------------- | ------------------ | ------------------------------------------------------------------------------------------------------- |
-| **fast**      | `pnpm test:unit`   | pure logic, atoms, components, the server's request handling                                            |
-| **branch CI** | `pnpm verify:fast` | build, static checks, migration metadata, API/auth/db/link-fetcher unit, server pure and web Node tests |
-| **PR**        | `pnpm verify`      | build, lint, typecheck, format, docs, unit **and** integration                                          |
-| **full**      | `pnpm verify:full` | the above plus the browser journeys (`pnpm test:e2e`)                                                   |
-
-`pnpm verify` is exactly what CI's `Verify` job runs — one script, so the two
-cannot drift. Full CI runs on PRs targeting `main` and pushes to `main`.
-Release-branch pushes and other PRs use `verify:fast` with a five-minute job
-timeout; preview deployment follows separately. While iterating, go narrower still:
+The levels (`test:unit`, `verify:fast`, `verify`, `verify:full`), what each
+needs and which CI job runs which are in
+[TESTING_STRATEGY.md](TESTING_STRATEGY.md#verification-levels); the CI jobs and
+deploy gates are in [docs/operations.md](docs/operations.md#ci-checks). Use the
+narrowest level that can see your change while you iterate, and `pnpm verify`
+before you call the work done.
 
 | Change touches                | Run                                                               |
 | ----------------------------- | ----------------------------------------------------------------- |
@@ -158,10 +148,6 @@ timeout; preview deployment follows separately. While iterating, go narrower sti
 | Worker or SPA artifact        | `pnpm build`, then native artifact tests through `pnpm test:unit` |
 | documentation                 | `pnpm docs:check`                                                 |
 
-API integration tests create ephemeral local D1 databases and need no Postgres
-or credentials. E2E now uses local Worker/D1/R2/Workflow bindings with a synthetic
-Stream transport fixture. Hosted provider checks and interactive local development passed during the production migration.
-
 What belongs in which suite, and when a test deserves to exist at all:
 [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
 
@@ -170,7 +156,8 @@ What belongs in which suite, and when a test deserves to exist at all:
 - [README.md](README.md) — human setup and commands.
 - [docs/architecture.md](docs/architecture.md) — boundaries and executable flows.
 - [docs/product.md](docs/product.md) — implemented behaviour and vocabulary.
-- [docs/cloudflare-poc-report.md](docs/cloudflare-poc-report.md) — archived migration parity evidence.
-- [docs/operations.md](docs/operations.md) — environments, deploys, CI.
+- [docs/operations.md](docs/operations.md) — environments, resource identities, deploys, CI.
 - [docs/security.md](docs/security.md) — trust boundaries and sensitive invariants.
+- [docs/videos.md](docs/videos.md) — video upload, processing and playback.
+- [docs/browser-notifications.md](docs/browser-notifications.md) — browser push.
 - [TESTING_STRATEGY.md](TESTING_STRATEGY.md) — the test portfolio and its rules.

@@ -24,9 +24,9 @@ seconds without requests. The default Wrangler file is a non-routable build
 configuration; preview and production name their deployed Workers. This keeps
 preview releases from changing production networking. The stable `links`
 instance name must not change during a routine deployment. The service retains
-no application data and never selects a database or bucket. Its image runs the bundled Node 24 fetcher as a non-root user. The new
-Dockerfile belongs only to this Cloudflare helper; the Railway app image is not
-restored.
+no application data and never selects a database or bucket. Its image runs the
+bundled Node 24 fetcher as a non-root user; the Dockerfile exists only for this
+helper.
 
 `pnpm build` bundles Node and performs a Wrangler dry run, including the image
 build. Docker must be running. `pnpm --filter @my-tuums/link-fetcher types` regenerates the Worker binding types.

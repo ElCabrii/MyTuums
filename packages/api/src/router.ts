@@ -12,13 +12,12 @@ import { RATE_LIMITS } from "./rate-limit.js";
 
 /**
  * The oRPC router: `me`, plus the `post`, `user`, `game`, `search`,
- * `notification`, `message` and `moderation` procedure groups.
+ * `notification`, `push`, `message`, `moderation` and `video` procedure groups.
  *
- * Liveness/readiness is served over plain HTTP at GET /health (see
- * apps/server/src/index.ts) so orchestrators (Docker, k8s) that can't speak
- * oRPC can probe it directly, and so it checks the DB without paying for
- * oRPC request matching. There is deliberately no RPC-level health check —
- * two health checks with different shapes was one too many.
+ * Liveness (GET /live) and database health (GET /health) are plain HTTP in
+ * apps/server/src/worker-request-handler.ts, so probes need no oRPC client and
+ * the check skips oRPC request matching. There is deliberately no RPC-level
+ * health check — two health checks with different shapes was one too many.
  */
 export const appRouter = {
   /** The caller's own session user, email included. Requires a session. */

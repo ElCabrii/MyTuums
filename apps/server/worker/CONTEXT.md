@@ -1,12 +1,13 @@
 # Native HTTP Worker runtime
 
 This directory contains the deployed Cloudflare application runtime for production
-and preview. The deployment entrypoint is `index.ts`; verification and resource
-identities are in [the production execution record](../../../docs/cloudflare-production-migration.md).
+and preview. The deployment entrypoint is `index.ts`; resource identities are in
+[docs/operations.md](../../../docs/operations.md#resource-identities).
 
 `../src/worker-request-handler.ts` owns the Web Request/Response routing boundary:
-exact-origin and environment admission first, trusted edge identity, health,
-normalized admin endpoint denial, auth, RPC, media and gated static assets.
+exact-origin and environment admission first, trusted edge identity, `/live` and
+`/health` probes, normalized admin endpoint denial, auth, RPC, media, the message
+event stream and gated static assets. `/live` answers without D1; `/health` pings it.
 Preview requires a verified Access assertion; public mode is restricted to
 the fixed production origin. The entrypoint supplies auth/RPC/media services and
 assets from validated Worker bindings. Local fixtures do not configure hosted
@@ -92,7 +93,7 @@ and reuse one resolver per isolate. Both existing and generated variants inherit
 their base key's authorization, checked before storage I/O and again before
 delivery. Only shared allowlisted widths are derivable. Responses are always
 `private, no-store`, including profile displays; no bucket metadata may introduce
-shared caching or bypass Access. The application composition and entrypoint now use this resolver.
+shared caching or bypass Access. The application composition and entrypoint use this resolver.
 
 Eligible immutable image bytes and generated variants carry a Workers Cache API
 layer (issue #405). The per-request D1 authorization runs before the cache
@@ -188,27 +189,29 @@ Hosted provider behavior remains unverified; this fixture is never deployed.
 
 `index.ts` creates one application handler per isolate, inside the first request.
 Initialization errors are content-free and retryable. Its configuration accepts
-only the preview or production origin/account/Stream tuple and requires auth,
-Stream and all three OAuth credential pairs. Both Durable Object classes are exported. The
-video binding targets the Workflow owned by the separate jobs Worker; the
-application does not run Cron or apply migrations.
+only the preview or production origin/account/Stream tuple and requires the auth
+and appeal secrets, the Stream token and all three OAuth credential pairs;
+`WEB_PUSH_PUBLIC_KEY` is optional (without it the UI reports push unavailable).
+It exports the three Durable Object classes: `RateLimitCounter`,
+`AuthRateLimitCounter` and `MessageHub`. The video binding targets the Workflow
+owned by the separate jobs Worker; this Worker runs no Cron and applies no
+migrations.
 
 The Wrangler configurations declare D1, private EU R2, Images, Stream,
-restricted-sender Email Service, both SQLite counters and the external video
-Workflow. Hosted configurations declare their exact route and Access mode; the
-unqualified build configuration is non-routable. All disable workers.dev and
-preview URLs and send every asset request through the handler. Source maps are uploaded; automatic
-invocation logs are disabled and query strings redacted to avoid logging auth
-capabilities. Provider credentials belong in secret bindings, never source.
-The sender domain is active in Email Service, and the authorized production test was received; see the production execution record.
+restricted-sender Email Service, the three Durable Objects, the private
+`LINK_FETCHER` service and the external video Workflow. Hosted configurations
+declare their exact route and Access mode; the unqualified build configuration is
+non-routable. All disable workers.dev and preview URLs and send every asset
+request through the handler. Source maps are uploaded; automatic invocation logs
+are disabled and query strings redacted to avoid logging auth capabilities.
+Provider credentials belong in secret bindings, never source.
 
 Run `pnpm --filter @my-tuums/server types` after configuration changes. The
 binding types are generated into `worker-configuration.d.ts`. Build the web
 workspace before `pnpm --filter @my-tuums/server build:worker`; root Turbo builds
-now enforce that order. The server's normal build is the native Worker dry run;
-Node deployment entrypoints and Docker configuration have been removed on this
-main. Native E2E uses disposable D1/R2, interactive development uses separate
-persistent local resources, and hosted production/preview are deployed and verified.
+enforce that order. The server's normal build is the native Worker dry run. Native
+E2E uses disposable D1/R2 and interactive development uses separate persistent
+local resources.
 
 `../src/native-application.test.ts` runs the actual Wrangler bundle and Vite
 assets in Miniflare with committed D1 migrations and real counter namespaces.
@@ -241,8 +244,7 @@ No actual codec processing, hosted playback or external provider request occurs.
 The entrypoint permits the fixed preview origin paired with the
 `mytuums-preview` Stream namespace. `../wrangler.preview.jsonc` binds only the
 isolated EU preview D1/R2 pair and preview Access audience. Origin, route,
-audience and resource tuple must change together; see
-[the execution record](../../../docs/cloudflare-preview-migration.md).
+audience and resource tuple must change together.
 
 Preview and production set `GOOGLE_ANALYTICS=enabled`. The deployment command
 turns that Worker setting into the public build flag that exposes the consent UI

@@ -1,11 +1,8 @@
 # MyTuums
 
-Production and preview run on Cloudflare. The completed cutover and rollback
-retention window are tracked in
-[the production execution record](docs/cloudflare-production-migration.md).
-
-MyTuums is a social app with posts, replies, likes, follows, profiles, search and
-moderation with appeals. This branch runs its backend on Workers with D1 and R2.
+MyTuums is a social app with posts, replies, likes, follows, profiles, search,
+private messages and moderation with appeals. It runs on Cloudflare: Workers,
+D1 and R2, with preview and production environments.
 
 This README is about developing it. What the product _does_ is
 [docs/product.md](docs/product.md); if you are an AI coding agent, start at
@@ -40,14 +37,15 @@ pnpm db:test:setup
 pnpm test:e2e
 ```
 
-Native tests provision isolated local D1/R2 without Docker, PostgreSQL or cloud
-credentials. E2E uses synthetic Access, email and Stream transport and owns ports
-`:3101` / `:5273`. It does not prove hosted provider availability.
+Tests provision isolated local D1/R2 and need no cloud credentials; only
+`pnpm build` needs Docker (the link-fetcher container image). E2E uses synthetic
+Access, email and Stream transport and owns ports `:3101` / `:5273`. It does not
+prove hosted provider availability.
 
-Run `pnpm dev` for the local app at `http://localhost:5173` and branding at
-`http://localhost:5174`. Password accounts, posts, images and captured email use
-persistent local D1/R2; no cloud credentials are needed. Open
-`http://localhost:3001/__dev/emails` for verification links. See
+Run `pnpm dev` for the local app at `http://localhost:5173` (Vite, proxying the
+Worker on `:3001`) and branding at `http://localhost:5174`. Password accounts, posts,
+images and captured email use persistent local D1/R2; no cloud credentials are
+needed. Open `http://localhost:3001/__dev/emails` for verification links. See
 [operations](docs/operations.md#local-development) for persistence and provider limits.
 
 ## Agent browser
@@ -89,78 +87,49 @@ in the existing test suites; see [E2E context](e2e/CONTEXT.md).
 
 ## Common commands
 
-`pnpm jobs:dev` starts one maintenance Workflow in the running local development
-stack. App and jobs share its D1/R2 state. OAuth, Stream video processing and IGDB
-provider checks use hosted preview; the local stack has no provider credentials.
+| Command                                                         | What it does                                                                                               |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `pnpm dev` · `pnpm jobs:dev`                                    | the local stack · queue one maintenance Workflow in it                                                     |
+| `pnpm build`                                                    | production builds and Wrangler dry runs across the workspace                                               |
+| `pnpm lint` · `pnpm typecheck`                                  | Oxlint, ESLint and TypeScript across the workspace                                                         |
+| `pnpm format`                                                   | Prettier write; checked separately from `pnpm lint`                                                        |
+| `pnpm test:unit` · `pnpm verify:fast` · `pnpm verify`           | narrowest to widest local gate; levels in [TESTING_STRATEGY.md](TESTING_STRATEGY.md#verification-levels)   |
+| `pnpm db:test:setup` then `pnpm test:integration`               | API integration suites against ephemeral local D1                                                          |
+| `pnpm test:e2e` · `pnpm verify:full`                            | Playwright on its own ports · `verify` plus Playwright                                                     |
+| `pnpm db:generate` · `pnpm db:migrate`                          | generate a D1 migration · apply it locally                                                                 |
+| `pnpm docs:check`                                               | validate the docs against the code                                                                         |
+| `pnpm push:keys <path>`                                         | create a VAPID key file ([browser notifications](docs/browser-notifications.md#configuration-and-rollout)) |
+| `pnpm --filter @my-tuums/api exec vitest run src/image.test.ts` | one test file (same shape for web)                                                                         |
 
-Maintenance commands use local D1/R2 by default. A hosted command must select
-preview or production explicitly:
+Package-level database commands: `pnpm --filter @my-tuums/db db:check`,
+`db:generate:auth`, `db:rehearse:recovery` (local D1 export/import rehearsal) and
+`deploy:preview --target=preview|production`, the one deployment implementation (CI
+runs it; the operator fallback is in [operations](docs/operations.md#cloudflare-deployment)).
 
-```bash
-pnpm games:seed
-pnpm games:sync --remote --environment=preview
-pnpm games:add 55220 --remote --environment=production
-pnpm --filter @my-tuums/api reconcile:media --remote --environment=production
-pnpm --filter @my-tuums/api prune:notifications --retention-days=90
-```
-
-Reconciliation deletes unreferenced managed images. Notification pruning is a
-dry run unless `--apply` is added. These commands load no `.env` or S3
-credentials; `games:add` additionally accepts exactly the two IGDB keys from the
-root `.env` when the environment does not carry them.
-
-Three levels of validation, widening. Use the narrowest one that can see your
-change while you work, and `pnpm verify` before you push.
-
-| Command            | What it does                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------- |
-| `pnpm test:unit`   | Vitest logic/component suites plus native Worker fixtures                                         |
-| `pnpm verify:fast` | **branch CI** — build, static checks, migration metadata, selected unit suites and web Node tests |
-| `pnpm verify`      | **PR** — build, lint, typecheck, format, docs, unit, integration                                  |
-| `pnpm verify:full` | **full** — the above plus the Playwright suite                                                    |
-
-`pnpm verify` is exactly what CI's `Verify` job runs on PRs targeting `main` and
-pushes to `main`, alongside E2E and Container checks. Release-branch pushes and
-other PRs run `verify:fast` with a five-minute timeout; preview deployment runs
-afterward. See
-[operations](docs/operations.md) for deployment and maintenance commands.
-
-| Command                                                         | What it does                                                   |
-| --------------------------------------------------------------- | -------------------------------------------------------------- |
-| `pnpm build`                                                    | production builds across the workspace                         |
-| `pnpm lint` · `pnpm typecheck`                                  | Oxlint, ESLint, and TypeScript across the workspace            |
-| `pnpm format`                                                   | Prettier write; checked separately from `pnpm lint`            |
-| `pnpm db:test:setup` then `pnpm test:integration`               | API integration suites against ephemeral local D1              |
-| `pnpm test:e2e`                                                 | Playwright; slow, own ports (`:3101` / `:5273`)                |
-| `pnpm db:generate` · `pnpm db:migrate` · `pnpm db:promote`      | new migration · apply it · appoint the first admin (bootstrap) |
-| `pnpm docs:check`                                               | validate the docs against the code                             |
-| `pnpm --filter @my-tuums/api exec vitest run src/image.test.ts` | one test file (same shape for web)                             |
-
-The rest of the Drizzle toolbox is package-level:
-`pnpm --filter @my-tuums/db db:migrate` · `db:check` ·
-`db:generate:auth`.
+Maintenance commands (`db:promote`, `db:grant:founder`, `games:*`,
+`reconcile:media`, `prune:notifications`) default to local D1/R2; hosted use
+names `--remote --environment=preview|production`. See
+[operations](docs/operations.md#maintenance).
 
 ## Repository layout
 
-`apps/jobs` owns the Cloudflare background runtime; it shares the API's lifecycle
-rules and D1 database while running independently of HTTP requests.
+| Path                | What lives there                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `apps/web`          | the SPA: file routes in `src/routes`, Jotai state in `src/atoms`, i18n in `messages` |
+| `apps/server`       | the application Worker (auth, RPC, media, SPA assets), Durable Objects, dev tooling  |
+| `apps/jobs`         | the jobs Worker: minute Cron, Workflows (video, game sync, maintenance)              |
+| `apps/link-fetcher` | the private Worker + Container that fetches link-preview targets                     |
+| `apps/branding`     | the public landing site served at `about.mytuums.com`                                |
+| `packages/api`      | oRPC procedures, business rules, moderation, media, rate limiting, browser push      |
+| `packages/auth`     | the single better-auth instance and its providers, email and hooks                   |
+| `packages/db`       | Drizzle schema, committed D1 migrations, maintenance and deploy CLIs                 |
+| `e2e`               | the Playwright suite                                                                 |
+| `docs`              | architecture, product, operations, security, videos, browser notifications           |
+| `scripts`           | repository tooling (`check-docs.ts`, `create-push-keys.ts`)                          |
+| `tools/oxlint`      | vendored repository-local Oxlint plugins                                             |
 
-| Path            | What lives there                                                                     |
-| --------------- | ------------------------------------------------------------------------------------ |
-| `apps/web`      | the SPA: file routes in `src/routes`, Jotai state in `src/atoms`, i18n in `messages` |
-| `apps/branding` | the public landing site served at `about.mytuums.com`                                |
-| `apps/server`   | the native application Worker, Access, HTTP gates and static SPA                     |
-| `packages/api`  | oRPC procedures, business rules, moderation, media, rate limiting                    |
-| `packages/auth` | the single better-auth instance and its providers, email and hooks                   |
-| `packages/db`   | Drizzle schema, committed migrations, test-database guards                           |
-| `e2e`           | the Playwright suite                                                                 |
-| `docs`          | architecture, product, operations, security                                          |
-| `scripts`       | repository tooling (`check-docs.ts`)                                                 |
-| `tools/oxlint`  | vendored repository-local Oxlint plugins                                             |
-
-The application and package directories carry their own `CONTEXT.md` files —
-the authoritative maps, boundaries, invariants, and verification guidance for
-each owned area.
+Every application and package directory carries its own `CONTEXT.md` — the
+authoritative map, boundaries, invariants, and verification guidance for that area.
 
 ## Conventions
 
@@ -177,13 +146,15 @@ reasons and owning source files are in [CONTEXT.md](CONTEXT.md).
 
 ## Documentation
 
-| Document                                     | Answers                                            |
-| -------------------------------------------- | -------------------------------------------------- |
-| [AGENTS.md](AGENTS.md)                       | how should an agent work in this repository?       |
-| [CONTEXT.md](CONTEXT.md)                     | where does this change go?                         |
-| [docs/architecture.md](docs/architecture.md) | how do the pieces fit and what happens at runtime? |
-| [docs/product.md](docs/product.md)           | what does the app do, and what do we call it?      |
-| [docs/operations.md](docs/operations.md)     | how do I run, deploy and maintain it?              |
-| [docs/security.md](docs/security.md)         | what is exposed, and what must not break?          |
-| [TESTING_STRATEGY.md](TESTING_STRATEGY.md)   | does this change need a test, and at which layer?  |
-| [SECURITY.md](SECURITY.md)                   | how do I report a vulnerability?                   |
+| Document                                                       | Answers                                            |
+| -------------------------------------------------------------- | -------------------------------------------------- |
+| [AGENTS.md](AGENTS.md)                                         | how should an agent work in this repository?       |
+| [CONTEXT.md](CONTEXT.md)                                       | where does this change go?                         |
+| [docs/architecture.md](docs/architecture.md)                   | how do the pieces fit and what happens at runtime? |
+| [docs/product.md](docs/product.md)                             | what does the app do, and what do we call it?      |
+| [docs/operations.md](docs/operations.md)                       | how do I run, deploy and maintain it?              |
+| [docs/security.md](docs/security.md)                           | what is exposed, and what must not break?          |
+| [docs/videos.md](docs/videos.md)                               | how do videos upload, process and play?            |
+| [docs/browser-notifications.md](docs/browser-notifications.md) | how does browser push work and get configured?     |
+| [TESTING_STRATEGY.md](TESTING_STRATEGY.md)                     | does this change need a test, and at which layer?  |
+| [SECURITY.md](SECURITY.md)                                     | how do I report a vulnerability?                   |

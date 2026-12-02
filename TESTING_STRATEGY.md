@@ -8,23 +8,23 @@ one they skip.
 
 ## Verification levels
 
-| Level         | Command            | Needs                             | Use it                                                    |
-| ------------- | ------------------ | --------------------------------- | --------------------------------------------------------- |
-| **fast**      | `pnpm test:unit`   | local runtime for native fixtures | while editing                                             |
-| **branch CI** | `pnpm verify:fast` | Node and build tools              | release-branch pushes and PRs targeting non-main branches |
-| **PR**        | `pnpm verify`      | local workerd/D1/R2               | before you call the work done                             |
-| **full**      | `pnpm verify:full` | local workerd/D1/R2 + Chromium    | before a release, or when a change crosses the browser    |
+| Level         | Command            | Needs                                                        | Use it                                                    |
+| ------------- | ------------------ | ------------------------------------------------------------ | --------------------------------------------------------- |
+| **fast**      | `pnpm test:unit`   | local workerd for the native fixtures                        | while editing                                             |
+| **branch CI** | `pnpm verify:fast` | Node, build tools and Docker (`pnpm build` builds the image) | release-branch pushes and PRs targeting non-main branches |
+| **PR**        | `pnpm verify`      | Docker, local workerd/D1/R2                                  | before you call the work done                             |
+| **full**      | `pnpm verify:full` | `verify`'s needs plus Chromium                               | before a release, or when a change crosses the browser    |
 
 `pnpm verify` is byte-for-byte what CI's `Verify` job runs. Narrower still
 while iterating: `pnpm --filter @my-tuums/web exec vitest run src/atoms/like.test.ts`.
 
-Routine branch CI has a five-minute job timeout and runs builds, static checks,
-migration metadata checks and `pnpm test:fast`: API/auth/db/link-fetcher unit
-suites, the server pure project (no workerd) plus web's Node project. DOM, native Worker/Workflow, D1 integration,
-browser and Container checks run on PRs targeting `main` and pushes to `main`.
-This changes when tests run, not which tests exist. Local completion still
-requires `pnpm verify`. Queue time and preview deployment are outside the
-five-minute check budget; measure successful runs before treating it as a latency guarantee.
+`verify:fast` runs builds, static checks, migration metadata checks and
+`pnpm test:fast`: the API/auth/db/link-fetcher unit suites, the server pure
+project (no workerd) and web's Node project. DOM, native Worker/Workflow, D1
+integration, browser and Container checks run on PRs targeting `main` and pushes
+to `main`. This changes when tests run, not which tests exist; local completion
+still requires `pnpm verify`. Job names, timeouts and deploy gates:
+[operations](docs/operations.md#ci-checks).
 
 ## Critical behaviours
 
@@ -144,18 +144,17 @@ What is currently there and why it is there:
 ### Native runtime and artifact tests
 
 The actual Wrangler application/branding bundles and Vite assets execute in
-workerd; the jobs suite executes real compiled Workflows with D1/R2. This retains
-the deployment-boundary coverage formerly owned by the Docker image job. Email
-builders also run with React Email's workerd export to catch bundling regressions.
+workerd; the jobs suite executes real compiled Workflows with D1/R2. This is the
+deployment-boundary coverage; CI's `Docker image builds` job only builds and
+smoke-checks the link-fetcher Container image. Email builders also run with React
+Email's workerd export to catch bundling regressions.
 These tests use local runtime I/O and synthetic providers; they do not prove
 hosted Stream codec fidelity or Email Service delivery. They run through the
 existing `test:unit` orchestration despite being runtime integration checks.
 
-`pnpm test:unit` runs one workspace task at a time to limit contention between
-the native workerd/D1/R2 suites and the web suite. The R2 pagination test timed
-out when these tasks ran together in CI and locally. Workspace test-runner
-concurrency and timeouts remain unchanged; Turborepo limits only the tasks it
-launches together.
+`pnpm test:unit` runs one workspace task at a time (`--concurrency=1`): the
+native workerd/D1/R2 suites and the web suite contend, and an R2 pagination test
+timed out when they ran together.
 
 ## When does a test deserve to exist?
 
@@ -219,4 +218,4 @@ is a premise, and `auth.int.test.ts` is where sign-up itself is under test.
 ## Further reading
 
 - [.github/CONTEXT.md](.github/CONTEXT.md) — the CI jobs and their invariants.
-- [CONTEXT.md](CONTEXT.md#verification-matrix) — the verification matrix.
+- [CONTEXT.md](CONTEXT.md#verification-matrix) — which command to run for which change.
