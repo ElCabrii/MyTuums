@@ -109,7 +109,9 @@ policies; the browser-facing response is built separately and stays
 argument), so a miss is not delayed by the write. Any cache failure —
 including runtimes without a functional Cache API, such as Workers behind
 Cloudflare Access in preview — falls back to the uncached R2 path. Only
-aggregate hit/miss/error events are observed, never keys or viewer ids.
+aggregate hit/miss/error events are observed, never keys or viewer ids. An
+ordinary lookup that finds nothing records `media_cache_miss`; a cache that
+cannot answer is not a miss (a failed write records `media_cache_population_failed`).
 
 The Images binding produces WebP at quality 80 with scale-down and still-image
 output. GIFs bypass transformation intact. R2 needs a known upload length, so
