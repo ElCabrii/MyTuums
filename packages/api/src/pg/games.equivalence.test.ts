@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call } from "@orpc/server";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -17,6 +18,7 @@ import {
   type TestUser,
 } from "../testing/harness.js";
 import { appRouter } from "../router.js";
+import type { GameSort } from "../cursor.js";
 import { upsertGames, type StagedGameRow } from "../games-sync.js";
 import * as pgGames from "./games.js";
 import { upsertGames as upsertGamesPg } from "./games-sync.js";
@@ -105,58 +107,60 @@ let other: TestUser;
 const trips: { call: string; d1: number; pg: number }[] = [];
 
 /**
- * Count real D1 round trips: a `batch` is one, and a single statement is one
- * when its `all`/`first`/`run` executes. `prepare` alone is local.
+ * Count D1 round trips. Drizzle prepares one statement per query and executes
+ * it once, so `prepare` counts a trip; a `batch` is one trip instead of its
+ * statements, so it corrects the count by the statements it was handed.
  */
-function countingD1(): { db: Database; take: () => number } {
+function countingD1() {
   let count = 0;
-  const binding = db.$client as unknown;
-  const wrapStatement = (statement: unknown) =>
-    new Proxy(statement as Record<PropertyKey, unknown>, {
-      get(target, property) {
-        if (property === "bind") {
-          const method = target.bind as (...args: unknown[]) => unknown;
-          return (...args: unknown[]) => wrapStatement(method.apply(target, args));
-        }
-        if (
-          property === "all" ||
-          property === "first" ||
-          property === "run" ||
-          property === "raw"
-        ) {
-          const method = target[property] as (...args: unknown[]) => unknown;
-          return (...args: unknown[]) => {
-            count += 1;
-            return method.apply(target, args);
-          };
-        }
-        const value = target[property];
-        return typeof value === "function"
-          ? (...args: unknown[]) => (value as (...inner: unknown[]) => unknown)(...args)
-          : value;
-      },
-    });
+  const originals = new WeakMap<object, D1PreparedStatement>();
 
-  const wrapped = new Proxy(binding as Record<PropertyKey, unknown>, {
-    get(target, property) {
-      if (property === "prepare") {
-        return (query: string) => wrapStatement((target.prepare as (q: string) => unknown)(query));
-      }
-      if (property === "batch") {
-        return (statements: unknown[]) => {
-          count += 1;
-          return (target.batch as (s: unknown[]) => unknown)(statements);
-        };
-      }
-      const value = target[property];
-      return typeof value === "function"
-        ? (...args: unknown[]) => (value as (...inner: unknown[]) => unknown)(...args)
-        : value;
+  const wrap = (statement: D1PreparedStatement): D1PreparedStatement => {
+    const wrapped: D1PreparedStatement = {
+      bind(...values: unknown[]) {
+        return wrap(statement.bind(...values));
+      },
+      first<T = unknown>(columnName?: string) {
+        return columnName === undefined ? statement.first<T>() : statement.first<T>(columnName);
+      },
+      run<T = unknown>() {
+        return statement.run<T>();
+      },
+      all<T = unknown>() {
+        return statement.all<T>();
+      },
+      raw: statement.raw.bind(statement),
+    };
+    originals.set(wrapped, statement);
+    return wrapped;
+  };
+
+  const binding: D1Database = {
+    prepare(query) {
+      count += 1;
+      return wrap(db.$client.prepare(query));
     },
-  });
+    batch<T = unknown>(statements: D1PreparedStatement[]) {
+      const counted = statements.filter((statement) => originals.has(statement)).length;
+      count += 1 - counted;
+      return db.$client.batch<T>(
+        statements.map((statement) => originals.get(statement) ?? statement),
+      );
+    },
+    exec(query) {
+      count += 1;
+      return db.$client.exec(query);
+    },
+    dump() {
+      return db.$client.dump();
+    },
+    withSession(constraint) {
+      return db.$client.withSession(constraint);
+    },
+  };
 
   return {
-    db: createDatabase(wrapped as never),
+    db: createDatabase(binding),
     take: () => {
       const value = count;
       count = 0;
@@ -169,12 +173,12 @@ async function countingPg() {
   const client = await pgDb.connect();
   let count = 0;
   const original = client.query.bind(client);
-  (client as unknown as { query: (...args: unknown[]) => unknown }).query = (
-    ...args: unknown[]
-  ) => {
+  // SAFETY: pg's `Client.query` is an overload set; this wrapper forwards every
+  // argument unchanged and only counts the call.
+  client.query = ((...args: Parameters<typeof client.query>) => {
     count += 1;
-    return (original as (...inner: unknown[]) => unknown)(...args);
-  };
+    return original(...args);
+  }) as typeof client.query;
   return {
     db: drizzle(client, { schema: pgSchema }),
     take: () => {
@@ -188,13 +192,13 @@ async function countingPg() {
   };
 }
 
-async function walkD1(sort: string, q?: string) {
+async function walkD1(sort: GameSort, q?: string) {
   const seen = [];
   let cursor: string | undefined;
   for (let pageNumber = 0; pageNumber < 40; pageNumber += 1) {
     const page = await call(
       appRouter.game.list,
-      { sort: sort as never, limit: 3, cursor, q },
+      { sort, limit: 3, cursor, q },
       { context: anonContext },
     );
     seen.push(page);
@@ -204,12 +208,12 @@ async function walkD1(sort: string, q?: string) {
   throw new Error("D1 keyset walk did not terminate");
 }
 
-async function walkPg(sort: string, q?: string) {
+async function walkPg(sort: GameSort, q?: string) {
   const seen = [];
   let cursor: string | undefined;
   for (let pageNumber = 0; pageNumber < 40; pageNumber += 1) {
     const page = await pgGames.listGames(pgDatabase, {
-      sort: sort as never,
+      sort,
       limit: 3,
       cursor,
       q,
@@ -397,8 +401,8 @@ describe("database trips per call", () => {
     try {
       const runPair = async (
         name: string,
-        d1Run: (database: Database) => Promise<unknown>,
-        pgRun: (database: PgDatabase) => Promise<unknown>,
+        d1Run: (database: Database) => Promise<void>,
+        pgRun: (database: PgDatabase) => Promise<void>,
       ) => {
         await d1Run(d1.db);
         const d1Count = d1.take();
@@ -409,41 +413,58 @@ describe("database trips per call", () => {
 
       await runPair(
         "game.bySlug",
-        (database) =>
-          call(
+        async (database) => {
+          await call(
             appRouter.game.bySlug,
             { slug: "game-2" },
             { context: { ...anonContext, db: database } },
-          ),
-        (database) =>
-          pgGames.getGameBySlug(database, { slug: "game-2", locale: "en", viewerId: null }),
+          );
+        },
+        async (database) => {
+          await pgGames.getGameBySlug(database, { slug: "game-2", locale: "en", viewerId: null });
+        },
       );
       await runPair(
         "game.list",
-        (database) =>
-          call(appRouter.game.list, { limit: 5 }, { context: { ...anonContext, db: database } }),
-        (database) => pgGames.listGames(database, { sort: "popularity", limit: 5 }),
+        async (database) => {
+          await call(
+            appRouter.game.list,
+            { limit: 5 },
+            { context: { ...anonContext, db: database } },
+          );
+        },
+        async (database) => {
+          await pgGames.listGames(database, { sort: "popularity", limit: 5 });
+        },
       );
       await runPair(
         "game.favorite",
-        (database) =>
-          call(
+        async (database) => {
+          await call(
             appRouter.game.favorite,
             { slug: "game-3" },
             { context: { ...contextFor(other), db: database } },
-          ),
-        (database) => pgGames.setGameFavorite(database, "game-3", other.id, true),
+          );
+        },
+        async (database) => {
+          await pgGames.setGameFavorite(database, "game-3", other.id, true);
+        },
       );
       await runPair(
         "game.favorites",
-        (database) =>
-          call(
+        async (database) => {
+          await call(
             appRouter.game.favorites,
             { username: "fixtureowner" },
             { context: { ...contextFor(other), db: database } },
-          ),
-        (database) =>
-          pgGames.listGameFavorites(database, { username: "fixtureowner", viewerId: other.id }),
+          );
+        },
+        async (database) => {
+          await pgGames.listGameFavorites(database, {
+            username: "fixtureowner",
+            viewerId: other.id,
+          });
+        },
       );
 
       console.log("database trips (D1 vs Postgres):", trips);
