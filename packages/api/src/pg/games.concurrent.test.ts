@@ -114,25 +114,31 @@ it("refuses to publish after its lease was taken over, writing nothing", async (
   }
 });
 
-it("skips rows that did not change", async () => {
-  const lease = await beginGameCatalog(db, now);
+it("skips rows that did not change on a new run, and republishing a run is a no-op", async () => {
+  const first = await beginGameCatalog(db, now);
+  expect(await publishGameCatalog(db, first, [row({ igdbId: 1 })], now, 1)).toEqual({
+    written: 1,
+    unchanged: 0,
+  });
+  expect(
+    await publishGameCatalog(db, first, [row({ igdbId: 1, name: "Changed in place" })], now, 1),
+  ).toEqual({ written: 0, unchanged: 1 });
+  await releaseGameCatalog(db, first);
+
+  const second = await beginGameCatalog(db, now);
+  expect(await publishGameCatalog(db, second, [row({ igdbId: 1 })], now, 1)).toEqual({
+    written: 0,
+    unchanged: 1,
+  });
+  await releaseGameCatalog(db, second);
+
+  const third = await beginGameCatalog(db, now);
   try {
-    const first = await publishGameCatalog(db, lease, [row({ igdbId: 1 })], now, 1);
-    expect(first).toEqual({ written: 1, unchanged: 0 });
-
-    const second = await publishGameCatalog(db, lease, [row({ igdbId: 1 })], now, 1);
-    expect(second).toEqual({ written: 0, unchanged: 1 });
-
-    const changed = await publishGameCatalog(
-      db,
-      lease,
-      [row({ igdbId: 1, name: "Renamed" })],
-      now,
-      1,
-    );
-    expect(changed).toEqual({ written: 1, unchanged: 0 });
+    expect(
+      await publishGameCatalog(db, third, [row({ igdbId: 1, name: "Renamed" })], now, 1),
+    ).toEqual({ written: 1, unchanged: 0 });
   } finally {
-    await releaseGameCatalog(db, lease);
+    await releaseGameCatalog(db, third);
   }
 });
 

@@ -352,3 +352,24 @@ it("publishes 131 rows only when the expected count matches, and republishes saf
   });
   await releaseGameCatalog(db, runningId);
 });
+
+it("publishes a released run again and never overwrites a newer one", async () => {
+  const first = await beginGameCatalog(db, new Date());
+  await publishGameCatalog(db, first, [row({ igdbId: 1, name: "First" })], new Date(), 1);
+  await releaseGameCatalog(db, first);
+
+  await expect(
+    publishGameCatalog(db, first, [row({ igdbId: 1, name: "First" })], new Date(), 1),
+  ).resolves.toEqual({ written: 0, unchanged: 1 });
+
+  const second = await beginGameCatalog(db, new Date());
+  await publishGameCatalog(db, second, [row({ igdbId: 1, name: "Second" })], new Date(), 1);
+  await releaseGameCatalog(db, second);
+
+  await expect(
+    publishGameCatalog(db, first, [row({ igdbId: 1, name: "First" })], new Date(), 1),
+  ).resolves.toEqual({ written: 0, unchanged: 1 });
+
+  const [current] = await db.select().from(game).where(eq(game.igdbId, 1));
+  expect(current.name).toBe("Second");
+});

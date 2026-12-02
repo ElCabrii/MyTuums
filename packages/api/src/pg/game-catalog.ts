@@ -96,6 +96,14 @@ export async function publishGameCatalog(
   syncedAt: Date,
   expectedRows: number,
 ): Promise<{ written: number; unchanged: number }> {
+  // A Workflow retry of a run that already committed is a no-op, even after
+  // its lease was released or a newer run took over. The bounded history is
+  // the only durable record that survives `releaseGameCatalog`.
+  const already = await db.execute<{ published: boolean }>(sql`
+    select ${runningId} = any(published_running_ids) as published
+    from game_catalog_lease where id = 1`);
+  if (already.rows[0]?.published) return { written: 0, unchanged: rows.length };
+
   if (expectedRows === 0 || rows.length === 0 || rows.length !== expectedRows) {
     throw new CatalogLeaseError();
   }
@@ -212,7 +220,15 @@ export async function publishGameCatalog(
     }
 
     await tx.execute(sql`
-      update game_catalog_lease set last_synced_at = ${syncedAt}
+      update game_catalog_lease
+      set last_synced_at = ${syncedAt},
+        published_running_ids = case
+          when array_length(published_running_ids, 1) >= 50
+            then published_running_ids[
+              array_length(published_running_ids, 1) - 48:array_length(published_running_ids, 1)
+            ] || ${runningId}::text
+          else array_append(published_running_ids, ${runningId})
+        end
       where id = 1 and running_id = ${runningId}`);
 
     return { written, unchanged: rows.length - written };
