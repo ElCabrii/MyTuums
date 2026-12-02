@@ -4,16 +4,16 @@ The goal and decisions are in [the target page](../docs/architecture-target.md).
 Follow the order below. The table design is in
 [postgres-design](../docs/postgres-design.md).
 
-| Order | Plan                          | Result                                     | Needs owner's OK         | Status      |
-| ----- | ----------------------------- | ------------------------------------------ | ------------------------ | ----------- |
-| 1     | [001](001-hono-shell.md)      | Hono handles requests; users see no change | no                       | IN PROGRESS |
-| 2     | [007](007-fix-today.md)       | Known problems are fixed                   | no                       | IN PROGRESS |
-| 3     | [008](008-safer-base.md)      | Packages, tests and deploys are ready      | no                       | TODO        |
-| 4     | [002](002-postgres-code.md)   | The code and tests run on Postgres         | no                       | TODO        |
-| 5     | [003](003-postgres-switch.md) | Preview, then production, use Postgres     | **yes, at each step**    | TODO        |
-| 6     | [004](004-rest-foundation.md) | REST works end to end for games            | no                       | TODO        |
-| 7     | [005](005-rest-areas.md)      | All areas use REST; oRPC is gone           | no                       | TODO        |
-| 8     | [006](006-native-apps.md)     | Native apps can sign in and use the API    | **yes, before starting** | TODO        |
+| Order | Plan                          | Result                                     | Needs owner's OK         | Status                  |
+| ----- | ----------------------------- | ------------------------------------------ | ------------------------ | ----------------------- |
+| 1     | [001](001-hono-shell.md)      | Hono handles requests; users see no change | no                       | DONE (4d9a0c1)          |
+| 2     | [007](007-fix-today.md)       | Known problems are fixed                   | no                       | DONE (7c43c8c, 7e07221) |
+| 3     | [008](008-safer-base.md)      | Packages, tests and deploys are ready      | no                       | TODO                    |
+| 4     | [002](002-postgres-code.md)   | The code and tests run on Postgres         | no                       | TODO                    |
+| 5     | [003](003-postgres-switch.md) | Preview, then production, use Postgres     | **yes, at each step**    | TODO                    |
+| 6     | [004](004-rest-foundation.md) | REST works end to end for games            | no                       | TODO                    |
+| 7     | [005](005-rest-areas.md)      | All areas use REST; oRPC is gone           | no                       | TODO                    |
+| 8     | [006](006-native-apps.md)     | Native apps can sign in and use the API    | **yes, before starting** | TODO                    |
 
 Status is one of TODO, IN PROGRESS, BLOCKED (with the reason) or DONE (with the commit).
 
