@@ -22,32 +22,35 @@ export async function beginMediaUpload(db: PgDatabase, scope: string, paths: str
 }
 
 /**
- * Bounded recovery, mirroring `../media-intents.ts`, with the design's claim:
- * one `DELETE ... RETURNING` takes up to 50 due intents before any file is
- * removed. A concurrent publish can therefore never see an intent that
- * cleanup has already decided to delete — the row is gone the moment cleanup
- * owns it, and `SKIP LOCKED` keeps two cleaners from fighting over it.
+ * Bounded recovery, matching D1's durable retry: a row is claimed by changing
+ * its kind to `cleanup` and pushing `ready_at` five minutes out in one short
+ * statement. Files are removed outside any transaction; the row is deleted
+ * only after every file was removed and only while it still carries the
+ * `ready_at` this cleaner wrote. A storage failure therefore leaves the row
+ * for the next run, and a bad row moves behind every other due row instead of
+ * blocking them or staying first.
  *
- * A storage failure is logged; the claim is already made, which is the
- * deliberate trade for never publishing a file another transaction is about to
- * delete.
+ * Publishing claims only `kind = 'upload'` rows that are still live, so a row
+ * cleanup has taken can never be published.
  */
 export async function cleanupMediaIntents(
   db: PgDatabase,
   storage: Pick<ObjectStorage, "remove">,
   scope?: string,
 ) {
-  const claimed = await db.execute<{ id: string; paths: (string | null)[] }>(sql`
-    delete from media_intent
+  const claimed = await db.execute<{ id: string; paths: (string | null)[]; ready_at: Date }>(sql`
+    update media_intent
+    set kind = 'cleanup', ready_at = clock_timestamp() + interval '5 minutes'
     where id in (
       select id from media_intent
-      where ready_at <= clock_timestamp()
+      where kind in ('upload', 'cleanup')
+        and ready_at <= clock_timestamp()
         ${scope === undefined ? sql`` : sql`and scope = ${scope}`}
       order by ready_at, id
       limit 50
       for update skip locked
     )
-    returning id, paths`);
+    returning id, paths, ready_at`);
 
   let completed = 0;
   let failed = 0;
@@ -60,11 +63,17 @@ export async function cleanupMediaIntents(
     }
     try {
       for (const key of keys) await storage.remove(key);
-      completed += 1;
     } catch {
       failed += 1;
       console.error({ event: "media_cleanup_failed", intentId: intent.id });
+      continue;
     }
+    // Delete only this claim: a later cleaner that re-claimed the row wrote a
+    // different ready_at and owns it now.
+    await db.execute(sql`
+      delete from media_intent
+      where id = ${intent.id} and kind = 'cleanup' and ready_at = ${intent.ready_at}`);
+    completed += 1;
   }
   return { completed, failed };
 }
