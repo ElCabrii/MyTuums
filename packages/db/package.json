@@ -24,6 +24,14 @@
       "types": "./src/pg/testing.ts",
       "default": "./src/pg/testing.ts"
     },
+    "./pg/request-database": {
+      "types": "./src/pg/request-database.ts",
+      "default": "./src/pg/request-database.ts"
+    },
+    "./pg/stamp-join-badges": {
+      "types": "./src/pg/stamp-join-badges.ts",
+      "default": "./src/pg/stamp-join-badges.ts"
+    },
     "./schema": {
       "types": "./src/schema/index.ts",
       "default": "./src/schema/index.ts"
