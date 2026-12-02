@@ -6,6 +6,9 @@ packages:
   # Playwright into the root manifest.
   - e2e
 
+# Wait 7 days before using a new package version, in case it is harmful.
+minimumReleaseAge: 10080
+
 allowBuilds:
   "@swc/core": true
   esbuild: true
