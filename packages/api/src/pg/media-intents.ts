@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db/pg";
 import { mediaIntent } from "@my-tuums/db/pg/schema";
 import { mediaVariantKeys } from "../constants.js";
@@ -21,35 +21,45 @@ export async function beginMediaUpload(db: PgDatabase, scope: string, paths: str
   return id;
 }
 
-/** Bounded recovery, mirroring `../media-intents.ts`; one failure keeps its intent. */
+/**
+ * Bounded recovery, mirroring `../media-intents.ts`, with the design's claim:
+ * one `DELETE ... RETURNING` takes up to 50 due intents before any file is
+ * removed. A concurrent publish can therefore never see an intent that
+ * cleanup has already decided to delete — the row is gone the moment cleanup
+ * owns it, and `SKIP LOCKED` keeps two cleaners from fighting over it.
+ *
+ * A storage failure is logged; the claim is already made, which is the
+ * deliberate trade for never publishing a file another transaction is about to
+ * delete.
+ */
 export async function cleanupMediaIntents(
   db: PgDatabase,
   storage: Pick<ObjectStorage, "remove">,
   scope?: string,
 ) {
-  const ready = await db
-    .select()
-    .from(mediaIntent)
-    .where(
-      and(
-        sql`${mediaIntent.readyAt} <= clock_timestamp()`,
-        scope === undefined ? undefined : eq(mediaIntent.scope, scope),
-      ),
+  const claimed = await db.execute<{ id: string; paths: (string | null)[] }>(sql`
+    delete from media_intent
+    where id in (
+      select id from media_intent
+      where ready_at <= clock_timestamp()
+        ${scope === undefined ? sql`` : sql`and scope = ${scope}`}
+      order by ready_at, id
+      limit 50
+      for update skip locked
     )
-    .orderBy(mediaIntent.readyAt, mediaIntent.id)
-    .limit(50);
+    returning id, paths`);
 
   let completed = 0;
   let failed = 0;
-  for (const intent of ready) {
+  for (const intent of claimed.rows) {
     const keys = new Set<string>();
     for (const path of intent.paths) {
-      const key = path === null ? null : objectKeyFromMediaPath(path);
+      if (path === null) continue;
+      const key = objectKeyFromMediaPath(path);
       if (key) for (const objectKey of [key, ...mediaVariantKeys(key)]) keys.add(objectKey);
     }
     try {
       for (const key of keys) await storage.remove(key);
-      await db.delete(mediaIntent).where(eq(mediaIntent.id, intent.id));
       completed += 1;
     } catch {
       failed += 1;

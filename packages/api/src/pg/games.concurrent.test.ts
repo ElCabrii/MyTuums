@@ -88,7 +88,8 @@ it("refuses to publish after its lease was taken over, writing nothing", async (
   // Simulate another sync acquiring the lease after expiry: a different
   // `lease_until` is the fence.
   await pg.pool.query(
-    "update game_catalog_lease set lease_until = clock_timestamp() + interval '30 minutes' where id = 1",
+    `update game_catalog_lease set running_id = 'replacement-run',
+      lease_until = clock_timestamp() + interval '30 minutes' where id = 1`,
   );
 
   try {
@@ -98,6 +99,7 @@ it("refuses to publish after its lease was taken over, writing nothing", async (
         lease,
         [row({ igdbId: 1, name: "Changed" }), row({ igdbId: 99 })],
         now,
+        2,
       ),
     ).rejects.toBeInstanceOf(CatalogLeaseError);
 
@@ -106,20 +108,28 @@ it("refuses to publish after its lease was taken over, writing nothing", async (
     const inserted = await pg.pool.query("select 1 from game where igdb_id = 99");
     expect(inserted.rowCount).toBe(0);
   } finally {
-    await pg.pool.query("update game_catalog_lease set lease_until = null where id = 1");
+    await pg.pool.query(
+      "update game_catalog_lease set running_id = null, lease_until = null where id = 1",
+    );
   }
 });
 
 it("skips rows that did not change", async () => {
   const lease = await beginGameCatalog(db, now);
   try {
-    const first = await publishGameCatalog(db, lease, [row({ igdbId: 1 })], now);
+    const first = await publishGameCatalog(db, lease, [row({ igdbId: 1 })], now, 1);
     expect(first).toEqual({ written: 1, unchanged: 0 });
 
-    const second = await publishGameCatalog(db, lease, [row({ igdbId: 1 })], now);
+    const second = await publishGameCatalog(db, lease, [row({ igdbId: 1 })], now, 1);
     expect(second).toEqual({ written: 0, unchanged: 1 });
 
-    const changed = await publishGameCatalog(db, lease, [row({ igdbId: 1, name: "Renamed" })], now);
+    const changed = await publishGameCatalog(
+      db,
+      lease,
+      [row({ igdbId: 1, name: "Renamed" })],
+      now,
+      1,
+    );
     expect(changed).toEqual({ written: 1, unchanged: 0 });
   } finally {
     await releaseGameCatalog(db, lease);

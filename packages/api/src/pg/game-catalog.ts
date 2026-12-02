@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db/pg";
 import { game } from "@my-tuums/db/pg/schema";
@@ -9,13 +10,12 @@ import type { StagedGameRow } from "../games-sync.js";
  * `on conflict ... where ... is distinct from` to leave unchanged rows
  * untouched.
  *
- * The lease is fenced by its own `lease_until` value: `begin` returns the
- * instant it wrote, and `publish` refuses unless the row still carries exactly
- * that value. A takeover writes a new value, so the old publisher's
- * transaction can no longer commit a half-built catalog.
+ * The lease is fenced by `running_id`, a UUID per run. A timestamp alone
+ * cannot tell two Workflow retries scheduled at the same instant apart.
+ * `begin` returns the id it wrote; `publish` and `release` refuse unless the
+ * row still carries that id. `lease_until` still comes from the database clock
+ * so a run that starts late is not born expired.
  */
-
-const LEASE_MILLIS = 30 * 60 * 1000;
 
 export class CatalogLeaseError extends Error {
   constructor() {
@@ -36,13 +36,14 @@ export async function beginGameCatalog(
   db: PgDatabase,
   syncedAt: Date,
   skipIfCurrent = false,
-): Promise<Date> {
+): Promise<string> {
   await db.execute(sql`insert into game_catalog_lease (id) values (1) on conflict (id) do nothing`);
-  const leaseUntil = new Date(syncedAt.getTime() + LEASE_MILLIS);
+  const runningId = randomUUID();
 
-  const taken = await db.execute<{ lease_until: Date }>(sql`
+  const taken = await db.execute<{ running_id: string }>(sql`
     update game_catalog_lease
-    set lease_until = ${leaseUntil}
+    set running_id = ${runningId},
+      lease_until = clock_timestamp() + interval '30 minutes'
     where id = 1
       and (lease_until is null or lease_until <= clock_timestamp())
       and (
@@ -50,9 +51,9 @@ export async function beginGameCatalog(
         or last_synced_at is null
         or last_synced_at < ${syncedAt}
       )
-    returning lease_until`);
+    returning running_id`);
 
-  if (taken.rows.length === 1) return leaseUntil;
+  if (taken.rows[0]?.running_id === runningId) return runningId;
 
   if (skipIfCurrent) {
     const current = await db.execute<{ fresh: boolean }>(sql`
@@ -64,40 +65,103 @@ export async function beginGameCatalog(
 }
 
 /** Fences every later write from this run. Safe to call from a `finally`. */
-export async function releaseGameCatalog(db: PgDatabase, leaseUntil: Date): Promise<void> {
+export async function releaseGameCatalog(db: PgDatabase, runningId: string): Promise<void> {
   await db.execute(sql`
-    update game_catalog_lease set lease_until = null
-    where id = 1 and lease_until = ${leaseUntil}`);
+    update game_catalog_lease set running_id = null, lease_until = null
+    where id = 1 and running_id = ${runningId}`);
 }
 
 /** Clear an expired lease so the next scheduled sync is not blocked forever. */
 export async function cleanupGameCatalogLease(db: PgDatabase): Promise<void> {
   await db.execute(sql`
-    update game_catalog_lease set lease_until = null
+    update game_catalog_lease set running_id = null, lease_until = null
     where lease_until is not null and lease_until <= clock_timestamp()`);
 }
 
 /**
- * Write every staged row and stamp the lease in one transaction. Rows whose
- * columns already match are skipped (`is distinct from`); `hashtag_key` is
- * never rewritten, so a key stays sticky. A takeover between `begin` and
- * here fails the whole transaction before anything is written.
+ * Write every staged row and stamp the lease in one transaction.
+ *
+ * Before writing anything, the transaction re-establishes the four
+ * publication rules D1 enforced: there is at least one row and exactly
+ * `expectedRows`; every known game is still present; no existing hashtag key
+ * changes; and every new or changed cover has a live upload intent in this
+ * run's scope. That last check is executed as a `DELETE ... RETURNING`: the
+ * rows are claimed before any cover is published, so cleanup cannot remove a
+ * file this transaction is about to reference.
  */
 export async function publishGameCatalog(
   db: PgDatabase,
-  leaseUntil: Date,
+  runningId: string,
   rows: readonly StagedGameRow[],
   syncedAt: Date,
-  mediaScope?: string,
+  expectedRows: number,
 ): Promise<{ written: number; unchanged: number }> {
+  if (expectedRows === 0 || rows.length === 0 || rows.length !== expectedRows) {
+    throw new CatalogLeaseError();
+  }
+
+  const scope = `catalog:${runningId}`;
+  const compact = JSON.stringify(
+    rows.map((row) => ({
+      igdb_id: row.igdbId,
+      hashtag_key: row.hashtagKey,
+      cover_media_path: row.coverMediaPath,
+    })),
+  );
+
   return db.transaction(async (tx) => {
-    // The fence is the exact `lease_until` this run wrote. A takeover writes a
-    // different value, so this predicate is false and the whole transaction
-    // rolls back before any row changes.
     const locked = await tx.execute<{ owned: boolean }>(sql`
-      select (lease_until = ${leaseUntil} and lease_until > clock_timestamp()) as owned
+      select (running_id = ${runningId} and lease_until > clock_timestamp()) as owned
       from game_catalog_lease where id = 1 for no key update`);
     if (!locked.rows[0]?.owned) throw new CatalogLeaseError();
+
+    const withStaged = sql`jsonb_to_recordset(${compact}::jsonb) as staged(
+      igdb_id int, hashtag_key text, cover_media_path text)`;
+
+    const missing = await tx.execute<{ count: number }>(sql`
+      select count(*)::int as count from game
+      where not exists (
+        select 1 from ${withStaged} where staged.igdb_id = game.igdb_id)`);
+    if (missing.rows[0].count > 0) throw new CatalogLeaseError();
+
+    const changedKeys = await tx.execute<{ count: number }>(sql`
+      select count(*)::int as count
+      from game join ${withStaged} on staged.igdb_id = game.igdb_id
+      where staged.hashtag_key is distinct from game.hashtag_key`);
+    if (changedKeys.rows[0].count > 0) throw new CatalogLeaseError();
+
+    const currentCovers = await tx.execute<{
+      igdb_id: number;
+      cover_media_path: string | null;
+    }>(sql`
+      select game.igdb_id, game.cover_media_path
+      from game join ${withStaged} on staged.igdb_id = game.igdb_id`);
+    const coverById = new Map(currentCovers.rows.map((row) => [row.igdb_id, row.cover_media_path]));
+
+    const requiredCovers = new Set<string>();
+    for (const row of rows) {
+      if (row.coverMediaPath === null) continue;
+      if (!coverById.has(row.igdbId) || coverById.get(row.igdbId) !== row.coverMediaPath) {
+        requiredCovers.add(row.coverMediaPath);
+      }
+    }
+
+    // Claim before writing: the row disappears from cleanup's candidate set
+    // in the same statement that proves it is still live.
+    const claimed = await tx.execute<{ paths: (string | null)[] }>(sql`
+      delete from media_intent
+      where scope = ${scope} and kind = 'upload' and ready_at > clock_timestamp()
+        and exists (
+          select 1 from unnest(paths) as path
+          join ${withStaged} on staged.cover_media_path = path
+          left join game on game.igdb_id = staged.igdb_id
+          where staged.cover_media_path is not null
+            and staged.cover_media_path is distinct from game.cover_media_path)
+      returning paths`);
+    const claimedPaths = new Set(claimed.rows.flatMap((row) => row.paths ?? []));
+    for (const path of requiredCovers) {
+      if (!claimedPaths.has(path)) throw new CatalogLeaseError();
+    }
 
     let written = 0;
     for (let offset = 0; offset < rows.length; offset += 100) {
@@ -135,7 +199,6 @@ export async function publishGameCatalog(
             platforms: sql`excluded.platforms`,
             popularityRank: sql`excluded.popularity_rank`,
           },
-          // `game.hashtag_key` is deliberately absent: an existing key is sticky.
           setWhere: sql`(game.slug, game.name, game.summary, game.cover_media_path,
               game.cover_image_id, game.first_release_year, game.first_release_date,
               game.hype_count, game.genres, game.platforms, game.popularity_rank)
@@ -148,20 +211,9 @@ export async function publishGameCatalog(
       written += saved.length;
     }
 
-    // Bind the run's completion to the same lease value.
     await tx.execute(sql`
       update game_catalog_lease set last_synced_at = ${syncedAt}
-      where id = 1 and lease_until = ${leaseUntil}`);
-
-    if (mediaScope !== undefined) {
-      await tx.execute(sql`
-        delete from media_intent
-        where scope = ${mediaScope} and kind = 'upload'
-          and exists (
-            select 1 from unnest(paths) as path
-            join game on game.cover_media_path = path
-          )`);
-    }
+      where id = 1 and running_id = ${runningId}`);
 
     return { written, unchanged: rows.length - written };
   });
