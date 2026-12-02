@@ -103,6 +103,17 @@ void test("the database uses the builtin C.UTF-8 locale", async () => {
   );
 });
 
+void test("the unaccent extension is installed and folds accents", async () => {
+  const { rows } = await db.pool.query<{ extname: string }>(
+    "select extname from pg_extension where extname = 'unaccent'",
+  );
+  assert.deepEqual(rows, [{ extname: "unaccent" }]);
+  assert.equal(
+    (await db.pool.query<{ folded: string }>("select unaccent('café') as folded")).rows[0].folded,
+    "cafe",
+  );
+});
+
 void test("two real connections are possible at once", async () => {
   const one = await db.connect();
   const two = await db.connect();
