@@ -34,11 +34,13 @@ routing live in [CONTEXT.md](CONTEXT.md).
   still drifts.
 - Regenerate generated artifacts with the commands listed in
   [CONTEXT.md](CONTEXT.md#generated-files).
-- Keep non-production tooling on non-production databases and buckets. Database
-  cleanup targets names ending in `_test`; E2E storage cleanup targets the dev
-  or CI bucket.
-- Apply schema changes through committed Drizzle migrations. Production runs
-  migrations in the pre-deploy step.
+- Keep non-production tooling on non-production databases and buckets. Test and
+  E2E cleanup touches only local D1/R2 named `*_test`
+  (`e2e/support/platform.ts`); hosted maintenance needs an explicit
+  `--remote --environment=preview|production`.
+- Apply schema changes through committed D1 migrations (`pnpm db:generate`). The
+  deployment command, `packages/db/scripts/deploy-preview.ts`, applies them
+  before replacing the Workers.
 - Keep credentials and `.env` contents out of source, logs, and reports.
 
 ## Browser inspection
