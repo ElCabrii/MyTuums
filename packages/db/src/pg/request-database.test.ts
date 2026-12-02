@@ -59,21 +59,20 @@ void test("two concurrent requests get two connections and leave none open", asy
 void test("a failed connect is a clear, credential-free error", async () => {
   const connectionString = "postgres://mytuums:super-secret-password@127.0.0.1:59999/postgres";
 
-  await assert.rejects(
-    withRequestDatabase(connectionString, () => Promise.resolve(), {
+  try {
+    await withRequestDatabase(connectionString, () => Promise.resolve(), {
       connectionTimeoutMillis: 1_000,
-    }),
-    (error: unknown) => {
-      assert.ok(error instanceof DatabaseConnectionError);
-      assert.equal(error.code, "ECONNREFUSED");
-      assert.equal(
-        error.message.includes("super-secret-password") ||
-          error.message.includes(connectionString) ||
-          error.message.includes("59999"),
-        false,
-        "the connection string and its parts must not leak",
-      );
-      return true;
-    },
-  );
+    });
+    assert.fail("expected a connection error");
+  } catch (error) {
+    if (!(error instanceof DatabaseConnectionError)) throw error;
+    assert.equal(error.code, "ECONNREFUSED");
+    assert.equal(
+      error.message.includes("super-secret-password") ||
+        error.message.includes(connectionString) ||
+        error.message.includes("59999"),
+      false,
+      "the connection string and its parts must not leak",
+    );
+  }
 });

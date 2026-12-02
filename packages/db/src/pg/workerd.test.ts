@@ -106,6 +106,7 @@ export default {
     const query = new URLSearchParams({ url: pgTestUrl(db.name), app });
     const response = await miniflare.dispatchFetch(`http://worker.test/?${query.toString()}`);
     assert.equal(response.status, 200);
+    // SAFETY: the worker source above returns exactly this JSON shape.
     const body = (await response.json()) as { pids: number[]; left: number };
     assert.equal(new Set(body.pids).size, 2, "workerd must open two distinct backends");
     assert.equal(body.left, 0, "workerd must close both backends");

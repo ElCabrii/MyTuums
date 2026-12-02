@@ -58,8 +58,10 @@ export async function withRequestDatabase<T>(
     await client.connect();
   } catch (error) {
     await client.end().catch(() => {});
-    const code = (error as { code?: unknown }).code;
-    throw new DatabaseConnectionError(typeof code === "string" ? code : undefined);
+    // SAFETY: node-postgres sets `code` to a SQLSTATE or errno string on a
+    // connection failure; anything else is not part of the driver contract.
+    const { code } = error as { code?: string };
+    throw new DatabaseConnectionError(code);
   }
 
   try {
