@@ -35,7 +35,8 @@ void test("two concurrent requests get two connections and leave none open", asy
   const requests = [0, 1].map((index) =>
     withRequestDatabase(
       pgTestUrl(db.name),
-      async (database) => {
+      async (request) => {
+        const database = await request.database();
         const { rows } = await database.execute<{ pid: number }>(
           sql`select pg_backend_pid() as pid`,
         );
@@ -56,13 +57,30 @@ void test("two concurrent requests get two connections and leave none open", asy
   assert.equal(await openBackends(pattern), 0, "closing must leave no backend behind");
 });
 
+void test("a request that never queries opens nothing", async () => {
+  const app = `mytuums-lazy-${randomUUID()}`;
+  await withRequestDatabase(
+    pgTestUrl(db.name),
+    async (request) => {
+      assert.equal(await openBackends(`${app}%`), 0, "no backend before the first query");
+      await request.close();
+    },
+    { applicationName: app },
+  );
+  assert.equal(await openBackends(`${app}%`), 0, "closing an unused handle is a no-op");
+});
+
 void test("a failed connect is a clear, credential-free error", async () => {
   const connectionString = "postgres://mytuums:super-secret-password@127.0.0.1:59999/postgres";
 
   try {
-    await withRequestDatabase(connectionString, () => Promise.resolve(), {
-      connectionTimeoutMillis: 1_000,
-    });
+    await withRequestDatabase(
+      connectionString,
+      async (request) => {
+        await request.database();
+      },
+      { connectionTimeoutMillis: 1_000 },
+    );
     assert.fail("expected a connection error");
   } catch (error) {
     if (!(error instanceof DatabaseConnectionError)) throw error;

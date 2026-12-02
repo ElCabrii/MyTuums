@@ -5,9 +5,10 @@ import type { PgDatabase } from "./client.js";
 
 /**
  * The Worker's database boundary. One `pg.Client` per request or Workflow
- * step: created here, opened when the caller enters (its first database use),
- * closed in `finally`, and never held in module scope — so two concurrent
- * requests can never share a transaction or a session setting.
+ * step, created here, opened on the first `database()` call, closed in
+ * `finally`, and never held in module scope — so two concurrent requests can
+ * never share a transaction or a session setting. A request that answers
+ * without touching the database opens nothing.
  *
  * `connectionTimeoutMillis` bounds a hung TCP/TLS dial; without it a request
  * could sit on a black-holed host until the platform timeout.
@@ -34,39 +35,67 @@ export class DatabaseConnectionError extends Error {
   }
 }
 
+export interface RequestDatabase {
+  /** Opens the connection on first call; every later call returns the same handle. */
+  database(): Promise<PgDatabase>;
+  /** Closes an opened connection; a request that never queried has nothing to close. */
+  close(): Promise<void>;
+}
+
+export function createRequestDatabase(
+  connectionString: string,
+  options: RequestDatabaseOptions = {},
+): RequestDatabase {
+  let client: pg.Client | undefined;
+  let opening: Promise<PgDatabase> | undefined;
+
+  return {
+    database() {
+      if (opening) return opening;
+      const dialing = new pg.Client({
+        connectionString,
+        connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5_000,
+        application_name: options.applicationName,
+      });
+      client = dialing;
+      opening = (async () => {
+        try {
+          await dialing.connect();
+          return drizzle(dialing, { schema });
+        } catch (error) {
+          await dialing.end().catch(() => {});
+          // SAFETY: node-postgres sets `code` to a SQLSTATE or errno string on
+          // a connection failure; anything else is not part of the contract.
+          const { code } = error as { code?: string };
+          throw new DatabaseConnectionError(code);
+        }
+      })();
+      return opening;
+    },
+
+    async close() {
+      if (!client) return;
+      if (opening) await opening.catch(() => {});
+      await client.end();
+      client = undefined;
+      opening = undefined;
+    },
+  };
+}
+
 /**
- * Run `work` against a fresh connection and always close it.
- *
- * The caller's function receives the Drizzle handle; the client itself stays
- * private so nothing outside can end it early or reuse it. Every invocation
- * opens its own client, including two calls in the same request — that is
- * deliberately not guarded, because the guard the app needs is "never share
- * across requests", not "never more than one per request".
+ * Convenience for one unit of work: the callback receives the lazy handle, so
+ * it chooses whether to open a connection, and the handle is always closed.
  */
 export async function withRequestDatabase<T>(
   connectionString: string,
-  work: (db: PgDatabase) => Promise<T>,
+  work: (request: RequestDatabase) => Promise<T>,
   options: RequestDatabaseOptions = {},
 ): Promise<T> {
-  const client = new pg.Client({
-    connectionString,
-    connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5_000,
-    application_name: options.applicationName,
-  });
-
+  const request = createRequestDatabase(connectionString, options);
   try {
-    await client.connect();
-  } catch (error) {
-    await client.end().catch(() => {});
-    // SAFETY: node-postgres sets `code` to a SQLSTATE or errno string on a
-    // connection failure; anything else is not part of the driver contract.
-    const { code } = error as { code?: string };
-    throw new DatabaseConnectionError(code);
-  }
-
-  try {
-    return await work(drizzle(client, { schema }));
+    return await work(request);
   } finally {
-    await client.end();
+    await request.close();
   }
 }
