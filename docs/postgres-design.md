@@ -98,6 +98,12 @@ sql`(${game.firstReleaseDate} is null or ${game.firstReleaseDate} >
   floor(extract(epoch from clock_timestamp())))`;
 ```
 
+A lease is stamped from that clock too, never from the caller's `syncedAt`, or a run that starts late is born expired:
+
+```sql
+set running_id = $1, lease_until = clock_timestamp() + interval '30 minutes'
+```
+
 **JSON.** `jsonb` for real documents (`feed_rank_snapshot.items`); `text[]` for a list read as a whole (`game.genres`). Do not parse a JSON string: the driver already returns an object.
 
 **Counts.** `count(*)` is bigint and arrives as text. One parser in `packages/db/src/pg/client.ts` turns every int8 into a number, so no caller writes `Number(...)`.
@@ -113,29 +119,28 @@ sql`(${game.firstReleaseDate} is null or ${game.firstReleaseDate} >
 })
 ```
 
-The lease fence is the same idea: `beginGameCatalog` returns the exact `lease_until` it wrote, and `publishGameCatalog` starts with
+The lease fence is a random `running_id`, not a timestamp: two Workflow retries can share a `syncedAt`. `beginGameCatalog` returns the UUID it wrote, and `publishGameCatalog` starts with
 
 ```sql
-select (lease_until = $1 and lease_until > clock_timestamp()) as owned
+select (running_id = $1 and lease_until > clock_timestamp()) as owned
 from game_catalog_lease where id = 1 for no key update
 ```
 
-A takeover writes a different value, so the old transaction writes nothing.
+`releaseGameCatalog` clears the row only for the same id, and a takeover writes a different id, so the old run cannot publish or release.
 
-**Locks.** Lock the deciding row first, in its own statement, with `FOR NO KEY UPDATE`; then check, then write. Keep the transaction short and put network calls before it:
+**Locks.** Lock the deciding row first, in its own statement, with `FOR NO KEY UPDATE`; then check, then write. Keep the transaction short and put network calls before it. The catalog publisher locks the lease, then re-checks D1's four rules before writing: an exact row count, no known game dropped, no existing hashtag key changed, and every new or changed cover claimed by a live upload intent. The claim is a `DELETE ... RETURNING`, so cleanup cannot take a file the transaction is publishing:
 
-```ts
-return db.transaction(async (tx) => {
-  const [target] = await tx
-    .select({ igdbId: game.igdbId })
-    .from(game)
-    .where(eq(game.slug, slug))
-    .limit(1);
-  // insert/delete + read the trigger-maintained count
-});
+```sql
+delete from media_intent
+where scope = $1 and kind = 'upload' and ready_at > clock_timestamp()
+  and exists (select 1 from unnest(paths) as path
+    join staged on staged.cover_media_path = path ...)
+returning paths
 ```
 
-**Paging.** Row-value comparison over the same tuple the index orders, `limit(n + 1)` for the look-ahead, anchor on the last returned row. Indexes are ascending; Postgres reads them backwards for DESC walks.
+Favourite/unfavourite is two trips, not a transaction: the trigger updates `game.favorite_count` after the mutation statement, so a CTE could only return the old count. Run the mutation, then read the count. Cleanup likewise claims due intents in one `DELETE ... RETURNING` with `FOR UPDATE SKIP LOCKED` before deleting files.
+
+**Paging.** Row-value comparison over the same tuple the index orders, `limit(n + 1)` for the look-ahead, anchor on the last returned row. Indexes are ascending; Postgres reads them backwards for DESC walks. `game.name` sorts under the database's C.UTF-8 collation; the equivalence fixture covers accented Latin, Greek, Japanese and emoji names and matched SQLite exactly.
 
 **Errors.** A NUL cannot be bound anywhere in Postgres (SQLSTATE `22021`). Clean provider text at the write boundary (`stripNul`), and turn a NUL in a visitor's slug or query into the same answer as a miss — `NOT_FOUND` or an empty page, never a 500. A failed connect throws `DatabaseConnectionError` with the driver code only; the connection string never reaches a log.
 
@@ -145,7 +150,7 @@ return db.transaction(async (tx) => {
 select translate(casefold(public.unaccent('public.unaccent'::regdictionary, value)), 'ς', 'σ')
 ```
 
-The bound query is folded with the same generated dictionary. Never build a `LIKE` pattern from visitor text.
+Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position(public.mytuums_search_fold($1) in public.mytuums_search_fold(column)) > 0` is the only search predicate. Never build a `LIKE` pattern from visitor text.
 
 **Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`. `games.equivalence.test.ts` runs one fixture through both implementations and compares whole pages.
 
