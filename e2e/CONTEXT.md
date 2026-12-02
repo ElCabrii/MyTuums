@@ -78,6 +78,8 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
 ## Test conventions
 
 - Keep `workers: 1`. Tests share one application database and rate-limit state.
+  Each browser test starts with fresh API rate-limit budgets (`freshBudgets` in
+  `support/fixtures.ts`); the real limiter still runs inside a test.
   Global setup resets once; each spec seeds unique content and owns its cleanup.
 - Use real HTTP signup when password acceptance matters. `setUserRole` is a
   fixture-only direct update; production role changes remain audited RPC calls.
