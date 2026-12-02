@@ -8,7 +8,11 @@ export async function waitForHealthy(origin: string, send: typeof fetch = fetch)
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
     try {
-      const response = await send(`${origin}/health`, { signal: AbortSignal.timeout(10_000) });
+      const response = await send(`${origin}/health`, {
+        // Another page's answer is not this deployment's health.
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      });
       if (response.ok && healthy.safeParse(await response.json()).success) {
         console.log(`${origin}/health reports ok.`);
         return;

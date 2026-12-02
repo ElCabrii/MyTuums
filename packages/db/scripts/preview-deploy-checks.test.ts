@@ -252,3 +252,15 @@ await test("a missing, failing or pending integration check stops a preview depl
   await result;
   assert.equal(outcome, "passed");
 });
+
+await test("more check runs than one page shows stop a deployment", () => {
+  assert.throws(
+    () =>
+      requirePreviewChecks(
+        commit,
+        JSON.stringify({ total_count: 101, check_runs: checks }),
+        "production",
+      ),
+    /Too many check runs/,
+  );
+});

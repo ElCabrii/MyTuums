@@ -191,8 +191,9 @@ Every database change must also work with the previous application version:
 add tables, columns, indexes and triggers first and remove them in a later
 release, so a mixed rollout during the deploy keeps both versions working. If a
 deploy fails after migrations were applied, fix the cause and rerun the
-deployment; never undo a schema change by hand. A failed migration reports only
-the failing file's name and its database error code.
+deployment; never undo a schema change by hand. D1 applies all waiting migrations
+together or none. A failed run reports only a SQLite error code, never the file or
+SQL.
 
 `packages/db/drizzle/` is frozen PostgreSQL history; nothing reads or applies it.
 

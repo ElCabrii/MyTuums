@@ -45,3 +45,28 @@ await test("an unhealthy deployment fails clearly after sixty seconds", async (t
   t.mock.timers.tick(61_000);
   assert.match((await rejected).message, /https:\/\/mytuums\.com\/health did not report ok/);
 });
+
+await test("a 200 answer that is not the health report fails", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  for (const answer of [
+    () => Response.json({ status: "error" }),
+    () => new Response("<html>Log in</html>"),
+  ]) {
+    const rejected = waitForHealthy("https://mytuums.com", () => Promise.resolve(answer())).then(
+      () => assert.fail("only the health report may pass"),
+      (error: Error) => error,
+    );
+    await setImmediate();
+    t.mock.timers.tick(61_000);
+    assert.match((await rejected).message, /did not report ok/);
+  }
+});
+
+await test("the health check never follows a redirect", async () => {
+  let redirect: RequestRedirect | undefined;
+  await waitForHealthy("https://mytuums.com", (_url, init) => {
+    redirect = init?.redirect;
+    return ok();
+  });
+  assert.equal(redirect, "manual");
+});
