@@ -93,7 +93,7 @@ and reuse one resolver per isolate. Both existing and generated variants inherit
 their base key's authorization, checked before storage I/O and again before
 delivery. Only shared allowlisted widths are derivable. Responses are always
 `private, no-store`, including profile displays; no bucket metadata may introduce
-shared caching or bypass Access. The application composition and entrypoint now use this resolver.
+shared caching or bypass Access. The application composition and entrypoint use this resolver.
 
 Eligible immutable image bytes and generated variants carry a Workers Cache API
 layer (issue #405). The per-request D1 authorization runs before the cache

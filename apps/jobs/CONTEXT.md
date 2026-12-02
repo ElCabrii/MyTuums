@@ -12,7 +12,7 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   preview URLs. Preview and production declare the one-minute Cron; the default
   build configuration has no schedule and uses local resource identities.
 - `packages/api/src/cloudflare-jobs.ts` is the runtime's import boundary. It
-  excludes the router, auth instance, S3, Sharp and legacy queue modules.
+  excludes the router and the auth instance.
 - `packages/api/src/stream-job.ts` owns one restartable video poll, caption
   handoff and publication. D1 state transitions and cleanup remain API-owned.
 - `packages/api/src/jobs.ts` owns transactional dispatch intent and monitoring.

@@ -66,7 +66,7 @@ gates and the operator fallback are in
   checks that its non-root user can read the generated bundle. It keeps its
   historical name because branch protection requires it.
 - The comment-triggered `opencode` workflow retains its own authorization and
-  provider configuration; it is not part of native CI migration. It starts only
+  provider configuration and is separate from CI. It starts only
   when an owner, member or collaborator comment begins with `/oc` or
   `/opencode` as a whole leading token (the bare command or the command followed
   by a space); a command appearing elsewhere in a comment does not start it.
