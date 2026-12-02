@@ -4,10 +4,13 @@ This directory contains the deployed Cloudflare application runtime for producti
 and preview. The deployment entrypoint is `index.ts`; resource identities are in
 [docs/operations.md](../../../docs/operations.md#resource-identities).
 
-`../src/worker-request-handler.ts` owns the Web Request/Response routing boundary:
-exact-origin and environment admission first, trusted edge identity, `/live` and
-`/health` probes, normalized admin endpoint denial, auth, RPC, media, the message
-event stream and gated static assets. `/live` answers without D1; `/health` pings it.
+`../src/worker-request-handler.ts` owns the HTTP boundary as one Hono app, built by
+`createWorkerRequestHandler`: exact-origin and environment admission first, trusted
+edge identity, `/live` and `/health` probes, normalized admin endpoint denial, auth,
+RPC, media, the message event stream and gated static assets, registered in that
+order. `/live` answers without D1; `/health` pings it. Hono matches routes on the
+canonical path; the media key is read from the raw URL instead, so Hono never
+normalizes it.
 Preview requires a verified Access assertion; public mode is restricted to
 the fixed production origin. The entrypoint supplies auth/RPC/media services and
 assets from validated Worker bindings. Local fixtures do not configure hosted

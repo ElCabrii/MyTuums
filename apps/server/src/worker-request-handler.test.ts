@@ -608,3 +608,410 @@ it("passes a non-admin auth path through even when its raw spelling has a dot se
   const handle = await fixture();
   expect((await handle(request("/api/auth/admin/../get-session"))).status).toBe(200);
 });
+
+// The tests below pin the rules the Hono rewrite had to keep (plan 001).
+
+const sessionCookie = { cookie: "__Secure-better-auth.session_token=valid" };
+
+/** A request whose body stream records whether the boundary cancelled it unread. */
+function unreadBody(path: string, init: RequestInit = {}) {
+  const state = { cancelled: false };
+  const headers = new Headers(accessHeaders);
+  new Headers(init.headers).forEach((value, name) => headers.set(name, value));
+  const body = new ReadableStream<Uint8Array>({
+    cancel() {
+      state.cancelled = true;
+    },
+  });
+  const target = path.startsWith("https://") ? path : new URL(path, origin).href;
+  return {
+    state,
+    request: new Request(target, { method: "POST", ...init, headers, body, duplex: "half" }),
+  };
+}
+
+function expectSecurityHeaders(response: Response) {
+  expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(response.headers.get("strict-transport-security")).toContain("max-age=");
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(response.headers.get("vary")).toContain("Accept-Encoding");
+  expect(response.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
+}
+
+it("gives every kind of refusal and failure the same security headers", async () => {
+  const handle = await fixture();
+  const broken = await fixture({ handleRpc: () => Promise.reject(new Error("synthetic")) });
+  const cases: [Promise<Response>, number][] = [
+    [handle(request("https://alternate.workers.dev/login")), 404],
+    [handle(request("/login", { headers: { "cf-access-jwt-assertion": "invalid" } })), 404],
+    [handle(request("/%E0%A4%A")), 400],
+    [handle(request("/rpc/post/list", { headers: { "cf-connecting-ip": "nope" } })), 400],
+    [handle(request("/rpc/post/list", { headers: { "content-length": "1e3" } })), 400],
+    [handle(request("/api/auth/admin/ban-user")), 404],
+    [handle(request("/api/missing")), 404],
+    [handle(request("/settings")), 302],
+    [handle(request("/live", { method: "POST" })), 405],
+    [handle(request("/events/messages")), 401],
+    [
+      handle(
+        request("/api/auth/sign-in/email", {
+          method: "POST",
+          body: "x",
+          headers: { "content-length": String(WORKER_AUTH_MAX_BODY_BYTES + 1) },
+        }),
+      ),
+      413,
+    ],
+    [broken(request("/rpc/post/list")), 500],
+  ];
+  for (const [pending, status] of cases) {
+    const response = await pending;
+    expect(response.status).toBe(status);
+    expectSecurityHeaders(response);
+  }
+});
+
+it("overrides an asset's own cache policy on documents and keeps its policy and Vary", async () => {
+  const handle = await fixture({
+    fetchAsset: (request) =>
+      Promise.resolve(
+        new URL(request.url).pathname === "/assets/redirect.js"
+          ? // Response.redirect has immutable headers, like a fetched asset in Workers.
+            Response.redirect("https://preview.example.test/elsewhere", 302)
+          : new Response("<html></html>", {
+              headers: {
+                "content-type": "text/html",
+                "cache-control": "public, max-age=3600",
+                "content-security-policy": "default-src 'none'; script-src 'self'",
+                vary: "Cookie",
+              },
+            }),
+      ),
+  });
+  const page = await handle(request("/login"));
+  expect(page.headers.get("cache-control")).toBe("private, no-store");
+  expect(page.headers.get("vary")).toBe("Cookie, Accept-Encoding");
+  expect(page.headers.get("content-security-policy")).toMatch(
+    /^default-src 'none'; script-src 'nonce-[^']+' 'self'$/,
+  );
+  const redirect = await handle(request("/assets/redirect.js"));
+  expect(redirect.status).toBe(302);
+  expect(redirect.headers.get("location")).toBe("https://preview.example.test/elsewhere");
+  expectSecurityHeaders(redirect);
+});
+
+it("serves the probes to GET and HEAD only, and a database failure leaks nothing", async () => {
+  let pings = 0;
+  const handle = await fixture({
+    pingDb: () => {
+      pings += 1;
+      return Promise.reject(new Error("password=hunter2"));
+    },
+  });
+  for (const path of ["/live", "/health"]) {
+    const refused = await handle(request(path, { method: "POST", body: "{}" }));
+    expect(refused.status).toBe(405);
+    expect(refused.headers.get("allow")).toBe("GET, HEAD");
+  }
+  const head = await handle(request("/live", { method: "HEAD" }));
+  expect(head.status).toBe(200);
+  expect(await head.text()).toBe("");
+  expect((await handle(request("/live/"))).status).toBe(200);
+  expect(pings).toBe(0);
+  const down = await handle(request("/health/"));
+  expect(down.status).toBe(503);
+  expect(await down.json()).toEqual({ status: "error", reason: "database unreachable" });
+  expect(pings).toBe(1);
+});
+
+it("answers malformed percent-encoding with 400 after Access, never a 500 or a page", async () => {
+  const handle = await fixture();
+  expect((await handle(request("/%E0%A4%A"))).status).toBe(400);
+  expect((await handle(request("/media/%zz", { headers: sessionCookie }))).status).toBe(400);
+  const denied = request("/%E0%A4%A", { headers: { "cf-access-jwt-assertion": "invalid" } });
+  expect((await handle(denied)).status).toBe(404);
+});
+
+it("never reaches Better Auth for any spelling of an admin path", async () => {
+  const reached: string[] = [];
+  const handle = await fixture({
+    handleAuth(request) {
+      reached.push(new URL(request.url).pathname);
+      return Promise.resolve(new Response("auth"));
+    },
+  });
+  const spellings = [
+    "/api/auth/admin/",
+    "/api/auth/admin//ban-user",
+    "/api/auth//admin",
+    "/api/auth/./admin/ban-user",
+    "/api/auth/%2E/admin/ban-user",
+    "/api/auth/%2e%2e/auth/admin/ban-user",
+    "/api/auth/admin%2fban-user",
+    "/api/auth/admin%2Fban-user/",
+    "/api/auth/%61%64%6d%69%6e/ban-user",
+    "/api/auth/admin/x%0Ay",
+    "/api/auth/admin/%E2%80%A8",
+    "/api/auth/x/../admin/ban-user",
+  ];
+  for (const method of ["GET", "POST", "OPTIONS", "DELETE"]) {
+    for (const path of spellings) {
+      const init = method === "POST" ? { method, body: "{}" } : { method };
+      expect((await handle(request(path, init))).status, `${method} ${path}`).toBe(404);
+    }
+  }
+  expect(reached).toEqual([]);
+  expect((await handle(request("/api/auth/get-session"))).status).toBe(200);
+  expect(reached).toEqual(["/api/auth/get-session"]);
+});
+
+it("never serves the web page for an unknown /api or /rpc path, signed in or not", async () => {
+  const handle = await fixture({ handleRpc: () => Promise.resolve(null) });
+  const paths = [
+    "/api",
+    "/api/",
+    "/api/v1/posts",
+    "/api/authx",
+    "/rpc",
+    "/rpc/",
+    "/rpc/nothing/here",
+    "/rpcx",
+    "/rpc.json",
+    "/%72pc/post/list",
+    "/rpc%2F..%2Fevents%2Fmessages",
+  ];
+  for (const headers of [{}, sessionCookie, { cookie: "better-auth.session_token=stale" }]) {
+    for (const path of paths) {
+      const response = await handle(request(path, { headers }));
+      expect(response.status, path).toBe(404);
+      expect(await response.text(), path).toBe("Not found");
+    }
+  }
+});
+
+it("hands media its key decoded once and otherwise exactly as sent", async () => {
+  const seen: string[] = [];
+  const ranges: (string | null)[] = [];
+  const handle = await fixture({
+    resolveMedia(key, _viewer, request) {
+      seen.push(key);
+      ranges.push(request.headers.get("range"));
+      return Promise.resolve(
+        new Response("part", { status: 206, headers: { "content-range": "bytes 0-3/10" } }),
+      );
+    },
+  });
+  for (const path of [
+    "/media/a//b/./c%2Fd.webp",
+    "/media/a%252Fb.webp",
+    "/media/avatars/x.webp/",
+    "/media/%41/%e2%82%ac.webp",
+  ])
+    await handle(request(path, { headers: sessionCookie }));
+  const ranged = await handle(request("/media/posts/p.webp", { headers: { range: "bytes=0-3" } }));
+  expect(seen).toEqual([
+    "a//b/c/d.webp",
+    "a%2Fb.webp",
+    "avatars/x.webp/",
+    "A/€.webp",
+    "posts/p.webp",
+  ]);
+  expect(ranges.at(-1)).toBe("bytes=0-3");
+  expect(ranged.status).toBe(206);
+  expect(ranged.headers.get("content-range")).toBe("bytes 0-3/10");
+});
+
+it("never forwards a caller-supplied client address, and refuses an invalid edge address", async () => {
+  const forwarded: Record<string, string | null> = {};
+  const note = (name: string, request: Request) => {
+    forwarded[name] = request.headers.get("x-mytuums-client-ip");
+  };
+  const handle = await fixture({
+    handleAuth(request) {
+      note("auth", request);
+      return Promise.resolve(new Response("auth"));
+    },
+    handleRpc(request) {
+      note("rpc", request);
+      return Promise.resolve(new Response("rpc"));
+    },
+    resolveMedia(_key, _viewer, request) {
+      note("media", request);
+      return Promise.resolve(new Response("media"));
+    },
+    streamMessageEvents(_userId, request) {
+      note("events", request);
+      return Promise.resolve(new Response("events"));
+    },
+    fetchAsset(request) {
+      note("asset", request);
+      return Promise.resolve(new Response("asset"));
+    },
+  });
+  const spoofed = { "x-mytuums-client-ip": "198.51.100.2", ...sessionCookie };
+  for (const path of [
+    "/api/auth/get-session",
+    "/rpc/post/list",
+    "/media/posts/p.webp",
+    "/events/messages",
+    "/assets/ok.js",
+  ])
+    expect((await handle(request(path, { headers: spoofed }))).status, path).toBe(200);
+  expect(forwarded).toEqual({
+    auth: "192.0.2.8",
+    rpc: "192.0.2.8",
+    media: "192.0.2.8",
+    events: "192.0.2.8",
+    asset: "192.0.2.8",
+  });
+  const ipv6 = await handle(
+    request("/rpc/post/list", { headers: { "cf-connecting-ip": "2001:db8::1" } }),
+  );
+  expect(ipv6.status).toBe(200);
+  expect(forwarded["rpc"]).toBe("2001:db8::1");
+  for (const bad of ["not-an-ip", "999.1.1.1", "192.0.2.8, 198.51.100.1"])
+    for (const path of ["/api/auth/get-session", "/rpc/post/list", "/media/p.webp", "/settings"])
+      expect(
+        (await handle(request(path, { headers: { ...spoofed, "cf-connecting-ip": bad } }))).status,
+        `${bad} ${path}`,
+      ).toBe(400);
+});
+
+it("refuses an upload-sized RPC when the session check is down, while pages still load", async () => {
+  const handle = await fixture({ resolveSession: () => Promise.resolve({ kind: "unavailable" }) });
+  const upload = request("/rpc/profile/uploadImage", {
+    method: "POST",
+    body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+    headers: sessionCookie,
+  });
+  expect((await handle(upload)).status).toBe(401);
+  expect((await handle(request("/settings", { headers: sessionCookie }))).status).toBe(200);
+});
+
+it("cancels an unread upload on every early refusal", async () => {
+  const handle = await fixture();
+  const refused = [
+    ["https://alternate.workers.dev/rpc/post/create", 404, {}],
+    ["/rpc/post/create", 404, { "cf-access-jwt-assertion": "invalid" }],
+    ["/%E0%A4%A", 400, {}],
+    ["/rpc/post/create", 400, { "cf-connecting-ip": "nope" }],
+    ["/rpc/post/create", 400, { "content-length": "-1" }],
+    ["/api/auth/admin/ban-user", 404, {}],
+    ["/live", 405, {}],
+    ["/media/p.webp", 405, {}],
+    ["/events/messages", 405, sessionCookie],
+    ["/settings", 405, {}],
+    ["/rpc/profile/uploadImage", 401, { "content-length": String(RPC_SMALL_BODY_BYTES + 1) }],
+  ] as const;
+  for (const [path, status, headers] of refused) {
+    const { request: upload, state } = unreadBody(path, { headers });
+    expect((await handle(upload)).status, path).toBe(status);
+    expect(state.cancelled, path).toBe(true);
+  }
+});
+
+it("streams the message events as they arrive and passes a client disconnect through", async () => {
+  let upstreamCancelled = false;
+  const handle = await fixture({
+    streamMessageEvents: () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            // Never closes: a buffering boundary would wait for the end of this body.
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode("retry: 5000\n\n"));
+            },
+            cancel() {
+              upstreamCancelled = true;
+            },
+          }),
+          { headers: { "content-type": "text/event-stream; charset=utf-8" } },
+        ),
+      ),
+  });
+  const response = await handle(request("/events/messages", { headers: sessionCookie }));
+  expect(response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
+  const reader = response.body?.getReader();
+  const first: unknown = (await reader?.read())?.value;
+  expect(first instanceof Uint8Array ? new TextDecoder().decode(first) : first).toBe(
+    "retry: 5000\n\n",
+  );
+  await reader?.cancel();
+  expect(upstreamCancelled).toBe(true);
+});
+
+it("answers 500 without details for anything a dependency throws, not only Errors", async () => {
+  const events: object[] = [];
+  // Typed as an Error for the lint rule, but a plain object at runtime: Hono only
+  // routes real Errors to onError.
+  const notAnError: Error = { name: "NotAnError", message: "token=private" };
+  const handle = await fixture({
+    handleRpc: () => Promise.reject(notAnError),
+    observe: (event) => {
+      events.push(event);
+    },
+  });
+  const response = await handle(request("/rpc/post/list"));
+  expect(response.status).toBe(500);
+  expect(await response.text()).toBe("Internal server error");
+  expectSecurityHeaders(response);
+  expect(events).toEqual([
+    { event: "request_failed", requestId: response.headers.get("x-request-id") },
+  ]);
+});
+
+it("drops a forged client address where no edge address is required, so it never reaches the page code", async () => {
+  const seen: string[] = [];
+  const handle = await fixture({
+    fetchAsset(request) {
+      seen.push(request.headers.get("x-mytuums-client-ip") ?? "absent");
+      return Promise.resolve(new Response("asset"));
+    },
+  });
+  // A query string makes /health and /live ordinary pages, which still skip the edge-address check.
+  for (const path of ["/health?x=1", "/live?x=1"])
+    for (const edge of ["", "not-an-ip"]) {
+      const forged = { ...sessionCookie, "cf-connecting-ip": edge };
+      const response = await handle(
+        request(path, { headers: { ...forged, "x-mytuums-client-ip": "198.51.100.2" } }),
+      );
+      expect(response.status, `${path} ${edge}`).toBe(200);
+      expect(seen.splice(0), `${path} ${edge}`).toEqual(["absent"]);
+    }
+});
+
+it("keeps every Set-Cookie header once on GET, HEAD and POST", async () => {
+  const cookies = [
+    "a=1; Path=/; HttpOnly",
+    "b=2; Path=/",
+    "c=3; Expires=Thu, 01 Jan 2032 00:00:00 GMT",
+  ];
+  const handle = await fixture({
+    handleAuth() {
+      const headers = new Headers();
+      for (const cookie of cookies) headers.append("set-cookie", cookie);
+      return Promise.resolve(new Response("ok", { headers }));
+    },
+  });
+  for (const method of ["GET", "HEAD", "POST"]) {
+    const response = await handle(request("/api/auth/get-session", { method }));
+    expect(response.headers.getSetCookie(), method).toEqual(cookies);
+  }
+});
+
+it("refuses HEAD on the message stream without opening it", async () => {
+  let opened = 0;
+  const handle = await fixture({
+    streamMessageEvents() {
+      opened += 1;
+      return Promise.resolve(new Response("stream"));
+    },
+  });
+  const response = await handle(
+    request("/events/messages", { method: "HEAD", headers: sessionCookie }),
+  );
+  expect(response.status).toBe(405);
+  expect(response.headers.get("allow")).toBe("GET");
+  expect(opened).toBe(0);
+});

@@ -13,6 +13,8 @@ const repoRoot = path.resolve(import.meta.dirname, "..");
 /** The suite's shared constants: server and web URLs, and the storage-state file path for a named fixture. */
 export const E2E = {
   serverUrl,
+  /** The E2E Worker's own loopback address, for harness-only calls. */
+  workerUrl: nodeServerUrl,
   webUrl,
   storageStateFor: (name: string) => path.join(import.meta.dirname, ".auth", `${name}.json`),
 } as const;

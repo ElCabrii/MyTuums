@@ -1,8 +1,9 @@
 # Target architecture
 
-Where the backend is going. Nothing here is built yet: today's system is in
-[architecture.md](architecture.md), and the work is in [the plans](../plans/README.md).
-Delete this page when the last plan is done.
+Where the backend is going. Only the Hono HTTP layer (plan 001) is built;
+the rest is not. Today's system is in [architecture.md](architecture.md), and
+the work is in [the plans](../plans/README.md). Delete this page when the last
+plan is done.
 
 ## Goal
 
@@ -14,7 +15,6 @@ features.
 
 | Part            | Today                                                        | Target                                          |
 | --------------- | ------------------------------------------------------------ | ----------------------------------------------- |
-| HTTP layer      | hand-written routing                                         | Hono                                            |
 | API             | oRPC at `/rpc`                                               | REST at `/api/v1`, described by an OpenAPI file |
 | Web API client  | oRPC client                                                  | client generated from the OpenAPI file          |
 | Database        | D1 (SQLite)                                                  | Postgres on PlanetScale, reached via Hyperdrive |

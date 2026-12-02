@@ -20,7 +20,7 @@ tests and the maintenance CLIs.
 | `worker/rate-limit-counter.ts`      | the API rate-limit Durable Object (`RateLimitCounter`)                                           |
 | `worker/auth-rate-limit-counter.ts` | Better Auth's separate counter (`AuthRateLimitCounter`)                                          |
 | `worker/link-transport.ts`          | outbound link fetches through the private `LINK_FETCHER` service                                 |
-| `src/worker-request-handler.ts`     | Web Request/Response routing and admission                                                       |
+| `src/worker-request-handler.ts`     | the Hono app: route order, admission middleware, body admission, response headers                |
 | `src/worker-response-headers.ts`    | native CSP, cache and response headers                                                           |
 | `src/worker-document.ts`            | bounded HTML transformation and metadata                                                         |
 | `src/public-heads.ts`               | per-route crawler heads for the SPA document                                                     |
@@ -34,6 +34,9 @@ tests and the maintenance CLIs.
 ## Change map
 
 - HTTP gates or headers: native handler/header modules, native tests, E2E HTTP contracts.
+  A new route goes in the Hono app in its place in the route order, and the
+  order table in [docs/architecture.md](../../docs/architecture.md#http-route-order-and-access-gates)
+  changes with it.
 - The message-event stream (`GET /events/messages`, session-gated between
   `/media` and the page gate): `worker/message-hub.ts`, the
   `streamMessageEvents` dependency in `src/worker-request-handler.ts`, the
@@ -58,6 +61,14 @@ tests and the maintenance CLIs.
   only through the API's hierarchy and audit guards.
 - Bound declared and actual bodies before framework parsing. Auth rate limiting
   runs before its lazy body stream is read; large RPC admission checks sessions.
+- Hono routes and middleware run in registration order, which is the HTTP route
+  order. Four Hono defaults are overridden and pinned by
+  `src/worker-request-handler.test.ts`: `getPath` returns the canonical path
+  (the default keeps `%2F` and trailing slashes); `onError` replaces the default
+  that logs the raw error; the outermost middleware clears `c.res` before
+  replacing it (Hono otherwise copies the old response's headers over the new
+  ones); and HEAD runs the GET route with its body stripped. Do not use
+  `hono/body-limit` (it trusts a declared length) or `c.req.param` for media keys.
 - Both rate-limit counters use separate SQLite Durable Objects. Failed counter
   access must not grant admission; no raw caller identifiers belong in logs.
 - Media authorization runs before storage access and again before delivery.

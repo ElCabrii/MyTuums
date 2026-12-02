@@ -38,7 +38,11 @@ interface Env {
   VIDEO_WORKFLOW: Workflow<{ entityId: string }>;
 }
 
+// Each browser test starts with fresh API budgets; the real limiter still runs inside it.
+let budgetGeneration = 0;
+
 async function application(env: Env) {
+  const limiter = createDistributedRateLimiter(env.API_COUNTERS);
   const db = createDatabase(env.DB);
   const sendEmail = async (email: OutgoingEmail) => {
     await env.MEDIA.put(`__e2e_emails/${crypto.randomUUID()}.json`, JSON.stringify(email));
@@ -70,7 +74,9 @@ async function application(env: Env) {
       db,
       webOrigin: E2E_WEB_ORIGIN,
       storage: createR2Storage(env.MEDIA),
-      rateLimiter: createDistributedRateLimiter(env.API_COUNTERS),
+      rateLimiter: {
+        consume: (key, policy) => limiter.consume(`${budgetGeneration}:${key}`, policy),
+      },
       appealToken: createAppealTokenSigner(E2E_AUTH_SECRET),
       emailSender: { send: sendEmail },
       messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
@@ -99,6 +105,10 @@ export default {
     const url = new URL(request.url);
     if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== "3101") {
       return new Response(null, { status: 404 });
+    }
+    if (request.method === "POST" && url.pathname === "/__e2e/fresh-budgets") {
+      budgetGeneration += 1;
+      return new Response(null, { status: 204 });
     }
     // This loopback-only fixture stands in for an authenticated Access edge.
     // The real application's signature verification still runs. Production
