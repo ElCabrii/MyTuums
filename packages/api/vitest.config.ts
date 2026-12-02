@@ -15,7 +15,7 @@ export default defineConfig({
           root: import.meta.dirname,
           environment: "node",
           include: ["src/**/*.test.ts"],
-          exclude: ["src/**/*.int.test.ts"],
+          exclude: ["src/**/*.int.test.ts", "src/pg/**"],
         },
       },
       {
@@ -24,11 +24,24 @@ export default defineConfig({
           root: import.meta.dirname,
           environment: "node",
           include: ["src/**/*.int.test.ts"],
+          exclude: ["src/pg/**"],
           // Each file has its own ephemeral workerd database; keep startup
           // bounded while running the existing integration portfolio.
           fileParallelism: false,
           testTimeout: 15_000,
           hookTimeout: 30_000,
+          env: integrationEnvironment,
+        },
+      },
+      {
+        test: {
+          name: "pg",
+          root: import.meta.dirname,
+          environment: "node",
+          include: ["src/pg/**/*.test.ts"],
+          fileParallelism: false,
+          testTimeout: 60_000,
+          hookTimeout: 180_000,
           env: integrationEnvironment,
         },
       },

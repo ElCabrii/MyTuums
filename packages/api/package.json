@@ -83,6 +83,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:pg": "vitest run --project pg",
     "reconcile:media": "tsx scripts/reconcile-media.ts",
     "prune:notifications": "tsx scripts/prune-notifications.ts",
     "games:seed": "tsx scripts/seed-games.ts",
