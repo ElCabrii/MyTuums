@@ -1,4 +1,5 @@
 import { waitForLinkFetcher } from "./link-fetcher-ready.js";
+import { waitForHealthy } from "./deploy-health.js";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -74,9 +75,11 @@ const config = z
   .parse(unstable_readConfig({ config: `${root}apps/server/${appConfiguration}` }));
 process.env.VITE_WEB_ORIGIN = config.vars.WEB_ORIGIN;
 process.env.VITE_GOOGLE_ANALYTICS = config.vars.GOOGLE_ANALYTICS;
-console.log(`Deploying verified ${target} commit ${commit}: build, migrations, jobs, application.`);
+console.log(
+  `Deploying verified ${target} commit ${commit}: build, link fetcher, migrations, jobs, application.`,
+);
 run(["build"]);
-run(["db:migrate", "--remote", `--environment=${environment}`]);
+// The link fetcher holds no database and must be ready before any schema change.
 run([
   "--filter",
   "@my-tuums/link-fetcher",
@@ -87,9 +90,10 @@ run([
   `wrangler.${environment}.jsonc`,
 ]);
 await waitForLinkFetcher(environment);
+run(["db:migrate", "--remote", `--environment=${environment}`]);
 run(["--filter", "@my-tuums/jobs", "exec", "wrangler", "deploy", "--config", appConfiguration]);
 run(["--filter", "@my-tuums/server", "exec", "wrangler", "deploy", "--config", appConfiguration]);
-if (target === "production")
+if (target === "production") {
   run([
     "--filter",
     "@my-tuums/branding",
@@ -99,6 +103,13 @@ if (target === "production")
     "--config",
     "wrangler.production.jsonc",
   ]);
-console.log(
-  "Deployment commands completed. Verify health and provider behavior before reopening writes or schedules.",
-);
+  await waitForHealthy(config.vars.WEB_ORIGIN);
+  console.log(
+    "Production is deployed and its /health reports ok. Verify provider behavior before reopening writes or schedules.",
+  );
+} else {
+  // Preview's /health sits behind Cloudflare Access; a plain request only gets its login page.
+  console.log(
+    "Preview deployment commands completed. Verify preview /health through Access and provider behavior before reopening writes or schedules.",
+  );
+}
