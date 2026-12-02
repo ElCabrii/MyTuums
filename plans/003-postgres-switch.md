@@ -24,7 +24,8 @@
    and storage belong to the same environment.
 5. Write a copy tool. It reads D1, writes Postgres and can be run again safely. It compares
    row counts and a checksum for every table, and checks all links between tables.
-6. Add a maintenance mode that blocks writes **and** pauses the minute job.
+6. Set the app's placement to `aws:eu-central-1`, and compare speed before and after on preview.
+7. Add a maintenance mode that blocks writes **and** pauses the minute job.
 
 ## Rehearse on preview
 

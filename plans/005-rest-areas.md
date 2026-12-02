@@ -18,6 +18,12 @@ Small areas come first. Each row is one PR.
 | Messages and groups        | 17    | private media; voice notes; live updates                           |
 | Moderation and appeals     | 20    | roles; the one signed-out write; history of actions                |
 
+## Layout
+
+Each area gets `contract.ts` (routes), `routes.ts` (read input, pick fields), `service.ts` (rules) and
+`queries.ts` (SQL). Skip `service.ts` for a simple read. Split `post.list` into separate routes for
+feeds, profiles, replies and bookmarks.
+
 ## For each area
 
 1. List its calls from `packages/api/src/router.ts` and its files. Do not trust a written list.
