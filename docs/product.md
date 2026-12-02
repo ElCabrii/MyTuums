@@ -93,7 +93,9 @@ menu; the navigation bar has no standalone theme button.
   hop, only the scheme's own port dialled, and size and time caps on the
   fetch. A URL is fetched at most once per revalidation window and cached by
   URL, so every post carrying it shares one card; a URL with no Open Graph
-  payload is cached as "no card" the same way. The post's stored text is never
+  payload is cached as "no card" the same way (a week). When MyTuums's own link
+  service is busy or unavailable nothing is learned about the link: a saved card
+  is kept as it is and the URL is tried again after about a minute. The post's stored text is never
   modified. A fetched lead image is stored in the media bucket and served
   from `/media/` like any other object, never hot-linked from the target.
   Every failure mode — a dead or refused target, a timeout, a missing payload
@@ -651,10 +653,14 @@ A role can only be granted or revoked by someone strictly above it.
 - **Queue.** Moderators see unresolved reports grouped by target, merged with
   every independently open appeal, newest first. Resolving a case marks it
   actioned or dismissed.
-- **Moderator powers.** Remove and restore posts; suspend and unsuspend users
-  for a fixed term between one hour and one year.
-- **Staff powers.** Everything a moderator can do, plus permanent bans and
-  unbans, granting and revoking roles, the team view and the audit log.
+- **Moderator powers.** Remove and restore posts; suspend users for a fixed
+  term between one hour and one year. A moderator may extend a live suspension
+  but cannot lift or shorten it directly; an expired suspension does not count.
+  Overturning an appeal does lift it, and nobody may review an appeal against
+  their own action.
+- **Staff powers.** Everything a moderator can do, plus lifting or shortening a
+  suspension directly, permanent bans and unbans, granting and revoking
+  roles, the team view and the audit log.
 - **Notification.** Every moderation action on a user's content or account
   emails the affected user with the reason the moderator wrote — including
   when an action is undone — and leaves an in-app notification saying the
@@ -701,12 +707,14 @@ it. Every account has exactly one; `user` by default. _Avoid:_ rank,
 clearance.
 
 **Moderator** — the `moderator` role. Works the queue: resolves reports,
-removes and restores posts, applies timed suspensions, reviews appeals. Cannot
-appoint or demote anyone and cannot ban permanently. _Avoid:_ mod, helper.
+removes and restores posts, applies timed suspensions (and may extend one, never
+shorten it directly), reviews appeals it did not decide. Cannot appoint or
+demote anyone, lift a suspension directly, or ban permanently; overturning an
+appeal does lift it. _Avoid:_ mod, helper.
 
-**Staff** — the `staff` role. Everything a moderator can do, plus permanent
-bans, managing moderators, the team view and the audit log. _Avoid:_ admin,
-supermod.
+**Staff** — the `staff` role. Everything a moderator can do, plus lifting or
+shortening a suspension directly, permanent bans, managing moderators, the team
+view and the audit log. _Avoid:_ admin, supermod.
 
 **Admin** — the `admin` role, the top of the hierarchy: everything staff can
 do, plus managing staff. _Avoid:_ owner, superuser.

@@ -936,6 +936,7 @@
   "video_reject_unreadable": "Les propriétés de cette vidéo n’ont pas pu être lues, elle ne peut donc pas être envoyée. Essayez de la réexporter.",
   "video_uploaded": "Téléversement terminé — prêt quand vous l'êtes.",
   "video_upload_paused": "Envoi interrompu. Les parties envoyées sont conservées ; reprenez pour continuer.",
+  "video_upload_limit": "Vous avez déjà {max} envois de vidéo inachevés. Terminez-en ou supprimez-en un, puis reprenez.",
   "video_upload_progress": "Envoi de la vidéo… {percent} %",
   "video_upload_label": "Progression de l’envoi de la vidéo",
   "video_resume": "Reprendre l’envoi",

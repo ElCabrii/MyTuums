@@ -432,8 +432,11 @@ need the Access-protected deployed checks.
    bounded excerpt, or the reported account and its effective ban state —
    loaded for the page after the merge and the slice, so a row says which
    case to open rather than only how many are waiting.
-3. **Action.** Removals and suspensions are `moderatorProcedure`; bans, role
-   changes, the team view and audit log are `staffProcedure`. The wrappers in
+3. **Action.** Removals and suspensions are `moderatorProcedure`; bans,
+   unbans (so lifting a suspension directly; overturning an appeal lifts it
+   instead), role changes, the team view and audit log are `staffProcedure`.
+   Inside the suspension batch a moderator's new expiry
+   must not fall short of a live one (staff may shorten). The wrappers in
    `packages/api/src/moderation-actions.ts` call guarded D1 batches owned by
    `moderation-post.ts` and `moderation-user.ts`. Each batch owns state checks,
    report stamps, session revocation where applicable, the audit and in-app

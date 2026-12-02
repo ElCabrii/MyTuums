@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
+import { ORPCError } from "@orpc/client";
 import { installTestClient } from "@/lib/orpc";
 import type {
   VideoPreflightRejection,
@@ -8,6 +9,7 @@ import type {
 } from "@/lib/video-preflight";
 import {
   clearVideoUploadFamilies,
+  resumeVideoUploadAtomFamily,
   selectVideoAtomFamily,
   videoDraftAtomFamily,
 } from "@/atoms/video-upload";
@@ -98,5 +100,64 @@ describe("selectVideoAtomFamily", () => {
         bytes: FILE_BYTES,
       }),
     );
+  });
+});
+
+describe("resumeVideoUploadAtomFamily", () => {
+  const limitError = () =>
+    new ORPCError("TOO_MANY_REQUESTS", {
+      message: "You already have 3 unfinished video uploads.",
+      data: { code: "VIDEO_UPLOAD_LIMIT" },
+    });
+
+  it("stops at once at the unfinished-upload limit instead of retrying", async () => {
+    const store = createStore();
+    begin.mockRejectedValueOnce(limitError());
+
+    await store.set(selectVideoAtomFamily("composer"), file, verifyingWith({ ok: true }));
+
+    await vi.waitFor(
+      () => expect(store.get(videoDraftAtomFamily("composer"))).toMatchObject({ status: "limit" }),
+      { timeout: 5000 },
+    );
+    expect(begin).toHaveBeenCalledTimes(1);
+  });
+
+  it("resumes after a limit once a place is free", async () => {
+    const store = createStore();
+    begin.mockRejectedValueOnce(limitError());
+    await store.set(selectVideoAtomFamily("composer"), file, verifyingWith({ ok: true }));
+    await vi.waitFor(
+      () => expect(store.get(videoDraftAtomFamily("composer"))).toMatchObject({ status: "limit" }),
+      { timeout: 5000 },
+    );
+
+    await store.set(resumeVideoUploadAtomFamily("composer"));
+
+    await vi.waitFor(() =>
+      expect(store.get(videoDraftAtomFamily("composer"))).toMatchObject({ status: "uploaded" }),
+    );
+    expect(begin).toHaveBeenCalledTimes(2);
+  });
+
+  it("still retries an ordinary rate limit and ends paused", async () => {
+    const store = createStore();
+    const rateLimit = () =>
+      new ORPCError("TOO_MANY_REQUESTS", {
+        message: "You're doing that too fast.",
+        data: { retryAfterSeconds: 5 },
+      });
+    begin
+      .mockRejectedValueOnce(rateLimit())
+      .mockRejectedValueOnce(rateLimit())
+      .mockRejectedValueOnce(rateLimit());
+
+    await store.set(selectVideoAtomFamily("composer"), file, verifyingWith({ ok: true }));
+
+    await vi.waitFor(
+      () => expect(store.get(videoDraftAtomFamily("composer"))).toMatchObject({ status: "paused" }),
+      { timeout: 8000 },
+    );
+    expect(begin).toHaveBeenCalledTimes(3);
   });
 });

@@ -936,6 +936,7 @@
   "video_reject_unreadable": "That video’s properties could not be read, so it cannot be uploaded. Try re-exporting it.",
   "video_uploaded": "Upload complete — ready when you are.",
   "video_upload_paused": "Upload interrupted. Your completed parts are saved; resume to continue.",
+  "video_upload_limit": "You already have {max} unfinished video uploads. Finish or remove one, then resume.",
   "video_upload_progress": "Uploading video… {percent}%",
   "video_upload_label": "Video upload progress",
   "video_resume": "Resume upload",

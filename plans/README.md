@@ -7,7 +7,7 @@ Follow the order below. The table design is in
 | Order | Plan                          | Result                                     | Needs owner's OK         | Status      |
 | ----- | ----------------------------- | ------------------------------------------ | ------------------------ | ----------- |
 | 1     | [001](001-hono-shell.md)      | Hono handles requests; users see no change | no                       | IN PROGRESS |
-| 2     | [007](007-fix-today.md)       | Known problems are fixed                   | no                       | TODO        |
+| 2     | [007](007-fix-today.md)       | Known problems are fixed                   | no                       | IN PROGRESS |
 | 3     | [008](008-safer-base.md)      | Packages, tests and deploys are ready      | no                       | TODO        |
 | 4     | [002](002-postgres-code.md)   | The code and tests run on Postgres         | no                       | TODO        |
 | 5     | [003](003-postgres-switch.md) | Preview, then production, use Postgres     | **yes, at each step**    | TODO        |

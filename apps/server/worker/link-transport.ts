@@ -1,24 +1,43 @@
 import { z } from "zod";
-import type { LinkFetchTransport } from "../../../packages/api/src/link-card-http.js";
+import {
+  LinkServiceUnavailableError,
+  type LinkFetchTransport,
+} from "../../../packages/api/src/link-card-http.js";
 
 type LinkServiceInput = { hostname: string } | { url: string };
+
+/**
+ * Statuses that mean our service could not take the request: the container
+ * platform (429, 500, 503) and the fetcher's own busy answer (503). The
+ * fetcher's 502 is about the link itself and is not in this set.
+ */
+const UNAVAILABLE_STATUSES = new Set([429, 500, 503, 504]);
 
 /** A private service binding carries only target URLs, never browser credentials. */
 export function createWorkerLinkTransport(service: {
   fetch(request: Request): Promise<Response>;
 }): LinkFetchTransport {
   async function call(path: string, input: LinkServiceInput, signal?: AbortSignal) {
-    const response = await service.fetch(
-      new Request(`https://link-fetcher.internal${path}`, {
-        method: "POST",
-        body: JSON.stringify(input),
-        headers: { "content-type": "application/json" },
-        signal,
-      }),
-    );
+    let response: Response;
+    try {
+      response = await service.fetch(
+        new Request(`https://link-fetcher.internal${path}`, {
+          method: "POST",
+          body: JSON.stringify(input),
+          headers: { "content-type": "application/json" },
+          signal,
+        }),
+      );
+    } catch (error) {
+      // The caller's own deadline or abort is not a service failure.
+      if (signal?.aborted) throw error;
+      throw new LinkServiceUnavailableError();
+    }
     if (!response.ok) {
       await response.body?.cancel();
-      throw new Error("Link fetch unavailable.");
+      throw UNAVAILABLE_STATUSES.has(response.status)
+        ? new LinkServiceUnavailableError()
+        : new Error("Link fetch unavailable.");
     }
     return response;
   }

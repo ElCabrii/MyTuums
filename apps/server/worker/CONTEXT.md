@@ -61,7 +61,7 @@ entrypoint, bind `MESSAGE_HUB` with its own `new_sqlite_classes` migration
 from `@my-tuums/api/message-events`. Unlike the counters, the hub holds no
 durable state at all: D1 is the single source of truth, events carry ids
 only, and a failed or missed push loses nothing — clients refetch on
-reconnect and focus. Connections are bounded (three per user, oldest
+reconnect and focus. Connections are bounded (twenty per user, oldest
 evicted), keep-alive runs every 25 seconds, and each stream is closed by the
 server after ten minutes so EventSource reconnects through the route, which
 re-authorizes the session — that bound is the revocation cadence. A failed
@@ -112,7 +112,9 @@ policies; the browser-facing response is built separately and stays
 argument), so a miss is not delayed by the write. Any cache failure —
 including runtimes without a functional Cache API, such as Workers behind
 Cloudflare Access in preview — falls back to the uncached R2 path. Only
-aggregate hit/miss/error events are observed, never keys or viewer ids.
+aggregate hit/miss/error events are observed, never keys or viewer ids. An
+ordinary lookup that finds nothing records `media_cache_miss`; a cache that
+cannot answer is not a miss (a failed write records `media_cache_population_failed`).
 
 The Images binding produces WebP at quality 80 with scale-down and still-image
 output. GIFs bypass transformation intact. R2 needs a known upload length, so
@@ -174,6 +176,9 @@ metadata. Construct it with one environment's services, asset binding and media
 resources. `index.ts` constructs those services from validated environment
 configuration. `link-transport.ts` delegates outbound HTTP to the private `LINK_FETCHER` service;
 its Cloudflare Container preserves Node connection-time DNS and TLS validation.
+The transport throws `LinkServiceUnavailableError` for HTTP 429, 500, 503, 504 or a
+throwing service call (not for the caller's own abort); the API retries that after
+a minute instead of caching "no card" for a week.
 
 `tests/rpc-media-entry.ts` exercises this composition with real RPC/auth, D1, R2,
 Images and both Durable Object counters. Access uses ephemeral RSA keys served

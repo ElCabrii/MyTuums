@@ -68,6 +68,8 @@ it("serves authorized R2 images and derives bounded variants in the Worker runti
     expect(source.headers.get("location")).toBeNull();
     expect(source.headers.get("x-content-type-options")).toBe("nosniff");
     expect(Buffer.from(await source.arrayBuffer())).toEqual(bytes);
+    // Plan 007: an ordinary cache miss is recorded, by name only.
+    expect(source.headers.get("x-media-events")).toBe("media_cache_miss");
 
     const derived = await worker.fetch(`https://media.test/${variant}`, { headers });
     expect(derived.status).toBe(200);
@@ -164,6 +166,18 @@ it("serves authorized R2 images and derives bounded variants in the Worker runti
       .toBe(200);
     const cachedOnly = await worker.fetch(`https://media.test/${key}`, { headers });
     expect(Buffer.from(await cachedOnly.arrayBuffer())).toEqual(bytes);
+    expect(cachedOnly.headers.get("x-media-events")).toBe("media_cache_hit");
+
+    // A cache that cannot answer at all is not a miss: the image is still
+    // served from R2, and only the separate population error may be recorded.
+    const unavailableKey = "avatars/owner/44444444-4444-4444-8444-444444444444.png";
+    await bucket.put(unavailableKey, bytes, { httpMetadata: { contentType: "image/png" } });
+    const noCache = await worker.fetch(`https://media.test/${unavailableKey}`, {
+      headers: { "x-authorized-key": unavailableKey, "x-cache-unavailable": "1" },
+    });
+    expect(noCache.status).toBe(200);
+    expect(Buffer.from(await noCache.arrayBuffer())).toEqual(bytes);
+    expect(noCache.headers.get("x-media-events")).not.toContain("media_cache_miss");
     expect(
       (
         await worker.fetch(`https://media.test/${key}`, {
