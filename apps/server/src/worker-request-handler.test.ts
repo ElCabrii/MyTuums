@@ -980,3 +980,38 @@ it("drops a forged client address where no edge address is required, so it never
       expect(seen.splice(0), `${path} ${edge}`).toEqual(["absent"]);
     }
 });
+
+it("keeps every Set-Cookie header once on GET, HEAD and POST", async () => {
+  const cookies = [
+    "a=1; Path=/; HttpOnly",
+    "b=2; Path=/",
+    "c=3; Expires=Thu, 01 Jan 2032 00:00:00 GMT",
+  ];
+  const handle = await fixture({
+    handleAuth() {
+      const headers = new Headers();
+      for (const cookie of cookies) headers.append("set-cookie", cookie);
+      return Promise.resolve(new Response("ok", { headers }));
+    },
+  });
+  for (const method of ["GET", "HEAD", "POST"]) {
+    const response = await handle(request("/api/auth/get-session", { method }));
+    expect(response.headers.getSetCookie(), method).toEqual(cookies);
+  }
+});
+
+it("refuses HEAD on the message stream without opening it", async () => {
+  let opened = 0;
+  const handle = await fixture({
+    streamMessageEvents() {
+      opened += 1;
+      return Promise.resolve(new Response("stream"));
+    },
+  });
+  const response = await handle(
+    request("/events/messages", { method: "HEAD", headers: sessionCookie }),
+  );
+  expect(response.status).toBe(405);
+  expect(response.headers.get("allow")).toBe("GET");
+  expect(opened).toBe(0);
+});
