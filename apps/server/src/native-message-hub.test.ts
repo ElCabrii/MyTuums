@@ -146,20 +146,25 @@ it("keeps one user's events out of another user's hub", async () => {
   await bob.reader.cancel();
 });
 
-it("bounds one user to three connections, evicting the oldest", async () => {
-  const oldest = await connect("capped-user");
-  const second = await connect("capped-user");
-  const third = await connect("capped-user");
-  // The fourth connection evicts the oldest, not the newest.
-  const fourth = await connect("capped-user");
-
-  expect((await oldest.read()).done).toBe(true);
-
+it("bounds one user to twenty connections, evicting the oldest", async () => {
+  // A fourth open tab must not evict a third: twenty fit.
+  const connections = [];
+  for (let tab = 0; tab < 20; tab += 1) connections.push(await connect("capped-user"));
   await HUBS.getByName("capped-user").publish({ kind: "unread" });
-  for (const connection of [second, third, fourth]) {
+  for (const connection of connections) {
     expect((await connection.read()).chunk).toContain(`"kind":"unread"`);
   }
-  for (const connection of [oldest, second, third, fourth]) {
+
+  // The twenty-first connection evicts the oldest, not the newest.
+  const newest = await connect("capped-user");
+  const [oldest, ...kept] = connections;
+  expect((await oldest!.read()).done).toBe(true);
+
+  await HUBS.getByName("capped-user").publish({ kind: "unread" });
+  for (const connection of [...kept, newest]) {
+    expect((await connection.read()).chunk).toContain(`"kind":"unread"`);
+  }
+  for (const connection of [...connections, newest]) {
     await connection.reader.cancel();
   }
 });

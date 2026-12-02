@@ -58,7 +58,7 @@ entrypoint, bind `MESSAGE_HUB` with its own `new_sqlite_classes` migration
 from `@my-tuums/api/message-events`. Unlike the counters, the hub holds no
 durable state at all: D1 is the single source of truth, events carry ids
 only, and a failed or missed push loses nothing — clients refetch on
-reconnect and focus. Connections are bounded (three per user, oldest
+reconnect and focus. Connections are bounded (twenty per user, oldest
 evicted), keep-alive runs every 25 seconds, and each stream is closed by the
 server after ten minutes so EventSource reconnects through the route, which
 re-authorizes the session — that bound is the revocation cadence. A failed
