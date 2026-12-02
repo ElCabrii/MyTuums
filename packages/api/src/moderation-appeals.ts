@@ -12,6 +12,7 @@ import { noteInput } from "./moderation-inputs.js";
 import { postAttachmentsSelection } from "./post-media.js";
 import { baseProcedure, moderatorProcedure, protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
+import { textInput } from "./text-input.js";
 
 /**
  * The three appeal procedures: `appealOpen` — the app's ONE public surface (a
@@ -107,7 +108,9 @@ export const appealsRouter = {
       z.object({
         token: z.string().min(1).max(APPEAL_TOKEN_MAX_LENGTH).optional(),
         postId: z.uuid().optional(),
-        reason: z.string().trim().min(APPEAL_REASON_MIN_LENGTH).max(APPEAL_REASON_MAX_LENGTH),
+        reason: textInput(
+          z.string().trim().min(APPEAL_REASON_MIN_LENGTH).max(APPEAL_REASON_MAX_LENGTH),
+        ),
       }),
     )
     .handler(({ input, context }) => openAppeal(context, input)),

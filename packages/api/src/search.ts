@@ -14,6 +14,7 @@ import { containsText, matchesUsernamePrefix, foldHandleQuery } from "./search-t
 import { postSelection } from "./posts.js";
 import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
+import { containsNullCharacter } from "@my-tuums/auth/rules";
 import { publicUserColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
 import { invisibleAuthor, privatePostHidden, visibleUser } from "./visibility.js";
 
@@ -110,6 +111,11 @@ export const searchRouter = {
     .handler(async ({ input, context }) => {
       const viewerId = context.user.id;
 
+      // A NUL query matches nothing and must never reach SQL: Postgres cannot
+      // bind the character, and the answer a person gets is "no results",
+      // not an error.
+      if (containsNullCharacter(input.q)) return { users: [], games: [], posts: [] };
+
       const users = await context.db
         .select(searchUserSelection(viewerId))
         .from(user)
@@ -176,6 +182,8 @@ export const searchRouter = {
     .handler(async ({ input, context }) => {
       const viewerId = context.user.id;
 
+      if (containsNullCharacter(input.q)) return { items: [], nextCursor: null };
+
       const filters = [
         matchesUserQuery(input.q),
         // The visibility filter (issue #38): banned and blocked accounts are
@@ -220,6 +228,10 @@ export const searchRouter = {
     )
     .handler(async ({ input, context }) => {
       const viewerId = context.user.id;
+
+      if (containsNullCharacter(input.q)) {
+        return { items: [], nextCursor: null, gameMentions: {} };
+      }
 
       const filters = [
         containsText(post.content, input.q),

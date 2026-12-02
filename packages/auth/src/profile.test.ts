@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NULL_CHARACTER_MESSAGE } from "./rules.js";
 import {
   MANAGED_IMAGE_MESSAGE,
   PROVIDER_IMAGE_MAX_URL_LENGTH,
@@ -50,5 +51,15 @@ describe("validateProfileFieldsHook image policy", () => {
     await expect(
       validateProfileFieldsHook({ image: "", bannerImage: "" }, "none"),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("validateProfileFieldsHook null character", () => {
+  it("refuses U+0000 in the display name, bio and handle with the shared sentence", () => {
+    for (const field of ["name", "bio", "username"] as const) {
+      expect(() => validateProfileFieldsHook({ [field]: "hello\u0000world" }, "none")).toThrowError(
+        expect.objectContaining({ message: NULL_CHARACTER_MESSAGE }),
+      );
+    }
   });
 });

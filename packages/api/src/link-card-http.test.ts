@@ -722,3 +722,14 @@ describe("parseOpenGraphMetadata", () => {
     expect(metadata!.imageUrl).toBeNull();
   });
 });
+
+it("drops NUL from preview text, written directly or as an entity", () => {
+  for (const nul of ["\0", "&#0;", "&#x0;"]) {
+    const text = `be${nul}fore`;
+    const metadata = parseOpenGraphMetadata(
+      `<meta property="og:title" content="${text}"><meta property="og:description" content="${text}"><meta property="og:site_name" content="${text}">`,
+      new URL("https://example.com/"),
+    );
+    expect(metadata).toMatchObject({ title: "before", description: "before", siteName: "before" });
+  }
+});

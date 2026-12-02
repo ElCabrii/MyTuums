@@ -316,6 +316,29 @@ export function hasCompletedOnboarding(
 }
 
 // --------------------------------------------------------------------------
+// The NUL character
+// --------------------------------------------------------------------------
+
+/**
+ * Rejection for any text people write that carries U+0000. Postgres cannot
+ * store the null character in a text column, so refusing it with a sentence is
+ * the difference between a clear validation error now and a database error
+ * after the move. Search queries are deliberately exempt: a NUL in a query
+ * answers "no matches", not this rejection.
+ */
+export const NULL_CHARACTER_MESSAGE =
+  "That text contains a character we can't save. Please remove it and try again.";
+
+/**
+ * Whether a string carries U+0000. Stated once here because both enforcement
+ * halves read it: the oRPC input schemas in `packages/api` (through the one
+ * shared Zod rule there) and the Better Auth profile hooks in this package.
+ */
+export function containsNullCharacter(value: string): boolean {
+  return value.includes("\u0000");
+}
+
+// --------------------------------------------------------------------------
 // Display name
 // --------------------------------------------------------------------------
 

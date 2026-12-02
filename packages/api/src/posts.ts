@@ -55,6 +55,8 @@ import {
 import { RATE_LIMITS } from "./rate-limit.js";
 import { jsonDecoder, runSql, textIn } from "./sql.js";
 import { containsText } from "./search-text.js";
+import { textInput } from "./text-input.js";
+import { containsNullCharacter } from "@my-tuums/auth/rules";
 import {
   invisibleAuthor,
   invisibleAuthorOf,
@@ -1245,7 +1247,7 @@ async function hydrateRankSuggestions(
  * the trim and the length bound have exactly one definition. Trimming first
  * is what keeps whitespace from persisting as fake content on either path.
  */
-const postContentInput = z.string().trim().max(POST_MAX_LENGTH);
+const postContentInput = textInput(z.string().trim().max(POST_MAX_LENGTH));
 
 /**
  * The `post` procedure group: create (posts, replies and quotes), edit,
@@ -1770,6 +1772,12 @@ export const postRouter = {
         throw new ORPCError("UNAUTHORIZED");
       }
       const viewerId = context.user?.id ?? null;
+
+      // A NUL in a search query is a no-match, not a validation error: the
+      // request never reaches SQL with a string Postgres cannot bind.
+      if (input.q && containsNullCharacter(input.q)) {
+        return { items: [], nextCursor: null, gameMentions: {}, ranking: null };
+      }
 
       // The ranked feeds (issue #305): the home For you (global) and
       // Following tabs and Discover serve from the one scorer, each over its

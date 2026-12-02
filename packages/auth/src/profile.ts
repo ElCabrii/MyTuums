@@ -20,12 +20,14 @@
 import { APIError } from "better-auth/api";
 import {
   BIO_TOO_LONG_MESSAGE,
+  containsNullCharacter,
   isBioWithinLimit,
   isLocalePreference,
   isNameWithinLimit,
   isThemePreference,
   LOCALE_PREFERENCE_INVALID_MESSAGE,
   NAME_TOO_LONG_MESSAGE,
+  NULL_CHARACTER_MESSAGE,
   THEME_PREFERENCE_INVALID_MESSAGE,
   truncateName,
 } from "./rules.js";
@@ -53,6 +55,7 @@ type BetterAuthFieldValue = string | number | boolean | Date | object | null | u
 export interface ProfileFieldWrite {
   name?: BetterAuthFieldValue;
   bio?: BetterAuthFieldValue;
+  username?: BetterAuthFieldValue;
   image?: BetterAuthFieldValue;
   bannerImage?: BetterAuthFieldValue;
   imageOriginal?: BetterAuthFieldValue;
@@ -161,6 +164,19 @@ export function shortenedName(user: ProfileFieldWrite): string | null {
 }
 
 /**
+ * Refuses U+0000 in any text field this hook owns. Postgres cannot store the
+ * character, and D1's tolerance today is not a promise for the move. Run
+ * before the length checks so a NUL gets the sentence about the character,
+ * not a misleading length complaint.
+ */
+function assertNoNullCharacter<Value>(value: Value): void {
+  const text = stringFieldValue(value);
+  if (text !== null && containsNullCharacter(text)) {
+    throw new APIError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
+  }
+}
+
+/**
  * The rule Better Auth runs before a user row is created or updated, beside
  * `validateDateOfBirthHook`.
  *
@@ -179,6 +195,12 @@ export function validateProfileFieldsHook(
   user: ProfileFieldWrite,
   imagePolicy: ImageWritePolicy,
 ): Promise<void> {
+  // A handle's charset rule already refuses U+0000, but the same sentence as
+  // name and bio keeps one rejection for one character.
+  assertNoNullCharacter(user.username);
+  assertNoNullCharacter(user.name);
+  assertNoNullCharacter(user.bio);
+
   // Measured untrimmed, unlike the browser's counterpart: what this hook is
   // about to store is exactly what arrived, so that is what has to fit.
   if (!isBlank(user.bio)) {
