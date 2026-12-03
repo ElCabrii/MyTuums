@@ -623,13 +623,22 @@ export async function failWrites(on: string): Promise<() => Promise<void>> {
  */
 export function videoPlaybackColumns(
   playback: {
-    width: number;
-    height: number;
-    duration: number;
-    captionLanguage: string | null;
+    width?: number;
+    height?: number;
+    duration?: number;
+    captionLanguage?: string | null;
   } | null,
 ) {
-  return { playback };
+  // SAFETY: a complete playback is what every caller passes except the
+  // deliberate malformed fixtures, which D1's column path rejects regardless.
+  return {
+    playback: playback as {
+      width: number;
+      height: number;
+      duration: number;
+      captionLanguage: string | null;
+    } | null,
+  };
 }
 
 /** Resolve a link card as a procedure would: D1 reads the context directly. */

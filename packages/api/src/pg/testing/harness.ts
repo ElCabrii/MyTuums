@@ -605,10 +605,10 @@ export async function failWrites(on: string): Promise<() => Promise<void>> {
  */
 export function videoPlaybackColumns(
   playback: {
-    width: number;
-    height: number;
-    duration: number;
-    captionLanguage: string | null;
+    width?: number;
+    height?: number;
+    duration?: number;
+    captionLanguage?: string | null;
   } | null,
 ) {
   return {
@@ -646,11 +646,12 @@ export async function runClientSql<T = unknown>(
 ): Promise<T[]> {
   let index = 0;
   const converted = text.replace(/\?/g, () => `$${(index += 1)}`);
-  const client = (
-    database as unknown as {
-      $client: { query<T>(text: string, params: unknown[]): Promise<{ rows: T[] }> };
-    }
-  ).$client;
+  type PgClientDatabase = Context["db"] & {
+    $client: { query<T>(text: string, params: unknown[]): Promise<{ rows: T[] }> };
+  };
+  // SAFETY: drizzle's node-postgres handle keeps the driver client on `$client`;
+  // the schema-derived type omits it.
+  const client = (database as PgClientDatabase).$client;
   const result = await client.query<T>(converted, params);
   return result.rows;
 }
@@ -677,9 +678,12 @@ export async function messageReportSnapshot(database: Context["db"], targetId: s
     .from(report)
     .where(and(eq(report.targetType, "message"), eq(report.targetId, targetId)))
     .limit(1);
-  return parseStoredMessageReportSnapshot(
-    (row?.snapshotJson ?? null) as Parameters<typeof parseStoredMessageReportSnapshot>[0],
-  );
+  // SAFETY: jsonb columns come back already parsed; the parser accepts the
+  // stored document shape and returns null for anything else.
+  const stored = (row?.snapshotJson ?? null) as Parameters<
+    typeof parseStoredMessageReportSnapshot
+  >[0];
+  return parseStoredMessageReportSnapshot(stored);
 }
 
 /** The user a `case_resolved` audit row names as its target. */

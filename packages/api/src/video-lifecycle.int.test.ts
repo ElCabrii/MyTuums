@@ -215,7 +215,7 @@ it("refuses missing or out-of-policy Stream metadata in both the adapter and dat
     await expect(
       db
         .update(video)
-        .set({ state: "ready", ...videoPlaybackColumns(malformed as never) })
+        .set({ state: "ready", ...videoPlaybackColumns(malformed) })
         .where(eq(video.id, item.id)),
     ).rejects.toThrow();
   }

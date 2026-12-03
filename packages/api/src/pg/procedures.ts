@@ -1,6 +1,7 @@
 import { getClientIp } from "@my-tuums/auth/client-ip";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { ORPCError, os } from "@orpc/server";
+import { z } from "zod";
 import {
   hasCompletedOnboarding,
   hasCurrentLegalConsent,
@@ -19,45 +20,41 @@ import { roleAtLeast, type UserRole } from "../roles.js";
  * A NUL in a `q` search query is the one deliberate exception: search answers
  * "no matches" (an empty list), exactly as it does on D1.
  */
-export function containsNul(value: unknown, seen = new Set<object>(), root = true): boolean {
-  if (typeof value === "string") return value.includes("\u0000");
-  if (value === null || typeof value !== "object") return false;
-  if (value instanceof File || value instanceof Blob) return false;
-  if (seen.has(value)) return false;
-  seen.add(value);
-  if (Array.isArray(value)) return value.some((item) => containsNul(item, seen, false));
-  return Object.entries(value).some(
-    ([key, item]) => !(root && key === "q") && containsNul(item, seen, false),
-  );
+export type InputTree =
+  | string
+  | number
+  | boolean
+  | null
+  | File
+  | Blob
+  | readonly InputTree[]
+  | { readonly [key: string]: InputTree };
+
+const STRING = z.string();
+const NUL_MARKER = "MYTUUMS_NUL_MARKER";
+
+export function containsNul(input: InputTree | undefined): boolean {
+  // JSON serialisation walks nested arrays and objects; File and Blob become
+  // `{}`, so their bytes are never inspected. A string carrying a NUL is
+  // replaced by a marker, which the result is then searched for.
+  const text = JSON.stringify(input, (key: string, value: InputTree) => {
+    if (key === "q") return undefined;
+    const string = STRING.safeParse(value);
+    return string.success && string.data.includes("\u0000") ? NUL_MARKER : value;
+  });
+  return text?.includes(NUL_MARKER) ?? false;
 }
 
 const base = os.$context<Context>().use((options) => {
-  // oRPC types a base middleware without an input generic; the validated input
-  // is still on the options at runtime, after schema validation and before
-  // the handler.
-  const input = (options as { input?: unknown }).input;
+  // SAFETY: oRPC stores the schema-validated input on the middleware options;
+  // the base middleware's type omits the input generic.
+  const input = (options as { input?: InputTree }).input;
   if (containsNul(input)) {
     throw new ORPCError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
   }
   return options.next();
 });
 
-/**
- * The session-less base procedure — the app's one public surface.
- *
- * Every procedure in this app is built from `protectedProcedure` (issue #36);
- * this export is the single exception, used by exactly one procedure
- * (`moderation.appealOpen`), which is capability-gated by an HMAC token
- * rather than by a session — a suspended or banned user cannot sign in, so
- * the appeal link in their email must work signed-out. The hole exists so a
- * banned account can be heard, not as a door: nothing else may build from it.
- *
- * The one procedure that does build from it is not unthrottled for that:
- * `appealOpen` consumes a budget keyed on the capability the caller
- * presented (see `rateLimitCapability` below) — the `rateLimit` middleware
- * cannot apply here because it keys on a session that this procedure has no
- * guarantee of.
- */
 export const baseProcedure = base;
 
 /** The session user, once a session is guaranteed to exist — what `protectedProcedure` adds to `context.user`. */
