@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, isNull, not, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db/pg";
 import {
@@ -20,8 +20,22 @@ import {
   THREAD_REPLY_BRANCH_CHILD_FANOUT,
   THREAD_REPLY_BRANCH_DESCENDANT_BUDGET,
   THREAD_REPLY_BRANCH_MAX_DEPTH,
+  RANK_SNAPSHOT_INVALID_MESSAGE,
 } from "../constants.js";
-import { createCursorCodec, createEventCursorCodec } from "../cursor.js";
+import {
+  createCursorCodec,
+  createEventCursorCodec,
+  createRankCursorCodec,
+  type RankContinuationPosition,
+} from "../cursor.js";
+import { extractRankHashtagKeys, type RankScope } from "../feed-rank.js";
+import {
+  buildRankSnapshot,
+  loadRankSnapshot,
+  rankContinuation,
+  suggestRankAuthorIds,
+  type LoadedRankSnapshot,
+} from "./feed-rank.js";
 import { gameMentionsFor } from "./games.js";
 import {
   outerPost,
@@ -32,7 +46,7 @@ import {
 import { keysetPage } from "./pagination.js";
 import { containsText } from "./search-text.js";
 import { runSql, textIn } from "./sql.js";
-import { userCardColumns } from "./users.js";
+import { userCardColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
 import {
   invisibleAuthor,
   invisibleAuthorOf,
@@ -58,6 +72,7 @@ import { selectReplyBranch, type ReplyBranchNode } from "../reply-branch.js";
 
 const postCursor = createCursorCodec(z.uuid());
 const postFeedCursor = createEventCursorCodec(z.uuid());
+const postRankCursor = createRankCursorCodec();
 
 const parentPost = alias(post, "parent_post");
 const parentAuthor = alias(user, "parent_author");
@@ -285,10 +300,10 @@ async function visiblePostAuthorId(
  * branch selector sorts the rows itself, so traversal order does not leak
  * into the answer.
  *
- * The D1 DESCENDANT_BUDGET bounded work as well as output. Postgres cannot
- * stop a recursive term at a row count, so the final LIMIT bounds only the
- * returned rows; the fanout and depth caps still bound each path. With the
- * real fixtures this computes the same tree.
+ * The outer LIMIT stops the recursive query once it has enough rows —
+ * nothing sorts the recursive result — so `DESCENDANT_BUDGET` bounds work as
+ * well as output, exactly as it did on D1. The fanout and depth caps bound
+ * each path.
  */
 async function replyContinuationPages(args: {
   db: PgDatabase;
@@ -620,6 +635,183 @@ async function feedEventPage(
   };
 }
 
+export interface RankSuggestion {
+  id: string;
+  name: string;
+  username: string | null;
+  displayUsername: string | null;
+  image: string | null;
+  viewerIsFollowing: boolean;
+  hasRequested: boolean;
+}
+
+export interface RankingMetadata {
+  snapshotId: string;
+  expiresAt: string;
+  hasInterests: boolean;
+  suggestions: RankSuggestion[];
+}
+
+/**
+ * Hydrates one ranked slice through the shared projection, then re-checks
+ * liveness item by item: hidden, deleted, removed, filter-mismatched and
+ * scope-ineligible rows drop, a withdrawn amplification downgrades in place.
+ */
+async function hydrateRankedSlice(args: {
+  db: PgDatabase;
+  viewerId: string;
+  scope: RankScope;
+  slice: readonly { postId: string; reposterId: string | null; eventAt: string }[];
+  q: string | undefined;
+  gameHashtagKey: string | null;
+}) {
+  if (args.slice.length === 0) return [];
+  const postIds = [...new Set(args.slice.map((item) => item.postId))];
+  const selection = {
+    ...postSelection(args.viewerId),
+    authorId: post.authorId,
+    rawContent: post.content,
+    removedAt: post.removedAt,
+    deletedAt: post.deletedAt,
+  };
+  const reposterIds = [
+    ...new Set(args.slice.map((item) => item.reposterId).filter((id): id is string => id !== null)),
+  ];
+  const followedOf = async (ids: readonly string[]): Promise<Set<string>> => {
+    if (ids.length === 0) return new Set<string>();
+    const found = await args.db
+      .select({ followingId: follow.followingId })
+      .from(follow)
+      .where(and(eq(follow.followerId, args.viewerId), textIn(follow.followingId, [...ids])));
+    return new Set(found.map((row) => row.followingId));
+  };
+  const repostPairs = args.slice.filter(
+    (item): item is { postId: string; reposterId: string; eventAt: string } =>
+      item.reposterId !== null,
+  );
+  const [rows, reposterMatches] = await Promise.all([
+    args.db
+      .select(selection)
+      .from(post)
+      .innerJoin(user, eq(user.id, post.authorId))
+      .where(
+        and(
+          textIn(post.id, postIds),
+          args.q ? containsText(post.content, args.q) : undefined,
+          not(invisibleAuthor(args.viewerId)),
+          not(privatePostHidden(args.viewerId)),
+        ),
+      ),
+    repostPairs.length === 0
+      ? Promise.resolve([])
+      : args.db
+          .select({
+            postId: postRepost.postId,
+            userId: postRepost.userId,
+            ...userCardColumns(),
+          })
+          .from(postRepost)
+          .innerJoin(user, eq(user.id, postRepost.userId))
+          .where(
+            and(
+              or(
+                ...repostPairs.map((item) =>
+                  and(eq(postRepost.postId, item.postId), eq(postRepost.userId, item.reposterId)),
+                ),
+              ),
+              visibleUser(args.viewerId),
+              not(privateUserHidden(args.viewerId)),
+            ),
+          ),
+  ]);
+  const rowById = new Map(rows.map((row) => [row.id, row]));
+  const followedIds = await followedOf([
+    ...reposterIds,
+    ...new Set(rows.map((row) => row.authorId)),
+  ]);
+  const followedAuthors = followedIds;
+  const liveReposts = new Set(reposterMatches.map((row) => `${row.postId}:${row.userId}`));
+  const reposterById = new Map(
+    reposterMatches.map((row) => {
+      const { postId, userId, ...card } = row;
+      void postId;
+      void userId;
+      return [row.userId, card] as const;
+    }),
+  );
+
+  const matchesFilters = (rawContent: string | null): boolean => {
+    if (args.gameHashtagKey) {
+      const key: string = args.gameHashtagKey;
+      if (!rawContent || !extractRankHashtagKeys([rawContent]).includes(key)) return false;
+    }
+    return true;
+  };
+  const authorEligible = (authorId: string): boolean => {
+    if (args.scope === "following")
+      return authorId === args.viewerId || followedAuthors.has(authorId);
+    if (args.scope === "discover") return authorId !== args.viewerId;
+    return true;
+  };
+
+  const items = [];
+  for (const entry of args.slice) {
+    const row = rowById.get(entry.postId);
+    if (!row) continue;
+    if (row.deletedAt || row.removedAt) continue;
+    const { authorId, rawContent, removedAt, deletedAt, ...visibleRow } = row;
+    void deletedAt;
+    void removedAt;
+
+    if (!matchesFilters(rawContent)) continue;
+
+    if (entry.reposterId) {
+      const reposter = reposterById.get(entry.reposterId);
+      const amplificationLive =
+        liveReposts.has(`${entry.postId}:${entry.reposterId}`) &&
+        reposter !== undefined &&
+        (args.scope !== "following" ||
+          entry.reposterId === args.viewerId ||
+          followedIds.has(entry.reposterId));
+      if (amplificationLive && reposter) {
+        if (args.scope === "discover" && !authorEligible(authorId)) continue;
+        items.push({
+          ...visibleRow,
+          repostedBy: { ...reposter, repostedAt: new Date(entry.eventAt) },
+        });
+        continue;
+      }
+      if (!authorEligible(authorId)) continue;
+      items.push({ ...visibleRow, repostedBy: null });
+      continue;
+    }
+
+    if (!authorEligible(authorId)) continue;
+    items.push({ ...visibleRow, repostedBy: null });
+  }
+  return items;
+}
+
+async function hydrateRankSuggestions(
+  db: PgDatabase,
+  viewerId: string,
+  authorIds: readonly string[],
+): Promise<RankSuggestion[]> {
+  if (authorIds.length === 0) return [];
+  const rows = await db
+    .select({
+      ...userCardColumns(),
+      viewerIsFollowing: viewerIsFollowing(viewerId),
+      hasRequested: viewerHasRequested(viewerId),
+    })
+    .from(user)
+    .where(textIn(user.id, [...authorIds]));
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return authorIds
+    .map((id) => byId.get(id))
+    .filter((row): row is NonNullable<typeof row> => row !== undefined);
+}
+
 export interface PostListInput {
   cursor?: string | undefined;
   limit?: number | undefined;
@@ -634,6 +826,8 @@ export interface PostListInput {
   kind?: "posts" | "replies" | "all" | "shares" | undefined;
   q?: string | undefined;
   gameSlug?: string | undefined;
+  /** The ranked feed's clock; the caller passes it so D1 and Postgres agree. */
+  now?: Date | undefined;
 }
 
 function pageTextsForMentions(page: {
@@ -667,7 +861,138 @@ export async function listPosts(
   }
 
   if (input.ranked) {
-    throw new Error("Ranked feeds are not part of the posts port yet.");
+    if (!viewerId) throw new ORPCError("UNAUTHORIZED");
+    // SAFETY: the procedure's input refinement refuses ranked bookmarks and
+    // every scoping filter, and non-ranked discover; only the three ranked
+    // scopes reach the snapshot calls.
+    const scope = input.feed as RankScope;
+    const q = input.q;
+    const gameSlug = input.gameSlug;
+    const now = input.now ?? new Date();
+
+    let snapshot: LoadedRankSnapshot;
+    let offset = 0;
+    let after: RankContinuationPosition | undefined;
+    if (input.cursor) {
+      const decoded = postRankCursor.decode(input.cursor);
+      if (input.snapshotId && input.snapshotId !== decoded.snapshotId) {
+        throw new ORPCError("BAD_REQUEST", { message: RANK_SNAPSHOT_INVALID_MESSAGE });
+      }
+      snapshot = await loadRankSnapshot(db, {
+        viewerId,
+        snapshotId: decoded.snapshotId,
+        scope,
+        q,
+        gameSlug,
+        now,
+      });
+      offset = decoded.offset;
+      after = decoded.after;
+    } else if (input.snapshotId) {
+      snapshot = await loadRankSnapshot(db, {
+        viewerId,
+        snapshotId: input.snapshotId,
+        scope,
+        q,
+        gameSlug,
+        now,
+      });
+    } else {
+      const built = await buildRankSnapshot(db, { viewerId, scope, q, gameSlug, now });
+      snapshot = {
+        id: built.id,
+        createdAt: built.createdAt,
+        scope,
+        q: q ?? null,
+        gameSlug: gameSlug ?? null,
+        gameHashtagKey: built.gameHashtagKey,
+        items: built.items,
+        hasInterests: built.hasInterests,
+        expiresAt: built.expiresAt,
+      };
+    }
+
+    const suggestionsPromise: Promise<RankSuggestion[]> =
+      scope !== "following" && !input.cursor
+        ? suggestRankAuthorIds(db, viewerId, snapshot.items, {
+            q,
+            gameHashtagKey: snapshot.gameHashtagKey,
+          }).then((authorIds) => hydrateRankSuggestions(db, viewerId, authorIds))
+        : Promise.resolve([]);
+    suggestionsPromise.catch(() => undefined);
+    const items: Awaited<ReturnType<typeof hydrateRankedSlice>> = [];
+    while (items.length < limit && offset < snapshot.items.length) {
+      const slice = snapshot.items.slice(offset, offset + POST_PAGE_SIZE_MAX);
+      const hydrated = await hydrateRankedSlice({
+        db,
+        viewerId,
+        scope,
+        slice,
+        q,
+        gameHashtagKey: snapshot.gameHashtagKey,
+      });
+      const selected = hydrated.slice(0, limit - items.length);
+      items.push(...selected);
+      const last = selected.at(-1);
+      offset +=
+        items.length === limit && last
+          ? slice.findIndex((entry) => entry.postId === last.id) + 1
+          : slice.length;
+    }
+    let hasMore = offset < snapshot.items.length;
+    if (!hasMore) {
+      let scanAfter = after;
+      while (items.length <= limit) {
+        const slice = await rankContinuation(db, {
+          viewerId,
+          snapshot,
+          after: scanAfter,
+          limit: POST_PAGE_SIZE_MAX,
+        });
+        if (slice.length === 0) break;
+        const hydrated = await hydrateRankedSlice({
+          db,
+          viewerId,
+          scope,
+          slice,
+          q,
+          gameHashtagKey: snapshot.gameHashtagKey,
+        });
+        const selected = hydrated.slice(0, limit + 1 - items.length);
+        const room = limit - items.length;
+        items.push(...selected.slice(0, room));
+        if (selected.length > room) {
+          hasMore = true;
+          const last = items.at(-1);
+          const entry = slice.find((candidate) => candidate.postId === last?.id);
+          if (entry) after = { eventAt: entry.eventAt, postId: entry.postId };
+          break;
+        }
+        const lastScanned = slice.at(-1);
+        if (!lastScanned) break;
+        scanAfter = { eventAt: lastScanned.eventAt, postId: lastScanned.postId };
+        after = scanAfter;
+        if (slice.length < POST_PAGE_SIZE_MAX) break;
+      }
+    }
+    const rankedPage = {
+      items,
+      nextCursor: hasMore ? postRankCursor.encode(snapshot.id, offset, after) : null,
+    };
+    const [gameMentions, suggestions] = await Promise.all([
+      gameMentionsFor(db, pageTextsForMentions(rankedPage)),
+      suggestionsPromise,
+    ]);
+    return {
+      ...rankedPage,
+      gameMentions,
+      ranking: {
+        snapshotId: snapshot.id,
+        expiresAt: snapshot.expiresAt.toISOString(),
+        hasInterests: snapshot.hasInterests,
+        suggestions,
+      } satisfies RankingMetadata,
+    };
   }
 
   if (input.continuationRootId) {

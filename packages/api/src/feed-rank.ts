@@ -835,6 +835,13 @@ function hasAnyHistory(history: ViewerHistory): boolean {
  * window, widened to 30 days when sparse), scores them in JS through the one
  * scorer, applies the diversity penalty, and freezes the order.
  */
+export interface ObservedRankEntry {
+  postId: string;
+  authorId: string;
+  features: RankFeatures;
+  score: number;
+}
+
 export async function buildRankSnapshot(
   db: Database,
   args: {
@@ -842,6 +849,10 @@ export async function buildRankSnapshot(
     scope: RankScope;
     q: string | undefined;
     gameSlug: string | undefined;
+    /** The scoring clock; defaults to the current time. */
+    now?: Date;
+    /** Test-only observer: the features and score each candidate received. */
+    observe?: (entries: ObservedRankEntry[]) => void;
   },
 ): Promise<{
   id: string;
@@ -879,7 +890,8 @@ export async function buildRankSnapshot(
     gameHashtagKey = matched.hashtagKey;
   }
 
-  const windowCutoff = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const clock = args.now ?? new Date();
+  const windowCutoff = (days: number) => new Date(clock.getTime() - days * 24 * 60 * 60 * 1000);
 
   const collect = async (days: number): Promise<RankCandidate[]> => {
     const cutoff = windowCutoff(days);
@@ -929,7 +941,7 @@ export async function buildRankSnapshot(
     candidates.map((candidate) => candidate.authorId),
   );
 
-  const now = rankBucketedNow();
+  const now = rankBucketedNow(clock);
   const scored = candidates.map((candidate) => {
     const postKeys = extractRankHashtagKeys([candidate.content]);
     let favoriteOverlap = 0;
@@ -942,7 +954,7 @@ export async function buildRankSnapshot(
       if (viewerHistory.likedTopicKeys.has(key)) likedOverlap += 1;
       if (viewerHistory.repostedTopicKeys.has(key)) repostedOverlap += 1;
     }
-    const score = scorePost({
+    const features: RankFeatures = {
       favoriteGameOverlap: favoriteOverlap,
       replyTopicOverlap: replyOverlap,
       authorLikedPosts: viewerHistory.authorLikeCounts.get(candidate.authorId) ?? 0,
@@ -955,9 +967,17 @@ export async function buildRankSnapshot(
       repostCount: candidate.repostCount,
       replyCount: candidate.replyCount,
       eventAgeHours: Math.max((now.getTime() - candidate.eventAt.getTime()) / 3_600_000, 0),
-    });
-    return { candidate, score };
+    };
+    return { candidate, features, score: scorePost(features) };
   });
+  args.observe?.(
+    scored.map((entry) => ({
+      postId: entry.candidate.postId,
+      authorId: entry.candidate.authorId,
+      features: entry.features,
+      score: entry.score,
+    })),
+  );
 
   // Pure score orders first (ties by post id, deterministically); the
   // diversity penalty then re-orders post-hoc.
