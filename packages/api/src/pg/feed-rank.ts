@@ -7,7 +7,6 @@ import {
   follow,
   followRequest,
   game,
-  gameFavorite,
   post,
   postLike,
   postRepost,
@@ -43,7 +42,6 @@ import {
   invisibleAuthor,
   invisibleAuthorOf,
   privatePostHidden,
-  privatePostHiddenOf,
   privateUserHiddenOf,
 } from "./visibility.js";
 
@@ -82,8 +80,6 @@ const replyCountOf = (postId: SQLWrapper) =>
   sql<number>`(select count(*) from ${post} as reply where reply.parent_id = ${postId} and reply.deleted_at is null)`;
 
 const rankReposter = alias(user, "rank_reposter");
-const rankRepostPost = alias(post, "rank_repost_post");
-const rankRepostAuthor = alias(user, "rank_repost_author");
 
 interface RankSource {
   viewerId: string;
@@ -122,6 +118,20 @@ function rankAuthoredScope(args: RankSource) {
     : undefined;
 }
 
+/** The repost arm's actor filters: scope plus the reposter's own visibility. */
+function rankReposterFilters(args: RankSource) {
+  return and(
+    args.scope === "following"
+      ? sql`(${postRepost.userId} = ${args.viewerId} or exists (
+          select 1 from ${follow}
+          where ${follow.followingId} = ${postRepost.userId} and ${follow.followerId} = ${args.viewerId}
+        ))`
+      : undefined,
+    not(invisibleAuthorOf(args.viewerId, rankReposter.id, rankReposter)),
+    not(privateUserHiddenOf(args.viewerId, rankReposter)),
+  );
+}
+
 async function collectRankCandidates(
   fetchPage: (after: RankCandidate | undefined) => Promise<RankCandidate[]>,
   gameHashtagKey: string | undefined,
@@ -153,21 +163,22 @@ async function fetchAuthoredCandidates(
   },
 ): Promise<RankCandidate[]> {
   return collectRankCandidates(async (after) => {
-    // The post-only page is its own subquery so the planner can walk
-    // post_created_idx backwards and stop at the look-ahead; the viewer
-    // visibility and the follow scope then filter that bounded page.
-    const page = db
+    const rows = await db
       .select({
-        id: post.id,
+        postId: post.id,
         authorId: post.authorId,
         content: post.content,
         createdAt: post.createdAt,
-        isPrivate: post.isPrivate,
+        likeCount: likeCountOf(post.id),
+        repostCount: repostCountOf(post.id),
+        replyCount: replyCountOf(post.id),
       })
       .from(post)
+      .innerJoin(user, eq(user.id, post.authorId))
       .where(
         and(
-          rankPostPredicates(args),
+          rankPostFilters(args),
+          rankAuthoredScope(args),
           gte(post.createdAt, args.cutoff),
           after
             ? sql`(${post.createdAt}, ${post.id}) < (${sql.param(after.eventAt, post.createdAt)}, ${after.postId})`
@@ -175,45 +186,17 @@ async function fetchAuthoredCandidates(
         ),
       )
       .orderBy(desc(post.createdAt), desc(post.id))
-      .limit(FEED_RANK_POOL_LIMIT * 2)
-      .as("rank_authored_page");
-    const rows = await db
-      .select({
-        postId: page.id,
-        authorId: page.authorId,
-        content: page.content,
-        createdAt: page.createdAt,
-        likeCount: likeCountOf(page.id),
-        repostCount: repostCountOf(page.id),
-        replyCount: replyCountOf(page.id),
-      })
-      .from(page)
-      .innerJoin(user, eq(user.id, page.authorId))
-      .where(
-        and(
-          not(invisibleAuthorOf(args.viewerId, page.authorId, user)),
-          not(
-            privatePostHiddenOf(
-              args.viewerId,
-              { authorId: page.authorId, isPrivate: page.isPrivate },
-              user,
-            ),
-          ),
-          args.scope === "following"
-            ? sql`(${page.authorId} = ${args.viewerId} or exists (
-                select 1 from ${follow}
-                where ${follow.followingId} = ${page.authorId}
-                  and ${follow.followerId} = ${args.viewerId}
-              ))`
-            : undefined,
-        ),
-      )
-      .orderBy(desc(page.createdAt), desc(page.id))
       .limit(FEED_RANK_POOL_LIMIT);
     return rows.map((row) => ({ ...row, reposterId: null, eventAt: row.createdAt }));
   }, args.gameHashtagKey);
 }
 
+/**
+ * The repost arm, exactly as `../feed-rank.ts`: every post and reposter filter
+ * runs inside the derived table, the latest visible amplification per original
+ * is chosen (`position = 1`), and only then does the page keyset and its LIMIT
+ * apply. A viral post therefore contributes one row, never its whole event log.
+ */
 async function fetchRepostCandidates(
   db: RankStore,
   args: {
@@ -224,88 +207,54 @@ async function fetchRepostCandidates(
     gameHashtagKey: string | undefined;
   },
 ): Promise<RankCandidate[]> {
-  return collectRankCandidates(async (after) => {
-    // The repost events are paged and deduplicated per original before any
-    // post or user row is touched, so the planner walks post_repost_created_idx
-    // and then looks up each original through post_pkey.
-    const page = db
-      .select({
-        postId: postRepost.postId,
-        userId: postRepost.userId,
-        eventAt: postRepost.createdAt,
-        position: sql<number>`row_number() over (partition by ${postRepost.postId}
-          order by ${postRepost.createdAt} desc, ${postRepost.userId} desc)`.as("position"),
-      })
-      .from(postRepost)
-      .innerJoin(rankReposter, eq(rankReposter.id, postRepost.userId))
-      .where(
-        and(
-          gte(postRepost.createdAt, args.cutoff),
-          not(invisibleAuthorOf(args.viewerId, rankReposter.id, rankReposter)),
-          not(privateUserHiddenOf(args.viewerId, rankReposter)),
-          args.scope === "following"
-            ? sql`(${postRepost.userId} = ${args.viewerId} or exists (
-                select 1 from ${follow}
-                where ${follow.followingId} = ${postRepost.userId}
-                  and ${follow.followerId} = ${args.viewerId}
-              ))`
-            : undefined,
-          after
-            ? sql`(${postRepost.createdAt}, ${postRepost.postId}) < (${sql.param(after.eventAt, postRepost.createdAt)}, ${after.postId})`
-            : undefined,
-        ),
-      )
-      .orderBy(desc(postRepost.createdAt), desc(postRepost.postId))
-      .limit(FEED_RANK_POOL_LIMIT * 4)
-      .as("rank_repost_page");
-    const rows = await db
-      .select({
-        postId: page.postId,
-        authorId: rankRepostPost.authorId,
-        content: rankRepostPost.content,
-        createdAt: rankRepostPost.createdAt,
-        reposterId: page.userId,
-        eventAt: page.eventAt,
-        likeCount: likeCountOf(page.postId),
-        repostCount: repostCountOf(page.postId),
-        replyCount: replyCountOf(page.postId),
-      })
-      .from(page)
-      .innerJoin(rankRepostPost, eq(rankRepostPost.id, page.postId))
-      .innerJoin(rankRepostAuthor, eq(rankRepostAuthor.id, rankRepostPost.authorId))
-      .where(
-        and(
-          eq(page.position, 1),
-          isNull(rankRepostPost.parentId),
-          isNull(rankRepostPost.deletedAt),
-          isNull(rankRepostPost.removedAt),
-          args.scope === "discover" ? ne(rankRepostPost.authorId, args.viewerId) : undefined,
-          args.q ? containsText(rankRepostPost.content, args.q) : undefined,
-          args.gameHashtagKey
-            ? containsText(rankRepostPost.content, `#${args.gameHashtagKey}`)
-            : undefined,
-          not(invisibleAuthorOf(args.viewerId, rankRepostPost.authorId, rankRepostAuthor)),
-          not(privatePostHiddenOf(args.viewerId, rankRepostPost, rankRepostAuthor)),
-        ),
-      )
-      .orderBy(desc(page.eventAt), desc(page.postId))
-      .limit(FEED_RANK_POOL_LIMIT);
-    return rows.map((row) => ({
-      postId: row.postId,
-      authorId: row.authorId,
-      content: row.content,
-      createdAt: row.createdAt,
-      reposterId: row.reposterId,
-      eventAt: row.eventAt,
-      likeCount: row.likeCount,
-      repostCount: row.repostCount,
-      // D1's repost arm reports replyCount 0: its correlated count loses the
-      // correlation through the derived repost table. The port reproduces the
-      // observed feature so the score and order stay equal; the count fix
-      // belongs to both implementations at once.
-      replyCount: 0,
-    }));
-  }, args.gameHashtagKey);
+  const latestReposts = db
+    .select({
+      position: sql<number>`row_number() over (partition by ${post.id}
+        order by ${postRepost.createdAt} desc, ${postRepost.userId} desc)`.as("position"),
+      // A name no table in the correlated count subqueries carries, so a raw
+      // `sql` reference to it resolves to this derived row, not to `post.id`.
+      postId: sql<string>`${post.id}`.as("rank_post_id"),
+      authorId: post.authorId,
+      content: post.content,
+      createdAt: post.createdAt,
+      reposterId: sql<string>`${rankReposter.id}`.as("reposter_id"),
+      eventAt: sql<Date>`${postRepost.createdAt}`.mapWith(postRepost.createdAt).as("event_at"),
+    })
+    .from(postRepost)
+    .innerJoin(rankReposter, eq(rankReposter.id, postRepost.userId))
+    .innerJoin(post, eq(post.id, postRepost.postId))
+    .innerJoin(user, eq(user.id, post.authorId))
+    .where(
+      and(rankPostFilters(args), rankReposterFilters(args), gte(postRepost.createdAt, args.cutoff)),
+    )
+    .as("latest_rank_reposts");
+  return collectRankCandidates(
+    async (after) =>
+      db
+        .select({
+          postId: latestReposts.postId,
+          authorId: latestReposts.authorId,
+          content: latestReposts.content,
+          createdAt: latestReposts.createdAt,
+          reposterId: latestReposts.reposterId,
+          eventAt: latestReposts.eventAt,
+          likeCount: likeCountOf(latestReposts.postId),
+          repostCount: repostCountOf(latestReposts.postId),
+          replyCount: replyCountOf(latestReposts.postId),
+        })
+        .from(latestReposts)
+        .where(
+          and(
+            eq(latestReposts.position, 1),
+            after
+              ? sql`(${latestReposts.eventAt}, ${latestReposts.postId}) < (${sql.param(after.eventAt, postRepost.createdAt)}, ${after.postId})`
+              : undefined,
+          ),
+        )
+        .orderBy(desc(latestReposts.eventAt), desc(latestReposts.postId))
+        .limit(FEED_RANK_POOL_LIMIT),
+    args.gameHashtagKey,
+  );
 }
 
 /**
@@ -344,95 +293,43 @@ export async function rankContinuation(
       ),
     ),
   );
-  const after = args.after;
-  const authoredAfter = after
-    ? sql`(${post.createdAt}, ${post.id}) < (${sql.param(new Date(after.eventAt), post.createdAt)}, ${after.postId})`
-    : undefined;
-  const repostAfter = after
-    ? sql`(${postRepost.createdAt}, ${postRepost.postId}) < (${sql.param(new Date(after.eventAt), postRepost.createdAt)}, ${after.postId})`
-    : undefined;
-
+  // Each arm is reduced to one event per post BEFORE the union; an older
+  // repost can therefore never surface a post by a second event. The union's
+  // window then picks the later of the authored and reposted events, and the
+  // cursor applies after that choice — D1's order exactly.
   const authored = db
     .select({
-      postId: post.id,
+      postId: sql<string>`${post.id}`.as("rank_post_id"),
       reposterId: sql<string | null>`null`.as("reposter_id"),
       eventAt: sql<Date>`${post.createdAt}`.mapWith(post.createdAt).as("event_at"),
     })
     .from(post)
     .innerJoin(user, eq(user.id, post.authorId))
-    .where(
-      and(
-        eligible,
-        rankAuthoredScope(source),
-        lte(post.createdAt, snapshot.createdAt),
-        authoredAfter,
-      ),
-    )
-    .orderBy(desc(post.createdAt), desc(post.id))
-    .limit(args.limit);
-
+    .where(and(eligible, rankAuthoredScope(source), lte(post.createdAt, snapshot.createdAt)));
   const repostPage = db
     .select({
-      postId: postRepost.postId,
-      userId: postRepost.userId,
-      eventAt: postRepost.createdAt,
-      position: sql<number>`row_number() over (partition by ${postRepost.postId}
+      postId: sql<string>`${post.id}`.as("rank_post_id"),
+      reposterId: sql<string>`${postRepost.userId}`.as("reposter_id"),
+      eventAt: sql<Date>`${postRepost.createdAt}`.mapWith(postRepost.createdAt).as("event_at"),
+      position: sql<number>`row_number() over (partition by ${post.id}
         order by ${postRepost.createdAt} desc, ${postRepost.userId} desc)`.as("position"),
     })
     .from(postRepost)
     .innerJoin(rankReposter, eq(rankReposter.id, postRepost.userId))
+    .innerJoin(post, eq(post.id, postRepost.postId))
+    .innerJoin(user, eq(user.id, post.authorId))
     .where(
-      and(
-        lte(postRepost.createdAt, snapshot.createdAt),
-        not(invisibleAuthorOf(args.viewerId, rankReposter.id, rankReposter)),
-        not(privateUserHiddenOf(args.viewerId, rankReposter)),
-        source.scope === "following"
-          ? sql`(${postRepost.userId} = ${args.viewerId} or exists (
-              select 1 from ${follow}
-              where ${follow.followingId} = ${postRepost.userId}
-                and ${follow.followerId} = ${args.viewerId}
-            ))`
-          : undefined,
-        repostAfter,
-      ),
+      and(eligible, rankReposterFilters(source), lte(postRepost.createdAt, snapshot.createdAt)),
     )
-    .orderBy(desc(postRepost.createdAt), desc(postRepost.postId))
-    .limit(args.limit * 4)
-    .as("rank_continuation_repost_page");
-
+    .as("rank_continuation_reposts");
   const reposted = db
     .select({
       postId: repostPage.postId,
-      reposterId: repostPage.userId,
+      reposterId: repostPage.reposterId,
       eventAt: repostPage.eventAt,
     })
     .from(repostPage)
-    .innerJoin(rankRepostPost, eq(rankRepostPost.id, repostPage.postId))
-    .innerJoin(rankRepostAuthor, eq(rankRepostAuthor.id, rankRepostPost.authorId))
-    .where(
-      and(
-        eq(repostPage.position, 1),
-        isNull(rankRepostPost.parentId),
-        isNull(rankRepostPost.deletedAt),
-        isNull(rankRepostPost.removedAt),
-        not(
-          textIn(
-            rankRepostPost.id,
-            snapshot.items.map((item) => item.postId),
-          ),
-        ),
-        source.scope === "discover" ? ne(rankRepostPost.authorId, args.viewerId) : undefined,
-        source.q ? containsText(rankRepostPost.content, source.q) : undefined,
-        source.gameHashtagKey
-          ? containsText(rankRepostPost.content, `#${source.gameHashtagKey}`)
-          : undefined,
-        not(invisibleAuthorOf(args.viewerId, rankRepostPost.authorId, rankRepostAuthor)),
-        not(privatePostHiddenOf(args.viewerId, rankRepostPost, rankRepostAuthor)),
-      ),
-    )
-    .orderBy(desc(repostPage.eventAt), desc(repostPage.postId))
-    .limit(args.limit);
-
+    .where(eq(repostPage.position, 1));
   const events = authored.unionAll(reposted).as("rank_continuation_events");
   const latest = db
     .select({
@@ -451,7 +348,14 @@ export async function rankContinuation(
       eventAt: latest.eventAt,
     })
     .from(latest)
-    .where(eq(latest.position, 1))
+    .where(
+      and(
+        eq(latest.position, 1),
+        args.after
+          ? sql`(${latest.eventAt}, ${latest.postId}) < (${new Date(args.after.eventAt)}, ${args.after.postId})`
+          : undefined,
+      ),
+    )
     .orderBy(desc(latest.eventAt), desc(latest.postId))
     .limit(args.limit);
   return rows.map((row) => ({
@@ -477,151 +381,163 @@ interface ViewerHistory {
  * level; the rest mirrors `../feed-rank.ts` statement for statement.
  */
 async function fetchViewerHistory(db: RankStore, viewerId: string): Promise<ViewerHistory> {
-  const [likeRows, repostRows, favoriteRows, replyRows, followProbe] = await Promise.all([
-    db
-      .select({ postId: post.id, authorId: post.authorId })
-      .from(postLike)
-      .innerJoin(post, eq(post.id, postLike.postId))
-      .innerJoin(user, eq(user.id, post.authorId))
-      .where(
-        and(
-          eq(postLike.userId, viewerId),
-          isNull(post.deletedAt),
-          isNull(post.removedAt),
-          not(invisibleAuthor(viewerId)),
-          not(privatePostHidden(viewerId)),
-        ),
-      )
-      .orderBy(desc(postLike.createdAt), desc(postLike.postId))
-      .limit(FEED_RANK_HISTORY_LIMIT),
-    db
-      .select({ postId: post.id, authorId: post.authorId })
-      .from(postRepost)
-      .innerJoin(post, eq(post.id, postRepost.postId))
-      .innerJoin(user, eq(user.id, post.authorId))
-      .where(
-        and(
-          eq(postRepost.userId, viewerId),
-          isNull(post.deletedAt),
-          isNull(post.removedAt),
-          not(invisibleAuthor(viewerId)),
-          not(privatePostHidden(viewerId)),
-        ),
-      )
-      .orderBy(desc(postRepost.createdAt))
-      .limit(FEED_RANK_HISTORY_LIMIT),
-    db
-      .select({ hashtagKey: game.hashtagKey })
-      .from(gameFavorite)
-      .innerJoin(game, eq(game.igdbId, gameFavorite.gameId))
-      .where(eq(gameFavorite.userId, viewerId))
-      .orderBy(desc(gameFavorite.createdAt))
-      .limit(FEED_RANK_HISTORY_LIMIT),
-    db
-      .select({ id: post.id, parentId: post.parentId })
-      .from(post)
-      .where(
-        and(
-          eq(post.authorId, viewerId),
-          not(isNull(post.parentId)),
-          isNull(post.deletedAt),
-          isNull(post.removedAt),
-        ),
-      )
-      .orderBy(desc(post.createdAt))
-      .limit(FEED_RANK_HISTORY_LIMIT),
-    db
-      .select({ followingId: follow.followingId })
-      .from(follow)
-      .where(eq(follow.followerId, viewerId))
-      .limit(1),
-  ]);
+  // One round trip for every scalar history signal. The JSON aggregates keep
+  // the four bounded lists and the follow probe in one row, so the whole
+  // history costs two statements: this one and the thread walk below.
+  const history = await db.execute<{
+    likes: { id: string; authorId: string; content: string }[];
+    reposts: { id: string; authorId: string; content: string }[];
+    favorites: string[];
+    replies: { id: string; parentId: string | null }[];
+    hasFollow: boolean;
+  }>(sql`
+    select
+      (select coalesce(json_agg(json_build_object('id', post.id, 'authorId', post.author_id,
+          'content', post.content)), '[]'::json)
+       from (
+         select post.id, post.author_id, post.content
+         from post_like l
+         join post on post.id = l.post_id
+         join "user" on "user".id = post.author_id
+         where l.user_id = ${viewerId}
+           and post.deleted_at is null and post.removed_at is null
+           and not ${invisibleAuthor(viewerId)}
+           and not ${privatePostHidden(viewerId)}
+         order by l.created_at desc, l.post_id desc
+         limit ${FEED_RANK_HISTORY_LIMIT}
+       ) post) as likes,
+      (select coalesce(json_agg(json_build_object('id', post.id, 'authorId', post.author_id,
+          'content', post.content)), '[]'::json)
+       from (
+         select post.id, post.author_id, post.content
+         from post_repost r
+         join post on post.id = r.post_id
+         join "user" on "user".id = post.author_id
+         where r.user_id = ${viewerId}
+           and post.deleted_at is null and post.removed_at is null
+           and not ${invisibleAuthor(viewerId)}
+           and not ${privatePostHidden(viewerId)}
+         order by r.created_at desc
+         limit ${FEED_RANK_HISTORY_LIMIT}
+       ) post) as reposts,
+      (select coalesce(json_agg(f.hashtag_key), '[]'::json)
+       from (
+         select game.hashtag_key
+         from game_favorite
+         join game on game.igdb_id = game_favorite.game_id
+         where game_favorite.user_id = ${viewerId}
+         order by game_favorite.created_at desc
+         limit ${FEED_RANK_HISTORY_LIMIT}
+       ) f) as favorites,
+      (select coalesce(json_agg(json_build_object('id', r.id, 'parentId', r.parent_id)), '[]'::json)
+       from (
+         select post.id, post.parent_id
+         from post
+         where post.author_id = ${viewerId}
+           and post.parent_id is not null
+           and post.deleted_at is null and post.removed_at is null
+         order by post.created_at desc
+         limit ${FEED_RANK_HISTORY_LIMIT}
+       ) r) as replies,
+      exists (select 1 from follow where follow.follower_id = ${viewerId}) as "hasFollow"`);
+
+  const row = history.rows[0];
+  const likes = row?.likes ?? [];
+  const reposts = row?.reposts ?? [];
+  const favorites = row?.favorites ?? [];
+  const replies = row?.replies ?? [];
 
   const authorLikeCounts = new Map<string, number>();
-  for (const row of likeRows) {
-    authorLikeCounts.set(row.authorId, (authorLikeCounts.get(row.authorId) ?? 0) + 1);
+  for (const entry of likes) {
+    authorLikeCounts.set(entry.authorId, (authorLikeCounts.get(entry.authorId) ?? 0) + 1);
   }
   const authorRepostCounts = new Map<string, number>();
-  for (const row of repostRows) {
-    authorRepostCounts.set(row.authorId, (authorRepostCounts.get(row.authorId) ?? 0) + 1);
+  for (const entry of reposts) {
+    authorRepostCounts.set(entry.authorId, (authorRepostCounts.get(entry.authorId) ?? 0) + 1);
   }
-  const favoriteGameKeys = new Set(favoriteRows.map((row) => row.hashtagKey));
-
-  const visibleContents = async (postIds: readonly string[]): Promise<string[]> => {
-    const distinct = [...new Set(postIds)];
-    if (distinct.length === 0) return [];
-    const rows = await db
-      .select({ content: post.content })
-      .from(post)
-      .innerJoin(user, eq(user.id, post.authorId))
-      .where(
-        and(
-          textIn(post.id, distinct),
-          isNull(post.deletedAt),
-          isNull(post.removedAt),
-          not(invisibleAuthor(viewerId)),
-          not(privatePostHidden(viewerId)),
-        ),
-      );
-    return rows.map((row) => row.content);
-  };
-  const [likedContents, repostedContents] = await Promise.all([
-    visibleContents(likeRows.map((row) => row.postId)),
-    visibleContents(repostRows.map((row) => row.postId)),
-  ]);
+  const favoriteGameKeys = new Set(favorites);
   const likedTopicKeys = new Set(
-    extractRankHashtagKeys(likedContents, FEED_RANK_HISTORY_LIMIT * 2),
+    extractRankHashtagKeys(
+      likes.map((entry) => entry.content),
+      FEED_RANK_HISTORY_LIMIT * 2,
+    ),
   );
   const repostedTopicKeys = new Set(
-    extractRankHashtagKeys(repostedContents, FEED_RANK_HISTORY_LIMIT * 2),
+    extractRankHashtagKeys(
+      reposts.map((entry) => entry.content),
+      FEED_RANK_HISTORY_LIMIT * 2,
+    ),
   );
 
-  const parentOf = new Map<string, string | null>();
-  for (const row of replyRows) parentOf.set(row.id, row.parentId);
-  const frontier = [
-    ...new Set(replyRows.map((row) => row.parentId).filter((id): id is string => id !== null)),
-  ];
-  if (frontier.length > 0) {
-    const ancestors = await db.execute<{ id: string; parent_id: string | null }>(sql`
-      with recursive ancestors as (
-        select id, parent_id, 0 as depth from ${post}
-        where ${post.id} = any(${sql.param(frontier)})
+  let replyTopicKeys = new Set<string>();
+  const parents = [...new Set(replies.map((reply) => reply.parentId).filter((id) => id !== null))];
+  if (parents.length > 0) {
+    // The second statement: each reply's ancestor chain plus the live content
+    // of every node on it, so the root and immediate parent are read here and
+    // a hidden ancestor simply contributes no topics.
+    const ancestorRows = await db.execute<{
+      start_id: string;
+      id: string;
+      parent_id: string | null;
+      depth: number;
+      content: string | null;
+    }>(sql`
+      with recursive ancestors(start_id, id, parent_id, depth) as (
+        select post.id, post.id, post.parent_id, 0
+        from post
+        where post.id = any(${sql.param(parents)})
         union all
-        select parent.id, parent.parent_id, ancestors.depth + 1
-        from ${post} parent
-        join ancestors on parent.id = ancestors.parent_id
+        select ancestors.start_id, parent.id, parent.parent_id, ancestors.depth + 1
+        from ancestors
+        join post parent on parent.id = ancestors.parent_id
         where ancestors.depth < ${FEED_RANK_THREAD_WALK_MAX_DEPTH}
       )
-      select id, parent_id from ancestors`);
-    for (const row of ancestors.rows) parentOf.set(row.id, row.parent_id);
-  }
+      select ancestors.start_id, ancestors.id, ancestors.parent_id, ancestors.depth,
+        post.content as content
+      from ancestors
+      left join post on post.id = ancestors.id
+      left join "user" on "user".id = post.author_id
+      where post.id is null
+        or (post.deleted_at is null and post.removed_at is null
+          and not ${invisibleAuthor(viewerId)}
+          and not ${privatePostHidden(viewerId)})`);
 
-  const topicPostIds = new Set<string>();
-  const seenThreads = new Set<string>();
-  for (const reply of replyRows) {
-    let current: string | null = reply.parentId;
-    let root = reply.id;
-    let steps = 0;
-    while (current && steps <= FEED_RANK_THREAD_WALK_MAX_DEPTH) {
-      root = current;
-      const next = parentOf.get(current);
-      if (next === undefined || next === null) break;
-      current = next;
-      steps += 1;
+    const chainByStart = new Map<string, typeof ancestorRows.rows>();
+    const contentById = new Map<string, string>();
+    for (const ancestor of ancestorRows.rows) {
+      const chain = chainByStart.get(ancestor.start_id) ?? [];
+      chain.push(ancestor);
+      chainByStart.set(ancestor.start_id, chain);
+      if (ancestor.content !== null) contentById.set(ancestor.id, ancestor.content);
     }
-    if (!seenThreads.has(root)) {
-      seenThreads.add(root);
-      topicPostIds.add(root);
-      if (reply.parentId) topicPostIds.add(reply.parentId);
-    } else if (reply.parentId) {
-      topicPostIds.add(reply.parentId);
-    }
-  }
 
-  let replyTopicKeys = new Set<string>();
-  if (topicPostIds.size > 0) {
-    const topicContents = await visibleContents([...topicPostIds]);
-    replyTopicKeys = new Set(extractRankHashtagKeys(topicContents, FEED_RANK_HISTORY_LIMIT * 2));
+    const topicPostIds = new Set<string>();
+    const seenThreads = new Set<string>();
+    for (const reply of replies) {
+      if (!reply.parentId) continue;
+      const chain = chainByStart.get(reply.parentId) ?? [];
+      let root = reply.parentId;
+      let rootDepth = -1;
+      for (const ancestor of chain) {
+        if (ancestor.depth > rootDepth) {
+          root = ancestor.id;
+          rootDepth = ancestor.depth;
+        }
+      }
+      if (!seenThreads.has(root)) {
+        seenThreads.add(root);
+        topicPostIds.add(root);
+        topicPostIds.add(reply.parentId);
+      } else {
+        topicPostIds.add(reply.parentId);
+      }
+    }
+    const contents: string[] = [];
+    for (const id of topicPostIds) {
+      const content = contentById.get(id);
+      if (content !== undefined) contents.push(content);
+    }
+    replyTopicKeys = new Set(extractRankHashtagKeys(contents, FEED_RANK_HISTORY_LIMIT * 2));
   }
 
   return {
@@ -631,7 +547,7 @@ async function fetchViewerHistory(db: RankStore, viewerId: string): Promise<View
     replyTopicKeys,
     likedTopicKeys,
     repostedTopicKeys,
-    hasAnyFollow: followProbe.length > 0,
+    hasAnyFollow: row?.hasFollow ?? false,
   };
 }
 
@@ -785,12 +701,6 @@ export async function buildRankSnapshot(
     return { candidate, features, score: scorePost(features) };
   });
 
-  scored.sort((a, b) => b.score - a.score || (a.candidate.postId < b.candidate.postId ? -1 : 1));
-  const ordered = diversifyScores(scored, {
-    authorOf: (entry) => entry.candidate.authorId,
-    scoreOf: (entry) => entry.score,
-    keyOf: (entry) => entry.candidate.postId,
-  });
   args.observe?.(
     scored.map((entry) => ({
       postId: entry.candidate.postId,
@@ -799,6 +709,12 @@ export async function buildRankSnapshot(
       score: entry.score,
     })),
   );
+  scored.sort((a, b) => b.score - a.score || (a.candidate.postId < b.candidate.postId ? -1 : 1));
+  const ordered = diversifyScores(scored, {
+    authorOf: (entry) => entry.candidate.authorId,
+    scoreOf: (entry) => entry.score,
+    keyOf: (entry) => entry.candidate.postId,
+  });
 
   const items: FeedRankSnapshotItem[] = ordered.map((entry) => ({
     postId: entry.candidate.postId,
@@ -955,8 +871,23 @@ export async function suggestRankAuthorIds(
   const scan = items.slice(0, FEED_RANK_SUGGESTION_SCAN_LIMIT);
   const postIds = [...new Set(scan.map((item) => item.postId))];
   if (postIds.length === 0) return [];
+  // The follow and pending-request checks ride the same statement, so the
+  // selection is one round trip before the suggestion cards are hydrated.
   const rows = await db
-    .select({ postId: post.id, authorId: post.authorId, content: post.content })
+    .select({
+      postId: post.id,
+      authorId: post.authorId,
+      content: post.content,
+      followed: sql<boolean>`exists (
+        select 1 from ${follow}
+        where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${post.authorId}
+      )`,
+      requested: sql<boolean>`exists (
+        select 1 from ${followRequest}
+        where ${followRequest.requesterId} = ${viewerId}
+          and ${followRequest.targetId} = ${post.authorId}
+      )`,
+    })
     .from(post)
     .innerJoin(user, eq(user.id, post.authorId))
     .where(
@@ -970,7 +901,7 @@ export async function suggestRankAuthorIds(
       ),
     );
   const rowByPost = new Map(rows.map((row) => [row.postId, row]));
-  const picked: string[] = [];
+  const picked: { authorId: string; followed: boolean; requested: boolean }[] = [];
   const seen = new Set<string>();
   for (const item of scan) {
     if (picked.length >= limit) break;
@@ -983,19 +914,9 @@ export async function suggestRankAuthorIds(
     ) {
       continue;
     }
-    picked.push(row.authorId);
+    picked.push({ authorId: row.authorId, followed: row.followed, requested: row.requested });
   }
-  const candidates = picked.filter((authorId) => authorId !== viewerId);
-  if (candidates.length === 0) return [];
-  const [followed, requested] = await Promise.all([
-    fetchFollowedAuthors(db, viewerId, candidates),
-    db
-      .select({ targetId: followRequest.targetId })
-      .from(followRequest)
-      .where(
-        and(eq(followRequest.requesterId, viewerId), textIn(followRequest.targetId, candidates)),
-      ),
-  ]);
-  const requestedIds = new Set(requested.map((row) => row.targetId));
-  return candidates.filter((authorId) => !followed.has(authorId) && !requestedIds.has(authorId));
+  return picked
+    .filter((entry) => entry.authorId !== viewerId && !entry.followed && !entry.requested)
+    .map((entry) => entry.authorId);
 }
