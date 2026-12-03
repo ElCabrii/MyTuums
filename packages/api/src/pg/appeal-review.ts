@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db/pg";
 import { appeal, moderationAction, post, session, user } from "@my-tuums/db/pg/schema";
 import { APPEALABLE_ACTIONS } from "../constants.js";
@@ -296,7 +296,7 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
         details: { outcome: args.outcome },
         createdAt: now,
       });
-      await tx
+      const resolved = await tx
         .update(appeal)
         .set({
           status: args.outcome,
@@ -304,7 +304,13 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
           reviewNote: args.note ?? null,
           reviewedAt: sql`(select created_at from moderation_action where id = ${resolutionId})`,
         })
-        .where(eq(appeal.id, args.appealId));
+        .where(and(eq(appeal.id, args.appealId), eq(appeal.status, "open")))
+        .returning({ id: appeal.id });
+      if (!resolved[0]) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "This appeal has already been resolved.",
+        });
+      }
       await notificationInsert(tx, {
         recipientId: lockedAppeal.appellantId,
         actorId: null,
