@@ -44,12 +44,7 @@ export async function cleanupMediaIntents(
     where id in (
       select id from media_intent
       where kind in ('upload', 'cleanup')
-        -- A cleanup row is stamped by a trigger through a timestamptz(3)
-        -- column, which rounds to the nearest millisecond and can therefore
-        -- read up to 0.5 ms into the future. Only cleanup rows get that 1 ms
-        -- of slack; an upload's deadline stays exact.
-        and (ready_at <= clock_timestamp()
-          or (kind = 'cleanup' and ready_at <= clock_timestamp() + interval '1 millisecond'))
+        and ready_at <= clock_timestamp()
         ${scope === undefined ? sql`` : sql`and scope = ${scope}`}
       order by ready_at, id
       limit 50
