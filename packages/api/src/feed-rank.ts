@@ -21,7 +21,7 @@
  */
 import { ORPCError } from "@orpc/server";
 import { isAllowedUsernameCharset } from "@my-tuums/auth/rules";
-import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql, type AnyColumn } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@my-tuums/db";
 import {
@@ -346,10 +346,10 @@ async function collectRankCandidates(
  * Count subqueries keyed on a post-id expression, so the repost arm can run
  * them over its deduplicated rows instead of once per repost event.
  */
-const likeCountOf = (postId: AnyColumn) =>
+const likeCountOf = (postId: SQLWrapper) =>
   sql<number>`(select count(*) from ${postLike} where ${postLike.postId} = ${postId})`;
 
-const repostCountOf = (postId: AnyColumn) =>
+const repostCountOf = (postId: SQLWrapper) =>
   sql<number>`(select count(*) from ${postRepost} where ${postRepost.postId} = ${postId})`;
 
 /**
@@ -357,7 +357,7 @@ const repostCountOf = (postId: AnyColumn) =>
  * exclusion the shared `replyCount` applies, so the feature counts what a
  * feed would render.
  */
-const replyCountOf = (postId: AnyColumn) =>
+const replyCountOf = (postId: SQLWrapper) =>
   sql<number>`(select count(*) from ${post} as reply where reply.parent_id = ${postId} and reply.deleted_at is null)`;
 
 /** The repost arm's reposter — aliased because the original owns `post`/`user`. */
@@ -483,7 +483,10 @@ async function fetchRepostCandidates(
     .select({
       position: sql<number>`row_number() over (partition by ${post.id}
         order by ${postRepost.createdAt} desc, ${postRepost.userId} desc)`.as("position"),
-      postId: post.id,
+      // A name no table in the correlated count subqueries carries, so a raw
+      // `sql` reference to it resolves to this derived row, not to `post.id`
+      // inside the reply count's `post as reply` alias.
+      postId: sql<string>`${post.id}`.as("rank_post_id"),
       authorId: post.authorId,
       content: post.content,
       createdAt: post.createdAt,
