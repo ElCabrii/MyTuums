@@ -95,6 +95,63 @@ describe("publication", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
+  it("publishes a text-only post, reply and quote with imageUpload false and no attachments", async () => {
+    const plain = randomUUID();
+    await publishPost(db, {
+      postId: plain,
+      authorId: author,
+      content: "text only",
+      parentId: null,
+      quotedPostId: null,
+      isPrivate: false,
+      imageUpload: false,
+      attachments: [],
+    });
+    const reply = randomUUID();
+    await publishPost(db, {
+      postId: reply,
+      authorId: other,
+      content: "text reply",
+      parentId: ids.root,
+      quotedPostId: null,
+      isPrivate: false,
+      imageUpload: false,
+      attachments: [],
+    });
+    const quote = randomUUID();
+    await publishPost(db, {
+      postId: quote,
+      authorId: other,
+      content: "text quote",
+      parentId: null,
+      quotedPostId: ids.target,
+      isPrivate: false,
+      imageUpload: false,
+      attachments: [],
+    });
+    const posts = await pgDb.pool.query<{ id: string }>("select id from post where id = any($1)", [
+      [plain, reply, quote],
+    ]);
+    expect(posts.rowCount).toBe(3);
+    const notices = await pgDb.pool.query<{ type: string }>(
+      "select type from notification where post_id = any($1) order by type",
+      [[reply, quote]],
+    );
+    expect(notices.rows.map((row) => row.type)).toEqual(["quote", "reply"]);
+    expect(
+      await pgDb.pool
+        .query("select 1 from post_attachment where post_id = any($1)", [[plain, reply, quote]])
+        .then((result) => result.rowCount),
+    ).toBe(0);
+    expect(
+      await pgDb.pool
+        .query("select 1 from media_intent where scope = any($1)", [
+          [plain, reply, quote].map((id) => `post:${id}`),
+        ])
+        .then((result) => result.rowCount),
+    ).toBe(0);
+  });
+
   it("suppresses a self-reply and a self-quote notice", async () => {
     const selfReply = randomUUID();
     await publishPost(db, {

@@ -36,6 +36,9 @@ release branch before plan 003, because that would update preview.
    left on D1 with the post surface; port them with posts (see
    `packages/api/src/pg/games.test.ts` for the direct `gameMentionsFor` cases).
    At the switch, one input check refuses NUL in any string with BAD_REQUEST, for every procedure and route.
+   - After `sendMessage` commits a video message, dispatch job `video-<id>` like D1 does
+     (`packages/api/src/messages.ts`); pg `sendMessage` only saves the job.
+   - Pass `imageUpload` only when there are images, as `post.create` does today.
 6. **Tools.** Port the migrate, promote, badge, media and recovery commands. Delete the old
    one-time Postgres-to-D1 converter.
 7. **Docs.** Update the database, API, operations and security docs.
