@@ -7,7 +7,7 @@ import * as pg from "@my-tuums/db/pg/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
 import { createAppealTokenSigner } from "../appeal-token.js";
 import type { EmailSender } from "../context.js";
-import { banUser, removePost, restorePost, setRole } from "./moderation-actions.js";
+import { banUser, removePost, restorePost, setRole, unbanUser } from "./moderation-actions.js";
 import { openAppeal } from "./appeal-intake.js";
 import { reviewAppeal } from "./appeal-review.js";
 import { deliverModerationEmails } from "./moderation-email.js";
@@ -526,6 +526,117 @@ describe("one action per decision", () => {
             "select count(*)::int as n from post where id = $1 and removed_at is not null",
             [id],
           ),
+        ).toBe(0);
+      }
+    } finally {
+      one.release();
+      two.release();
+    }
+  }, 120_000);
+
+  it("two resolves of one case: one outcome", async () => {
+    const [one, two] = await Promise.all([connect(), connect()]);
+    try {
+      for (let round = 0; round < ROUNDS; round += 1) {
+        const author = `c-res-${round}-a`;
+        const reporter = `c-res-${round}-b`;
+        const id = `c-res-post-${round}`;
+        await user(author);
+        await user(reporter);
+        await post(id, author);
+        await reportContent(one.db, {
+          reporterId: reporter,
+          targetType: "post",
+          targetId: id,
+          reason: "spam",
+        });
+        const results = await race(
+          () =>
+            resolveModerationCase(context(one.db), {
+              targetType: "post",
+              targetId: id,
+              outcome: "dismissed",
+              note: "one",
+              actorId: "c-observer",
+              emailLocale: "en",
+            }),
+          () =>
+            resolveModerationCase(context(two.db), {
+              targetType: "post",
+              targetId: id,
+              outcome: "actioned",
+              note: "two",
+              actorId: "c-staff",
+              emailLocale: "en",
+            }),
+        );
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        expect(
+          await scalar(
+            "select count(*)::int as n from moderation_action where action = 'case_resolved' and target_id = $1",
+            [id],
+          ),
+        ).toBe(1);
+      }
+    } finally {
+      one.release();
+      two.release();
+    }
+  }, 120_000);
+
+  it("review vs unban: one outcome, no stale open appeal", async () => {
+    const [one, two] = await Promise.all([connect(), connect()]);
+    try {
+      for (let round = 0; round < 40; round += 1) {
+        const subject = `c-rv-${round}`;
+        await user(subject);
+        await banUser(context(one.db), {
+          userId: subject,
+          actorId: "c-observer",
+          actorRole: "admin",
+          reason: "race",
+        });
+        const [action] = await one.db
+          .select()
+          .from(pg.moderationAction)
+          .where(eq(pg.moderationAction.targetId, subject))
+          .orderBy(sql`${pg.moderationAction.createdAt} desc`)
+          .limit(1);
+        if (!action) continue;
+        const token = await signer.sign({
+          purpose: "appeal",
+          actionId: action.id,
+          userId: subject,
+          nonce: randomUUID(),
+          iat: Math.floor(Date.now() / 1000),
+        });
+        const opened = await openAppeal(one.db, {
+          token,
+          reason: "please review this",
+          appealToken: signer,
+        });
+        await race(
+          () =>
+            reviewAppeal(context(one.db), {
+              appealId: opened.appealId,
+              outcome: "overturned",
+              note: "race",
+              actorId: "c-staff",
+              actorRole: "staff",
+              emailLocale: "en",
+            }),
+          () =>
+            unbanUser(context(two.db), {
+              userId: subject,
+              actorId: "c-observer",
+              actorRole: "admin",
+              note: "race",
+            }),
+        );
+        expect(
+          await scalar("select count(*)::int as n from appeal where id = $1 and status = 'open'", [
+            opened.appealId,
+          ]),
         ).toBe(0);
       }
     } finally {

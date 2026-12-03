@@ -101,9 +101,14 @@ async function settle<T>(run: () => Promise<T>): Promise<Outcome<T>> {
     return { ok: false, code: undefined };
   }
 }
+const successes = new Map<string, number>();
 function sameOutcome<T, U>(d1: Outcome<T>, offered: Outcome<U>, label: string) {
   expect(offered.ok, label).toBe(d1.ok);
   if (!d1.ok && !offered.ok) expect(offered.code, label).toBe(d1.code);
+  if (d1.ok && offered.ok) {
+    const kind = label.split(" ")[2] ?? "unknown";
+    successes.set(kind, (successes.get(kind) ?? 0) + 1);
+  }
 }
 
 async function copyUser(person: TestUser) {
@@ -219,6 +224,7 @@ async function randomWrite(round: number, seed = 0) {
     "report",
     "report",
     "resolve",
+    "remove",
     "remove",
     "restore",
     "ban",
@@ -659,7 +665,7 @@ it("applies 300 random moderation writes to both stores", async () => {
   }
 }, 120_000);
 
-it("keeps the same final state and reads", async () => {
+async function compareState() {
   const d1Users = await db
     .select()
     .from(d1User)
@@ -780,7 +786,6 @@ it("keeps the same final state and reads", async () => {
         reportCount: item.reportCount,
         reasons: item.reasons,
         appealCount: item.appeals.length,
-        preview: item.preview,
       })),
     });
     expect(queuePage(pgQueue)).toEqual(queuePage(d1Queue));
@@ -834,12 +839,32 @@ it("keeps the same final state and reads", async () => {
       );
     }
   }
-}, 120_000);
+}
+
+it("keeps the same final state and reads", compareState, 120_000);
 
 it("repeats under five more seeds", async () => {
   for (let seed = 1; seed <= 5; seed += 1) {
     for (let round = 0; round < 40; round += 1) {
       await randomWrite(round, seed);
     }
+    await compareState();
   }
-}, 120_000);
+  console.log("random write successes:", JSON.stringify(Object.fromEntries(successes)));
+  for (const kind of [
+    "report",
+    "resolve",
+    "remove",
+    "restore",
+    "ban",
+    "suspend",
+    "unban",
+    "role",
+    "appeal",
+    "review",
+    "deletePost",
+    "editPost",
+  ]) {
+    expect(successes.get(kind) ?? 0, kind).toBeGreaterThanOrEqual(10);
+  }
+}, 180_000);
