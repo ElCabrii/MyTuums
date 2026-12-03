@@ -44,6 +44,7 @@ const CONTINUATION = "ranked-continuation-marker";
 let pgDb: PgTestDatabase;
 let pgDatabase: PgDatabase;
 const users: TestUser[] = [];
+let coldViewer: TestUser;
 const topLevel: string[] = [];
 const oldPosts: string[] = [];
 const gamers: { slug: string; hashtagKey: string; igdbId: number }[] = [];
@@ -202,9 +203,11 @@ beforeAll(async () => {
     const createdAt = isOld ? pick(oldTimes) : pick(tieTimes);
     const content = isOld
       ? `${CONTINUATION} ${index} #doom`
-      : index % 37 === 0
-        ? `${CONTINUATION} recent ${index}`
-        : pick(contents);
+      : index % 41 === 0
+        ? `${MARKER} #doom2016`
+        : index % 37 === 0
+          ? `${CONTINUATION} recent ${index}`
+          : pick(contents);
     const parentId = !isOld && index % 6 === 0 && topLevel.length > 0 ? pick(topLevel) : null;
     const quotedPostId =
       !isOld && parentId === null && index % 10 === 0 && topLevel.length > 0
@@ -242,6 +245,33 @@ beforeAll(async () => {
     await seedRepost(postId, actor.id, new Date(FIXED_NOW.getTime() - HOUR));
   }
 
+  // Warm-viewer history: a reply topic, a liked topic and a reposted topic.
+  const warmViewer = users[0];
+  if (!warmViewer) throw new Error("no warm viewer");
+  const topicRoot = await seedPost({
+    authorId: users[2]?.id ?? warmViewer.id,
+    content: "#celeste topic root",
+    createdAt: new Date(FIXED_NOW.getTime() - 3 * HOUR),
+  });
+  await seedPost({
+    authorId: warmViewer.id,
+    content: "agree with the celeste thread",
+    parentId: topicRoot,
+    createdAt: new Date(FIXED_NOW.getTime() - 2 * HOUR),
+  });
+  const likedTopic = await seedPost({
+    authorId: users[3]?.id ?? warmViewer.id,
+    content: "#hades liked topic",
+    createdAt: new Date(FIXED_NOW.getTime() - 4 * HOUR),
+  });
+  await seedLike(likedTopic, warmViewer.id, new Date(FIXED_NOW.getTime() - 3 * HOUR));
+  const repostedTopic = await seedPost({
+    authorId: users[4]?.id ?? warmViewer.id,
+    content: "#hades reposted topic",
+    createdAt: new Date(FIXED_NOW.getTime() - 5 * HOUR),
+  });
+  await seedRepost(repostedTopic, warmViewer.id, new Date(FIXED_NOW.getTime() - 3 * HOUR));
+
   for (let a = 0; a < users.length; a += 1) {
     for (let b = 0; b < users.length; b += 1) {
       if (a === b) continue;
@@ -271,6 +301,8 @@ beforeAll(async () => {
     await db.insert(d1GameFavorite).values({ gameId: game.igdbId, userId: warm.id });
     await pgDatabase.insert(pg.gameFavorite).values({ gameId: game.igdbId, userId: warm.id });
   }
+  coldViewer = await createTestUser({ username: "rank-eq-cold" });
+  await copyUser(coldViewer);
   const requestedTarget = users[7];
   if (!requestedTarget) throw new Error("no requested target");
   await db.insert(d1FollowRequest).values({ requesterId: warm.id, targetId: requestedTarget.id });
@@ -410,7 +442,7 @@ async function compareRanked(
 
 describe("ranked equivalence", () => {
   it("matches every feature, score, order and page for six viewers and three scopes", async () => {
-    const viewers = [users[0], users[1], users[2], users[8], users[9], users[10]];
+    const viewers = [users[0], coldViewer, users[2], users[8], users[9], users[10]];
     for (const viewer of viewers) {
       if (!viewer) throw new Error("missing viewer");
       for (const scope of ["global", "following", "discover"] as const) {
@@ -426,6 +458,9 @@ describe("ranked equivalence", () => {
     await compareRanked(viewer, "global", undefined, "doom", "filtered game");
     await compareRanked(viewer, "discover", MARKER, "doom", "filtered both");
     await compareRanked(viewer, "global", CONTINUATION, undefined, "continuation past pool");
+    await compareRanked(viewer, "global", undefined, "no-such-game", "unknown game");
+    await compareRanked(viewer, "discover", "Pokémon", undefined, "unicode filter");
+    await compareRanked(viewer, "global", undefined, "doom", "exact game token");
   }, 300_000);
 
   it("refuses foreign and mismatched snapshots the same way", async () => {
