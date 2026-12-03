@@ -546,6 +546,11 @@ describe("write results and their effects", () => {
       () => unfollowUser(pgDatabase, ann.id, missing),
     );
     await compare(
+      "unfollow self",
+      () => call(appRouter.user.unfollow, { userId: ann.id }, { context: contextFor(ann) }),
+      () => unfollowUser(pgDatabase, ann.id, ann.id),
+    );
+    await compare(
       "block self",
       () => call(appRouter.moderation.block, { userId: ann.id }, { context: contextFor(ann) }),
       () => blockUser(pgDatabase, ann.id, ann.id),
