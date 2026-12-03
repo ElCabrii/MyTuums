@@ -38,6 +38,26 @@ beforeAll(async () => {
     select 'g-' || g, 'u-' || (1 + g % 200), 'grandchild ' || g, 'r-1',
       now() - (g || ' seconds')::interval
     from generate_series(1, 200) as g`);
+  // A 4,000-node tree under one direct reply, for the descending budget.
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content) values
+      ('tree-focus', 'u-1', 'tree focus'), ('tree-root', 'u-1', 'tree root')`);
+  await pgDb.pool.query(`
+    update post set parent_id = 'tree-focus' where id = 'tree-root'`);
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content, parent_id)
+    select 'tree-1-' || g, 'u-1', 'tree level 1', 'tree-root'
+    from generate_series(1, 50) as g`);
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content, parent_id)
+    select 'tree-2-' || g, 'u-1', 'tree level 2',
+      'tree-1-' || (1 + (g % 50))
+    from generate_series(1, 2500) as g`);
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content, parent_id)
+    select 'tree-3-' || g, 'u-1', 'tree level 3',
+      'tree-2-' || (1 + (g % 29))
+    from generate_series(1, 1450) as g`);
   await pgDb.pool.query(`
     insert into follow (follower_id, following_id)
     select 'u-1', 'u-' || (2 + g % 199) from generate_series(1, 199) as g
@@ -102,4 +122,20 @@ it("the bookmarks page walks post_bookmark_user_created_idx", async () => {
 it("a reply continuation reaches children through post_parent_created_idx", async () => {
   const plan = await listAndExplain({ continuationRootId: "r-1", limit: 3 });
   expect(plan).not.toMatch(/Seq Scan on post( |$)/);
+});
+
+it("a 4,000-reply continuation stops at the descending budget", async () => {
+  captured.length = 0;
+  await listPosts(logged, { continuationRootId: "tree-root", limit: 3, viewerId: "u-1" });
+  const entry = captured.find((query) => query.query.includes("with recursive roots"));
+  if (!entry) throw new Error("the continuation did not issue its recursive query");
+  const result = await pgDb.pool.query(`explain analyze ${entry.query}`, entry.params);
+  const plan = result.rows.map((row: Record<string, string>) => row["QUERY PLAN"]).join("\n");
+  const top = plan.split("\n")[0] ?? "";
+  console.error(
+    `4,000-reply continuation plan (first lines):\n${plan.split("\n").slice(0, 10).join("\n")}`,
+  );
+  expect(top).toContain("Limit");
+  expect(top).toMatch(/actual time=[^)]*rows=1000/);
+  expect(plan).not.toMatch(/rows=4000/);
 });

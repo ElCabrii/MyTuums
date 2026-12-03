@@ -4,7 +4,7 @@ import type { PgDatabase } from "@my-tuums/db/pg";
 import { post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/pg/schema";
 import { POST_LIKE_BADGE_TIERS } from "../badges.js";
 import { badgeTierEffect } from "./badge-stamping.js";
-import { withTransactionRetry, type PgTx } from "./transactions.js";
+import { isForeignKeyViolation, withTransactionRetry, type PgTx } from "./transactions.js";
 import { invisibleAuthor, privatePostHidden } from "./visibility.js";
 
 /**
@@ -131,21 +131,51 @@ export async function removePostReaction(
   return target?.count ?? 0;
 }
 
+/** The deleted-actor answer, matching `addPostReaction`'s lock check. */
+function deletedActor(): ORPCError<"INTERNAL_SERVER_ERROR", undefined> {
+  return new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+}
+
 /** Save a post to the caller's private bookmarks; refuses an invisible target. */
 export async function addPostBookmark(
   db: Pick<PgDatabase, "select" | "insert">,
   postId: string,
   userId: string,
 ) {
+  // One read resolves the target and whether the actor still exists. The
+  // insert's foreign keys can still lose a race with a hard delete, so the
+  // catch below re-checks both sides and answers a domain error.
   const [target] = await db
-    .select({ id: post.id })
+    .select({
+      id: post.id,
+      actorExists: sql<boolean>`exists (select 1 from "user" where id = ${userId})`,
+    })
     .from(post)
     .innerJoin(user, eq(user.id, post.authorId))
     .where(and(eq(post.id, postId), not(invisibleAuthor(userId)), not(privatePostHidden(userId))))
     .limit(1);
-  if (!target) throw new ORPCError("NOT_FOUND", { message: "Post not found." });
 
-  await db.insert(postBookmark).values({ postId, userId }).onConflictDoNothing();
+  if (!target) {
+    const [actor] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId)).limit(1);
+    if (!actor) throw deletedActor();
+    throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+  }
+  if (!target.actorExists) throw deletedActor();
+
+  try {
+    await db.insert(postBookmark).values({ postId, userId }).onConflictDoNothing();
+  } catch (error) {
+    if (!(error instanceof Error) || !isForeignKeyViolation(error)) throw error;
+    const [actor] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId)).limit(1);
+    if (!actor) throw deletedActor();
+    const [stillThere] = await db
+      .select({ id: post.id })
+      .from(post)
+      .where(eq(post.id, postId))
+      .limit(1);
+    if (!stillThere) throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+    throw error;
+  }
   return { postId, viewerHasBookmarked: true };
 }
 

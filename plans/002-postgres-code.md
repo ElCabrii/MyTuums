@@ -35,6 +35,7 @@ release branch before plan 003, because that would update preview.
    cases that ride `post.list`, `post.thread`, reply mode and `search.posts` were
    left on D1 with the post surface; port them with posts (see
    `packages/api/src/pg/games.test.ts` for the direct `gameMentionsFor` cases).
+   At the switch, one input check refuses NUL in any string with BAD_REQUEST, for every procedure and route.
 6. **Tools.** Port the migrate, promote, badge, media and recovery commands. Delete the old
    one-time Postgres-to-D1 converter.
 7. **Docs.** Update the database, API, operations and security docs.

@@ -20,6 +20,14 @@ export function isRetryableTransactionError(error: Error): boolean {
   return code !== undefined && RETRYABLE_CODES.has(code);
 }
 
+/** True for a foreign-key violation (SQLSTATE 23503), raw or drizzle-wrapped. */
+export function isForeignKeyViolation(error: Error): boolean {
+  const driver = error.cause instanceof Error ? error.cause : error;
+  // SAFETY: the driver's DatabaseError carries `code` as a SQLSTATE string.
+  const { code } = driver as { code?: string };
+  return code === "23503";
+}
+
 /**
  * Replay the whole transaction on `40P01` (deadlock) and `40001`
  * (serialization failure), at most three attempts, through this one helper.
