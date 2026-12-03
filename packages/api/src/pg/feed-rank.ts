@@ -260,12 +260,10 @@ async function fetchRepostCandidates(
 /**
  * The chronological continuation past a frozen snapshot, one query.
  *
- * Each arm is bounded to `limit` rows after its own keyset, and the repost
- * arm keeps one latest event per original before that limit. The top `limit`
- * distinct events across both arms cannot need more than `limit` from either,
- * so the answer is the same as the unbounded union while the planner can seek
- * `post_created_idx`/`post_repost_created_idx` instead of scanning and
- * sorting the whole table.
+ * One latest event per post is chosen BEFORE the cursor and limit, so a post
+ * cannot repeat on a later page.
+ * shortcut: reads every eligible post and repost per page (159 ms at 30,000
+ * posts and 60,000 reposts), replace it before the tables grow past that.
  */
 export async function rankContinuation(
   db: RankStore,
@@ -472,13 +470,12 @@ async function fetchViewerHistory(db: RankStore, viewerId: string): Promise<View
   let replyTopicKeys = new Set<string>();
   const parents = [...new Set(replies.map((reply) => reply.parentId).filter((id) => id !== null))];
   if (parents.length > 0) {
-    // The second statement: each reply's ancestor chain plus the live content
-    // of every node on it, so the root and immediate parent are read here and
-    // a hidden ancestor simply contributes no topics.
+    // The second statement: each reply's immediate parent (depth 0) and thread
+    // root. A hidden post keeps its place and loses only its text, so a hidden
+    // root is never replaced by the post below it.
     const ancestorRows = await db.execute<{
       start_id: string;
       id: string;
-      parent_id: string | null;
       depth: number;
       content: string | null;
     }>(sql`
@@ -492,15 +489,16 @@ async function fetchViewerHistory(db: RankStore, viewerId: string): Promise<View
         join post parent on parent.id = ancestors.parent_id
         where ancestors.depth < ${FEED_RANK_THREAD_WALK_MAX_DEPTH}
       )
-      select ancestors.start_id, ancestors.id, ancestors.parent_id, ancestors.depth,
-        post.content as content
-      from ancestors
-      left join post on post.id = ancestors.id
-      left join "user" on "user".id = post.author_id
-      where post.id is null
-        or (post.deleted_at is null and post.removed_at is null
+      select ancestors.start_id, ancestors.id, ancestors.depth,
+        case when post.deleted_at is null and post.removed_at is null
           and not ${invisibleAuthor(viewerId)}
-          and not ${privatePostHidden(viewerId)})`);
+          and not ${privatePostHidden(viewerId)}
+        then post.content end as content
+      from ancestors
+      join post on post.id = ancestors.id
+      join "user" on "user".id = post.author_id
+      where ancestors.depth in (0, ${FEED_RANK_THREAD_WALK_MAX_DEPTH})
+        or ancestors.parent_id is null`);
 
     const chainByStart = new Map<string, typeof ancestorRows.rows>();
     const contentById = new Map<string, string>();

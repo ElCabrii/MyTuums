@@ -258,3 +258,52 @@ it("keeps D1's exact 500-candidate boundary", async () => {
     expect(offered.items).toHaveLength(Math.min(count, 500));
   }
 }, 300_000);
+
+it("reads no topics from the middle of a thread whose first post is hidden", async () => {
+  const replier = await makeUser("cases-thread-view");
+  const author = await makeUser("cases-thread-auth");
+  const addThread = async (name: string, deletedAt?: Date) => {
+    let parentId: string | null = null;
+    for (const part of ["first", "middle", "parent", "reply"]) {
+      const id = randomUUID();
+      const row = {
+        id,
+        authorId: part === "reply" ? replier.id : author.id,
+        content: `#${name}${part}`,
+        parentId,
+        deletedAt: part === "first" ? deletedAt : undefined,
+        createdAt: new Date(NOW.getTime() - HOUR),
+      };
+      await db.insert(d1Post).values(row);
+      await pgDatabase.insert(pg.post).values(row);
+      parentId = id;
+    }
+  };
+  await addThread("shown");
+  await addThread("hidden", NOW);
+  const topics = ["shown", "hidden"].flatMap((name) =>
+    ["first", "middle", "parent"].map((part) => `#${name}${part}`),
+  );
+  const topicIds: string[] = [];
+  for (const topic of topics)
+    topicIds.push(
+      await makePost(author.id, `${topic} cases topics`, new Date(NOW.getTime() - HOUR)),
+    );
+
+  const args = {
+    viewerId: replier.id,
+    scope: "global",
+    q: "cases topics",
+    gameSlug: undefined,
+    now: NOW,
+  } as const;
+  const overlaps = (entries: { postId: string; features: { replyTopicOverlap: number } }[]) =>
+    Object.fromEntries(entries.map((entry) => [entry.postId, entry.features.replyTopicOverlap]));
+  let fromD1: Record<string, number> = {};
+  let fromPg: Record<string, number> = {};
+  await d1Build(db, { ...args, observe: (entries) => (fromD1 = overlaps(entries)) });
+  await pgBuild(pgDatabase, { ...args, observe: (entries) => (fromPg = overlaps(entries)) });
+
+  expect(fromPg).toEqual(fromD1);
+  expect(topicIds.map((id) => fromPg[id])).toEqual([1, 0, 1, 0, 0, 1]);
+}, 120_000);
