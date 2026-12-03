@@ -1,4 +1,28 @@
-import { defineConfig } from "vitest/config";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { defineConfig, type Plugin } from "vitest/config";
+
+const src = join(import.meta.dirname, "src");
+
+/** Integration files that already pass on Postgres. At the switch this becomes every file. */
+const ON_POSTGRES = ["games", "game-favorite-lifecycle"];
+
+/**
+ * Runs the same integration file against Postgres: an import of `src/x` becomes
+ * `src/pg/x` when that file exists, and the D1 schema becomes the Postgres one.
+ */
+const onPostgres: Plugin = {
+  name: "on-postgres",
+  enforce: "pre",
+  resolveId(source, importer) {
+    if (!importer?.endsWith(".int.test.ts")) return null;
+    if (source === "@my-tuums/db/schema") return this.resolve("@my-tuums/db/pg/schema", importer);
+    if (!source.startsWith(".")) return null;
+    const file = resolve(dirname(importer), source).replace(/\.js$/, ".ts");
+    const twin = join(src, "pg", file.slice(src.length + 1));
+    return file.startsWith(src) && existsSync(twin) ? twin : null;
+  },
+};
 
 const integrationEnvironment = {
   BETTER_AUTH_SECRET: "vitest-integration-secret-at-least-32-chars",
@@ -30,6 +54,19 @@ export default defineConfig({
           fileParallelism: false,
           testTimeout: 15_000,
           hookTimeout: 30_000,
+          env: integrationEnvironment,
+        },
+      },
+      {
+        plugins: [onPostgres],
+        test: {
+          name: "integration-pg",
+          root: import.meta.dirname,
+          environment: "node",
+          include: ON_POSTGRES.map((name) => `src/${name}.int.test.ts`),
+          fileParallelism: false,
+          testTimeout: 15_000,
+          hookTimeout: 60_000,
           env: integrationEnvironment,
         },
       },

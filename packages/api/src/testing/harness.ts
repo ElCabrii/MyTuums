@@ -8,7 +8,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { beforeEach, vi } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
 import {
   post,
@@ -596,4 +596,18 @@ export async function setUserBan(
     .update(user)
     .set({ banned: true, banReason: args.reason, banExpires: args.expiresAt })
     .where(eq(user.id, userId));
+}
+
+/**
+ * Make one kind of write fail, to prove its transaction rolls back. `on` is the
+ * trigger's event, such as "update of favorite_count on game". Returns the undo.
+ */
+export async function failWrites(on: string): Promise<() => Promise<void>> {
+  await db.run(
+    sql.raw(`create trigger injected_failure before ${on}
+      begin select raise(abort, 'injected failure'); end`),
+  );
+  return async () => {
+    await db.run(sql`drop trigger injected_failure`);
+  };
 }
