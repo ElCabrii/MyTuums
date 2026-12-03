@@ -87,7 +87,7 @@ export async function resolvePostTarget(
  * the post rows are read; if a target row is already gone its author is not
  * locked, and the target check below refuses publication.
  */
-async function lockPublicationUsers(
+export async function lockPublicationUsers(
   tx: PgTx,
   args: Pick<PublishPostArgs, "authorId" | "parentId" | "quotedPostId">,
 ) {
@@ -109,7 +109,7 @@ async function lockPublicationUsers(
  * only when the row still exists and is visible to the author publishing now;
  * the readers below turn a missing value into the same refusal D1 produced.
  */
-async function lockPublicationTargets(
+export async function lockPublicationTargets(
   tx: PgTx,
   args: Pick<PublishPostArgs, "authorId" | "parentId" | "quotedPostId">,
 ): Promise<{ parentAuthor: string | null; quotedAuthor: string | null }> {
@@ -154,7 +154,7 @@ async function lockPublicationTargets(
   };
 }
 
-function noticeCte(
+export function noticeCte(
   recipient: string | null,
   actorId: string,
   type: "reply" | "quote",
@@ -208,54 +208,67 @@ export async function publishPost(db: PgDatabase, args: PublishPostArgs): Promis
         noticeCte(quotedAuthor, args.authorId, "quote", args.postId),
       ].filter((notice): notice is SQL => notice !== undefined);
 
-      const inserted = await tx.execute<{
-        id: string;
-        content: string;
-        created_at: Date;
-        parent_id: string | null;
-        quoted_post_id: string | null;
-      }>(sql`
-        with ${sql.join(
-          [
-            sql`inserted as (
-            insert into ${post} (id, author_id, content, parent_id, quoted_post_id, is_private, created_at)
-            values (${args.postId}, ${args.authorId}, ${args.content}, ${args.parentId},
-              ${args.quotedPostId}, ${args.isPrivate}, ${timestamp})
-            returning id, content, created_at, parent_id, quoted_post_id
-          )`,
-            ...notices,
-          ],
-          sql`, `,
-        )}
-        select id, content, created_at, parent_id, quoted_post_id from inserted`);
-
-      const row = inserted.rows[0];
-      if (!row) throw new Error("Post publication did not return its row.");
-
-      if (args.attachments.length > 0) {
-        await tx.insert(postAttachment).values(
-          args.attachments.map((attachment) => ({
-            id: attachment.id ?? crypto.randomUUID(),
-            postId: args.postId,
-            position: attachment.position,
-            mediaPath: attachment.mediaPath,
-            contentType: attachment.contentType,
-            videoId: attachment.videoId ?? null,
-            byteSize: attachment.byteSize,
-            width: attachment.width,
-            height: attachment.height,
-            createdAt: timestamp,
-          })),
-        );
-      }
-
-      return {
-        id: row.id,
-        content: row.content,
-        createdAt: new Date(row.created_at),
-        parentId: row.parent_id,
-        quotedPostId: row.quoted_post_id,
-      };
+      return insertPostRows(tx, args, notices);
     }),
   );
+}
+
+/**
+ * The post row, its notices and its attachments, written inside the caller's
+ * transaction. Stream publication shares exactly this shape so a published
+ * video's post is indistinguishable from an ordinary one.
+ */
+export async function insertPostRows(
+  tx: PgTx,
+  args: PublishPostArgs,
+  notices: SQL[],
+): Promise<CreatedPost> {
+  const inserted = await tx.execute<{
+    id: string;
+    content: string;
+    created_at: Date;
+    parent_id: string | null;
+    quoted_post_id: string | null;
+  }>(sql`
+    with ${sql.join(
+      [
+        sql`inserted as (
+        insert into ${post} (id, author_id, content, parent_id, quoted_post_id, is_private, created_at)
+        values (${args.postId}, ${args.authorId}, ${args.content}, ${args.parentId},
+          ${args.quotedPostId}, ${args.isPrivate}, ${timestamp})
+        returning id, content, created_at, parent_id, quoted_post_id
+      )`,
+        ...notices,
+      ],
+      sql`, `,
+    )}
+    select id, content, created_at, parent_id, quoted_post_id from inserted`);
+
+  const row = inserted.rows[0];
+  if (!row) throw new Error("Post publication did not return its row.");
+
+  if (args.attachments.length > 0) {
+    await tx.insert(postAttachment).values(
+      args.attachments.map((attachment) => ({
+        id: attachment.id ?? crypto.randomUUID(),
+        postId: args.postId,
+        position: attachment.position,
+        mediaPath: attachment.mediaPath,
+        contentType: attachment.contentType,
+        videoId: attachment.videoId ?? null,
+        byteSize: attachment.byteSize,
+        width: attachment.width,
+        height: attachment.height,
+        createdAt: timestamp,
+      })),
+    );
+  }
+
+  return {
+    id: row.id,
+    content: row.content,
+    createdAt: new Date(row.created_at),
+    parentId: row.parent_id,
+    quotedPostId: row.quoted_post_id,
+  };
 }
