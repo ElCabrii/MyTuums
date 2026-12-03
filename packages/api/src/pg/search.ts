@@ -1,15 +1,16 @@
-import { and, asc, desc, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, not, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db/pg";
-import { game, user } from "@my-tuums/db/pg/schema";
+import { game, post, user } from "@my-tuums/db/pg/schema";
 import { containsNullCharacter } from "@my-tuums/auth/rules";
 import { z } from "zod";
 import { SEARCH_PAGE_SIZE, SEARCH_PAGE_SIZE_MAX, SEARCH_QUERY_MAX_LENGTH } from "../constants.js";
 import { createCursorCodec } from "../cursor.js";
 import { keysetPage } from "./pagination.js";
 import { containsText, foldHandleQuery, matchesUsernamePrefix } from "./search-text.js";
-import { matchesGameQuery } from "./games.js";
+import { gameMentionsFor, matchesGameQuery } from "./games.js";
+import { postSelection } from "./posts.js";
 import { publicUserColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
-import { visibleUser } from "./visibility.js";
+import { invisibleAuthor, privatePostHidden, visibleUser } from "./visibility.js";
 
 /**
  * The Postgres port of the user half of `../search.ts`. Both the handle prefix
@@ -19,6 +20,9 @@ import { visibleUser } from "./visibility.js";
  */
 
 const searchUserCursor = createCursorCodec(z.string().min(1));
+
+/** `search.posts` ties on `post.id`, which is a uuid in both stores. */
+const searchPostCursor = createCursorCodec(z.uuid());
 
 const searchUserSelection = (viewerId: string) => ({
   ...publicUserColumns,
@@ -103,4 +107,58 @@ export async function searchUsers(
         .orderBy(desc(user.createdAt), desc(user.id))
         .limit(limit + 1),
   });
+}
+
+/**
+ * The Postgres port of `search.posts`: top-level posts matching the folded
+ * query, newest first, keyset-paginated. Neither tombstone is a result — the
+ * WHERE clause matches the raw text, so removal and deletion must exclude the
+ * row, not merely null its projection. Replies are excluded, like the global
+ * feed, and the same visibility filter applies.
+ */
+export async function searchPosts(
+  db: PgDatabase,
+  args: {
+    q: string;
+    viewerId: string;
+    cursor?: string | undefined;
+    limit?: number | undefined;
+  },
+) {
+  if (containsNullCharacter(args.q) || args.q.length > SEARCH_QUERY_MAX_LENGTH) {
+    return { items: [], nextCursor: null, gameMentions: {} };
+  }
+
+  const limit = Math.min(args.limit ?? SEARCH_PAGE_SIZE, SEARCH_PAGE_SIZE_MAX);
+  const filters = [
+    containsText(post.content, args.q),
+    isNull(post.parentId),
+    isNull(post.removedAt),
+    isNull(post.deletedAt),
+    not(invisibleAuthor(args.viewerId)),
+    not(privatePostHidden(args.viewerId)),
+  ];
+
+  const selection = postSelection(args.viewerId);
+  const page = await keysetPage({
+    codec: searchPostCursor,
+    cursor: args.cursor,
+    limit,
+    selection,
+    createdAt: post.createdAt,
+    createdAtField: "createdAt",
+    id: post.id,
+    idField: "id",
+    fetchPage: (cursorFilter) =>
+      db
+        .select(selection)
+        .from(post)
+        .innerJoin(user, eq(user.id, post.authorId))
+        .where(and(...filters, cursorFilter))
+        .orderBy(desc(post.createdAt), desc(post.id))
+        .limit(limit + 1),
+  });
+
+  const texts = page.items.flatMap((item) => [item.content, item.quoted?.content ?? null]);
+  return { ...page, gameMentions: await gameMentionsFor(db, texts) };
 }
