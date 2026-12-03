@@ -6,9 +6,15 @@ import * as pg from "@my-tuums/db/pg/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
 import { deletePost, editPost } from "./post-mutations.js";
 import { publishPost } from "./post-publication.js";
-import { addPostReaction, addPostBookmark, removePostBookmark } from "./post-reactions.js";
+import {
+  addPostReaction,
+  addPostBookmark,
+  removePostBookmark,
+  removePostReaction,
+} from "./post-reactions.js";
 import { cleanupDeletedPostAttachments } from "./post-media.js";
 import { blockUser } from "./moderation.js";
+import { getThread } from "./posts.js";
 
 /**
  * The write-side refusals and idempotency the D1 suites pin: missing or hidden
@@ -278,6 +284,29 @@ describe("reactions and bookmarks", () => {
       postId: unknownId,
       viewerHasBookmarked: false,
     });
+    await expect(
+      removePostReaction(db, { postId: ids.target, actorId: other, kind: "like" }),
+    ).resolves.toBe(0);
+
+    await expect(addPostBookmark(db, ids.target, other)).resolves.toEqual({
+      postId: ids.target,
+      viewerHasBookmarked: true,
+    });
+    await expect(addPostBookmark(db, ids.target, other)).resolves.toEqual({
+      postId: ids.target,
+      viewerHasBookmarked: true,
+    });
+    await expect(
+      publishPost(db, {
+        postId: randomUUID(),
+        authorId: blocker,
+        content: "blocked quote",
+        parentId: null,
+        quotedPostId: ids.target,
+        isPrivate: false,
+        attachments: [],
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("allows a self-repost and reports the same count on a repeat", async () => {
@@ -293,5 +322,24 @@ describe("reactions and bookmarks", () => {
     });
     expect(second).toBe(first);
     expect(first).toBe(1);
+  });
+});
+
+describe("quotes", () => {
+  it("leaves a quote standing with a null card when its original is hard-deleted", async () => {
+    const quoteId = randomUUID();
+    await publishPost(db, {
+      postId: quoteId,
+      authorId: other,
+      content: "quote of a doomed post",
+      parentId: null,
+      quotedPostId: ids.root,
+      isPrivate: false,
+      attachments: [],
+    });
+    await db.execute(sql`delete from post where id = ${ids.root}`);
+    const thread = await getThread(db, { postId: quoteId, viewerId: other });
+    expect(thread.post.content).toBe("quote of a doomed post");
+    expect(thread.post.quoted).toBeNull();
   });
 });

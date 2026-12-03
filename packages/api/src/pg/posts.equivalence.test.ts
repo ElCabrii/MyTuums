@@ -316,6 +316,83 @@ beforeAll(async () => {
     content: "video post",
     createdAt: at(13_500),
   });
+  ids.videoPost2 = await seedPost({
+    authorId: author.id,
+    content: "video post without captions",
+    createdAt: at(13_700),
+  });
+  ids.deletedReply = await seedPost({
+    authorId: follower.id,
+    content: "deleted reply secret",
+    parentId: ids.publicRoot,
+    deletedAt: at(6100),
+    createdAt: at(6100),
+  });
+  ids.removedReply = await seedPost({
+    authorId: follower.id,
+    content: "removed reply secret",
+    parentId: ids.publicRoot,
+    removedAt: at(6200),
+    removedReason: "spam",
+    createdAt: at(6200),
+  });
+  ids.privateReply = await seedPost({
+    authorId: follower.id,
+    content: "public reply under a private parent",
+    parentId: ids.privatePost,
+    createdAt: at(8100),
+  });
+  ids.longParent = await seedPost({
+    authorId: author.id,
+    content: "🌍".repeat(141),
+    createdAt: at(15_000),
+  });
+  ids.longReply = await seedPost({
+    authorId: follower.id,
+    content: "reply to a long parent",
+    parentId: ids.longParent,
+    createdAt: at(15_100),
+  });
+  ids.quoteVideo = await seedPost({
+    authorId: follower.id,
+    content: "quoting a video",
+    quotedPostId: ids.videoPost,
+    createdAt: at(15_200),
+  });
+  ids.quoteDeleted = await seedPost({
+    authorId: follower.id,
+    content: "quoting a deleted post",
+    quotedPostId: ids.deletedPost,
+    createdAt: at(15_300),
+  });
+  ids.quoteRemoved = await seedPost({
+    authorId: follower.id,
+    content: "quoting a removed post",
+    quotedPostId: ids.removedPost,
+    createdAt: at(15_400),
+  });
+  ids.quoteBlockedAuthor = await seedPost({
+    authorId: follower.id,
+    content: "quoting a blocked author",
+    quotedPostId: ids.blocksAuthorPost,
+    createdAt: at(15_500),
+  });
+  ids.quotePrivate = await seedPost({
+    authorId: follower.id,
+    content: "quoting a private post",
+    quotedPostId: ids.privatePost,
+    createdAt: at(15_600),
+  });
+  ids.percentPost = await seedPost({
+    authorId: author.id,
+    content: "battery at 100%",
+    createdAt: at(15_700),
+  });
+  ids.accentPost = await seedPost({
+    authorId: author.id,
+    content: "finally caught them all in Pokémon",
+    createdAt: at(15_800),
+  });
 
   await seedAttachment({
     postId: ids.publicRoot,
@@ -376,16 +453,58 @@ beforeAll(async () => {
     createdAt: at(13_500),
   });
 
+  const videoId2 = randomUUID();
+  await db.insert(d1Video).values({
+    id: videoId2,
+    authorId: author.id,
+    postId: ids.videoPost2,
+    state: "published",
+    byteSize: 100,
+    streamCreatorId: `mytuums-test:${videoId2}`,
+    streamUid: videoId2.replaceAll("-", ""),
+    playback: { width: 640, height: 360, duration: 4, captionLanguage: null },
+    expiresAt: at(3_600_000),
+  });
+  await pgDatabase.insert(pg.video).values({
+    id: videoId2,
+    authorId: author.id,
+    postId: ids.videoPost2,
+    state: "published",
+    byteSize: 100,
+    streamCreatorId: `mytuums-test:${videoId2}`,
+    streamUid: videoId2.replaceAll("-", ""),
+    playbackWidth: 640,
+    playbackHeight: 360,
+    playbackDurationSeconds: 4,
+    playbackCaptionLanguage: null,
+    expiresAt: at(3_600_000),
+  });
+  await seedAttachment({
+    postId: ids.videoPost2,
+    position: 0,
+    mediaPath: `/media/videos/${videoId2}/master.m3u8`,
+    contentType: "application/vnd.apple.mpegurl",
+    videoId: videoId2,
+    byteSize: 100,
+    width: 640,
+    height: 360,
+    createdAt: at(13_700),
+  });
+
   await seedLike(ids.publicRoot, follower.id, at(14_000));
   await seedLike(ids.publicRoot, stranger.id, at(14_100));
   await seedRepost(ids.publicRoot, follower.id, at(14_200));
   await seedRepost(ids.publicRoot, stranger.id, at(14_300));
+  await seedRepost(ids.deletedPost, follower.id, at(14_900));
+  await seedRepost(ids.removedPost, follower.id, at(14_950));
+  await seedRepost(ids.blockedPost, follower.id, at(14_980));
 
   await seedBookmark(ids.publicRoot, follower.id, at(14_400));
   await seedBookmark(ids.quote, follower.id, at(14_500));
   await seedBookmark(ids.older1, follower.id, at(14_600));
   await seedBookmark(ids.deletedPost, follower.id, at(14_700));
   await seedBookmark(ids.removedPost, follower.id, at(14_800));
+  await seedBookmark(ids.publicRoot, blockedByAuthor.id, at(14_850));
 
   const gameRow = {
     igdbId: 9001,
@@ -513,6 +632,21 @@ describe("the same fixture through both post implementations", () => {
         { authorId: follower.id, includeReposts: true, kind: "shares", limit: 3 },
         `profile shares ${viewer.id}`,
       );
+      await expectSamePages(
+        viewer,
+        { authorId: follower.id, kind: "posts", limit: 4 },
+        `profile without reposts ${viewer.id}`,
+      );
+      await expectSamePages(
+        viewer,
+        { authorId: follower.id, includeReposts: true, kind: "all", limit: 5 },
+        `profile interleaved ${viewer.id}`,
+      );
+      await expectSamePages(
+        viewer,
+        { authorId: follower.id, includeReposts: true, kind: "replies", limit: 4 },
+        `profile replies wins ${viewer.id}`,
+      );
       await expectSamePages(viewer, { feed: "bookmarks", limit: 2 }, `bookmarks ${viewer.id}`);
       await expectSamePages(viewer, { q: "secret", limit: 3 }, `discover text ${viewer.id}`);
       await expectSamePages(viewer, { gameSlug: "doom", limit: 3 }, `discover game ${viewer.id}`);
@@ -532,12 +666,36 @@ describe("the same fixture through both post implementations", () => {
         `discover unknown game ${viewer.id}`,
       );
       await expectSamePages(viewer, { parentId: ids.publicRoot, limit: 2 }, `replies ${viewer.id}`);
+      await expectSamePages(
+        viewer,
+        { parentId: ids.privatePost, limit: 2 },
+        `private-parent replies ${viewer.id}`,
+      );
     }
   });
 
   it("serves anonymous readers the reply modes and threads, and refuses the feeds", async () => {
     await expectSamePages(null, { parentId: ids.publicRoot, limit: 2 }, "anon replies");
+    await expectSamePages(
+      null,
+      { parentId: ids.privatePost, limit: 2 },
+      "anon private-parent replies",
+    );
     await expectSamePages(null, { continuationRootId: ids.reply1, limit: 2 }, "anon continuation");
+    // The continuation is anchored on the private parent: anonymous refuses.
+    const privateContinuation = await Promise.allSettled([
+      call(
+        appRouter.post.list,
+        { continuationRootId: ids.privateReply, limit: 2 },
+        { context: d1Context(null) },
+      ),
+      listPosts(pgDatabase, { continuationRootId: ids.privateReply, limit: 2, viewerId: null }),
+    ]);
+    const [d1Private, pgPrivate] = privateContinuation;
+    expect([d1Private.status, pgPrivate.status]).toEqual(["rejected", "rejected"]);
+    if (d1Private.status === "rejected" && pgPrivate.status === "rejected") {
+      expect(errorCode(pgPrivate)).toBe(errorCode(d1Private));
+    }
     for (const input of [
       { feed: "global" },
       { feed: "bookmarks" },
@@ -580,6 +738,15 @@ describe("the same fixture through both post implementations", () => {
         ids.bannedPost,
         ids.blockedPost,
         ids.blocksAuthorPost,
+        ids.privateReply,
+        ids.longReply,
+        ids.quoteVideo,
+        ids.quoteDeleted,
+        ids.quoteRemoved,
+        ids.quoteBlockedAuthor,
+        ids.quotePrivate,
+        ids.percentPost,
+        ids.accentPost,
       ]) {
         const [d1, offered] = await Promise.allSettled([
           call(appRouter.post.thread, { postId }, { context: d1Context(viewer) }),
@@ -599,7 +766,20 @@ describe("the same fixture through both post implementations", () => {
 
   it("answers search.posts identically", async () => {
     for (const viewer of [author, follower, stranger, blockedByAuthor, blocksAuthor]) {
-      for (const q of ["hello", "secret", "edited", "reply", "doom", "nothing-matches"]) {
+      for (const q of [
+        "hello",
+        "secret",
+        "edited",
+        "reply",
+        "doom",
+        "nothing-matches",
+        "100%",
+        "%",
+        "100",
+        "pokemon",
+        "Pokémon",
+        "#doom",
+      ]) {
         const [d1Pages, pgPages] = await Promise.all([
           walk((cursor) =>
             call(appRouter.search.posts, { q, cursor, limit: 3 }, { context: d1Context(viewer) }),
@@ -754,6 +934,127 @@ describe("a 200-reply chain", () => {
     const [d1, offered] = await Promise.all([
       call(appRouter.post.thread, { postId: focused }, { context: d1Context(follower) }),
       getThread(pgDatabase, { postId: focused, viewerId: follower.id }),
+    ]);
+    expect(offered).toEqual(d1);
+  }, 120_000);
+});
+
+describe("reply continuation branches", () => {
+  it("includes the focused author's oldest reply and excludes one outside the fanout", async () => {
+    const focusedAuthor = await seedUser("pg-fanfocus", { name: "Fan Focus" });
+    const participant = await seedUser("pg-fanpart", { name: "Fan Part" });
+    const viewer = await seedUser("pg-fanview", { name: "Fan View" });
+
+    const includedRoot = await seedPost({
+      authorId: focusedAuthor.id,
+      content: "included root",
+      createdAt: at(20_000),
+    });
+    const includedReply = await seedPost({
+      authorId: participant.id,
+      content: "included direct reply",
+      parentId: includedRoot,
+      createdAt: at(20_100),
+    });
+    await seedPost({
+      authorId: focusedAuthor.id,
+      content: "focused author's oldest child",
+      parentId: includedReply,
+      createdAt: at(20_200),
+    });
+    for (let index = 0; index < 55; index += 1) {
+      await seedPost({
+        authorId: participant.id,
+        content: `included sibling ${index}`,
+        parentId: includedReply,
+        createdAt: at(20_300 + index),
+      });
+    }
+    await expectSamePages(viewer, { parentId: includedRoot, limit: 3 }, "branch inside the fanout");
+
+    const excludedRoot = await seedPost({
+      authorId: focusedAuthor.id,
+      content: "excluded root",
+      createdAt: at(21_000),
+    });
+    const excludedReply = await seedPost({
+      authorId: participant.id,
+      content: "excluded direct reply",
+      parentId: excludedRoot,
+      createdAt: at(21_100),
+    });
+    for (let index = 0; index < 50; index += 1) {
+      await seedPost({
+        authorId: participant.id,
+        content: `excluded sibling ${index}`,
+        parentId: excludedReply,
+        createdAt: at(21_200 + index),
+      });
+    }
+    await seedPost({
+      authorId: focusedAuthor.id,
+      content: "focused author outside the fanout",
+      parentId: excludedReply,
+      createdAt: at(21_300),
+    });
+    await expectSamePages(
+      viewer,
+      { parentId: excludedRoot, limit: 3 },
+      "branch outside the fanout",
+    );
+  }, 120_000);
+
+  it("keeps removed and deleted stubs but drops blocked and banned authors", async () => {
+    const focusedAuthor = await seedUser("pg-hidfocus", { name: "Hidden Focus" });
+    const viewer = await seedUser("pg-hidview", { name: "Hidden View" });
+    const blockedAuthor = await seedUser("pg-hidblocked", { name: "Hidden Blocked" });
+    const bannedAuthor = await seedUser("pg-hidbanned", { name: "Hidden Banned", banned: true });
+    await seedBlock(viewer.id, blockedAuthor.id, at(30_000));
+
+    const root = await seedPost({
+      authorId: focusedAuthor.id,
+      content: "hidden root",
+      createdAt: at(30_100),
+    });
+    const direct = await seedPost({
+      authorId: viewer.id,
+      content: "hidden direct reply",
+      parentId: root,
+      createdAt: at(30_200),
+    });
+    const removed = await seedPost({
+      authorId: focusedAuthor.id,
+      content: "removed branch node",
+      parentId: direct,
+      removedAt: at(30_300),
+      removedReason: "spam",
+      createdAt: at(30_300),
+    });
+    const blocked = await seedPost({
+      authorId: blockedAuthor.id,
+      content: "blocked branch node",
+      parentId: removed,
+      createdAt: at(30_400),
+    });
+    const banned = await seedPost({
+      authorId: bannedAuthor.id,
+      content: "banned branch node",
+      parentId: blocked,
+      createdAt: at(30_500),
+    });
+    const deleted = await seedPost({
+      authorId: viewer.id,
+      content: "deleted branch node",
+      parentId: banned,
+      deletedAt: at(30_600),
+      createdAt: at(30_600),
+    });
+
+    await expectSamePages(viewer, { parentId: root, limit: 5 }, "hidden branch nodes");
+
+    const [d1, offered] = await Promise.all([
+      call(appRouter.post.thread, { postId: deleted }, { context: d1Context(viewer) }),
+      getThread(pgDatabase, { postId: deleted, viewerId: viewer.id }),
     ]);
     expect(offered).toEqual(d1);
   }, 120_000);
