@@ -59,6 +59,14 @@
     "./maintenance-environment": {
       "types": "./scripts/maintenance-environment.ts",
       "default": "./scripts/maintenance-environment.ts"
+    },
+    "./pg-target": {
+      "types": "./scripts/pg-target.ts",
+      "default": "./scripts/pg-target.ts"
+    },
+    "./pg-tool-confirm": {
+      "types": "./scripts/pg-confirm.ts",
+      "default": "./scripts/pg-confirm.ts"
     }
   },
   "scripts": {
@@ -78,7 +86,11 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:unit": "tsx --test scripts/*.test.ts",
-    "deploy:preview": "tsx scripts/deploy-preview.ts"
+    "deploy:preview": "tsx scripts/deploy-preview.ts",
+    "db:migrate:pg": "tsx scripts/migrate-pg.ts",
+    "db:promote:pg": "tsx scripts/admin-pg.ts promote",
+    "db:grant:founder:pg": "tsx scripts/admin-pg.ts founder",
+    "db:rehearse:recovery:pg": "tsx scripts/rehearse-recovery-pg.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.2",
