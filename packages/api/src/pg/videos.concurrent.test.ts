@@ -264,7 +264,7 @@ it("publish vs deleting the reply target leaves no orphan reply", async () => {
         state: "ready",
         submission: { postId, parentId },
       });
-      await race(
+      const results = await race(
         () => publishStreamVideo(one.db, videoId),
         () =>
           withTransactionRetry(() =>
@@ -273,6 +273,9 @@ it("publish vs deleting the reply target leaves no orphan reply", async () => {
             }),
           ),
       );
+      // A target deleted under the publisher is a clean refusal, never a raw
+      // foreign-key error escaping the transaction.
+      expect(results[0].status, `round ${round}`).toBe("fulfilled");
       expect(await count("select count(*)::int as n from post where id = $1", [postId])).toBe(0);
     }
   } finally {
