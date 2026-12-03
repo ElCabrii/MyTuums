@@ -25,7 +25,12 @@ import {
 import { getThread, listPosts } from "../posts.js";
 import { accountPrivacyDefault } from "../users.js";
 import { editPost, deletePost } from "../post-mutations.js";
-import { addPostReaction, addPostBookmark, removePostBookmark, removePostReaction } from "../post-reactions.js";
+import {
+  addPostReaction,
+  addPostBookmark,
+  removePostBookmark,
+  removePostReaction,
+} from "../post-reactions.js";
 import { publishPost, resolvePostTarget } from "../post-publication.js";
 import { beginPostMediaUpload } from "../post-media-upload.js";
 import {
@@ -596,15 +601,11 @@ export const postRouter = {
   bookmark: protectedProcedure
     .use(rateLimit(RATE_LIMITS.bookmark))
     .input(z.object({ postId: z.uuid() }))
-    .handler(({ input, context }) =>
-      addPostBookmark(context.db, input.postId, context.user.id),
-    ),
+    .handler(({ input, context }) => addPostBookmark(context.db, input.postId, context.user.id)),
 
   /** Removes the post from the caller's bookmarks; deliberately no target check. */
   unbookmark: protectedProcedure
     .use(rateLimit(RATE_LIMITS.bookmark))
     .input(z.object({ postId: z.uuid() }))
-    .handler(({ input, context }) =>
-      removePostBookmark(context.db, input.postId, context.user.id),
-    ),
+    .handler(({ input, context }) => removePostBookmark(context.db, input.postId, context.user.id)),
 };

@@ -54,9 +54,7 @@ export const queueRouter = {
   case: moderatorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(targetInput)
-    .handler(({ input, context }) =>
-      getModerationCase(context.db, input, context.user.id),
-    ),
+    .handler(({ input, context }) => getModerationCase(context.db, input, context.user.id)),
 
   /** Resolve a case without acting on the target: stamp reports and log it. */
   resolve: moderatorProcedure

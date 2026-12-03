@@ -3,6 +3,8 @@ import { protectedProcedure, rateLimit } from "./procedures.js";
 import { gameRouter } from "./routers/games.js";
 import { messageRouter } from "./routers/messages.js";
 import { moderationRouter } from "./routers/moderation.js";
+import { notificationRouter } from "./routers/notifications.js";
+import { pushRouter } from "./routers/push.js";
 import { postRouter } from "./routers/posts.js";
 import { searchRouter } from "./routers/search.js";
 import { userRouter } from "./routers/users.js";
@@ -19,6 +21,8 @@ export const appRouter = {
   game: gameRouter,
   search: searchRouter,
   message: messageRouter,
+  notification: notificationRouter,
+  push: pushRouter,
   moderation: moderationRouter,
   video: videoRouter,
 };

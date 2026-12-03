@@ -5,14 +5,17 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 
-import { grantFounderBadge } from "@my-tuums/db/grant-founder-badge";
 import { follow, postLike, user, userBadge } from "@my-tuums/db/schema";
+import { textIn } from "./sql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./router.js";
-import { runSql, textIn } from "./sql.js";
 import {
   contextFor,
   createTestUser,
+  grantFounder,
+  insertBareUsers,
+  insertFollowEdges,
+  insertLikes,
   seedPosts,
   setUserBan,
   truncateAll,
@@ -57,7 +60,7 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 
 // The largest payload (5,000 bare users) is about 675 KB, below D1's 2 MB
 // value limit. Larger batches avoid hundreds of test binding round trips.
-const FIXTURE_BATCH_SIZE = 5_000;
+const FIXTURE_BATCH_SIZE = 500;
 
 type BareUser = typeof user.$inferInsert;
 
@@ -68,14 +71,7 @@ async function seedBareUsers(count: number): Promise<string[]> {
     name: "Badge Fixture",
     email: `badges+${randomUUID()}@example.com`,
   }));
-  for (const part of chunk(rows, FIXTURE_BATCH_SIZE)) {
-    await runSql(
-      db,
-      sql`insert into "user" (id, name, email)
-      select json_extract(value, '$.id'), json_extract(value, '$.name'), json_extract(value, '$.email')
-      from json_each(${JSON.stringify(part)})`,
-    );
-  }
+  await insertBareUsers(db, rows);
   return rows.map((row) => row.id);
 }
 
@@ -121,24 +117,11 @@ async function signUpFresh(username: string): Promise<string> {
 }
 
 async function seedFollows(followerIds: readonly string[], followingId: string): Promise<void> {
-  for (const part of chunk(followerIds, FIXTURE_BATCH_SIZE)) {
-    await runSql(
-      db,
-      sql`insert into follow (follower_id, following_id)
-      select value, ${followingId} from json_each(${JSON.stringify(part)})`,
-    );
-  }
+  await insertFollowEdges(db, followerIds, followingId);
 }
 
 async function seedLikes(postId: string, likerIds: readonly string[]): Promise<void> {
-  for (const part of chunk(likerIds, FIXTURE_BATCH_SIZE)) {
-    await runSql(
-      db,
-      sql`insert into post_like (post_id, user_id)
-      select ${postId}, value from json_each(${JSON.stringify(part)}) where true
-      on conflict do nothing`,
-    );
-  }
+  await insertLikes(db, postId, likerIds);
 }
 
 /** The subject's `user_badge` rows — the stamping contract, straight from the table. */
@@ -319,7 +302,7 @@ describe("founder badge grant (issue #308)", () => {
       .where(eq(user.id, founder));
     const username = handle[0].username!;
 
-    await expect(grantFounderBadge(db, username)).resolves.toContain("Founder");
+    await expect(grantFounder(db, username)).resolves.toContain("Founder");
     expect(await stampedRows(founder)).toEqual([{ badge: "founder" }]);
 
     const viewer = await createTestUser();
@@ -332,7 +315,7 @@ describe("founder badge grant (issue #308)", () => {
     expect(profile.badges).toEqual(["founder"]);
 
     // Once per account: a repeat for the same account is refused.
-    await expect(grantFounderBadge(db, username)).rejects.toThrow(/already carries/);
+    await expect(grantFounder(db, username)).rejects.toThrow(/already carries/);
 
     // Three candidates compete for the two remaining slots.
     // (The prefixes stay short of the 20-char handle bound with the uuid
@@ -346,7 +329,7 @@ describe("founder badge grant (issue #308)", () => {
           .select({ username: user.username })
           .from(user)
           .where(eq(user.id, partner));
-        return grantFounderBadge(db, partnerHandle[0].username!);
+        return grantFounder(db, partnerHandle[0].username!);
       }),
     );
     // Three simultaneous callers compete for two slots; the D1 guard must be atomic.
@@ -359,7 +342,7 @@ describe("founder badge grant (issue #308)", () => {
       .select({ username: user.username })
       .from(user)
       .where(eq(user.id, latecomer));
-    await expect(grantFounderBadge(db, latecomerHandle[0].username!)).rejects.toThrow(/spent/);
+    await expect(grantFounder(db, latecomerHandle[0].username!)).rejects.toThrow(/spent/);
   });
 
   it("redacts the founder badge on the suspended stub, like every authored field", async () => {

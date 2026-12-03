@@ -12,7 +12,7 @@ import {
   report,
   video as videoTable,
 } from "@my-tuums/db/schema";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Context } from "./context.js";
 import { cleanStreamUploads } from "./stream-cleanup.js";
 import { failStreamVideo } from "./stream-processing.js";
@@ -1030,7 +1030,7 @@ describe("the moderation view of a message case", () => {
       .where(eq(moderationAction.action, "case_resolved"))
       .limit(1);
     expect(audit?.targetType).toBe("user");
-    expect(await readAuditTargetUser(contextFor(staff).db, audit!.id)).toBe(sender.id);
+    expect(await readAuditTargetUser(contextFor(staff).db, audit.id)).toBe(sender.id);
     expect(audit?.details).toMatchObject({
       outcome: "actioned",
       messageTargetId: taunt.id,

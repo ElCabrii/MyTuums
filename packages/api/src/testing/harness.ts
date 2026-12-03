@@ -7,6 +7,7 @@
  * a real session.
  */
 import { randomUUID } from "node:crypto";
+import { grantFounderBadge } from "@my-tuums/db/grant-founder-badge";
 import { beforeEach, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
@@ -664,10 +665,7 @@ export async function runClientSql<T = unknown>(
  * Run `hook` once, immediately before the next atomic write (D1's batch).
  * Returns the restore function.
  */
-export function interceptNextWrite(
-  database: Context["db"],
-  hook: () => Promise<void>,
-): () => void {
+export function interceptNextWrite(database: Context["db"], hook: () => Promise<void>): () => void {
   const original = database.batch.bind(database);
   const spy = vi
     .spyOn(database, "batch")
@@ -679,10 +677,7 @@ export function interceptNextWrite(
 }
 
 /** The message report evidence this store keeps, parsed to the shared shape. */
-export async function messageReportSnapshot(
-  database: Context["db"],
-  targetId: string,
-) {
+export async function messageReportSnapshot(database: Context["db"], targetId: string) {
   const [row] = await database
     .select({ snapshotContent: report.snapshotContent })
     .from(report)
@@ -702,4 +697,56 @@ export async function readAuditTargetUser(
     .where(eq(moderationAction.id, actionId))
     .limit(1);
   return row?.targetUserId ?? null;
+}
+
+/** Grant the Founder badge out of band (D1's guarded batch). */
+export function grantFounder(database: Context["db"], username: string) {
+  return grantFounderBadge(database, username);
+}
+
+/** Bulk bare users; D1 needs the JSON array because it caps bound values at 100. */
+export async function insertBareUsers(
+  database: Context["db"],
+  rows: { id: string; name: string; email: string }[],
+): Promise<void> {
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    const part = rows.slice(offset, offset + 500);
+    await database.run(
+      sql`insert into "user" (id, name, email)
+        select json_extract(value, '$.id'), json_extract(value, '$.name'),
+          json_extract(value, '$.email')
+        from json_each(${JSON.stringify(part)})`,
+    );
+  }
+}
+
+/** Bulk follow edges, same JSON-array seeding as `insertBareUsers`. */
+export async function insertFollowEdges(
+  database: Context["db"],
+  followerIds: readonly string[],
+  followingId: string,
+): Promise<void> {
+  for (let offset = 0; offset < followerIds.length; offset += 500) {
+    const part = followerIds.slice(offset, offset + 500);
+    await database.run(
+      sql`insert into follow (follower_id, following_id)
+        select value, ${followingId} from json_each(${JSON.stringify(part)})`,
+    );
+  }
+}
+
+/** Bulk likes, same JSON-array seeding as `insertBareUsers`. */
+export async function insertLikes(
+  database: Context["db"],
+  postId: string,
+  likerIds: readonly string[],
+): Promise<void> {
+  for (let offset = 0; offset < likerIds.length; offset += 500) {
+    const part = likerIds.slice(offset, offset + 500);
+    await database.run(
+      sql`insert into post_like (post_id, user_id)
+        select ${postId}, value from json_each(${JSON.stringify(part)}) where true
+        on conflict do nothing`,
+    );
+  }
 }

@@ -1,9 +1,6 @@
 import { localeFromRequest } from "@my-tuums/auth";
 import { z } from "zod";
-import {
-  APPEAL_REASON_MAX_LENGTH,
-  APPEAL_REASON_MIN_LENGTH,
-} from "../../constants.js";
+import { APPEAL_REASON_MAX_LENGTH, APPEAL_REASON_MIN_LENGTH } from "../../constants.js";
 import { APPEAL_TOKEN_MAX_LENGTH } from "../../appeal-token.js";
 import { noteInput } from "../../moderation-inputs.js";
 import { RATE_LIMITS } from "../../rate-limit.js";

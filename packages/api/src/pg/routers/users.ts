@@ -15,11 +15,7 @@ import {
   rejectFollowRequest,
   unfollowUser,
 } from "../follow-lifecycle.js";
-import {
-  removeProfileMedia,
-  replaceProfileMedia,
-  requireStorage,
-} from "../profile-media.js";
+import { removeProfileMedia, replaceProfileMedia, requireStorage } from "../profile-media.js";
 import { protectedProcedure, rateLimit } from "../procedures.js";
 import {
   acceptRequestAndReport,

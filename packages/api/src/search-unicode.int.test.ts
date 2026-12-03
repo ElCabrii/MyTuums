@@ -55,13 +55,11 @@ it("accepts a full-length Unicode query without losing contiguity or exceeding D
     .insert(post)
     .values({ id: crypto.randomUUID(), authorId: author.id, content })
     .returning();
-  await db
-    .insert(post)
-    .values({
-      id: crypto.randomUUID(),
-      authorId: author.id,
-      content: `${content.slice(0, 50)}:${content.slice(50)}`,
-    });
+  await db.insert(post).values({
+    id: crypto.randomUUID(),
+    authorId: author.id,
+    content: `${content.slice(0, 50)}:${content.slice(50)}`,
+  });
   const context = contextFor(author);
   const result = await call(appRouter.search.posts, { q: query }, { context });
   expect(result.items.map((item) => item.id)).toEqual([target.id]);

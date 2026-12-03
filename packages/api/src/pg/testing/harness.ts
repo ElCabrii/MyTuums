@@ -6,13 +6,16 @@
  * exactly one place that knows how to safely wipe the test database and mint
  * a real session.
  */
+import { grantFounderBadgePg } from "@my-tuums/db/pg/grant-founder-badge";
 import { randomUUID } from "node:crypto";
 import { beforeEach, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
 import {
+  follow,
   moderationAction,
   moderationEmail,
+  postLike,
   post,
   report,
   user,
@@ -643,9 +646,11 @@ export async function runClientSql<T = unknown>(
 ): Promise<T[]> {
   let index = 0;
   const converted = text.replace(/\?/g, () => `$${(index += 1)}`);
-  const client = (database as unknown as {
-    $client: { query<T>(text: string, params: unknown[]): Promise<{ rows: T[] }> };
-  }).$client;
+  const client = (
+    database as unknown as {
+      $client: { query<T>(text: string, params: unknown[]): Promise<{ rows: T[] }> };
+    }
+  ).$client;
   const result = await client.query<T>(converted, params);
   return result.rows;
 }
@@ -654,10 +659,7 @@ export async function runClientSql<T = unknown>(
  * Run `hook` once, immediately before the next atomic write (Postgres's
  * transaction). Returns the restore function.
  */
-export function interceptNextWrite(
-  database: Context["db"],
-  hook: () => Promise<void>,
-): () => void {
+export function interceptNextWrite(database: Context["db"], hook: () => Promise<void>): () => void {
   const original = database.transaction.bind(database);
   const spy = vi
     .spyOn(database, "transaction")
@@ -669,10 +671,7 @@ export function interceptNextWrite(
 }
 
 /** The message report evidence this store keeps, parsed to the shared shape. */
-export async function messageReportSnapshot(
-  database: Context["db"],
-  targetId: string,
-) {
+export async function messageReportSnapshot(database: Context["db"], targetId: string) {
   const [row] = await database
     .select({ snapshotJson: report.snapshotJson })
     .from(report)
@@ -694,4 +693,48 @@ export async function readAuditTargetUser(
     .where(eq(moderationAction.id, actionId))
     .limit(1);
   return row?.targetType === "user" ? (row.targetId ?? null) : null;
+}
+
+/** Grant the Founder badge out of band (Postgres's advisory-lock transaction). */
+export function grantFounder(database: Context["db"], username: string) {
+  return grantFounderBadgePg(database, username);
+}
+
+/** Bulk bare users; one multi-row insert per 500 rows (well under the parameter cap). */
+export async function insertBareUsers(
+  database: Context["db"],
+  rows: { id: string; name: string; email: string }[],
+): Promise<void> {
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    await database.insert(user).values(rows.slice(offset, offset + 500));
+  }
+}
+
+/** Bulk follow edges. */
+export async function insertFollowEdges(
+  database: Context["db"],
+  followerIds: readonly string[],
+  followingId: string,
+): Promise<void> {
+  for (let offset = 0; offset < followerIds.length; offset += 500) {
+    await database
+      .insert(follow)
+      .values(
+        followerIds.slice(offset, offset + 500).map((followerId) => ({ followerId, followingId })),
+      );
+  }
+}
+
+/** Bulk likes. */
+export async function insertLikes(
+  database: Context["db"],
+  postId: string,
+  likerIds: readonly string[],
+): Promise<void> {
+  for (let offset = 0; offset < likerIds.length; offset += 500) {
+    await database
+      .insert(postLike)
+      .values(likerIds.slice(offset, offset + 500).map((userId) => ({ postId, userId })))
+      .onConflictDoNothing();
+  }
 }

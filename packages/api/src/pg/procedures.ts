@@ -1,4 +1,5 @@
 import { getClientIp } from "@my-tuums/auth/client-ip";
+import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { ORPCError, os } from "@orpc/server";
 import {
   hasCompletedOnboarding,
@@ -10,7 +11,36 @@ import type { Context } from "./context.js";
 import type { RateLimitPolicy } from "../rate-limit.js";
 import { roleAtLeast, type UserRole } from "../roles.js";
 
-const base = os.$context<Context>();
+/**
+ * Postgres cannot store U+0000 in a text column and cannot bind it as a
+ * parameter: SQLSTATE 22021 would surface as a 500. Every string anywhere in
+ * an input is therefore refused here, before any handler or query — nested
+ * objects and arrays included, File/Blob bytes excluded (they are not text).
+ * A NUL in a `q` search query is the one deliberate exception: search answers
+ * "no matches" (an empty list), exactly as it does on D1.
+ */
+export function containsNul(value: unknown, seen = new Set<object>(), root = true): boolean {
+  if (typeof value === "string") return value.includes("\u0000");
+  if (value === null || typeof value !== "object") return false;
+  if (value instanceof File || value instanceof Blob) return false;
+  if (seen.has(value)) return false;
+  seen.add(value);
+  if (Array.isArray(value)) return value.some((item) => containsNul(item, seen, false));
+  return Object.entries(value).some(
+    ([key, item]) => !(root && key === "q") && containsNul(item, seen, false),
+  );
+}
+
+const base = os.$context<Context>().use((options) => {
+  // oRPC types a base middleware without an input generic; the validated input
+  // is still on the options at runtime, after schema validation and before
+  // the handler.
+  const input = (options as { input?: unknown }).input;
+  if (containsNul(input)) {
+    throw new ORPCError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
+  }
+  return options.next();
+});
 
 /**
  * The session-less base procedure — the app's one public surface.

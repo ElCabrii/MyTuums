@@ -233,9 +233,7 @@ export const moderationRouter = {
   searchUsers: staffProcedure
     .use(rateLimit(RATE_LIMITS.search))
     .input(z.object({ q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH) }))
-    .handler(({ input, context }) =>
-      searchModerationUsers(context.db, input.q, context.user.id),
-    ),
+    .handler(({ input, context }) => searchModerationUsers(context.db, input.q, context.user.id)),
 
   /** The audit log: every moderation action, newest first, keyset-paginated. */
   auditLog: staffProcedure

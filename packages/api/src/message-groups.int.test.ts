@@ -1,5 +1,5 @@
 import { call } from "@orpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { conversationParticipant, messageAttachment, user, userBlock } from "@my-tuums/db/schema";
 import { appRouter } from "./router.js";

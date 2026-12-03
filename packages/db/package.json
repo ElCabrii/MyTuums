@@ -32,6 +32,10 @@
       "types": "./src/pg/stamp-join-badges.ts",
       "default": "./src/pg/stamp-join-badges.ts"
     },
+    "./pg/grant-founder-badge": {
+      "types": "./src/pg/grant-founder-badge.ts",
+      "default": "./src/pg/grant-founder-badge.ts"
+    },
     "./schema": {
       "types": "./src/schema/index.ts",
       "default": "./src/schema/index.ts"

@@ -7,6 +7,7 @@ const src = join(import.meta.dirname, "src");
 /** Integration files that already pass on Postgres. At the switch this becomes every file. */
 const ON_POSTGRES = [
   "games",
+  "games-favorites",
   "game-favorite-lifecycle",
   "users",
   "follows",
@@ -30,6 +31,25 @@ const ON_POSTGRES = [
   "messages",
   "message-groups",
   "signed-out-read",
+  "notifications",
+  "link-card",
+  "games-mentions",
+  "discover-filters",
+  "profile-media",
+  "profile-media-authorization",
+  "privacy",
+  "privacy-projection",
+  "client-ip",
+  "badges",
+  "auth",
+  "onboarding-gate",
+  "router",
+  "procedures",
+  "nul-character",
+
+  "video-lifecycle",
+  "video-uploads",
+  "video-media",
 ];
 
 /**

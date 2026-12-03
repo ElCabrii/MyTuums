@@ -1,4 +1,4 @@
-import { post, video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
+import { post, user, video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
 import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
@@ -7,9 +7,8 @@ import { appRouter } from "./router.js";
 import type { StreamService } from "./stream.js";
 import { createVideoUploads } from "./video-uploads.js";
 import { cleanStreamUploads, expireStreamUploads } from "./stream-cleanup.js";
-import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import { contextFor, createTestUser, failWrites, truncateAll } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
-import { sql } from "drizzle-orm";
 
 beforeEach(async () => {
   await truncateAll();
@@ -93,12 +92,11 @@ it("rolls back cancellation if cleanup cannot be recorded and retries failed pro
   const owner = await createTestUser();
   const { stream, uploads, objects } = provider();
   const upload = await uploads.begin(owner.id, 10);
-  await db.run(sql`create trigger reject_stream_cleanup_test before insert on video_cleanup
-    begin select raise(abort, 'injected cleanup failure'); end`);
+  const undoCleanup = await failWrites("insert on video_cleanup");
   try {
     await expect(uploads.cancel(upload.id, owner.id)).rejects.toThrow();
   } finally {
-    await db.run(sql`drop trigger reject_stream_cleanup_test`);
+    await undoCleanup();
   }
   expect((await uploads.status(upload.id, owner.id)).state).toBe("uploading");
   await uploads.cancel(upload.id, owner.id);
@@ -127,7 +125,7 @@ it("retains a late provider UID when account deletion wins during upload creatio
     {
       ...fake.stream,
       async createUpload(...args) {
-        await db.$client.prepare("delete from user where id = ?").bind(owner.id).run();
+        await db.delete(user).where(eq(user.id, owner.id));
         return create(...args);
       },
     },

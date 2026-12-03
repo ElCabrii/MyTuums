@@ -3,7 +3,7 @@ import { call } from "@orpc/server";
 import { randomUUID } from "node:crypto";
 
 import { notification, notificationLastSeen, postAttachment, user } from "@my-tuums/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./router.js";
 import {
@@ -258,7 +258,7 @@ describe("notification writes (issue #259)", () => {
     await call(appRouter.post.like, { postId: second.id }, { context: contextFor(liker) });
     await author.context.db
       .update(notification)
-      .set({ createdAt: sql`(cast(unixepoch() / 60 as integer) * 60 - 61) * 1000` })
+      .set({ createdAt: new Date(Math.floor(Date.now() / 60_000) * 60_000 - 61_000) })
       .where(eq(notification.recipientId, author.id));
 
     // One tick for the burst, but both rows are on the page and both are
@@ -574,7 +574,7 @@ describe("notification reads (issue #259)", () => {
     // blind replacement would move it backwards and resurrect read rows.
     await author.context.db
       .update(notificationLastSeen)
-      .set({ seenAt: sql`cast(unixepoch('subsec') * 1000 as integer) + 3600000` })
+      .set({ seenAt: new Date(Date.now() + 3_600_000) })
       .where(eq(notificationLastSeen.recipientId, author.id));
     const [ahead] = await author.context.db
       .select({ seenAt: notificationLastSeen.seenAt })
@@ -642,7 +642,7 @@ describe("notification reads (issue #259)", () => {
     // Past the horizon by the same database clock the read side compares on.
     await author.context.db
       .update(notification)
-      .set({ createdAt: sql`cast(unixepoch('subsec') * 1000 as integer) - ${91 * 86400000}` })
+      .set({ createdAt: new Date(Date.now() - 91 * 86_400_000) })
       .where(eq(notification.postId, old.id));
     await call(appRouter.post.like, { postId: fresh.id }, { context: contextFor(liker) });
 
