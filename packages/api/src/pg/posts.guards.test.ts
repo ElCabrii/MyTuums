@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { beginPostMediaUpload } from "./post-media-upload.js";
+import { publishPost } from "./post-publication.js";
 import { addPostBookmark } from "./post-reactions.js";
 import { listPosts } from "./posts.js";
 
@@ -110,5 +112,54 @@ describe("cursor boundaries", () => {
     await expect(
       listPosts(db, { feed: "global", cursor: raw, viewerId: viewer, limit: 2 }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Malformed pagination cursor." });
+  });
+});
+
+describe("post image boundaries", () => {
+  const publish = (postId: string, paths: string[], imageUpload: boolean) =>
+    publishPost(db, {
+      postId,
+      authorId: author,
+      content: "images",
+      parentId: null,
+      quotedPostId: null,
+      isPrivate: false,
+      imageUpload,
+      attachments: paths.map((mediaPath, position) => ({
+        postId,
+        position,
+        mediaPath,
+        contentType: "image/png",
+        byteSize: 24,
+        width: 2,
+        height: 2,
+      })),
+    });
+
+  it("publishes exactly the images its upload recorded", async () => {
+    const uploaded = ["a", "b"].map((name) => `posts/${author}/${randomUUID()}-${name}.png`);
+    const paths = uploaded.map((key) => `/media/${key}`);
+    const other = `/media/posts/someone-else/${randomUUID()}.png`;
+    for (const [wrong, imageUpload] of [
+      [[paths[0], other], true],
+      [[paths[0]], true],
+      [[], true],
+      [paths, false],
+    ] as const) {
+      const postId = randomUUID();
+      await beginPostMediaUpload(db, postId, uploaded);
+      await expect(publish(postId, [...wrong], imageUpload)).rejects.toMatchObject({
+        code: "INTERNAL_SERVER_ERROR",
+      });
+      const kept = await db.execute(
+        sql`select paths from media_intent where scope = ${`post:${postId}`}`,
+      );
+      expect(kept.rows).toEqual([{ paths }]);
+    }
+    const postId = randomUUID();
+    await beginPostMediaUpload(db, postId, uploaded);
+    await expect(publish(postId, [...paths].reverse(), true)).resolves.toMatchObject({
+      id: postId,
+    });
   });
 });

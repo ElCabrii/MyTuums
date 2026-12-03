@@ -433,6 +433,8 @@ describe("two writers on one post", () => {
         const parentId = `r-pb-post-${round}`;
         const replyId = `r-pb-reply-${round}`;
         await insertPost(parentId, "r-pb-a", "parent");
+        const key = `posts/r-pb-b/${replyId}/a.png`;
+        await beginPostMediaUpload(one.db, replyId, [key]);
         const results = await race(
           () =>
             publishPost(one.db, {
@@ -442,11 +444,12 @@ describe("two writers on one post", () => {
               parentId,
               quotedPostId: null,
               isPrivate: false,
+              imageUpload: true,
               attachments: [
                 {
                   postId: replyId,
                   position: 0,
-                  mediaPath: `/media/posts/r-pb-b/${replyId}/a.png`,
+                  mediaPath: `/media/${key}`,
                   contentType: "image/png",
                   byteSize: 24,
                   width: 2,

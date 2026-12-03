@@ -27,14 +27,15 @@ export async function beginPostMediaUpload(db: PgDatabase, postId: string, keys:
  * Claim the live intent inside the publication transaction. The delete is the
  * claim: cleanup only takes due rows, so a claimed row cannot also be cleaned,
  * and a failed publication rolls the delete back. No row means the intent
- * expired or cleanup took it, and publication must not proceed.
+ * expired or cleanup took it, and publication must not proceed. Returns the
+ * uploaded paths, the only images the post may attach.
  */
-export async function claimPostMediaUpload(tx: PgTx, postId: string): Promise<boolean> {
-  const claimed = await tx.execute<{ id: string }>(sql`
+export async function claimPostMediaUpload(tx: PgTx, postId: string): Promise<string[]> {
+  const claimed = await tx.execute<{ paths: string[] }>(sql`
     delete from ${mediaIntent}
     where ${mediaIntent.scope} = ${`post:${postId}`}
       and ${mediaIntent.kind} = 'upload'
       and ${mediaIntent.readyAt} > clock_timestamp()
-    returning id`);
-  return claimed.rows.length > 0;
+    returning paths`);
+  return claimed.rows[0]?.paths ?? [];
 }

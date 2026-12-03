@@ -191,7 +191,13 @@ export async function publishPost(db: PgDatabase, args: PublishPostArgs): Promis
         throw new ORPCError("NOT_FOUND", { message: "The post you quoted no longer exists." });
       }
 
-      if (args.imageUpload && !(await claimPostMediaUpload(tx, args.postId))) {
+      const uploaded = args.imageUpload ? await claimPostMediaUpload(tx, args.postId) : [];
+      const images = args.attachments.filter((attachment) => !attachment.videoId);
+      if (
+        (args.imageUpload && uploaded.length === 0) ||
+        uploaded.length !== images.length ||
+        !images.every((image) => uploaded.includes(image.mediaPath))
+      ) {
         throw new ORPCError("INTERNAL_SERVER_ERROR", {
           message: "The image upload expired or was already used.",
         });
