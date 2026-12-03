@@ -210,13 +210,17 @@ export async function resolveLinkCard(
     }
   }
 
-  const live =
-    imageMediaPath && uploadId
-      ? sql`exists (select 1 from media_intent where id = ${uploadId}
-          and kind = 'upload' and ready_at > ${timestamp})`
-      : sql`true`;
   const [current] = await withTransactionRetry(() =>
     db.transaction(async (tx) => {
+      // Cleanup skips a locked upload, so it cannot take the image while the card is saved.
+      let live = true;
+      if (imageMediaPath && uploadId) {
+        const upload = await tx.execute(sql`
+          select id from media_intent
+          where id = ${uploadId} and kind = 'upload' and ready_at > ${timestamp}
+          for update`);
+        live = upload.rows.length === 1;
+      }
       await tx.execute(sql`
         insert into link_card
           (id, url, domain, title, description, image_media_path, fetched_at,

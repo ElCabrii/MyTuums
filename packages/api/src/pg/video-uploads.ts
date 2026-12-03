@@ -52,7 +52,14 @@ export function createVideoUploads(db: PgDatabase, stream: StreamService, jobs: 
         if (row.state === "published") throw new VideoLifecycleError("unavailable");
         await tx
           .update(video)
-          .set({ state: "cancelled", uploadUrl: null })
+          .set({
+            state: "cancelled",
+            uploadUrl: null,
+            playbackWidth: null,
+            playbackHeight: null,
+            playbackDurationSeconds: null,
+            playbackCaptionLanguage: null,
+          })
           .where(
             and(
               eq(video.id, id),
@@ -77,7 +84,10 @@ export function createVideoUploads(db: PgDatabase, stream: StreamService, jobs: 
       // requests at once cannot both take the last place.
       const created = await withTransactionRetry(() =>
         db.transaction(async (tx) => {
-          await tx.execute(sql`select id from "user" where id = ${authorId} for no key update`);
+          const author = await tx.execute(
+            sql`select id from "user" where id = ${authorId} for no key update`,
+          );
+          if (!author.rows[0]) throw new VideoLifecycleError("not_found");
           const counted = await tx.execute<{ n: number }>(sql`
             select count(*)::int as n from video
             where author_id = ${authorId} and state = 'uploading'

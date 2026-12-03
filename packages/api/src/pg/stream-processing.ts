@@ -42,7 +42,14 @@ export async function failStreamVideo(db: PgDatabase, id: string, onlyExpired = 
 
       const changed = await tx
         .update(video)
-        .set({ state: "failed", uploadUrl: null })
+        .set({
+          state: "failed",
+          uploadUrl: null,
+          playbackWidth: null,
+          playbackHeight: null,
+          playbackDurationSeconds: null,
+          playbackCaptionLanguage: null,
+        })
         .where(
           and(
             eq(video.id, id),
