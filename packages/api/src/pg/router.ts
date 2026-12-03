@@ -1,6 +1,12 @@
 import { RATE_LIMITS } from "../rate-limit.js";
 import { protectedProcedure, rateLimit } from "./procedures.js";
 import { gameRouter } from "./routers/games.js";
+import { messageRouter } from "./routers/messages.js";
+import { moderationRouter } from "./routers/moderation.js";
+import { postRouter } from "./routers/posts.js";
+import { searchRouter } from "./routers/search.js";
+import { userRouter } from "./routers/users.js";
+import { videoRouter } from "./videos.js";
 
 /** The Postgres router. Each area joins here when its integration tests pass on Postgres. */
 export const appRouter = {
@@ -8,5 +14,11 @@ export const appRouter = {
   me: protectedProcedure.use(rateLimit(RATE_LIMITS.read)).handler(({ context }) => {
     return context.user;
   }),
+  post: postRouter,
+  user: userRouter,
   game: gameRouter,
+  search: searchRouter,
+  message: messageRouter,
+  moderation: moderationRouter,
+  video: videoRouter,
 };

@@ -316,7 +316,7 @@ it("invitation budgets count recipients across groups rather than creation reque
     );
     await a.db
       .update(conversationParticipant)
-      .set({ invitedAt: sql`${conversationParticipant.invitedAt} - 3600001` })
+      .set({ invitedAt: new Date(Date.now() - 3_600_001) })
       .where(eq(conversationParticipant.invitedBy, a.session!.user.id));
   }
   await expect(

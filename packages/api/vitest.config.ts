@@ -5,7 +5,32 @@ import { defineConfig, type Plugin } from "vitest/config";
 const src = join(import.meta.dirname, "src");
 
 /** Integration files that already pass on Postgres. At the switch this becomes every file. */
-const ON_POSTGRES = ["games", "game-favorite-lifecycle"];
+const ON_POSTGRES = [
+  "games",
+  "game-favorite-lifecycle",
+  "users",
+  "follows",
+  "follow-lifecycle",
+  "visibility",
+  "search",
+  "search-unicode",
+  "posts",
+  "post-read",
+  "likes",
+  "reposts",
+  "bookmarks",
+  "post-media",
+  "images",
+  "media-intents",
+  "feed-continuation",
+  "feed-rank",
+  "feed-rank-lifecycle",
+  "feed-rank-reply-count",
+  "page-walks",
+  "messages",
+  "message-groups",
+  "signed-out-read",
+];
 
 /**
  * Runs the same integration file against Postgres: an import of `src/x` becomes

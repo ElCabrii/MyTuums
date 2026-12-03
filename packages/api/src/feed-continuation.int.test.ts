@@ -61,7 +61,7 @@ it.each([
     const [first, ...rest] = rows
       .slice(offset, offset + 50)
       .map((row) => db.insert(post).values(row));
-    await db.batch([first, ...rest]);
+    for (const query of [first, ...rest]) await query;
   }
   expect((await readAll(viewer, "global")).sort()).toEqual(rows.map((row) => row.id).sort());
 });

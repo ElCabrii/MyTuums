@@ -61,7 +61,7 @@ async function seedPostContent(
   content: string,
   opts: { createdAt?: Date; parentId?: string } = {},
 ): Promise<{ id: string; createdAt: Date }> {
-  const row: typeof post.$inferInsert = { authorId, content };
+  const row: typeof post.$inferInsert = { id: randomUUID(), authorId, content };
   if (opts.parentId) row.parentId = opts.parentId;
   if (opts.createdAt) row.createdAt = opts.createdAt;
   const [inserted] = await anonContext.db
@@ -79,13 +79,14 @@ async function seedPostContentMany(
   createdAt: Date | ((index: number) => Date),
 ): Promise<{ id: string; createdAt: Date }[]> {
   const rows: (typeof post.$inferInsert)[] = Array.from({ length: count }, (_, i) => ({
+    id: randomUUID(),
     authorId,
     content,
     createdAt: createdAt instanceof Date ? createdAt : createdAt(i),
   }));
   const inserted: { id: string; createdAt: Date }[] = [];
   for (let offset = 0; offset < rows.length; offset += 50) {
-    const [first, ...rest] = rows
+    const queries = rows
       .slice(offset, offset + 50)
       .map((row) =>
         anonContext.db
@@ -93,7 +94,7 @@ async function seedPostContentMany(
           .values(row)
           .returning({ id: post.id, createdAt: post.createdAt }),
       );
-    inserted.push(...(await anonContext.db.batch([first, ...rest])).flat());
+    for (const query of queries) inserted.push(...(await query));
   }
   return inserted;
 }
@@ -121,7 +122,7 @@ async function seedUsers(
   });
   const inserted: { id: string; username: string | null; createdAt: Date }[] = [];
   for (let offset = 0; offset < values.length; offset += 50) {
-    const [first, ...rest] = values
+    const queries = values
       .slice(offset, offset + 50)
       .map((row) =>
         anonContext.db
@@ -129,7 +130,7 @@ async function seedUsers(
           .values(row)
           .returning({ id: user.id, username: user.username, createdAt: user.createdAt }),
       );
-    inserted.push(...(await anonContext.db.batch([first, ...rest])).flat());
+    for (const query of queries) inserted.push(...(await query));
   }
   return inserted;
 }

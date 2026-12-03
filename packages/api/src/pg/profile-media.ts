@@ -17,6 +17,16 @@ import { withTransactionRetry } from "./transactions.js";
  * transaction.
  */
 
+/** The upload procedures' refusal when this environment has no bucket, as D1. */
+export function requireStorage(context: { storage: ObjectStorage | null }): ObjectStorage {
+  if (!context.storage) {
+    throw new ORPCError("NOT_IMPLEMENTED", {
+      message: "Image uploads aren't configured on this server.",
+    });
+  }
+  return context.storage;
+}
+
 export interface ReplaceInput {
   kind: ImageKind;
   displayBytes: Uint8Array;

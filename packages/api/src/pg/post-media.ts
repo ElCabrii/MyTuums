@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db/pg";
 import { post, postAttachment, user, video } from "@my-tuums/db/pg/schema";
 import { USER_ROLES } from "../roles.js";
+import { mediaVariantKeys } from "../constants.js";
 import { mediaPathFor } from "../image.js";
 import type { ObjectStorage } from "../object-storage.js";
 import { cleanupMediaIntents } from "./media-intents.js";
@@ -17,6 +18,122 @@ import { invisibleAuthorOf, privatePostHiddenOf } from "./visibility.js";
  * object became four columns (the design), so the playback projection reads
  * them directly.
  */
+
+const EXTENSION = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+} satisfies Record<"image/png" | "image/jpeg" | "image/webp" | "image/gif", string>;
+
+export interface PostAttachmentInput {
+  bytes: Uint8Array;
+  type: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+  width: number;
+  height: number;
+}
+
+/** A storage object plus the row that will point at it after the post commits. */
+export interface PreparedPostAttachment {
+  id: string;
+  postId: string;
+  position: number;
+  key: string;
+  mediaPath: string;
+  contentType: PostAttachmentInput["type"];
+  byteSize: number;
+  width: number;
+  height: number;
+  bytes: Uint8Array;
+}
+
+/** A fresh, owner-scoped key; no filename or client URL participates. */
+export function postImageObjectKey(
+  authorId: string,
+  postId: string,
+  attachmentId: string,
+  type: PostAttachmentInput["type"],
+): string {
+  return `posts/${authorId}/${postId}/${attachmentId}.${EXTENSION[type]}`;
+}
+
+/** The same preparation as D1: keys minted here, written after the intent. */
+export function preparePostAttachments(
+  authorId: string,
+  postId: string,
+  inputs: readonly PostAttachmentInput[],
+): PreparedPostAttachment[] {
+  return inputs.map((input, position) => {
+    const id = crypto.randomUUID();
+    const key = postImageObjectKey(authorId, postId, id, input.type);
+    return {
+      id,
+      postId,
+      position,
+      key,
+      mediaPath: mediaPathFor(key),
+      contentType: input.type,
+      byteSize: input.bytes.byteLength,
+      width: input.width,
+      height: input.height,
+      bytes: input.bytes,
+    };
+  });
+}
+
+/** Uploads every prepared object; a failure cleans the partial batch. */
+export async function writePostAttachments(
+  storage: ObjectStorage,
+  prepared: readonly PreparedPostAttachment[],
+): Promise<void> {
+  const written: PreparedPostAttachment[] = [];
+  for (const attachment of prepared) {
+    try {
+      await storage.put(attachment.key, attachment.bytes, attachment.contentType);
+      written.push(attachment);
+    } catch (error) {
+      await discardPostAttachments(storage, [...written, attachment]);
+      throw error;
+    }
+  }
+}
+
+/** Best-effort cleanup for objects that are not (or no longer) referenced. */
+export async function discardPostAttachments(
+  storage: ObjectStorage,
+  attachments: readonly Pick<PreparedPostAttachment, "key">[],
+): Promise<void> {
+  await Promise.all(
+    attachments.flatMap(({ key }) => {
+      const keys = [key, ...mediaVariantKeys(key)];
+      return keys.map(async (objectKey) => {
+        try {
+          await storage.remove(objectKey);
+        } catch {
+          console.error({ event: "post_attachment_cleanup_deferred" });
+        }
+      });
+    }),
+  );
+}
+
+/** The row shape inserted after the post row exists. */
+export function postAttachmentRows(
+  prepared: readonly PreparedPostAttachment[],
+): (typeof postAttachment.$inferInsert)[] {
+  return prepared.map(
+    ({ id, postId, position, mediaPath, contentType, byteSize, width, height }) => ({
+      id,
+      postId,
+      position,
+      mediaPath,
+      contentType,
+      byteSize,
+      width,
+      height,
+    }),
+  );
+}
 
 /** One served attachment — the same wire shape `../post-media.ts` defines. */
 export interface PostAttachment {

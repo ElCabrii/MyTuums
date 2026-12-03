@@ -37,7 +37,7 @@ async function moderatorUser(): Promise<TestUser> {
 async function seedContent(authorId: string, content: string): Promise<{ id: string }> {
   const [inserted] = await anonContext.db
     .insert(post)
-    .values({ authorId, content })
+    .values({ id: crypto.randomUUID(), authorId, content })
     .returning({ id: post.id });
   return inserted;
 }

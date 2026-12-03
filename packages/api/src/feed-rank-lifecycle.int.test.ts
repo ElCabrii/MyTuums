@@ -1,6 +1,6 @@
 import { call } from "@orpc/server";
 import { feedRankSnapshot, post, postLike, postRepost } from "@my-tuums/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
 import {
   FEED_RANK_HISTORY_LIMIT,
@@ -9,7 +9,7 @@ import {
 } from "./constants.js";
 import { appRouter } from "./router.js";
 import { db, closeDb } from "./testing/runtime.js";
-import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import { contextFor, createTestUser, failWrites, truncateAll } from "./testing/harness.js";
 
 beforeEach(truncateAll);
 afterAll(closeDb);
@@ -34,18 +34,16 @@ it("rolls back snapshot creation and the global sweep if the viewer's trim fails
     const [first, ...rest] = seeds
       .slice(offset, offset + 50)
       .map((row) => db.insert(feedRankSnapshot).values(row));
-    await db.batch([first, ...rest]);
+    for (const query of [first, ...rest]) await query;
   }
   const build = () =>
     call(appRouter.post.list, { feed: "global", ranked: true }, { context: contextFor(viewer) });
   // Abort after the batch has inserted its snapshot and swept other viewers.
-  await db.run(sql`create trigger reject_snapshot_trim_test before delete on feed_rank_snapshot
-    when old.expires_at > cast(unixepoch('subsec') * 1000 as integer)
-    begin select raise(abort, 'injected snapshot trim failure'); end`);
+  const undo = await failWrites("delete on feed_rank_snapshot");
   try {
     await expect(build()).rejects.toThrow();
   } finally {
-    await db.run(sql`drop trigger reject_snapshot_trim_test`);
+    await undo();
   }
   const unchanged = await db.select({ id: feedRankSnapshot.id }).from(feedRankSnapshot);
   expect(unchanged.map((row) => row.id).sort()).toEqual(seeds.map((row) => row.id).sort());
@@ -139,7 +137,7 @@ it("reads the full 200-row like and reply history within D1's binding limit", as
         db.insert(post).values({ authorId: viewer.id, parentId: row.id, content: "A reply" }),
         db.insert(postLike).values({ postId: row.id, userId: viewer.id }),
       ]);
-    await db.batch([first, ...rest]);
+    for (const query of [first, ...rest]) await query;
   }
   const page = await call(
     appRouter.post.list,

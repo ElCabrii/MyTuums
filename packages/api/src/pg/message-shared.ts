@@ -1,7 +1,8 @@
-import { sql, type SQLWrapper } from "drizzle-orm";
+import { eq, sql, type SQLWrapper } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db/pg";
 import { conversation, conversationParticipant, user } from "@my-tuums/db/pg/schema";
 import { GROUP_MEMBER_LIMIT } from "../constants.js";
+import { publishMessageEvent, type MessageNotifier } from "../message-events.js";
 import { bannedOf, blockedBetween } from "./visibility.js";
 
 /**
@@ -82,3 +83,27 @@ export type MessageDatabase = Pick<
   PgDatabase,
   "select" | "insert" | "update" | "delete" | "execute"
 >;
+
+/**
+ * Tell every joined participant's hub that a conversation moved. Best effort:
+ * the mutation has committed and a failed audience read must not undo it.
+ */
+export async function notifyConversation(
+  context: { db: Pick<PgDatabase, "select">; messageNotifier: MessageNotifier | null },
+  conversationId: string,
+  kind: "message" | "conversation",
+) {
+  try {
+    const participants = await context.db
+      .select({ userId: conversationParticipant.userId })
+      .from(conversationParticipant)
+      .where(eq(conversationParticipant.conversationId, conversationId));
+    await Promise.all(
+      participants.map(({ userId }) =>
+        publishMessageEvent(context.messageNotifier, userId, { kind, conversationId }),
+      ),
+    );
+  } catch {
+    // Best effort after commit; reconnect/focus recovers.
+  }
+}

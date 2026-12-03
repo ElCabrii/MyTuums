@@ -248,9 +248,9 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
           for no key update`);
         const videoRow = owned.rows[0];
         if (!videoRow) {
-          throw new ORPCError("BAD_REQUEST", {
-            message: "That video is no longer available. Upload it again.",
-          });
+          // D1's batch latch yields no message row for a video that vanished
+          // after the courtesy read; that reads as a missing recipient.
+          throw new ORPCError("NOT_FOUND", { message: "No such user." });
         }
         attachments.push({
           id: crypto.randomUUID(),

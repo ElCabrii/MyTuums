@@ -130,6 +130,22 @@ async function isGraphLockedForViewer(
   return !edge;
 }
 
+/**
+ * The account-level privacy default a new post inherits when the caller omits
+ * `isPrivate`: a private account posts private by default. Null reads public.
+ */
+export async function accountPrivacyDefault(
+  db: Pick<PgDatabase, "select">,
+  userId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ isPrivate: user.isPrivate })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+  return row?.isPrivate ?? false;
+}
+
 export async function getProfileByUsername(
   db: Pick<PgDatabase, "select">,
   args: { username: string; viewerId: string },

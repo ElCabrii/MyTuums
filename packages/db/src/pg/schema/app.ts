@@ -97,7 +97,7 @@ export const moderationEmail = pgTable(
 export const mediaIntent = pgTable(
   "media_intent",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     scope: text("scope").notNull(),
     kind: text("kind", { enum: ["upload", "cleanup"] }).notNull(),
     paths: text("paths").array().$type<(string | null)[]>().notNull(),
@@ -126,7 +126,7 @@ export const mediaIntent = pgTable(
 export const post = pgTable(
   "post",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     // `user.id` is text (BetterAuth's own id format), so the FK must be too.
     authorId: text("author_id")
       .notNull()
@@ -173,7 +173,7 @@ export const post = pgTable(
 export const postEdit = pgTable(
   "post_edit",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     postId: text("post_id")
       .notNull()
       .references(() => post.id, { onDelete: "cascade" }),
@@ -203,7 +203,7 @@ export interface StreamPlayback {
 export const video = pgTable(
   "video",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
     postId: text("post_id").references(() => post.id, { onDelete: "set null" }),
     state: text("state")
@@ -311,7 +311,7 @@ export const videoCleanup = pgTable(
 export const postAttachment = pgTable(
   "post_attachment",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     postId: text("post_id")
       .notNull()
       .references(() => post.id, { onDelete: "cascade" }),
@@ -543,7 +543,7 @@ export interface ModerationActionDetails {
 export const moderationAction = pgTable(
   "moderation_action",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     action: text("action").notNull(),
     actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
     targetType: text("target_type").notNull(),
@@ -575,7 +575,7 @@ export const moderationAction = pgTable(
 export const appeal = pgTable(
   "appeal",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     actionId: text("action_id")
       .notNull()
       .references(() => moderationAction.id, { onDelete: "cascade" }),
@@ -608,7 +608,7 @@ export const appeal = pgTable(
 export const notification = pgTable(
   "notification",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     recipientId: text("recipient_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -668,7 +668,7 @@ export const notificationLastSeen = pgTable("notification_last_seen", {
 export const conversation = pgTable(
   "conversation",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     userAId: text("user_a_id").references(() => user.id, { onDelete: "cascade" }),
     userBId: text("user_b_id").references(() => user.id, { onDelete: "cascade" }),
     kind: text("kind").$type<"direct" | "group">().notNull().default("direct"),
@@ -724,7 +724,7 @@ export const conversationParticipant = pgTable(
 export const message = pgTable(
   "message",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     conversationId: text("conversation_id")
       .notNull()
       .references(() => conversation.id, { onDelete: "cascade" }),
@@ -751,7 +751,7 @@ export const message = pgTable(
 export const messageAttachment = pgTable(
   "message_attachment",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     messageId: text("message_id")
       .notNull()
       .references(() => message.id, { onDelete: "cascade" }),
@@ -779,7 +779,7 @@ export const messageAttachment = pgTable(
 export const linkCard = pgTable(
   "link_card",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     url: text("url").notNull(),
     domain: text("domain"),
     title: text("title"),
@@ -886,7 +886,7 @@ export interface FeedRankSnapshotItem {
 export const feedRankSnapshot = pgTable(
   "feed_rank_snapshot",
   {
-    id: text("id").primaryKey(),
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     viewerId: text("viewer_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),

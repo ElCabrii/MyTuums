@@ -204,8 +204,8 @@ export async function publishPost(db: PgDatabase, args: PublishPostArgs): Promis
       }
 
       const notices = [
-        noticeCte(parentAuthor, args.authorId, "reply", args.postId),
-        noticeCte(quotedAuthor, args.authorId, "quote", args.postId),
+        noticeCte(args.parentAuthorId ?? parentAuthor, args.authorId, "reply", args.postId),
+        noticeCte(args.quotedAuthorId ?? quotedAuthor, args.authorId, "quote", args.postId),
       ].filter((notice): notice is SQL => notice !== undefined);
 
       return insertPostRows(tx, args, notices);

@@ -20,6 +20,7 @@ import {
   videoCleanup,
   moderationAction,
   moderationEmail,
+  report,
   verification,
   rateLimit,
   postMediaUpload,
@@ -31,6 +32,8 @@ import type { EmailLocale } from "@my-tuums/auth";
 import { makeAppealUrl, type PendingEmail } from "../moderation-actions.js";
 import { moderationEmailContent, renderModerationEmail } from "../moderation-email-content.js";
 import type { Context, EmailSender } from "../context.js";
+import { purgeLinkCard, resolveLinkCard } from "../link-card.js";
+import { parseMessageReportSnapshot } from "../message-report.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
 import type { MessageNotifier, MessagePushEvent } from "../message-events.js";
 import { createRateLimiter, type RateLimiter } from "../rate-limit.js";
@@ -610,4 +613,93 @@ export async function failWrites(on: string): Promise<() => Promise<void>> {
   return async () => {
     await db.run(sql`drop trigger injected_failure`);
   };
+}
+
+/**
+ * The video playback columns for a directly seeded row. D1 stores one `playback`
+ * JSON document; Postgres spreads it over four columns (the design), so a seed
+ * that predates the row goes through this one helper to stay the same file.
+ */
+export function videoPlaybackColumns(
+  playback: {
+    width: number;
+    height: number;
+    duration: number;
+    captionLanguage: string | null;
+  } | null,
+) {
+  return { playback };
+}
+
+/** Resolve a link card as a procedure would: D1 reads the context directly. */
+export function resolveCard(context: Context, url: string) {
+  return resolveLinkCard(context, url);
+}
+
+/** Purge a link card; the procedure's role gate is the caller's concern, as on D1. */
+export function purgeCard(
+  context: Context,
+  args: { url: string; actorId: string; reason: string },
+) {
+  return purgeLinkCard(context, args);
+}
+
+/**
+ * Run one raw statement with `?` placeholders against the driver, returning
+ * rows. D1's client binds them directly; Postgres rewrites them to `$n`.
+ */
+export async function runClientSql<T = unknown>(
+  database: Context["db"],
+  text: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  const result = await database.$client
+    .prepare(text)
+    .bind(...params.map((value) => (value instanceof Date ? value.getTime() : value)))
+    .all<T>();
+  return result.results ?? [];
+}
+
+/**
+ * Run `hook` once, immediately before the next atomic write (D1's batch).
+ * Returns the restore function.
+ */
+export function interceptNextWrite(
+  database: Context["db"],
+  hook: () => Promise<void>,
+): () => void {
+  const original = database.batch.bind(database);
+  const spy = vi
+    .spyOn(database, "batch")
+    .mockImplementationOnce(async (queries: Parameters<typeof original>[0]) => {
+      await hook();
+      return original(queries);
+    });
+  return () => spy.mockRestore();
+}
+
+/** The message report evidence this store keeps, parsed to the shared shape. */
+export async function messageReportSnapshot(
+  database: Context["db"],
+  targetId: string,
+) {
+  const [row] = await database
+    .select({ snapshotContent: report.snapshotContent })
+    .from(report)
+    .where(and(eq(report.targetType, "message"), eq(report.targetId, targetId)))
+    .limit(1);
+  return parseMessageReportSnapshot(row?.snapshotContent ?? null);
+}
+
+/** The user a `case_resolved` audit row names as its target. */
+export async function readAuditTargetUser(
+  database: Context["db"],
+  actionId: string,
+): Promise<string | null> {
+  const [row] = await database
+    .select({ targetUserId: moderationAction.targetUserId })
+    .from(moderationAction)
+    .where(eq(moderationAction.id, actionId))
+    .limit(1);
+  return row?.targetUserId ?? null;
 }

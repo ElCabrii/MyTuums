@@ -17,13 +17,16 @@ import type { Context } from "./context.js";
 import { cleanStreamUploads } from "./stream-cleanup.js";
 import { failStreamVideo } from "./stream-processing.js";
 import { canViewMessageMedia } from "./message-media.js";
-import { parseMessageReportSnapshot } from "./message-report.js";
 import { appRouter } from "./router.js";
 import {
   contextFor,
   createTestUser,
   freshSessionFor,
+  interceptNextWrite,
+  messageReportSnapshot,
+  readAuditTargetUser,
   recordedMessageEvents,
+  runClientSql,
   setUserBan,
   setUserRole,
   testStorageObjects,
@@ -657,26 +660,25 @@ describe("sent message text", () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
     const sent = await send(contextFor(sender), recipient.id, "original words");
-    const client = sender.context.db.$client;
-
     await expect(
-      client
-        .prepare("update message set body = ? where id = ?")
-        .bind("altered words", sent.id)
-        .run(),
+      runClientSql(sender.context.db, "update message set body = ? where id = ?", [
+        "altered words",
+        sent.id,
+      ]),
     ).rejects.toThrow("Message content is immutable");
 
-    const row = await client
-      .prepare("select body from message where id = ?")
-      .bind(sent.id)
-      .first<{ body: string }>();
+    const [row] = await runClientSql<{ body: string }>(
+      sender.context.db,
+      "select body from message where id = ?",
+      [sent.id],
+    );
     expect(row?.body).toBe("original words");
 
     // The tombstone path stays open: sender deletion changes only deleted_at.
-    await client
-      .prepare("update message set deleted_at = ? where id = ?")
-      .bind(Date.now(), sent.id)
-      .run();
+    await runClientSql(sender.context.db, "update message set deleted_at = ? where id = ?", [
+      new Date(),
+      sent.id,
+    ]);
   });
 });
 
@@ -879,12 +881,7 @@ describe("reporting messages", () => {
       { context: contextFor(recipient) },
     );
 
-    const [row] = await contextFor(recipient)
-      .db.select({ snapshotContent: report.snapshotContent })
-      .from(report)
-      .where(and(eq(report.targetType, "message"), eq(report.targetId, reported.id)))
-      .limit(1);
-    const snapshot = parseMessageReportSnapshot(row?.snapshotContent ?? null);
+    const snapshot = await messageReportSnapshot(contextFor(recipient).db, reported.id);
     expect(snapshot).not.toBeNull();
     // The window is the reported message plus AT MOST ten before it.
     expect(snapshot!.messages).toHaveLength(11);
@@ -919,12 +916,7 @@ describe("reporting messages", () => {
       { context: contextFor(recipient) },
     );
 
-    const [row] = await contextFor(recipient)
-      .db.select({ snapshotContent: report.snapshotContent })
-      .from(report)
-      .where(and(eq(report.targetType, "message"), eq(report.targetId, sent.id)))
-      .limit(1);
-    const snapshot = parseMessageReportSnapshot(row?.snapshotContent ?? null);
+    const snapshot = await messageReportSnapshot(contextFor(recipient).db, sent.id);
     expect(snapshot?.messages.at(-1)?.body).toBe("you'll regret this");
   });
 });
@@ -1038,7 +1030,7 @@ describe("the moderation view of a message case", () => {
       .where(eq(moderationAction.action, "case_resolved"))
       .limit(1);
     expect(audit?.targetType).toBe("user");
-    expect(audit?.targetUserId).toBe(sender.id);
+    expect(await readAuditTargetUser(contextFor(staff).db, audit!.id)).toBe(sender.id);
     expect(audit?.details).toMatchObject({
       outcome: "actioned",
       messageTargetId: taunt.id,
@@ -1357,21 +1349,19 @@ describe("message media attachments", () => {
         expiresAt: new Date(Date.now() + 3_600_000),
       });
       // Deterministically land cancellation between the courtesy read and the
-      // atomic send. The actual batch and all its writes still run against D1.
-      const batch = context.db.batch.bind(context.db);
-      const intercept = vi.spyOn(context.db, "batch").mockImplementationOnce(async (queries) => {
+      // atomic send; the store's own write still runs afterwards.
+      const restore = interceptNextWrite(context.db, async () => {
         await context.db
           .update(videoTable)
           .set({ state: "cancelled" })
           .where(eq(videoTable.id, id));
-        return batch(queries);
       });
       try {
         await expect(
           call(appRouter.message.send, { recipientId: recipient.id, videoId: id }, { context }),
         ).rejects.toMatchObject({ code: "NOT_FOUND" });
       } finally {
-        intercept.mockRestore();
+        restore();
       }
       expect(await pairRowCounts(context, sender.id, recipient.id)).toEqual(before);
       const participants = await context.db
@@ -1490,12 +1480,7 @@ describe("message media attachments", () => {
       { targetType: "message", targetId: sent.id, reason: "spam" },
       { context: contextFor(recipient) },
     );
-    const [row] = await contextFor(recipient)
-      .db.select({ snapshotContent: report.snapshotContent })
-      .from(report)
-      .where(and(eq(report.targetType, "message"), eq(report.targetId, sent.id)))
-      .limit(1);
-    const snapshot = parseMessageReportSnapshot(row?.snapshotContent ?? null);
+    const snapshot = await messageReportSnapshot(contextFor(recipient).db, sent.id);
     expect(snapshot?.version).toBe(2);
     if (snapshot?.version !== 2) throw new Error("Expected a v2 message report snapshot.");
     const reported = snapshot.messages.find((entry) => entry.id === sent.id);

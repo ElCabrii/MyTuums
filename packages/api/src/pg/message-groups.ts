@@ -117,7 +117,7 @@ export async function inviteToGroup(
           ),
         );
       if (existing?.membership === "invited" || existing?.membership === "joined") {
-        return { conversationId: args.conversationId };
+        return { conversationId: args.conversationId, changed: false };
       }
 
       const checked = await tx.execute<{
@@ -165,7 +165,7 @@ export async function inviteToGroup(
             departedAt: null,
           },
         });
-      return { conversationId: args.conversationId };
+      return { conversationId: args.conversationId, changed: true };
     }),
   );
 }

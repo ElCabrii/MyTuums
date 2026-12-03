@@ -16,6 +16,8 @@ export interface AppealRequest {
 export interface OpenAppealArgs extends AppealRequest {
   sessionUserId?: string;
   appealToken: AppealTokenSigner;
+  /** Charge the capability's budget at the point its key exists, as D1 does. */
+  charge?: (key: string) => Promise<void>;
 }
 
 interface AppealTarget {
@@ -31,6 +33,7 @@ async function fromEmailToken(args: OpenAppealArgs, token: string): Promise<Appe
       message: "This appeal link is invalid or has expired.",
     });
   }
+  await args.charge?.(`appeal:${payload.nonce}`);
   return { actionId: payload.actionId, appellantId: payload.userId, nonce: payload.nonce };
 }
 
@@ -52,6 +55,9 @@ async function fromRemovedPostStub(
     .limit(1);
   if (!removal)
     throw new ORPCError("NOT_FOUND", { message: "This post has no removal to appeal." });
+
+  await args.charge?.(`appeal:${removal.id}`);
+
   const [target] = await db
     .select({ authorId: post.authorId })
     .from(post)

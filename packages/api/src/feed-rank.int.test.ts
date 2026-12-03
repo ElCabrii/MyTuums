@@ -782,7 +782,7 @@ async function seedReposts(rows: (typeof postRepost.$inferInsert)[]) {
     const [first, ...rest] = rows
       .slice(offset, offset + 50)
       .map((row) => db.insert(postRepost).values(row));
-    await db.batch([first, ...rest]);
+    for (const query of [first, ...rest]) await query;
   }
 }
 
@@ -804,7 +804,7 @@ describe("ranked candidate limits (#356)", () => {
         const [first, ...rest] = noise
           .slice(offset, offset + 50)
           .map((row) => db.insert(post).values(row));
-        await db.batch([first, ...rest]);
+        for (const query of [first, ...rest]) await query;
       }
       const exactId = await makePost(author.id, `${q} #DOOM!`, arm === "authored" ? 2 : 24 * 41);
       if (arm === "reposts") {
@@ -843,7 +843,7 @@ describe("ranked candidate limits (#356)", () => {
       const [first, ...rest] = actors
         .slice(offset, offset + 50)
         .map((row) => db.insert(user).values(row));
-      await db.batch([first, ...rest]);
+      for (const query of [first, ...rest]) await query;
     }
     await seedReposts([
       ...actors.map(({ id }, i) => ({

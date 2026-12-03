@@ -10,13 +10,22 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
-import { moderationEmail, post, user } from "@my-tuums/db/pg/schema";
+import {
+  moderationAction,
+  moderationEmail,
+  post,
+  report,
+  user,
+} from "@my-tuums/db/pg/schema";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 import type { EmailLocale } from "@my-tuums/auth";
 import { makeAppealUrl, type PendingEmail } from "../../moderation-actions.js";
 import { moderationEmailContent, renderModerationEmail } from "../../moderation-email-content.js";
 import type { Context, EmailSender } from "../context.js";
 import { createLinkFetchTransport } from "../../link-card-node.js";
+import { resolveLinkCard } from "../link-card.js";
+import { purgeLinkCard } from "../moderation.js";
+import { parseStoredMessageReportSnapshot } from "../message-report.js";
 import type { MessageNotifier, MessagePushEvent } from "../../message-events.js";
 import { createRateLimiter, type RateLimiter } from "../../rate-limit.js";
 import type { UserRole } from "../../roles.js";
@@ -584,4 +593,105 @@ export async function failWrites(on: string): Promise<() => Promise<void>> {
   return async () => {
     await db.execute(sql.raw(`drop trigger injected_failure on ${table}`));
   };
+}
+
+/**
+ * The video playback columns for a directly seeded row. D1 stores one `playback`
+ * JSON document; Postgres spreads it over four columns (the design), so a seed
+ * that predates the row goes through this one helper to stay the same file.
+ */
+export function videoPlaybackColumns(
+  playback: {
+    width: number;
+    height: number;
+    duration: number;
+    captionLanguage: string | null;
+  } | null,
+) {
+  return {
+    playbackWidth: playback?.width ?? null,
+    playbackHeight: playback?.height ?? null,
+    playbackDurationSeconds: playback?.duration ?? null,
+    playbackCaptionLanguage: playback?.captionLanguage ?? null,
+  };
+}
+
+/** Resolve a link card as a procedure would: Postgres takes the explicit deps. */
+export function resolveCard(context: Context, url: string) {
+  return resolveLinkCard(
+    { db: context.db, storage: context.storage, linkTransport: context.linkTransport },
+    url,
+  );
+}
+
+/** Purge a link card; the procedure's role gate is the caller's concern, as on D1. */
+export function purgeCard(
+  context: Context,
+  args: { url: string; actorId: string; reason: string },
+) {
+  return purgeLinkCard(context.db, context.storage, args);
+}
+
+/**
+ * Run one raw statement with `?` placeholders against the driver, returning
+ * rows. D1's client binds them directly; Postgres rewrites them to `$n`.
+ */
+export async function runClientSql<T = unknown>(
+  database: Context["db"],
+  text: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  let index = 0;
+  const converted = text.replace(/\?/g, () => `$${(index += 1)}`);
+  const client = (database as unknown as {
+    $client: { query<T>(text: string, params: unknown[]): Promise<{ rows: T[] }> };
+  }).$client;
+  const result = await client.query<T>(converted, params);
+  return result.rows;
+}
+
+/**
+ * Run `hook` once, immediately before the next atomic write (Postgres's
+ * transaction). Returns the restore function.
+ */
+export function interceptNextWrite(
+  database: Context["db"],
+  hook: () => Promise<void>,
+): () => void {
+  const original = database.transaction.bind(database);
+  const spy = vi
+    .spyOn(database, "transaction")
+    .mockImplementationOnce(async (callback: Parameters<typeof original>[0]) => {
+      await hook();
+      return original(callback);
+    });
+  return () => spy.mockRestore();
+}
+
+/** The message report evidence this store keeps, parsed to the shared shape. */
+export async function messageReportSnapshot(
+  database: Context["db"],
+  targetId: string,
+) {
+  const [row] = await database
+    .select({ snapshotJson: report.snapshotJson })
+    .from(report)
+    .where(and(eq(report.targetType, "message"), eq(report.targetId, targetId)))
+    .limit(1);
+  return parseStoredMessageReportSnapshot(
+    (row?.snapshotJson ?? null) as Parameters<typeof parseStoredMessageReportSnapshot>[0],
+  );
+}
+
+/** The user a `case_resolved` audit row names as its target. */
+export async function readAuditTargetUser(
+  database: Context["db"],
+  actionId: string,
+): Promise<string | null> {
+  const [row] = await database
+    .select({ targetType: moderationAction.targetType, targetId: moderationAction.targetId })
+    .from(moderationAction)
+    .where(eq(moderationAction.id, actionId))
+    .limit(1);
+  return row?.targetType === "user" ? (row.targetId ?? null) : null;
 }

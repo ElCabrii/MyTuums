@@ -470,6 +470,7 @@ describe("post.delete", () => {
     const [target] = await seedPosts(author.id, 1);
     const attachmentPath = `/media/posts/${author.id}/${target.id}/${randomUUID()}.png`;
     await anonContext.db.insert(postAttachment).values({
+      id: randomUUID(),
       postId: target.id,
       position: 0,
       mediaPath: attachmentPath,
@@ -1053,6 +1054,7 @@ describe("post.edit", () => {
     // allows: clearing its text is a legal edit, not an empty post.
     const [withImages] = await seedPosts(author.id, 1);
     await anonContext.db.insert(postAttachment).values({
+      id: randomUUID(),
       postId: withImages.id,
       position: 0,
       mediaPath: `/media/posts/${author.id}/${withImages.id}/${randomUUID()}.png`,
