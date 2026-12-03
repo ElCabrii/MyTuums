@@ -72,6 +72,12 @@ jobs:
         timeout-minutes: 30
         env:
           TMPDIR: ${{ runner.temp }}
+      - name: Jobs Postgres Workflow test
+        run: pnpm --filter @my-tuums/jobs exec vitest run tests/pg-workflows.test.ts
+        timeout-minutes: 10
+        env:
+          PG_TEST_ADMIN_URL: postgres://mytuums:mytuums_local_only@127.0.0.1:55491/postgres
+          TMPDIR: ${{ runner.temp }}
       - name: Stop Postgres
         if: always()
         run: pnpm --filter @my-tuums/db db:test:pg:down

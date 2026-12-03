@@ -18,12 +18,18 @@ import { createPgTestDatabase } from "@my-tuums/db/pg/testing";
  */
 
 const appsJobs = fileURLToPath(new URL("..", import.meta.url));
-const databaseUrl = (name: string) =>
-  `postgres://mytuums:mytuums_local_only@127.0.0.1:55432/${name}`;
+const adminUrl = new URL(
+  process.env.PG_TEST_ADMIN_URL ?? "postgres://mytuums:mytuums_local_only@127.0.0.1:55432/postgres",
+);
+const databaseUrl = (name: string) => {
+  const url = new URL(adminUrl);
+  url.pathname = `/${name}`;
+  return url.toString();
+};
 
 function listening(): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = connect(55432, "127.0.0.1");
+    const socket = connect(Number(adminUrl.port || "5432"), adminUrl.hostname);
     socket.once("connect", () => {
       socket.destroy();
       resolve(true);

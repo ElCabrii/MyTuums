@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { createPgDatabase, createPgPool } from "@my-tuums/db/pg";
-import { ask } from "@my-tuums/db/pg-tool-confirm";
 import {
-  confirmTargetWrite,
-  resolvePgTarget,
-  targetLabel,
-  PgTargetError,
-  type PgTarget,
-} from "@my-tuums/db/pg-target";
+  resolveMaintenanceEnvironment,
+  type MaintenanceEnvironment,
+} from "@my-tuums/db/maintenance-environment";
+import { ask } from "@my-tuums/db/pg-tool-confirm";
+import { resolvePgTarget, targetLabel, PgTargetError, type PgTarget } from "@my-tuums/db/pg-target";
+import type { ObjectStorageMaintenance } from "../src/object-storage.js";
+import { confirmMediaTarget, openMediaStorage } from "./pg-media.js";
 import { parseIgdbEnvCredentials } from "../src/igdb-credentials.js";
 import {
   addGameToCatalog,
@@ -16,10 +16,9 @@ import {
   UnknownIgdbGameError,
 } from "../src/pg/games-sync.js";
 import type { IgdbTransport } from "../src/igdb.js";
-import { createDirectoryStorage } from "../src/pg/directory-storage.js";
 
 const usage =
-  "Usage: PG_MEDIA_DIR=/path IGDB_CLIENT_ID=... IGDB_CLIENT_SECRET=... pnpm --filter @my-tuums/api games:add:pg <igdb-id>";
+  "Usage: IGDB_CLIENT_ID=... IGDB_CLIENT_SECRET=... pnpm --filter @my-tuums/api games:add:pg <igdb-id> [--remote --environment=preview|production]";
 
 function readRootEnvFile(): string {
   try {
@@ -31,7 +30,9 @@ function readRootEnvFile(): string {
 
 export async function runAddGamePg(options: {
   target?: PgTarget;
-  mediaDir: string;
+  environment?: MaintenanceEnvironment;
+  remote?: boolean;
+  storage?: ObjectStorageMaintenance;
   igdbId: number;
   clientId: string;
   clientSecret: string;
@@ -40,15 +41,21 @@ export async function runAddGamePg(options: {
   log?: (line: string) => void;
 }): Promise<{ status: string; name: string }> {
   const target = options.target ?? resolvePgTarget();
+  const environment = options.environment ?? "local";
   const log = options.log ?? console.log;
-  log(`Resources: ${targetLabel(target)} / ${options.mediaDir}`);
-  await confirmTargetWrite(target, options.confirm ?? ask);
+  const opened =
+    options.storage === undefined
+      ? await openMediaStorage(environment, options.remote ?? false)
+      : undefined;
+  const storage = options.storage ?? opened!.storage;
+  log(`Resources: ${targetLabel(target)} / ${environment}`);
+  await confirmMediaTarget(target, environment, options.confirm ?? ask);
   const pool = createPgPool(target.url);
   const db = createPgDatabase(pool);
   try {
     const result = await addGameToCatalog({
       db,
-      storage: createDirectoryStorage(options.mediaDir),
+      storage,
       transport: options.transport ?? createIgdbTransport(),
       clientId: options.clientId,
       clientSecret: options.clientSecret,
@@ -57,22 +64,34 @@ export async function runAddGamePg(options: {
     return { status: result.status, name: result.name };
   } finally {
     await pool.end();
+    await opened?.dispose();
   }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    const parsed = parseArgs({ options: {}, allowPositionals: true });
+    const parsed = parseArgs({
+      options: {
+        environment: { type: "string", default: "local" },
+        remote: { type: "boolean", default: false },
+      },
+      allowPositionals: true,
+    });
     const id = Number(parsed.positionals[0]);
     if (parsed.positionals.length !== 1 || !/^\d+$/.test(parsed.positionals[0] ?? ""))
       throw new PgTargetError(usage);
-    const mediaDir = process.env.PG_MEDIA_DIR;
-    if (!mediaDir) throw new PgTargetError(usage);
     const fromFile = parseIgdbEnvCredentials(readRootEnvFile());
     const clientId = process.env.IGDB_CLIENT_ID ?? fromFile.clientId;
     const clientSecret = process.env.IGDB_CLIENT_SECRET ?? fromFile.clientSecret;
     if (!clientId || !clientSecret) throw new PgTargetError(usage);
-    const result = await runAddGamePg({ mediaDir, igdbId: id, clientId, clientSecret });
+    const remote = parsed.values.remote === true;
+    const result = await runAddGamePg({
+      environment: resolveMaintenanceEnvironment(parsed.values.environment, remote),
+      remote,
+      igdbId: id,
+      clientId,
+      clientSecret,
+    });
     console.log(`Added ${result.name}.`);
   } catch (error) {
     console.error(

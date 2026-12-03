@@ -8,6 +8,7 @@ import { queueGamesSyncPg } from "./games-sync-queue.js";
 import { runPruneNotificationsPg } from "../../scripts/prune-notifications-pg.js";
 import { runSeedGamesPg } from "../../scripts/seed-games-pg.js";
 import { runReconcileMediaPg } from "../../scripts/reconcile-media-pg.js";
+import { createDirectoryStorage } from "./directory-storage.js";
 import { runAddGamePg } from "../../scripts/add-game-pg.js";
 
 /** The Postgres maintenance commands, each against a real local database. */
@@ -73,7 +74,7 @@ it("prune refuses a mismatched confirmation, reports a dry run, then deletes onc
 it("seed games succeeds, merges twice and refuses a missing target", async () => {
   const first = await runSeedGamesPg({
     target,
-    mediaDir: null,
+    storage: null,
     confirm: confirmHost(target.host),
     log: () => {},
   });
@@ -83,7 +84,7 @@ it("seed games succeeds, merges twice and refuses a missing target", async () =>
   expect(count.rows[0].n).toBe(first.seeded);
   const second = await runSeedGamesPg({
     target,
-    mediaDir: null,
+    storage: null,
     confirm: confirmHost(target.host),
     log: () => {},
   });
@@ -92,6 +93,27 @@ it("seed games succeeds, merges twice and refuses a missing target", async () =>
     (await pg.pool.query<{ n: number }>("select count(*)::int as n from game")).rows[0].n,
   ).toBe(first.seeded);
   expect(() => resolvePgTarget({})).toThrow(PgTargetError);
+});
+
+it("a media command refuses a database and bucket from different environments", async () => {
+  await expect(
+    runReconcileMediaPg({
+      target: { ...target, host: "db.example.test" },
+      environment: "local",
+      storage: createDirectoryStorage(dir),
+      confirm: confirmHost("db.example.test"),
+      log: () => {},
+    }),
+  ).rejects.toThrow(/not the same environment/);
+  await expect(
+    runSeedGamesPg({
+      target: { ...target, host: "127.0.0.1" },
+      environment: "preview",
+      storage: createDirectoryStorage(dir),
+      confirm: confirmHost("127.0.0.1"),
+      log: () => {},
+    }),
+  ).rejects.toThrow(/not the same environment/);
 });
 
 it("reconcile deletes only the orphan and is safe to run twice", async () => {
@@ -108,14 +130,14 @@ it("reconcile deletes only the orphan and is safe to run twice", async () => {
   await writeFile(join(dir, orphan), new Uint8Array([2]));
   const first = await runReconcileMediaPg({
     target,
-    mediaDir: dir,
+    storage: createDirectoryStorage(dir),
     confirm: confirmHost(target.host),
     log: () => {},
   });
   expect(first.deleted).toBe(1);
   const second = await runReconcileMediaPg({
     target,
-    mediaDir: dir,
+    storage: createDirectoryStorage(dir),
     confirm: confirmHost(target.host),
     log: () => {},
   });
@@ -128,7 +150,7 @@ it("add game reports an existing catalog row without contacting IGDB", async () 
   );
   const result = await runAddGamePg({
     target,
-    mediaDir: dir,
+    storage: createDirectoryStorage(dir),
     igdbId: 77,
     clientId: "x",
     clientSecret: "y",
