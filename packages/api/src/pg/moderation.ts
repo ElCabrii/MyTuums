@@ -288,27 +288,33 @@ export async function purgeLinkCard(
   if (url === null) {
     throw new ORPCError("BAD_REQUEST", { message: "This URL can't have a preview card." });
   }
-  const [before] = await db.select().from(linkCard).where(eq(linkCard.url, url)).limit(1);
-  if (!before || before.title === null) {
-    throw new ORPCError("NOT_FOUND", { message: "This URL has no preview card." });
-  }
-  if (before.purgedAt) {
-    throw new ORPCError("BAD_REQUEST", {
-      message: "This URL's preview card is already purged.",
-    });
-  }
-  await db
-    .update(linkCard)
-    .set({
-      domain: null,
-      title: null,
-      description: null,
-      imageMediaPath: null,
-      purgedAt: now,
-      purgedBy: args.actorId,
-      purgedReason: args.reason,
-    })
-    .where(and(eq(linkCard.url, url), sql`${linkCard.purgedAt} is null`));
+  await withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      // The row is locked alone first, so a fetch that started earlier either
+      // committed before this check or waits and loses its update.
+      const [before] = await tx.select().from(linkCard).where(eq(linkCard.url, url)).for("update");
+      if (!before || before.title === null) {
+        throw new ORPCError("NOT_FOUND", { message: "This URL has no preview card." });
+      }
+      if (before.purgedAt) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "This URL's preview card is already purged.",
+        });
+      }
+      await tx
+        .update(linkCard)
+        .set({
+          domain: null,
+          title: null,
+          description: null,
+          imageMediaPath: null,
+          purgedAt: now,
+          purgedBy: args.actorId,
+          purgedReason: args.reason,
+        })
+        .where(and(eq(linkCard.url, url), sql`${linkCard.purgedAt} is null`));
+    }),
+  );
   if (storage) {
     await cleanupMediaIntents(db, storage, `link:${url}`).catch(() => {
       console.error({ event: "link_card_cleanup_deferred" });

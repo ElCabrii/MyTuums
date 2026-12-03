@@ -4,6 +4,7 @@ import { mediaIntent } from "@my-tuums/db/pg/schema";
 import { mediaVariantKeys } from "../constants.js";
 import { objectKeyFromMediaPath } from "../image.js";
 import type { ObjectStorage } from "../object-storage.js";
+import { withTransactionRetry } from "./transactions.js";
 
 /**
  * The pg twin of the two media-intent helpers the catalog uses. Provider I/O
@@ -38,7 +39,8 @@ export async function cleanupMediaIntents(
   storage: Pick<ObjectStorage, "remove">,
   scope?: string,
 ) {
-  const claimed = await db.execute<{ id: string; paths: (string | null)[]; ready_at: Date }>(sql`
+  const claimed = await withTransactionRetry(() =>
+    db.execute<{ id: string; paths: (string | null)[]; ready_at: Date }>(sql`
     update media_intent
     set kind = 'cleanup', ready_at = clock_timestamp() + interval '5 minutes'
     where id in (
@@ -50,7 +52,8 @@ export async function cleanupMediaIntents(
       limit 50
       for update skip locked
     )
-    returning id, paths, ready_at`);
+    returning id, paths, ready_at`),
+  );
 
   let completed = 0;
   let failed = 0;
@@ -76,4 +79,25 @@ export async function cleanupMediaIntents(
     completed += 1;
   }
   return { completed, failed };
+}
+
+/**
+ * One snapshot covers every pending-to-live handoff after the bucket listing.
+ * The caller lists first, so an upload that lands between the two steps is in
+ * this read and kept (issue #52).
+ */
+export async function readMediaReferences(
+  db: Pick<PgDatabase, "execute">,
+): Promise<{ mediaPath: string | null }[]> {
+  const result = await db.execute<{ media_path: string | null }>(sql`
+    select media_path from (
+      select unnest(array[image, image_original, banner_image, banner_image_original])
+        as media_path from "user"
+      union all select media_path from post_attachment
+      union all select media_path from message_attachment
+      union all select image_media_path from link_card
+      union all select cover_media_path from game
+      union all select unnest(paths) as media_path from media_intent where kind = 'upload'
+    ) media_references`);
+  return result.rows.map((row) => ({ mediaPath: row.media_path }));
 }
