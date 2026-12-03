@@ -241,6 +241,33 @@ describe("replaceProfileMedia", () => {
     expect(stored.image).toBe(old.display);
     expect(stored.imageOriginal).toBe(old.original);
   });
+
+  it("keeps the upload record when the account disappears before the row write", async () => {
+    const userId = await seedUser();
+    // The account is deleted after the bytes are stored and before the
+    // publication transaction: the claim must roll back with the failed
+    // update, or two files stay in storage with no record left to reap them.
+    let puts = 0;
+    const deletingStorage: ObjectStorage = {
+      put(key, bytes, contentType) {
+        return storage.put(key, bytes, contentType).then(async () => {
+          puts += 1;
+          if (puts === 2) await db.delete(pg.user).where(eq(pg.user.id, userId));
+        });
+      },
+      remove: (key) => storage.remove(key),
+      head: (key) => storage.head(key),
+      get: (key) => storage.get(key),
+    };
+
+    await expect(
+      replaceProfileMedia(db, deletingStorage, userId, replaceInput("avatar")),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+
+    const intents = await db.select().from(pg.mediaIntent);
+    expect(intents).toHaveLength(1);
+    expect(intents[0].paths).toHaveLength(2);
+  });
 });
 
 describe("removeProfileMedia", () => {

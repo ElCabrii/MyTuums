@@ -62,10 +62,18 @@ export async function replaceProfileMedia(
   await storage.put(displayKey, input.displayBytes, input.displayType);
   await storage.put(originalKey, input.originalBytes, input.originalType);
 
-  const updated = await withTransactionRetry(() =>
+  await withTransactionRetry(() =>
     db.transaction(async (tx) => {
-      if (!(await claimUpload(tx, uploadId))) return [];
-      return tx
+      // Throwing INSIDE the transaction is what rolls the claim back. Returning
+      // an empty result would commit the intent's deletion with no row written,
+      // leaving two stored files with no record to reap them (D1 keeps the
+      // record).
+      if (!(await claimUpload(tx, uploadId))) {
+        throw new ORPCError("CONFLICT", {
+          message: "The image upload expired or the account no longer exists.",
+        });
+      }
+      const rows = await tx
         .update(user)
         .set(
           input.kind === "avatar"
@@ -74,15 +82,14 @@ export async function replaceProfileMedia(
         )
         .where(eq(user.id, userId))
         .returning({ id: user.id });
+      if (rows.length === 0) {
+        throw new ORPCError("CONFLICT", {
+          message: "The image upload expired or the account no longer exists.",
+        });
+      }
+      return rows[0];
     }),
   );
-
-  if (updated.length === 0) {
-    throw new ORPCError("CONFLICT", {
-      message: "The image upload expired or the account no longer exists.",
-    });
-  }
-
   await cleanupMediaIntents(db, storage, scope).catch(() => {
     console.error({ event: "profile_media_cleanup_deferred" });
   });
