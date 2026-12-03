@@ -10,6 +10,7 @@ import {
   contextFor,
   createTestUser,
   freshSessionFor,
+  nextMillisecond,
   seedPosts,
   setUserRole,
   truncateAll,
@@ -230,7 +231,9 @@ describe("post.bookmark / post.unbookmark", () => {
     const [first, second] = await seedPosts(author.id, 2);
 
     await call(appRouter.post.bookmark, { postId: first.id }, { context: contextFor(saver) });
+    await nextMillisecond();
     await call(appRouter.post.bookmark, { postId: second.id }, { context: contextFor(saver) });
+    await nextMillisecond();
     await call(appRouter.post.unbookmark, { postId: first.id }, { context: contextFor(saver) });
     await call(appRouter.post.bookmark, { postId: first.id }, { context: contextFor(saver) });
 
@@ -246,6 +249,7 @@ describe("post.bookmark / post.unbookmark", () => {
 
     for (const postId of [deleted.id, removed.id, kept.id]) {
       await call(appRouter.post.bookmark, { postId }, { context: contextFor(saver) });
+      await nextMillisecond();
     }
     await call(appRouter.post.delete, { postId: deleted.id }, { context: contextFor(author) });
     await call(

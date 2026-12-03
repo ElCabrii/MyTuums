@@ -742,3 +742,8 @@ export async function insertLikes(
       .onConflictDoNothing();
   }
 }
+
+/** Let the clock reach the next millisecond before a second timestamped write. */
+export function nextMillisecond(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 2));
+}
