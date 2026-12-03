@@ -4,7 +4,7 @@ import type { PgDatabase } from "@my-tuums/db/pg";
 import { conversation, conversationParticipant } from "@my-tuums/db/pg/schema";
 import { GROUP_MEMBER_LIMIT } from "../constants.js";
 import { blockedMember, eligibleAccount, invitationBudget } from "./message-shared.js";
-import { lockUsers, withTransactionRetry, type PgTx } from "./transactions.js";
+import { lockGroup, lockUsers, withTransactionRetry, type PgTx } from "./transactions.js";
 
 /**
  * The Postgres port of `../message-groups.ts`: create, invite, join, rename,
@@ -86,13 +86,13 @@ async function lockGroupConversation(
   conversationId: string,
   actorId: string,
 ): Promise<boolean> {
+  await lockGroup(tx, conversationId);
   const result = await tx.execute<{ id: string }>(sql`
     select c.id from conversation c
     inner join conversation_participant p
       on p.conversation_id = c.id and p.user_id = ${actorId} and p.membership = 'joined'
     where c.id = ${conversationId} and c.kind = 'group'
-      and ${eligibleAccount(actorId)}
-    for no key update of c`);
+      and ${eligibleAccount(actorId)}`);
   return result.rows.length > 0;
 }
 
@@ -264,14 +264,9 @@ async function depart(db: PgDatabase, conversationId: string, actorId: string, t
   return withTransactionRetry(() =>
     db.transaction(async (tx) => {
       await lockUsers(tx, actorId === targetId ? [actorId] : [actorId, targetId]);
-      const locked = await tx.execute<{ id: string }>(sql`
-        select c.id from conversation c
-        inner join conversation_participant p
-          on p.conversation_id = c.id and p.user_id = ${actorId} and p.membership = 'joined'
-        where c.id = ${conversationId}
-          and ${eligibleAccount(actorId)}
-        for no key update of c`);
-      if (!locked.rows[0]) throw new ORPCError("NOT_FOUND");
+      if (!(await lockGroupConversation(tx, conversationId, actorId))) {
+        throw new ORPCError("NOT_FOUND");
+      }
 
       const rows = await tx
         .update(conversationParticipant)

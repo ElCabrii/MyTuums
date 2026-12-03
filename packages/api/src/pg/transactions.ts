@@ -7,6 +7,13 @@ export type PgTx = Parameters<Parameters<PgDatabase["transaction"]>[0]>[0];
 /** The two SQLSTATEs a whole transaction is replayed for (deadlock, serialization). */
 const RETRYABLE_CODES = new Set(["40P01", "40001"]);
 
+/** Lock a group in its own statement, so the caller's next check sees every committed departure. */
+export async function lockGroup(tx: PgTx, conversationId: string): Promise<void> {
+  await tx.execute(sql`
+    select 1 from conversation where id = ${conversationId} and kind = 'group'
+    for no key update`);
+}
+
 /** How many attempts a transaction gets in total, design rule 4. */
 export const TRANSACTION_ATTEMPTS = 3;
 

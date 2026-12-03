@@ -17,7 +17,7 @@ import {
 } from "./message-media.js";
 import { groupMembersSelection, otherOfConversation, requestVisible } from "./message-shared.js";
 import { keysetPage } from "./pagination.js";
-import { lockUsers, withTransactionRetry } from "./transactions.js";
+import { lockGroup, lockUsers, withTransactionRetry } from "./transactions.js";
 import { userCardColumns } from "./users.js";
 import { bannedOf, blockedBetween } from "./visibility.js";
 
@@ -159,11 +159,17 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
   return withTransactionRetry(() =>
     db.transaction(async (tx) => {
       // Built inside the retry: a second attempt must not keep the first one's video.
-      const attachments = [...uploads];
+      // Only the video this send locks may carry a video ID.
+      const attachments: SendAttachmentInput[] = uploads.map((upload) => ({
+        ...upload,
+        videoId: null,
+      }));
       await lockUsers(tx, isGroup ? [senderId] : [senderId, recipientId]);
 
       let conversationId: string;
       if (isGroup) {
+        // Membership is read after the lock: a departure that commits during the wait must count.
+        await lockGroup(tx, groupId ?? "");
         const checked = await tx.execute<{ id: string; sender_eligible: boolean }>(sql`
           select c.id, exists (
             select 1 from "user" where "user".id = ${senderId} and not ${bannedOf(user)}
@@ -171,8 +177,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
           from conversation c
           inner join conversation_participant p
             on p.conversation_id = c.id and p.user_id = ${senderId} and p.membership = 'joined'
-          where c.id = ${groupId} and c.kind = 'group'
-          for no key update of c`);
+          where c.id = ${groupId}`);
         const row = checked.rows[0];
         if (!row) throw new ORPCError("NOT_FOUND");
         if (!row.sender_eligible) {
@@ -203,22 +208,15 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
         }
         conversationId = row.conversation_id ?? "";
         if (!conversationId) {
-          conversationId = args.conversationId ?? crypto.randomUUID();
+          // The given ID only names a new conversation. It must never pick an existing one.
+          const newId = args.conversationId ?? crypto.randomUUID();
           const [created] = await tx
             .insert(conversation)
-            .values({ id: conversationId, userAId, userBId, kind: "direct", name: null })
+            .values({ id: newId, userAId, userBId, kind: "direct", name: null })
             .onConflictDoNothing()
             .returning({ id: conversation.id });
-          conversationId =
-            created?.id ??
-            (
-              await tx
-                .select({ id: conversation.id })
-                .from(conversation)
-                .where(and(eq(conversation.userAId, userAId), eq(conversation.userBId, userBId)))
-                .limit(1)
-            )[0]?.id ??
-            conversationId;
+          if (!created) throw new ORPCError("NOT_FOUND", { message: "No such user." });
+          conversationId = created.id;
         }
       }
 

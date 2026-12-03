@@ -123,21 +123,20 @@ export async function canViewMessageMedia(
   const path = mediaPathFor(key);
   const result = await db.execute<{ allowed: boolean }>(sql`
     select (
-      exists (
-        select 1 from "user" viewer
-        where viewer.id = ${viewerId}
-          and coalesce(array_position(${sql.param([...USER_ROLES])}::text[], coalesce(viewer.role, 'user')), 0) >= ${moderatorRank}
-          and exists (
-            select 1 from ${sql.identifier("report")} r
-            cross join lateral jsonb_array_elements(
-              case when jsonb_typeof(r.snapshot_json -> 'messages') = 'array'
-                then r.snapshot_json -> 'messages' else '[]'::jsonb end) entry
-            cross join lateral jsonb_array_elements(
-              case when jsonb_typeof(entry -> 'attachments') = 'array'
-                then entry -> 'attachments' else '[]'::jsonb end) attachment
-            where r.target_type = 'message' and attachment ->> 'url' = ${path}
-          )
-      )
+      -- CASE, not AND: Postgres may run an AND's report scan before its role check.
+      case when coalesce(array_position(${sql.param([...USER_ROLES])}::text[],
+          (select coalesce(viewer.role, 'user') from "user" viewer where viewer.id = ${viewerId})),
+          0) >= ${moderatorRank}
+      then exists (
+        select 1 from ${sql.identifier("report")} r
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(r.snapshot_json -> 'messages') = 'array'
+            then r.snapshot_json -> 'messages' else '[]'::jsonb end) entry
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(entry -> 'attachments') = 'array'
+            then entry -> 'attachments' else '[]'::jsonb end) attachment
+        where r.target_type = 'message' and attachment ->> 'url' = ${path}
+      ) else false end
       or exists (
         select 1 from message_attachment a
         inner join ${message} m on m.id = a.message_id
