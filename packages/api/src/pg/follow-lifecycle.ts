@@ -135,9 +135,9 @@ export async function followUser(db: PgDatabase, requesterId: string, targetId: 
       if (inserted.length > 0) effects.push(noticeInsert(targetId, requesterId, "follow_request"));
     }
 
-    // An approved edge makes any old request obsolete, including after a
+    // Following makes any old request obsolete, including after a
     // private→public toggle or an idempotent follow of a private account.
-    if (edge) effects.push(clearRequest(requesterId, targetId));
+    if (!isPrivate || edge) effects.push(clearRequest(requesterId, targetId));
 
     const recipientCount = await finish(tx, effects, targetId);
     const viewerIsFollowing = !isPrivate || edge;

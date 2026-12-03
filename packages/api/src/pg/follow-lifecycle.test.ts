@@ -189,3 +189,18 @@ it("answers a relationship write by or against a deleted account like D1", async
     await db.select().from(pg.userBlock).where(eq(pg.userBlock.blockedId, target)),
   ).toHaveLength(0);
 });
+
+it("clears an old request when the account turns public and is followed", async () => {
+  const target = await insertUser(true);
+  const requester = await insertUser();
+  await followUser(db, requester, target);
+  await db.update(pg.user).set({ isPrivate: false }).where(eq(pg.user.id, target));
+  await followUser(db, requester, target);
+
+  expect(await db.select().from(pg.follow).where(eq(pg.follow.followingId, target))).toHaveLength(
+    1,
+  );
+  expect(
+    await db.select().from(pg.followRequest).where(eq(pg.followRequest.targetId, target)),
+  ).toEqual([]);
+});

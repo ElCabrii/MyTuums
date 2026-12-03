@@ -805,7 +805,7 @@ async function hydrateRankSuggestions(
       hasRequested: viewerHasRequested(viewerId),
     })
     .from(user)
-    .where(textIn(user.id, [...authorIds]));
+    .where(and(textIn(user.id, [...authorIds]), visibleUser(viewerId)));
   const byId = new Map(rows.map((row) => [row.id, row]));
   return authorIds
     .map((id) => byId.get(id))
@@ -826,8 +826,6 @@ export interface PostListInput {
   kind?: "posts" | "replies" | "all" | "shares" | undefined;
   q?: string | undefined;
   gameSlug?: string | undefined;
-  /** The ranked feed's clock; the caller passes it so D1 and Postgres agree. */
-  now?: Date | undefined;
 }
 
 function pageTextsForMentions(page: {
@@ -847,7 +845,8 @@ function pageTextsForMentions(page: {
 /** The chronological list modes and the thread: everything except ranked. */
 export async function listPosts(
   db: PgDatabase,
-  input: PostListInput & { viewerId: string | null },
+  // `now` is for tests. It is not part of PostListInput: a visitor must never set the clock.
+  input: PostListInput & { viewerId: string | null; now?: Date | undefined },
 ) {
   const anonymous = input.viewerId === null;
   if (anonymous && !input.parentId && !input.continuationRootId) {
