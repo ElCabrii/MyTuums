@@ -79,6 +79,22 @@
     "./cloudflare-jobs-pg": {
       "types": "./src/cloudflare-jobs-pg.ts",
       "default": "./src/cloudflare-jobs-pg.ts"
+    },
+    "./pg/public-post-head": {
+      "types": "./src/pg/public-post-head.ts",
+      "default": "./src/pg/public-post-head.ts"
+    },
+    "./pg/public-game-head": {
+      "types": "./src/pg/public-game-head.ts",
+      "default": "./src/pg/public-game-head.ts"
+    },
+    "./public-head-transform": {
+      "types": "./src/public-head-transform.ts",
+      "default": "./src/public-head-transform.ts"
+    },
+    "./pg/games-sync-queue": {
+      "types": "./src/pg/games-sync-queue.ts",
+      "default": "./src/pg/games-sync-queue.ts"
     }
   },
   "scripts": {
@@ -93,7 +109,11 @@
     "games:seed": "tsx scripts/seed-games.ts",
     "games:add": "tsx scripts/add-game.ts",
     "generate:case-folding": "tsx scripts/generate-case-folding.ts",
-    "generate:search-folding": "tsx scripts/generate-search-folding.ts"
+    "generate:search-folding": "tsx scripts/generate-search-folding.ts",
+    "prune:notifications:pg": "tsx scripts/prune-notifications-pg.ts",
+    "reconcile:media:pg": "tsx scripts/reconcile-media-pg.ts",
+    "games:seed:pg": "tsx scripts/seed-games-pg.ts",
+    "games:add:pg": "tsx scripts/add-game-pg.ts"
   },
   "dependencies": {
     "@my-tuums/auth": "workspace:*",

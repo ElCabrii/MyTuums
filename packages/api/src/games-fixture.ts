@@ -54,7 +54,7 @@ export const stagedGameFixtureSchema = z.object({
 });
 
 /** Reads and shape-checks the fixture; throws plainly on a hand-edit that breaks it. */
-function readGamesFixture(): StagedGameRow[] {
+export function readGamesFixture(): StagedGameRow[] {
   const parsed = stagedGameFixtureSchema
     .array()
     .safeParse(JSON.parse(readFileSync(gamesFixturePath(), "utf8")));
