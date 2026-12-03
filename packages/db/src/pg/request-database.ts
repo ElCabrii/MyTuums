@@ -1,11 +1,13 @@
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema/index.js";
+// Imported for its effect too: it makes counts arrive as numbers.
+import "./client.js";
 import type { PgDatabase } from "./client.js";
 
 /**
  * The Worker's database boundary. One `pg.Client` per request or Workflow
- * step, created here, opened on the first `database()` call, closed in
+ * step, created here, opened by the first query, closed in
  * `finally`, and never held in module scope — so two concurrent requests can
  * never share a transaction or a session setting. A request that answers
  * without touching the database opens nothing.
@@ -36,8 +38,8 @@ export class DatabaseConnectionError extends Error {
 }
 
 export interface RequestDatabase {
-  /** Opens the connection on first call; every later call returns the same handle. */
-  database(): Promise<PgDatabase>;
+  /** An ordinary handle. The first query that runs opens the connection. */
+  db: PgDatabase;
   /** Closes an opened connection; a request that never queried has nothing to close. */
   close(): Promise<void>;
 }
@@ -46,51 +48,67 @@ export function createRequestDatabase(
   connectionString: string,
   options: RequestDatabaseOptions = {},
 ): RequestDatabase {
-  let client: pg.Client | undefined;
-  let opening: Promise<PgDatabase> | undefined;
+  const client = new pg.Client({
+    connectionString,
+    connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5_000,
+    application_name: options.applicationName,
+  });
+  // A lost connection also emits "error", which would crash the process. Queries still reject.
+  client.on("error", () => {});
+  let opening: Promise<void> | undefined;
   let closed = false;
 
-  return {
-    database() {
+  const open = async () => {
+    try {
+      await client.connect();
+    } catch (error) {
+      await client.end().catch(() => {});
+      // SAFETY: node-postgres sets `code` to a SQLSTATE or errno string on
+      // a connection failure; anything else is not part of the contract.
+      const { code } = error as { code?: string };
+      throw new DatabaseConnectionError(code);
+    }
+  };
+  // Drizzle calls only `query`, so connecting there keeps the handle an ordinary one.
+  const send = client.query.bind(client);
+  const lazy = Object.assign(client, {
+    query: async (...args: Parameters<typeof send>) => {
       if (closed) throw new Error("This request's database is already closed.");
-      if (opening) return opening;
-      const dialing = new pg.Client({
-        connectionString,
-        connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5_000,
-        application_name: options.applicationName,
-      });
-      client = dialing;
-      // A lost connection also emits "error", which would crash the process. Queries still reject.
-      dialing.on("error", () => {});
-      opening = (async () => {
-        try {
-          await dialing.connect();
-          return drizzle(dialing, { schema });
-        } catch (error) {
-          await dialing.end().catch(() => {});
-          // SAFETY: node-postgres sets `code` to a SQLSTATE or errno string on
-          // a connection failure; anything else is not part of the contract.
-          const { code } = error as { code?: string };
-          throw new DatabaseConnectionError(code);
-        }
-      })();
-      return opening;
+      await (opening ??= open());
+      return send(...args);
     },
-
+  });
+  const db = drizzle(lazy, { schema });
+  const begin = db.transaction.bind(db);
+  let busy = false;
+  // One connection holds one transaction: a second BEGIN would join the first one's work.
+  db.transaction = async (run, config) => {
+    if (busy) throw new Error("This request is already running a transaction.");
+    busy = true;
+    try {
+      return await begin(run, config);
+    } finally {
+      busy = false;
+    }
+  };
+  return {
+    db,
     async close() {
+      if (closed) return;
       closed = true;
-      if (!client) return;
-      if (opening) await opening.catch(() => {});
-      const ending = client;
-      client = undefined;
-      await ending.end();
+      if (!opening) return;
+      const connected = await opening.then(
+        () => true,
+        () => false,
+      );
+      if (connected) await client.end();
     },
   };
 }
 
 /**
- * Convenience for one unit of work: the callback receives the lazy handle, so
- * it chooses whether to open a connection, and the handle is always closed.
+ * Convenience for one unit of work: the callback's first query opens the
+ * connection, and it is always closed.
  */
 export async function withRequestDatabase<T>(
   connectionString: string,

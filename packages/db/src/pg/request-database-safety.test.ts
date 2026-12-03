@@ -9,7 +9,7 @@ await test("a dropped connection fails the query without crashing the process", 
   const name = `drop_${process.pid}`;
   const request = createRequestDatabase(pgTestAdminUrl(), { applicationName: name });
   t.after(() => request.close().catch(() => {}));
-  const db = await request.database();
+  const { db } = request;
   await db.execute(sql`select 1`);
   const admin = new pg.Client({ connectionString: pgTestAdminUrl() });
   await admin.connect();
@@ -27,10 +27,12 @@ await test("a closed request cannot open a new connection", async (t) => {
   for (const used of [true, false]) {
     const request = createRequestDatabase(pgTestAdminUrl());
     t.after(() => request.close().catch(() => {}));
-    if (used) await request.database();
+    if (used) await request.db.execute(sql`select 1`);
     await request.close();
     await request.close();
-    assert.throws(() => request.database(), /closed/);
+    await assert.rejects(request.db.execute(sql`select 1`), (error: Error) =>
+      /already closed/.test(String(error.cause)),
+    );
   }
 });
 

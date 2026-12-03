@@ -64,7 +64,7 @@ function streamService(env: PgJobsEnv) {
 }
 
 function withDb<T>(env: PgJobsEnv, work: (db: PgDatabase) => Promise<T>): Promise<T> {
-  return withRequestDatabase(env.DATABASE_URL, async (request) => work(await request.database()));
+  return withRequestDatabase(env.DATABASE_URL, (request) => work(request.db));
 }
 
 export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
