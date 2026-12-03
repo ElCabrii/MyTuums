@@ -52,21 +52,9 @@ afterAll(async () => {
   await closeDb();
 });
 
-function chunk<T>(items: readonly T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-  return chunks;
-}
-
-// The largest payload (5,000 bare users) is about 675 KB, below D1's 2 MB
-// value limit. Larger batches avoid hundreds of test binding round trips.
-const FIXTURE_BATCH_SIZE = 500;
-
-type BareUser = typeof user.$inferInsert;
-
 /** Bare `user` rows in bulk — no session, no credential; presence is all a badge reads. */
 async function seedBareUsers(count: number): Promise<string[]> {
-  const rows: BareUser[] = Array.from({ length: count }, () => ({
+  const rows: { id: string; name: string; email: string }[] = Array.from({ length: count }, () => ({
     id: randomUUID(),
     name: "Badge Fixture",
     email: `badges+${randomUUID()}@example.com`,
