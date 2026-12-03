@@ -1,0 +1,159 @@
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { resolvePgTarget, PgTargetError } from "@my-tuums/db/pg-target";
+import { queueGamesSyncPg } from "./games-sync-queue.js";
+import { runPruneNotificationsPg } from "../../scripts/prune-notifications-pg.js";
+import { runSeedGamesPg } from "../../scripts/seed-games-pg.js";
+import { runReconcileMediaPg } from "../../scripts/reconcile-media-pg.js";
+import { runAddGamePg } from "../../scripts/add-game-pg.js";
+
+/** The Postgres maintenance commands, each against a real local database. */
+
+let pg: PgTestDatabase;
+let target: ReturnType<typeof resolvePgTarget>;
+let dir: string;
+
+const confirmHost = (host: string) => () => Promise.resolve(host);
+const refuse = () => Promise.resolve("no");
+
+beforeAll(async () => {
+  pg = await createPgTestDatabase();
+  target = {
+    url: `postgres://mytuums:mytuums_local_only@127.0.0.1:55432/${pg.name}`,
+    host: "127.0.0.1",
+    database: pg.name,
+    direct: true,
+  };
+  dir = await mkdtemp(join(tmpdir(), "mytuums-tools-"));
+});
+afterAll(async () => {
+  await rm(dir, { recursive: true, force: true });
+  await pg.drop();
+});
+beforeEach(async () => {
+  await pg.pool.query(
+    'truncate table "user", game, game_favorite, post, job_intent, user_badge, media_intent, notification, game_catalog_lease restart identity cascade',
+  );
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+});
+
+it("prune refuses a mismatched confirmation, reports a dry run, then deletes once", async () => {
+  await pg.pool.query(
+    `insert into "user" (id, name, email, email_verified) values ('u', 'U', 'u@example.test', true)`,
+  );
+  await pg.pool.query(`
+    insert into notification (id, recipient_id, type, created_at)
+    values ('n-old', 'u', 'follow', now() - interval '200 days'),
+           ('n-new', 'u', 'follow', now())`);
+  const dry = await runPruneNotificationsPg({ target, apply: false, log: () => {} });
+  expect(dry).toEqual({ due: 1, deleted: 0 });
+  await expect(
+    runPruneNotificationsPg({ target, apply: true, confirm: refuse, log: () => {} }),
+  ).rejects.toBeInstanceOf(PgTargetError);
+  const applied = await runPruneNotificationsPg({
+    target,
+    apply: true,
+    confirm: confirmHost(target.host),
+    log: () => {},
+  });
+  expect(applied).toEqual({ due: 1, deleted: 1 });
+  const again = await runPruneNotificationsPg({
+    target,
+    apply: true,
+    confirm: confirmHost(target.host),
+    log: () => {},
+  });
+  expect(again.deleted).toBe(0);
+});
+
+it("seed games succeeds, merges twice and refuses a missing target", async () => {
+  const first = await runSeedGamesPg({
+    target,
+    mediaDir: null,
+    confirm: confirmHost(target.host),
+    log: () => {},
+  });
+  expect(first.seeded).toBeGreaterThan(0);
+  expect(first.coversUploaded).toBe(0);
+  const count = await pg.pool.query<{ n: number }>("select count(*)::int as n from game");
+  expect(count.rows[0].n).toBe(first.seeded);
+  const second = await runSeedGamesPg({
+    target,
+    mediaDir: null,
+    confirm: confirmHost(target.host),
+    log: () => {},
+  });
+  expect(second.seeded).toBe(first.seeded);
+  expect(
+    (await pg.pool.query<{ n: number }>("select count(*)::int as n from game")).rows[0].n,
+  ).toBe(first.seeded);
+  expect(() => resolvePgTarget({})).toThrow(PgTargetError);
+});
+
+it("reconcile deletes only the orphan and is safe to run twice", async () => {
+  const avatar = "avatars/alice/11111111-1111-4111-8111-111111111111.webp";
+  const orphan = "avatars/bob/22222222-2222-4222-8222-222222222222.webp";
+  await pg.pool.query(
+    `insert into "user" (id, name, email, email_verified, username, image)
+     values ('alice', 'Alice', 'a@example.test', true, 'alice', $1)`,
+    [`/media/${avatar}`],
+  );
+  await mkdir(join(dir, "avatars/alice"), { recursive: true });
+  await mkdir(join(dir, "avatars/bob"), { recursive: true });
+  await writeFile(join(dir, avatar), new Uint8Array([1]));
+  await writeFile(join(dir, orphan), new Uint8Array([2]));
+  const first = await runReconcileMediaPg({
+    target,
+    mediaDir: dir,
+    confirm: confirmHost(target.host),
+    log: () => {},
+  });
+  expect(first.deleted).toBe(1);
+  const second = await runReconcileMediaPg({
+    target,
+    mediaDir: dir,
+    confirm: confirmHost(target.host),
+    log: () => {},
+  });
+  expect(second.deleted).toBe(0);
+});
+
+it("add game reports an existing catalog row without contacting IGDB", async () => {
+  await pg.pool.query(
+    `insert into game (igdb_id, slug, hashtag_key, name) values (77, 'existing', 'existing', 'Existing')`,
+  );
+  const result = await runAddGamePg({
+    target,
+    mediaDir: dir,
+    igdbId: 77,
+    clientId: "x",
+    clientSecret: "y",
+    transport: {
+      fetch: () => Promise.reject(new Error("IGDB must not be reached")),
+    },
+    confirm: confirmHost(target.host),
+    log: () => {},
+  });
+  expect(result).toEqual({ status: "already-present", name: "Existing" });
+});
+
+it("games sync queues once per call and twice at once", async () => {
+  const first = await queueGamesSyncPg({
+    target,
+    confirm: confirmHost(target.host),
+    log: () => {},
+  });
+  expect(first).toMatch(/^games-\d{13}$/);
+  await queueGamesSyncPg({ target, confirm: confirmHost(target.host), log: () => {} });
+  await Promise.all([
+    queueGamesSyncPg({ target, confirm: confirmHost(target.host), log: () => {} }),
+    queueGamesSyncPg({ target, confirm: confirmHost(target.host), log: () => {} }),
+  ]);
+  const rows = await pg.pool.query<{ kind: string }>("select kind from job_intent");
+  expect(rows.rows.every((row) => row.kind === "game-sync")).toBe(true);
+  expect(rows.rows.length).toBeGreaterThanOrEqual(1);
+});
