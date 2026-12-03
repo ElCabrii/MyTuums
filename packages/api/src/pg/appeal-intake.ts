@@ -5,7 +5,7 @@ import { appeal, moderationAction, post } from "@my-tuums/db/pg/schema";
 import type { AppealTokenSigner } from "../appeal-token.js";
 import { APPEALABLE_ACTIONS } from "../constants.js";
 import { moderationActionState } from "./moderation-state.js";
-import { withTransactionRetry } from "./transactions.js";
+import { lockUserState, withTransactionRetry } from "./transactions.js";
 
 export interface AppealRequest {
   token?: string;
@@ -103,28 +103,53 @@ export async function openAppeal(db: PgDatabase, args: OpenAppealArgs) {
 
   return withTransactionRetry(() =>
     db.transaction(async (tx) => {
-      // The token names an action; lock that row and keep its stored id. A
-      // caller-supplied id never gets to pick an unlocked row.
-      const lockedAction = await tx.execute<{ id: string }>(sql`
-        select id from ${moderationAction}
-        where ${moderationAction.id} = ${target.actionId}
-        for no key update`);
-      const lockedId = lockedAction.rows[0]?.id;
-      if (!lockedId) {
+      // Target first: the action names a user or a post, and the state that
+      // decides contestability lives on that row. Locking it here serializes
+      // intake against the lift/role change/author delete it races.
+      const [actionTarget] = await tx
+        .select({
+          targetType: moderationAction.targetType,
+          targetId: moderationAction.targetId,
+        })
+        .from(moderationAction)
+        .where(eq(moderationAction.id, target.actionId))
+        .limit(1);
+      if (!actionTarget) {
         throw new ORPCError("BAD_REQUEST", {
           message: "This appeal link is no longer valid.",
         });
       }
+      const locked = await lockUserState(
+        tx,
+        actionTarget.targetType === "user"
+          ? [target.appellantId, actionTarget.targetId]
+          : [target.appellantId],
+      );
+      if (!locked.byId.has(target.appellantId)) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "This appeal link is no longer valid.",
+        });
+      }
+      if (actionTarget.targetType === "post") {
+        const postLock = await tx.execute<{ id: string }>(sql`
+          select id from post where id = ${actionTarget.targetId}
+          for no key update`);
+        if (!postLock.rows[0]) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "This appeal link is no longer valid.",
+          });
+        }
+      }
       const id = crypto.randomUUID();
-      const refusal = refusalExpression({ ...target, actionId: lockedId });
+      const refusal = refusalExpression({ ...target, actionId: target.actionId });
       const [inserted] = await tx
         .insert(appeal)
         .select(
-          sql`select ${id}, ${lockedId}, ${target.appellantId},
+          sql`select ${id}, ${target.actionId}, ${target.appellantId},
           ${target.nonce}, ${args.reason}, 'open', null, null,
           date_trunc('milliseconds', clock_timestamp()), null
           from ${moderationAction}
-          where ${moderationAction.id} = ${lockedId} and (${refusal}) is null`,
+          where ${moderationAction.id} = ${target.actionId} and (${refusal}) is null`,
         )
         .onConflictDoNothing()
         .returning({ id: appeal.id });

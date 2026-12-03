@@ -30,7 +30,7 @@ import { blockedBetween } from "./visibility.js";
 import { buildMessageReportSnapshot, messageParticipationExists } from "./message-report.js";
 import { cleanupMediaIntents } from "./media-intents.js";
 import type { ObjectStorage } from "../object-storage.js";
-import { relationshipTransaction } from "./transactions.js";
+import { lockUserState, relationshipTransaction, withTransactionRetry } from "./transactions.js";
 
 /** The Postgres port of the user-facing half of `../moderation.ts`. */
 
@@ -117,74 +117,82 @@ export async function reportContent(
   if (args.targetType === "user" && args.targetId === args.reporterId) {
     throw new ORPCError("BAD_REQUEST", { message: "You can't report yourself." });
   }
-  let snapshotText: string | null = null;
-  let snapshotJson: object | null = null;
-  if (args.targetType === "message") {
-    const [mine] = await db
-      .select({ id: message.id })
-      .from(message)
-      .where(and(eq(message.id, args.targetId), messageParticipationExists(args.reporterId)))
-      .limit(1);
-    if (!mine) {
-      throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
-    }
-    const snapshot = await buildMessageReportSnapshot(db, args.targetId);
-    if (!snapshot) {
-      throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
-    }
-    snapshotJson = snapshot;
-  } else if (args.targetType === "post") {
-    const [target] = await db
-      .select({ content: post.content })
-      .from(post)
-      .where(eq(post.id, args.targetId))
-      .limit(1);
-    if (!target) {
-      throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
-    }
-    snapshotText = target.content;
-  } else {
-    const [target] = await db
-      .select({ id: user.id })
-      .from(user)
-      .where(eq(user.id, args.targetId))
-      .limit(1);
-    if (!target) {
-      throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
-    }
-    const blocked = await db
-      .select({ blocked: blockedBetween(args.reporterId, args.targetId) })
-      .from(user)
-      .where(eq(user.id, args.reporterId))
-      .limit(1);
-    if (blocked[0]?.blocked) {
-      throw new ORPCError("BAD_REQUEST", { message: "You can't report this user." });
-    }
-  }
-  await db
-    .insert(report)
-    .values({
-      reporterId: args.reporterId,
-      targetType: args.targetType,
-      targetId: args.targetId,
-      reason: args.reason,
-      snapshotText,
-      snapshotJson,
-      createdAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [report.reporterId, report.targetType, report.targetId],
-      set: {
-        resolvedAt: null,
-        resolvedBy: null,
-        resolvedOutcome: null,
-        resolutionNote: null,
-        snapshotText,
-        snapshotJson,
-        createdAt: now,
-      },
-    });
-  return { reported: true as const };
+  return withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      // Lock the reporter (and the user target), so a delete or block that
+      // lands at the same moment either wins before this read or waits after
+      // it instead of surfacing a foreign-key error.
+      const locked = await lockUserState(
+        tx,
+        args.targetType === "user" ? [args.reporterId, args.targetId] : [args.reporterId],
+      );
+      if (!locked.byId.has(args.reporterId)) throw new ORPCError("UNAUTHORIZED");
+      if (args.targetType === "user" && !locked.byId.has(args.targetId)) {
+        throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
+      }
+
+      let snapshotText: string | null = null;
+      let snapshotJson: object | null = null;
+      if (args.targetType === "message") {
+        const [mine] = await tx
+          .select({ id: message.id })
+          .from(message)
+          .where(and(eq(message.id, args.targetId), messageParticipationExists(args.reporterId)))
+          .limit(1);
+        if (!mine) {
+          throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
+        }
+        const snapshot = await buildMessageReportSnapshot(tx, args.targetId);
+        if (!snapshot) {
+          throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
+        }
+        snapshotJson = snapshot;
+      } else if (args.targetType === "post") {
+        const [target] = await tx
+          .select({ content: post.content })
+          .from(post)
+          .where(eq(post.id, args.targetId))
+          .limit(1);
+        if (!target) {
+          throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
+        }
+        snapshotText = target.content;
+      } else {
+        const [blocked] = await tx
+          .select({ blocked: blockedBetween(args.reporterId, args.targetId) })
+          .from(user)
+          .where(eq(user.id, args.reporterId))
+          .limit(1);
+        if (blocked?.blocked) {
+          throw new ORPCError("BAD_REQUEST", { message: "You can't report this user." });
+        }
+      }
+      await tx
+        .insert(report)
+        .values({
+          reporterId: args.reporterId,
+          targetType: args.targetType,
+          targetId: args.targetId,
+          reason: args.reason,
+          snapshotText,
+          snapshotJson,
+          createdAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [report.reporterId, report.targetType, report.targetId],
+          set: {
+            resolvedAt: null,
+            resolvedBy: null,
+            resolvedOutcome: null,
+            resolutionNote: null,
+            snapshotText,
+            snapshotJson,
+            createdAt: now,
+          },
+        });
+      return { reported: true as const };
+    }),
+  );
 }
 
 /** The moderation team: every account holding a role, ranked then by name. */

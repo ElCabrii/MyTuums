@@ -153,6 +153,7 @@ export async function cleanupModerationEmails(db: PgDatabase) {
         sql`${moderationEmail.id} in (
           select id from moderation_email
           where ${moderationEmail.attempts} >= 6 and ${moderationEmail.failedAt} is null
+            and ${leaseExpired}
           limit 100)`,
       ),
     )
