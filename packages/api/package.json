@@ -75,6 +75,10 @@
     "./cloudflare-app": {
       "types": "./src/cloudflare-app.ts",
       "default": "./src/cloudflare-app.ts"
+    },
+    "./cloudflare-jobs-pg": {
+      "types": "./src/cloudflare-jobs-pg.ts",
+      "default": "./src/cloudflare-jobs-pg.ts"
     }
   },
   "scripts": {
