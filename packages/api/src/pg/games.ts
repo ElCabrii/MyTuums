@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import type { PgDatabase } from "@my-tuums/db/pg";
-import { follow, game, gameFavorite, user, userBlock } from "@my-tuums/db/pg/schema";
+import { follow, game, gameFavorite, user } from "@my-tuums/db/pg/schema";
 import {
   containsNullCharacter,
   normalizeUsername,
@@ -13,6 +13,7 @@ import { createGameCursorCodec, createCursorCodec, type GameSort } from "../curs
 import { containsText } from "./search-text.js";
 import { textIn } from "./sql.js";
 import { localizedGameSummary } from "./game-translations.js";
+import { visibleUser } from "./visibility.js";
 
 /**
  * The Postgres port of `../games.ts`: the same reads and the same favourite
@@ -30,18 +31,6 @@ const favoriteCursor = createCursorCodec(
 
 type GameReader = Pick<PgDatabase, "select">;
 type GameWriter = Pick<PgDatabase, "execute" | "select">;
-
-/** The D1 predicate's pg shape: a ban in force, or a block in either direction. */
-function visibleUserPg(viewerId: string | null) {
-  return sql<boolean>`(
-    not (${user.banned} and (${user.banExpires} is null or ${user.banExpires} > clock_timestamp()))
-    and not exists (
-      select 1 from ${userBlock}
-      where (${userBlock.blockerId} = ${user.id} and ${userBlock.blockedId} = ${viewerId})
-         or (${userBlock.blockerId} = ${viewerId} and ${userBlock.blockedId} = ${user.id})
-    )
-  )`;
-}
 
 function viewerHasFavoritedGame(viewerId: string | null) {
   return sql<boolean>`exists (
@@ -299,7 +288,7 @@ export async function listGameFavorites(
   const [owner] = await db
     .select({ id: user.id, isPrivate: user.isPrivate })
     .from(user)
-    .where(and(eq(user.username, normalizeUsername(args.username)), visibleUserPg(args.viewerId)))
+    .where(and(eq(user.username, normalizeUsername(args.username)), visibleUser(args.viewerId)))
     .limit(1);
   if (!owner) throw new ORPCError("NOT_FOUND", { message: "No such user." });
 
