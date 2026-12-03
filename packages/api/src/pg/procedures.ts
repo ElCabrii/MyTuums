@@ -24,28 +24,71 @@ export type InputTree =
   | string
   | number
   | boolean
+  | bigint
   | null
+  | undefined
   | File
   | Blob
+  | Date
+  | Map<string, InputTree>
   | readonly InputTree[]
   | { readonly [key: string]: InputTree };
 
 const STRING = z.string();
-const NUL_MARKER = "MYTUUMS_NUL_MARKER";
+const MAX_INPUT_DEPTH = 32;
 
-export function containsNul(input: InputTree | undefined): boolean {
-  // JSON serialisation walks nested arrays and objects; File and Blob become
-  // `{}`, so their bytes are never inspected. A string carrying a NUL is
-  // replaced by a marker, which the result is then searched for.
-  const text = JSON.stringify(input, (key: string, value: InputTree) => {
-    if (key === "q") return undefined;
-    const string = STRING.safeParse(value);
-    return string.success && string.data.includes("\u0000") ? NUL_MARKER : value;
-  });
-  return text?.includes(NUL_MARKER) ?? false;
+function isPlainObject(value: InputTree): value is { readonly [key: string]: InputTree } {
+  return (
+    value !== null &&
+    value !== undefined &&
+    Object.prototype.toString.call(value) === "[object Object]"
+  );
 }
 
-const base = os.$context<Context>().use((options) => {
+/** True when a NUL appears in any string of the input, at any depth. */
+export function containsNul(input: InputTree | undefined, depth = 0): boolean {
+  // Deeper than the walk allows is refused too: an input this tool cannot
+  // inspect is not one it can promise is NUL-free.
+  if (depth > MAX_INPUT_DEPTH) return true;
+  const string = STRING.safeParse(input);
+  if (string.success) return string.data.includes("\u0000");
+  // Bytes and non-plain values (File, Blob, Date, Map, class instances) are
+  // not text and are never walked.
+  if (
+    input instanceof File ||
+    input instanceof Blob ||
+    input instanceof Date ||
+    input instanceof Map
+  ) {
+    return false;
+  }
+  if (Array.isArray(input)) {
+    const items: readonly InputTree[] = input;
+    return items.some((item) => containsNul(item, depth + 1));
+  }
+  if (isPlainObject(input)) {
+    const record: { readonly [key: string]: InputTree } = input;
+    return Object.values(record).some((item) => containsNul(item, depth + 1));
+  }
+  return false;
+}
+
+/**
+ * The procedures whose D1 answer to a NUL inside `q` is "no matches" rather
+ * than a refusal: the search surfaces, the two `q`-filtered feeds. They keep
+ * that D1 answer and therefore use the unguarded bases; every other procedure
+ * carries `noNulInput`.
+ */
+export const NUL_QUERY_PROCEDURES = [
+  "search.typeahead",
+  "search.users",
+  "search.posts",
+  "post.list",
+  "game.list",
+  "moderation.searchUsers",
+] as const;
+
+export const noNulInput = os.$context<Context>().middleware((options) => {
   // SAFETY: oRPC stores the schema-validated input on the middleware options;
   // the base middleware's type omits the input generic.
   const input = (options as { input?: InputTree }).input;
@@ -54,6 +97,8 @@ const base = os.$context<Context>().use((options) => {
   }
   return options.next();
 });
+
+const base = os.$context<Context>();
 
 export const baseProcedure = base;
 
@@ -299,3 +344,14 @@ export const moderatorProcedure = requireRole("moderator");
 
 /** Staff and above (staff, admin). */
 export const staffProcedure = requireRole("staff");
+
+/** `baseProcedure` with the central NUL input check, for every non-query procedure. */
+export const guardedBaseProcedure = baseProcedure.use(noNulInput);
+/** `protectedProcedure` with the central NUL input check. */
+export const guardedProtectedProcedure = protectedProcedure.use(noNulInput);
+/** `publicReadProcedure` with the central NUL input check. */
+export const guardedPublicReadProcedure = publicReadProcedure.use(noNulInput);
+/** `moderatorProcedure` with the central NUL input check. */
+export const guardedModeratorProcedure = moderatorProcedure.use(noNulInput);
+/** `staffProcedure` with the central NUL input check. */
+export const guardedStaffProcedure = staffProcedure.use(noNulInput);

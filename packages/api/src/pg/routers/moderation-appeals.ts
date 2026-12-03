@@ -9,9 +9,9 @@ import { openAppeal } from "../appeal-intake.js";
 import { reviewAppeal } from "../appeal-review.js";
 import { previewAppeal } from "../moderation-appeals.js";
 import {
-  baseProcedure,
-  moderatorProcedure,
-  protectedProcedure,
+  guardedBaseProcedure,
+  guardedModeratorProcedure,
+  guardedProtectedProcedure,
   rateLimit,
   rateLimitCapability,
 } from "../procedures.js";
@@ -23,7 +23,7 @@ import {
  */
 export const appealsRouter = {
   /** Opens an appeal — the app's one public surface, capability-gated. */
-  appealOpen: baseProcedure
+  appealOpen: guardedBaseProcedure
     .input(
       z.object({
         token: z.string().min(1).max(APPEAL_TOKEN_MAX_LENGTH).optional(),
@@ -43,7 +43,7 @@ export const appealsRouter = {
     ),
 
   /** The post an appeal is about, shown to its author alone. */
-  appealPreview: protectedProcedure
+  appealPreview: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(
       z.object({
@@ -56,7 +56,7 @@ export const appealsRouter = {
     ),
 
   /** Reviews an open appeal: uphold keeps the action, overturn reverses it. */
-  appealReview: moderatorProcedure
+  appealReview: guardedModeratorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(
       z.object({

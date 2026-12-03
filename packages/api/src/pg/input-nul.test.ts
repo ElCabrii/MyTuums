@@ -1,12 +1,19 @@
 import { call, ORPCError } from "@orpc/server";
 import { describe, expect, it } from "vitest";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
-import { anonContext } from "./testing/harness.js";
+import {
+  anonContext,
+  contextFor,
+  createTestUser,
+  freshSessionFor,
+  setUserRole,
+} from "./testing/harness.js";
 import { appRouter } from "./router.js";
-import { containsNul, type InputTree } from "./procedures.js";
+import { containsNul, NUL_QUERY_PROCEDURES, type InputTree } from "./procedures.js";
 
 /** The one input check every base carries: a NUL anywhere in any input. */
 const NUL = "hello\u0000world";
+const NUL_QUERY = new Set<string>(NUL_QUERY_PROCEDURES);
 
 interface ProcedureObject {
   readonly "~orpc": object;
@@ -35,29 +42,50 @@ const nulMessage = (error: Error) =>
   error instanceof ORPCError && error.message === NULL_CHARACTER_MESSAGE;
 
 describe("the central NUL input check", () => {
-  it("finds a NUL at any depth, and skips File bytes and search queries", () => {
+  it("finds a NUL at any depth, and skips bytes and non-plain values", () => {
     expect(containsNul(NUL)).toBe(true);
     expect(containsNul({ a: [1, { b: NUL }] })).toBe(true);
     expect(containsNul({ file: new File([new Uint8Array([0])], "a.png") })).toBe(false);
-    expect(containsNul({ q: NUL })).toBe(false);
-    expect(containsNul({ outer: { q: NUL } })).toBe(false);
+    expect(containsNul({ q: NUL })).toBe(true);
+    expect(containsNul({ outer: { q: NUL } })).toBe(true);
     expect(containsNul({ a: 1, b: null })).toBe(false);
+    expect(containsNul({ when: new Date(), map: new Map([["a", NUL]]) })).toBe(false);
+    expect(containsNul({ words: "MYTUUMS_NUL_MARKER" })).toBe(false);
   });
 
-  it.each([
-    ["base", appRouter.moderation.appealOpen, { token: "a".repeat(40), reason: NUL }],
-    ["protected", appRouter.user.follow, { userId: NUL }],
-    ["public read", appRouter.game.bySlug, { slug: NUL }],
-    ["moderator", appRouter.moderation.removePost, { postId: crypto.randomUUID(), reason: NUL }],
-  ] as const)("refuses a NUL on the %s base", async (_base, procedure, input) => {
-    // SAFETY: the call signature is generic over each procedure's own input;
-    // every fixture above is that procedure's documented shape.
-    await expect(
-      call(procedure as never, input as never, { context: anonContext }),
-    ).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-      message: NULL_CHARACTER_MESSAGE,
-    });
+  it("names exactly the procedures that keep D1's no-match answer for a NUL query", () => {
+    expect(NUL_QUERY_PROCEDURES).toEqual([
+      "search.typeahead",
+      "search.users",
+      "search.posts",
+      "post.list",
+      "game.list",
+      "moderation.searchUsers",
+    ]);
+  });
+
+  it("refuses a NUL on every base", async () => {
+    const member = await createTestUser();
+    const moderatorAccount = await createTestUser();
+    await setUserRole(moderatorAccount.id, "moderator");
+    const moderator = await freshSessionFor(moderatorAccount);
+    const cases = [
+      [appRouter.moderation.appealOpen, { token: "a".repeat(40), reason: NUL }, anonContext],
+      [appRouter.user.follow, { userId: NUL }, contextFor(member)],
+      [appRouter.game.bySlug, { slug: NUL }, anonContext],
+      [
+        appRouter.moderation.removePost,
+        { postId: crypto.randomUUID(), reason: NUL },
+        contextFor(moderator),
+      ],
+    ] as const;
+    for (const [procedure, input, context] of cases) {
+      // SAFETY: each fixture is its procedure's documented input shape.
+      await expect(call(procedure as never, input as never, { context })).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: NULL_CHARACTER_MESSAGE,
+      });
+    }
   });
 
   it("walks every procedure in the router and never accepts a NUL input", async () => {
@@ -77,6 +105,9 @@ describe("the central NUL input check", () => {
     );
     let guarded = 0;
     for (const { path, procedure } of procedures) {
+      // The named query surfaces keep D1's no-match answer and are covered by
+      // the integration NUL suite instead.
+      if (NUL_QUERY.has(path)) continue;
       // SAFETY: `procedure` has oRPC's runtime shape; `call` is generic over it.
       const outcome = await call(procedure as never, probe, { context: anonContext }).then(
         () => "accepted",

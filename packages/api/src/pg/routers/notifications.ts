@@ -12,12 +12,12 @@ import {
   markNotificationsRead,
   unreadNotificationCount,
 } from "../notifications.js";
-import { protectedProcedure, rateLimit } from "../procedures.js";
+import { guardedProtectedProcedure, rateLimit } from "../procedures.js";
 
 /** The notification procedure group on Postgres: list, badge, read, delete. */
 export const notificationRouter = {
   /** Pages the caller's notifications, newest first. */
-  list: protectedProcedure
+  list: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(
       z.object({
@@ -35,25 +35,25 @@ export const notificationRouter = {
     ),
 
   /** The damped unread badge count. */
-  unreadCount: protectedProcedure
+  unreadCount: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({}))
     .handler(({ context }) => unreadNotificationCount(context.db, context.user.id)),
 
   /** Advances the read cursor to now; returns how many rows that made read. */
-  markRead: protectedProcedure
+  markRead: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({}))
     .handler(({ context }) => markNotificationsRead(context.db, context.user.id)),
 
   /** Deletes one of the caller's own notifications. */
-  delete: protectedProcedure
+  delete: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({ id: z.uuid() }))
     .handler(({ input, context }) => deleteNotification(context.db, context.user.id, input.id)),
 
   /** Deletes every notification the caller owns; the cursor is untouched. */
-  clearAll: protectedProcedure
+  clearAll: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({}))
     .handler(({ context }) => clearNotifications(context.db, context.user.id)),

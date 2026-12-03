@@ -11,8 +11,9 @@ import {
 import { RATE_LIMITS } from "../../rate-limit.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "../games.js";
 import {
-  protectedProcedure,
+  guardedProtectedProcedure,
   publicRateLimit,
+  guardedPublicReadProcedure,
   publicReadProcedure,
   rateLimit,
 } from "../procedures.js";
@@ -26,7 +27,7 @@ export const gameRouter = {
    * unknown slug — indistinguishable from a delisted one, because the
    * catalog never delists (Q29): a slug that once resolved always resolves.
    */
-  bySlug: publicReadProcedure
+  bySlug: guardedPublicReadProcedure
     .use(publicRateLimit(RATE_LIMITS.read))
     .input(
       z.object({
@@ -77,7 +78,7 @@ export const gameRouter = {
    * No notification, no relationship lock — a favorite stamps a game, not a
    * person (Q17).
    */
-  favorite: protectedProcedure
+  favorite: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.favoriteGame))
     .input(z.object({ slug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH) }))
     .handler(({ input, context }) =>
@@ -92,7 +93,7 @@ export const gameRouter = {
    * The catalog never delists (Q29), so a slug lookup that fails means
    * there is nothing to unfavorite — NOT_FOUND is honest, not a leak.
    */
-  unfavorite: protectedProcedure
+  unfavorite: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.favoriteGame))
     .input(z.object({ slug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH) }))
     .handler(({ input, context }) =>
@@ -109,7 +110,7 @@ export const gameRouter = {
    * approved follower — the same redaction the follow graphs apply, so the
    * rail cannot disagree with the locked profile carrying it.
    */
-  favorites: protectedProcedure
+  favorites: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(
       z.object({

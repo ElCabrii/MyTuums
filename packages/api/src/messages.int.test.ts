@@ -1090,6 +1090,57 @@ describe("message media attachments", () => {
   const voiceFile = (name = "note.webm", type = "audio/webm"): File =>
     new File([WEBM_BYTES], name, { type });
 
+  it("refuses a banned sender before storing its image", async () => {
+    const sender = await createTestUser();
+    const recipient = await createTestUser();
+    await setUserBan(sender.id, { reason: "spam", expiresAt: null });
+    await expect(
+      call(
+        appRouter.message.send,
+        { recipientId: recipient.id, images: [pngFile()] },
+        { context: contextFor(await freshSessionFor(sender)) },
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(testStorageObjects.size).toBe(0);
+  });
+
+  it("refuses a blocked recipient before storing the image", async () => {
+    const sender = await createTestUser();
+    const recipient = await createTestUser();
+    await call(
+      appRouter.moderation.block,
+      { userId: sender.id },
+      { context: contextFor(recipient) },
+    );
+    await expect(
+      call(
+        appRouter.message.send,
+        { recipientId: recipient.id, images: [pngFile()] },
+        { context: contextFor(sender) },
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(testStorageObjects.size).toBe(0);
+  });
+
+  it("refuses a non-member of a group before storing the image", async () => {
+    const owner = await createTestUser();
+    const member = await createTestUser();
+    const outsider = await createTestUser();
+    const group = await call(
+      appRouter.message.createGroup,
+      { name: "Closed", recipientIds: [member.id] },
+      { context: contextFor(owner) },
+    );
+    await expect(
+      call(
+        appRouter.message.send,
+        { conversationId: group.conversationId, images: [pngFile()] },
+        { context: contextFor(outsider) },
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(testStorageObjects.size).toBe(0);
+  });
+
   it("sends an image group with a caption: rows, objects, and the thread projection agree", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();

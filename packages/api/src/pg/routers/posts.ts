@@ -17,8 +17,9 @@ import { RATE_LIMITS } from "../../rate-limit.js";
 import { textInput } from "../../text-input.js";
 import { resolveLinkCard } from "../link-card.js";
 import {
-  protectedProcedure,
+  guardedProtectedProcedure,
   publicRateLimit,
+  guardedPublicReadProcedure,
   publicReadProcedure,
   rateLimit,
 } from "../procedures.js";
@@ -111,7 +112,7 @@ export const postRouter = {
    * Creates a post, or a reply when `parentId` is set, or a quote when
    * `quotedPostId` is set. Requires a session.
    */
-  create: protectedProcedure
+  create: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.write))
     .input(
       z
@@ -299,7 +300,7 @@ export const postRouter = {
     }),
 
   /** Edits the text of the caller's own post or reply. */
-  edit: protectedProcedure
+  edit: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.write))
     .input(z.object({ postId: z.uuid(), content: postContentInput }))
     .handler(({ input, context }) =>
@@ -307,7 +308,7 @@ export const postRouter = {
     ),
 
   /** Deletes the caller's own post as a tombstone, then reaps its images. */
-  delete: protectedProcedure
+  delete: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.write))
     .input(z.object({ postId: z.uuid() }))
     .handler(async ({ input, context }) => {
@@ -512,7 +513,7 @@ export const postRouter = {
     ),
 
   /** One post plus the conversation above it — the public permalink. */
-  thread: publicReadProcedure
+  thread: guardedPublicReadProcedure
     .use(publicRateLimit(RATE_LIMITS.read))
     .input(z.object({ postId: z.uuid() }))
     .handler(({ input, context }) =>
@@ -524,7 +525,7 @@ export const postRouter = {
    * caller is served only cached cards; a cache miss fetches only for a
    * signed-in member.
    */
-  linkCard: publicReadProcedure
+  linkCard: guardedPublicReadProcedure
     .use(publicRateLimit(RATE_LIMITS.linkCard))
     .input(
       z.object({
@@ -546,7 +547,7 @@ export const postRouter = {
     }),
 
   /** Likes a post for the caller. Requires a session. */
-  like: protectedProcedure
+  like: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.like))
     .input(z.object({ postId: z.uuid() }))
     .handler(async ({ input, context }) => {
@@ -559,7 +560,7 @@ export const postRouter = {
     }),
 
   /** Removes the caller's like; a saved like stays removable after losing visibility. */
-  unlike: protectedProcedure
+  unlike: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.like))
     .input(z.object({ postId: z.uuid() }))
     .handler(async ({ input, context }) => {
@@ -572,7 +573,7 @@ export const postRouter = {
     }),
 
   /** Reposts a post for the caller. Requires a session. */
-  repost: protectedProcedure
+  repost: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.repost))
     .input(z.object({ postId: z.uuid() }))
     .handler(async ({ input, context }) => {
@@ -585,7 +586,7 @@ export const postRouter = {
     }),
 
   /** Removes the caller's repost; a no-op when it isn't there. */
-  unrepost: protectedProcedure
+  unrepost: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.repost))
     .input(z.object({ postId: z.uuid() }))
     .handler(async ({ input, context }) => {
@@ -598,13 +599,13 @@ export const postRouter = {
     }),
 
   /** Saves a post to the caller's private bookmarks. Requires a session. */
-  bookmark: protectedProcedure
+  bookmark: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.bookmark))
     .input(z.object({ postId: z.uuid() }))
     .handler(({ input, context }) => addPostBookmark(context.db, input.postId, context.user.id)),
 
   /** Removes the post from the caller's bookmarks; deliberately no target check. */
-  unbookmark: protectedProcedure
+  unbookmark: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.bookmark))
     .input(z.object({ postId: z.uuid() }))
     .handler(({ input, context }) => removePostBookmark(context.db, input.postId, context.user.id)),

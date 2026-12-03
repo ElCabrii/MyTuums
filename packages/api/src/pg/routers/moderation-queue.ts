@@ -2,7 +2,7 @@ import { localeFromRequest } from "@my-tuums/auth";
 import { z } from "zod";
 import { noteInput, queueInput } from "../../moderation-inputs.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
-import { moderatorProcedure, rateLimit } from "../procedures.js";
+import { guardedModeratorProcedure, rateLimit } from "../procedures.js";
 import {
   getModerationCase,
   listModerationQueue,
@@ -39,7 +39,7 @@ const resolveInput = z.discriminatedUnion("targetType", [
 
 export const queueRouter = {
   /** The moderation queue: unresolved reports merged with open appeals. */
-  queue: moderatorProcedure
+  queue: guardedModeratorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(queueInput)
     .handler(({ input, context }) =>
@@ -51,13 +51,13 @@ export const queueRouter = {
     ),
 
   /** One moderation case: report history, open appeals and the target projection. */
-  case: moderatorProcedure
+  case: guardedModeratorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(targetInput)
     .handler(({ input, context }) => getModerationCase(context.db, input, context.user.id)),
 
   /** Resolve a case without acting on the target: stamp reports and log it. */
-  resolve: moderatorProcedure
+  resolve: guardedModeratorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(resolveInput)
     .handler(({ input, context }) =>

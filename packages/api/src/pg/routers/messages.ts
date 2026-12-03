@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq } from "drizzle-orm";
-import { video } from "@my-tuums/db/pg/schema";
+import { and, eq, sql } from "drizzle-orm";
+import { conversation, user, video } from "@my-tuums/db/pg/schema";
 import { z } from "zod";
 import {
   CURSOR_MAX_ENCODED_LENGTH,
@@ -35,9 +35,10 @@ import {
   messageUnreadCount,
   sendMessage,
 } from "../messages.js";
-import { notifyConversation } from "../message-shared.js";
+import { joinedGroup, notifyConversation } from "../message-shared.js";
 import { requireStorage } from "../profile-media.js";
-import { protectedProcedure, rateLimit } from "../procedures.js";
+import { blockedBetween, effectivelyBanned } from "../visibility.js";
+import { guardedProtectedProcedure, rateLimit } from "../procedures.js";
 
 /** The `message` procedure group on Postgres: send, lists, thread, actions. */
 const pagedInput = z.object({
@@ -92,7 +93,7 @@ export const messageRouter = {
    * participants, message, attachments and ordering cursor commit in the
    * Postgres transaction. The video job dispatches after that commit.
    */
-  send: protectedProcedure
+  send: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.messageSend))
     .input(sendInput)
     .handler(async ({ input, context }) => {
@@ -102,25 +103,38 @@ export const messageRouter = {
         throw new ORPCError("BAD_REQUEST", { message: "You can't message yourself." });
       }
 
-      // The courtesy video read D1 does before its batch: an unowned, not
-      // uploaded or expired video refuses with BAD_REQUEST here, while a
-      // cancellation that lands after this read is the transaction's
-      // NOT_FOUND (matching D1's latch).
-      if (input.videoId) {
-        const [row] = await context.db
-          .select({
-            id: video.id,
-            state: video.state,
-            expiresAt: video.expiresAt,
-          })
-          .from(video)
-          .where(and(eq(video.id, input.videoId), eq(video.authorId, senderId)))
-          .limit(1);
-        if (!row || row.state !== "uploaded" || row.expiresAt.getTime() <= Date.now()) {
-          throw new ORPCError("BAD_REQUEST", {
-            message: "That video is no longer available. Upload it again.",
-          });
-        }
+      // D1's courtesy read, in its order: banned sender, then a direct
+      // recipient that is missing or blocked, then group membership. Every
+      // one of these refuses before any byte is stored.
+      const groupId = input.recipientId ? undefined : input.conversationId;
+      const [state] = await context.db
+        .select({
+          recipientExists:
+            sql<boolean>`exists (select 1 from ${user} where ${user.id} = ${recipientId})`.mapWith(
+              Boolean,
+            ),
+          blocked: blockedBetween(senderId, recipientId).mapWith(Boolean),
+          senderBanned:
+            sql<boolean>`exists (select 1 from ${user} where ${user.id} = ${senderId} and ${effectivelyBanned})`.mapWith(
+              Boolean,
+            ),
+        })
+        .from(user)
+        .where(eq(user.id, senderId))
+        .limit(1);
+      if (!state || state.senderBanned) {
+        throw new ORPCError("FORBIDDEN", { message: "Your account can't send messages." });
+      }
+      if (!groupId && (!state.recipientExists || state.blocked)) {
+        // One message for both: a block must not be revealed.
+        throw new ORPCError("NOT_FOUND", { message: "No such user." });
+      }
+      if (groupId) {
+        const [membership] = await context.db
+          .select({ id: conversation.id })
+          .from(conversation)
+          .where(and(eq(conversation.id, groupId), joinedGroup(groupId, senderId)));
+        if (!membership) throw new ORPCError("NOT_FOUND");
       }
 
       const messageId = crypto.randomUUID();
@@ -171,6 +185,27 @@ export const messageRouter = {
           type: verdict.type,
           durationMs: input.voiceDurationMs,
         };
+      }
+
+      // The courtesy video read D1 does before its batch: an unowned, not
+      // uploaded or expired video refuses with BAD_REQUEST here, while a
+      // cancellation that lands after this read is the transaction's
+      // NOT_FOUND (matching D1's latch).
+      if (input.videoId) {
+        const [row] = await context.db
+          .select({
+            id: video.id,
+            state: video.state,
+            expiresAt: video.expiresAt,
+          })
+          .from(video)
+          .where(and(eq(video.id, input.videoId), eq(video.authorId, senderId)))
+          .limit(1);
+        if (!row || row.state !== "uploaded" || row.expiresAt.getTime() <= Date.now()) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "That video is no longer available. Upload it again.",
+          });
+        }
       }
 
       const stagedBlobs = [...stagedImages, ...(stagedVoice ? [stagedVoice] : [])];
@@ -244,7 +279,7 @@ export const messageRouter = {
     }),
 
   /** The caller's inbox: active conversations, newest activity first. */
-  conversations: protectedProcedure
+  conversations: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(pagedInput)
     .handler(({ input, context }) =>
@@ -252,7 +287,7 @@ export const messageRouter = {
     ),
 
   /** The caller's pending message requests, newest activity first. */
-  requests: protectedProcedure
+  requests: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(pagedInput)
     .handler(({ input, context }) =>
@@ -260,7 +295,7 @@ export const messageRouter = {
     ),
 
   /** One conversation's messages, newest first, for an authorized participant. */
-  thread: protectedProcedure
+  thread: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(pagedInput.extend({ conversationId: z.uuid() }))
     .handler(({ input, context }) =>
@@ -268,13 +303,13 @@ export const messageRouter = {
     ),
 
   /** The badge and the requests entry, in one statement. */
-  unreadCount: protectedProcedure
+  unreadCount: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({}))
     .handler(({ context }) => messageUnreadCount(context.db, context.user.id)),
 
   /** Moves a pending conversation into the inbox. */
-  accept: protectedProcedure
+  accept: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ conversationId: z.uuid() }))
     .handler(async ({ input, context }) => {
@@ -291,7 +326,7 @@ export const messageRouter = {
     }),
 
   /** Declines a message request; the conversation hides for the caller only. */
-  decline: protectedProcedure
+  decline: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ conversationId: z.uuid() }))
     .handler(async ({ input, context }) => {
@@ -308,7 +343,7 @@ export const messageRouter = {
     }),
 
   /** Hides a conversation from the caller's inbox; idempotent. */
-  hide: protectedProcedure
+  hide: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ conversationId: z.uuid() }))
     .handler(async ({ input, context }) => {
@@ -321,7 +356,7 @@ export const messageRouter = {
     }),
 
   /** The conversation with one user, if any; null across a block. */
-  conversationWith: protectedProcedure
+  conversationWith: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({ userId: z.string().min(1) }))
     .handler(({ input, context }) =>
@@ -329,7 +364,7 @@ export const messageRouter = {
     ),
 
   /** Advances the caller's read cursor through one seen message, never backwards. */
-  markRead: protectedProcedure
+  markRead: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({ conversationId: z.uuid(), lastSeenMessageId: z.uuid() }))
     .handler(async ({ input, context }) => {
@@ -348,7 +383,7 @@ export const messageRouter = {
     }),
 
   /** Tombstones one of the caller's own messages; idempotent. */
-  deleteMessage: protectedProcedure
+  deleteMessage: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.messageSend))
     .input(z.object({ messageId: z.uuid() }))
     .handler(async ({ input, context }) => {

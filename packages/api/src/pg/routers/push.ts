@@ -3,11 +3,11 @@ import { z } from "zod";
 import { RATE_LIMITS } from "../../rate-limit.js";
 import { pushEndpoint, webPushPublicKey } from "../../web-push.js";
 import { pushStatus, subscribePush, unsubscribePush } from "../push.js";
-import { protectedProcedure, rateLimit } from "../procedures.js";
+import { guardedProtectedProcedure, rateLimit } from "../procedures.js";
 
 /** The browser-push opt-in on Postgres: one subscription per login session. */
 export const pushRouter = {
-  status: protectedProcedure
+  status: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({}))
     .handler(({ context }) => {
@@ -19,7 +19,7 @@ export const pushRouter = {
       });
     }),
 
-  subscribe: protectedProcedure
+  subscribe: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(
       z.object({
@@ -38,7 +38,7 @@ export const pushRouter = {
       });
     }),
 
-  unsubscribe: protectedProcedure
+  unsubscribe: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({}))
     .handler(async ({ context }) => {

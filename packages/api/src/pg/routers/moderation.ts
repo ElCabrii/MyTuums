@@ -34,9 +34,10 @@ import {
 import { appealsRouter } from "./moderation-appeals.js";
 import { queueRouter } from "./moderation-queue.js";
 import {
-  moderatorProcedure,
-  protectedProcedure,
+  guardedModeratorProcedure,
+  guardedProtectedProcedure,
   rateLimit,
+  guardedStaffProcedure,
   staffProcedure,
 } from "../procedures.js";
 
@@ -81,7 +82,7 @@ export const moderationRouter = {
   ...appealsRouter,
 
   /** Reports a post, user or message; idempotent per reporter and target. */
-  report: protectedProcedure
+  report: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.report))
     .input(reportInput)
     .handler(({ input, context }) =>
@@ -94,24 +95,24 @@ export const moderationRouter = {
     ),
 
   /** Blocks a user: severs the follow edge in both directions, silently. */
-  block: protectedProcedure
+  block: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.block))
     .input(z.object({ userId: z.string().min(1) }))
     .handler(({ input, context }) => blockUser(context.db, context.user.id, input.userId)),
 
   /** Unblocks a user. Silent and idempotent, like the block. */
-  unblock: protectedProcedure
+  unblock: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.block))
     .input(z.object({ userId: z.string().min(1) }))
     .handler(({ input, context }) => unblockUser(context.db, context.user.id, input.userId)),
 
   /** The viewer's blocked users, newest block first. */
-  listBlocked: protectedProcedure
+  listBlocked: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.block))
     .handler(({ context }) => listBlockedUsers(context.db, context.user.id)),
 
   /** Removes a post: tombstone, report stamps, audit row, then the email. */
-  removePost: moderatorProcedure
+  removePost: guardedModeratorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(
       z.object({
@@ -130,7 +131,7 @@ export const moderationRouter = {
     }),
 
   /** Restores a removed post, then emails the author if anything changed. */
-  restorePost: moderatorProcedure
+  restorePost: guardedModeratorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(z.object({ postId: z.uuid(), note: noteInput }))
     .handler(async ({ input, context }) => {
@@ -144,7 +145,7 @@ export const moderationRouter = {
     }),
 
   /** Purges a link preview card — the staff lever for a hostile unfurl. */
-  purgeLinkCard: moderatorProcedure
+  purgeLinkCard: guardedModeratorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(linkCardPurgeInput)
     .handler(async ({ input, context }) => {
@@ -157,7 +158,7 @@ export const moderationRouter = {
     }),
 
   /** Suspends a user for a bounded time, then emails with the stored expiry. */
-  suspendUser: moderatorProcedure
+  suspendUser: guardedModeratorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(suspensionInput)
     .handler(async ({ input, context }) => {
@@ -172,7 +173,7 @@ export const moderationRouter = {
     }),
 
   /** Bans a user permanently — a suspension without an expiry. Staff+ gate. */
-  banUser: staffProcedure
+  banUser: guardedStaffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(
       z.object({
@@ -191,7 +192,7 @@ export const moderationRouter = {
     }),
 
   /** Unbans or unsuspends a user; the rank guard lives in the effect. */
-  unbanUser: staffProcedure
+  unbanUser: guardedStaffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(z.object({ userId: z.string().min(1), note: noteInput }))
     .handler(async ({ input, context }) => {
@@ -205,7 +206,7 @@ export const moderationRouter = {
     }),
 
   /** Changes a user's role; granting staff or admin stays admin-only. */
-  setRole: staffProcedure
+  setRole: guardedStaffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(z.object({ userId: z.string().min(1), role: z.enum(USER_ROLES) }))
     .handler(async ({ input, context }) => {
@@ -225,7 +226,7 @@ export const moderationRouter = {
     }),
 
   /** The moderation team: every account holding a role, ranked then by name. */
-  team: staffProcedure
+  team: guardedStaffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .handler(({ context }) => listModerationTeam(context.db, context.user.id)),
 
@@ -236,7 +237,7 @@ export const moderationRouter = {
     .handler(({ input, context }) => searchModerationUsers(context.db, input.q, context.user.id)),
 
   /** The audit log: every moderation action, newest first, keyset-paginated. */
-  auditLog: staffProcedure
+  auditLog: guardedStaffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
     .input(queueInput)
     .handler(({ input, context }) =>

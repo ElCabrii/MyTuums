@@ -16,7 +16,7 @@ import {
   unfollowUser,
 } from "../follow-lifecycle.js";
 import { removeProfileMedia, replaceProfileMedia, requireStorage } from "../profile-media.js";
-import { protectedProcedure, rateLimit } from "../procedures.js";
+import { guardedProtectedProcedure, rateLimit } from "../procedures.js";
 import {
   acceptRequestAndReport,
   getProfileByUsername,
@@ -47,7 +47,7 @@ export const userRouter = {
    * redaction as D1. A blocked pair answers NOT_FOUND; a banned account
    * resolves to its stub with authored fields zeroed.
    */
-  byUsername: protectedProcedure
+  byUsername: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({ username: usernameInput }))
     .handler(({ input, context }) =>
@@ -55,7 +55,7 @@ export const userRouter = {
     ),
 
   /** Replaces the caller's avatar or banner. */
-  uploadImage: protectedProcedure
+  uploadImage: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.upload))
     .input(
       z.object({
@@ -98,7 +98,7 @@ export const userRouter = {
     }),
 
   /** Clears one image slot and deletes both objects behind it, if they were ours. */
-  removeImage: protectedProcedure
+  removeImage: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.upload))
     .input(z.object({ kind: z.enum(IMAGE_KINDS) }))
     .handler(({ input, context }) => {
@@ -107,7 +107,7 @@ export const userRouter = {
     }),
 
   /** Follows a user: an edge for a public account, a request for a private one. */
-  follow: protectedProcedure
+  follow: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ userId: z.string().min(1) }))
     .handler(({ input, context }) => followUser(context.db, context.user.id, input.userId)),
@@ -116,13 +116,13 @@ export const userRouter = {
    * Unfollows a user. Deliberately not symmetric with `follow`'s self-check:
    * unfollowing yourself is a legitimate no-op.
    */
-  unfollow: protectedProcedure
+  unfollow: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(z.object({ userId: z.string().min(1) }))
     .handler(({ input, context }) => unfollowUser(context.db, context.user.id, input.userId)),
 
   /** Pages a user's followers, newest first. */
-  followers: protectedProcedure
+  followers: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(
       z.object({
@@ -136,7 +136,7 @@ export const userRouter = {
     ),
 
   /** Pages the users a person follows, newest first. */
-  following: protectedProcedure
+  following: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
     .input(
       z.object({
@@ -152,7 +152,7 @@ export const userRouter = {
   /** The follow-request inbox and its three writes. */
   followRequest: {
     /** Pages inbound follow requests, newest first; keyed on the viewer alone. */
-    list: protectedProcedure
+    list: guardedProtectedProcedure
       .use(rateLimit(RATE_LIMITS.read))
       .input(
         z.object({
@@ -168,7 +168,7 @@ export const userRouter = {
      * Accepts a pending request: the request becomes a follow edge, and the
      * target is notified they gained a follower. Idempotent.
      */
-    accept: protectedProcedure
+    accept: guardedProtectedProcedure
       .use(rateLimit(RATE_LIMITS.follow))
       .input(z.object({ requesterId: z.string().min(1) }))
       .handler(({ input, context }) =>
@@ -179,7 +179,7 @@ export const userRouter = {
       ),
 
     /** Rejects a pending request; no edge and no notice. Idempotent. */
-    reject: protectedProcedure
+    reject: guardedProtectedProcedure
       .use(rateLimit(RATE_LIMITS.follow))
       .input(z.object({ requesterId: z.string().min(1) }))
       .handler(({ input, context }) =>
@@ -187,7 +187,7 @@ export const userRouter = {
       ),
 
     /** Withdraws the viewer's own outgoing request. Idempotent. */
-    cancel: protectedProcedure
+    cancel: guardedProtectedProcedure
       .use(rateLimit(RATE_LIMITS.follow))
       .input(z.object({ targetId: z.string().min(1) }))
       .handler(({ input, context }) =>

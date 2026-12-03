@@ -12,14 +12,14 @@ import {
   renameGroup,
 } from "../message-groups.js";
 import { notifyConversation } from "../message-shared.js";
-import { protectedProcedure, rateLimit } from "../procedures.js";
+import { guardedProtectedProcedure, rateLimit } from "../procedures.js";
 
 /** The group procedure group on Postgres; the events fire after each commit. */
 const groupInput = z.object({ conversationId: z.uuid() });
 const groupName = textInput(z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH));
 
 export const messageGroupRouter = {
-  createGroup: protectedProcedure
+  createGroup: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(
       z.object({
@@ -47,7 +47,7 @@ export const messageGroupRouter = {
       return created;
     }),
 
-  invite: protectedProcedure
+  invite: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput.extend({ userId: z.string().min(1) }))
     .handler(async ({ input, context }) => {
@@ -65,7 +65,7 @@ export const messageGroupRouter = {
       return { conversationId: invited.conversationId };
     }),
 
-  join: protectedProcedure
+  join: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput.extend({ confirmBlocked: z.boolean().default(false) }))
     .handler(async ({ input, context }) => {
@@ -80,7 +80,7 @@ export const messageGroupRouter = {
       return joined;
     }),
 
-  renameGroup: protectedProcedure
+  renameGroup: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput.extend({ name: groupName }))
     .handler(async ({ input, context }) => {
@@ -93,14 +93,14 @@ export const messageGroupRouter = {
       return renamed;
     }),
 
-  leaveGroup: protectedProcedure
+  leaveGroup: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput)
     .handler(async ({ input, context }) =>
       leaveGroup(context.db, input.conversationId, context.user.id),
     ),
 
-  removeMember: protectedProcedure
+  removeMember: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput.extend({ userId: z.string().min(1) }))
     .handler(async ({ input, context }) =>
