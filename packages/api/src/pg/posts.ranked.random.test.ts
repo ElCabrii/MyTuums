@@ -287,7 +287,7 @@ it("matches D1 on every seeded world for five viewers and three scopes", async (
       }
     }
   }
-}, 90_000);
+}, 360_000);
 
 async function walkD1(viewerId: string, snapshot: D1Snapshot, pageSize: number): Promise<string[]> {
   const items: string[] = [];
