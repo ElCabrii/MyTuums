@@ -131,6 +131,54 @@ describe("video messages", () => {
     expect(intent).toMatchObject({ id: `video-${videoId}`, kind: "video" });
   });
 
+  it("attaches a video once when the transaction is retried", async () => {
+    const videoId = randomUUID();
+    await pgDb.pool.query(
+      `insert into video (id, author_id, state, byte_size, stream_creator_id, stream_uid, expires_at)
+       values ($1, 'g-a', 'uploaded', 100, $2, $3, clock_timestamp() + interval '1 hour')`,
+      [videoId, `mytuums-test:${videoId}`, videoId.replaceAll("-", "")],
+    );
+    let tries = 0;
+    const flaky = createPgDatabase(pgDb.pool);
+    const transaction = flaky.transaction.bind(flaky);
+    flaky.transaction = (run) =>
+      transaction(async (tx) => {
+        const result = await run(tx);
+        tries += 1;
+        if (tries === 1) throw Object.assign(new Error("deadlock"), { code: "40P01" });
+        return result;
+      });
+    const sent = await sendMessage(flaky, {
+      senderId: "g-a",
+      recipientId: "g-c",
+      body: "retried video",
+      videoId,
+    });
+    expect(tries).toBe(2);
+    expect(sent.attachments).toHaveLength(1);
+  });
+
+  it("refuses a video attachment that did not come from an uploaded video", async () => {
+    const before = await counts();
+    await expect(
+      sendMessage(db, {
+        senderId: "g-a",
+        recipientId: "g-c",
+        body: "video",
+        attachments: [
+          {
+            id: randomUUID(),
+            kind: "video",
+            mediaPath: "/media/posts/someone/else.png",
+            contentType: "image/png",
+            byteSize: 1,
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await counts()).toEqual(before);
+  });
+
   it("refuses a video the caller does not own or that is no longer uploaded", async () => {
     const foreign = randomUUID();
     const cancelled = randomUUID();

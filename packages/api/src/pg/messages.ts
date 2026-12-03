@@ -145,9 +145,12 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
   }
   const [userAId, userBId] = pairOf(senderId, recipientId);
   const groupId = isGroup ? (args.conversationId ?? "") : null;
-  const attachments = [...(args.attachments ?? [])];
-  const hasObject = attachments.some((attachment) => attachment.kind !== "video");
-  if (hasObject && !args.uploadId) {
+  const uploads = args.attachments ?? [];
+  // A video attachment is built below from the sender's own locked video row.
+  if (uploads.some((attachment) => attachment.kind === "video")) {
+    throw new ORPCError("BAD_REQUEST", { message: "Send a video by its video ID." });
+  }
+  if (uploads.length > 0 && !args.uploadId) {
     throw new ORPCError("BAD_REQUEST", {
       message: "The attachment must be claimed by an upload.",
     });
@@ -155,6 +158,8 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
 
   return withTransactionRetry(() =>
     db.transaction(async (tx) => {
+      // Built inside the retry: a second attempt must not keep the first one's video.
+      const attachments = [...uploads];
       await lockUsers(tx, isGroup ? [senderId] : [senderId, recipientId]);
 
       let conversationId: string;
@@ -229,9 +234,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
         const intent = claimed.rows[0];
         if (!intent) throw new ORPCError("NOT_FOUND");
         const expected = new Set(intent.paths.filter((path): path is string => path !== null));
-        const actual = new Set(
-          attachments.filter((attachment) => attachment.kind !== "video").map((a) => a.mediaPath),
-        );
+        const actual = new Set(attachments.map((attachment) => attachment.mediaPath));
         if (expected.size !== actual.size || [...expected].some((path) => !actual.has(path))) {
           throw new ORPCError("BAD_REQUEST", {
             message: "The attachment does not match the upload.",
@@ -251,17 +254,15 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
             message: "That video is no longer available. Upload it again.",
           });
         }
-        if (!attachments.some((attachment) => attachment.kind === "video")) {
-          attachments.push({
-            id: crypto.randomUUID(),
-            kind: "video",
-            mediaPath: messageVideoMediaPath(args.videoId),
-            contentType: "application/vnd.apple.mpegurl",
-            byteSize: videoRow.byte_size,
-            position: 0,
-            videoId: args.videoId,
-          });
-        }
+        attachments.push({
+          id: crypto.randomUUID(),
+          kind: "video",
+          mediaPath: messageVideoMediaPath(args.videoId),
+          contentType: "application/vnd.apple.mpegurl",
+          byteSize: videoRow.byte_size,
+          position: 0,
+          videoId: args.videoId,
+        });
       }
 
       const ctes: SQL[] = [

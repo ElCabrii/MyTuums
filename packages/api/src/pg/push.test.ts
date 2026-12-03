@@ -160,6 +160,29 @@ describe("subscription", () => {
     expect(await db.select().from(pushDelivery)).toHaveLength(0);
   });
 
+  it("refuses an opt-in while its login is being deleted", async () => {
+    await user("p-logout");
+    await createSession("s-logout", "p-logout");
+    const other = await pgDb.pool.connect();
+    try {
+      await other.query("begin");
+      await other.query("delete from session where id = 's-logout'");
+      const optIn = subscribePush(db, {
+        userId: "p-logout",
+        sessionId: "s-logout",
+        publicKey,
+        endpoint: "https://fcm.googleapis.com/fcm/send/logout",
+        applicationServerKey: publicKey,
+      });
+      const refused = expect(optIn).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await other.query("commit");
+      await refused;
+    } finally {
+      other.release();
+    }
+  });
+
   it("refuses a session that does not belong to the caller", async () => {
     await user("p-owner");
     await user("p-thief");

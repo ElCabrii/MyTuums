@@ -59,7 +59,9 @@ export async function subscribePush(
               eq(session.userId, args.userId),
               sql`${session.expiresAt} > clock_timestamp()`,
             ),
-          );
+          )
+          // A logout cannot delete the login, nor a second opt-in pass, before this commits.
+          .for("update");
         if (!active) throw new ORPCError("UNAUTHORIZED");
 
         // Replacing an endpoint discards its queued work; retrying the same
