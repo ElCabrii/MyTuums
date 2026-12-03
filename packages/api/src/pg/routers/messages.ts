@@ -229,6 +229,7 @@ export const messageRouter = {
         ],
         uploadId,
         videoId: input.videoId ?? null,
+        videoPrechecked: Boolean(input.videoId),
       });
 
       // Commit first; the Workflow's own recovery owns a missing dispatch.

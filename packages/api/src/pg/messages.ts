@@ -77,6 +77,8 @@ export interface SendMessageArgs {
   attachments?: SendAttachmentInput[];
   uploadId?: string | null;
   videoId?: string | null;
+  /** The caller already proved the video live; a later loss is a race, not a refusal. */
+  videoPrechecked?: boolean;
 }
 
 export interface SentMessage {
@@ -248,9 +250,15 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
           for no key update`);
         const videoRow = owned.rows[0];
         if (!videoRow) {
-          // D1's batch latch yields no message row for a video that vanished
-          // after the courtesy read; that reads as a missing recipient.
-          throw new ORPCError("NOT_FOUND", { message: "No such user." });
+          // After the procedure's courtesy read, D1's batch latch yields no
+          // message row and the send reads as a missing recipient. A direct
+          // caller that never checked gets the honest refusal.
+          if (args.videoPrechecked) {
+            throw new ORPCError("NOT_FOUND", { message: "No such user." });
+          }
+          throw new ORPCError("BAD_REQUEST", {
+            message: "That video is no longer available. Upload it again.",
+          });
         }
         attachments.push({
           id: crypto.randomUUID(),
