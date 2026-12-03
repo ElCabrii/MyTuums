@@ -28,6 +28,14 @@ export function isForeignKeyViolation(error: Error): boolean {
   return code === "23503";
 }
 
+/** True for a unique-index violation (SQLSTATE 23505), raw or drizzle-wrapped. */
+export function isUniqueViolation(error: Error): boolean {
+  const driver = error.cause instanceof Error ? error.cause : error;
+  // SAFETY: the driver's DatabaseError carries `code` as a SQLSTATE string.
+  const { code } = driver as { code?: string };
+  return code === "23505";
+}
+
 /**
  * Replay the whole transaction on `40P01` (deadlock) and `40001`
  * (serialization failure), at most three attempts, through this one helper.

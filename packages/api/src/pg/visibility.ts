@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { follow, post, user, userBlock } from "@my-tuums/db/pg/schema";
 
@@ -62,6 +62,19 @@ export function invisibleAuthorOf(
 /** The author of the `post` row an outer query is over, seen from `viewerId`. */
 export function invisibleAuthor(viewerId: string | null) {
   return invisibleAuthorOf(viewerId, post.authorId, user);
+}
+
+/**
+ * A block between two people, in either direction. Accepts the other side as
+ * an id or as a column expression, exactly like D1's `blockedBetween`; a null
+ * viewer matches no row.
+ */
+export function blockedBetween(viewerId: string | null, other: string | SQLWrapper) {
+  return sql<boolean>`exists (
+    select 1 from ${userBlock}
+    where (${userBlock.blockerId} = ${viewerId} and ${userBlock.blockedId} = ${other})
+       or (${userBlock.blockerId} = ${other} and ${userBlock.blockedId} = ${viewerId})
+  )`.mapWith(Boolean);
 }
 
 /** The block half of visibility for a given `user` row, without the ban. */
