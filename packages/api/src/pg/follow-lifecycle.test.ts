@@ -4,7 +4,14 @@ import { and, eq, sql } from "drizzle-orm";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
 import * as pg from "@my-tuums/db/pg/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
-import { acceptFollowRequest, followUser } from "./follow-lifecycle.js";
+import {
+  acceptFollowRequest,
+  cancelFollowRequest,
+  followUser,
+  rejectFollowRequest,
+  unfollowUser,
+} from "./follow-lifecycle.js";
+import { blockUser, unblockUser } from "./moderation.js";
 
 /**
  * The two `../follow-lifecycle.int.test.ts` cases that are about one
@@ -40,6 +47,17 @@ async function notifications(recipientId: string, type?: "follow" | "follow_requ
         type === undefined ? undefined : eq(pg.notification.type, type),
       ),
     );
+}
+
+/** The Error a promise refused with; a test helper, not a branch on a raw value. */
+async function rejectionOf(run: Promise<unknown>): Promise<Error> {
+  try {
+    await run;
+  } catch (error) {
+    if (error instanceof Error) return error;
+    throw error;
+  }
+  throw new Error("expected a rejection");
 }
 
 beforeAll(async () => {
@@ -108,3 +126,66 @@ it.each([false, true])(
     ]);
   },
 );
+
+/**
+ * D1's answers, measured through the real procedures before this port:
+ *   follow  by a deleted account  -> raw FOREIGN KEY error (a 500)
+ *   follow  of a deleted account  -> NOT_FOUND "No such user."
+ *   block   by a deleted account  -> raw FOREIGN KEY error (a 500)
+ *   block   of a deleted account  -> NOT_FOUND "This account doesn't exist."
+ *   unfollow by a deleted account -> success (a no-op)
+ *   accept  with a deleted side   -> NOT_FOUND "No such follow request."
+ * The port must return the same outcome class without ever handing the
+ * caller the driver's SQL, values or SQLSTATE.
+ */
+it("answers a relationship write by or against a deleted account like D1", async () => {
+  const target = await insertUser();
+  const gone = await insertUser();
+  await db.delete(pg.user).where(eq(pg.user.id, gone));
+
+  // A deleted actor fails as D1's foreign key did, but as a clean 500.
+  const followByGone = await rejectionOf(followUser(db, gone, target));
+  expect(followByGone).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+  expect(followByGone.message).not.toMatch(/insert into|follower_id|23503/i);
+
+  const blockByGone = await rejectionOf(blockUser(db, gone, target));
+  expect(blockByGone).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+
+  // A deleted counterpart is the same NOT_FOUND D1 gives.
+  await expect(followUser(db, target, gone)).rejects.toMatchObject({
+    code: "NOT_FOUND",
+    message: "No such user.",
+  });
+  await expect(blockUser(db, target, gone)).rejects.toMatchObject({
+    code: "NOT_FOUND",
+    message: "This account doesn't exist.",
+  });
+
+  // D1's no-ops stay no-ops.
+  await expect(unfollowUser(db, gone, target)).resolves.toMatchObject({
+    followerCount: 0,
+    viewerIsFollowing: false,
+  });
+  await expect(acceptFollowRequest(db, gone, target)).rejects.toMatchObject({
+    code: "NOT_FOUND",
+    message: "No such follow request.",
+  });
+  await expect(rejectFollowRequest(db, target, gone)).resolves.toMatchObject({
+    rejected: true,
+  });
+  await expect(cancelFollowRequest(db, gone, target)).resolves.toMatchObject({
+    cancelled: true,
+  });
+  await expect(unblockUser(db, gone, target)).resolves.toMatchObject({ blocked: false });
+  await expect(unblockUser(db, target, gone)).rejects.toMatchObject({
+    code: "NOT_FOUND",
+    message: "This account doesn't exist.",
+  });
+
+  expect(await db.select().from(pg.follow).where(eq(pg.follow.followingId, target))).toHaveLength(
+    0,
+  );
+  expect(
+    await db.select().from(pg.userBlock).where(eq(pg.userBlock.blockedId, target)),
+  ).toHaveLength(0);
+});

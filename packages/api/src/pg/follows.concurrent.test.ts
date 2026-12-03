@@ -1,14 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { eq } from "drizzle-orm";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
 import * as pgSchema from "@my-tuums/db/pg/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
-import {
-  acceptFollowRequest,
-  followUser,
-  setAccountPrivacy,
-  unfollowUser,
-} from "./follow-lifecycle.js";
+import { acceptFollowRequest, followUser, unfollowUser } from "./follow-lifecycle.js";
 import { blockUser, unblockUser } from "./moderation.js";
 import { isRetryableTransactionError } from "./transactions.js";
 
@@ -230,7 +226,13 @@ describe("two writers on one pair", () => {
         await reset([`${S.followPrivate}-a`, `${S.followPrivate}-c`]);
         await race(
           () => followUser(one.db, `${S.followPrivate}-c`, `${S.followPrivate}-a`),
-          () => setAccountPrivacy(two.db, `${S.followPrivate}-a`, true),
+          // The same statement Better Auth's updateUser issues; the real path
+          // is pinned in privacy.test.ts.
+          () =>
+            two.db
+              .update(pgSchema.user)
+              .set({ isPrivate: true })
+              .where(eq(pgSchema.user.id, `${S.followPrivate}-a`)),
         );
         const state = await followState(`${S.followPrivate}-c`, `${S.followPrivate}-a`);
         // Every round starts with no edge and no request: the two serial

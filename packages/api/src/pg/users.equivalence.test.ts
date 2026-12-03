@@ -712,6 +712,10 @@ describe("database trips per call", () => {
 
       console.log("database trips (D1 vs Postgres):", trips);
       expect(trips).toHaveLength(9);
+      // The two writes have a trip budget (docs/postgres-design.md): each
+      // transaction is BEGIN + its statements + COMMIT.
+      expect(trips.find((trip) => trip.call === "user.follow")?.pg).toBeLessThanOrEqual(6);
+      expect(trips.find((trip) => trip.call === "user.unfollow")?.pg).toBeLessThanOrEqual(4);
     } finally {
       pgCounter.close();
     }

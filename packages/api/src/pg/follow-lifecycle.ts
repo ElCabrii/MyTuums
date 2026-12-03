@@ -1,10 +1,10 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db/pg";
-import { follow, followRequest, notification, user, userBlock } from "@my-tuums/db/pg/schema";
+import { follow, followRequest } from "@my-tuums/db/pg/schema";
 import { FOLLOWER_BADGE_TIERS } from "../badges.js";
-import { stampTierBadge } from "./badge-stamping.js";
-import { relationshipTransaction, withTransactionRetry, type PgTx } from "./transactions.js";
+import { badgeTierEffect } from "./badge-stamping.js";
+import { relationshipTransaction, type PgTx } from "./transactions.js";
 
 /**
  * The Postgres port of `../follow-lifecycle.ts`: follow, accept, unfollow and
@@ -12,58 +12,83 @@ import { relationshipTransaction, withTransactionRetry, type PgTx } from "./tran
  * checks once, then writes in one transaction. The mutation statement's
  * `RETURNING` — never a pre-read — decides whether the notification and the
  * badge change happen, so a retry or a second click mints nothing.
+ *
+ * Two statements per write beyond the lock, not a chain of one-line queries:
+ * the checks are one SELECT, and the notice, badge and count are one
+ * data-modifying CTE statement. Follow costs six round trips including
+ * BEGIN/COMMIT (docs/postgres-design.md: a transaction is one trip per
+ * statement plus two).
  */
 
-async function hasEdge(tx: PgTx, followerId: string, followingId: string): Promise<boolean> {
-  const rows = await tx
-    .select({ followerId: follow.followerId })
-    .from(follow)
-    .where(and(eq(follow.followerId, followerId), eq(follow.followingId, followingId)))
-    .limit(1);
-  return rows.length > 0;
-}
+type RelationshipChecks = Record<"blocked" | "edge" | "requested", boolean>;
 
-async function hasRequest(tx: PgTx, requesterId: string, targetId: string): Promise<boolean> {
-  const rows = await tx
-    .select({ requesterId: followRequest.requesterId })
-    .from(followRequest)
-    .where(and(eq(followRequest.requesterId, requesterId), eq(followRequest.targetId, targetId)))
-    .limit(1);
-  return rows.length > 0;
-}
-
-async function hasBlock(tx: PgTx, a: string, b: string): Promise<boolean> {
-  const rows = await tx
-    .select({ blockerId: userBlock.blockerId })
-    .from(userBlock)
-    .where(
-      sql`(${userBlock.blockerId} = ${a} and ${userBlock.blockedId} = ${b})
-        or (${userBlock.blockerId} = ${b} and ${userBlock.blockedId} = ${a})`,
-    )
-    .limit(1);
-  return rows.length > 0;
-}
-
-async function countFollowers(tx: PgTx, userId: string): Promise<number> {
-  const [row] = await tx
-    .select({ count: sql<number>`count(*)` })
-    .from(follow)
-    .where(eq(follow.followingId, userId));
-  return row?.count ?? 0;
-}
-
-async function notify(
+/** Block, edge and pending request in one trip, after the pair lock. */
+async function relationshipChecks(
   tx: PgTx,
+  requesterId: string,
+  targetId: string,
+): Promise<RelationshipChecks> {
+  const result = await tx.execute<RelationshipChecks>(sql`
+    select
+      exists (
+        select 1 from user_block
+        where (blocker_id = ${requesterId} and blocked_id = ${targetId})
+           or (blocker_id = ${targetId} and blocked_id = ${requesterId})
+      ) as blocked,
+      exists (
+        select 1 from follow
+        where follower_id = ${requesterId} and following_id = ${targetId}
+      ) as edge,
+      exists (
+        select 1 from follow_request
+        where requester_id = ${requesterId} and target_id = ${targetId}
+      ) as requested`);
+  return result.rows[0];
+}
+
+/**
+ * D1's insert failed its follower foreign key when the actor's account was
+ * already deleted; the client saw a 500 either way. Keep the outcome and drop
+ * the driver's SQL, values and SQLSTATE.
+ */
+function deletedActor(): ORPCError<"INTERNAL_SERVER_ERROR", undefined> {
+  return new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+}
+
+/** The target's follower count, as one expression the effects statement returns. */
+function followerCount(targetId: string): SQL<number> {
+  return sql<number>`(select count(*) from ${follow} where ${follow.followingId} = ${targetId})`;
+}
+
+function noticeInsert(
   recipientId: string,
   actorId: string,
   type: "follow" | "follow_request",
-): Promise<void> {
-  await tx.insert(notification).values({
-    id: crypto.randomUUID(),
-    recipientId,
-    actorId,
-    type,
-  });
+): SQL {
+  return sql`notice as (
+    insert into notification (id, recipient_id, actor_id, type, created_at)
+    values (${crypto.randomUUID()}, ${recipientId}, ${actorId}, ${type}, clock_timestamp()))`;
+}
+
+function clearRequest(requesterId: string, targetId: string): SQL {
+  return sql`clear as (
+    delete from follow_request
+    where ${followRequest.requesterId} = ${requesterId}
+      and ${followRequest.targetId} = ${targetId})`;
+}
+
+/** Run the optional effects and the count in one statement (or just the count). */
+async function finish(tx: PgTx, effects: SQL[], targetId: string): Promise<number> {
+  if (effects.length === 0) {
+    const result = await tx.execute<{ follower_count: number }>(
+      sql`select ${followerCount(targetId)} as follower_count`,
+    );
+    return result.rows[0]?.follower_count ?? 0;
+  }
+  const result = await tx.execute<{ follower_count: number }>(sql`
+    with ${sql.join(effects, sql`, `)}
+    select ${followerCount(targetId)} as follower_count`);
+  return result.rows[0]?.follower_count ?? 0;
 }
 
 /** Follow a public account or request approval from a private account. */
@@ -75,13 +100,15 @@ export async function followUser(db: PgDatabase, requesterId: string, targetId: 
   return relationshipTransaction(db, requesterId, targetId, async (tx, users) => {
     const target = users.get(targetId);
     if (!target) throw new ORPCError("NOT_FOUND", { message: "No such user." });
-    if (await hasBlock(tx, requesterId, targetId)) {
+    if (!users.has(requesterId)) throw deletedActor();
+
+    const { blocked, edge, requested } = await relationshipChecks(tx, requesterId, targetId);
+    if (blocked) {
       throw new ORPCError("BAD_REQUEST", { message: "You can't follow this user." });
     }
 
-    const edge = await hasEdge(tx, requesterId, targetId);
-    const requested = await hasRequest(tx, requesterId, targetId);
     const isPrivate = target.isPrivate === true;
+    const effects: SQL[] = [];
 
     if (!isPrivate) {
       const inserted = await tx
@@ -90,12 +117,14 @@ export async function followUser(db: PgDatabase, requesterId: string, targetId: 
         .onConflictDoNothing()
         .returning({ followerId: follow.followerId });
       if (inserted.length > 0) {
-        await notify(tx, targetId, requesterId, "follow");
-        await stampTierBadge(tx, {
-          userId: targetId,
-          tiers: FOLLOWER_BADGE_TIERS,
-          count: sql<number>`(select count(*) from ${follow} where ${follow.followingId} = ${targetId})`,
-        });
+        effects.push(noticeInsert(targetId, requesterId, "follow"));
+        effects.push(
+          badgeTierEffect({
+            userId: targetId,
+            tiers: FOLLOWER_BADGE_TIERS,
+            count: followerCount(targetId),
+          }),
+        );
       }
     } else if (!edge && !requested) {
       const inserted = await tx
@@ -103,23 +132,18 @@ export async function followUser(db: PgDatabase, requesterId: string, targetId: 
         .values({ requesterId, targetId })
         .onConflictDoNothing()
         .returning({ requesterId: followRequest.requesterId });
-      if (inserted.length > 0) await notify(tx, targetId, requesterId, "follow_request");
+      if (inserted.length > 0) effects.push(noticeInsert(targetId, requesterId, "follow_request"));
     }
 
     // An approved edge makes any old request obsolete, including after a
     // private→public toggle or an idempotent follow of a private account.
-    if (edge) {
-      await tx
-        .delete(followRequest)
-        .where(
-          and(eq(followRequest.requesterId, requesterId), eq(followRequest.targetId, targetId)),
-        );
-    }
+    if (edge) effects.push(clearRequest(requesterId, targetId));
 
+    const recipientCount = await finish(tx, effects, targetId);
     const viewerIsFollowing = !isPrivate || edge;
     return {
       userId: targetId,
-      followerCount: await countFollowers(tx, targetId),
+      followerCount: recipientCount,
       viewerIsFollowing,
       requested: !viewerIsFollowing,
     };
@@ -133,17 +157,18 @@ export async function acceptFollowRequest(
   targetId: string,
 ): Promise<number> {
   return relationshipTransaction(db, requesterId, targetId, async (tx, users) => {
-    const target = users.get(targetId);
-    if (!target || (await hasBlock(tx, requesterId, targetId))) {
+    // D1 answers NOT_FOUND when either account is gone: the request row
+    // cascades with its requester, and the target is the acceptor.
+    if (!users.has(targetId) || !users.has(requesterId)) {
       throw new ORPCError("NOT_FOUND", { message: "No such follow request." });
     }
 
-    const edge = await hasEdge(tx, requesterId, targetId);
-    const requested = await hasRequest(tx, requesterId, targetId);
-    if (!edge && !requested) {
+    const { blocked, edge, requested } = await relationshipChecks(tx, requesterId, targetId);
+    if (blocked || (!edge && !requested)) {
       throw new ORPCError("NOT_FOUND", { message: "No such follow request." });
     }
 
+    const effects: SQL[] = [];
     if (!edge) {
       const inserted = await tx
         .insert(follow)
@@ -151,38 +176,43 @@ export async function acceptFollowRequest(
         .onConflictDoNothing()
         .returning({ followerId: follow.followerId });
       if (inserted.length > 0) {
-        await notify(tx, targetId, requesterId, "follow");
-        await stampTierBadge(tx, {
-          userId: targetId,
-          tiers: FOLLOWER_BADGE_TIERS,
-          count: sql<number>`(select count(*) from ${follow} where ${follow.followingId} = ${targetId})`,
-        });
+        effects.push(noticeInsert(targetId, requesterId, "follow"));
+        effects.push(
+          badgeTierEffect({
+            userId: targetId,
+            tiers: FOLLOWER_BADGE_TIERS,
+            count: followerCount(targetId),
+          }),
+        );
       }
     }
+    effects.push(clearRequest(requesterId, targetId));
 
-    await tx
-      .delete(followRequest)
-      .where(and(eq(followRequest.requesterId, requesterId), eq(followRequest.targetId, targetId)));
-
-    return countFollowers(tx, targetId);
+    return finish(tx, effects, targetId);
   });
 }
 
-/** Unfollow: the edge and any pending request go together. */
+/** Unfollow: the edge and any pending request go together, and the count is four trips. */
 export async function unfollowUser(db: PgDatabase, requesterId: string, targetId: string) {
   return relationshipTransaction(db, requesterId, targetId, async (tx, users) => {
     if (!users.has(targetId)) throw new ORPCError("NOT_FOUND", { message: "No such user." });
 
-    await tx
-      .delete(follow)
-      .where(and(eq(follow.followerId, requesterId), eq(follow.followingId, targetId)));
-    await tx
-      .delete(followRequest)
-      .where(and(eq(followRequest.requesterId, requesterId), eq(followRequest.targetId, targetId)));
+    const result = await tx.execute<{ follower_count: number }>(sql`
+      with edge as (
+        delete from ${follow}
+        where ${follow.followerId} = ${requesterId} and ${follow.followingId} = ${targetId}
+        returning 1
+      ),
+      clear as (
+        delete from ${followRequest}
+        where ${followRequest.requesterId} = ${requesterId}
+          and ${followRequest.targetId} = ${targetId}
+      )
+      select ${followerCount(targetId)} - (select count(*) from edge) as follower_count`);
 
     return {
       userId: targetId,
-      followerCount: await countFollowers(tx, targetId),
+      followerCount: result.rows[0]?.follower_count ?? 0,
       viewerIsFollowing: false,
       requested: false as const,
     };
@@ -215,32 +245,4 @@ export async function cancelFollowRequest(
       .where(and(eq(followRequest.requesterId, requesterId), eq(followRequest.targetId, targetId)));
   });
   return { userId: targetId, cancelled: true };
-}
-
-/**
- * Switch an account to private or public under the same pair lock every
- * relationship write takes, so a follow cannot check `is_private` and then
- * write after the switch committed (design rule 1).
- *
- * The application's own privacy toggle goes through Better Auth's
- * `updateUser`, not this package; when auth is ported this must be the write
- * it calls.
- */
-export async function setAccountPrivacy(
-  db: PgDatabase,
-  userId: string,
-  isPrivate: boolean,
-): Promise<{ userId: string; isPrivate: boolean }> {
-  return withTransactionRetry(() =>
-    db.transaction(async (tx) => {
-      const locked = await tx.execute<{ id: string }>(
-        sql`select id from "user" where id = ${userId} for no key update`,
-      );
-      if (locked.rows.length === 0) {
-        throw new ORPCError("NOT_FOUND", { message: "No such user." });
-      }
-      await tx.update(user).set({ isPrivate }).where(eq(user.id, userId));
-      return { userId, isPrivate };
-    }),
-  );
 }

@@ -17,6 +17,11 @@ export async function blockUser(db: PgDatabase, blockerId: string, blockedId: st
     if (!users.has(blockedId)) {
       throw new ORPCError("NOT_FOUND", { message: "This account doesn't exist." });
     }
+    // D1's insert failed its blocker foreign key when the actor's account was
+    // already deleted; keep the outcome and drop the driver's SQL.
+    if (!users.has(blockerId)) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+    }
 
     await tx.delete(follow).where(
       sql`(${follow.followerId} = ${blockerId} and ${follow.followingId} = ${blockedId})
