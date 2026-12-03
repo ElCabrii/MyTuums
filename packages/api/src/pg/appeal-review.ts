@@ -291,6 +291,7 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
                 operation: "restoreRole",
                 grantedRole: details.newRole,
                 oldRole: details.oldRole,
+                note: args.note,
                 closeAppeals: false,
                 emailLocale: args.emailLocale,
               },

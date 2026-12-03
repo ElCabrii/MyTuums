@@ -24,7 +24,7 @@ export type UserModerationArgs = {
   | { operation: "ban"; reason: string }
   | { operation: "unban"; note?: string; tolerateNotBanned?: boolean }
   | { operation: "role"; role: UserRole }
-  | { operation: "restoreRole"; grantedRole: string; oldRole: string }
+  | { operation: "restoreRole"; grantedRole: string; oldRole: string; note?: string }
 );
 
 type UserModerationDetails = {
