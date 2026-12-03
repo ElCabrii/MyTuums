@@ -9,6 +9,7 @@ import {
   MESSAGE_PAGE_SIZE_MAX,
 } from "../constants.js";
 import { createCursorCodec } from "../cursor.js";
+import { messageVideoMediaPath } from "../message-media.js";
 import {
   messageAttachmentsSelection,
   previewMediaKind,
@@ -144,7 +145,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
   }
   const [userAId, userBId] = pairOf(senderId, recipientId);
   const groupId = isGroup ? (args.conversationId ?? "") : null;
-  const attachments = args.attachments ?? [];
+  const attachments = [...(args.attachments ?? [])];
   const hasObject = attachments.some((attachment) => attachment.kind !== "video");
   if (hasObject && !args.uploadId) {
     throw new ORPCError("BAD_REQUEST", {
@@ -244,9 +245,21 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
           where id = ${args.videoId} and author_id = ${senderId} and state = 'uploaded'
             and expires_at > clock_timestamp()
           for no key update`);
-        if (!owned.rows[0]) {
+        const videoRow = owned.rows[0];
+        if (!videoRow) {
           throw new ORPCError("BAD_REQUEST", {
             message: "That video is no longer available. Upload it again.",
+          });
+        }
+        if (!attachments.some((attachment) => attachment.kind === "video")) {
+          attachments.push({
+            id: crypto.randomUUID(),
+            kind: "video",
+            mediaPath: messageVideoMediaPath(args.videoId),
+            contentType: "application/vnd.apple.mpegurl",
+            byteSize: videoRow.byte_size,
+            position: 0,
+            videoId: args.videoId,
           });
         }
       }
