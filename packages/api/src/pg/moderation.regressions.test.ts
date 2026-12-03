@@ -184,11 +184,14 @@ describe("review regressions", () => {
       actorRole: "admin",
       reason: "regression",
     });
+    // A banned person cannot log in any more, so the rule is off for this one insert.
+    await pgDb.pool.query("alter table session disable trigger session_refuse_banned");
     await pgDb.pool.query(
       `insert into session (id, user_id, expires_at, token)
        values ($1,$2,clock_timestamp() + interval '1 day',$1)`,
       [randomUUID(), target],
     );
+    await pgDb.pool.query("alter table session enable trigger session_refuse_banned");
     const action = await latestAction(target, "user_banned");
     const token = await appealToken(action.id, target);
     const opened = await openAppeal(db, {
