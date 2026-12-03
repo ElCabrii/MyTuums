@@ -50,7 +50,6 @@ jobs:
       COMPOSE_PROJECT_NAME: mytuums-pg-ci-${{ github.run_id }}
       PG_TEST_PORT: "55491"
       PG_TEST_ADMIN_URL: postgres://mytuums:mytuums_local_only@127.0.0.1:55491/postgres
-      TMPDIR: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -66,9 +65,13 @@ jobs:
       - name: Database Postgres suite
         run: pnpm --filter @my-tuums/db test:pg
         timeout-minutes: 15
+        env:
+          TMPDIR: ${{ runner.temp }}
       - name: API Postgres suite
         run: pnpm --filter @my-tuums/api test:pg
         timeout-minutes: 30
+        env:
+          TMPDIR: ${{ runner.temp }}
       - name: Stop Postgres
         if: always()
         run: pnpm --filter @my-tuums/db db:test:pg:down
