@@ -1,0 +1,983 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import {
+  conversation as d1Conversation,
+  message as d1Message,
+  messageAttachment as d1MessageAttachment,
+  post as d1Post,
+  video as d1Video,
+  videoSubmission as d1VideoSubmission,
+} from "@my-tuums/db/schema";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
+import * as pg from "@my-tuums/db/pg/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { closeDb, db as d1 } from "../testing/runtime.js";
+import { createTestUser, setUserRole, truncateAll } from "../testing/harness.js";
+import type { JobDispatcher } from "../jobs.js";
+import type { Context } from "../context.js";
+import type { LinkFetchTransport } from "../link-card-http.js";
+import type { ObjectStorage } from "../object-storage.js";
+import type { StreamService } from "../stream.js";
+import { createVideoUploads as d1Uploads } from "../video-uploads.js";
+import { submitVideo as d1Submit } from "../video-lifecycle.js";
+import {
+  expireStreamProcessing as d1ExpireProcessing,
+  failStreamVideo as d1Fail,
+} from "../stream-processing.js";
+import {
+  publishStreamVideo as d1Publish,
+  recordStreamReady as d1Ready,
+} from "../stream-publication.js";
+import { advanceStreamVideo as d1Advance } from "../stream-job.js";
+import {
+  cleanStreamUploads as d1Clean,
+  expireStreamUploads as d1ExpireUploads,
+} from "../stream-cleanup.js";
+import {
+  createJobDispatcher as d1Dispatcher,
+  monitorDispatchedJobs as d1Monitor,
+} from "../jobs.js";
+import { purgeLinkCard as d1Purge, resolveLinkCard as d1Resolve } from "../link-card.js";
+import { purgeLinkCard as pgPurge } from "./moderation.js";
+import { createVideoUploads as pgUploads } from "./video-uploads.js";
+import { submitVideo as pgSubmit } from "./video-lifecycle.js";
+import { advanceStreamVideo as pgAdvance } from "./stream-job.js";
+import {
+  expireStreamProcessing as pgExpireProcessing,
+  failStreamVideo as pgFail,
+} from "./stream-processing.js";
+import {
+  publishStreamVideo as pgPublish,
+  recordStreamReady as pgReady,
+} from "./stream-publication.js";
+import {
+  cleanStreamUploads as pgClean,
+  expireStreamUploads as pgExpireUploads,
+} from "./stream-cleanup.js";
+import { createJobDispatcher as pgDispatcher, monitorDispatchedJobs as pgMonitor } from "./jobs.js";
+import { resolveLinkCard as pgResolve } from "./link-card.js";
+
+/**
+ * Videos, jobs and link cards, D1 beside Postgres. Every step is replayed on
+ * both implementations with the same ids, the same fake provider, storage and
+ * transport; a different answer, or final rows that differ, fails the run.
+ */
+
+let pgDb: PgTestDatabase;
+let pgDatabase: PgDatabase;
+
+const PNG = new Uint8Array(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAABAAAAAQBPJcTWAAAAEElEQVR4nGP4y8AARAwQCgAfrgP19hgqWQAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+);
+
+interface VideoUploadsLike {
+  begin(authorId: string, byteSize: number): Promise<{ id: string; expiresAt: Date }>;
+  finish(id: string, authorId: string): Promise<{ id: string; state: string }>;
+  cancel(id: string, authorId: string): Promise<void>;
+  status(id: string, authorId: string): Promise<{ state: string }>;
+  submit(args: Parameters<typeof d1Submit>[2]): Promise<{ id: string; status: string }>;
+}
+
+function provider() {
+  const objects = new Map<string, { owner: string; uploaded: boolean }>();
+  const service: StreamService = {
+    creatorId: (id) => `mytuums-test:${id}`,
+    createUpload(id) {
+      const uid = `u${randomUUID().replaceAll("-", "").slice(0, 31)}`;
+      objects.set(uid, { owner: id, uploaded: false });
+      return Promise.resolve({ uid, uploadUrl: `https://upload.videodelivery.net/tus/${uid}` });
+    },
+    status(id, uid) {
+      const object = objects.get(uid);
+      if (object && object.owner !== id) return Promise.reject(new Error("Wrong owner"));
+      return Promise.resolve(
+        object
+          ? {
+              uploaded: object.uploaded,
+              ready: object.uploaded,
+              failed: false,
+              duration: object.uploaded ? 6 : -1,
+              width: object.uploaded ? 640 : 0,
+              height: object.uploaded ? 360 : 0,
+            }
+          : null,
+      );
+    },
+    uploadCaptions: () => Promise.resolve(),
+    signedVideoUrl: () => Promise.resolve("https://stream.example.test/token"),
+    readCaptions: () => Promise.resolve("WEBVTT\n\n"),
+    remove(id, uid) {
+      const object = objects.get(uid);
+      if (object && object.owner !== id) return Promise.reject(new Error("Wrong owner"));
+      objects.delete(uid);
+      return Promise.resolve();
+    },
+    findUploads: (id) =>
+      Promise.resolve([...objects].filter(([, object]) => object.owner === id).map(([uid]) => uid)),
+  };
+  const processor = {
+    status: (id: string, uid: string) => service.status(id, uid),
+    uploadCaptions: () => Promise.resolve(),
+  };
+  return { objects, service, processor };
+}
+
+function storage() {
+  const objects = new Map<string, Uint8Array>();
+  const removed: string[] = [];
+  const api: ObjectStorage = {
+    put(key, body) {
+      objects.set(key, body);
+      return Promise.resolve();
+    },
+    remove(key) {
+      removed.push(key);
+      objects.delete(key);
+      return Promise.resolve();
+    },
+    head: () => Promise.resolve(null),
+    get: () => Promise.resolve(null),
+  };
+  return { objects, removed, api };
+}
+
+function transport(mode: "ok" | "empty" | "down"): LinkFetchTransport {
+  return {
+    lookup: () => Promise.resolve(["93.184.216.34"]),
+    fetch(target) {
+      if (mode === "down") return Promise.reject(new Error("link service down"));
+      if (target.pathname === "/cover.png")
+        return Promise.resolve(new Response(PNG, { headers: { "content-type": "image/png" } }));
+      return Promise.resolve(
+        new Response(mode === "ok" ? '<meta property="og:title" content="T">' : "<html></html>", {
+          headers: { "content-type": "text/html" },
+        }),
+      );
+    },
+  };
+}
+
+class World {
+  readonly label = new Map<string, string>();
+  readonly videoLabels = new Map<string, string>();
+  readonly uids = new Map<string, string>();
+  private counter = 0;
+  readonly provider = provider();
+  readonly storage = storage();
+  readonly transportMode: Record<string, "ok" | "empty" | "down"> = {};
+
+  constructor(readonly name: "d1" | "pg") {}
+
+  async write(pgText: string, d1Text: string, params: unknown[] = []): Promise<void> {
+    if (this.name === "pg") {
+      await pgDb.pool.query(pgText, params);
+      return;
+    }
+    await d1.$client
+      .prepare(d1Text)
+      .bind(...params)
+      .run();
+  }
+
+  async setExpiry(id: string, at: Date): Promise<void> {
+    if (this.name === "pg") {
+      await pgDb.pool.query("update video set expires_at = $2 where id = $1", [id, at]);
+      return;
+    }
+    await d1.$client
+      .prepare("update video set expires_at = ? where id = ?")
+      .bind(at.getTime(), id)
+      .run();
+  }
+
+  async query<T>(text: string): Promise<T[]> {
+    if (this.name === "pg") {
+      const result = await pgDb.pool.query(text);
+      return result.rows as T[];
+    }
+    const result = await d1.$client.prepare(text).all<T>();
+    return result.results;
+  }
+
+  labelOf(id: string): string {
+    return this.videoLabels.get(id) ?? id;
+  }
+
+  private nextLabel(): string {
+    return `v${++this.counter}`;
+  }
+
+  async insertUser(id: string, role = "user"): Promise<void> {
+    await this.write(
+      `insert into "user" (id, name, email, email_verified, username, role)
+       values ($1, $2, $3, true, $4, $5)`,
+      `insert into "user" (id, name, email, email_verified, username, role)
+       values (?, ?, ?, 1, ?, ?)`,
+      [id, id, `${id}@example.test`, id, role],
+    );
+    this.label.set(id, id);
+  }
+
+  async insertVideo(input: {
+    id: string;
+    authorId: string | null;
+    state: string;
+    expiresAt?: Date;
+    submission?: {
+      postId: string;
+      content: string;
+      parentId: string | null;
+      caption?: string | null;
+    };
+  }): Promise<void> {
+    const uid = input.id.replaceAll("-", "");
+    const expiresAt = input.expiresAt ?? new Date("2099-01-01T00:00:00.000Z");
+    if (this.name === "pg") {
+      await pgDatabase.insert(pg.video).values({
+        id: input.id,
+        authorId: input.authorId,
+        state: input.state as typeof pg.video.$inferInsert.state,
+        byteSize: 10,
+        streamCreatorId: "creator",
+        streamUid: uid,
+        uploadUrl: "https://upload.example.test",
+        playbackWidth: input.state === "ready" || input.state === "published" ? 640 : null,
+        playbackHeight: input.state === "ready" || input.state === "published" ? 360 : null,
+        playbackDurationSeconds: input.state === "ready" || input.state === "published" ? 6 : null,
+        playbackCaptionLanguage: null,
+        expiresAt,
+      });
+      if (input.submission) {
+        await pgDatabase.insert(pg.videoSubmission).values({
+          videoId: input.id,
+          authorId: input.authorId!,
+          postId: input.submission.postId,
+          content: input.submission.content,
+          parentId: input.submission.parentId,
+          isPrivate: true,
+          caption: input.submission.caption ?? null,
+          captionLanguage: input.submission.caption ? "en" : null,
+        });
+      }
+    } else {
+      await d1.insert(d1Video).values({
+        id: input.id,
+        authorId: input.authorId,
+        state: input.state as typeof d1Video.$inferInsert.state,
+        byteSize: 10,
+        streamCreatorId: "creator",
+        streamUid: uid,
+        uploadUrl: "https://upload.example.test",
+        playback:
+          input.state === "ready" || input.state === "published"
+            ? { width: 640, height: 360, duration: 6, captionLanguage: null }
+            : null,
+        expiresAt,
+      });
+      if (input.submission) {
+        await d1.insert(d1VideoSubmission).values({
+          videoId: input.id,
+          authorId: input.authorId!,
+          postId: input.submission.postId,
+          content: input.submission.content,
+          parentId: input.submission.parentId,
+          isPrivate: true,
+          caption: input.submission.caption ?? null,
+          captionLanguage: input.submission.caption ? "en" : null,
+        });
+      }
+    }
+    if (!this.videoLabels.has(input.id)) this.videoLabels.set(input.id, this.nextLabel());
+    this.uids.set(this.videoLabels.get(input.id)!, uid);
+    this.provider.objects.set(uid, { owner: input.id, uploaded: input.state !== "uploading" });
+  }
+
+  async insertPost(id: string, authorId: string, content = "post"): Promise<void> {
+    if (this.name === "pg") await pgDatabase.insert(pg.post).values({ id, authorId, content });
+    else await d1.insert(d1Post).values({ id, authorId, content });
+  }
+
+  uploads(jobs: JobDispatcher): VideoUploadsLike {
+    return this.name === "pg"
+      ? pgUploads(pgDatabase, this.provider.service, jobs)
+      : d1Uploads(d1, this.provider.service, jobs);
+  }
+
+  submit(jobs: JobDispatcher, args: Parameters<typeof d1Submit>[2]) {
+    return this.name === "pg" ? pgSubmit(pgDatabase, jobs, args) : d1Submit(d1, jobs, args);
+  }
+
+  advance(id: string) {
+    return this.name === "pg"
+      ? pgAdvance(pgDatabase, this.provider.processor, id)
+      : d1Advance(d1, this.provider.processor, id);
+  }
+
+  publish(id: string) {
+    return this.name === "pg" ? pgPublish(pgDatabase, id) : d1Publish(d1, id);
+  }
+
+  fail(id: string, onlyExpired = false) {
+    return this.name === "pg" ? pgFail(pgDatabase, id, onlyExpired) : d1Fail(d1, id, onlyExpired);
+  }
+
+  ready(
+    id: string,
+    meta: { width: number; height: number; duration: number; captionLanguage: string | null },
+  ) {
+    const uid = this.uids.get(this.labelOf(id)) ?? id.replaceAll("-", "");
+    return this.name === "pg" ? pgReady(pgDatabase, id, uid, meta) : d1Ready(d1, id, uid, meta);
+  }
+
+  expireUploads() {
+    return this.name === "pg" ? pgExpireUploads(pgDatabase) : d1ExpireUploads(d1);
+  }
+
+  expireProcessing() {
+    return this.name === "pg" ? pgExpireProcessing(pgDatabase) : d1ExpireProcessing(d1);
+  }
+
+  clean(service: Pick<StreamService, "remove" | "findUploads">) {
+    return this.name === "pg" ? pgClean(pgDatabase, service) : d1Clean(d1, service);
+  }
+
+  dispatcher(workflows: Parameters<typeof d1Dispatcher>[1]) {
+    return this.name === "pg" ? pgDispatcher(pgDatabase, workflows) : d1Dispatcher(d1, workflows);
+  }
+
+  monitor(workflows: Parameters<typeof d1Monitor>[1]) {
+    return this.name === "pg" ? pgMonitor(pgDatabase, workflows) : d1Monitor(d1, workflows);
+  }
+
+  resolve(url: string, options: { fetchOnMiss?: boolean } = {}) {
+    const mode = this.transportMode[url] ?? "ok";
+    if (this.name === "pg")
+      return pgResolve(
+        { db: pgDatabase, storage: this.storage.api, linkTransport: transport(mode) },
+        url,
+        options,
+      );
+    const context = {
+      db: d1,
+      storage: this.storage.api,
+      linkTransport: transport(mode),
+    } as unknown as Context;
+    return d1Resolve(context, url, options);
+  }
+
+  purge(url: string, actorId: string) {
+    if (this.name === "pg")
+      return pgPurge(pgDatabase, this.storage.api, { url, actorId, reason: "test" });
+    const context = { db: d1, storage: this.storage.api } as unknown as Context;
+    return d1Purge(context, { url, actorId, reason: "test" });
+  }
+}
+
+let d1World: World;
+let pgWorld: World;
+const accounts: { id: string }[] = [];
+let alive: { id: string }[] = [];
+
+async function reset(): Promise<void> {
+  await truncateAll();
+  await d1.delete(d1Video);
+  await pgDb.pool.query("delete from video");
+  await pgDb.pool.query(
+    'truncate table "user", video_cleanup, job_intent, media_intent, link_card restart identity cascade',
+  );
+  accounts.length = 0;
+  d1World = new World("d1");
+  pgWorld = new World("pg");
+  for (let index = 0; index < 4; index += 1) {
+    const created = await createTestUser({ username: `sim-${index}-${randomUUID().slice(0, 8)}` });
+    await setUserRole(created.id, "moderator");
+    accounts.push({ id: created.id });
+    await pgWorld.insertUser(created.id, "moderator");
+  }
+  alive = [...accounts];
+}
+
+function outcome<T>(run: () => Promise<T>): Promise<T | { error: string }> {
+  return run().then(
+    (value) => value,
+    (error: unknown) => {
+      if (!(error instanceof Error)) return { error: "UNKNOWN" };
+      const coded = error as Error & { reason?: string; code?: string };
+      return { error: coded.reason ?? coded.code ?? coded.name };
+    },
+  );
+}
+
+function normalizePath(value: string): string {
+  return value.replace(/link-cards\/[^/]+$/u, "link-cards/*");
+}
+
+async function snapshot(world: World) {
+  const videos = await world.query<{
+    id: string;
+    author_id: string | null;
+    state: string;
+    post_id: string | null;
+    byte_size: number;
+  }>("select id, author_id, state, post_id, byte_size from video order by id");
+  const submissions = await world.query<{
+    video_id: string;
+    content: string;
+    parent_id: string | null;
+    caption: string | null;
+  }>("select video_id, content, parent_id, caption from video_submission order by video_id");
+  const posts = await world.query<{
+    author_id: string;
+    content: string;
+    parent_id: string | null;
+    is_private: boolean | number;
+  }>("select author_id, content, parent_id, is_private from post order by content, author_id");
+  const attachments = await world.query<{
+    video_id: string | null;
+    position: number;
+    width: number;
+    height: number;
+    byte_size: number;
+    media_path: string;
+  }>(
+    "select video_id, position, width, height, byte_size, media_path from post_attachment order by video_id, position",
+  );
+  const messages = await world.query<{ id: string }>("select id from message order by id");
+  const messageAttachments = await world.query<{ video_id: string | null; kind: string }>(
+    "select video_id, kind from message_attachment order by video_id",
+  );
+  const notices = await world.query<{
+    type: string;
+    recipient_id: string;
+    actor_id: string | null;
+    video_id: string | null;
+    post_content: string | null;
+  }>(
+    `select n.type, n.recipient_id, n.actor_id, n.video_id,
+       (select p.content from post p where p.id = n.post_id) as post_content
+     from notification n order by n.type, n.recipient_id, n.video_id`,
+  );
+  const cleanup = await world.query<{ video_id: string }>(
+    "select video_id from video_cleanup order by video_id",
+  );
+  const jobs = await world.query<{
+    id: string;
+    kind: string;
+    entity_id: string;
+    attempts: number;
+    dispatched_at: string | null;
+  }>("select id, kind, entity_id, attempts, dispatched_at from job_intent order by id");
+  const cards = await world.query<{
+    url: string;
+    title: string | null;
+    domain: string | null;
+    purged_at: string | null;
+    image_media_path: string | null;
+  }>("select url, title, domain, purged_at, image_media_path from link_card order by url");
+  const intents = await world.query<{ kind: string; paths: string[] | string }>(
+    "select kind, paths from media_intent order by kind, ready_at",
+  );
+  const result: Record<string, unknown> = {
+    videos: videos.map((row) => ({
+      label: world.labelOf(row.id),
+      author: row.author_id,
+      state: row.state,
+      published: row.post_id !== null,
+      byteSize: row.byte_size,
+    })),
+    submissions: submissions.map((row) => ({
+      video: world.labelOf(row.video_id),
+      content: row.content,
+      parent: row.parent_id,
+      caption: row.caption,
+    })),
+    posts: posts.map((row) => ({ ...row, is_private: Boolean(row.is_private) })),
+    attachments: attachments.map((row) => ({
+      video: row.video_id ? world.labelOf(row.video_id) : null,
+      position: row.position,
+      width: row.width,
+      height: row.height,
+      byteSize: row.byte_size,
+      kind: row.media_path.includes("/videos/") ? "video" : "image",
+    })),
+    messages: messages.length,
+    messageAttachments: messageAttachments.map((row) => ({
+      ...row,
+      video_id: row.video_id ? world.labelOf(row.video_id) : null,
+    })),
+    notices: notices.map((row) => ({
+      ...row,
+      video_id: row.video_id ? world.labelOf(row.video_id) : null,
+    })),
+    cleanup: cleanup.map((row) => ({ video: world.labelOf(row.video_id) })),
+    jobs: jobs.map((row) => ({
+      id:
+        row.kind === "video"
+          ? `video-${world.videoLabels.get(row.entity_id) ?? row.entity_id}`
+          : row.id,
+      kind: row.kind,
+      entity: world.videoLabels.get(row.entity_id) ?? row.entity_id,
+      attempts: row.attempts,
+      dispatched: row.dispatched_at !== null,
+    })),
+    cards: cards.map((row) => ({
+      url: row.url,
+      title: row.title,
+      domain: row.domain,
+      purged: row.purged_at !== null,
+      image: row.image_media_path !== null,
+    })),
+    intents: intents.map((row) => ({
+      kind: row.kind,
+      paths: (typeof row.paths === "string" ? (JSON.parse(row.paths) as string[]) : row.paths)
+        .map((path) => normalizePath(path))
+        .sort(),
+    })),
+  };
+  const sorted: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(result))
+    sorted[key] = Array.isArray(value)
+      ? [...(value as unknown[])].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+      : value;
+  return JSON.stringify(sorted);
+}
+
+async function compare(step: string, a: unknown, b: unknown) {
+  expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  const left = await snapshot(d1World);
+  const right = await snapshot(pgWorld);
+  if (left !== right) throw new Error(`step ${step}: final rows differ\nD1 ${left}\nPG ${right}`);
+}
+
+function normalizeCard(card: { imageUrl: string | null } | null) {
+  if (card === null) return null;
+  return {
+    imageUrl: card.imageUrl === null ? null : "/media/link-cards/*",
+  };
+}
+
+const KINDS = [
+  "begin",
+  "finish",
+  "submit-post",
+  "submit-message",
+  "ready",
+  "fail",
+  "publish",
+  "cancel",
+  "expire-upload",
+  "expire-processing",
+  "delete-post",
+  "delete-message",
+  "delete-account",
+  "job-recover",
+  "job-monitor",
+  "link-fetch",
+  "link-purge",
+] as const;
+type Kind = (typeof KINDS)[number];
+
+function rng(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 0x1_0000_0000;
+  };
+}
+
+class Scenario {
+  readonly labels: string[] = [];
+  readonly urls = ["https://a.example.test/x", "https://b.example.test/y"];
+  readonly counts = new Map<Kind, number>();
+
+  constructor(readonly random: () => number) {}
+
+  pick<T>(values: T[]): T | undefined {
+    return values.length === 0 ? undefined : values[Math.floor(this.random() * values.length)];
+  }
+
+  video(side: World, label: string): string {
+    for (const [id, known] of side.videoLabels) if (known === label) return id;
+    throw new Error(`missing label ${label}`);
+  }
+
+  bump(kind: Kind) {
+    this.counts.set(kind, (this.counts.get(kind) ?? 0) + 1);
+  }
+
+  async run(kind: Kind, step: number) {
+    this.bump(kind);
+    const authorId = this.pick(alive)!.id;
+    const label = this.pick(this.labels);
+    const idFor = (side: World) => (label ? this.video(side, label) : randomUUID());
+    const runBoth = async (run: (side: World, id: string) => Promise<unknown>) => {
+      const d1Id = idFor(d1World);
+      const pgId = idFor(pgWorld);
+      const left = await outcome(() => run(d1World, d1Id));
+      const right = await outcome(() => run(pgWorld, pgId));
+      await compare(`${kind}#${step}`, left, right);
+    };
+
+    switch (kind) {
+      case "begin": {
+        const jobs: JobDispatcher = { dispatch: () => Promise.resolve(false) };
+        const left = await outcome(() => d1World.uploads(jobs).begin(authorId, 10));
+        const right = await outcome(() => pgWorld.uploads(jobs).begin(authorId, 10));
+        if ("id" in left && "id" in right) {
+          const a = `v${d1World.videoLabels.size + 1}`;
+          d1World.videoLabels.set(left.id, a);
+          pgWorld.videoLabels.set(right.id, a);
+          const uidD1 = [...d1World.provider.objects].find(
+            ([, object]) => object.owner === left.id,
+          )?.[0];
+          const uidPg = [...pgWorld.provider.objects].find(
+            ([, object]) => object.owner === right.id,
+          )?.[0];
+          if (uidD1) d1World.uids.set(a, uidD1);
+          if (uidPg) pgWorld.uids.set(a, uidPg);
+          this.labels.push(a);
+        }
+        const norm = (value: unknown) =>
+          typeof value === "object" && value !== null && "id" in value ? { started: true } : value;
+        await compare(`begin#${step}`, norm(left), norm(right));
+        return;
+      }
+      case "finish":
+        await runBoth(async (side, id) => {
+          for (const object of side.provider.objects.values()) object.uploaded = true;
+          const finished = await side
+            .uploads({ dispatch: () => Promise.resolve(false) })
+            .finish(id, authorId);
+          return { state: finished.state };
+        });
+        return;
+      case "submit-post":
+      case "submit-message":
+        await runBoth(async (side, id) => {
+          if (kind === "submit-message") {
+            const messageId = randomUUID();
+            const conversationId = randomUUID();
+            const other = alive.find((account) => account.id !== authorId)!.id;
+            const [a, b] = authorId < other ? [authorId, other] : [other, authorId];
+            if (side.name === "pg") {
+              await pgDatabase
+                .insert(pg.conversation)
+                .values({ id: conversationId, userAId: a, userBId: b });
+              await pgDatabase.insert(pg.message).values({
+                id: messageId,
+                conversationId,
+                senderId: authorId,
+                body: "",
+              });
+              await pgDatabase.insert(pg.messageAttachment).values({
+                id: randomUUID(),
+                messageId,
+                position: 0,
+                kind: "video",
+                mediaPath: `/media/videos/${id}/master.m3u8`,
+                contentType: "application/vnd.apple.mpegurl",
+                videoId: id,
+                byteSize: 10,
+              });
+              await pgDatabase.execute(
+                sql`update video set state = 'queued' where id = ${id} and state = 'uploaded'`,
+              );
+            } else {
+              await d1
+                .insert(d1Conversation)
+                .values({ id: conversationId, userAId: a, userBId: b });
+              await d1
+                .insert(d1Message)
+                .values({ id: messageId, conversationId, senderId: authorId, body: "" });
+              await d1.insert(d1MessageAttachment).values({
+                id: randomUUID(),
+                messageId,
+                position: 0,
+                kind: "video",
+                mediaPath: `/media/videos/${id}/master.m3u8`,
+                contentType: "application/vnd.apple.mpegurl",
+                videoId: id,
+                byteSize: 10,
+              });
+              await d1.run(
+                sql`update video set state = 'queued' where id = ${id} and state = 'uploaded'`,
+              );
+            }
+            return "attached";
+          }
+          const submitted = await side.submit(
+            { dispatch: () => Promise.resolve(false) },
+            {
+              videoId: id,
+              authorId,
+              content: `content ${step}`,
+              parentId: null,
+              quotedPostId: null,
+              isPrivate: true,
+              caption: null,
+              captionLanguage: null,
+            },
+          );
+          return { status: submitted.status };
+        });
+        return;
+      case "ready":
+        await runBoth((side, id) =>
+          side.ready(id, { width: 640, height: 360, duration: 6, captionLanguage: null }),
+        );
+        return;
+      case "fail":
+        await runBoth((side, id) => side.fail(id));
+        return;
+      case "publish":
+        await runBoth((side, id) => side.publish(id));
+        return;
+      case "cancel":
+        await runBoth((side, id) =>
+          side.uploads({ dispatch: () => Promise.resolve(false) }).cancel(id, authorId),
+        );
+        return;
+      case "expire-upload": {
+        if (label) {
+          const d1Id = this.video(d1World, label);
+          const pgId = this.video(pgWorld, label);
+          await d1World.setExpiry(d1Id, new Date(Date.now() - 1000));
+          await pgWorld.setExpiry(pgId, new Date(Date.now() - 1000));
+        }
+        const left = await d1World.expireUploads();
+        const right = await pgWorld.expireUploads();
+        await compare(`expire-upload#${step}`, left, right);
+        return;
+      }
+      case "expire-processing": {
+        if (label) {
+          const d1Id = this.video(d1World, label);
+          const pgId = this.video(pgWorld, label);
+          await d1World.setExpiry(d1Id, new Date(Date.now() - 1000));
+          await pgWorld.setExpiry(pgId, new Date(Date.now() - 1000));
+        }
+        const left = await d1World.expireProcessing();
+        const right = await pgWorld.expireProcessing();
+        await compare(`expire-processing#${step}`, left, right);
+        return;
+      }
+      case "delete-post": {
+        const d1Posts = await d1World.query<{ id: string }>(
+          "select id from post order by content, author_id",
+        );
+        const pgPosts = await pgWorld.query<{ id: string }>(
+          "select id from post order by content, author_id",
+        );
+        const index = d1Posts.length === 0 ? -1 : Math.floor(this.random() * d1Posts.length);
+        const d1Post = index < 0 ? undefined : d1Posts[index];
+        const pgPost = index < 0 ? undefined : pgPosts[index];
+        const left = await outcome(async () => {
+          if (d1Post)
+            await d1World.write("delete from post where id = $1", "delete from post where id = ?", [
+              d1Post.id,
+            ]);
+          return "ok";
+        });
+        const right = await outcome(async () => {
+          if (pgPost)
+            await pgWorld.write("delete from post where id = $1", "delete from post where id = ?", [
+              pgPost.id,
+            ]);
+          return "ok";
+        });
+        await compare(`delete-post#${step}`, left, right);
+        return;
+      }
+      case "delete-message": {
+        const d1Messages = await d1World.query<{ id: string }>(
+          "select id from message order by id",
+        );
+        const pgMessages = await pgWorld.query<{ id: string }>(
+          "select id from message order by id",
+        );
+        const index = d1Messages.length === 0 ? -1 : Math.floor(this.random() * d1Messages.length);
+        const d1Message = index < 0 ? undefined : d1Messages[index];
+        const pgMessage = index < 0 ? undefined : pgMessages[index];
+        const left = await outcome(async () => {
+          if (d1Message)
+            await d1World.write(
+              "delete from message where id = $1",
+              "delete from message where id = ?",
+              [d1Message.id],
+            );
+          return "ok";
+        });
+        const right = await outcome(async () => {
+          if (pgMessage)
+            await pgWorld.write(
+              "delete from message where id = $1",
+              "delete from message where id = ?",
+              [pgMessage.id],
+            );
+          return "ok";
+        });
+        await compare(`delete-message#${step}`, left, right);
+        return;
+      }
+      case "delete-account": {
+        if (alive.length <= 1) return;
+        const target = this.pick(alive)!;
+        const left = await outcome(async () => {
+          await d1World.write(
+            'delete from "user" where id = $1',
+            'delete from "user" where id = ?',
+            [target.id],
+          );
+          return "ok";
+        });
+        const right = await outcome(async () => {
+          await pgWorld.write(
+            'delete from "user" where id = $1',
+            'delete from "user" where id = ?',
+            [target.id],
+          );
+          return "ok";
+        });
+        alive = alive.filter((account) => account.id !== target.id);
+        await compare(`delete-account#${step}`, left, right);
+        return;
+      }
+      case "job-recover": {
+        const instances = new Set<string>();
+        const binding = {
+          create(options: { id?: string }) {
+            if (options?.id) instances.add(options.id);
+            return Promise.reject(new Error("ack lost"));
+          },
+          get(id: string) {
+            return Promise.resolve({
+              status: () =>
+                Promise.resolve({
+                  status: instances.has(id) ? ("running" as const) : ("unknown" as const),
+                }),
+            });
+          },
+        };
+        const left = await d1World.dispatcher({ video: binding }).recover();
+        const right = await pgWorld.dispatcher({ video: binding }).recover();
+        await compare(`job-recover#${step}`, left, right);
+        return;
+      }
+      case "job-monitor": {
+        const status = this.pick(["complete", "errored", "running"] as const)!;
+        const binding = {
+          get: () =>
+            Promise.resolve({
+              status: () => Promise.resolve({ status }),
+              restart: () => Promise.resolve(),
+            }),
+        };
+        const left = await d1World.monitor({ video: binding });
+        const right = await pgWorld.monitor({ video: binding });
+        await compare(`job-monitor#${step}`, left, right);
+        return;
+      }
+      case "link-fetch": {
+        const url = this.pick(this.urls)!;
+        const mode = this.pick(["ok", "empty", "down"] as const)!;
+        d1World.transportMode[url] = mode;
+        pgWorld.transportMode[url] = mode;
+        const left = await outcome(async () => normalizeCard(await d1World.resolve(url)));
+        const right = await outcome(async () => normalizeCard(await pgWorld.resolve(url)));
+        await compare(`link-fetch#${step}`, left, right);
+        return;
+      }
+      case "link-purge": {
+        const url = this.pick(this.urls)!;
+        const actor = this.pick(alive)!.id;
+        const left = await outcome(async () => {
+          await d1World.purge(url, actor);
+          return "purged";
+        });
+        const right = await outcome(async () => {
+          await pgWorld.purge(url, actor);
+          return "purged";
+        });
+        await compare(`link-purge#${step}`, left, right);
+        return;
+      }
+    }
+  }
+}
+
+async function runScenario(seed: number, steps: number) {
+  await reset();
+  const scenario = new Scenario(rng(seed));
+  const states = [
+    "uploading",
+    "uploaded",
+    "queued",
+    "processing",
+    "ready",
+    "failed",
+    "cancelled",
+    "deleted",
+  ];
+  for (let index = 0; index < 8; index += 1) {
+    const owner = accounts[index % accounts.length].id;
+    const id = randomUUID();
+    await d1World.insertVideo({ id, authorId: owner, state: states[index] });
+    await pgWorld.insertVideo({ id, authorId: owner, state: states[index] });
+    scenario.labels.push(d1World.labelOf(id));
+  }
+  const submittedId = randomUUID();
+  const submittedPost = randomUUID();
+  for (const side of [d1World, pgWorld])
+    await side.insertVideo({
+      id: submittedId,
+      authorId: accounts[0].id,
+      state: "queued",
+      submission: { postId: submittedPost, content: "seed draft", parentId: null },
+    });
+  scenario.labels.push(d1World.labelOf(submittedId));
+
+  const kinds: Kind[] = Array.from({ length: steps }, (_, index) => KINDS[index % KINDS.length]);
+  for (let index = kinds.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(scenario.random() * (index + 1));
+    [kinds[index], kinds[swap]] = [kinds[swap], kinds[index]];
+  }
+  for (const [index, kind] of kinds.entries()) await scenario.run(kind, index);
+  return scenario.counts;
+}
+
+beforeAll(async () => {
+  pgDb = await createPgTestDatabase();
+  pgDatabase = createPgDatabase(pgDb.pool);
+});
+afterAll(async () => {
+  await pgDb.drop();
+  await closeDb();
+});
+
+it("matches D1 on a rich fixture with every kind at least ten times", async () => {
+  const started = Date.now();
+  const counts = await runScenario(1, 300);
+  for (const kind of KINDS) expect(counts.get(kind) ?? 0).toBeGreaterThanOrEqual(10);
+  console.log("step counts", Object.fromEntries(counts), "ms", Date.now() - started);
+  expect(Date.now() - started).toBeLessThan(90_000);
+}, 120_000);
+
+it("matches D1 on five more fixed seeds", async () => {
+  for (const seed of [2, 3, 4, 5, 6]) await runScenario(seed, 300);
+}, 240_000);
+
+it("fails when the Postgres answer differs, then passes when restored", async () => {
+  await reset();
+  const id = randomUUID();
+  for (const side of [d1World, pgWorld])
+    await side.insertVideo({ id, authorId: accounts[0].id, state: "queued" });
+  const before = await snapshot(pgWorld);
+  await pgDb.pool.query("update video set byte_size = 11 where id = $1", [id]);
+  await expect(compare("injected", true, true)).rejects.toThrow(/final rows differ/);
+  await pgDb.pool.query("update video set byte_size = 10 where id = $1", [id]);
+  expect(await snapshot(pgWorld)).toBe(before);
+}, 30_000);
