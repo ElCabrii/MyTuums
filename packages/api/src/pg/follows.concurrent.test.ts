@@ -73,7 +73,7 @@ async function reset(ids: string[]): Promise<void> {
 async function race<T, U>(first: () => Promise<T>, second: () => Promise<U>) {
   const settled = await Promise.allSettled([first(), second()]);
   for (const result of settled) {
-    if (result.status === "rejected") {
+    if (result.status === "rejected" && result.reason instanceof Error) {
       expect(
         isRetryableTransactionError(result.reason),
         "a retryable error reached the caller",

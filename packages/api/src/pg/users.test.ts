@@ -195,7 +195,7 @@ it("shows a banned requester's row to nobody and keeps the inbox viewer-keyed", 
     { requesterId: visible, targetId: target },
   ]);
 
-  const [page] = await Promise.all([listFollowRequests(db, { viewerId: target })]);
+  const page = await listFollowRequests(db, { viewerId: target });
   expect(page.items.map((item) => item.id)).toEqual([visible]);
   const strangerPage = await listFollowRequests(db, { viewerId: stranger });
   expect(strangerPage).toEqual({ items: [], nextCursor: null });

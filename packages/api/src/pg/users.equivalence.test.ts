@@ -122,15 +122,16 @@ async function mirrorUser(person: TestUser): Promise<void> {
   });
 }
 
+type FixtureKey = Exclude<keyof typeof USERNAMES, "tied">;
+
 async function createFixture(
-  key: keyof typeof USERNAMES,
+  key: FixtureKey,
   overrides: { name?: string; moderator?: boolean } = {},
 ): Promise<FixtureAccount> {
-  const username = USERNAMES[key] as string;
-  let created = await createTestUser({
-    username,
-    ...(overrides.name === undefined ? {} : { name: overrides.name }),
-  });
+  const username = USERNAMES[key];
+  let created = await createTestUser(
+    overrides.name === undefined ? { username } : { username, name: overrides.name },
+  );
   if (overrides.moderator) {
     await setUserRole(created.id, "moderator");
     created = await freshSessionFor(created);
@@ -145,8 +146,10 @@ async function outcome<T>(run: () => Promise<T>): Promise<T | { code: string }> 
   try {
     return await run();
   } catch (error) {
-    const code = (error as { code?: unknown }).code;
-    return { code: typeof code === "string" ? code : "UNKNOWN" };
+    if (!(error instanceof Error)) return { code: "UNKNOWN" };
+    // SAFETY: oRPC errors carry their code as a string property.
+    const { code } = error as { code?: string };
+    return { code: code ?? "UNKNOWN" };
   }
 }
 
@@ -428,11 +431,7 @@ describe("write results and their effects", () => {
     const ann = await pairAccount("writepaira");
     const ben = await pairAccount("writepairb");
 
-    const compare = async (
-      name: string,
-      d1Run: () => Promise<unknown>,
-      pgRun: () => Promise<unknown>,
-    ) => {
+    const compare = async <T>(name: string, d1Run: () => Promise<T>, pgRun: () => Promise<T>) => {
       const expected = await outcome(d1Run);
       const actual = await outcome(pgRun);
       expect(actual, name).toEqual(expected);

@@ -10,11 +10,14 @@ const RETRYABLE_CODES = new Set(["40P01", "40001"]);
 /** How many attempts a transaction gets in total, design rule 4. */
 export const TRANSACTION_ATTEMPTS = 3;
 
-export function isRetryableTransactionError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const { code, cause } = error as { code?: unknown; cause?: unknown };
-  if (typeof code === "string" && RETRYABLE_CODES.has(code)) return true;
-  return cause !== undefined && cause !== error && isRetryableTransactionError(cause);
+export function isRetryableTransactionError(error: Error): boolean {
+  // drizzle wraps the driver's error as `cause`, and node-postgres sets
+  // `code` to a SQLSTATE string on a DatabaseError; both are their contract.
+  const driver = error.cause instanceof Error ? error.cause : error;
+  // SAFETY: the driver's DatabaseError carries `code` as a SQLSTATE string;
+  // an Error without one simply yields undefined here.
+  const { code } = driver as { code?: string };
+  return code !== undefined && RETRYABLE_CODES.has(code);
 }
 
 /**
@@ -28,7 +31,13 @@ export async function withTransactionRetry<T>(run: () => Promise<T>): Promise<T>
     try {
       return await run();
     } catch (error) {
-      if (attempt >= TRANSACTION_ATTEMPTS || !isRetryableTransactionError(error)) throw error;
+      if (
+        attempt >= TRANSACTION_ATTEMPTS ||
+        !(error instanceof Error) ||
+        !isRetryableTransactionError(error)
+      ) {
+        throw error;
+      }
     }
   }
 }

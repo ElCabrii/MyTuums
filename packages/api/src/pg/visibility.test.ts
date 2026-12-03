@@ -32,7 +32,22 @@ import {
 
 let pgDb: PgTestDatabase;
 let db: PgDatabase;
-let ids: Record<string, string>;
+interface VisibilityIds {
+  viewer: string;
+  active: string;
+  expired: string;
+  permanent: string;
+  blocked: string;
+  blocker: string;
+  privateAccount: string;
+  follower: string;
+  stranger: string;
+  staleBan: string;
+  nullBan: string;
+  banHub: string;
+}
+
+let ids: VisibilityIds;
 
 async function insertUser(fields: Partial<typeof pg.user.$inferInsert> = {}): Promise<string> {
   const id = randomUUID();
