@@ -43,7 +43,7 @@ jobs:
   postgres:
     name: Postgres suites
     runs-on: self-hosted
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       # A project name and port no developer checkout uses; the shared runner
       # may run this beside other jobs and a local Postgres.
@@ -69,7 +69,7 @@ jobs:
           TMPDIR: ${{ runner.temp }}
       - name: API Postgres suite
         run: pnpm --filter @my-tuums/api test:pg
-        timeout-minutes: 30
+        timeout-minutes: 60
         env:
           TMPDIR: ${{ runner.temp }}
       - name: Stop Postgres

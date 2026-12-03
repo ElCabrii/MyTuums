@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgTestDatabase, pgTestUrl, type PgTestDatabase } from "@my-tuums/db/pg/testing";
 import { resolvePgTarget, PgTargetError } from "@my-tuums/db/pg-target";
 import { queueGamesSyncPg } from "./games-sync-queue.js";
 import { runPruneNotificationsPg } from "../../scripts/prune-notifications-pg.js";
@@ -22,7 +22,7 @@ const refuse = () => Promise.resolve("no");
 beforeAll(async () => {
   pg = await createPgTestDatabase();
   target = {
-    url: `postgres://mytuums:mytuums_local_only@127.0.0.1:55432/${pg.name}`,
+    url: pgTestUrl(pg.name),
     host: "127.0.0.1",
     database: pg.name,
     direct: true,

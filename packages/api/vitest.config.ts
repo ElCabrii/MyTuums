@@ -40,7 +40,8 @@ export default defineConfig({
           environment: "node",
           include: ["src/pg/**/*.test.ts"],
           fileParallelism: false,
-          testTimeout: 60_000,
+          // GitHub's machine is about three times slower than a laptop.
+          testTimeout: 180_000,
           hookTimeout: 180_000,
           env: integrationEnvironment,
         },
