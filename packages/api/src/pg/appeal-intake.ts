@@ -1,0 +1,142 @@
+import { ORPCError } from "@orpc/server";
+import { desc, eq, sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db/pg";
+import { appeal, moderationAction, post } from "@my-tuums/db/pg/schema";
+import type { AppealTokenSigner } from "../appeal-token.js";
+import { APPEALABLE_ACTIONS } from "../constants.js";
+import { moderationActionState } from "./moderation-state.js";
+import { withTransactionRetry } from "./transactions.js";
+
+export interface AppealRequest {
+  token?: string;
+  postId?: string;
+  reason: string;
+}
+
+export interface OpenAppealArgs extends AppealRequest {
+  sessionUserId?: string;
+  appealToken: AppealTokenSigner;
+}
+
+interface AppealTarget {
+  actionId: string;
+  appellantId: string;
+  nonce: string;
+}
+
+async function fromEmailToken(args: OpenAppealArgs, token: string): Promise<AppealTarget> {
+  const payload = await args.appealToken.verify(token);
+  if (!payload) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: "This appeal link is invalid or has expired.",
+    });
+  }
+  return { actionId: payload.actionId, appellantId: payload.userId, nonce: payload.nonce };
+}
+
+async function fromRemovedPostStub(
+  db: PgDatabase,
+  args: OpenAppealArgs,
+  postId: string,
+): Promise<AppealTarget> {
+  if (!args.sessionUserId) throw new ORPCError("UNAUTHORIZED");
+  const [removal] = await db
+    .select({ id: moderationAction.id })
+    .from(moderationAction)
+    .where(
+      sql`${moderationAction.targetType} = 'post'
+        and ${moderationAction.action} = 'post_removed'
+        and ${moderationAction.targetId} = ${postId}`,
+    )
+    .orderBy(desc(moderationAction.createdAt), desc(moderationAction.id))
+    .limit(1);
+  if (!removal)
+    throw new ORPCError("NOT_FOUND", { message: "This post has no removal to appeal." });
+  const [target] = await db
+    .select({ authorId: post.authorId })
+    .from(post)
+    .where(eq(post.id, postId))
+    .limit(1);
+  if (!target) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+  if (target.authorId !== args.sessionUserId) {
+    throw new ORPCError("FORBIDDEN", { message: "You can only appeal your own posts." });
+  }
+  return {
+    actionId: removal.id,
+    appellantId: args.sessionUserId,
+    nonce: crypto.randomUUID(),
+  };
+}
+
+function refusalExpression(target: AppealTarget) {
+  return sql<string | null>`case
+    when ${moderationAction.action} not in (${sql.join(
+      APPEALABLE_ACTIONS.map((action) => sql`${action}`),
+      sql`, `,
+    )}) then 'This action can''t be appealed.'
+    when ${moderationActionState.recipientId} is distinct from ${target.appellantId}
+      then 'This appeal link is no longer valid.'
+    when not (${moderationActionState.current})
+      then 'There''s nothing to appeal anymore — this action was already undone.'
+    when not (${moderationActionState.latest})
+      then 'A newer moderation action has superseded this one.'
+    when exists (select 1 from ${appeal} where ${appeal.tokenNonce} = ${target.nonce})
+      then 'This appeal link has already been used.'
+    when exists (select 1 from ${appeal}
+      where ${appeal.actionId} = ${target.actionId} and ${appeal.status} = 'open')
+      then 'There''s already an open appeal for this action.'
+    when exists (select 1 from ${appeal} where ${appeal.actionId} = ${target.actionId})
+      then 'This action has already been appealed, and the review is final.'
+    else null end`;
+}
+
+/** Open one appeal from either capability, with D1's exact refusals. */
+export async function openAppeal(db: PgDatabase, args: OpenAppealArgs) {
+  if ((args.token ? 1 : 0) + (args.postId ? 1 : 0) !== 1) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: "Provide either an appeal link or the removed post.",
+    });
+  }
+  const target = args.token
+    ? await fromEmailToken(args, args.token)
+    : await fromRemovedPostStub(db, args, args.postId!);
+
+  return withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      // The token names an action; lock that row and keep its stored id. A
+      // caller-supplied id never gets to pick an unlocked row.
+      const lockedAction = await tx.execute<{ id: string }>(sql`
+        select id from ${moderationAction}
+        where ${moderationAction.id} = ${target.actionId}
+        for no key update`);
+      const lockedId = lockedAction.rows[0]?.id;
+      if (!lockedId) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "This appeal link is no longer valid.",
+        });
+      }
+      const id = crypto.randomUUID();
+      const refusal = refusalExpression({ ...target, actionId: lockedId });
+      const [inserted] = await tx
+        .insert(appeal)
+        .select(
+          sql`select ${id}, ${lockedId}, ${target.appellantId},
+          ${target.nonce}, ${args.reason}, 'open', null, null,
+          date_trunc('milliseconds', clock_timestamp()), null
+          from ${moderationAction}
+          where ${moderationAction.id} = ${lockedId} and (${refusal}) is null`,
+        )
+        .onConflictDoNothing()
+        .returning({ id: appeal.id });
+      if (inserted) return { appealId: inserted.id, status: "open" as const };
+      const [explained] = await tx
+        .select({ refusal })
+        .from(moderationAction)
+        .where(eq(moderationAction.id, target.actionId))
+        .limit(1);
+      throw new ORPCError("BAD_REQUEST", {
+        message: explained?.refusal ?? "This appeal link is no longer valid.",
+      });
+    }),
+  );
+}

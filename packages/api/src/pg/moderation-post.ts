@@ -1,0 +1,209 @@
+import { ORPCError } from "@orpc/server";
+import { and, eq, sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db/pg";
+import { appeal, moderationAction, post, postAttachment } from "@my-tuums/db/pg/schema";
+import { canManageRole, roleAtLeast } from "../roles.js";
+import { lockUserState, withTransactionRetry } from "./transactions.js";
+
+export const POST_AUTHOR_DELETED_MESSAGE =
+  "This post was deleted by its author and can no longer be moderated.";
+
+export type PostModerationArgs = {
+  postId: string;
+  actorId: string;
+  actorRole: string;
+  closeAppeals?: boolean;
+  emailLocale?: "en" | "fr";
+  actorGate?: "moderator";
+} & (
+  | { operation: "remove"; reason: string; note?: never }
+  | { operation: "restore"; note?: string; reason?: never }
+);
+
+export interface PostModerationResult {
+  postId: string;
+  authorId: string;
+  actionId: string;
+  content: string;
+  attachmentCount: number;
+  changed: boolean;
+}
+
+/**
+ * Withdraw open appeals against removals of a post its author has deleted.
+ * This commits on its own so the caller's refusal cannot roll it back.
+ */
+export async function withdrawDeletedPostAppeals(db: PgDatabase, postId: string) {
+  await db
+    .update(appeal)
+    .set({ status: "withdrawn" })
+    .where(
+      and(
+        eq(appeal.status, "open"),
+        sql`${appeal.actionId} in (select ${moderationAction.id} from ${moderationAction}
+          where ${moderationAction.targetType} = 'post'
+            and ${moderationAction.targetId} = ${postId}
+            and ${moderationAction.action} = 'post_removed')`,
+        sql`exists (select 1 from ${post}
+          where ${post.id} = ${postId} and ${post.deletedAt} is not null)`,
+      ),
+    );
+}
+
+/** D1's guard: the withdrawal commits, then the refusal. */
+export async function refuseIfAuthorDeleted(db: PgDatabase, postId: string) {
+  const [row] = await db
+    .select({ deletedAt: post.deletedAt })
+    .from(post)
+    .where(eq(post.id, postId))
+    .limit(1);
+  if (!row?.deletedAt) return;
+  await withdrawDeletedPostAppeals(db, postId);
+  throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
+}
+
+/** Remove or restore one post, its audit, notice, email, reports and appeals. */
+export async function moderatePost(
+  db: PgDatabase,
+  args: PostModerationArgs,
+): Promise<PostModerationResult> {
+  return withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      // State is built inside the retry; the author is read before the lock
+      // only to know whom to lock, and re-read under the post lock below.
+      const [pre] = await tx
+        .select({ authorId: post.authorId })
+        .from(post)
+        .where(eq(post.id, args.postId))
+        .limit(1);
+      if (!pre) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+      const locked = await lockUserState(tx, [args.actorId, pre.authorId]);
+      const actor = locked.byId.get(args.actorId);
+      if (!actor) {
+        throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+      }
+      if (args.actorGate && !roleAtLeast(actor.role ?? "user", args.actorGate)) {
+        throw new ORPCError("FORBIDDEN");
+      }
+      const [target] = await tx
+        .select({
+          authorId: post.authorId,
+          content: post.content,
+          removedAt: post.removedAt,
+          deletedAt: post.deletedAt,
+          attachmentCount: sql<number>`(select count(*) from ${postAttachment}
+            where ${postAttachment.postId} = ${post.id})`,
+        })
+        .from(post)
+        .where(eq(post.id, args.postId))
+        .for("no key update");
+      if (!target) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+      if (target.deletedAt) {
+        throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
+      }
+      if (target.authorId === args.actorId) {
+        throw new ORPCError("FORBIDDEN", { message: "You can't moderate your own post." });
+      }
+      const author = locked.byId.get(target.authorId);
+      if (!canManageRole(actor.role ?? "user", author?.role ?? "user")) {
+        throw new ORPCError("FORBIDDEN");
+      }
+      if (args.operation === "remove" && target.removedAt) {
+        throw new ORPCError("BAD_REQUEST", { message: "This post is already removed." });
+      }
+      const changed = args.operation === "remove" || target.removedAt !== null;
+
+      const actionId = crypto.randomUUID();
+      if (!changed) {
+        await tx
+          .update(appeal)
+          .set({ status: "reversed" })
+          .where(
+            and(
+              eq(appeal.status, "open"),
+              sql`${appeal.actionId} in (select ${moderationAction.id} from ${moderationAction}
+                where ${moderationAction.targetType} = 'post'
+                  and ${moderationAction.targetId} = ${args.postId}
+                  and ${moderationAction.action} = 'post_removed')`,
+            ),
+          );
+        return {
+          postId: args.postId,
+          authorId: target.authorId,
+          actionId,
+          content: target.content,
+          attachmentCount: target.attachmentCount,
+          changed: false,
+        };
+      }
+
+      const emailContent =
+        args.operation === "remove"
+          ? sql`jsonb_build_object('kind', 'post_removed', 'postText', ${target.content}::text,
+              'attachmentCount', ${target.attachmentCount}::integer, 'reason', ${args.reason}::text)`
+          : sql`jsonb_build_object('kind', 'post_restored')`;
+      const ctes: ReturnType<typeof sql>[] = [
+        sql`inserted as (
+          insert into moderation_action
+            (id, action, actor_id, target_type, target_id, reason, note, details, created_at)
+          values (${actionId}, ${args.operation === "remove" ? "post_removed" : "post_restored"},
+            ${args.actorId}, 'post', ${args.postId}, ${args.reason ?? null},
+            ${args.note ?? null}, '{}'::jsonb, date_trunc('milliseconds', clock_timestamp()))
+          returning id, created_at
+        )`,
+        sql`appeals as (
+          update appeal set status = ${args.operation === "remove" ? "superseded" : "reversed"}
+          where status = 'open'
+            and action_id in (select id from moderation_action
+              where target_type = 'post' and target_id = ${args.postId}
+                and action = 'post_removed')
+        )`,
+        sql`post_update as (
+          update post set ${
+            args.operation === "remove"
+              ? sql`removed_at = (select created_at from inserted),
+                  removed_by = ${args.actorId}, removed_reason = ${args.reason}`
+              : sql`removed_at = null, removed_by = null, removed_reason = null`
+          }
+          where id = ${args.postId} and exists (select 1 from inserted)
+        )`,
+        sql`notice as (
+          insert into notification (id, recipient_id, actor_id, type, action_id, created_at)
+          select ${crypto.randomUUID()}, ${target.authorId}, null, 'moderation', ${actionId},
+            date_trunc('milliseconds', clock_timestamp())
+          where exists (select 1 from inserted)
+        )`,
+        sql`mail as (
+          insert into moderation_email
+            (id, source_id, user_id, locale, content, attempts, next_attempt_at,
+             lease_id, lease_until, failed_at, created_at, expires_at)
+          select gen_random_uuid()::text, ${actionId}, u.id,
+            case when u.locale_preference in ('en', 'fr') then u.locale_preference
+              else ${args.emailLocale ?? "en"} end,
+            ${emailContent}, 0, date_trunc('milliseconds', clock_timestamp()), null, null, null,
+            date_trunc('milliseconds', clock_timestamp()),
+            date_trunc('milliseconds', clock_timestamp()) + interval '1 day'
+          from "user" u where u.id = ${target.authorId} and exists (select 1 from inserted)
+        )`,
+      ];
+      if (args.operation === "remove") {
+        ctes.push(sql`reports as (
+          update report set resolved_at = date_trunc('milliseconds', clock_timestamp()),
+            resolved_by = ${args.actorId}, resolved_outcome = 'actioned',
+            resolution_note = ${args.reason}
+          where target_type = 'post' and target_id = ${args.postId}
+            and resolved_at is null and exists (select 1 from inserted)
+        )`);
+      }
+      await tx.execute(sql`with ${sql.join(ctes, sql`, `)} select 1`);
+      return {
+        postId: args.postId,
+        authorId: target.authorId,
+        actionId,
+        content: target.content,
+        attachmentCount: target.attachmentCount,
+        changed,
+      };
+    }),
+  );
+}

@@ -100,3 +100,41 @@ export function relationshipTransaction<T>(
     }),
   );
 }
+
+/** A locked account's moderation state, read after the row lock. */
+export interface LockedUserState extends LockedUser {
+  role: string | null;
+  banned: boolean | null;
+  banExpires: Date | null;
+}
+
+/**
+ * Lock the given accounts in ID order and return the state moderation checks.
+ * This is `lockUsers` with the columns moderation needs; it is a separate
+ * helper so the relationship writers keep their narrower lock.
+ */
+export async function lockUserState(
+  tx: PgTx,
+  ids: readonly string[],
+): Promise<{ rows: LockedUserState[]; byId: Map<string, LockedUserState> }> {
+  const ordered = [...new Set(ids)].sort();
+  const result = await tx.execute<{
+    id: string;
+    is_private: boolean | null;
+    role: string | null;
+    banned: boolean | null;
+    ban_expires: Date | string | null;
+  }>(sql`
+    select id, is_private, role, banned, ban_expires from "user"
+    where id = any(${sql.param(ordered)})
+    order by id
+    for no key update`);
+  const rows = result.rows.map((row) => ({
+    id: row.id,
+    isPrivate: row.is_private,
+    role: row.role,
+    banned: row.banned,
+    banExpires: row.ban_expires === null ? null : new Date(row.ban_expires),
+  }));
+  return { rows, byId: new Map(rows.map((row) => [row.id, row])) };
+}
