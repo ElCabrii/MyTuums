@@ -197,9 +197,25 @@ class World {
   async query<T>(text: string): Promise<T[]> {
     if (this.name === "pg") {
       const result = await pgDb.pool.query(text);
+      // SAFETY: every caller writes the SELECT list that matches `T`.
       return result.rows as T[];
     }
     const result = await d1.$client.prepare(text).all<T>();
+    return result.results;
+  }
+
+  async intentPaths(): Promise<{ kind: string; path: string }[]> {
+    if (this.name === "pg") {
+      const result = await pgDb.pool.query<{ kind: string; path: string }>(
+        "select kind, unnest(paths) as path from media_intent order by kind, ready_at",
+      );
+      return result.rows;
+    }
+    const result = await d1.$client
+      .prepare(
+        "select kind, value as path from media_intent, json_each(media_intent.paths) order by kind",
+      )
+      .all<{ kind: string; path: string }>();
     return result.results;
   }
 
@@ -225,7 +241,7 @@ class World {
   async insertVideo(input: {
     id: string;
     authorId: string | null;
-    state: string;
+    state: typeof pg.video.$inferInsert.state;
     expiresAt?: Date;
     submission?: {
       postId: string;
@@ -240,7 +256,7 @@ class World {
       await pgDatabase.insert(pg.video).values({
         id: input.id,
         authorId: input.authorId,
-        state: input.state as typeof pg.video.$inferInsert.state,
+        state: input.state,
         byteSize: 10,
         streamCreatorId: "creator",
         streamUid: uid,
@@ -267,7 +283,7 @@ class World {
       await d1.insert(d1Video).values({
         id: input.id,
         authorId: input.authorId,
-        state: input.state as typeof d1Video.$inferInsert.state,
+        state: input.state,
         byteSize: 10,
         streamCreatorId: "creator",
         streamUid: uid,
@@ -361,18 +377,22 @@ class World {
         url,
         options,
       );
-    const context = {
+    // SAFETY: resolveLinkCard reads exactly db, storage and linkTransport.
+    const context = {} as Context;
+    Object.assign(context, {
       db: d1,
       storage: this.storage.api,
       linkTransport: transport(mode),
-    } as unknown as Context;
+    });
     return d1Resolve(context, url, options);
   }
 
   purge(url: string, actorId: string) {
     if (this.name === "pg")
       return pgPurge(pgDatabase, this.storage.api, { url, actorId, reason: "test" });
-    const context = { db: d1, storage: this.storage.api } as unknown as Context;
+    // SAFETY: purgeLinkCard reads exactly db and storage from its context.
+    const context = {} as Context;
+    Object.assign(context, { db: d1, storage: this.storage.api });
     return d1Purge(context, { url, actorId, reason: "test" });
   }
 }
@@ -401,16 +421,21 @@ async function reset(): Promise<void> {
   alive = [...accounts];
 }
 
-function outcome<T>(run: () => Promise<T>): Promise<T | { error: string }> {
-  return run().then(
-    (value) => value,
-    (error: unknown) => {
-      if (!(error instanceof Error)) return { error: "UNKNOWN" };
-      const coded = error as Error & { reason?: string; code?: string };
-      return { error: coded.reason ?? coded.code ?? coded.name };
-    },
-  );
+type Outcome<T> = { ok: true; value: T } | { ok: false; error: string };
+
+async function settle<T>(run: () => Promise<T>): Promise<Outcome<T>> {
+  try {
+    return { ok: true, value: await run() };
+  } catch (error) {
+    if (!(error instanceof Error)) return { ok: false, error: "UNKNOWN" };
+    // SAFETY: the video and link-card refusals carry `reason`; oRPC errors carry `code`.
+    const coded = error as Error & { reason?: string; code?: string };
+    return { ok: false, error: coded.reason ?? coded.code ?? coded.name };
+  }
 }
+
+type Comparable =
+  string | number | boolean | null | void | Comparable[] | { [key: string]: Comparable };
 
 function normalizePath(value: string): string {
   return value.replace(/link-cards\/[^/]+$/u, "link-cards/*");
@@ -478,75 +503,77 @@ async function snapshot(world: World) {
     purged_at: string | null;
     image_media_path: string | null;
   }>("select url, title, domain, purged_at, image_media_path from link_card order by url");
-  const intents = await world.query<{ kind: string; paths: string[] | string }>(
-    "select kind, paths from media_intent order by kind, ready_at",
-  );
-  const result: Record<string, unknown> = {
-    videos: videos.map((row) => ({
-      label: world.labelOf(row.id),
-      author: row.author_id,
-      state: row.state,
-      published: row.post_id !== null,
-      byteSize: row.byte_size,
-    })),
-    submissions: submissions.map((row) => ({
-      video: world.labelOf(row.video_id),
-      content: row.content,
-      parent: row.parent_id,
-      caption: row.caption,
-    })),
-    posts: posts.map((row) => ({ ...row, is_private: Boolean(row.is_private) })),
-    attachments: attachments.map((row) => ({
-      video: row.video_id ? world.labelOf(row.video_id) : null,
-      position: row.position,
-      width: row.width,
-      height: row.height,
-      byteSize: row.byte_size,
-      kind: row.media_path.includes("/videos/") ? "video" : "image",
-    })),
+  const intents = await world.intentPaths();
+
+  const byJson = <T>(values: T[]) =>
+    [...values].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+
+  const videoRows = videos.map((row) => ({
+    label: world.labelOf(row.id),
+    author: row.author_id,
+    state: row.state,
+    published: row.post_id !== null,
+    byteSize: row.byte_size,
+  }));
+  const submissionRows = submissions.map((row) => ({
+    video: world.labelOf(row.video_id),
+    content: row.content,
+    parent: row.parent_id,
+    caption: row.caption,
+  }));
+  const postRows = posts.map((row) => ({ ...row, is_private: Boolean(row.is_private) }));
+  const attachmentRows = attachments.map((row) => ({
+    video: row.video_id ? world.labelOf(row.video_id) : null,
+    position: row.position,
+    width: row.width,
+    height: row.height,
+    byteSize: row.byte_size,
+    kind: row.media_path.includes("/videos/") ? "video" : "image",
+  }));
+  const messageAttachmentRows = messageAttachments.map((row) => ({
+    ...row,
+    video_id: row.video_id ? world.labelOf(row.video_id) : null,
+  }));
+  const noticeRows = notices.map((row) => ({
+    ...row,
+    video_id: row.video_id ? world.labelOf(row.video_id) : null,
+  }));
+  const cleanupRows = cleanup.map((row) => ({ video: world.labelOf(row.video_id) }));
+  const jobRows = jobs.map((row) => ({
+    id:
+      row.kind === "video"
+        ? `video-${world.videoLabels.get(row.entity_id) ?? row.entity_id}`
+        : row.id,
+    kind: row.kind,
+    entity: world.videoLabels.get(row.entity_id) ?? row.entity_id,
+    attempts: row.attempts,
+    dispatched: row.dispatched_at !== null,
+  }));
+  const cardRows = cards.map((row) => ({
+    url: row.url,
+    title: row.title,
+    domain: row.domain,
+    purged: row.purged_at !== null,
+    image: row.image_media_path !== null,
+  }));
+  const intentRows = intents.map((row) => ({ kind: row.kind, path: normalizePath(row.path) }));
+
+  return JSON.stringify({
+    videos: byJson(videoRows),
+    submissions: byJson(submissionRows),
+    posts: byJson(postRows),
+    attachments: byJson(attachmentRows),
     messages: messages.length,
-    messageAttachments: messageAttachments.map((row) => ({
-      ...row,
-      video_id: row.video_id ? world.labelOf(row.video_id) : null,
-    })),
-    notices: notices.map((row) => ({
-      ...row,
-      video_id: row.video_id ? world.labelOf(row.video_id) : null,
-    })),
-    cleanup: cleanup.map((row) => ({ video: world.labelOf(row.video_id) })),
-    jobs: jobs.map((row) => ({
-      id:
-        row.kind === "video"
-          ? `video-${world.videoLabels.get(row.entity_id) ?? row.entity_id}`
-          : row.id,
-      kind: row.kind,
-      entity: world.videoLabels.get(row.entity_id) ?? row.entity_id,
-      attempts: row.attempts,
-      dispatched: row.dispatched_at !== null,
-    })),
-    cards: cards.map((row) => ({
-      url: row.url,
-      title: row.title,
-      domain: row.domain,
-      purged: row.purged_at !== null,
-      image: row.image_media_path !== null,
-    })),
-    intents: intents.map((row) => ({
-      kind: row.kind,
-      paths: (typeof row.paths === "string" ? (JSON.parse(row.paths) as string[]) : row.paths)
-        .map((path) => normalizePath(path))
-        .sort(),
-    })),
-  };
-  const sorted: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(result))
-    sorted[key] = Array.isArray(value)
-      ? [...(value as unknown[])].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
-      : value;
-  return JSON.stringify(sorted);
+    messageAttachments: byJson(messageAttachmentRows),
+    notices: byJson(noticeRows),
+    cleanup: byJson(cleanupRows),
+    jobs: byJson(jobRows),
+    cards: byJson(cardRows),
+    intents: byJson(intentRows),
+  });
 }
 
-async function compare(step: string, a: unknown, b: unknown) {
+async function compare(step: string, a: Comparable, b: Comparable) {
   expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   const left = await snapshot(d1World);
   const right = await snapshot(pgWorld);
@@ -614,36 +641,40 @@ class Scenario {
     const authorId = this.pick(alive)!.id;
     const label = this.pick(this.labels);
     const idFor = (side: World) => (label ? this.video(side, label) : randomUUID());
-    const runBoth = async (run: (side: World, id: string) => Promise<unknown>) => {
+    const runBoth = async (run: (side: World, id: string) => Promise<Comparable>) => {
       const d1Id = idFor(d1World);
       const pgId = idFor(pgWorld);
-      const left = await outcome(() => run(d1World, d1Id));
-      const right = await outcome(() => run(pgWorld, pgId));
-      await compare(`${kind}#${step}`, left, right);
+      const left = await settle(() => run(d1World, d1Id));
+      const right = await settle(() => run(pgWorld, pgId));
+      await compare(`${kind}#${step}`, left.ok ? "ok" : left.error, right.ok ? "ok" : right.error);
     };
 
     switch (kind) {
       case "begin": {
         const jobs: JobDispatcher = { dispatch: () => Promise.resolve(false) };
-        const left = await outcome(() => d1World.uploads(jobs).begin(authorId, 10));
-        const right = await outcome(() => pgWorld.uploads(jobs).begin(authorId, 10));
-        if ("id" in left && "id" in right) {
+        const left = await settle(() => d1World.uploads(jobs).begin(authorId, 10));
+        const right = await settle(() => pgWorld.uploads(jobs).begin(authorId, 10));
+        if (left.ok && right.ok) {
           const a = `v${d1World.videoLabels.size + 1}`;
-          d1World.videoLabels.set(left.id, a);
-          pgWorld.videoLabels.set(right.id, a);
+          d1World.videoLabels.set(left.value.id, a);
+          pgWorld.videoLabels.set(right.value.id, a);
           const uidD1 = [...d1World.provider.objects].find(
-            ([, object]) => object.owner === left.id,
+            ([, object]) => object.owner === left.value.id,
           )?.[0];
           const uidPg = [...pgWorld.provider.objects].find(
-            ([, object]) => object.owner === right.id,
+            ([, object]) => object.owner === right.value.id,
           )?.[0];
           if (uidD1) d1World.uids.set(a, uidD1);
           if (uidPg) pgWorld.uids.set(a, uidPg);
           this.labels.push(a);
+          await compare(`begin#${step}`, "started", "started");
+        } else {
+          await compare(
+            `begin#${step}`,
+            left.ok ? "started" : left.error,
+            right.ok ? "started" : right.error,
+          );
         }
-        const norm = (value: unknown) =>
-          typeof value === "object" && value !== null && "id" in value ? { started: true } : value;
-        await compare(`begin#${step}`, norm(left), norm(right));
         return;
       }
       case "finish":
@@ -750,7 +781,7 @@ class Scenario {
         }
         const left = await d1World.expireUploads();
         const right = await pgWorld.expireUploads();
-        await compare(`expire-upload#${step}`, left, right);
+        await compare(`expire-upload#${step}`, JSON.stringify(left), JSON.stringify(right));
         return;
       }
       case "expire-processing": {
@@ -762,7 +793,7 @@ class Scenario {
         }
         const left = await d1World.expireProcessing();
         const right = await pgWorld.expireProcessing();
-        await compare(`expire-processing#${step}`, left, right);
+        await compare(`expire-processing#${step}`, JSON.stringify(left), JSON.stringify(right));
         return;
       }
       case "delete-post": {
@@ -775,21 +806,21 @@ class Scenario {
         const index = d1Posts.length === 0 ? -1 : Math.floor(this.random() * d1Posts.length);
         const d1Post = index < 0 ? undefined : d1Posts[index];
         const pgPost = index < 0 ? undefined : pgPosts[index];
-        const left = await outcome(async () => {
+        const left = await settle(async () => {
           if (d1Post)
             await d1World.write("delete from post where id = $1", "delete from post where id = ?", [
               d1Post.id,
             ]);
           return "ok";
         });
-        const right = await outcome(async () => {
+        const right = await settle(async () => {
           if (pgPost)
             await pgWorld.write("delete from post where id = $1", "delete from post where id = ?", [
               pgPost.id,
             ]);
           return "ok";
         });
-        await compare(`delete-post#${step}`, left, right);
+        await compare(`delete-post#${step}`, JSON.stringify(left), JSON.stringify(right));
         return;
       }
       case "delete-message": {
@@ -802,7 +833,7 @@ class Scenario {
         const index = d1Messages.length === 0 ? -1 : Math.floor(this.random() * d1Messages.length);
         const d1Message = index < 0 ? undefined : d1Messages[index];
         const pgMessage = index < 0 ? undefined : pgMessages[index];
-        const left = await outcome(async () => {
+        const left = await settle(async () => {
           if (d1Message)
             await d1World.write(
               "delete from message where id = $1",
@@ -811,7 +842,7 @@ class Scenario {
             );
           return "ok";
         });
-        const right = await outcome(async () => {
+        const right = await settle(async () => {
           if (pgMessage)
             await pgWorld.write(
               "delete from message where id = $1",
@@ -820,13 +851,13 @@ class Scenario {
             );
           return "ok";
         });
-        await compare(`delete-message#${step}`, left, right);
+        await compare(`delete-message#${step}`, JSON.stringify(left), JSON.stringify(right));
         return;
       }
       case "delete-account": {
         if (alive.length <= 1) return;
         const target = this.pick(alive)!;
-        const left = await outcome(async () => {
+        const left = await settle(async () => {
           await d1World.write(
             'delete from "user" where id = $1',
             'delete from "user" where id = ?',
@@ -834,7 +865,7 @@ class Scenario {
           );
           return "ok";
         });
-        const right = await outcome(async () => {
+        const right = await settle(async () => {
           await pgWorld.write(
             'delete from "user" where id = $1',
             'delete from "user" where id = ?',
@@ -843,7 +874,7 @@ class Scenario {
           return "ok";
         });
         alive = alive.filter((account) => account.id !== target.id);
-        await compare(`delete-account#${step}`, left, right);
+        await compare(`delete-account#${step}`, JSON.stringify(left), JSON.stringify(right));
         return;
       }
       case "job-recover": {
@@ -864,7 +895,7 @@ class Scenario {
         };
         const left = await d1World.dispatcher({ video: binding }).recover();
         const right = await pgWorld.dispatcher({ video: binding }).recover();
-        await compare(`job-recover#${step}`, left, right);
+        await compare(`job-recover#${step}`, JSON.stringify(left), JSON.stringify(right));
         return;
       }
       case "job-monitor": {
@@ -878,7 +909,7 @@ class Scenario {
         };
         const left = await d1World.monitor({ video: binding });
         const right = await pgWorld.monitor({ video: binding });
-        await compare(`job-monitor#${step}`, left, right);
+        await compare(`job-monitor#${step}`, JSON.stringify(left), JSON.stringify(right));
         return;
       }
       case "link-fetch": {
@@ -886,23 +917,23 @@ class Scenario {
         const mode = this.pick(["ok", "empty", "down"] as const)!;
         d1World.transportMode[url] = mode;
         pgWorld.transportMode[url] = mode;
-        const left = await outcome(async () => normalizeCard(await d1World.resolve(url)));
-        const right = await outcome(async () => normalizeCard(await pgWorld.resolve(url)));
-        await compare(`link-fetch#${step}`, left, right);
+        const left = await settle(async () => normalizeCard(await d1World.resolve(url)));
+        const right = await settle(async () => normalizeCard(await pgWorld.resolve(url)));
+        await compare(`link-fetch#${step}`, JSON.stringify(left), JSON.stringify(right));
         return;
       }
       case "link-purge": {
         const url = this.pick(this.urls)!;
         const actor = this.pick(alive)!.id;
-        const left = await outcome(async () => {
+        const left = await settle(async () => {
           await d1World.purge(url, actor);
           return "purged";
         });
-        const right = await outcome(async () => {
+        const right = await settle(async () => {
           await pgWorld.purge(url, actor);
           return "purged";
         });
-        await compare(`link-purge#${step}`, left, right);
+        await compare(`link-purge#${step}`, JSON.stringify(left), JSON.stringify(right));
         return;
       }
     }
@@ -912,7 +943,7 @@ class Scenario {
 async function runScenario(seed: number, steps: number) {
   await reset();
   const scenario = new Scenario(rng(seed));
-  const states = [
+  const states: NonNullable<typeof pg.video.$inferInsert.state>[] = [
     "uploading",
     "uploaded",
     "queued",

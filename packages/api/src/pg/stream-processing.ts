@@ -38,7 +38,7 @@ export async function failStreamVideo(db: PgDatabase, id: string, onlyExpired = 
         where id = ${id} for no key update`);
       const row = locked.rows[0];
       if (!row || !row.stream_creator_id) return false;
-      if (!processingStates.includes(row.state as (typeof processingStates)[number])) return false;
+      if (!processingStates.some((state) => state === row.state)) return false;
 
       const changed = await tx
         .update(video)

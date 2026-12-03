@@ -19,9 +19,10 @@ import { cleanStreamUploads, expireStreamUploads } from "./stream-cleanup.js";
 let pg: PgTestDatabase;
 let db: PgDatabase;
 
+const removedKeys: string[] = [];
 const storage = {
   objects: new Map<string, Uint8Array>(),
-  removed: [] as string[],
+  removed: removedKeys,
   listByPrefix: () => Promise.resolve([...storage.objects.keys()]),
   removeMany: (keys: string[]) => {
     for (const key of keys) storage.objects.delete(key);

@@ -657,7 +657,12 @@ it("account deletion vs every writer leaves no owned row without cleanup", async
           await tx.execute(sql`delete from "user" where id = ${author}`);
         }),
       );
-      const write: () => Promise<unknown> =
+      type WriteOutcome =
+        | boolean
+        | void
+        | { id: string; byteSize: number; expiresAt: Date }
+        | { id: string; status: string };
+      const write: () => Promise<WriteOutcome> =
         writer === 0
           ? () => publishStreamVideo(one.db, videoId)
           : writer === 1

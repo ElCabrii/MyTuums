@@ -159,11 +159,7 @@ it("prints round trips per call on D1 and Postgres", async () => {
   const d1Db = createDatabase(d1Counting.binding);
   const pgCounting = await countingPg(pg);
   const rows: { call: string; d1: number; pg: number }[] = [];
-  const measure = async (
-    call: string,
-    d1Run: () => Promise<unknown>,
-    pgRun: () => Promise<unknown>,
-  ) => {
+  const measure = async <A, B>(call: string, d1Run: () => Promise<A>, pgRun: () => Promise<B>) => {
     d1Counting.take();
     pgCounting.take();
     await d1Run();
@@ -230,24 +226,23 @@ it("prints round trips per call on D1 and Postgres", async () => {
     .run();
   await pgCounting.db.execute(sql`insert into link_card (id, url, domain, title, fetched_at)
     values ('trip-card', 'https://trips.example.test/x', 'trips.example.test', 'T', now())`);
-  const d1Context = {
+  // SAFETY: resolveLinkCard reads exactly db, storage and linkTransport; a
+  // signed-out context has no session and the cache-only path never uses one.
+  const d1Context = {} as import("../context.js").Context;
+  Object.assign(d1Context, {
     db: d1Db,
     storage: null,
     linkTransport: {
       lookup: () => Promise.resolve(["93.184.216.34"]),
       fetch: () => Promise.reject(new Error("must not fetch")),
     },
-  };
+  });
   await measure(
     "link card cache hit",
     () =>
       (async () => {
         const { resolveLinkCard } = await import("../link-card.js");
-        return resolveLinkCard(
-          d1Context as unknown as import("../context.js").Context,
-          "https://trips.example.test/x",
-          { fetchOnMiss: false },
-        );
+        return resolveLinkCard(d1Context, "https://trips.example.test/x", { fetchOnMiss: false });
       })(),
     () =>
       (async () => {

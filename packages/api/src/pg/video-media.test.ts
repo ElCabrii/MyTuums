@@ -11,12 +11,14 @@ import { resolveVideoMedia } from "./video-media.js";
 let pg: PgTestDatabase;
 let db: PgDatabase;
 
-function stream(overrides: Partial<StreamService> = {}) {
+function stream(
+  overrides: Partial<StreamService> = {},
+): Pick<StreamService, "signedVideoUrl" | "readCaptions"> {
   return {
     signedVideoUrl: () => Promise.resolve("https://stream.example.test/token"),
     readCaptions: () => Promise.resolve("WEBVTT\n\n00:00.000 --> 00:01.000\nhello"),
     ...overrides,
-  } as Pick<StreamService, "signedVideoUrl" | "readCaptions">;
+  };
 }
 
 async function insertUser(id = randomUUID()): Promise<string> {
