@@ -5,6 +5,16 @@
  */
 export class PgTargetError extends Error {}
 
+const SAFE_PARAMETERS = new Set([
+  "sslmode",
+  "sslrootcert",
+  "application_name",
+  "connect_timeout",
+  "pgbouncer",
+  "pool_mode",
+  "connection_limit",
+]);
+
 export interface PgTarget {
   url: string;
   host: string;
@@ -33,8 +43,16 @@ export function resolvePgTarget(env: NodeJS.ProcessEnv = process.env): PgTarget 
     throw new PgTargetError("DATABASE_URL must name a host and a database.");
   }
   const search = parsed.searchParams;
+  // pg reads `host`, `port` and `user` from the query, so the confirmed host could be a decoy.
+  for (const name of search.keys()) {
+    if (!SAFE_PARAMETERS.has(name)) {
+      throw new PgTargetError(`DATABASE_URL must not contain the parameter "${name}".`);
+    }
+  }
   const pooled =
     /hyperdrive|pooler|pgbouncer/iu.test(parsed.hostname) ||
+    // PlanetScale serves its shared connections (PgBouncer) on this port of the same host.
+    parsed.port === "6432" ||
     search.has("pgbouncer") ||
     search.has("pool_mode") ||
     search.get("connection_limit") !== null;

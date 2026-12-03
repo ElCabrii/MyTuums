@@ -44,6 +44,28 @@ const localTarget = (name: string) => ({
 });
 const confirmHost = (host: string) => () => Promise.resolve(host);
 
+void test("a target cannot hide another server in its address", async () => {
+  for (const hidden of [
+    "host=other.example",
+    "hostaddr=10.0.0.1",
+    "port=6000",
+    "user=root",
+    "x=1",
+  ]) {
+    const url = `postgres://u:p@localhost/test?${hidden}`;
+    assert.throws(() => resolvePgTarget({ DATABASE_URL: url }), PgTargetError, hidden);
+    await assert.rejects(
+      rehearseRecoveryPg({ adminUrl: url, confirm: confirmHost("localhost") }),
+      PgTargetError,
+      hidden,
+    );
+  }
+  const safe = resolvePgTarget({ DATABASE_URL: "postgres://u:p@h.example/d?sslmode=verify-full" });
+  assert.equal(safe.direct, true);
+  const pooled = resolvePgTarget({ DATABASE_URL: "postgres://u:p@h.example:6432/d" });
+  assert.equal(pooled.direct, false);
+});
+
 void test("a target comes only from DATABASE_URL and is never guessed", () => {
   assert.throws(() => resolvePgTarget({}), PgTargetError);
   assert.throws(() => resolvePgTarget({ DATABASE_URL: "mysql://u:p@h/d" }), PgTargetError);
