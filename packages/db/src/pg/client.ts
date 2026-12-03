@@ -18,5 +18,8 @@ export function createPgDatabase(pool: pg.Pool): PgDatabase {
 }
 
 export function createPgPool(connectionString: string): pg.Pool {
-  return new pg.Pool({ connectionString });
+  const pool = new pg.Pool({ connectionString });
+  // An idle connection that drops emits "error" on the pool; queries still reject.
+  pool.on("error", () => {});
+  return pool;
 }
