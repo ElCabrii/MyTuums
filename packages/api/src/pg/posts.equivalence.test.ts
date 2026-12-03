@@ -682,6 +682,42 @@ describe("the same fixture through both post implementations", () => {
     expect(await canViewPostMediaPg(pgDatabase, "no/such/key.png", null)).toBe(
       await canViewPostMediaD1(db, "no/such/key.png", null),
     );
+
+    // A banned author and an author-deleted post: the ban and the tombstone
+    // both close the file, even to the author.
+    const bannedKey = `posts/${bannedAuthor.id}/${ids.bannedPost}/${randomUUID()}.png`;
+    await seedAttachment({
+      postId: ids.bannedPost,
+      position: 0,
+      mediaPath: `/media/${bannedKey}`,
+      contentType: "image/png",
+      byteSize: 24,
+      width: 2,
+      height: 2,
+      createdAt: at(10_000),
+    });
+    const deletedKey = `posts/${author.id}/${ids.deletedPost}/${randomUUID()}.png`;
+    await seedAttachment({
+      postId: ids.deletedPost,
+      position: 0,
+      mediaPath: `/media/${deletedKey}`,
+      contentType: "image/png",
+      byteSize: 24,
+      width: 2,
+      height: 2,
+      createdAt: at(7000),
+    });
+    for (const [key, viewers] of [
+      [bannedKey, [null, bannedAuthor, author, moderator]],
+      [deletedKey, [null, author, follower, moderator]],
+    ] as const) {
+      for (const viewer of viewers) {
+        expect(
+          await canViewPostMediaPg(pgDatabase, key, viewer?.id ?? null),
+          `media ${key} ${viewer?.id ?? "anon"}`,
+        ).toBe(await canViewPostMediaD1(db, key, viewer?.id ?? null));
+      }
+    }
   });
 });
 

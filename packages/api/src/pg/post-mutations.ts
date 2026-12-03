@@ -54,7 +54,11 @@ export async function editPost(db: PgDatabase, authorId: string, postId: string,
 
       // Equal text is an idempotent no-op: no history row, no restamp.
       if (target.content === content) {
-        return { postId, content: target.content, editedAt: target.edited_at };
+        return {
+          postId,
+          content: target.content,
+          editedAt: target.edited_at === null ? null : new Date(target.edited_at),
+        };
       }
 
       const changed = await tx.execute<{ content: string; edited_at: Date }>(sql`
@@ -69,7 +73,7 @@ export async function editPost(db: PgDatabase, authorId: string, postId: string,
         returning content, edited_at`);
       const row = changed.rows[0];
       if (!row) throw new Error("Post edit did not return its row.");
-      return { postId, content: row.content, editedAt: row.edited_at };
+      return { postId, content: row.content, editedAt: new Date(row.edited_at) };
     }),
   );
 }
@@ -135,7 +139,7 @@ export async function deletePost(db: PgDatabase, authorId: string, postId: strin
         )
         select 1`);
 
-      return { postId, deletedAt };
+      return { postId, deletedAt: new Date(deletedAt) };
     }),
   );
 }

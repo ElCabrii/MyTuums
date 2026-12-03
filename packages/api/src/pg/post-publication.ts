@@ -246,7 +246,7 @@ export async function publishPost(db: PgDatabase, args: PublishPostArgs): Promis
       return {
         id: row.id,
         content: row.content,
-        createdAt: row.created_at,
+        createdAt: new Date(row.created_at),
         parentId: row.parent_id,
         quotedPostId: row.quoted_post_id,
       };

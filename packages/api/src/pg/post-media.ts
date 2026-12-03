@@ -176,7 +176,7 @@ export async function canViewPostMedia(
  */
 export async function cleanupDeletedPostAttachments(
   db: PgDatabase,
-  storage: ObjectStorage | null,
+  storage: Pick<ObjectStorage, "remove"> | null,
   postId: string,
 ): Promise<void> {
   if (!storage) return;
