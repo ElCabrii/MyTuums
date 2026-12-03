@@ -560,15 +560,19 @@ export async function resolveModerationCase(
   },
 ) {
   const db = context.db;
+  await requireRole(db, args.actorId, "moderator");
   const subject = await caseSubjectId(db, args.targetType, args.targetId);
   if (subject === args.actorId) {
     throw new ORPCError("FORBIDDEN", { message: "You can't resolve a case about yourself." });
   }
-  if (!subject) throw new ORPCError("NOT_FOUND", { message: "This message doesn't exist." });
+  // A post's author can be gone; its reports must still be closable.
+  if (!subject && args.targetType === "message") {
+    throw new ORPCError("NOT_FOUND", { message: "This message doesn't exist." });
+  }
 
   const result = await withTransactionRetry(() =>
     db.transaction(async (tx) => {
-      const locked = await lockUserState(tx, [args.actorId, subject]);
+      const locked = await lockUserState(tx, subject ? [args.actorId, subject] : [args.actorId]);
       if (!roleAtLeast(locked.byId.get(args.actorId)?.role ?? "user", "moderator")) {
         throw new ORPCError("FORBIDDEN");
       }
@@ -584,7 +588,7 @@ export async function resolveModerationCase(
       }
       const actionId = crypto.randomUUID();
       const actionTargetType = args.targetType === "message" ? "user" : args.targetType;
-      const actionTargetId = args.targetType === "message" ? subject : args.targetId;
+      const actionTargetId = args.targetType === "message" && subject ? subject : args.targetId;
       type CaseResolutionDetails = {
         outcome: string;
         reporterCount: number;

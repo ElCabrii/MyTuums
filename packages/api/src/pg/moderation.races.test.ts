@@ -98,6 +98,74 @@ afterAll(async () => {
   await pgDb.drop();
 });
 
+it("never leaves a banned person logged in", async () => {
+  const admin = await user("admin");
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const target = await user();
+    const running = banUser(context(), {
+      userId: target,
+      actorId: admin,
+      actorRole: "admin",
+      reason: "r",
+    });
+    await pause(round % 15);
+    const login = rows(
+      `insert into session (id, token, user_id, expires_at) values ($1, $1, $2, now() + interval '1 day')`,
+      [randomUUID(), target],
+    );
+    await Promise.allSettled([running, login]);
+    expect(await rows('select banned from "user" where id = $1', [target])).toEqual([
+      { banned: true },
+    ]);
+    expect(await rows("select 1 from session where user_id = $1", [target])).toEqual([]);
+  }
+});
+
+it("lets someone log in again once their suspension has ended", async () => {
+  const target = await user();
+  const login = () =>
+    rows(
+      `insert into session (id, token, user_id, expires_at) values ($1, $1, $2, now() + interval '1 day')`,
+      [randomUUID(), target],
+    );
+  const suspend = (until: string) =>
+    rows(`update "user" set banned = true, ban_expires = now() + $2::interval where id = $1`, [
+      target,
+      until,
+    ]);
+  await suspend("1 hour");
+  await expect(login()).rejects.toThrow("banned_session");
+  await suspend("-1 second");
+  await expect(login()).resolves.toEqual([]);
+});
+
+it("resolves a post case after its author's account is deleted", async () => {
+  const [admin, plain, author, reporter] = [
+    await user("admin"),
+    await user(),
+    await user(),
+    await user(),
+  ];
+  const postId = await post(author);
+  await reportContent(db, {
+    reporterId: reporter,
+    targetType: "post",
+    targetId: postId,
+    reason: "spam",
+  });
+  await rows(`delete from "user" where id = $1`, [author]);
+  const resolve = (actorId: string) =>
+    resolveModerationCase(context(), {
+      targetType: "post",
+      targetId: postId,
+      outcome: "dismissed",
+      actorId,
+      emailLocale: "en",
+    });
+  await expect(resolve(plain)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(resolve(admin)).resolves.toMatchObject({ resolved: 1 });
+});
+
 it("never lets a moderator act after losing their rank", async () => {
   const admin = await user("admin");
   let acted = 0;
