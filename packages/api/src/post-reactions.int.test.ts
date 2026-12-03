@@ -3,10 +3,18 @@ import { call } from "@orpc/server";
 import { and, eq, sql } from "drizzle-orm";
 import { notification, postLike, userBadge } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
-import { contextFor, createTestUser, seedPosts, truncateAll } from "./testing/harness.js";
+import {
+  contextFor,
+  createTestUser,
+  failWrites,
+  insertBareUsers,
+  insertLikes,
+  seedPosts,
+  stampBadgeTier,
+  truncateAll,
+} from "./testing/harness.js";
 import { appRouter } from "./router.js";
 import { POST_LIKE_BADGE_TIERS } from "./badges.js";
-import { badgeTierStatements } from "./badge-stamping.js";
 
 beforeEach(truncateAll);
 afterAll(truncateAll);
@@ -49,14 +57,14 @@ describe("atomic D1 reactions", () => {
     );
     // Bulk fixture data uses one JSON parameter, preserving the real catalog
     // threshold without exceeding D1's per-statement parameter limit.
-    await db.run(sql`insert into user (id, name, email)
-      select value, 'Badge fixture', value || '@example.invalid' from json_each(${JSON.stringify(ids)})`);
-    await db.run(sql`insert into post_like (post_id, user_id)
-      select ${target.id}, value from json_each(${JSON.stringify(ids)})`);
+    await insertBareUsers(
+      db,
+      ids.map((id) => ({ id, name: "Badge fixture", email: `${id}@example.invalid` })),
+    );
+    await insertLikes(db, target.id, ids);
     const add = () =>
       call(appRouter.post.like, { postId: target.id }, { context: contextFor(actor) });
-    await db.run(sql`create trigger reject_badge_test before insert on user_badge
-      begin select raise(abort, 'injected badge failure'); end`);
+    const undoBadge = await failWrites("insert on user_badge");
     try {
       await expect(add()).rejects.toThrow();
       expect(
@@ -69,7 +77,7 @@ describe("atomic D1 reactions", () => {
           .where(and(eq(postLike.postId, target.id), eq(postLike.userId, actor.id))),
       ).toEqual([]);
     } finally {
-      await db.run(sql`drop trigger reject_badge_test`);
+      await undoBadge();
     }
     await add();
     const earned = await db
@@ -87,20 +95,16 @@ describe("atomic D1 reactions", () => {
     ).toEqual(earned);
 
     await Promise.all([
-      db.batch(
-        badgeTierStatements(db, {
-          userId: author.id,
-          tiers: POST_LIKE_BADGE_TIERS,
-          count: sql<number>`100001`,
-        }),
-      ),
-      db.batch(
-        badgeTierStatements(db, {
-          userId: author.id,
-          tiers: POST_LIKE_BADGE_TIERS,
-          count: sql<number>`10001`,
-        }),
-      ),
+      stampBadgeTier(db, {
+        userId: author.id,
+        tiers: POST_LIKE_BADGE_TIERS,
+        count: sql<number>`100001`,
+      }),
+      stampBadgeTier(db, {
+        userId: author.id,
+        tiers: POST_LIKE_BADGE_TIERS,
+        count: sql<number>`10001`,
+      }),
     ]);
     await call(appRouter.post.unlike, { postId: target.id }, { context: contextFor(actor) });
     await add();

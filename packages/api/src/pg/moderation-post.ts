@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db/pg";
-import { appeal, moderationAction, post, postAttachment } from "@my-tuums/db/pg/schema";
+import { appeal, moderationAction, post } from "@my-tuums/db/pg/schema";
 import { canManageRole, roleAtLeast } from "../roles.js";
 import {
   lockUserState,
@@ -85,7 +85,7 @@ export async function moderatePostTx(
   if (!actor) {
     throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
   }
-  if (args.actorGate && !roleAtLeast(actor.role ?? "user", args.actorGate)) {
+  if (args.actorGate && !roleAtLeast(args.actorRole, args.actorGate)) {
     throw new ORPCError("FORBIDDEN");
   }
   const [target] = await tx
@@ -94,13 +94,17 @@ export async function moderatePostTx(
       content: post.content,
       removedAt: post.removedAt,
       deletedAt: post.deletedAt,
-      attachmentCount: sql<number>`(select count(*) from ${postAttachment}
-            where ${postAttachment.postId} = ${post.id})`,
     })
     .from(post)
     .where(eq(post.id, args.postId))
     .for("no key update");
   if (!target) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+  // A separate count: the correlated subquery read zero inside the locked
+  // select under drizzle, while the same count on this transaction sees the
+  // rows. The author-facing description needs the real number.
+  const countedAttachments = await tx.execute<{ n: number }>(sql`
+    select count(*)::int as n from post_attachment where post_id = ${args.postId}`);
+  const attachmentCount = countedAttachments.rows[0]?.n ?? 0;
   if (target.deletedAt) {
     throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
   }
@@ -108,7 +112,7 @@ export async function moderatePostTx(
     throw new ORPCError("FORBIDDEN", { message: "You can't moderate your own post." });
   }
   const author = lockedUsers.get(target.authorId);
-  if (!canManageRole(actor.role ?? "user", author?.role ?? "user")) {
+  if (!canManageRole(args.actorRole, author?.role ?? "user")) {
     throw new ORPCError("FORBIDDEN");
   }
   if (args.operation === "remove" && target.removedAt) {
@@ -137,7 +141,7 @@ export async function moderatePostTx(
       authorId: target.authorId,
       actionId,
       content: target.content,
-      attachmentCount: target.attachmentCount,
+      attachmentCount,
       changed: false,
     };
   }
@@ -145,7 +149,7 @@ export async function moderatePostTx(
   const emailContent =
     args.operation === "remove"
       ? sql`jsonb_build_object('kind', 'post_removed', 'postText', ${target.content}::text,
-              'attachmentCount', ${target.attachmentCount}::integer, 'reason', ${args.reason}::text)`
+              'attachmentCount', ${attachmentCount}::integer, 'reason', ${args.reason}::text)`
       : sql`jsonb_build_object('kind', 'post_restored')`;
   const ctes: ReturnType<typeof sql>[] = [
     sql`inserted as (
@@ -208,7 +212,7 @@ export async function moderatePostTx(
     authorId: target.authorId,
     actionId,
     content: target.content,
-    attachmentCount: target.attachmentCount,
+    attachmentCount,
     changed,
   };
 }

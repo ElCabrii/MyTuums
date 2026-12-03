@@ -7,21 +7,28 @@
  * a real session.
  */
 import { randomUUID } from "node:crypto";
+import { promoteUser } from "@my-tuums/db/promote";
+import { badgeTierStatements } from "../badge-stamping.js";
+import { userModerationStatements } from "../moderation-user.js";
+import { beginGameCatalog } from "../game-catalog.js";
 import { grantFounderBadge } from "@my-tuums/db/grant-founder-badge";
 import { beforeEach, vi } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
 import {
   post,
   user,
   game,
   jobIntent,
+  gameCatalogRow,
   gameCatalogState,
   gameCatalogVersion,
   videoCleanup,
   moderationAction,
   moderationEmail,
+  notification,
   report,
+  session,
   verification,
   rateLimit,
   postMediaUpload,
@@ -763,4 +770,210 @@ export async function insertLikes(
 /** Let the clock reach the next millisecond before a second timestamped write. */
 export function nextMillisecond(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 2));
+}
+
+/** Promote one account by handle, refusing a second bootstrap admin. */
+export function promoteAccount(database: Context["db"], username: string, role: string) {
+  return promoteUser(database, username, role);
+}
+
+/** Run one hand-written SELECT and return its rows. */
+export async function selectRows<T>(database: Context["db"], statement: SQL): Promise<T[]> {
+  return database.all<T>(statement);
+}
+
+/** The pending post uploads this store keeps for one post. */
+export async function postMediaUploads(
+  database: Context["db"],
+  postId: string,
+): Promise<{ postId: string; expiresAt: Date }[]> {
+  return database
+    .select({ postId: postMediaUpload.postId, expiresAt: postMediaUpload.expiresAt })
+    .from(postMediaUpload)
+    .where(eq(postMediaUpload.postId, postId));
+}
+
+/** Move a post upload's expiry, so publication/cleanup can be exercised. */
+export async function expirePostMediaUpload(
+  database: Context["db"],
+  postId: string,
+  at: Date,
+): Promise<void> {
+  await database
+    .update(postMediaUpload)
+    .set({ expiresAt: at })
+    .where(eq(postMediaUpload.postId, postId));
+}
+
+/** The stream-cleanup debt row this store records for one video. */
+export function cleanupDebt(videoId: string, streamUid: string) {
+  return { videoId, prefix: `stream-upload/${videoId}`, streamUid };
+}
+
+/** Stamp a tiered badge family from an explicit count (D1's badge statements). */
+export async function stampBadgeTier(
+  database: Context["db"],
+  args: {
+    userId: string;
+    tiers: Parameters<typeof badgeTierStatements>[1]["tiers"];
+    count: Parameters<typeof badgeTierStatements>[1]["count"];
+  },
+): Promise<void> {
+  await database.batch(badgeTierStatements(database, args));
+}
+
+/** Insert one moderation action against a post or user target. */
+export async function insertModerationAction(
+  database: Context["db"],
+  row: {
+    action: string;
+    targetType: "post" | "user" | "message";
+    targetId: string;
+    reason?: string | null;
+    createdAt?: Date;
+  },
+): Promise<string> {
+  const values: typeof moderationAction.$inferInsert = {
+    action: row.action,
+    targetType: row.targetType,
+    reason: row.reason ?? null,
+  };
+  if (row.targetType === "post") values.targetPostId = row.targetId;
+  else values.targetUserId = row.targetId;
+  if (row.createdAt) values.createdAt = row.createdAt;
+  const [inserted] = await database
+    .insert(moderationAction)
+    .values(values)
+    .returning({ id: moderationAction.id });
+  return inserted.id;
+}
+
+/** Bulk notification rows; D1 seeds them through one JSON parameter. */
+export async function insertNotifications(
+  database: Context["db"],
+  rows: Array<{
+    id: string;
+    recipientId: string;
+    actorId: string | null;
+    type: string;
+    createdAt: Date;
+  }>,
+): Promise<void> {
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    const part = rows.slice(offset, offset + 500);
+    await database.run(
+      sql`insert into notification (id, recipient_id, actor_id, type, created_at)
+        select json_extract(value, '$.id'), json_extract(value, '$.recipientId'),
+          json_extract(value, '$.actorId'), json_extract(value, '$.type'),
+          json_extract(value, '$.createdAt')
+        from json_each(${JSON.stringify(
+          part.map((row) => ({ ...row, createdAt: row.createdAt.getTime() })),
+        )})`,
+    );
+  }
+}
+
+/** Insert two notifications that collide on the primary key, atomically. */
+export async function insertDuplicateNotifications(
+  database: Context["db"],
+  row: {
+    id: string;
+    recipientId: string;
+    actorId: string;
+    type: (typeof notification.$inferSelect)["type"];
+  },
+): Promise<void> {
+  await database.batch([
+    database.insert(notification).values(row),
+    database.insert(notification).values(row),
+  ]);
+}
+
+/** Filters a moderation action by its post target, whichever column D1 uses. */
+export function postTarget(postId: string) {
+  return eq(moderationAction.targetPostId, postId);
+}
+
+/** Filters a moderation action by its user target. */
+export function userTarget(userId: string) {
+  return eq(moderationAction.targetUserId, userId);
+}
+
+/** The post a stored moderation action names, or null. */
+export function actionPostTarget(row: typeof moderationAction.$inferSelect): string | null {
+  return row.targetPostId;
+}
+
+/** Seed one session for an account, whatever this store's ban trigger says. */
+export async function insertSession(
+  database: Context["db"],
+  row: {
+    id: string;
+    token: string;
+    userId: string;
+    expiresAt: Date;
+    updatedAt: Date;
+  },
+): Promise<void> {
+  await database.insert(session).values(row);
+}
+
+/** Build a guarded user-moderation plan now, to run later. */
+export function planUserModeration(
+  database: Context["db"],
+  args: Parameters<typeof userModerationStatements>[1],
+) {
+  return userModerationStatements(database, args);
+}
+
+/** Run a user-moderation plan; the last result is its applied effects. */
+export async function runUserModerationPlan(
+  database: Context["db"],
+  plan: ReturnType<typeof planUserModeration>,
+): Promise<unknown[]> {
+  return database.batch([plan.snapshot, ...plan.statements, plan.result]);
+}
+
+/** Start a catalog run, keeping the D1 call shape on both stores. */
+export async function beginCatalog(
+  database: Context["db"],
+  syncedAt: Date,
+  skipIfCurrent = false,
+): Promise<string> {
+  return beginGameCatalog(database, syncedAt, skipIfCurrent);
+}
+
+/** Every staged catalog version, newest shape shared by both stores. */
+export async function catalogVersions(database: Context["db"]) {
+  return database.select().from(gameCatalogVersion);
+}
+
+/** One staged catalog version by id. */
+export async function catalogVersion(database: Context["db"], id: string) {
+  return database.select().from(gameCatalogVersion).where(eq(gameCatalogVersion.id, id));
+}
+
+/** Every staged catalog row of one version. */
+export async function catalogRows(database: Context["db"], id: string) {
+  return database.select().from(gameCatalogRow).where(eq(gameCatalogRow.versionId, id));
+}
+
+/** The catalog state row(s). */
+export async function catalogState(database: Context["db"]) {
+  return database.select().from(gameCatalogState);
+}
+
+/** Let the running catalog lease lapse. */
+export async function expireCatalogLease(database: Context["db"]): Promise<void> {
+  await database.update(gameCatalogState).set({ leaseUntil: new Date(0) });
+}
+
+/** Forget in-memory catalog compatibility runs between tests. */
+export function resetCatalogCompat(): void {
+  // D1 keeps versions in its tables, which truncateAll already clears.
+}
+
+/** Make the catalog publisher's final pointer write fail. */
+export function failCatalogPublish(): Promise<() => Promise<void>> {
+  return failWrites("update of active_version on game_catalog_state");
 }

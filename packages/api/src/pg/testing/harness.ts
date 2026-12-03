@@ -6,18 +6,33 @@
  * exactly one place that knows how to safely wipe the test database and mint
  * a real session.
  */
+import { promoteUserPg } from "@my-tuums/db/pg/promote";
+import { badgeTierEffect } from "../badge-stamping.js";
+import { moderateUser } from "../moderation-user.js";
+import {
+  beginGameCatalog,
+  compatibilityRows,
+  compatibilityRuns,
+  compatibilityState,
+  compatibilityVersions,
+  noteCompatibilityRun,
+} from "../game-catalog.js";
 import { grantFounderBadgePg } from "@my-tuums/db/pg/grant-founder-badge";
 import { randomUUID } from "node:crypto";
+import { ORPCError } from "@orpc/server";
 import { beforeEach, vi } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
 import {
   follow,
+  mediaIntent,
   moderationAction,
   moderationEmail,
+  notification,
   postLike,
   post,
   report,
+  session,
   user,
 } from "@my-tuums/db/pg/schema";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
@@ -584,17 +599,18 @@ export async function setUserBan(
  * trigger's event, such as "update of favorite_count on game". Returns the undo.
  */
 export async function failWrites(on: string): Promise<() => Promise<void>> {
-  const table = on.split(" ").at(-1)!;
+  const table = on.split(" ").at(-1) ?? "user";
+  const event = on.split(" ")[0] ?? "update";
   await db.execute(
     sql.raw(`create or replace function injected_failure() returns trigger language plpgsql as
       $$ begin raise exception 'injected failure'; end $$`),
   );
   await db.execute(
-    sql.raw(`create trigger injected_failure before ${on}
+    sql.raw(`create trigger injected_failure before ${event} on "${table}"
       for each row execute function injected_failure()`),
   );
   return async () => {
-    await db.execute(sql.raw(`drop trigger injected_failure on ${table}`));
+    await db.execute(sql.raw(`drop trigger injected_failure on "${table}"`));
   };
 }
 
@@ -746,4 +762,225 @@ export async function insertLikes(
 /** Let the clock reach the next millisecond before a second timestamped write. */
 export function nextMillisecond(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 2));
+}
+
+/** Promote one account by handle, refusing a second bootstrap admin. */
+export function promoteAccount(database: Context["db"], username: string, role: string) {
+  return promoteUserPg(database, username, role);
+}
+
+/** Run one hand-written SELECT and return its rows. */
+export async function selectRows<T extends Record<string, string | number | boolean | null>>(
+  database: Context["db"],
+  statement: SQL,
+): Promise<T[]> {
+  const result = await database.execute(statement);
+  // SAFETY: the caller names the row shape of its own hand-written SELECT.
+  return result.rows as T[];
+}
+
+/** The pending post uploads this store keeps for one post. */
+export async function postMediaUploads(
+  database: Context["db"],
+  postId: string,
+): Promise<{ postId: string; expiresAt: Date }[]> {
+  const rows = await database
+    .select({ scope: mediaIntent.scope, readyAt: mediaIntent.readyAt })
+    .from(mediaIntent)
+    .where(and(eq(mediaIntent.kind, "upload"), eq(mediaIntent.scope, `post:${postId}`)));
+  return rows.map((row) => ({ postId, expiresAt: row.readyAt }));
+}
+
+/** Move a post upload's expiry, so publication/cleanup can be exercised. */
+export async function expirePostMediaUpload(
+  database: Context["db"],
+  postId: string,
+  at: Date,
+): Promise<void> {
+  await database
+    .update(mediaIntent)
+    .set({ readyAt: at })
+    .where(and(eq(mediaIntent.kind, "upload"), eq(mediaIntent.scope, `post:${postId}`)));
+}
+
+/** The stream-cleanup debt row this store records for one video. */
+export function cleanupDebt(videoId: string, streamUid: string) {
+  return { videoId, streamUid };
+}
+
+/** Stamp a tiered badge family from an explicit count (Postgres's one effect). */
+export async function stampBadgeTier(
+  database: Context["db"],
+  args: {
+    userId: string;
+    tiers: Parameters<typeof badgeTierEffect>[0]["tiers"];
+    count: Parameters<typeof badgeTierEffect>[0]["count"];
+  },
+): Promise<void> {
+  await database.execute(sql`with ${badgeTierEffect(args)} select 1`);
+}
+
+/** Insert one moderation action against a post or user target. */
+export async function insertModerationAction(
+  database: Context["db"],
+  row: {
+    action: string;
+    targetType: "post" | "user" | "message";
+    targetId: string;
+    reason?: string | null;
+    createdAt?: Date;
+  },
+): Promise<string> {
+  const [inserted] = await database
+    .insert(moderationAction)
+    .values({
+      action: row.action,
+      targetType: row.targetType,
+      targetId: row.targetId,
+      reason: row.reason ?? null,
+      createdAt: row.createdAt,
+    })
+    .returning({ id: moderationAction.id });
+  return inserted.id;
+}
+
+/** Bulk notification rows. */
+export async function insertNotifications(
+  database: Context["db"],
+  rows: Array<{
+    id: string;
+    recipientId: string;
+    actorId: string | null;
+    type: (typeof notification.$inferSelect)["type"];
+    createdAt: Date;
+  }>,
+): Promise<void> {
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    await database.insert(notification).values(rows.slice(offset, offset + 500));
+  }
+}
+
+/** Insert two notifications that collide on the primary key, atomically. */
+export async function insertDuplicateNotifications(
+  database: Context["db"],
+  row: {
+    id: string;
+    recipientId: string;
+    actorId: string;
+    type: (typeof notification.$inferSelect)["type"];
+  },
+): Promise<void> {
+  await database.transaction(async (tx) => {
+    await tx.insert(notification).values(row);
+    await tx.insert(notification).values(row);
+  });
+}
+
+/** Filters a moderation action by its post target, whichever column D1 uses. */
+export function postTarget(postId: string) {
+  return eq(moderationAction.targetId, postId);
+}
+
+/** Filters a moderation action by its user target. */
+export function userTarget(userId: string) {
+  return eq(moderationAction.targetId, userId);
+}
+
+/** The post a stored moderation action names, or null. */
+export function actionPostTarget(row: typeof moderationAction.$inferSelect): string | null {
+  return row.targetType === "post" ? row.targetId : null;
+}
+
+/** Seed one session for an account, whatever this store's ban trigger says. */
+export async function insertSession(
+  database: Context["db"],
+  row: {
+    id: string;
+    token: string;
+    userId: string;
+    expiresAt: Date;
+    updatedAt: Date;
+  },
+): Promise<void> {
+  // The ban trigger refuses a new session for a suspended account. A fixture
+  // testing what a suspension does to a *pre-existing* session must insert it.
+  await database.execute(sql`alter table session disable trigger session_refuse_banned`);
+  try {
+    await database.insert(session).values(row);
+  } finally {
+    await database.execute(sql`alter table session enable trigger session_refuse_banned`);
+  }
+}
+
+/** Build a user-moderation plan now, to run later. */
+export function planUserModeration(
+  database: Context["db"],
+  args: Parameters<typeof moderateUser>[1],
+) {
+  return args;
+}
+
+/** Run a user-moderation plan; a refusal leaves the account untouched. */
+export async function runUserModerationPlan(
+  database: Context["db"],
+  plan: ReturnType<typeof planUserModeration>,
+): Promise<unknown[]> {
+  try {
+    await moderateUser(database, plan);
+    return [[], []];
+  } catch (error) {
+    if (error instanceof ORPCError && error.code === "FORBIDDEN") return [[], []];
+    throw error;
+  }
+}
+
+/** Start a catalog run, keeping the D1 call shape on both stores. */
+export async function beginCatalog(
+  database: Context["db"],
+  syncedAt: Date,
+  skipIfCurrent = false,
+): Promise<string> {
+  const id = await beginGameCatalog(database, syncedAt, skipIfCurrent);
+  noteCompatibilityRun(id, syncedAt);
+  return id;
+}
+
+/** Every staged catalog version, newest shape shared by both stores. */
+export function catalogVersions(database: Context["db"]) {
+  void database;
+  return Promise.resolve(compatibilityVersions());
+}
+
+/** One staged catalog version by id. */
+export function catalogVersion(database: Context["db"], id: string) {
+  void database;
+  return Promise.resolve(compatibilityVersions().filter((row) => row.id === id));
+}
+
+/** Every staged catalog row of one version. */
+export function catalogRows(database: Context["db"], id: string) {
+  void database;
+  return Promise.resolve(compatibilityRows(id));
+}
+
+/** The catalog state row(s). */
+export function catalogState(database: Context["db"]) {
+  return compatibilityState(database);
+}
+
+/** Let the running catalog lease lapse. */
+export async function expireCatalogLease(database: Context["db"]): Promise<void> {
+  await database.execute(
+    sql`update game_catalog_lease set lease_until = clock_timestamp() - interval '1 second' where id = 1`,
+  );
+}
+
+/** Forget in-memory catalog compatibility runs between tests. */
+export function resetCatalogCompat(): void {
+  compatibilityRuns.clear();
+}
+
+/** Make the catalog publisher's final pointer write fail. */
+export function failCatalogPublish(): Promise<() => Promise<void>> {
+  return failWrites("update on game_catalog_lease");
 }

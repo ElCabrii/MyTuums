@@ -8,6 +8,7 @@ import {
   createTestUser,
   failWrites,
   seedPosts,
+  setUserRole,
   testStorage,
   purgeCard,
   resolveCard,
@@ -189,6 +190,7 @@ it.each(["success", "failure"])(
   "preserves a purge that commits during %s revalidation",
   async (outcome) => {
     const owner = await createTestUser();
+    await setUserRole(owner.id, "moderator");
     await db.insert(linkCard).values({
       url: pageUrl,
       title: "Old title",

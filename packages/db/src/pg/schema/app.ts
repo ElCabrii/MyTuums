@@ -271,7 +271,9 @@ export const videoSubmission = pgTable(
     authorId: text("author_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    postId: text("post_id").notNull(),
+    postId: text("post_id")
+      .notNull()
+      .$defaultFn(() => crypto.randomUUID()),
     content: text("content").notNull(),
     // Resolve these again when publishing. Cascading them would silently erase a
     // pending reply without leaving the worker a chance to notify its author.

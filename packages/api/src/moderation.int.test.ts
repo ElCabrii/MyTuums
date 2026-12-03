@@ -29,12 +29,14 @@ import { RATE_LIMITS } from "./rate-limit.js";
 import { appRouter } from "./router.js";
 import { runSql } from "./sql.js";
 import {
+  actionPostTarget,
   anonContext,
   buildPendingEmail,
   contextFor,
+  createPasswordTestUser,
   createTestUser,
   freshSessionFor,
-  createPasswordTestUser,
+  postTarget,
   seedPosts,
   sessionHeaders,
   setUserBan,
@@ -42,6 +44,7 @@ import {
   testEmailSender,
   truncateAll,
   type TestUser,
+  userTarget,
 } from "./testing/harness.js";
 
 beforeAll(async () => {
@@ -158,12 +161,12 @@ async function latestAction(
       ? and(
           eq(moderationAction.action, actionCode),
           eq(moderationAction.targetType, "post"),
-          eq(moderationAction.targetPostId, targetId),
+          postTarget(targetId),
         )
       : and(
           eq(moderationAction.action, actionCode),
           eq(moderationAction.targetType, "user"),
-          eq(moderationAction.targetUserId, targetId),
+          userTarget(targetId),
         );
   const [row] = await anonContext.db
     .select()
@@ -1500,7 +1503,7 @@ describe("removePost and restorePost", () => {
         and(
           eq(moderationAction.action, "post_restored"),
           eq(moderationAction.targetType, "post"),
-          eq(moderationAction.targetPostId, postRow.id),
+          postTarget(postRow.id),
         ),
       );
     expect(restoredRows).toHaveLength(1);
@@ -1547,9 +1550,7 @@ describe("removePost and restorePost", () => {
     const actions = await anonContext.db
       .select({ action: moderationAction.action })
       .from(moderationAction)
-      .where(
-        and(eq(moderationAction.targetType, "post"), eq(moderationAction.targetPostId, postRow.id)),
-      );
+      .where(and(eq(moderationAction.targetType, "post"), postTarget(postRow.id)));
     expect(actions).toEqual([]);
   });
 
@@ -1687,7 +1688,7 @@ describe("removePost and restorePost", () => {
     const actions = await anonContext.db
       .select({ action: moderationAction.action })
       .from(moderationAction)
-      .where(eq(moderationAction.targetPostId, postRow.id));
+      .where(postTarget(postRow.id));
     if (state.deletedAt) {
       expect(state.removedAt).toBeNull();
       expect(deletion.status).toBe("fulfilled");
@@ -1883,12 +1884,7 @@ describe("suspendUser", () => {
       const bans = await anonContext.db
         .select({ id: moderationAction.id })
         .from(moderationAction)
-        .where(
-          and(
-            eq(moderationAction.action, "user_banned"),
-            eq(moderationAction.targetUserId, victim.id),
-          ),
-        );
+        .where(and(eq(moderationAction.action, "user_banned"), userTarget(victim.id)));
       expect(bans).toHaveLength(1);
       const [openedRow] = await anonContext.db
         .select({ status: appeal.status })
@@ -2038,7 +2034,7 @@ describe("banUser and unbanUser", () => {
         and(
           eq(moderationAction.action, "user_unbanned"),
           eq(moderationAction.targetType, "user"),
-          eq(moderationAction.targetUserId, victim.id),
+          userTarget(victim.id),
         ),
       );
     expect(unbannedRows).toHaveLength(1);
@@ -2081,7 +2077,7 @@ describe("unbanEffect", () => {
     const rows = await anonContext.db
       .select({ id: moderationAction.id })
       .from(moderationAction)
-      .where(eq(moderationAction.targetUserId, target.id));
+      .where(userTarget(target.id));
     expect(rows).toHaveLength(0);
   });
 
@@ -2303,7 +2299,7 @@ describe("setRole, team, auditLog", () => {
         role: "user",
       },
     ].map((row) => anonContext.db.insert(user).values(row));
-    await anonContext.db.batch([first, ...rest]);
+    for (const query of [first, ...rest]) await query;
 
     const result = await call(
       appRouter.moderation.searchUsers,
@@ -2443,7 +2439,7 @@ describe("setRole, team, auditLog", () => {
     expect(first.actor?.username).toBe(staff.session.user.username);
     expect(first.targetUser?.id).toBe(bob.id);
     expect(first.targetUser?.username).toBe(bob.session.user.username);
-    expect(first.targetPostId).toBeNull();
+    expect(actionPostTarget(first)).toBeNull();
   });
 });
 
@@ -2698,7 +2694,7 @@ describe("appeal flow", () => {
         and(
           eq(moderationAction.action, "post_restored"),
           eq(moderationAction.targetType, "post"),
-          eq(moderationAction.targetPostId, postRow.id),
+          postTarget(postRow.id),
         ),
       );
     expect(restoredRows).toHaveLength(1);
@@ -3811,7 +3807,7 @@ describe("actor versus subject", () => {
     const rows = await anonContext.db
       .select({ id: moderationAction.id })
       .from(moderationAction)
-      .where(eq(moderationAction.targetPostId, postId));
+      .where(postTarget(postId));
     return rows.length;
   };
 

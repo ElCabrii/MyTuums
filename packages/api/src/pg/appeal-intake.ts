@@ -5,6 +5,8 @@ import { appeal, moderationAction, post } from "@my-tuums/db/pg/schema";
 import type { AppealTokenSigner } from "../appeal-token.js";
 import { APPEALABLE_ACTIONS } from "../constants.js";
 import { moderationActionState } from "./moderation-state.js";
+import { RATE_LIMITS } from "../rate-limit.js";
+import { rateLimitCapability } from "./procedures.js";
 import { lockUserState, withTransactionRetry } from "./transactions.js";
 
 export interface AppealRequest {
@@ -97,7 +99,31 @@ function refusalExpression(target: AppealTarget) {
 }
 
 /** Open one appeal from either capability, with D1's exact refusals. */
-export async function openAppeal(db: PgDatabase, args: OpenAppealArgs) {
+/** The D1 call shape: the whole request context instead of a bare handle. */
+interface AppealContext {
+  db: PgDatabase;
+  session: { user?: { id: string } } | null;
+  appealToken: AppealTokenSigner;
+  rateLimiter: Parameters<typeof rateLimitCapability>[0]["rateLimiter"];
+}
+
+/**
+ * Accept both call shapes: D1's `(context, input)` and the router's
+ * `(db, args)`. A context supplies its session, signer and rate limiter.
+ */
+export async function openAppeal(source: PgDatabase | AppealContext, args: OpenAppealArgs) {
+  if ("db" in source) {
+    return openAppealBody(source.db, {
+      ...args,
+      sessionUserId: source.session?.user?.id ?? args.sessionUserId,
+      appealToken: source.appealToken,
+      charge: (key) => rateLimitCapability(source, RATE_LIMITS.report, key),
+    });
+  }
+  return openAppealBody(source, args);
+}
+
+async function openAppealBody(db: PgDatabase, args: OpenAppealArgs) {
   if ((args.token ? 1 : 0) + (args.postId ? 1 : 0) !== 1) {
     throw new ORPCError("BAD_REQUEST", {
       message: "Provide either an appeal link or the removed post.",

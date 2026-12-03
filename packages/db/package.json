@@ -36,6 +36,10 @@
       "types": "./src/pg/grant-founder-badge.ts",
       "default": "./src/pg/grant-founder-badge.ts"
     },
+    "./pg/promote": {
+      "types": "./src/pg/promote.ts",
+      "default": "./src/pg/promote.ts"
+    },
     "./schema": {
       "types": "./src/schema/index.ts",
       "default": "./src/schema/index.ts"

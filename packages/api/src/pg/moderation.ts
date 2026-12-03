@@ -283,8 +283,9 @@ export async function purgeLinkCard(
   storage: Pick<ObjectStorage, "remove"> | null,
   args: { url: string; actorId: string; reason: string },
 ) {
-  // The role gate is the procedure's (moderatorProcedure), exactly as on D1;
-  // this helper is also called by cleanup paths that already hold it.
+  // Every caller is the moderator procedure; there is no cleanup path that
+  // purges without a moderator, so the helper asserts it itself.
+  await requireRole(db, args.actorId, "moderator");
   const url = normalizeCardUrl(args.url);
   if (url === null) {
     throw new ORPCError("BAD_REQUEST", { message: "This URL can't have a preview card." });

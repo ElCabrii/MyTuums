@@ -1,15 +1,15 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import {
-  notification,
-  post,
-  postAttachment,
-  postMediaUpload,
-  user,
-  userBlock,
-} from "@my-tuums/db/schema";
+import { notification, post, postAttachment, user, userBlock } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
-import { createTestUser, testStorage, testStorageObjects, truncateAll } from "./testing/harness.js";
+import {
+  createTestUser,
+  expirePostMediaUpload,
+  postMediaUploads,
+  testStorage,
+  testStorageObjects,
+  truncateAll,
+} from "./testing/harness.js";
 import { publishPost, resolvePostTarget } from "./post-publication.js";
 import {
   beginPostMediaUpload,
@@ -120,9 +120,7 @@ describe("D1 post publication", () => {
     expect(await db.select().from(postAttachment).where(eq(postAttachment.postId, postId))).toEqual(
       [],
     );
-    expect(
-      await db.select().from(postMediaUpload).where(eq(postMediaUpload.postId, postId)),
-    ).toHaveLength(1);
+    expect(await postMediaUploads(db, postId)).toHaveLength(1);
   });
 
   it("consumes an upload only when publication succeeds, and rejects expired publication", async () => {
@@ -146,20 +144,12 @@ describe("D1 post publication", () => {
       attachments: postAttachmentRows(prepared),
       imageUpload: true,
     };
-    await db
-      .update(postMediaUpload)
-      .set({ expiresAt: new Date(0) })
-      .where(eq(postMediaUpload.postId, postId));
+    await expirePostMediaUpload(db, postId, new Date(0));
     await expect(publishPost(db, args)).rejects.toThrow();
     expect(await db.select().from(post).where(eq(post.id, postId))).toEqual([]);
-    await db
-      .update(postMediaUpload)
-      .set({ expiresAt: new Date(Date.now() + 60_000) })
-      .where(eq(postMediaUpload.postId, postId));
+    await expirePostMediaUpload(db, postId, new Date(Date.now() + 60_000));
     await publishPost(db, args);
-    expect(
-      await db.select().from(postMediaUpload).where(eq(postMediaUpload.postId, postId)),
-    ).toEqual([]);
+    expect(await postMediaUploads(db, postId)).toEqual([]);
     expect(await readPostMediaReferences(db)).toEqual([{ mediaPath: prepared[0].mediaPath }]);
   });
 
@@ -176,19 +166,16 @@ describe("D1 post publication", () => {
     );
     await writePostAttachments(testStorage, prepared);
     await db.delete(user).where(eq(user.id, author.id));
-    await db
-      .update(postMediaUpload)
-      .set({ expiresAt: new Date(0) })
-      .where(eq(postMediaUpload.postId, postId));
+    await expirePostMediaUpload(db, postId, new Date(0));
     await expect(
       cleanupExpiredPostMediaUploads(db, {
         ...testStorage,
         remove: () => Promise.reject(new Error("storage unavailable")),
       }),
     ).rejects.toThrow("storage unavailable");
-    expect(await db.select().from(postMediaUpload)).toHaveLength(1);
+    expect(await postMediaUploads(db, postId)).toHaveLength(1);
     expect(await cleanupExpiredPostMediaUploads(db, testStorage)).toBe(1);
     expect(testStorageObjects.has(prepared[0].key)).toBe(false);
-    expect(await db.select().from(postMediaUpload)).toEqual([]);
+    expect(await postMediaUploads(db, postId)).toEqual([]);
   });
 });

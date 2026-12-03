@@ -1,9 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { appeal, moderationAction, notification, post } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
 import {
   anonContext,
+  failWrites,
   createTestUser,
   seedPosts,
   testEmailSender,
@@ -42,13 +43,11 @@ describe("D1 post moderation appeal state", () => {
         actorRole: "moderator",
       });
     vi.mocked(testEmailSender.send).mockClear();
-    await db.run(sql`create trigger reject_restore_test before update on post
-      when old.removed_at is not null and new.removed_at is null
-      begin select raise(abort, 'injected restore failure'); end`);
+    const undoRestore = await failWrites("update on post");
     try {
       await expect(restore()).rejects.toThrow();
     } finally {
-      await db.run(sql`drop trigger reject_restore_test`);
+      await undoRestore();
     }
     expect((await db.select().from(appeal).where(eq(appeal.id, opened.id)))[0]).toEqual(opened);
     expect(

@@ -16,7 +16,7 @@ import { closeDb } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 import { call, ORPCError } from "@orpc/server";
 
-import { desc, eq } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import { moderationAction, post, postAttachment } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appealToken } from "./testing/runtime.js";
@@ -26,9 +26,11 @@ import {
   anonContext,
   contextFor,
   createTestUser,
+  postTarget,
   setUserRole,
   truncateAll,
   type TestUser,
+  userTarget,
 } from "./testing/harness.js";
 
 beforeAll(async () => {
@@ -55,7 +57,7 @@ async function latestActionFor(postId: string): Promise<string> {
   const [action] = await anonContext.db
     .select({ id: moderationAction.id })
     .from(moderationAction)
-    .where(eq(moderationAction.targetPostId, postId))
+    .where(postTarget(postId))
     .orderBy(desc(moderationAction.createdAt), desc(moderationAction.id))
     .limit(1);
   return action.id;
@@ -174,7 +176,7 @@ describe("moderation.appealPreview", () => {
     const [action] = await anonContext.db
       .select({ id: moderationAction.id })
       .from(moderationAction)
-      .where(eq(moderationAction.targetUserId, suspended.id))
+      .where(userTarget(suspended.id))
       .orderBy(desc(moderationAction.createdAt), desc(moderationAction.id))
       .limit(1);
 

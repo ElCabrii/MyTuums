@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { call } from "@orpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   appeal,
   moderationAction,
@@ -15,14 +15,18 @@ import {
   anonContext,
   contextFor,
   createTestUser,
+  failWrites,
   freshSessionFor,
+  insertSession,
+  planUserModeration,
+  runUserModerationPlan,
   setUserBan,
   setUserRole,
   testEmailSender,
   truncateAll,
+  userTarget,
 } from "./testing/harness.js";
 import { banUser, setRole, suspendUser, unbanUser } from "./moderation-actions.js";
-import { userModerationStatements } from "./moderation-user.js";
 import { appRouter } from "./router.js";
 
 beforeEach(truncateAll);
@@ -48,13 +52,11 @@ describe("atomic D1 account moderation", () => {
         },
         { context: contextFor(moderator) },
       );
-    await db.run(sql`create trigger reject_report_stamp_test before update on report
-      when new.resolved_at is not null
-      begin select raise(abort, 'injected report resolution failure'); end`);
+    const undoStamp = await failWrites("update on report");
     try {
       await expect(resolve()).rejects.toThrow();
     } finally {
-      await db.run(sql`drop trigger reject_report_stamp_test`);
+      await undoStamp();
     }
     expect((await db.select().from(report))[0].resolvedAt).toBeNull();
     expect(await db.select().from(moderationAction)).toHaveLength(0);
@@ -91,13 +93,11 @@ describe("atomic D1 account moderation", () => {
         actorRole: "admin",
         reason: "spam",
       });
-    await db.run(sql`create trigger reject_ban_test before update on user
-      when new.banned = 1
-      begin select raise(abort, 'injected ban failure'); end`);
+    const undoBan = await failWrites("update on user");
     try {
       await expect(ban()).rejects.toThrow();
     } finally {
-      await db.run(sql`drop trigger reject_ban_test`);
+      await undoBan();
     }
     expect((await db.select().from(user).where(eq(user.id, target.id)))[0].banned).toBe(false);
     expect(await db.select().from(session).where(eq(session.userId, target.id))).toEqual(sessions);
@@ -122,9 +122,7 @@ describe("atomic D1 account moderation", () => {
       const [action] = await db
         .select()
         .from(moderationAction)
-        .where(
-          and(eq(moderationAction.targetUserId, target.id), eq(moderationAction.action, code)),
-        );
+        .where(and(userTarget(target.id), eq(moderationAction.action, code)));
       const [opened] = await db
         .insert(appeal)
         .values({
@@ -194,10 +192,7 @@ describe("a moderator may extend a suspension but not shorten it (plan 007)", ()
       reason: "first",
       durationSeconds: WEEK,
     });
-    const [first] = await db
-      .select()
-      .from(moderationAction)
-      .where(eq(moderationAction.targetUserId, target.id));
+    const [first] = await db.select().from(moderationAction).where(userTarget(target.id));
     await db.insert(appeal).values({
       actionId: first.id,
       appellantId: target.id,
@@ -208,7 +203,7 @@ describe("a moderator may extend a suspension but not shorten it (plan 007)", ()
     await db
       .insert(report)
       .values({ reporterId: reporter.id, targetType: "user", targetId: target.id, reason: "spam" });
-    await db.insert(session).values({
+    await insertSession(db, {
       id: crypto.randomUUID(),
       token: crypto.randomUUID(),
       userId: target.id,
@@ -221,10 +216,7 @@ describe("a moderator may extend a suspension but not shorten it (plan 007)", ()
 
   const stateOf = async (userId: string) => ({
     user: (await db.select().from(user).where(eq(user.id, userId)))[0],
-    actions: await db
-      .select()
-      .from(moderationAction)
-      .where(eq(moderationAction.targetUserId, userId)),
+    actions: await db.select().from(moderationAction).where(userTarget(userId)),
     sessions: await db.select().from(session).where(eq(session.userId, userId)),
     appeals: await db.select().from(appeal).where(eq(appeal.appellantId, userId)),
     reports: await db.select().from(report).where(eq(report.targetId, userId)),
@@ -299,7 +291,7 @@ describe("a moderator may extend a suspension but not shorten it (plan 007)", ()
     const { target, mod, staff } = await suspendedUser();
     await setUserBan(target.id, { reason: "old", expiresAt: new Date(Date.now() - 1000) });
     // The moderator's request was built while the old suspension had expired...
-    const plan = userModerationStatements(db, {
+    const plan = planUserModeration(db, {
       operation: "suspend",
       userId: target.id,
       actorId: mod.id,
@@ -311,7 +303,7 @@ describe("a moderator may extend a suspension but not shorten it (plan 007)", ()
     await suspend(target, staff, "staff", WEEK);
     const before = await stateOf(target.id);
 
-    const [, ...effects] = await db.batch([plan.snapshot, ...plan.statements, plan.result]);
+    const [, ...effects] = await runUserModerationPlan(db, plan);
 
     expect(effects.at(-1)).toEqual([]);
     expect(await stateOf(target.id)).toEqual(before);

@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { appeal, moderationAction, notification, post } from "@my-tuums/db/schema";
 import { reviewAppeal } from "./appeal-review.js";
 import { openAppeal } from "./appeal-intake.js";
@@ -7,6 +7,7 @@ import { removePost } from "./moderation-actions.js";
 import { db } from "./testing/runtime.js";
 import {
   anonContext,
+  failWrites,
   contextFor,
   createTestUser,
   seedPosts,
@@ -40,9 +41,7 @@ describe("atomic D1 appeal review", () => {
     const { target, opened } = await removedPostAppeal();
     const reviewer = await createTestUser();
     const [before] = await db.select().from(appeal).where(eq(appeal.id, opened.appealId));
-    await db.run(sql`create trigger reject_review_test before update on appeal
-      when new.status = 'overturned'
-      begin select raise(abort, 'injected review stamp failure'); end`);
+    const undoReview = await failWrites("update on appeal");
     try {
       await expect(
         reviewAppeal(anonContext, {
@@ -54,7 +53,7 @@ describe("atomic D1 appeal review", () => {
         }),
       ).rejects.toThrow();
     } finally {
-      await db.run(sql`drop trigger reject_review_test`);
+      await undoReview();
     }
     expect((await db.select().from(appeal).where(eq(appeal.id, opened.appealId)))[0]).toEqual(
       before,

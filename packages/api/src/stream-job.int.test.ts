@@ -14,7 +14,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { advanceStreamVideo, type StreamProcessor } from "./stream-job.js";
 import { StreamError } from "./stream.js";
-import { createTestUser, truncateAll } from "./testing/harness.js";
+import { createTestUser, truncateAll, videoPlaybackColumns } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
 
 beforeEach(async () => {
@@ -31,7 +31,7 @@ const provider: StreamProcessor = {
 async function pending(caption: string | null = null) {
   const author = await createTestUser();
   const id = crypto.randomUUID();
-  await db.batch([
+  const seed = [
     db.insert(video).values({
       id,
       authorId: author.id,
@@ -49,7 +49,8 @@ async function pending(caption: string | null = null) {
       caption,
       captionLanguage: caption === null ? null : "en",
     }),
-  ]);
+  ];
+  for (const query of seed) await query;
   return { id, author };
 }
 
@@ -70,7 +71,10 @@ it("keeps processing private until ready and publishes exactly once on retry", a
     { content: "Private post text", isPrivate: true },
   ]);
   expect(await db.select().from(video)).toMatchObject([
-    { state: "published", playback: { captionLanguage: "en" } },
+    {
+      state: "published",
+      ...videoPlaybackColumns({ width: 640, height: 360, duration: 6, captionLanguage: "en" }),
+    },
   ]);
   expect(await db.select().from(videoSubmission)).toHaveLength(0);
 });
@@ -198,7 +202,7 @@ async function pendingMessageVideo() {
   const conversationId = crypto.randomUUID();
   const messageId = crypto.randomUUID();
   const videoId = crypto.randomUUID();
-  await db.batch([
+  const setup = [
     db.insert(conversation).values({ id: conversationId, userAId, userBId }),
     db.insert(conversationParticipant).values([
       { conversationId, userId: sender.id, status: "active" },
@@ -222,7 +226,8 @@ async function pendingMessageVideo() {
       byteSize: 10,
       videoId,
     }),
-  ]);
+  ];
+  for (const query of setup) await query;
   return { videoId, conversationId, sender, recipient };
 }
 
@@ -241,7 +246,10 @@ it("publishes a message video in place: playback lands, no post is created, no n
   expect(await db.select().from(post)).toHaveLength(0);
   expect(await db.select().from(videoSubmission)).toHaveLength(0);
   expect(await db.select().from(video)).toMatchObject([
-    { state: "published", playback: { width: 640, height: 360, captionLanguage: null } },
+    {
+      state: "published",
+      ...videoPlaybackColumns({ width: 640, height: 360, duration: 6, captionLanguage: null }),
+    },
   ]);
   expect(await db.select().from(notification)).toHaveLength(0);
 });

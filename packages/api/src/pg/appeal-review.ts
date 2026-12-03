@@ -107,8 +107,8 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
   if (pre.appellantId === args.actorId) {
     throw new ORPCError("FORBIDDEN", { message: "You can't review your own appeal." });
   }
-  if (!roleAtLeast(pre.reviewerRole ?? "user", "moderator")) throw new ORPCError("FORBIDDEN");
-  if (!canManageRole(pre.reviewerRole ?? "user", pre.subjectRole ?? "user")) {
+  if (!roleAtLeast(args.actorRole, "moderator")) throw new ORPCError("FORBIDDEN");
+  if (!canManageRole(args.actorRole, pre.subjectRole ?? "user")) {
     throw new ORPCError("FORBIDDEN");
   }
   if (args.outcome === "overturned" && pre.targetType === "post") {
@@ -169,7 +169,7 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
         if (!actor) {
           throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
         }
-        if (!roleAtLeast(actor.role ?? "user", "moderator")) throw new ORPCError("FORBIDDEN");
+        if (!roleAtLeast(args.actorRole, "moderator")) throw new ORPCError("FORBIDDEN");
 
         let postRow: {
           id: string;
@@ -220,7 +220,7 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
         if (lockedAppeal.appellantId === args.actorId) {
           throw new ORPCError("FORBIDDEN", { message: "You can't review your own appeal." });
         }
-        if (!canManageRole(actor.role ?? "user", subject?.role ?? "user")) {
+        if (!canManageRole(args.actorRole, subject?.role ?? "user")) {
           throw new ORPCError("FORBIDDEN");
         }
         if (!action.latest) {
@@ -249,7 +249,7 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
               {
                 postId: action.targetId,
                 actorId: args.actorId,
-                actorRole: actor.role ?? "user",
+                actorRole: args.actorRole,
                 operation: "restore",
                 note: args.note,
                 closeAppeals: false,
@@ -269,7 +269,7 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
               {
                 userId: targetUserId,
                 actorId: args.actorId,
-                actorRole: actor.role ?? "user",
+                actorRole: args.actorRole,
                 operation: "unban",
                 note: args.note,
                 closeAppeals: false,
@@ -279,7 +279,7 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
             );
             inverseActionId = inverse.actionId;
           } else {
-            if (!details || !canManageRole(actor.role ?? "user", details.oldRole)) {
+            if (!details || !canManageRole(args.actorRole, details.oldRole)) {
               throw new ORPCError("FORBIDDEN");
             }
             const inverse = await moderateUserTx(
@@ -287,7 +287,7 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
               {
                 userId: targetUserId,
                 actorId: args.actorId,
-                actorRole: actor.role ?? "user",
+                actorRole: args.actorRole,
                 operation: "restoreRole",
                 grantedRole: details.newRole,
                 oldRole: details.oldRole,
@@ -335,7 +335,7 @@ export async function reviewAppeal(context: ReviewContext, args: ReviewArgs) {
         await moderationEmailInsert(tx, {
           sourceId: resolutionId,
           recipientIds: [lockedAppeal.appellantId],
-          fallbackLocale: args.emailLocale,
+          fallbackLocale: args.emailLocale ?? "en",
           content: { kind: "appeal_resolved", outcome: args.outcome, note: args.note ?? null },
         });
         return { appealId: args.appealId, status: args.outcome, inverseActionId, resolutionId };

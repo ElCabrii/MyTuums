@@ -1,9 +1,15 @@
 import { call } from "@orpc/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { moderationAction, notification, notificationLastSeen } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
-import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import {
+  contextFor,
+  createTestUser,
+  insertModerationAction,
+  insertNotifications,
+  truncateAll,
+} from "./testing/harness.js";
 import { appRouter } from "./router.js";
 import { pruneExpiredNotifications } from "./notification-retention.js";
 
@@ -63,28 +69,32 @@ describe("D1 notification lifecycle", () => {
     const recipient = await createTestUser();
     const actor = await createTestUser();
     const createdAt = new Date(Date.now() - 91 * 86400000);
-    const [action] = await db
-      .insert(moderationAction)
-      .values({
-        action: "user_banned",
-        targetType: "user",
-        targetUserId: recipient.id,
-        reason: "Synthetic retention fixture",
-        createdAt,
-      })
-      .returning({ id: moderationAction.id });
+    const actionId = await insertModerationAction(db, {
+      action: "user_banned",
+      targetType: "user",
+      targetId: recipient.id,
+      reason: "Synthetic retention fixture",
+      createdAt,
+    });
     const [retained] = await db
       .insert(notification)
       .values({
         recipientId: recipient.id,
         type: "moderation",
-        actionId: action.id,
+        actionId,
         createdAt,
       })
       .returning({ id: notification.id });
-    await db.run(sql`insert into notification (id, recipient_id, actor_id, type, created_at)
-      select value, ${recipient.id}, ${actor.id}, 'follow', ${createdAt.getTime()}
-      from json_each(${JSON.stringify(Array.from({ length: 251 }, () => crypto.randomUUID()))})`);
+    await insertNotifications(
+      db,
+      Array.from({ length: 251 }, () => ({
+        id: crypto.randomUUID(),
+        recipientId: recipient.id,
+        actorId: actor.id,
+        type: "follow",
+        createdAt,
+      })),
+    );
     await call(appRouter.notification.markRead, {}, { context: contextFor(recipient) });
     const [cursor] = await db
       .select()
@@ -115,7 +125,7 @@ describe("D1 notification lifecycle", () => {
         .where(eq(notificationLastSeen.recipientId, recipient.id)),
     ).toEqual([cursor]);
     expect(
-      await db.select().from(moderationAction).where(eq(moderationAction.id, action.id)),
+      await db.select().from(moderationAction).where(eq(moderationAction.id, actionId)),
     ).toHaveLength(1);
   });
 });
