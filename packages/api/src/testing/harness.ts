@@ -14,6 +14,7 @@ import { beginGameCatalog } from "../game-catalog.js";
 import { grantFounderBadge } from "@my-tuums/db/grant-founder-badge";
 import { beforeEach, vi } from "vitest";
 import { and, eq, sql, type SQL } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
 import {
   post,
@@ -765,6 +766,12 @@ export async function insertLikes(
         on conflict do nothing`,
     );
   }
+}
+
+/** Seed statements as one D1 batch: one round trip for the whole group. */
+export async function seedBatch(statements: BatchItem<"sqlite">[]): Promise<void> {
+  const [first, ...rest] = statements;
+  if (first) await db.batch([first, ...rest]);
 }
 
 /** Let the clock reach the next millisecond before a second timestamped write. */

@@ -9,7 +9,13 @@ import {
 } from "./constants.js";
 import { appRouter } from "./router.js";
 import { db, closeDb } from "./testing/runtime.js";
-import { contextFor, createTestUser, failWrites, truncateAll } from "./testing/harness.js";
+import {
+  contextFor,
+  createTestUser,
+  failWrites,
+  truncateAll,
+  seedBatch,
+} from "./testing/harness.js";
 
 beforeEach(truncateAll);
 afterAll(closeDb);
@@ -31,10 +37,9 @@ it("rolls back snapshot creation and the global sweep if the viewer's trim fails
   }));
   const seeds = [...stale, ...live];
   for (let offset = 0; offset < seeds.length; offset += 50) {
-    const [first, ...rest] = seeds
-      .slice(offset, offset + 50)
-      .map((row) => db.insert(feedRankSnapshot).values(row));
-    for (const query of [first, ...rest]) await query;
+    await seedBatch(
+      seeds.slice(offset, offset + 50).map((row) => db.insert(feedRankSnapshot).values(row)),
+    );
   }
   const build = () =>
     call(appRouter.post.list, { feed: "global", ranked: true }, { context: contextFor(viewer) });
@@ -130,14 +135,15 @@ it("reads the full 200-row like and reply history within D1's binding limit", as
     content: "A topic #thread",
   }));
   for (let offset = 0; offset < roots.length; offset += 25) {
-    const [first, ...rest] = roots
-      .slice(offset, offset + 25)
-      .flatMap((row) => [
-        db.insert(post).values(row),
-        db.insert(post).values({ authorId: viewer.id, parentId: row.id, content: "A reply" }),
-        db.insert(postLike).values({ postId: row.id, userId: viewer.id }),
-      ]);
-    for (const query of [first, ...rest]) await query;
+    await seedBatch(
+      roots
+        .slice(offset, offset + 25)
+        .flatMap((row) => [
+          db.insert(post).values(row),
+          db.insert(post).values({ authorId: viewer.id, parentId: row.id, content: "A reply" }),
+          db.insert(postLike).values({ postId: row.id, userId: viewer.id }),
+        ]),
+    );
   }
   const page = await call(
     appRouter.post.list,

@@ -759,6 +759,11 @@ export async function insertLikes(
   }
 }
 
+/** Postgres has no D1 batch: the seed statements run one after another. */
+export async function seedBatch(statements: PromiseLike<unknown>[]): Promise<void> {
+  for (const statement of statements) await statement;
+}
+
 /** Let the clock reach the next millisecond before a second timestamped write. */
 export function nextMillisecond(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 2));

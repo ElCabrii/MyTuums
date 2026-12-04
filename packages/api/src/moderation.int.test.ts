@@ -45,6 +45,7 @@ import {
   truncateAll,
   type TestUser,
   userTarget,
+  seedBatch,
 } from "./testing/harness.js";
 
 beforeAll(async () => {
@@ -2287,19 +2288,20 @@ describe("setRole, team, auditLog", () => {
       displayUsername: `${query}${index}`,
       role: "user",
     }));
-    const [first, ...rest] = [
-      ...prefixRows,
-      {
-        id: exactId,
-        name: "Z Exact Handle",
-        email: `exact-${tag}@example.com`,
-        emailVerified: true,
-        username: query,
-        displayUsername: query,
-        role: "user",
-      },
-    ].map((row) => anonContext.db.insert(user).values(row));
-    for (const query of [first, ...rest]) await query;
+    await seedBatch(
+      [
+        ...prefixRows,
+        {
+          id: exactId,
+          name: "Z Exact Handle",
+          email: `exact-${tag}@example.com`,
+          emailVerified: true,
+          username: query,
+          displayUsername: query,
+          role: "user",
+        },
+      ].map((row) => anonContext.db.insert(user).values(row)),
+    );
 
     const result = await call(
       appRouter.moderation.searchUsers,

@@ -1002,9 +1002,13 @@ void test(
         const insert = database.prepare(
           `insert into job_intent (id, kind, entity_id) values (?, 'video', ?)`,
         );
+        // One transaction: 100,000 autocommits are 100,000 disk syncs, which
+        // block the event loop for minutes on a real disk, past every timeout.
+        database.exec("begin");
         for (let index = 0; index < 100_000; index += 1) {
           insert.run(`job-${index}`, `entity-${index}`);
         }
+        database.exec("commit");
       });
 
       const child = spawn(process.execPath, ["--import", "tsx", cli, path], {
