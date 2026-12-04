@@ -40,6 +40,7 @@
     "db:migrate:pg": "pnpm --filter @my-tuums/db db:migrate:pg",
     "dev:db:down": "pnpm --filter @my-tuums/db dev:db:down",
     "dev:db:reset": "pnpm --filter @my-tuums/db dev:db:reset",
+    "db:copy:pg": "pnpm --filter @my-tuums/db db:copy:pg",
     "db:promote:pg": "pnpm --filter @my-tuums/db db:promote:pg",
     "db:grant:founder:pg": "pnpm --filter @my-tuums/db db:grant:founder:pg",
     "db:rehearse:recovery:pg": "pnpm --filter @my-tuums/db db:rehearse:recovery:pg",

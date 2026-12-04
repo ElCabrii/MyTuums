@@ -28,6 +28,14 @@
       "types": "./src/pg/development.ts",
       "default": "./src/pg/development.ts"
     },
+    "./pg/copy": {
+      "types": "./src/pg/copy/index.ts",
+      "default": "./src/pg/copy/index.ts"
+    },
+    "./pg/copy/testing": {
+      "types": "./src/pg/copy/testing.ts",
+      "default": "./src/pg/copy/testing.ts"
+    },
     "./pg/request-database": {
       "types": "./src/pg/request-database.ts",
       "default": "./src/pg/request-database.ts"
@@ -102,6 +110,7 @@
     "test:unit": "tsx --test scripts/*.test.ts",
     "deploy:preview": "tsx scripts/deploy-preview.ts",
     "db:migrate:pg": "tsx scripts/migrate-pg.ts",
+    "db:copy:pg": "tsx scripts/copy-d1-to-pg.ts",
     "db:promote:pg": "tsx scripts/admin-pg.ts promote",
     "db:grant:founder:pg": "tsx scripts/admin-pg.ts founder",
     "db:rehearse:recovery:pg": "tsx scripts/rehearse-recovery-pg.ts"
