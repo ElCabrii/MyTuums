@@ -12,6 +12,7 @@ import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
 import { shortenedName, validateProfileFieldsHook, type ImageWritePolicy } from "./profile.js";
 import { validateLegalAcceptanceHook } from "./legal.js";
+import { rejectNullCharacters } from "./nul.js";
 import {
   isAllowedUsernameCharset,
   normalizeUsername,
@@ -291,6 +292,13 @@ export function configureAuth({
         // needed beyond the boolean type.
         isPrivate: { type: "boolean", required: false, defaultValue: false },
       },
+    },
+
+    // One global guard, shared by the D1 and Postgres instances: after the
+    // body is parsed, before any endpoint handler (and any database work).
+    // See ./nul.ts for why this cannot live in databaseHooks.
+    hooks: {
+      before: rejectNullCharacters,
     },
 
     databaseHooks: {

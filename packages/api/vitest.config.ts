@@ -11,6 +11,7 @@ const ON_POSTGRES = [
   "appeal-review",
   "audit-retention",
   "auth",
+  "auth-nul",
   "badges",
   "bookmarks",
   "bootstrap",
