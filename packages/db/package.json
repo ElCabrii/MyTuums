@@ -24,6 +24,10 @@
       "types": "./src/pg/testing.ts",
       "default": "./src/pg/testing.ts"
     },
+    "./pg/development": {
+      "types": "./src/pg/development.ts",
+      "default": "./src/pg/development.ts"
+    },
     "./pg/request-database": {
       "types": "./src/pg/request-database.ts",
       "default": "./src/pg/request-database.ts"
@@ -84,6 +88,8 @@
     "db:check:pg": "drizzle-kit check --config drizzle.pg.config.ts",
     "db:test:pg:setup": "tsx scripts/setup-pg-test-db.ts",
     "db:test:pg:down": "docker compose -f compose.postgres.yml down",
+    "dev:db:down": "docker compose -f compose.dev.yml down",
+    "dev:db:reset": "tsx scripts/reset-development.ts",
     "test:pg": "tsx --test src/pg/*.test.ts",
     "db:generate:auth": "NODE_OPTIONS=\"--import tsx/esm\" pnpm exec auth generate --config ../auth/schema.config.ts --output ./src/schema/auth.ts -y && tsx ./scripts/patch-auth-schema.ts",
     "db:migrate": "tsx scripts/migrate.ts",
