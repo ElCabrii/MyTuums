@@ -153,13 +153,14 @@ export async function readDatabaseEnvironment(
             join pg_namespace n on n.oid = c.relnamespace
             where n.nspname = 'public'
               and c.relkind in ('r', 'p', 'S')
-              and c.relowner = (select oid from pg_roles where rolname = current_user)
+              -- MEMBER: a login that can SET ROLE to the owner can change the table too.
+              and pg_has_role(current_user, c.relowner, 'MEMBER')
           ) as owns_relation,
           exists (
             select 1 from pg_proc p
             join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public'
-              and p.proowner = (select oid from pg_roles where rolname = current_user)
+              and pg_has_role(current_user, p.proowner, 'MEMBER')
           ) as owns_function
       `);
       const row = result.rows[0];

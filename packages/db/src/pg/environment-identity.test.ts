@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import {
@@ -223,4 +224,29 @@ void test("a marker naming another environment stays refused", async () => {
   assert.equal((await check()).ok, false);
   assert.equal((await check()).ok, false);
   assert.equal(reads, 1, "a definite mismatch is kept for the isolate");
+});
+
+void test("a login that is a member of an owning role cannot run as the app", async () => {
+  const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
+  const owner = `mytuums_owner_${suffix}`;
+  const table = `zz_owned_${suffix}`;
+  const client = await database.connect();
+  try {
+    await client.query(`create role ${owner} nologin`);
+    await client.query(`create table public.${table} (id int)`);
+    await client.query(`alter table public.${table} owner to ${owner}`);
+    await client.query(`grant ${owner} to ${app.role}`);
+    assert.deepEqual(
+      await checkEnvironmentIdentity({
+        environment: "preview",
+        database: () => readDatabaseEnvironment(app.url),
+        bucket: () => readBucketEnvironment(bucketWith("preview")),
+      }),
+      { ok: false, source: "database", reason: "database_role_owns_schema" },
+    );
+  } finally {
+    await client.query(`drop table if exists public.${table}`);
+    await client.query(`drop role if exists ${owner}`);
+    client.release();
+  }
 });
