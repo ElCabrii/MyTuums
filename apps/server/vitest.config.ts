@@ -37,16 +37,20 @@ export default defineConfig({
           exclude: [...pure, ...postgres],
         },
       },
-      {
-        test: {
-          name: "postgres",
-          environment: "node",
-          include: postgres,
-          fileParallelism: false,
-          testTimeout: 180_000,
-          hookTimeout: 180_000,
-        },
-      },
+      ...(process.env.PG_TEST === "1"
+        ? [
+            {
+              test: {
+                name: "postgres",
+                environment: "node",
+                include: postgres,
+                fileParallelism: false,
+                testTimeout: 180_000,
+                hookTimeout: 180_000,
+              },
+            },
+          ]
+        : []),
     ],
   },
 });
