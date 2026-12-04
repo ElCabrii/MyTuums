@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { pgTestUrl } from "@my-tuums/db/pg/testing";
 import { createPgWorker } from "./pg-worker-harness.js";
 
 let worker: Awaited<ReturnType<typeof createPgWorker>>;
@@ -12,7 +13,7 @@ beforeAll(async () => {
   cookie = await minted.mintSessionCookie();
   await minted.dispose();
   worker = await createPgWorker({
-    connectionString: "postgres://mytuums:mytuums_local_only@127.0.0.1:55432/mytuums_missing_test",
+    connectionString: pgTestUrl("mytuums_missing_test"),
   });
 }, 120_000);
 

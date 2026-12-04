@@ -166,6 +166,10 @@ export async function createPgWorker(options: { connectionString?: string } = {}
       }
       return this.workerConnections();
     },
+    async putMedia(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
+      const bucket = await runtime.getR2Bucket("MEDIA", "pg-worker-test");
+      await bucket.put(key, bytes, { httpMetadata: { contentType } });
+    },
     async mintSessionCookie(): Promise<string> {
       const auth = createTestAuth(database.database, "https://mytuums.com", pgWorkerSecret, "pg");
       const helpers = await resolveTestHelpers(auth);

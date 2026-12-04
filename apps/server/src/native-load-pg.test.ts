@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { pgTestUrl } from "@my-tuums/db/pg/testing";
 import { createPgWorker } from "./pg-worker-harness.js";
 
 let worker: Awaited<ReturnType<typeof createPgWorker>>;
@@ -86,7 +87,7 @@ it("closes every connection when 50 clients hang up mid-response", async () => {
 
 it("answers 20 requests quickly with the database stopped and leaves nothing open", async () => {
   const down = await createPgWorker({
-    connectionString: "postgres://mytuums:mytuums_local_only@127.0.0.1:55432/mytuums_missing_test",
+    connectionString: pgTestUrl("mytuums_missing_test"),
   });
   try {
     const downCookie = cookie;
