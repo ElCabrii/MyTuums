@@ -88,23 +88,28 @@ export async function moderatePostTx(
   if (args.actorGate && !roleAtLeast(args.actorRole, args.actorGate)) {
     throw new ORPCError("FORBIDDEN");
   }
-  const [target] = await tx
-    .select({
-      authorId: post.authorId,
-      content: post.content,
-      removedAt: post.removedAt,
-      deletedAt: post.deletedAt,
-    })
-    .from(post)
-    .where(eq(post.id, args.postId))
-    .for("no key update");
-  if (!target) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
-  // A separate count: the correlated subquery read zero inside the locked
-  // select under drizzle, while the same count on this transaction sees the
-  // rows. The author-facing description needs the real number.
-  const countedAttachments = await tx.execute<{ n: number }>(sql`
-    select count(*)::int as n from post_attachment where post_id = ${args.postId}`);
-  const attachmentCount = countedAttachments.rows[0]?.n ?? 0;
+  // One locked statement carries the attachment count too: a separate count
+  // costs a trip the moderation budget does not have.
+  const lockedTarget = await tx.execute<{
+    author_id: string;
+    content: string;
+    removed_at: Date | null;
+    deleted_at: Date | null;
+    attachment_count: number;
+  }>(sql`
+    select author_id, content, removed_at, deleted_at,
+      (select count(*)::int from post_attachment where post_id = ${args.postId})
+        as attachment_count
+    from post where id = ${args.postId} for no key update`);
+  const lockedRow = lockedTarget.rows[0];
+  if (!lockedRow) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+  const target = {
+    authorId: lockedRow.author_id,
+    content: lockedRow.content,
+    removedAt: lockedRow.removed_at,
+    deletedAt: lockedRow.deleted_at,
+  };
+  const attachmentCount = lockedRow.attachment_count;
   if (target.deletedAt) {
     throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
   }
