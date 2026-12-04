@@ -4,6 +4,12 @@ import { defineConfig } from "vitest/config";
 // Miniflare or the native platform, so they run in the fast gate. `native`
 // holds the runtime and artifact fixtures; deployment bundles must be built
 // before they run, and fixture entrypoints are never deployed.
+const postgres = [
+  "src/native-application-pg.test.ts",
+  "src/native-application-pg-down.test.ts",
+  "src/native-load-pg.test.ts",
+];
+
 const pure = [
   "src/access.test.ts",
   "src/public-heads.test.ts",
@@ -28,7 +34,17 @@ export default defineConfig({
           name: "native",
           environment: "node",
           include: ["src/**/*.test.ts"],
-          exclude: pure,
+          exclude: [...pure, ...postgres],
+        },
+      },
+      {
+        test: {
+          name: "postgres",
+          environment: "node",
+          include: postgres,
+          fileParallelism: false,
+          testTimeout: 180_000,
+          hookTimeout: 180_000,
         },
       },
     ],
