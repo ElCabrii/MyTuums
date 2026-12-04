@@ -21,7 +21,7 @@ async function start(): Promise<Platform> {
   await ensureDevelopmentService();
   const { fresh } = await prepareDevelopmentDatabase();
   const platform = await createDevelopmentPlatformPg(directory, developmentDatabaseUrl());
-  if (fresh) await platform.seed();
+  if (fresh || (await platform.coversMissing())) await platform.seed();
   return platform;
 }
 

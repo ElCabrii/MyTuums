@@ -198,6 +198,23 @@ export async function createDevelopmentPlatformPg(
           await pool.end();
         }
       },
+      /**
+       * The database lives in a Docker volume every checkout shares, but the
+       * files live in this checkout. Seed again when a stored cover is missing here.
+       */
+      async coversMissing(): Promise<boolean> {
+        const bucket = await runtime.getR2Bucket("MEDIA", "development-app");
+        const pool = createPgPool(connectionString);
+        try {
+          const { rows } = await pool.query<{ path: string }>(
+            "select cover_media_path as path from game where cover_media_path is not null limit 1",
+          );
+          const path = rows[0]?.path;
+          return path !== undefined && !(await bucket.head(path.slice("/media/".length)));
+        } finally {
+          await pool.end();
+        }
+      },
       dispose: () => runtime.dispose(),
     };
   } catch (error) {
