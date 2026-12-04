@@ -28,6 +28,7 @@ import { appRouter } from "../router.js";
 import { getThread, listPosts } from "./posts.js";
 import { addPostReaction } from "./post-reactions.js";
 import { canViewPostMedia } from "./post-media.js";
+import { canViewPostMedia as canViewPostMediaD1 } from "../post-media.js";
 import { sendMessage } from "./messages.js";
 import { countingD1, countingPg } from "./counting.js";
 
@@ -164,6 +165,7 @@ it("reports statements per request on D1 and Postgres", async () => {
     db: pgCounter.db,
     origin: webOrigin,
     secret,
+    sendEmail: () => Promise.resolve(),
     rateLimitStorage: allow,
   });
   const cookie = `better-auth.session_token=${author.sessionCookie}`;
@@ -250,13 +252,7 @@ it("reports statements per request on D1 and Postgres", async () => {
     await pair(
       "/media image",
       async () => {
-        // The Node-side D1 binding proxy cannot bind the authorizer's role
-        // array; the workerd media route is covered by native-rpc-media.
-        try {
-          await canViewPostMedia(d1Db, mediaPath.slice("/media/".length), viewer.id);
-        } catch {
-          return;
-        }
+        await canViewPostMediaD1(d1Db, mediaPath.slice("/media/".length), viewer.id);
       },
       () => canViewPostMedia(pgCounter.db, mediaPath.slice("/media/".length), viewer.id),
     );
