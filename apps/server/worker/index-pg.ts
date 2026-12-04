@@ -29,7 +29,7 @@ type PgApplicationEnv = AppEnv & { HYPERDRIVE: Hyperdrive };
 
 let identityCheck: (() => Promise<EnvironmentIdentityResult>) | undefined;
 
-/** One environment check for the isolate; a refusal is remembered too. */
+/** One environment check for the isolate; only a marker that could not be read is checked again. */
 function environmentCheck(env: PgApplicationEnv, webOrigin: string) {
   identityCheck ??= createEnvironmentCheck(() =>
     checkEnvironmentIdentity({

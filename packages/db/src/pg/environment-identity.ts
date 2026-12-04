@@ -37,7 +37,14 @@ export function environmentFromOrigin(origin: string): EnvironmentName {
   return environment;
 }
 
-export type EnvironmentIdentityResult = { ok: true } | { ok: false; source: "database" | "bucket" };
+export type EnvironmentIdentityResult =
+  | { ok: true }
+  | {
+      ok: false;
+      source: "database" | "bucket";
+      /** True when the marker could not be read: an outage, not a wrong environment. */
+      unreadable?: true;
+    };
 
 export class EnvironmentIdentityError extends Error {
   readonly source: "database" | "bucket";
@@ -73,7 +80,7 @@ export async function checkEnvironmentIdentity(
   try {
     database = await input.database();
   } catch {
-    return { ok: false, source: "database" };
+    return { ok: false, source: "database", unreadable: true };
   }
   if (database !== input.environment) return { ok: false, source: "database" };
 
@@ -81,7 +88,7 @@ export async function checkEnvironmentIdentity(
   try {
     bucket = await input.bucket();
   } catch {
-    return { ok: false, source: "bucket" };
+    return { ok: false, source: "bucket", unreadable: true };
   }
   if (bucket !== input.environment) return { ok: false, source: "bucket" };
 
@@ -89,14 +96,21 @@ export async function checkEnvironmentIdentity(
 }
 
 /**
- * One check per isolate: the first caller's promise is reused, so later
- * requests and Workflow steps do not query again.
+ * One check per isolate: a definite answer (match or another environment) is
+ * kept, so later requests and Workflow steps do not query again. A marker that
+ * could not be read refuses only that call; the next one reads again, so a
+ * brief outage cannot refuse an isolate forever.
  */
 export function createEnvironmentCheck(
   run: () => Promise<EnvironmentIdentityResult>,
 ): () => Promise<EnvironmentIdentityResult> {
   let checked: Promise<EnvironmentIdentityResult> | undefined;
-  return () => (checked ??= run());
+  return async () => {
+    const current = (checked ??= run());
+    const result = await current;
+    if (!result.ok && result.unreadable && checked === current) checked = undefined;
+    return result;
+  };
 }
 
 /** The row is created by the migration and written only by the deploy/grant tool. */

@@ -124,7 +124,7 @@ void test("a missing or unreadable bucket marker refuses", async () => {
       database: readDatabase,
       bucket: () => Promise.reject(new Error("bucket unavailable")),
     }),
-    { ok: false, source: "bucket" },
+    { ok: false, source: "bucket", unreadable: true },
   );
 });
 
@@ -147,4 +147,42 @@ void test("one check runs per isolate even when called again", async () => {
   assert.deepEqual(await check(), { ok: true });
   assert.deepEqual(await check(), { ok: true });
   assert.deepEqual(counts, { checks: 1, database: 1, bucket: 1 });
+});
+
+void test("a marker that could not be read is checked again on the next call", async () => {
+  let reads = 0;
+  const check = createEnvironmentCheck(() =>
+    checkEnvironmentIdentity({
+      environment: "preview",
+      database: () => {
+        reads += 1;
+        return reads === 1
+          ? Promise.reject(new Error("database briefly unreachable"))
+          : Promise.resolve("preview");
+      },
+      bucket: () => Promise.resolve("preview"),
+    }),
+  );
+  assert.equal((await check()).ok, false, "an unreadable marker still refuses");
+  assert.deepEqual(await check(), { ok: true }, "a brief outage must not refuse forever");
+  assert.equal(reads, 2);
+  assert.deepEqual(await check(), { ok: true });
+  assert.equal(reads, 2, "a good answer is kept");
+});
+
+void test("a marker naming another environment stays refused", async () => {
+  let reads = 0;
+  const check = createEnvironmentCheck(() =>
+    checkEnvironmentIdentity({
+      environment: "preview",
+      database: () => {
+        reads += 1;
+        return Promise.resolve("production");
+      },
+      bucket: () => Promise.resolve("preview"),
+    }),
+  );
+  assert.equal((await check()).ok, false);
+  assert.equal((await check()).ok, false);
+  assert.equal(reads, 1, "a definite mismatch is kept for the isolate");
 });
