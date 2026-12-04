@@ -294,6 +294,11 @@ const NEW_TABLES = {
     reason:
       "the design's one lease row: replaces game_catalog_version/_state/_row and game.last_synced_at; running_id is the per-run fence; published_running_ids makes a published run idempotent after release",
   },
+  environment_identity: {
+    columns: "id, environment",
+    reason:
+      "plan 003 item 8: one row names the environment so a Worker cannot start against another environment's database; the deploy/grant tool writes it and the app only reads it",
+  },
   // `__drizzle_migrations` lives in the `drizzle` schema, not public.
 } satisfies Record<string, { columns: string; reason: string }>;
 
@@ -331,7 +336,7 @@ const actualColumns = async (): Promise<Map<string, Set<string>>> => {
 void test("every D1 table and column is kept, changed or dropped on purpose", async () => {
   const actual = await actualColumns();
   assert.equal(Object.keys(D1_TABLES).length, 43);
-  assert.equal(actual.size, 39);
+  assert.equal(actual.size, 40);
 
   for (const [d1Table, { columns, audit }] of d1Entries) {
     const d1Columns = list(columns);

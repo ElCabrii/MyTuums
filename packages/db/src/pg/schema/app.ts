@@ -982,6 +982,22 @@ export const pushDelivery = pgTable(
  * lease and the last completed sync's stamp survive; the row is created by the
  * first sync.
  */
+/** The environment this database belongs to; written only by the deploy tool. */
+export const environmentIdentity = pgTable(
+  "environment_identity",
+  {
+    id: boolean("id").primaryKey().default(true),
+    environment: text("environment").notNull(),
+  },
+  (t) => [
+    check("environment_identity_singleton", sql`${t.id}`),
+    check(
+      "environment_identity_name",
+      sql`${t.environment} in ('preview', 'production', 'development', 'test')`,
+    ),
+  ],
+);
+
 export const gameCatalogLease = pgTable(
   "game_catalog_lease",
   {

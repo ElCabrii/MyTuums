@@ -73,7 +73,7 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
       - name: Server Postgres suite
-        run: pnpm --filter @my-tuums/server test:pg
+        run: pnpm turbo run test:pg --filter=@my-tuums/server
         timeout-minutes: 20
         env:
           TMPDIR: ${{ runner.temp }}

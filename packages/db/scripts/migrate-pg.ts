@@ -26,7 +26,11 @@ export async function runPgMigrate(
     log?: (line: string) => void;
   } = {},
 ): Promise<void> {
-  const target = options.target ?? resolvePgTarget();
+  const target =
+    options.target ??
+    resolvePgTarget({
+      DATABASE_URL: process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL,
+    });
   if (!target.direct) {
     throw new PgTargetError(
       "Migrations need a direct connection; a Hyperdrive or pooled address cannot hold a session lock.",

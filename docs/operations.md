@@ -41,11 +41,22 @@ The unqualified Wrangler files use `mytuums-build-*` names, no public routes,
 and local D1/R2 identities. They exist for builds, generated types and local
 maintenance. They are not a third hosted environment.
 
+The Postgres versions add `wrangler.<target>.pg.jsonc` beside each hosted D1
+config. They keep the same Worker names, routes, buckets, Durable Objects,
+services, vars, workflows and crons; only the database binding (D1 → Hyperdrive),
+the entry (`apps/server/worker/index-pg.ts`, jobs `apps/jobs/src/pg.ts`) and region placement change.
+Placement uses `placement.region = "aws:eu-central-1"` so the Worker runs near
+the PlanetScale database ([placement docs](https://developers.cloudflare.com/workers/configuration/placement)).
+Preview's Hyperdrive id is the all-zero placeholder until the owner creates it;
+the deploy command refuses that value.
+
 The Worker entrypoints validate each hosted origin, database, media bucket,
 Stream namespace and Access mode as one tuple. Never mix resource bindings
 between environments. Runtime credentials are encrypted Worker secrets; no
 credential belongs in Wrangler vars, browser build inputs, source control or
-operator output.
+operator output. Each database also carries an `environment_identity` row and
+each media bucket an `environment.json` marker; a Worker whose markers name
+another environment answers 503 to every request and its jobs do not run.
 
 ## Local development
 
@@ -111,6 +122,22 @@ through Access before reopening writes. Both hosted jobs Workers keep their
 minute Cron schedule so durable video, notification and game-sync recovery
 continues after deployment.
 
+For the Postgres deployment, add `--database=pg` and put the migration login's
+direct connection in `MIGRATION_DATABASE_URL`. The command records each
+target's migration host and app role in `packages/db/pg-environments.json`; a
+host that does not match, a pooled address, the placeholder Hyperdrive id or a
+database/bucket marker naming another environment refuses before anything is
+deployed. `--dry-run` prints the plan without running it:
+
+```bash
+MIGRATION_DATABASE_URL=... pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg
+MIGRATION_DATABASE_URL=... pnpm --filter @my-tuums/db deploy:preview --target=production --database=pg
+pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg --dry-run
+```
+
+The owner creates the app login in the PlanetScale console (no password is
+handled by the repository) and fills its name in `pg-environments.json`.
+
 GitHub Actions runs that same command after the target's required checks
 pass for the exact pushed commit. `main` targets production and
 `release/**` targets preview. Deployments for each environment are serialized,
@@ -119,6 +146,36 @@ repository Actions configuration requires a `CLOUDFLARE_API_TOKEN` secret with
 access to deploy the account's Workers, Container, Workflows, routes and D1
 migrations, plus a public `VITE_GOOGLE_CLIENT_ID` repository variable. Runtime
 application secrets remain on their Workers in Cloudflare.
+
+Postgres connections go through Hyperdrive, and Hyperdrive must connect as the
+**app** login, never the migration login. Set `PREVIEW_APP_DATABASE_URL` and
+`PRODUCTION_APP_DATABASE_URL` to the app login's direct URL
+(`postgres://mytuums_preview_app:<password>@<host>:5432/<database>?sslmode=require`
+and the production twin); the password is typed only there and never stored in
+the repository. Wrangler cannot set caching from the Worker config, so create or
+update each configuration with `--caching-disabled`. Keep the origin connection
+limit below the database's 25 direct connections (15 leaves room for migrations,
+the copy and emergency sessions):
+
+```bash
+npx wrangler hyperdrive create mytuums-preview-db \
+  --connection-string="$PREVIEW_APP_DATABASE_URL" \
+  --caching-disabled --origin-connection-limit=15
+npx wrangler hyperdrive update e4a770d08e474ca2bccfac26ff05eaaf \
+  --connection-string="$PRODUCTION_APP_DATABASE_URL" \
+  --caching-disabled --origin-connection-limit=15
+```
+
+The production `mytuums-db` configuration predates the app login, so the
+`update` command above must be run to replace its migration-login origin. The
+app checks its own database role and refuses a superuser or the owner of any
+public table, sequence or function, so this mistake stops the Worker instead of
+silently defeating the app login's grants.
+
+Replace preview's all-zero Hyperdrive id in both pg configs with the id
+`create` prints. See the
+[Hyperdrive caching docs](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/)
+and [connection-pool tuning](https://developers.cloudflare.com/hyperdrive/configuration/tune-connection-pool/).
 
 Releases apply incremental committed migrations only; see
 [Migrations](#migrations).
@@ -198,6 +255,20 @@ The maintenance adapter refuses `--remote` for local and refuses preview or
 production without `--remote`. It validates the exact app/D1/R2 tuple before
 opening bindings and never loads `.env`. Migrations use Drizzle's committed
 ledger and run before deployment, never at Worker startup.
+
+Postgres maintenance uses the migration login's direct address in
+`MIGRATION_DATABASE_URL` (never printed). Apply the committed Postgres
+migrations, then grant the app login and record the environment marker:
+
+```bash
+MIGRATION_DATABASE_URL=... pnpm db:migrate:pg
+MIGRATION_DATABASE_URL=... pnpm db:grant:pg --app-role=mytuums_preview_app --environment=preview
+MIGRATION_DATABASE_URL=... pnpm db:grant:pg --app-role=mytuums_production_app --environment=production
+```
+
+`pnpm db:grant:pg` refuses a pooled address, asks the operator to type the
+database host, and is idempotent; rerunning it changes nothing. A later
+migration's tables are covered by the default privileges it records.
 
 Every database change must also work with the previous application version:
 add tables, columns, indexes and triggers first and remove them in a later

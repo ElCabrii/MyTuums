@@ -30,6 +30,12 @@
       "dependsOn": ["build", "@my-tuums/branding#build"],
       "cache": false
     },
+    // The Postgres twins bundle the same Worker, so they need the same builds.
+    "@my-tuums/server#test:pg": {
+      "dependsOn": ["build", "@my-tuums/branding#build"],
+      "passThroughEnv": ["PG_TEST_ADMIN_URL", "PG_TEST_PORT"],
+      "cache": false
+    },
     // `lint` and `typecheck` need the generated, git-ignored files that the
     // web build produces (`routeTree.gen.ts`, `src/paraglide/**`), so they
     // depend on the package's OWN build — `^build` alone would only build

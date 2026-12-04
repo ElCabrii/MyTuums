@@ -417,11 +417,12 @@ it("boots the Wrangler application artifact with native bindings behind Access",
       )
       .run();
 
-    const [first, second] =
-      account.id < otherId ? [account.id, otherId] : [otherId, account.id];
+    const [first, second] = account.id < otherId ? [account.id, otherId] : [otherId, account.id];
     const conversationId = randomUUID();
     await binding
-      .prepare("insert into conversation (id, user_a_id, user_b_id, kind) values (?, ?, ?, 'direct')")
+      .prepare(
+        "insert into conversation (id, user_a_id, user_b_id, kind) values (?, ?, ?, 'direct')",
+      )
       .bind(conversationId, first, second)
       .run();
     await binding
@@ -466,10 +467,12 @@ it("boots the Wrangler application artifact with native bindings behind Access",
     const databaseSnapshot = async () => {
       const snapshot: Record<string, string> = {};
       for (const { name } of tables) {
-        const rows = (
-          await binding.prepare(`select * from "${name.replaceAll('"', '""')}"`).all()
-        ).results;
-        const body = rows.map((row) => JSON.stringify(row)).sort().join("|");
+        const rows = (await binding.prepare(`select * from "${name.replaceAll('"', '""')}"`).all())
+          .results;
+        const body = rows
+          .map((row) => JSON.stringify(row))
+          .sort()
+          .join("|");
         snapshot[name] = `${rows.length}:${createHash("sha256").update(body).digest("hex")}`;
       }
       return snapshot;

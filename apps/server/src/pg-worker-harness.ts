@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { Miniflare, Response as LocalResponse, type WorkerOptions } from "miniflare";
-import { createPgTestDatabase, pgTestUrl } from "@my-tuums/db/pg/testing";
+import { createPgAppRole, createPgTestDatabase } from "@my-tuums/db/pg/testing";
 import { createTestAuth, testHelpers as resolveTestHelpers } from "@my-tuums/auth/testing";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 
@@ -19,9 +19,17 @@ export const pgWorkerSecret = "pg-worker-test-secret-at-least-32-characters";
  * provider services replaced by synthetic workers.
  */
 export async function createPgWorker(
-  options: { connectionString?: string; maintenanceMode?: "off" | "writes-blocked" } = {},
+  options: {
+    connectionString?: string;
+    /** Derive the Worker's address from the app-role URL (e.g. a proxy). */
+    connectionStringFor?: (appUrl: string) => string;
+    maintenanceMode?: "off" | "writes-blocked";
+  } = {},
 ) {
   const database = await createPgTestDatabase();
+  const appRole = await createPgAppRole(database);
+  const connectionString =
+    options.connectionStringFor?.(appRole.url) ?? options.connectionString ?? appRole.url;
   const output = await mkdtemp(join(tmpdir(), "mytuums-pg-worker-"));
   // Wrangler's own bundling resolves pg's Node built-ins for workerd.
   await run(
@@ -83,7 +91,7 @@ export async function createPgWorker(
         ),
         HYPERDRIVE: {
           type: "json",
-          value: { connectionString: options.connectionString ?? pgTestUrl(database.name) },
+          value: { connectionString },
         },
         MEDIA: { type: "r2", name: "mytuums-pg-worker-test", jurisdiction: "eu" },
         IMAGES: { type: "images", dev: { remote: false } },
@@ -137,6 +145,14 @@ export async function createPgWorker(
   };
   const runtime = new Miniflare({ host: "127.0.0.1", port: 0, workers: [worker, providers] });
   await runtime.ready;
+  // The hosted entry refuses a Worker whose markers do not match; these tests
+  // run a production-shaped Worker against their own database and bucket.
+  await database.pool.query(
+    `insert into environment_identity (id, environment) values (true, 'production')
+     on conflict (id) do update set environment = excluded.environment`,
+  );
+  const media = await runtime.getR2Bucket("MEDIA", "pg-worker-test");
+  await media.put("environment.json", JSON.stringify({ environment: "production" }));
   return {
     database,
     async fetch(path: string, init?: Parameters<typeof runtime.dispatchFetch>[1]) {
@@ -206,6 +222,7 @@ export async function createPgWorker(
     async dispose() {
       await runtime.dispose();
       await database.drop();
+      await appRole.drop();
     },
   };
 }

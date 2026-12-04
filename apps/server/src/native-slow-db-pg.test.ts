@@ -29,12 +29,12 @@ afterAll(async () => {
   await worker?.dispose();
 });
 
-it("ends a slow database request within six seconds with the stopped-database answer", async () => {
+it("ends a slow database identity check within six seconds and refuses", async () => {
   const started = Date.now();
   const health = await worker.fetch("/health");
   const elapsed = Date.now() - started;
   expect(elapsed).toBeLessThan(6000);
   expect(health.status).toBe(503);
-  expect(await health.json()).toEqual({ status: "error", reason: "database unreachable" });
+  expect(await health.text()).toBe("Service unavailable");
   expect(await worker.settleWorkerConnections()).toBe(0);
 }, 30_000);

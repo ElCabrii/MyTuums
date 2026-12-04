@@ -1,0 +1,485 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import pg from "pg";
+import { z } from "zod";
+import { unstable_readConfig } from "wrangler";
+import { waitForLinkFetcher } from "./link-fetcher-ready.js";
+import { waitForHealthy } from "./deploy-health.js";
+import { requireDeploymentBranch, waitForPreviewChecks } from "./preview-deploy-checks.js";
+import { resolvePgTarget, targetLabel, type PgTarget } from "./pg-target.js";
+import { runPgMigrate } from "./migrate-pg.js";
+import { runPgGrant } from "./grant-pg.js";
+import type { EnvironmentName } from "../src/pg/environment-identity.js";
+
+/**
+ * Plan 003 item 4: the Postgres deployment. It refuses to start against the
+ * wrong database or bucket, applies the committed Postgres migrations and
+ * grants, writes the identity markers, then replaces jobs and the app with the
+ * pg configs and runs the existing health checks.
+ *
+ * Nothing here prints a connection string. The migration login comes from
+ * MIGRATION_DATABASE_URL, and only after its host matches the one recorded in
+ * `pg-environments.json`.
+ */
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const environmentsFile = fileURLToPath(new URL("../pg-environments.json", import.meta.url));
+
+export type PgDeployTarget = "preview" | "production";
+export const PLACEHOLDER_HYPERDRIVE_ID = "00000000-0000-0000-0000-000000000000";
+export const UNRECORDED_HOST_PREFIX = "<record";
+
+export class PgDeployError extends Error {}
+
+const HYPERDRIVE_ID =
+  /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/iu;
+
+const environmentSchema = z.object({
+  host: z.string().min(1),
+  appRole: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/),
+  hyperdriveId: z.string().regex(HYPERDRIVE_ID),
+});
+export type PgEnvironment = z.infer<typeof environmentSchema>;
+
+const environmentsSchema = z.object({
+  preview: environmentSchema,
+  production: environmentSchema,
+});
+export type PgEnvironments = z.infer<typeof environmentsSchema>;
+
+export function readPgEnvironments(path = environmentsFile): PgEnvironments {
+  return environmentsSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+}
+
+export function isRecordedHost(host: string): boolean {
+  return host.length > 0 && !host.startsWith(UNRECORDED_HOST_PREFIX);
+}
+
+/** A Worker may only bind the Hyperdrive configuration recorded for its target. */
+export function assertHyperdrive(
+  target: PgDeployTarget,
+  configuredId: string,
+  environment: PgEnvironment,
+): void {
+  if (
+    configuredId === PLACEHOLDER_HYPERDRIVE_ID ||
+    environment.hyperdriveId === PLACEHOLDER_HYPERDRIVE_ID
+  ) {
+    throw new PgDeployError(
+      `The ${target} Hyperdrive id is still the placeholder. Create it with ` +
+        `npx wrangler hyperdrive create mytuums-${target === "preview" ? "preview-db" : "db"} ` +
+        `--connection-string="$${target.toUpperCase()}_APP_DATABASE_URL" ` +
+        `--caching-disabled --origin-connection-limit=15, ` +
+        `then record it in wrangler.${target}.pg.jsonc and packages/db/pg-environments.json. ` +
+        "The connection string must be the app login, never the migration login.",
+    );
+  }
+  if (configuredId !== environment.hyperdriveId) {
+    throw new PgDeployError(
+      `The ${target} Hyperdrive id in the Worker config does not match packages/db/pg-environments.json.`,
+    );
+  }
+}
+
+/** The migration login must be direct and on the host recorded for the target. */
+export function assertMigrationTarget(
+  target: PgDeployTarget,
+  migrationTarget: PgTarget,
+  environment: PgEnvironment,
+): void {
+  if (!isRecordedHost(environment.host)) {
+    throw new PgDeployError(
+      `The ${target} migration host is not recorded in packages/db/pg-environments.json; fill it before deploying.`,
+    );
+  }
+  if (!migrationTarget.direct) {
+    throw new PgDeployError(
+      "MIGRATION_DATABASE_URL must be a direct connection; a Hyperdrive or pooled address cannot run migrations or grants.",
+    );
+  }
+  if (migrationTarget.host !== environment.host) {
+    throw new PgDeployError(
+      `MIGRATION_DATABASE_URL does not point at the recorded ${target} host; refusing to deploy.`,
+    );
+  }
+}
+
+export interface ExistingMarkers {
+  database: EnvironmentName | null;
+  bucket: EnvironmentName | null;
+}
+
+/** Existing markers must agree; missing ones are written by this deployment. */
+export function assertMarkers(target: PgDeployTarget, markers: ExistingMarkers): void {
+  if (markers.database !== null && markers.database !== target) {
+    throw new PgDeployError(
+      `The ${target} database identity marker names ${markers.database}; refusing to deploy.`,
+    );
+  }
+  if (markers.bucket !== null && markers.bucket !== target) {
+    throw new PgDeployError(
+      `The ${target} bucket identity marker names ${markers.bucket}; refusing to deploy.`,
+    );
+  }
+}
+
+export interface PgDeployInput {
+  target: PgDeployTarget;
+  environment: PgEnvironment;
+  /** The id in the Worker config, checked against the recorded one. */
+  hyperdriveId: string;
+  bucketName: string;
+  webOrigin: string;
+  migrationTarget: PgTarget;
+}
+
+export interface PgDeployStep {
+  description: string;
+  run: () => Promise<void>;
+}
+
+function pnpm(args: string[]): void {
+  execFileSync("pnpm", args, { cwd: root, stdio: "inherit" });
+}
+
+function appConfigPath(target: PgDeployTarget): string {
+  return `${root}apps/server/wrangler.${target}.pg.jsonc`;
+}
+
+async function readDatabaseMarker(target: PgTarget): Promise<EnvironmentName | null> {
+  const client = new pg.Client({
+    connectionString: target.url,
+    application_name: "mytuums-deploy",
+  });
+  await client.connect();
+  try {
+    const table = await client.query<{ present: boolean }>(
+      "select to_regclass('public.environment_identity') is not null as present",
+    );
+    if (!table.rows[0]?.present) return null;
+    const result = await client.query<{ environment: string }>(
+      "select environment from public.environment_identity where id",
+    );
+    const parsed = z
+      .enum(["preview", "production", "development", "test"])
+      .safeParse(result.rows[0]?.environment);
+    return parsed.success ? parsed.data : null;
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+function readBucketMarker(input: PgDeployInput): EnvironmentName | null {
+  try {
+    const output = execFileSync(
+      "pnpm",
+      [
+        "exec",
+        "wrangler",
+        "r2",
+        "object",
+        "get",
+        `${input.bucketName}/environment.json`,
+        "--pipe",
+        "--remote",
+        "--jurisdiction",
+        "eu",
+        "--config",
+        appConfigPath(input.target),
+      ],
+      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+    const parsed = z
+      .object({ environment: z.enum(["preview", "production", "development", "test"]) })
+      .safeParse(JSON.parse(output));
+    return parsed.success ? parsed.data.environment : null;
+  } catch (error) {
+    // A missing object is the first-deploy case; anything else means the bucket
+    // could belong to another environment, so refuse rather than overwrite.
+    // SAFETY: execFileSync rejects with an error that carries the child's stderr.
+    const stderr = (error as { stderr?: string | Buffer }).stderr?.toString() ?? "";
+    if (/does not exist|NoSuchKey|not found/iu.test(stderr)) return null;
+    throw new PgDeployError(`Cannot read the ${input.target} bucket identity marker; refusing.`);
+  }
+}
+
+async function checkMarkers(input: PgDeployInput): Promise<void> {
+  assertMarkers(input.target, {
+    database: await readDatabaseMarker(input.migrationTarget),
+    bucket: readBucketMarker(input),
+  });
+}
+
+function writeBucketMarker(input: PgDeployInput): void {
+  execFileSync(
+    "pnpm",
+    [
+      "exec",
+      "wrangler",
+      "r2",
+      "object",
+      "put",
+      `${input.bucketName}/environment.json`,
+      "--pipe",
+      "--remote",
+      "--jurisdiction",
+      "eu",
+      "--content-type",
+      "application/json",
+      "--config",
+      appConfigPath(input.target),
+    ],
+    {
+      cwd: root,
+      input: JSON.stringify({ environment: input.target }),
+      stdio: ["pipe", "inherit", "inherit"],
+    },
+  );
+}
+
+export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
+  assertHyperdrive(input.target, input.hyperdriveId, input.environment);
+  assertMigrationTarget(input.target, input.migrationTarget, input.environment);
+  const target = input.target;
+
+  const steps: PgDeployStep[] = [
+    {
+      description: `check ${target} database and bucket identity markers`,
+      run: () => checkMarkers(input),
+    },
+    { description: "pnpm build", run: () => Promise.resolve(pnpm(["build"])) },
+    {
+      description: `pnpm --filter @my-tuums/link-fetcher exec wrangler deploy --config wrangler.${target}.jsonc`,
+      run: () =>
+        Promise.resolve(
+          pnpm([
+            "--filter",
+            "@my-tuums/link-fetcher",
+            "exec",
+            "wrangler",
+            "deploy",
+            "--config",
+            `wrangler.${target}.jsonc`,
+          ]),
+        ),
+    },
+    {
+      description: `wait for the ${target} link fetcher`,
+      run: () => waitForLinkFetcher(target),
+    },
+    {
+      description: `Postgres migrations on ${targetLabel(input.migrationTarget)} as the migration login`,
+      run: () =>
+        runPgMigrate({
+          target: input.migrationTarget,
+          // The host was checked against the recorded one above; CI cannot type it.
+          confirm: () => Promise.resolve(input.migrationTarget.host),
+        }),
+    },
+    {
+      description: `grant app role ${input.environment.appRole} and record environment ${target}`,
+      run: () =>
+        runPgGrant({
+          target: input.migrationTarget,
+          appRole: input.environment.appRole,
+          environment: target,
+          confirm: () => Promise.resolve(input.migrationTarget.host),
+        }),
+    },
+    {
+      description:
+        `wrangler r2 object put ${input.bucketName}/environment.json --pipe --remote ` +
+        `--jurisdiction eu --config apps/server/wrangler.${target}.pg.jsonc`,
+      run: () => Promise.resolve(writeBucketMarker(input)),
+    },
+    {
+      description: `pnpm --filter @my-tuums/jobs exec wrangler deploy --config wrangler.${target}.pg.jsonc`,
+      run: () =>
+        Promise.resolve(
+          pnpm([
+            "--filter",
+            "@my-tuums/jobs",
+            "exec",
+            "wrangler",
+            "deploy",
+            "--config",
+            `wrangler.${target}.pg.jsonc`,
+          ]),
+        ),
+    },
+    {
+      description: `pnpm --filter @my-tuums/server exec wrangler deploy --config wrangler.${target}.pg.jsonc`,
+      run: () =>
+        Promise.resolve(
+          pnpm([
+            "--filter",
+            "@my-tuums/server",
+            "exec",
+            "wrangler",
+            "deploy",
+            "--config",
+            `wrangler.${target}.pg.jsonc`,
+          ]),
+        ),
+    },
+  ];
+
+  if (target === "production") {
+    steps.push({
+      description:
+        "pnpm --filter @my-tuums/branding exec wrangler deploy --config wrangler.production.jsonc",
+      run: () =>
+        Promise.resolve(
+          pnpm([
+            "--filter",
+            "@my-tuums/branding",
+            "exec",
+            "wrangler",
+            "deploy",
+            "--config",
+            "wrangler.production.jsonc",
+          ]),
+        ),
+    });
+    steps.push({
+      description: `wait for ${input.webOrigin}/health to report ok`,
+      run: () => waitForHealthy(input.webOrigin),
+    });
+  } else {
+    steps.push({
+      description: `verify ${input.webOrigin}/health through Access`,
+      run: () => Promise.resolve(),
+    });
+  }
+  return steps;
+}
+
+const appSchema = z.object({
+  hyperdrive: z.array(z.object({ binding: z.literal("HYPERDRIVE"), id: z.string() })).min(1),
+  r2_buckets: z.array(z.object({ bucket_name: z.string() })).min(1),
+  vars: z.object({ WEB_ORIGIN: z.string(), GOOGLE_ANALYTICS: z.enum(["enabled", "disabled"]) }),
+});
+
+function readAppConfig(target: PgDeployTarget) {
+  return appSchema.parse(unstable_readConfig({ config: appConfigPath(target) }));
+}
+
+async function assertDeployment(target: PgDeployTarget) {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  const branch =
+    process.env.WORKERS_CI_BRANCH ?? process.env.GITHUB_REF_NAME ?? git("branch", "--show-current");
+  const commit = z
+    .string()
+    .regex(/^[a-f0-9]{40}$/)
+    .parse(process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? git("rev-parse", "HEAD"));
+  requireDeploymentBranch(target, branch);
+  if (git("rev-parse", "HEAD") !== commit || git("status", "--porcelain")) {
+    throw new Error(
+      "Deployment requires an unchanged, clean checkout on the target's allowed branch.",
+    );
+  }
+  const headers = new Headers({
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  });
+  if (process.env.GITHUB_TOKEN) headers.set("Authorization", `Bearer ${process.env.GITHUB_TOKEN}`);
+  await waitForPreviewChecks(
+    commit,
+    async () => {
+      const response = await fetch(
+        `https://api.github.com/repos/ElCabrii/MyTuums/commits/${commit}/check-runs?per_page=100`,
+        { headers, signal: AbortSignal.timeout(15000) },
+      );
+      if (!response.ok) throw new Error("Cannot verify the deployment commit's CI checks.");
+      return response.text();
+    },
+    target,
+  );
+}
+
+export async function runPgDeploy(options: {
+  target: PgDeployTarget;
+  dryRun: boolean;
+}): Promise<void> {
+  const { target, dryRun } = options;
+  const environments = readPgEnvironments();
+  const environment = environments[target];
+  const app = readAppConfig(target);
+  const migrationUrl = process.env.MIGRATION_DATABASE_URL;
+  let migrationTarget: PgTarget;
+  if (migrationUrl !== undefined) {
+    migrationTarget = resolvePgTarget({ DATABASE_URL: migrationUrl });
+  } else if (dryRun) {
+    // Dry runs need no secret; the recorded host is enough to print the plan.
+    migrationTarget = {
+      url: "",
+      host: environment.host,
+      database: "mytuums",
+      direct: true,
+    };
+  } else {
+    throw new PgDeployError(
+      "Set MIGRATION_DATABASE_URL to the migration login's direct connection before deploying.",
+    );
+  }
+
+  const input: PgDeployInput = {
+    target,
+    environment,
+    hyperdriveId: app.hyperdrive[0]?.id ?? "",
+    bucketName: app.r2_buckets[0]?.bucket_name ?? "",
+    webOrigin: app.vars.WEB_ORIGIN,
+    migrationTarget,
+  };
+  const steps = pgDeploySteps(input);
+  if (dryRun) {
+    for (const step of steps) console.log(`[dry-run] ${step.description}`);
+    return;
+  }
+
+  await assertDeployment(target);
+  if (
+    !process.env.VITE_GOOGLE_CLIENT_ID ||
+    process.env.VITE_SOCIAL_PROVIDERS !== "google,discord,twitch"
+  ) {
+    throw new PgDeployError(
+      "Supply the target's public Google client ID and VITE_SOCIAL_PROVIDERS=google,discord,twitch before building.",
+    );
+  }
+  process.env.VITE_WEB_ORIGIN = app.vars.WEB_ORIGIN;
+  process.env.VITE_GOOGLE_ANALYTICS = app.vars.GOOGLE_ANALYTICS;
+  console.log(`Deploying verified ${target} commit to Postgres ${targetLabel(migrationTarget)}.`);
+  for (const step of steps) {
+    console.log(step.description);
+    await step.run();
+  }
+  console.log(
+    target === "production"
+      ? "Production is deployed on Postgres and /health reports ok. Verify provider behavior before reopening writes or schedules."
+      : "Preview deployment commands completed. Verify preview /health through Access and provider behavior before reopening writes or schedules.",
+  );
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  try {
+    const { values } = parseArgs({
+      options: {
+        target: { type: "string", default: "preview" },
+        "dry-run": { type: "boolean", default: false },
+      },
+    });
+    await runPgDeploy({
+      target: z.enum(["preview", "production"]).parse(values.target),
+      dryRun: values["dry-run"] === true,
+    });
+  } catch (error) {
+    console.error(
+      error instanceof PgDeployError || error instanceof Error
+        ? error.message
+        : "Postgres deployment failed. Check the target, markers and the first error before retrying.",
+    );
+    process.exitCode = 1;
+  }
+}

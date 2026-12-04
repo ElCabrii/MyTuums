@@ -134,9 +134,14 @@ async function assertMigratedTarget(client: pg.Client): Promise<void> {
      join pg_roles r on r.oid = c.relowner
      where n.nspname = 'public' and c.relkind = 'r'`,
   );
+  // The deploy marker is infrastructure, not D1 data; it is neither copied nor
+  // compared. Every other public table must belong to the copy plan.
+  const infrastructure = new Set(["environment_identity"]);
   const present = new Set(rows.map((row) => row.table_name));
   const missing = TARGET_TABLES.filter((table) => !present.has(table));
-  const extra = [...present].filter((table) => !TARGET_TABLES.includes(table)).sort();
+  const extra = [...present]
+    .filter((table) => !TARGET_TABLES.includes(table) && !infrastructure.has(table))
+    .sort();
   if (missing.length > 0 || extra.length > 0) {
     throw new CopyError("The Postgres schema is not the committed migration set.", [
       ...(missing.length > 0 ? [`missing tables: ${missing.join(", ")}`] : []),

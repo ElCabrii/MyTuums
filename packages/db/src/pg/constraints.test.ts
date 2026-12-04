@@ -48,6 +48,8 @@ void test("the schema carries every CHECK the design keeps, and nothing else", a
     "appeal.appeal_status",
     "conversation.conversation_pair_ordered",
     "conversation_participant.conversation_participant_status",
+    "environment_identity.environment_identity_name",
+    "environment_identity.environment_identity_singleton",
     "feed_rank_snapshot.feed_rank_snapshot_scope",
     "follow.follow_not_self",
     "follow_request.follow_request_not_self",
@@ -90,6 +92,19 @@ void test("the schema carries every CHECK the design keeps, and nothing else", a
   // moderation_action.one_target / target_match -> one target_id column left;
   // video's json_type/json_extract check -> the playback columns replaced it.
   assert.deepEqual(actual, expected);
+});
+
+void test("the environment marker is one row naming a known environment", async () => {
+  await accepts("insert into environment_identity (id, environment) values (true, 'preview')");
+  await refuses(
+    "insert into environment_identity (id, environment) values (true, 'production')",
+    [],
+    "23505",
+  );
+  await refuses("insert into environment_identity (id, environment) values (false, 'preview')");
+  await accepts("update environment_identity set environment = 'production'");
+  await refuses("update environment_identity set environment = 'staging'");
+  await db.pool.query("delete from environment_identity");
 });
 
 void test("follow, block and follow-request CHECKs accept a real edge and refuse a self edge", async () => {

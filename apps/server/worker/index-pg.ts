@@ -10,6 +10,15 @@ import {
 import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-limit";
 import { createMessageNotifier } from "@my-tuums/api/message-events";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
+import {
+  checkEnvironmentIdentity,
+  createEnvironmentCheck,
+  EnvironmentIdentityError,
+  environmentFromOrigin,
+  readBucketEnvironment,
+  readDatabaseEnvironment,
+  type EnvironmentIdentityResult,
+} from "@my-tuums/db/pg/environment-identity";
 import { configuration } from "./configuration.js";
 import { createWorkerApplicationPg } from "./application-pg.js";
 import { createWorkerLinkTransport } from "./link-transport.js";
@@ -18,6 +27,20 @@ export { AuthRateLimitCounter } from "./auth-rate-limit-counter.js";
 export { MessageHub } from "./message-hub.js";
 
 type PgApplicationEnv = AppEnv & { HYPERDRIVE: Hyperdrive };
+
+let identityCheck: (() => Promise<EnvironmentIdentityResult>) | undefined;
+
+/** One environment check for the isolate; only a marker that could not be read is checked again. */
+function environmentCheck(env: PgApplicationEnv, webOrigin: string) {
+  identityCheck ??= createEnvironmentCheck(() =>
+    checkEnvironmentIdentity({
+      environment: environmentFromOrigin(webOrigin),
+      database: () => readDatabaseEnvironment(env.HYPERDRIVE.connectionString),
+      bucket: () => readBucketEnvironment(env.MEDIA),
+    }),
+  );
+  return identityCheck();
+}
 
 const streamOrigins = [
   "https://videodelivery.net",
@@ -28,6 +51,8 @@ const streamOrigins = [
 
 async function application(env: PgApplicationEnv) {
   const config = configuration.parse(env);
+  const identity = await environmentCheck(env, config.WEB_ORIGIN);
+  if (!identity.ok) throw new EnvironmentIdentityError(identity.source, identity.reason);
   const sendEmail = createEmailSender(env.EMAIL, config.EMAIL_FROM);
   const stream = createStreamService({
     binding: env.STREAM,
@@ -93,10 +118,18 @@ export default {
       handler ??= application(env);
       const handle = await handler;
       return await handle(request, (promise) => ctx.waitUntil(promise));
-    } catch {
+    } catch (error) {
       handler = undefined;
       const requestId = crypto.randomUUID();
-      console.error({ event: "application_initialization_failed", requestId });
+      if (error instanceof EnvironmentIdentityError) {
+        console.error({
+          event: "environment_identity_refused",
+          source: error.source,
+          reason: error.reason,
+        });
+      } else {
+        console.error({ event: "application_initialization_failed", requestId });
+      }
       if (request.body && !request.body.locked) await request.body.cancel().catch(() => {});
       return new Response(request.method === "HEAD" ? null : "Service unavailable", {
         status: 503,

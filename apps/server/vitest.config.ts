@@ -8,6 +8,7 @@ const postgres = [
   "src/development-pg.test.ts",
   "src/native-application-pg.test.ts",
   "src/native-application-pg-down.test.ts",
+  "src/native-application-pg-recover.test.ts",
   "src/native-load-pg.test.ts",
   "src/native-maintenance-pg.test.ts",
   "src/native-media-load-pg.test.ts",

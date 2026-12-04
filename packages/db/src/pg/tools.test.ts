@@ -7,6 +7,7 @@ import { createPgTestDatabase, pgTestAdminUrl, pgTestUrl, type PgTestDatabase } 
 import { runPgMigrate } from "../../scripts/migrate-pg.js";
 import { resolvePgTarget, PgTargetError } from "../../scripts/pg-target.js";
 import { runAdminCommand } from "../../scripts/admin-pg.js";
+import { runPgGrant } from "../../scripts/grant-pg.js";
 import { rehearseRecoveryPg } from "../../scripts/rehearse-recovery-pg.js";
 import { promoteUserPg } from "./promote.js";
 import { grantFounderBadgePg } from "./grant-founder-badge.js";
@@ -105,6 +106,25 @@ void test("migrations refuse a pooled address", async () => {
       target: { ...localTarget(database.name), direct: false },
       confirm: confirmHost("127.0.0.1"),
       migrationsFolder: folder,
+    }),
+    PgTargetError,
+  );
+});
+
+void test("grants refuse a pooled address or a mismatched confirmation", async () => {
+  await assert.rejects(
+    runPgGrant({
+      target: { ...localTarget(database.name), direct: false },
+      appRole: "mytuums_app",
+      confirm: confirmHost("127.0.0.1"),
+    }),
+    PgTargetError,
+  );
+  await assert.rejects(
+    runPgGrant({
+      target: localTarget(database.name),
+      appRole: "mytuums_app",
+      confirm: confirmHost("other"),
     }),
     PgTargetError,
   );
