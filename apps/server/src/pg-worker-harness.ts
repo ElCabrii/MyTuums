@@ -42,7 +42,7 @@ export async function createPgWorker(options: { connectionString?: string } = {}
     },
   );
   const contents = await readFile(join(output, "index-pg.js"), "utf8");
-  const variables: Record<string, string> = {
+  const variables = {
     WEB_ORIGIN: "https://mytuums.com",
     ACCESS_TEAM_DOMAIN: "https://mytuums.cloudflareaccess.com",
     ACCESS_MODE: "public",
@@ -58,7 +58,7 @@ export async function createPgWorker(options: { connectionString?: string } = {}
     DISCORD_CLIENT_SECRET: "synthetic",
     TWITCH_CLIENT_ID: "synthetic",
     TWITCH_CLIENT_SECRET: "synthetic",
-  };
+  } satisfies Record<string, string>;
   const worker: WorkerOptions = {
     config: {
       name: "pg-worker-test",
