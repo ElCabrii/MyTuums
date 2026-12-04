@@ -38,6 +38,38 @@
 10. Refuse NUL in Better Auth's write endpoints (sign-up name, profile), as the oRPC
     procedures already do. On Postgres they answer 500 today.
 
+## Owner commands
+
+1. Fill each environment's `host` and `appRole` in `packages/db/pg-environments.json`.
+   The host is PlanetScale's Postgres host; no password goes in the file.
+2. Create each app login in the PlanetScale console (`CREATE ROLE mytuums_preview_app LOGIN;`
+   and `CREATE ROLE mytuums_production_app LOGIN;`) and set its password there. The
+   repository never handles that password.
+3. Create preview's Hyperdrive configuration with the command in Prepare item 3, and put
+   its id in both preview pg configs and `pg-environments.json`. Production already uses
+   `e4a770d08e474ca2bccfac26ff05eaaf`.
+4. Print the plan without running it:
+   `pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg --dry-run`.
+5. Run the deploy with `MIGRATION_DATABASE_URL` set to the migration login's direct
+   connection. The command refuses a placeholder Hyperdrive id, a host that does not match
+   `pg-environments.json`, a pooled address, or identity markers naming another environment.
+
+## Workflow switch (not applied yet)
+
+When the owner gives the OK, change only the deploy steps:
+
+- `.github/workflows/ci-fast.yml`, "Deploy the verified Cloudflare stack":
+  `pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg`, and add
+  `MIGRATION_DATABASE_URL: ${{ secrets.PREVIEW_MIGRATION_DATABASE_URL }}` to its env.
+- `.github/workflows/ci.yml`, "Deploy the verified Cloudflare stack":
+  `pnpm --filter @my-tuums/db deploy:preview --target=production --database=pg`, and add
+  `MIGRATION_DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}` to its env.
+
+New repository secrets (names only): `PREVIEW_MIGRATION_DATABASE_URL` and
+`PRODUCTION_MIGRATION_DATABASE_URL`. The app login's password lives only in the
+Hyperdrive configuration; `CLOUDFLARE_API_TOKEN`, `VITE_GOOGLE_CLIENT_ID` and the
+runtime Worker secrets stay as they are.
+
 ## Rehearse on preview
 
 1. Turn on maintenance mode, and wait for running Workflows to finish.

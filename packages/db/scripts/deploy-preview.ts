@@ -8,10 +8,30 @@ import { unstable_readConfig } from "wrangler";
 import { requireDeploymentBranch, waitForPreviewChecks } from "./preview-deploy-checks.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const { values } = parseArgs({ options: { target: { type: "string", default: "preview" } } });
+const { values } = parseArgs({
+  options: {
+    target: { type: "string", default: "preview" },
+    database: { type: "string", default: "d1" },
+    "dry-run": { type: "boolean", default: false },
+  },
+});
 const target = z.enum(["preview", "production"]).parse(values.target);
+const database = z.enum(["d1", "pg"]).parse(values.database);
 const environment = target === "preview" ? "preview" : "production";
 const appConfiguration = `wrangler.${target}.jsonc`;
+if (database === "pg") {
+  // The Postgres twin: same target, checks and health flow, different database.
+  const { runPgDeploy } = await import("./deploy-pg.js");
+  try {
+    await runPgDeploy({ target, dryRun: values["dry-run"] === true });
+  } catch (error) {
+    console.error(
+      error instanceof Error ? error.message : "Postgres deployment failed; nothing else was run.",
+    );
+    process.exitCode = 1;
+  }
+  process.exit();
+}
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const branch =
