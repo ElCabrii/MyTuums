@@ -7,6 +7,15 @@ import {
 import { withRequestDatabase } from "@my-tuums/db/pg/request-database";
 import type { PgDatabase } from "@my-tuums/db/pg";
 import {
+  checkEnvironmentIdentity,
+  createEnvironmentCheck,
+  EnvironmentIdentityError,
+  environmentFromOrigin,
+  readBucketEnvironment,
+  readDatabaseEnvironment,
+  type EnvironmentIdentityResult,
+} from "@my-tuums/db/pg/environment-identity";
+import {
   advanceStreamVideo,
   cleanStreamUploads,
   createJobDispatcher,
@@ -54,6 +63,24 @@ type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED"> & {
 
 type JobParams = { entityId: string };
 
+let identityCheck: (() => Promise<EnvironmentIdentityResult>) | undefined;
+
+/** The jobs Worker may not touch another environment's database or bucket. */
+async function requireEnvironment(env: PgJobsEnv): Promise<void> {
+  identityCheck ??= createEnvironmentCheck(() =>
+    checkEnvironmentIdentity({
+      environment: environmentFromOrigin(env.WEB_ORIGIN),
+      database: () => readDatabaseEnvironment(env.HYPERDRIVE.connectionString),
+      bucket: () => readBucketEnvironment(env.MEDIA),
+    }),
+  );
+  const result = await identityCheck();
+  if (!result.ok) {
+    console.error({ event: "environment_identity_refused", source: result.source });
+    throw new EnvironmentIdentityError(result.source);
+  }
+}
+
 function streamService(env: PgJobsEnv) {
   return createStreamService({
     binding: env.STREAM,
@@ -69,6 +96,7 @@ function withDb<T>(env: PgJobsEnv, work: (db: PgDatabase) => Promise<T>): Promis
 
 export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+    await requireEnvironment(this.env);
     const id = event.payload.entityId;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
       throw new Error("Invalid video identifier.");
@@ -128,6 +156,7 @@ export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
 
 export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+    await requireEnvironment(this.env);
     const match = /^games-(\d{13})$/.exec(event.payload.entityId);
     if (!match) throw new Error("Invalid game sync identifier.");
     const scheduledAt = new Date(Number(match[1]));
@@ -207,6 +236,7 @@ type Duty = () => Promise<Rpc.Serializable<unknown>>;
 
 export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+    await requireEnvironment(this.env);
     const entityId = event.payload.entityId;
     const prune = /^prune-(\d{13})-(\d{1,9})$/.exec(entityId);
     const inventory = /^inventory-\d{13}$/.test(entityId);
@@ -345,6 +375,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
 
 export default {
   async scheduled(controller, env) {
+    await requireEnvironment(env);
     try {
       await withDb(env, async (db) => {
         const scheduledAt = new Date(controller.scheduledTime);

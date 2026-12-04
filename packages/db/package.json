@@ -24,6 +24,10 @@
       "types": "./src/pg/grants.ts",
       "default": "./src/pg/grants.ts"
     },
+    "./pg/environment-identity": {
+      "types": "./src/pg/environment-identity.ts",
+      "default": "./src/pg/environment-identity.ts"
+    },
     "./pg/testing": {
       "types": "./src/pg/testing.ts",
       "default": "./src/pg/testing.ts"

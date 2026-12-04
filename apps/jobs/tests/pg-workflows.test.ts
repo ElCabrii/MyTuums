@@ -77,6 +77,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     const bundle = await readFile(join(outDir, "pg.js"), "utf8");
 
     const database = await createPgTestDatabase();
+    const mediaBucket = `mytuums_${randomUUID()}_test`;
     const author = randomUUID();
     const videoId = randomUUID();
     const postId = randomUUID();
@@ -109,12 +110,12 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
             },
             env: {
               HYPERDRIVE: { type: "json", value: { connectionString: databaseUrl(database.name) } },
-              MEDIA: { type: "r2", name: `mytuums_${randomUUID()}_test`, jurisdiction: "eu" },
+              MEDIA: { type: "r2", name: mediaBucket, jurisdiction: "eu" },
               STREAM: { type: "worker", worker: "stream-fixture" },
               EMAIL: { type: "worker", worker: "stream-fixture" },
               AI: { type: "worker", worker: "stream-fixture" },
               GAME_TRANSLATION_ENABLED: { type: "json", value: "false" },
-              WEB_ORIGIN: { type: "json", value: "https://preview.example.test" },
+              WEB_ORIGIN: { type: "json", value: "https://preview.mytuums.com" },
               EMAIL_FROM: { type: "json", value: "noreply@mytuums.com" },
               APPEAL_TOKEN_SECRET: {
                 type: "json",
@@ -216,6 +217,13 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       ],
     });
     try {
+      await runtime.ready;
+      await database.pool.query(
+        `insert into environment_identity (id, environment) values (true, 'preview')
+         on conflict (id) do update set environment = excluded.environment`,
+      );
+      const media = await runtime.getR2Bucket("MEDIA", "pg-jobs");
+      await media.put("environment.json", JSON.stringify({ environment: "preview" }));
       const workflows = await runtime.getBindings<{
         VIDEO_WORKFLOW: Workflow<{ entityId: string }>;
         MAINTENANCE_WORKFLOW: Workflow<{ entityId: string }>;

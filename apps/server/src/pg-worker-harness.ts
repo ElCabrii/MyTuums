@@ -134,6 +134,14 @@ export async function createPgWorker(options: { connectionString?: string } = {}
   };
   const runtime = new Miniflare({ host: "127.0.0.1", port: 0, workers: [worker, providers] });
   await runtime.ready;
+  // The hosted entry refuses a Worker whose markers do not match; these tests
+  // run a production-shaped Worker against their own database and bucket.
+  await database.pool.query(
+    `insert into environment_identity (id, environment) values (true, 'production')
+     on conflict (id) do update set environment = excluded.environment`,
+  );
+  const media = await runtime.getR2Bucket("MEDIA", "pg-worker-test");
+  await media.put("environment.json", JSON.stringify({ environment: "production" }));
   return {
     database,
     async fetch(path: string, init?: Parameters<typeof runtime.dispatchFetch>[1]) {

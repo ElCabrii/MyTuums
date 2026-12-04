@@ -1,0 +1,136 @@
+import { sql } from "drizzle-orm";
+import type pg from "pg";
+import { withRequestDatabase } from "./request-database.js";
+
+/**
+ * Plan 003 item 8: a Worker must never start against another environment's
+ * database or bucket. The deploy/grant tool writes the database row and the R2
+ * object; the app only reads them. A missing or different marker refuses every
+ * request with 503 (the reason stays in the logs, never in the answer).
+ */
+export type EnvironmentName = "preview" | "production" | "development" | "test";
+
+export const ENVIRONMENT_MARKER_OBJECT = "environment.json";
+
+const HOSTED_ORIGINS = new Map<string, EnvironmentName>([
+  ["https://mytuums.com", "production"],
+  ["https://preview.mytuums.com", "preview"],
+  ["http://localhost:3001", "development"],
+  ["http://localhost:5173", "development"],
+]);
+const ENVIRONMENTS: ReadonlySet<string> = new Set(["preview", "production", "development", "test"]);
+const LOCAL_ENVIRONMENTS: ReadonlySet<EnvironmentName> = new Set(["development", "test"]);
+
+/** Decode the marker at its boundary; anything outside the four names is missing. */
+function asEnvironmentName(value: string | null | undefined): EnvironmentName | null {
+  // SAFETY: the set holds exactly the union's four members, and the membership
+  // check above proves the string is one of them.
+  return value !== null && value !== undefined && ENVIRONMENTS.has(value)
+    ? (value as EnvironmentName)
+    : null;
+}
+
+/** The environment is derived from the origin the configuration already checks. */
+export function environmentFromOrigin(origin: string): EnvironmentName {
+  const environment = HOSTED_ORIGINS.get(origin);
+  if (!environment) throw new Error("WEB_ORIGIN does not name a known environment.");
+  return environment;
+}
+
+export type EnvironmentIdentityResult = { ok: true } | { ok: false; source: "database" | "bucket" };
+
+export class EnvironmentIdentityError extends Error {
+  readonly source: "database" | "bucket";
+
+  constructor(source: "database" | "bucket") {
+    super("Environment identity does not match.");
+    this.name = "EnvironmentIdentityError";
+    this.source = source;
+  }
+}
+
+export interface EnvironmentMarkerBucket {
+  get(key: string): Promise<{ json<T = unknown>(): Promise<T> } | null>;
+}
+
+export interface EnvironmentCheckInput {
+  environment: EnvironmentName;
+  database: () => Promise<EnvironmentName | null>;
+  bucket: () => Promise<EnvironmentName | null>;
+}
+
+/**
+ * Compare each marker to this Worker's environment. A read failure counts as a
+ * missing marker. Local development and tests have no hosted resources and are
+ * deliberately skipped; preview and production always check.
+ */
+export async function checkEnvironmentIdentity(
+  input: EnvironmentCheckInput,
+): Promise<EnvironmentIdentityResult> {
+  if (LOCAL_ENVIRONMENTS.has(input.environment)) return { ok: true };
+
+  let database: EnvironmentName | null;
+  try {
+    database = await input.database();
+  } catch {
+    return { ok: false, source: "database" };
+  }
+  if (database !== input.environment) return { ok: false, source: "database" };
+
+  let bucket: EnvironmentName | null;
+  try {
+    bucket = await input.bucket();
+  } catch {
+    return { ok: false, source: "bucket" };
+  }
+  if (bucket !== input.environment) return { ok: false, source: "bucket" };
+
+  return { ok: true };
+}
+
+/**
+ * One check per isolate: the first caller's promise is reused, so later
+ * requests and Workflow steps do not query again.
+ */
+export function createEnvironmentCheck(
+  run: () => Promise<EnvironmentIdentityResult>,
+): () => Promise<EnvironmentIdentityResult> {
+  let checked: Promise<EnvironmentIdentityResult> | undefined;
+  return () => (checked ??= run());
+}
+
+/** The row is created by the migration and written only by the deploy/grant tool. */
+export async function readDatabaseEnvironment(
+  connectionString: string,
+): Promise<EnvironmentName | null> {
+  return withRequestDatabase(
+    connectionString,
+    async ({ db }) => {
+      const result = await db.execute<{ environment: string | null }>(
+        sql`select environment from public.environment_identity where id`,
+      );
+      return asEnvironmentName(result.rows[0]?.environment);
+    },
+    { applicationName: "mytuums-identity" },
+  );
+}
+
+export async function readBucketEnvironment(
+  bucket: EnvironmentMarkerBucket,
+): Promise<EnvironmentName | null> {
+  const object = await bucket.get(ENVIRONMENT_MARKER_OBJECT);
+  if (!object) return null;
+  const parsed = await object.json<{ environment?: string | null }>();
+  return asEnvironmentName(parsed?.environment);
+}
+
+export async function writeDatabaseEnvironment(
+  client: Pick<pg.Client, "query">,
+  environment: EnvironmentName,
+): Promise<void> {
+  await client.query(
+    `insert into public.environment_identity (id, environment) values (true, $1)
+     on conflict (id) do update set environment = excluded.environment`,
+    [environment],
+  );
+}

@@ -8,6 +8,7 @@ import {
 } from "./pg-target.js";
 import { ask } from "./pg-confirm.js";
 import { applyAppGrants, assertAppRole } from "../src/pg/grants.js";
+import { writeDatabaseEnvironment, type EnvironmentName } from "../src/pg/environment-identity.js";
 
 /**
  * Grant the app login row access to a migrated database. Must run as the
@@ -18,6 +19,8 @@ import { applyAppGrants, assertAppRole } from "../src/pg/grants.js";
 export async function runPgGrant(options: {
   target?: PgTarget;
   appRole: string;
+  /** When given, records the environment the database belongs to. */
+  environment?: EnvironmentName;
   confirm?: (question: string) => Promise<string>;
   log?: (line: string) => void;
 }): Promise<void> {
@@ -38,6 +41,12 @@ export async function runPgGrant(options: {
   await client.connect();
   try {
     await applyAppGrants(client, { appRole: options.appRole });
+    if (options.environment) {
+      await writeDatabaseEnvironment(client, options.environment);
+      (options.log ?? console.log)(
+        `Recorded environment ${options.environment} on ${targetLabel(target)}.`,
+      );
+    }
     (options.log ?? console.log)(
       `Granted app access to ${targetLabel(target)} for role ${options.appRole}.`,
     );
@@ -54,13 +63,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       return args.find((arg) => arg.startsWith(prefix))?.slice(prefix.length);
     };
     const appRole = value("app-role");
+    const environment = value("environment");
+    const environments = new Set(["preview", "production", "development", "test"]);
     if (!appRole) {
       console.error(
         "Pass --app-role=<name>: the existing app login to grant (never its password).",
       );
       process.exitCode = 1;
+    } else if (environment && !environments.has(environment)) {
+      console.error("Pass --environment=preview|production|development|test, or omit it.");
+      process.exitCode = 1;
     } else {
-      await runPgGrant({ appRole });
+      // SAFETY: the membership check above narrowed the string to the union.
+      await runPgGrant({ appRole, environment: environment as EnvironmentName | undefined });
     }
   } catch (error) {
     console.error(

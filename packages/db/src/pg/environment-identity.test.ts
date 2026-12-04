@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import {
+  checkEnvironmentIdentity,
+  createEnvironmentCheck,
+  ENVIRONMENT_MARKER_OBJECT,
+  environmentFromOrigin,
+  readBucketEnvironment,
+  readDatabaseEnvironment,
+  writeDatabaseEnvironment,
+  type EnvironmentMarkerBucket,
+} from "./environment-identity.js";
+import { createPgTestDatabase, pgTestUrl, type PgTestDatabase } from "./testing.js";
+
+let database: PgTestDatabase;
+
+before(async () => {
+  database = await createPgTestDatabase();
+  const client = await database.connect();
+  try {
+    await writeDatabaseEnvironment(client, "preview");
+  } finally {
+    client.release();
+  }
+});
+after(async () => {
+  await database.drop();
+});
+
+function bucketWith(environment: string | null): EnvironmentMarkerBucket {
+  return {
+    get(key) {
+      assert.equal(key, ENVIRONMENT_MARKER_OBJECT);
+      if (environment === null) return Promise.resolve(null);
+      return Promise.resolve({
+        // SAFETY: the test chooses the caller's generic; the marker shape is
+        // this file's own document.
+        json: <T>() => Promise.resolve({ environment } as T),
+      });
+    },
+  };
+}
+
+const readDatabase = () => readDatabaseEnvironment(pgTestUrl(database.name));
+
+void test("the environment is derived from the origin the configuration already checks", () => {
+  assert.equal(environmentFromOrigin("https://mytuums.com"), "production");
+  assert.equal(environmentFromOrigin("https://preview.mytuums.com"), "preview");
+  assert.equal(environmentFromOrigin("http://localhost:5173"), "development");
+  assert.throws(() => environmentFromOrigin("https://staging.example.test"));
+});
+
+void test("matching database and bucket markers pass", async () => {
+  assert.equal(await readDatabase(), "preview");
+  assert.equal(await readBucketEnvironment(bucketWith("preview")), "preview");
+  assert.deepEqual(
+    await checkEnvironmentIdentity({
+      environment: "preview",
+      database: readDatabase,
+      bucket: () => readBucketEnvironment(bucketWith("preview")),
+    }),
+    { ok: true },
+  );
+});
+
+void test("a database marker from another environment refuses", async () => {
+  assert.deepEqual(
+    await checkEnvironmentIdentity({
+      environment: "production",
+      database: readDatabase,
+      bucket: () => readBucketEnvironment(bucketWith("production")),
+    }),
+    { ok: false, source: "database" },
+  );
+});
+
+void test("a bucket marker from another environment refuses", async () => {
+  assert.deepEqual(
+    await checkEnvironmentIdentity({
+      environment: "preview",
+      database: readDatabase,
+      bucket: () => readBucketEnvironment(bucketWith("production")),
+    }),
+    { ok: false, source: "bucket" },
+  );
+});
+
+void test("a missing database marker refuses", async () => {
+  const client = await database.connect();
+  try {
+    await client.query("delete from environment_identity");
+  } finally {
+    client.release();
+  }
+  assert.deepEqual(
+    await checkEnvironmentIdentity({
+      environment: "preview",
+      database: readDatabase,
+      bucket: () => readBucketEnvironment(bucketWith("preview")),
+    }),
+    { ok: false, source: "database" },
+  );
+  const restore = await database.connect();
+  try {
+    await writeDatabaseEnvironment(restore, "preview");
+  } finally {
+    restore.release();
+  }
+});
+
+void test("a missing or unreadable bucket marker refuses", async () => {
+  assert.equal(await readBucketEnvironment(bucketWith(null)), null);
+  assert.deepEqual(
+    await checkEnvironmentIdentity({
+      environment: "preview",
+      database: readDatabase,
+      bucket: () => readBucketEnvironment(bucketWith(null)),
+    }),
+    { ok: false, source: "bucket" },
+  );
+  assert.deepEqual(
+    await checkEnvironmentIdentity({
+      environment: "preview",
+      database: readDatabase,
+      bucket: () => Promise.reject(new Error("bucket unavailable")),
+    }),
+    { ok: false, source: "bucket" },
+  );
+});
+
+void test("one check runs per isolate even when called again", async () => {
+  const counts = { checks: 0, database: 0, bucket: 0 };
+  const check = createEnvironmentCheck(() => {
+    counts.checks += 1;
+    return checkEnvironmentIdentity({
+      environment: "preview",
+      database: () => {
+        counts.database += 1;
+        return Promise.resolve("preview");
+      },
+      bucket: () => {
+        counts.bucket += 1;
+        return Promise.resolve("preview");
+      },
+    });
+  });
+  assert.deepEqual(await check(), { ok: true });
+  assert.deepEqual(await check(), { ok: true });
+  assert.deepEqual(counts, { checks: 1, database: 1, bucket: 1 });
+});

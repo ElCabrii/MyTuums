@@ -154,6 +154,17 @@ describe("the app login cannot change the database", () => {
     ).toBe("42501");
     expect(await refusal("select * from drizzle.__drizzle_migrations")).toBe("42501");
   });
+
+  it("reads the environment marker but cannot write it", async () => {
+    await expect(
+      appDb.execute(sql`select environment from environment_identity`),
+    ).resolves.toBeDefined();
+    expect(
+      await refusal("insert into environment_identity (id, environment) values (true, 'preview')"),
+    ).toBe("42501");
+    expect(await refusal("update environment_identity set environment = 'preview'")).toBe("42501");
+    expect(await refusal("delete from environment_identity")).toBe("42501");
+  });
 });
 
 describe("grants stay correct over time", () => {

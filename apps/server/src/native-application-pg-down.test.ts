@@ -8,7 +8,8 @@ let cookie = "";
 
 beforeAll(async () => {
   // A valid signed session cookie, minted against a database that exists; the
-  // worker below points at one that does not, so its session read fails.
+  // worker below points at one that does not, so its environment marker read
+  // fails and the identity check refuses every request.
   const minted = await createPgWorker();
   cookie = await minted.mintSessionCookie();
   await minted.dispose();
@@ -21,10 +22,10 @@ afterAll(async () => {
   await worker?.dispose();
 });
 
-it("answers like the D1 app when the database refuses a connection", async () => {
+it("refuses every request when the database marker cannot be read", async () => {
   const health = await worker.fetch("/health");
   expect(health.status).toBe(503);
-  expect(await health.json()).toEqual({ status: "error", reason: "database unreachable" });
+  expect(await health.text()).toBe("Service unavailable");
   expect(health.headers.get("cache-control")).toBe("private, no-store");
   expect(await worker.settleWorkerConnections()).toBe(0);
 
@@ -38,11 +39,9 @@ it("answers like the D1 app when the database refuses a connection", async () =>
     },
     body: JSON.stringify({ json: { feed: "global" } }),
   });
-  // Better Auth answers a failed session read as no session: the anonymous
-  // post.list refusal is the same 401 D1 gives, and no data is served.
-  expect(rpc.status).toBe(401);
+  expect(rpc.status).toBe(503);
 
   const page = await worker.fetch("/", { headers: { cookie } });
-  expect(page.status).toBe(200);
+  expect(page.status).toBe(503);
   await page.text();
 });
