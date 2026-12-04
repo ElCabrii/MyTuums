@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { Miniflare, Response as LocalResponse, type WorkerOptions } from "miniflare";
-import { createPgTestDatabase, pgTestUrl } from "@my-tuums/db/pg/testing";
+import { createPgAppRole, createPgTestDatabase } from "@my-tuums/db/pg/testing";
 import { createTestAuth, testHelpers as resolveTestHelpers } from "@my-tuums/auth/testing";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 
@@ -18,8 +18,17 @@ export const pgWorkerSecret = "pg-worker-test-secret-at-least-32-characters";
  * database. The artifact is built exactly as the Worker is, with only the
  * provider services replaced by synthetic workers.
  */
-export async function createPgWorker(options: { connectionString?: string } = {}) {
+export async function createPgWorker(
+  options: {
+    connectionString?: string;
+    /** Derive the Worker's address from the app-role URL (e.g. a proxy). */
+    connectionStringFor?: (appUrl: string) => string;
+  } = {},
+) {
   const database = await createPgTestDatabase();
+  const appRole = await createPgAppRole(database);
+  const connectionString =
+    options.connectionStringFor?.(appRole.url) ?? options.connectionString ?? appRole.url;
   const output = await mkdtemp(join(tmpdir(), "mytuums-pg-worker-"));
   // Wrangler's own bundling resolves pg's Node built-ins for workerd.
   await run(
@@ -80,7 +89,7 @@ export async function createPgWorker(options: { connectionString?: string } = {}
         ),
         HYPERDRIVE: {
           type: "json",
-          value: { connectionString: options.connectionString ?? pgTestUrl(database.name) },
+          value: { connectionString },
         },
         MEDIA: { type: "r2", name: "mytuums-pg-worker-test", jurisdiction: "eu" },
         IMAGES: { type: "images", dev: { remote: false } },
@@ -203,6 +212,7 @@ export async function createPgWorker(options: { connectionString?: string } = {}
     async dispose() {
       await runtime.dispose();
       await database.drop();
+      await appRole.drop();
     },
   };
 }

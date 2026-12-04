@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { runPgMigrations } from "./migrate.js";
+import { applyAppGrants } from "./grants.js";
 import { createPgDatabase, createPgPool, type PgDatabase } from "./client.js";
 
 /** The committed Postgres migration set applied to the template database. */
@@ -168,12 +169,57 @@ export async function createPgTestDatabase(
   };
 }
 
+const APP_ROLE_PASSWORD = "mytuums_local_app_role_only";
+
+export interface PgAppRole {
+  role: string;
+  /** A direct connection as the app login, for hosted-mode tests. */
+  url: string;
+  /** Drop after every pool using the role is closed. */
+  drop(): Promise<void>;
+}
+
+/**
+ * A local app login carrying the production grants. Hosted-mode tests connect
+ * through it so a missing grant fails the suite instead of production. The
+ * role name is unique per run; the database owner creates it and
+ * `applyAppGrants` records the grants. Drop it after the app pools close.
+ */
+export async function createPgAppRole(database: PgTestDatabase): Promise<PgAppRole> {
+  const role = `mytuums_app_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+  const url = new URL(pgTestUrl(database.name));
+  assertLocalDatabaseUrl(url.toString());
+  url.username = role;
+  url.password = APP_ROLE_PASSWORD;
+  const client = await database.pool.connect();
+  try {
+    await client.query(
+      `create role ${role} login password '${APP_ROLE_PASSWORD}' nosuperuser nocreatedb nocreaterole inherit`,
+    );
+    await applyAppGrants(client, { appRole: role });
+  } finally {
+    client.release();
+  }
+  return {
+    role,
+    url: url.toString(),
+    async drop() {
+      const admin = new pg.Client({ connectionString: pgTestAdminUrl() });
+      await admin.connect();
+      try {
+        await admin.query(`drop role if exists ${role}`);
+      } finally {
+        await admin.end();
+      }
+    },
+  };
+}
+
 /**
  * Drops every disposable database this suite owns: per-file copies and the
  * migration templates. Setup-only — it must not run while tests are using
  * them. The localhost and `_test` guards still apply.
- */
-export async function dropStalePgTestDatabases(): Promise<void> {
+ */ export async function dropStalePgTestDatabases(): Promise<void> {
   await withAdmin(async (client) => {
     const { rows } = await client.query<{ datname: string }>(
       "select datname from pg_database where datname like 'mytuums\\_%\\_test'",

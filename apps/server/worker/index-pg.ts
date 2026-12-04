@@ -51,7 +51,7 @@ const streamOrigins = [
 async function application(env: PgApplicationEnv) {
   const config = configuration.parse(env);
   const identity = await environmentCheck(env, config.WEB_ORIGIN);
-  if (!identity.ok) throw new EnvironmentIdentityError(identity.source);
+  if (!identity.ok) throw new EnvironmentIdentityError(identity.source, identity.reason);
   const sendEmail = createEmailSender(env.EMAIL, config.EMAIL_FROM);
   const stream = createStreamService({
     binding: env.STREAM,
@@ -119,7 +119,11 @@ export default {
       handler = undefined;
       const requestId = crypto.randomUUID();
       if (error instanceof EnvironmentIdentityError) {
-        console.error({ event: "environment_identity_refused", source: error.source });
+        console.error({
+          event: "environment_identity_refused",
+          source: error.source,
+          reason: error.reason,
+        });
       } else {
         console.error({ event: "application_initialization_failed", requestId });
       }

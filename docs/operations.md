@@ -147,18 +147,30 @@ access to deploy the account's Workers, Container, Workflows, routes and D1
 migrations, plus a public `VITE_GOOGLE_CLIENT_ID` repository variable. Runtime
 application secrets remain on their Workers in Cloudflare.
 
-Postgres connections go through Hyperdrive. Wrangler cannot set caching from the
-Worker config, so create or update each configuration with `--caching-disabled`.
-Keep the origin connection limit below the database's 25 direct connections
-(15 leaves room for migrations, the copy and emergency sessions):
+Postgres connections go through Hyperdrive, and Hyperdrive must connect as the
+**app** login, never the migration login. Set `PREVIEW_APP_DATABASE_URL` and
+`PRODUCTION_APP_DATABASE_URL` to the app login's direct URL
+(`postgres://mytuums_preview_app:<password>@<host>:5432/<database>?sslmode=require`
+and the production twin); the password is typed only there and never stored in
+the repository. Wrangler cannot set caching from the Worker config, so create or
+update each configuration with `--caching-disabled`. Keep the origin connection
+limit below the database's 25 direct connections (15 leaves room for migrations,
+the copy and emergency sessions):
 
 ```bash
 npx wrangler hyperdrive create mytuums-preview-db \
-  --connection-string="$MIGRATION_DATABASE_URL" \
+  --connection-string="$PREVIEW_APP_DATABASE_URL" \
   --caching-disabled --origin-connection-limit=15
 npx wrangler hyperdrive update e4a770d08e474ca2bccfac26ff05eaaf \
+  --connection-string="$PRODUCTION_APP_DATABASE_URL" \
   --caching-disabled --origin-connection-limit=15
 ```
+
+The production `mytuums-db` configuration predates the app login, so the
+`update` command above must be run to replace its migration-login origin. The
+app checks its own database role and refuses a superuser or the owner of any
+public table, sequence or function, so this mistake stops the Worker instead of
+silently defeating the app login's grants.
 
 Replace preview's all-zero Hyperdrive id in both pg configs with the id
 `create` prints. See the

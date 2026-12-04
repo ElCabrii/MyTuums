@@ -37,6 +37,8 @@ export function environmentFromOrigin(origin: string): EnvironmentName {
   return environment;
 }
 
+export type EnvironmentIdentityReason = "database_role_owns_schema";
+
 export type EnvironmentIdentityResult =
   | { ok: true }
   | {
@@ -44,15 +46,27 @@ export type EnvironmentIdentityResult =
       source: "database" | "bucket";
       /** True when the marker could not be read: an outage, not a wrong environment. */
       unreadable?: true;
+      /** A definite refusal the operator must fix in the database. */
+      reason?: EnvironmentIdentityReason;
     };
+
+/** The app connected as the migration login: it could change the schema. */
+export class DatabaseRoleOwnsSchemaError extends Error {
+  constructor() {
+    super("The database login owns public schema objects.");
+    this.name = "DatabaseRoleOwnsSchemaError";
+  }
+}
 
 export class EnvironmentIdentityError extends Error {
   readonly source: "database" | "bucket";
+  readonly reason: EnvironmentIdentityReason | undefined;
 
-  constructor(source: "database" | "bucket") {
+  constructor(source: "database" | "bucket", reason?: EnvironmentIdentityReason) {
     super("Environment identity does not match.");
     this.name = "EnvironmentIdentityError";
     this.source = source;
+    this.reason = reason;
   }
 }
 
@@ -79,7 +93,9 @@ export async function checkEnvironmentIdentity(
   let database: EnvironmentName | null;
   try {
     database = await input.database();
-  } catch {
+  } catch (error) {
+    if (error instanceof DatabaseRoleOwnsSchemaError)
+      return { ok: false, source: "database", reason: "database_role_owns_schema" };
     return { ok: false, source: "database", unreadable: true };
   }
   if (database !== input.environment) return { ok: false, source: "database" };
@@ -120,10 +136,36 @@ export async function readDatabaseEnvironment(
   return withRequestDatabase(
     connectionString,
     async ({ db }) => {
-      const result = await db.execute<{ environment: string | null }>(
-        sql`select environment from public.environment_identity where id`,
-      );
-      return asEnvironmentName(result.rows[0]?.environment);
+      // One trip: the marker and whether this login could own the schema. A
+      // migration login must never run the app, so refuse it as a definite
+      // mismatch (the caller keeps that refusal for the isolate).
+      const result = await db.execute<{
+        environment: string | null;
+        superuser: boolean;
+        owns_relation: boolean;
+        owns_function: boolean;
+      }>(sql`
+        select
+          (select environment from public.environment_identity where id) as environment,
+          (select rolsuper from pg_roles where rolname = current_user) as superuser,
+          exists (
+            select 1 from pg_class c
+            join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname = 'public'
+              and c.relkind in ('r', 'p', 'S')
+              and c.relowner = (select oid from pg_roles where rolname = current_user)
+          ) as owns_relation,
+          exists (
+            select 1 from pg_proc p
+            join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public'
+              and p.proowner = (select oid from pg_roles where rolname = current_user)
+          ) as owns_function
+      `);
+      const row = result.rows[0];
+      if (row?.superuser || row?.owns_relation || row?.owns_function)
+        throw new DatabaseRoleOwnsSchemaError();
+      return asEnvironmentName(row?.environment);
     },
     { applicationName: "mytuums-identity" },
   );

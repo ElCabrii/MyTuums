@@ -10,12 +10,20 @@ import {
   writeDatabaseEnvironment,
   type EnvironmentMarkerBucket,
 } from "./environment-identity.js";
-import { createPgTestDatabase, pgTestUrl, type PgTestDatabase } from "./testing.js";
+import {
+  createPgAppRole,
+  createPgTestDatabase,
+  pgTestUrl,
+  type PgAppRole,
+  type PgTestDatabase,
+} from "./testing.js";
 
 let database: PgTestDatabase;
+let app: PgAppRole;
 
 before(async () => {
   database = await createPgTestDatabase();
+  app = await createPgAppRole(database);
   const client = await database.connect();
   try {
     await writeDatabaseEnvironment(client, "preview");
@@ -25,6 +33,7 @@ before(async () => {
 });
 after(async () => {
   await database.drop();
+  await app.drop();
 });
 
 function bucketWith(environment: string | null): EnvironmentMarkerBucket {
@@ -41,7 +50,8 @@ function bucketWith(environment: string | null): EnvironmentMarkerBucket {
   };
 }
 
-const readDatabase = () => readDatabaseEnvironment(pgTestUrl(database.name));
+const readDatabase = () => readDatabaseEnvironment(app.url);
+const readOwnerDatabase = () => readDatabaseEnvironment(pgTestUrl(database.name));
 
 void test("the environment is derived from the origin the configuration already checks", () => {
   assert.equal(environmentFromOrigin("https://mytuums.com"), "production");
@@ -106,6 +116,34 @@ void test("a missing database marker refuses", async () => {
   } finally {
     restore.release();
   }
+});
+
+void test("the table owner cannot run as the app", async () => {
+  assert.deepEqual(
+    await checkEnvironmentIdentity({
+      environment: "preview",
+      database: readOwnerDatabase,
+      bucket: () => readBucketEnvironment(bucketWith("preview")),
+    }),
+    { ok: false, source: "database", reason: "database_role_owns_schema" },
+  );
+});
+
+void test("the owner refusal is kept for the isolate", async () => {
+  let reads = 0;
+  const check = createEnvironmentCheck(() => {
+    reads += 1;
+    return checkEnvironmentIdentity({
+      environment: "preview",
+      database: readOwnerDatabase,
+      bucket: () => readBucketEnvironment(bucketWith("preview")),
+    });
+  });
+  const first = await check();
+  assert.equal(first.ok, false);
+  assert.equal(first.ok === false ? first.reason : undefined, "database_role_owns_schema");
+  assert.equal((await check()).ok, false);
+  assert.equal(reads, 1, "a definite role refusal is kept for the isolate");
 });
 
 void test("a missing or unreadable bucket marker refuses", async () => {

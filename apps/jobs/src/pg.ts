@@ -76,8 +76,12 @@ async function requireEnvironment(env: PgJobsEnv): Promise<void> {
   );
   const result = await identityCheck();
   if (!result.ok) {
-    console.error({ event: "environment_identity_refused", source: result.source });
-    throw new EnvironmentIdentityError(result.source);
+    console.error({
+      event: "environment_identity_refused",
+      source: result.source,
+      reason: result.reason,
+    });
+    throw new EnvironmentIdentityError(result.source, result.reason);
   }
 }
 

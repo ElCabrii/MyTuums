@@ -9,7 +9,7 @@ import { Miniflare, Response as LocalResponse } from "miniflare";
 import { describe, expect, it } from "vitest";
 import type { Workflow } from "@cloudflare/workers-types";
 
-import { createPgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgAppRole, createPgTestDatabase } from "@my-tuums/db/pg/testing";
 
 /**
  * The Postgres Workflow classes, run in workerd exactly like the D1 suite:
@@ -21,11 +21,6 @@ const appsJobs = fileURLToPath(new URL("..", import.meta.url));
 const adminUrl = new URL(
   process.env.PG_TEST_ADMIN_URL ?? "postgres://mytuums:mytuums_local_only@127.0.0.1:55432/postgres",
 );
-const databaseUrl = (name: string) => {
-  const url = new URL(adminUrl);
-  url.pathname = `/${name}`;
-  return url.toString();
-};
 
 function listening(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -77,6 +72,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     const bundle = await readFile(join(outDir, "pg.js"), "utf8");
 
     const database = await createPgTestDatabase();
+    const appRole = await createPgAppRole(database);
     const mediaBucket = `mytuums_${randomUUID()}_test`;
     const author = randomUUID();
     const videoId = randomUUID();
@@ -109,7 +105,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
               modules: { "index.js": { type: "esm", contents: bundle } },
             },
             env: {
-              HYPERDRIVE: { type: "json", value: { connectionString: databaseUrl(database.name) } },
+              HYPERDRIVE: { type: "json", value: { connectionString: appRole.url } },
               MEDIA: { type: "r2", name: mediaBucket, jurisdiction: "eu" },
               STREAM: { type: "worker", worker: "stream-fixture" },
               EMAIL: { type: "worker", worker: "stream-fixture" },
@@ -276,6 +272,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     } finally {
       await runtime.dispose();
       await database.drop();
+      await appRole.drop();
     }
   }, 300_000);
 });

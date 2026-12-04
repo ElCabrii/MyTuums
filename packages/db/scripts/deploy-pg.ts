@@ -69,8 +69,10 @@ export function assertHyperdrive(
     throw new PgDeployError(
       `The ${target} Hyperdrive id is still the placeholder. Create it with ` +
         `npx wrangler hyperdrive create mytuums-${target === "preview" ? "preview-db" : "db"} ` +
-        `--connection-string="$MIGRATION_DATABASE_URL" --caching-disabled --origin-connection-limit=15, ` +
-        `then record it in wrangler.${target}.pg.jsonc and packages/db/pg-environments.json.`,
+        `--connection-string="$${target.toUpperCase()}_APP_DATABASE_URL" ` +
+        `--caching-disabled --origin-connection-limit=15, ` +
+        `then record it in wrangler.${target}.pg.jsonc and packages/db/pg-environments.json. ` +
+        "The connection string must be the app login, never the migration login.",
     );
   }
   if (configuredId !== environment.hyperdriveId) {
