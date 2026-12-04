@@ -19,7 +19,11 @@
 2. Make two database logins per environment: one for the app, which cannot change tables,
    and one for migrations.
 3. Give preview its own Hyperdrive connection. Keep caching off, and cap connections below
-   the database's limit (25 direct connections in production).
+   the database's limit (25 direct connections in production). Create or update with
+   `npx wrangler hyperdrive create mytuums-preview-db --connection-string="$MIGRATION_DATABASE_URL" --caching-disabled --origin-connection-limit=15`
+   and
+   `npx wrangler hyperdrive update e4a770d08e474ca2bccfac26ff05eaaf --caching-disabled --origin-connection-limit=15`.
+   Wrangler cannot set caching from the Worker config; these are the only switches.
 4. Change the deploy command so it runs Postgres migrations and checks that the app, database
    and storage belong to the same environment.
 5. Write a copy tool. It reads D1, writes Postgres and can be run again safely. It compares
