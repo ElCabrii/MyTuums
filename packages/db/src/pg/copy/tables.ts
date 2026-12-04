@@ -329,6 +329,20 @@ function plan(source: string, table: PgTable, overrides: PlanOverrides = {}): Ta
 
 const selectAll = (table: string) => () => ({ text: `select * from "${table}"`, params: [] });
 
+// Foreign keys stay enabled (a non-superuser cannot disable them), so posts
+// load root-first. A cycle cannot be inserted with immediate FKs at all; the
+// report refuses one before anything is written.
+const postQuery = (): PlanQuery => ({
+  text: `with recursive depth(id, d) as (
+      select id, 0 from "post" where parent_id is null
+      union all
+      select p.id, depth.d + 1 from "post" p join depth on p.parent_id = depth.id
+    )
+    select p.* from "post" p left join depth d on d.id = p.id
+    order by coalesce(d.d, 0), p.id`,
+  params: [],
+});
+
 // Sessions of a currently banned account are refused by Postgres's own trigger;
 // copy only the ones that are still legitimate. Their subscriptions and
 // deliveries go with them (a session delete cascades in normal operation).
@@ -357,9 +371,9 @@ const pushDeliveryQuery = (now: number): PlanQuery => ({
 });
 
 /**
- * Parent before child. Postgres foreign keys are suspended during the load
- * (`session_replication_role = replica`), but a resume deletes from the first
- * mismatched table onward, so this order is also the deletion order.
+ * Parent before child. Foreign keys stay enabled (a PlanetScale role cannot
+ * disable them), so `post` loads root-first; a resume deletes from the first
+ * mismatched table onward, and this order is also the deletion order.
  */
 export const PLANS: TablePlan[] = [
   plan("user", schema.user),
@@ -385,7 +399,7 @@ export const PLANS: TablePlan[] = [
     query: selectAll("post_media_upload"),
     map: (row) => postMediaUploadIntent(row),
   }),
-  plan("post", schema.post),
+  plan("post", schema.post, { query: postQuery }),
   plan("post_edit", schema.postEdit),
   plan("post_like", schema.postLike),
   plan("post_repost", schema.postRepost),
@@ -710,6 +724,17 @@ export const DERIVED_CHECKS = [
     label: "favorite_count does not match game_favorite",
     sql: `select g.rowid as id from game g
       where g.favorite_count <> (select count(*) from game_favorite f where f.game_id = g.igdb_id)`,
+  },
+  {
+    table: "post",
+    label: "parent cycle (immediate foreign keys cannot load it)",
+    sql: `with recursive reachable(id) as (
+        select id from post where parent_id is null
+        union
+        select p.id from post p join reachable r on p.parent_id = r.id
+      )
+      select p.rowid as id from post p
+      where p.parent_id is not null and p.id not in (select id from reachable)`,
   },
 ];
 

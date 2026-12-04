@@ -127,9 +127,12 @@ function assertCompleteSource(source: DatabaseSync): void {
 }
 
 async function assertMigratedTarget(client: pg.Client): Promise<void> {
-  const { rows } = await client.query<{ table_name: string }>(
-    `select table_name from information_schema.tables
-     where table_schema = 'public' and table_type = 'BASE TABLE'`,
+  const { rows } = await client.query<{ table_name: string; table_owner: string }>(
+    `select c.relname as table_name, r.rolname as table_owner
+     from pg_class c
+     join pg_namespace n on n.oid = c.relnamespace
+     join pg_roles r on r.oid = c.relowner
+     where n.nspname = 'public' and c.relkind = 'r'`,
   );
   const present = new Set(rows.map((row) => row.table_name));
   const missing = TARGET_TABLES.filter((table) => !present.has(table));
@@ -140,6 +143,73 @@ async function assertMigratedTarget(client: pg.Client): Promise<void> {
       ...(extra.length > 0 ? [`unknown tables: ${extra.join(", ")}`] : []),
     ]);
   }
+  const foreign = rows
+    .filter((row) => row.table_owner !== client.user)
+    .map((row) => row.table_name);
+  if (foreign.length > 0) {
+    throw new CopyError(
+      "The copy login does not own every table; run the migrations with the copy login.",
+      [`not owned by ${client.user ?? "this role"}: ${foreign.join(", ")}`],
+    );
+  }
+}
+
+interface TriggerState {
+  table: string;
+  name: string;
+  enabled: string;
+}
+
+/** Every public user trigger on a planned table, with its `tgenabled` state. */
+async function userTriggerStates(client: pg.Client): Promise<TriggerState[]> {
+  const { rows } = await client.query<{
+    table_name: string;
+    trigger_name: string;
+    enabled: string;
+  }>(
+    `select c.relname as table_name, t.tgname as trigger_name, t.tgenabled as enabled
+     from pg_trigger t
+     join pg_class c on c.oid = t.tgrelid
+     join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and not t.tgisinternal
+       and c.relname = any($1::text[])
+     order by c.relname, t.tgname`,
+    [TARGET_TABLES],
+  );
+  return rows.map((row) => ({
+    table: row.table_name,
+    name: row.trigger_name,
+    enabled: row.enabled,
+  }));
+}
+
+async function setUserTriggers(client: pg.Client, disabled: boolean): Promise<void> {
+  const action = disabled ? "disable" : "enable";
+  for (const table of TARGET_TABLES) {
+    await client.query(`alter table ${quote(table)} ${action} trigger user`);
+  }
+}
+
+/** After the load every user trigger must be back on and every FK validated. */
+async function assertTriggerState(client: pg.Client): Promise<string[]> {
+  const broken: string[] = [];
+  const triggers = await userTriggerStates(client);
+  const off = triggers.filter((trigger) => trigger.enabled !== "O");
+  if (off.length > 0) {
+    broken.push(
+      `user triggers not enabled: ${off.map((trigger) => `${trigger.table}.${trigger.name}`).join(", ")}`,
+    );
+  }
+  const { rows } = await client.query<{ conname: string }>(
+    `select con.conname from pg_constraint con
+     join pg_class c on c.oid = con.conrelid
+     join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and con.contype = 'f' and not con.convalidated
+       and c.relname = any($1::text[])`,
+    [TARGET_TABLES],
+  );
+  for (const row of rows) broken.push(`foreign key ${row.conname} is not validated`);
+  return broken;
 }
 
 /** Freshly migrated means every planned table exists and carries no rows. */
@@ -172,11 +242,16 @@ interface Report {
   warnings: string[];
 }
 
-function readReport(source: DatabaseSync, now: number, log: (line: string) => void): Report {
+function readReport(
+  source: DatabaseSync,
+  now: number,
+  log: (line: string) => void,
+  targetWarnings: readonly string[] = [],
+): Report {
   const expected = new Map<string, Summary>();
   const sourceCounts: Record<string, number> = {};
   const problems: string[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = [...targetWarnings];
   let droppedProblems = 0;
 
   const problem = (text: string) => {
@@ -269,7 +344,9 @@ function readReport(source: DatabaseSync, now: number, log: (line: string) => vo
     [now],
   );
   if (bannedSessions > 0) {
-    warnings.push(`session: ${bannedSessions} rows belong to a banned account and are not copied`);
+    warnings.push(
+      `session: ${bannedSessions} rows belong to a banned account and are not copied (the session trigger would refuse them)`,
+    );
   }
 
   const bannedSubscriptions = scalarCount(
@@ -496,26 +573,40 @@ export async function copyD1ToPg(options: CopyOptions): Promise<CopyResult> {
   });
   const timings: Record<string, number> = {};
   let connected = false;
+  let triggersDisabled = false;
   try {
     assertCompleteSource(source);
 
     await client.connect();
     connected = true;
-    try {
-      await client.query("set session_replication_role = replica");
-    } catch {
-      throw new CopyError(
-        "This login cannot set session_replication_role; use the migration login so copied rows do not fire triggers.",
-      );
-    }
 
     const checkStart = performance.now();
     log(`Copying into ${targetLabel(target)} (direct connection).`);
     await assertMigratedTarget(client);
     await assertTargetEmpty(client, options.resume === true, log);
 
+    // A SIGKILL during a load leaves ALTER TABLE ... DISABLE TRIGGER USER
+    // behind. Resuming re-enables them; a fresh run refuses instead of
+    // silently copying with triggers off.
+    const targetWarnings: string[] = [];
+    const disabledTriggers = (await userTriggerStates(client)).filter(
+      (trigger) => trigger.enabled === "D",
+    );
+    if (disabledTriggers.length > 0) {
+      if (options.resume !== true) {
+        throw new CopyError("A previous run left user triggers disabled; nothing was written.", [
+          `tables: ${[...new Set(disabledTriggers.map((trigger) => trigger.table))].join(", ")}`,
+          "pass --resume to re-enable them and continue the copy",
+        ]);
+      }
+      await setUserTriggers(client, false);
+      targetWarnings.push(
+        `target: the previous interrupted run left ${disabledTriggers.length} user triggers disabled; --resume re-enabled them`,
+      );
+    }
+
     const now = Date.now();
-    const report = readReport(source, now, log);
+    const report = readReport(source, now, log, targetWarnings);
     if (report.problems.length > 0) {
       throw new CopyError("D1 checks failed; nothing was written.", report.problems);
     }
@@ -546,13 +637,20 @@ export async function copyD1ToPg(options: CopyOptions): Promise<CopyResult> {
 
     const loadStart = performance.now();
     if (resumeFrom < groups.length) {
-      for (let index = groups.length - 1; index >= resumeFrom; index -= 1) {
-        await deleteGroup(client, groups[index].target);
-      }
-      for (let index = resumeFrom; index < groups.length; index += 1) {
-        const group = groups[index];
-        await loadGroup(source, client, group, now, log);
-        actual.set(group.target, await summariseTarget(client, group));
+      await setUserTriggers(client, true);
+      triggersDisabled = true;
+      try {
+        for (let index = groups.length - 1; index >= resumeFrom; index -= 1) {
+          await deleteGroup(client, groups[index].target);
+        }
+        for (let index = resumeFrom; index < groups.length; index += 1) {
+          const group = groups[index];
+          await loadGroup(source, client, group, now, log);
+          actual.set(group.target, await summariseTarget(client, group));
+        }
+      } finally {
+        await setUserTriggers(client, false);
+        triggersDisabled = false;
       }
     }
     timings.load = Math.round(performance.now() - loadStart);
@@ -572,6 +670,7 @@ export async function copyD1ToPg(options: CopyOptions): Promise<CopyResult> {
 
     const compareStart = performance.now();
     const brokenLinks = await assertForeignKeys(client);
+    const triggerProblems = await assertTriggerState(client);
     const mismatches = groups
       .filter(
         (group) => !summariesEqual(actual.get(group.target)!, report.expected.get(group.target)!),
@@ -582,8 +681,12 @@ export async function copyD1ToPg(options: CopyOptions): Promise<CopyResult> {
       );
     timings.compare = Math.round(performance.now() - compareStart);
 
-    if (brokenLinks.length > 0 || mismatches.length > 0) {
-      throw new CopyError("Comparison failed.", [...mismatches, ...brokenLinks]);
+    if (brokenLinks.length > 0 || mismatches.length > 0 || triggerProblems.length > 0) {
+      throw new CopyError("Comparison failed.", [
+        ...mismatches,
+        ...brokenLinks,
+        ...triggerProblems,
+      ]);
     }
 
     const targetSummary: Record<string, Summary> = {};
@@ -601,8 +704,10 @@ export async function copyD1ToPg(options: CopyOptions): Promise<CopyResult> {
     );
     return { sourceRows: report.sourceCounts, target: targetSummary, timings };
   } finally {
-    if (connected) await client.query("set session_replication_role = origin").catch(() => {});
-    await client.end().catch(() => {});
+    if (connected) {
+      if (triggersDisabled) await setUserTriggers(client, false).catch(() => {});
+      await client.end().catch(() => {});
+    }
     source.close();
   }
 }

@@ -170,13 +170,14 @@ output with `timestamptz(3)`, and text IDs throughout.
   source is opened read-only; the target must be freshly migrated and empty
   unless `--resume` continues from the first table that does not match. It
   prints a per-table report (duplicates the Postgres keys will refuse, NUL,
-  invalid JSON, integer overflow, missing parents, stale cleanup and unfinished
-  catalog rows) before writing, loads parents before children with
-  `session_replication_role = replica` so no trigger fires, resets the identity
-  sequence, recomputes `game.favorite_count`, then compares every table's row
-  count and checksum and validates every foreign key. It needs a direct
-  migration login, prints only host and database, and never writes to a remote
-  resource.
+  invalid JSON, integer overflow, missing parents, parent cycles, stale cleanup
+  and unfinished catalog rows) before writing, loads parents before children
+  with every user trigger disabled as the migration role (which owns the
+  tables; no superuser is available on PlanetScale), resets the identity
+  sequence, recomputes `game.favorite_count`, re-enables the triggers, then
+  compares every table's row count and checksum and validates every foreign
+  key and the trigger state. It prints only host and database, and never writes
+  to a remote resource.
 - `scripts/admin.ts` backs `pnpm db:promote <username> <role>` (bootstrap-only:
   refuses once an admin exists, atomically) and `pnpm db:grant:founder <username>`
   (refuses a re-grant; capped at three holders). Both accept
