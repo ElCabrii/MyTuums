@@ -38,13 +38,13 @@ export default {
     const app = params.get("app");
     const pids = await Promise.all([0, 1].map((index) =>
       withRequestDatabase(pgUrl, async (request) => {
-        const db = await request.database();
+        const { db } = request;
         const { rows } = await db.execute(sql\`select pg_backend_pid() as pid\`);
         return Number(rows[0].pid);
       }, { applicationName: \`\${app}-\${index}\` }),
     ));
     const left = await withRequestDatabase(pgUrl, async (request) => {
-      const db = await request.database();
+      const { db } = request;
       const { rows } = await db.execute(
         sql\`select count(*)::int as count from pg_stat_activity where application_name like \${app + "-%"}\`,
       );
