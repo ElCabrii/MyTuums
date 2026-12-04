@@ -85,7 +85,9 @@ export async function moderatePostTx(
   if (!actor) {
     throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
   }
-  if (args.actorGate && !roleAtLeast(args.actorRole, args.actorGate)) {
+  // The locked row decides: a demotion that just committed must count.
+  const actorRole = actor.role ?? "user";
+  if (args.actorGate && !roleAtLeast(actorRole, args.actorGate)) {
     throw new ORPCError("FORBIDDEN");
   }
   // One locked statement carries the attachment count too: a separate count
@@ -117,7 +119,7 @@ export async function moderatePostTx(
     throw new ORPCError("FORBIDDEN", { message: "You can't moderate your own post." });
   }
   const author = lockedUsers.get(target.authorId);
-  if (!canManageRole(args.actorRole, author?.role ?? "user")) {
+  if (!canManageRole(actorRole, author?.role ?? "user")) {
     throw new ORPCError("FORBIDDEN");
   }
   if (args.operation === "remove" && target.removedAt) {

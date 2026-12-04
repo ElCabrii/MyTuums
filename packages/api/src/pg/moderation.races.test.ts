@@ -189,6 +189,59 @@ it("never lets a moderator act after losing their rank", async () => {
   expect(acted).toBeLessThan(ROUNDS);
 });
 
+it("never lets a demoted moderator remove a post or review an appeal", async () => {
+  const admin = await user("admin");
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const cases = {
+      remove: async () => {
+        const staff = await user("staff");
+        const postId = await post(await user());
+        return {
+          staff,
+          act: () =>
+            removePost(context(), { postId, actorId: staff, actorRole: "staff", reason: "r" }),
+        };
+      },
+      review: async () => {
+        const [staff, target] = [await user("staff"), await user()];
+        await rows(`update "user" set banned = true where id = $1`, [target]);
+        const id = await action("user_banned", "user", target, admin);
+        const { appealId } = await openAppeal(db, {
+          token: await token(id, target),
+          reason: "please look",
+          appealToken: signer,
+        });
+        return {
+          staff,
+          act: async () => {
+            await reviewAppeal(context(), {
+              appealId,
+              outcome: round % 2 === 0 ? "upheld" : "overturned",
+              actorId: staff,
+              actorRole: "staff",
+              emailLocale: "en",
+            });
+          },
+        };
+      },
+    };
+    for (const [name, prepare] of Object.entries(cases)) {
+      const { staff, act } = await prepare();
+      const demote = () =>
+        setRole(context(), { userId: staff, actorId: admin, actorRole: "admin", role: "user" });
+      await overlap(round, act, demote);
+      const late = await rows(
+        `select mine.action from moderation_action mine, moderation_action demotion
+         where mine.actor_id = $1 and demotion.target_id = $1 and demotion.action = 'role_changed'
+           and mine.created_at > demotion.created_at`,
+        [staff],
+      );
+      expect(late, name).toEqual([]);
+      await expect(act(), name).rejects.toBeInstanceOf(ORPCError);
+    }
+  }
+}, 60_000);
+
 it("closes each report once when a case is resolved while the post is removed", async () => {
   for (let round = 0; round < ROUNDS; round += 1) {
     const [admin, author, reporter] = [await user("admin"), await user(), await user()];

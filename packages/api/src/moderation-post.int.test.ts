@@ -6,6 +6,7 @@ import {
   anonContext,
   failWrites,
   createTestUser,
+  setUserRole,
   seedPosts,
   testEmailSender,
   truncateAll,
@@ -19,6 +20,7 @@ describe("D1 post moderation appeal state", () => {
   it("rolls back manual reversal with its appeal stamps and notices, then closes the appeal without review fields", async () => {
     const author = await createTestUser();
     const moderator = await createTestUser();
+    await setUserRole(moderator.id, "moderator");
     const [target] = await seedPosts(author.id, 1);
     await removePost(anonContext, {
       postId: target.id,
@@ -71,6 +73,7 @@ describe("D1 post moderation appeal state", () => {
   it("commits withdrawal before refusing moderation of an author-deleted legacy post", async () => {
     const author = await createTestUser();
     const moderator = await createTestUser();
+    await setUserRole(moderator.id, "moderator");
     const [target] = await seedPosts(author.id, 1);
     await removePost(anonContext, {
       postId: target.id,

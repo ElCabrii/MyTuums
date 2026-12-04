@@ -10,6 +10,7 @@ import {
   failWrites,
   contextFor,
   createTestUser,
+  setUserRole,
   seedPosts,
   testEmailSender,
   truncateAll,
@@ -21,6 +22,7 @@ afterAll(truncateAll);
 async function removedPostAppeal() {
   const author = await createTestUser();
   const moderator = await createTestUser();
+  await setUserRole(moderator.id, "moderator");
   const [target] = await seedPosts(author.id, 1);
   await removePost(anonContext, {
     postId: target.id,
@@ -40,6 +42,7 @@ describe("atomic D1 appeal review", () => {
   it("rolls back a restoration, both audit rows and notices when the final review stamp fails", async () => {
     const { target, opened } = await removedPostAppeal();
     const reviewer = await createTestUser();
+    await setUserRole(reviewer.id, "moderator");
     const [before] = await db.select().from(appeal).where(eq(appeal.id, opened.appealId));
     const undoReview = await failWrites("update on appeal");
     try {
@@ -82,7 +85,9 @@ describe("atomic D1 appeal review", () => {
   it("commits one of two conflicting reviews with exactly its state, audit, timestamp and notices", async () => {
     const { target, opened } = await removedPostAppeal();
     const first = await createTestUser();
+    await setUserRole(first.id, "moderator");
     const second = await createTestUser();
+    await setUserRole(second.id, "moderator");
     const requests = [
       { outcome: "upheld" as const, actorId: first.id, note: "Decision stands" },
       { outcome: "overturned" as const, actorId: second.id, note: "Restore this post" },

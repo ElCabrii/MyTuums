@@ -2,7 +2,13 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { EmailDeliveryError, type OutgoingEmail } from "@my-tuums/auth";
 import { moderationAction, moderationEmail, post, user } from "@my-tuums/db/schema";
-import { anonContext, createTestUser, failWrites, truncateAll } from "./testing/harness.js";
+import {
+  anonContext,
+  createTestUser,
+  failWrites,
+  setUserRole,
+  truncateAll,
+} from "./testing/harness.js";
 import { closeDb } from "./testing/runtime.js";
 import { removePostEffect, restorePostEffect } from "./moderation-actions.js";
 import { cleanupModerationEmails, deliverModerationEmails } from "./moderation-email.js";
@@ -13,6 +19,7 @@ afterAll(closeDb);
 async function removal() {
   const author = await createTestUser();
   const actor = await createTestUser();
+  await setUserRole(actor.id, "moderator");
   const [target] = await anonContext.db
     .insert(post)
     .values({
