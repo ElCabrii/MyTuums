@@ -855,7 +855,8 @@ export async function listPosts(
   const viewerId = input.viewerId;
   const limit = Math.min(input.limit ?? POST_PAGE_SIZE, POST_PAGE_SIZE_MAX);
 
-  if (input.q && input.q.includes("\u0000")) {
+  // D1 answers these filters with an empty page; Postgres cannot bind a NUL.
+  if ([input.q, input.authorId, input.gameSlug].some((value) => value?.includes("\u0000"))) {
     return { items: [], nextCursor: null, gameMentions: {}, ranking: null };
   }
 

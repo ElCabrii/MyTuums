@@ -26,6 +26,13 @@
    row counts and a checksum for every table, and checks all links between tables.
 6. Set the app's placement to `aws:eu-central-1`, and compare speed before and after on preview.
 7. Add a maintenance mode that blocks writes **and** pauses the minute job.
+8. Check that each Worker's database, bucket and Stream namespace belong to the same
+   environment. Today only the web address and Stream are checked, so a preview Worker could
+   start against the production database.
+9. Set a time limit on database queries. Today a query that never answers holds its
+   connection until the visitor gives up.
+10. Refuse NUL in Better Auth's write endpoints (sign-up name, profile), as the oRPC
+    procedures already do. On Postgres they answer 500 today.
 
 ## Rehearse on preview
 

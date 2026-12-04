@@ -137,4 +137,21 @@ describe("the NUL character in free text", () => {
       call(appRouter.moderation.searchUsers, { q: query }, { context: contextFor(moderator) }),
     ).resolves.toEqual({ items: [] });
   });
+
+  it("answers post.list filters with no matches instead of an error", async () => {
+    const viewer = await createTestUser();
+    const empty = { items: [], nextCursor: null };
+    for (const input of [{ authorId: NUL_TEXT }, { gameSlug: NUL_TEXT }]) {
+      await expect(
+        call(appRouter.post.list, input, { context: contextFor(viewer) }),
+      ).resolves.toMatchObject(empty);
+    }
+    await expect(
+      call(
+        appRouter.post.list,
+        { parentId: randomUUID(), authorId: NUL_TEXT },
+        { context: anonContext },
+      ),
+    ).resolves.toMatchObject(empty);
+  });
 });
