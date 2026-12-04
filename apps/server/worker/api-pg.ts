@@ -1,19 +1,15 @@
 import { ORPCError } from "@orpc/server";
 import { CORSPlugin, SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins";
 import { RPCHandler } from "@orpc/server/fetch";
-import type { PgAuth } from "@my-tuums/auth/pg";
-import { appRouter, createContext, type ApiServices } from "@my-tuums/api/cloudflare-app-pg";
+import { appRouter, type ApiServices, type Context } from "@my-tuums/api/cloudflare-app-pg";
 import { failureDetails, type ApiFailureEvent } from "./api.js";
 
-/**
- * The Postgres RPC handler, built once per isolate. Every request supplies its
- * own services and the session the page gate already read; nothing database
- * shaped lives in module scope.
- */
-export function createWorkerRpc(options: {
-  webOrigin: string;
-  observe: (event: ApiFailureEvent) => void;
-}) {
+/** The Postgres twin of `createWorkerApi`. `session` is the request's one shared lookup. */
+export function createWorkerApiPg(
+  session: (headers: Headers) => Promise<Context["session"]>,
+  services: ApiServices,
+  observe: (event: ApiFailureEvent) => void,
+) {
   const handler = new RPCHandler(appRouter, {
     clientInterceptors: [
       async (requestOptions) => {
@@ -33,7 +29,7 @@ export function createWorkerRpc(options: {
                 error: details.error,
               };
               if (details.code) event.code = details.code;
-              options.observe(event);
+              observe(event);
             } catch {
               /* Logging cannot replace the response. */
             }
@@ -44,7 +40,7 @@ export function createWorkerRpc(options: {
     ],
     plugins: [
       new CORSPlugin({
-        origin: [options.webOrigin],
+        origin: [services.webOrigin],
         credentials: true,
         allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allowHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-CSRF-Token"],
@@ -52,22 +48,9 @@ export function createWorkerRpc(options: {
       new SimpleCsrfProtectionHandlerPlugin(),
     ],
   });
-  return async (
-    request: Request,
-    input: {
-      auth: Pick<PgAuth, "api">;
-      services: ApiServices;
-      sessionSource: Promise<Awaited<ReturnType<PgAuth["api"]["getSession"]>>>;
-      requestId: string;
-    },
-  ): Promise<Response | null> => {
-    const context = await createContext({
-      ...input.services,
-      auth: input.auth,
-      headers: request.headers,
-      requestId: input.requestId,
-      sessionSource: input.sessionSource,
-    });
+  return async (request: Request, requestId: string): Promise<Response | null> => {
+    const { headers } = request;
+    const context: Context = { ...services, session: await session(headers), requestId, headers };
     const result = await handler.handle(request, { prefix: "/rpc", context });
     return result.response ?? null;
   };

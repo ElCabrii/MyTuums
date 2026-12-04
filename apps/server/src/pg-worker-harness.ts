@@ -150,6 +150,14 @@ export async function createPgWorker(options: { connectionString?: string } = {}
       );
       return rows[0]?.n ?? 0;
     },
+    /** Counts the app's statements that read the session table, from Postgres' own log of them. */
+    async sessionReads(): Promise<number> {
+      const { rows } = await database.pool.query<{ n: number }>(
+        `select coalesce(sum(idx_scan + seq_scan), 0)::int as n from pg_stat_user_tables
+         where relname = 'session'`,
+      );
+      return rows[0]?.n ?? 0;
+    },
     async settleWorkerConnections(): Promise<number> {
       for (let attempt = 0; attempt < 40; attempt += 1) {
         const count = await this.workerConnections();

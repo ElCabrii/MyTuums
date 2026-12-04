@@ -55,15 +55,12 @@ export async function createContext({
   auth,
   headers,
   requestId,
-  sessionSource,
   ...services
 }: ApiServices & {
   auth: Pick<PgAuth, "api">;
   headers: Headers;
   requestId: string;
-  /** The request's one session lookup, shared with the page and media gates. */
-  sessionSource?: Promise<Session>;
 }): Promise<Context> {
-  const session = await (sessionSource ?? auth.api.getSession({ headers }));
+  const session = await auth.api.getSession({ headers });
   return { ...services, session, requestId, headers };
 }

@@ -1,7 +1,6 @@
 import type { PgAuth } from "@my-tuums/auth/pg";
-import { pingDb } from "@my-tuums/db/pg";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { createRequestDatabase, type RequestDatabase } from "@my-tuums/db/pg/request-database";
+import { pingDb, type PgDatabase } from "@my-tuums/db/pg";
+import { createRequestScope } from "@my-tuums/db/pg/request-database";
 import {
   type ApiServices,
   canViewGameCoverMedia,
@@ -19,197 +18,63 @@ import { createAccessVerifier } from "../src/access.js";
 import { createPublicHeadTransform } from "../src/public-heads-pg.js";
 import { createWorkerDocumentTransform } from "../src/worker-document.js";
 import { workerResponseHeaders } from "../src/worker-response-headers.js";
-import {
-  createWorkerRequestHandler,
-  type WorkerRequestDependencies,
-} from "../src/worker-request-handler.js";
-import { createWorkerRpc } from "./api-pg.js";
+import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
+import { createWorkerApiPg } from "./api-pg.js";
 import { createWorkerMediaResolver } from "./media.js";
 
 type Session = Awaited<ReturnType<PgAuth["api"]["getSession"]>>;
 
-interface RequestResources {
-  request: RequestDatabase;
-  auth: PgAuth;
-  services: ApiServices;
-  /** The page gate, RPC and media share this one lookup. */
-  session: () => Promise<Session>;
-  closed: boolean;
-}
-
 /**
- * The Postgres application composition. Everything without a database (config,
- * RPC handler, rate limiter, storage, mail, Stream, assets) is built once per
- * isolate; one request database, auth and session lookup are built per request
- * and closed after the response, its body and every waitUntil promise.
+ * The Postgres twin of `createWorkerApplication`: services and auth are built
+ * once per isolate, and each request gets its own connection from the scope.
  */
-export async function createWorkerApplicationPg(options: {
-  connectionString: string;
-  webOrigin: string;
-  createAuth: (db: PgDatabase) => PgAuth;
-  stream: StreamService | null;
-  videoWorkflow: JobWorkflow | null;
-  storage: ApiServices["storage"];
-  rateLimiter: ApiServices["rateLimiter"];
-  emailSender: ApiServices["emailSender"];
-  messageNotifier: ApiServices["messageNotifier"];
-  linkTransport: ApiServices["linkTransport"];
-  appealToken: ApiServices["appealToken"];
-  webPushPublicKey?: string;
-  messageHub: DurableObjectNamespace;
-  assets: { fetch(request: Request): Promise<Response> };
-  bucket: R2Bucket;
-  images: ImagesBinding;
-  access: { teamDomain: string; audience: string } | null;
-  streamOrigins: readonly string[];
-}) {
-  const { webOrigin } = options;
-  const observe = (event: { event: string }) => console.error(event);
-  const responseHeaders = await workerResponseHeaders(options);
-  const rpc = createWorkerRpc({ webOrigin, observe: (event) => console.error(event) });
-  const resources = new WeakMap<Request, RequestResources>();
-
-  const base: WorkerRequestDependencies = {
-    origin: webOrigin,
-    authorizeAccess: options.access
-      ? createAccessVerifier(options.access)
-      : () => Promise.resolve(true),
-    pingDb: () => Promise.resolve(),
-    resolveSession: () => Promise.resolve({ kind: "anonymous" }),
-    handleAuth: () => Promise.resolve(new Response(null, { status: 500 })),
-    handleRpc: () => Promise.resolve(null),
-    resolveMedia: () => Promise.resolve(null),
-    streamMessageEvents: () => Promise.resolve(new Response(null, { status: 500 })),
-    fetchAsset: (request) => options.assets.fetch(request),
-    transformDocument: (response) => Promise.resolve(response),
-    responseHeaders,
-    observe: (event) => console.error(event),
+export async function createWorkerApplicationPg(
+  options: Omit<ApiServices, "db" | "videoUploads" | "videoJobs"> & {
+    connectionString: string;
+    createAuth: (db: PgDatabase) => PgAuth;
+    videoWorkflow: JobWorkflow | null;
+    /** The per-user SSE hub behind `GET /events/messages`. */
+    messageHub: DurableObjectNamespace;
+    assets: { fetch(request: Request): Promise<Response> };
+    bucket: R2Bucket;
+    images: ImagesBinding;
+    stream: StreamService | null;
+    /** Null is reserved for validated public production and the separate loopback-only development entrypoint. */
+    access: { teamDomain: string; audience: string } | null;
+    streamOrigins: readonly string[];
+  },
+) {
+  const scope = createRequestScope(options.connectionString, { applicationName: "mytuums-app" });
+  const { db } = scope;
+  const auth = options.createAuth(db);
+  const jobs = options.videoWorkflow
+    ? createJobDispatcher(db, { video: options.videoWorkflow })
+    : null;
+  const services: ApiServices = {
+    db,
+    webOrigin: options.webOrigin,
+    webPushPublicKey: options.webPushPublicKey,
+    storage: options.storage,
+    videoUploads: options.stream && jobs ? createVideoUploads(db, options.stream, jobs) : null,
+    videoJobs: jobs,
+    rateLimiter: options.rateLimiter,
+    appealToken: options.appealToken,
+    emailSender: options.emailSender,
+    messageNotifier: options.messageNotifier,
+    linkTransport: options.linkTransport,
   };
 
-  const handler = createWorkerRequestHandler(base, (request) => {
-    const resource = resources.get(request);
-    if (!resource) throw new Error("No Postgres request resources.");
-    return dependenciesFor(resource, options, webOrigin, rpc, observe, responseHeaders);
-  });
-
-  return async (request: Request, waitUntil?: (promise: Promise<unknown>) => void) => {
-    const requestDatabase = createRequestDatabase(options.connectionString, {
-      applicationName: "mytuums-app",
-    });
-    const auth = options.createAuth(requestDatabase.db);
-    let session: Promise<Session> | undefined;
-    const sessionOnce = () => (session ??= auth.api.getSession({ headers: request.headers }));
-    const jobs = options.videoWorkflow
-      ? createJobDispatcher(requestDatabase.db, { video: options.videoWorkflow })
-      : null;
-    const services: ApiServices = {
-      db: requestDatabase.db,
-      webOrigin,
-      webPushPublicKey: options.webPushPublicKey,
-      storage: options.storage,
-      videoUploads:
-        options.stream && jobs
-          ? createVideoUploads(requestDatabase.db, options.stream, jobs)
-          : null,
-      videoJobs: jobs,
-      rateLimiter: options.rateLimiter,
-      appealToken: options.appealToken,
-      emailSender: options.emailSender,
-      messageNotifier: options.messageNotifier,
-      linkTransport: options.linkTransport,
-    };
-    const resource: RequestResources = {
-      request: requestDatabase,
-      auth,
-      services,
-      session: sessionOnce,
-      closed: false,
-    };
-    resources.set(request, resource);
-
-    let pending = 0;
-    let handlerDone = false;
-    let bodyDone = false;
-    let streaming = false;
-    const closeWhenDone = async () => {
-      if (resource.closed || !handlerDone || pending > 0) return;
-      if (!streaming && !bodyDone) return;
-      resource.closed = true;
-      resources.delete(request);
-      await requestDatabase.close();
-    };
-    const track = (promise: Promise<unknown>) => {
-      pending += 1;
-      const settled = promise.then(
-        () => undefined,
-        () => undefined,
-      );
-      void settled.finally(() => {
-        pending -= 1;
-        void closeWhenDone();
-      });
-      waitUntil?.(settled);
-      return settled;
-    };
-
-    try {
-      const response = await handler(
-        request,
-        waitUntil ? (promise) => void track(promise) : undefined,
-      );
-      handlerDone = true;
-      const url = new URL(request.url);
-      streaming =
-        url.pathname.startsWith("/events/messages") ||
-        (url.pathname.startsWith("/media/") &&
-          decodeURIComponent(url.pathname).includes("/videos/"));
-      if (streaming) {
-        await closeWhenDone();
-        return response;
-      }
-      if (!response.body) {
-        bodyDone = true;
-        await closeWhenDone();
-        return response;
-      }
-      const tracked = response.body.pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
-            controller.enqueue(chunk);
-          },
-          flush() {
-            bodyDone = true;
-            void closeWhenDone();
-          },
-          cancel() {
-            bodyDone = true;
-            void closeWhenDone();
-          },
-        }),
-      );
-      return new Response(tracked, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: response.headers,
-      });
-    } catch (error) {
-      handlerDone = true;
-      streaming = true;
-      await closeWhenDone();
-      throw error;
-    }
+  // The page gate, RPC and media share one lookup per request.
+  const sessions = new WeakMap<object, Promise<Session>>();
+  const session = (headers: Headers): Promise<Session> => {
+    const key = scope.current();
+    const known = sessions.get(key);
+    if (known) return known;
+    const reading = auth.api.getSession({ headers });
+    sessions.set(key, reading);
+    return reading;
   };
-}
 
-function dependenciesFor(
-  resource: RequestResources,
-  options: Parameters<typeof createWorkerApplicationPg>[0],
-  webOrigin: string,
-  rpc: ReturnType<typeof createWorkerRpc>,
-  observe: (event: { event: string }) => void,
-  responseHeaders: Readonly<Record<string, string>>,
-): WorkerRequestDependencies {
-  const db = resource.services.db;
   const images = createWorkerMediaResolver({
     bucket: options.bucket,
     images: options.images,
@@ -222,28 +87,22 @@ function dependenciesFor(
     },
     observe: (event) => console.error(event),
   });
-  return {
-    origin: webOrigin,
+  const handle = createWorkerRequestHandler({
+    origin: options.webOrigin,
     authorizeAccess: options.access
       ? createAccessVerifier(options.access)
       : () => Promise.resolve(true),
     pingDb: () => pingDb(db),
-    async resolveSession() {
+    async resolveSession(request) {
       try {
-        const session = await resource.session();
-        return session ? { kind: "authenticated", userId: session.user.id } : { kind: "anonymous" };
+        const found = await session(request.headers);
+        return found ? { kind: "authenticated", userId: found.user.id } : { kind: "anonymous" };
       } catch {
         return { kind: "unavailable" };
       }
     },
-    handleAuth: (request) => resource.auth.handler(request),
-    handleRpc: (request, requestId) =>
-      rpc(request, {
-        auth: resource.auth,
-        services: resource.services,
-        sessionSource: resource.session(),
-        requestId,
-      }),
+    handleAuth: (request) => auth.handler(request),
+    handleRpc: createWorkerApiPg(session, services, (event) => console.error(event)),
     async resolveMedia(key, viewerId, request, waitUntil) {
       if (!key.startsWith("videos/")) return images(key, viewerId, request, waitUntil);
       const media = await resolveVideoMedia(db, options.stream, key, viewerId, (event) =>
@@ -257,14 +116,21 @@ function dependenciesFor(
         headers: { ...headers, "content-type": media.contentType },
       });
     },
+    fetchAsset: (request) => options.assets.fetch(request),
+    // The authenticated user's hub instance streams the response; the abort
+    // signal rides the proxied request so a client disconnect reaches the hub.
     streamMessageEvents: (userId, request) =>
       options.messageHub
         .getByName(userId)
         .fetch(new Request("https://message-hub/connect", request)),
-    fetchAsset: (request) => options.assets.fetch(request),
-    transformDocument: (response, request) =>
-      createWorkerDocumentTransform(createPublicHeadTransform(db, webOrigin))(response, request),
-    responseHeaders,
-    observe,
-  };
+    transformDocument: createWorkerDocumentTransform(
+      createPublicHeadTransform(db, options.webOrigin),
+    ),
+    responseHeaders: await workerResponseHeaders(options),
+    observe: (event) => console.error(event),
+  });
+  // No answer reads the database while its body streams, so the connection
+  // closes when the handler and its background tasks are done.
+  return (request: Request, waitUntil?: (promise: Promise<unknown>) => void) =>
+    scope.run((track) => handle(request, track), waitUntil);
 }

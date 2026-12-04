@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema/index.js";
@@ -44,10 +45,8 @@ export interface RequestDatabase {
   close(): Promise<void>;
 }
 
-export function createRequestDatabase(
-  connectionString: string,
-  options: RequestDatabaseOptions = {},
-): RequestDatabase {
+/** One request's connection: opened by its first query, with at most one transaction at a time. */
+function createConnection(connectionString: string, options: RequestDatabaseOptions) {
   const client = new pg.Client({
     connectionString,
     connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5_000,
@@ -57,6 +56,7 @@ export function createRequestDatabase(
   client.on("error", () => {});
   let opening: Promise<void> | undefined;
   let closed = false;
+  let busy = false;
 
   const open = async () => {
     try {
@@ -69,30 +69,22 @@ export function createRequestDatabase(
       throw new DatabaseConnectionError(code);
     }
   };
-  // Drizzle calls only `query`, so connecting there keeps the handle an ordinary one.
-  const send = client.query.bind(client);
-  const lazy = Object.assign(client, {
-    query: async (...args: Parameters<typeof send>) => {
+  return {
+    async query(...args: Parameters<pg.Client["query"]>) {
       if (closed) throw new Error("This request's database is already closed.");
       await (opening ??= open());
-      return send(...args);
+      return client.query(...args);
     },
-  });
-  const db = drizzle(lazy, { schema });
-  const begin = db.transaction.bind(db);
-  let busy = false;
-  // One connection holds one transaction: a second BEGIN would join the first one's work.
-  db.transaction = async (run, config) => {
-    if (busy) throw new Error("This request is already running a transaction.");
-    busy = true;
-    try {
-      return await begin(run, config);
-    } finally {
-      busy = false;
-    }
-  };
-  return {
-    db,
+    /** One connection holds one transaction: a second BEGIN would join the first one's work. */
+    async exclusive<T>(run: () => Promise<T>): Promise<T> {
+      if (busy) throw new Error("This request is already running a transaction.");
+      busy = true;
+      try {
+        return await run();
+      } finally {
+        busy = false;
+      }
+    },
     async close() {
       if (closed) return;
       closed = true;
@@ -102,6 +94,76 @@ export function createRequestDatabase(
         () => false,
       );
       if (connected) await client.end();
+    },
+  };
+}
+
+type Connection = ReturnType<typeof createConnection>;
+
+/** An ordinary Drizzle handle whose queries run on whichever connection `current` names. */
+function handleOver(current: () => Connection): PgDatabase {
+  // Drizzle calls only `query` on a client that is not a pool; this one never connects.
+  const client = Object.assign(new pg.Client(), {
+    query: async (...args: Parameters<pg.Client["query"]>) => current().query(...args),
+  });
+  const db = drizzle(client, { schema });
+  const begin = db.transaction.bind(db);
+  db.transaction = async (run, config) => current().exclusive(() => begin(run, config));
+  return db;
+}
+
+export function createRequestDatabase(
+  connectionString: string,
+  options: RequestDatabaseOptions = {},
+): RequestDatabase {
+  const connection = createConnection(connectionString, options);
+  return { db: handleOver(() => connection), close: () => connection.close() };
+}
+
+export type WaitUntil = (promise: Promise<unknown>) => void;
+
+/**
+ * One database handle for the whole isolate and one connection per request.
+ * A query finds its own request's connection, so services and auth are built
+ * once, yet two requests can never share a transaction. A query outside a
+ * request is refused.
+ */
+export function createRequestScope(connectionString: string, options: RequestDatabaseOptions = {}) {
+  const storage = new AsyncLocalStorage<Connection>();
+  const current = () => {
+    const connection = storage.getStore();
+    if (!connection) throw new Error("A database query ran outside a request.");
+    return connection;
+  };
+  return {
+    db: handleOver(current),
+    /** Identifies the running request, to remember something for exactly as long as it lives. */
+    current: (): object => current(),
+    /** Runs one request. Its connection closes after the answer and every background task. */
+    async run<T>(work: (waitUntil: WaitUntil) => Promise<T>, waitUntil?: WaitUntil): Promise<T> {
+      const connection = createConnection(connectionString, options);
+      const tasks = new Set<Promise<void>>();
+      const track: WaitUntil = (promise) => {
+        const task = promise
+          .then(
+            () => {},
+            () => {},
+          )
+          .finally(() => tasks.delete(task));
+        tasks.add(task);
+      };
+      const finish = async () => {
+        // A task may start another one.
+        while (tasks.size > 0) await Promise.all(tasks);
+        await connection.close();
+      };
+      try {
+        return await storage.run(connection, () => work(track));
+      } finally {
+        const finished = finish();
+        if (waitUntil) waitUntil(finished);
+        else await finished;
+      }
     },
   };
 }

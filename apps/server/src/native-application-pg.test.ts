@@ -66,3 +66,29 @@ it("does not hold a connection while the message stream stays open", async () =>
   expect(await worker.settleWorkerConnections()).toBe(0);
   await reader?.cancel().catch(() => {});
 });
+
+it("refuses a malformed media path like the D1 app, not with an outage", async () => {
+  expect((await worker.fetch("/media/%E0%A4%A")).status).toBe(400);
+  expect((await worker.fetch("/media/a%00b")).status).toBe(404);
+  expect((await worker.fetch("/live")).status).toBe(200);
+});
+
+it("reads the session once for a large signed-in RPC", async () => {
+  const before = await worker.sessionReads();
+  const body = JSON.stringify({ json: { padding: "x".repeat(200_000) } });
+  const response = await worker.fetch("/rpc/me", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "content-length": String(body.length),
+      origin: "https://mytuums.com",
+      "x-csrf-token": "orpc",
+      cookie,
+    },
+    body,
+  });
+  expect(response.status).toBe(200);
+  await response.text();
+  expect(await worker.settleWorkerConnections()).toBe(0);
+  expect((await worker.sessionReads()) - before).toBe(1);
+});

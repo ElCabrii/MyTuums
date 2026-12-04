@@ -4,7 +4,11 @@ import { after, before, test } from "node:test";
 import { sql } from "drizzle-orm";
 import { createPgTestDatabase, pgTestUrl, type PgTestDatabase } from "./testing.js";
 import { user } from "./schema/index.js";
-import { DatabaseConnectionError, withRequestDatabase } from "./request-database.js";
+import {
+  createRequestScope,
+  DatabaseConnectionError,
+  withRequestDatabase,
+} from "./request-database.js";
 
 let db: PgTestDatabase;
 before(async () => {
@@ -143,4 +147,68 @@ void test("a transaction commits, rolls back, and refuses to mix with another", 
       ["after", "first", "kept"],
     );
   });
+});
+
+void test("one shared handle gives each request its own connection and transaction", async () => {
+  const app = `mytuums-scope-${randomUUID()}`;
+  const scope = createRequestScope(pgTestUrl(db.name), { applicationName: app });
+  await assert.rejects(scope.db.execute(sql`select 1`), (error: Error) =>
+    /outside a request/.test(String(error.cause)),
+  );
+  const pid = async () =>
+    (await scope.db.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).rows[0].pid;
+  const requests = await Promise.all(
+    Array.from({ length: 12 }, (_, index) =>
+      scope.run(async () => {
+        const first = await pid();
+        const inside = await scope.db.transaction(async (tx) => {
+          const found = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+          await new Promise((resolve) => setTimeout(resolve, index));
+          return found.rows[0].pid;
+        });
+        return [first, inside, await pid()];
+      }),
+    ),
+  );
+  for (const seen of requests)
+    assert.equal(new Set(seen).size, 1, "a request keeps its connection");
+  assert.equal(new Set(requests.map(([first]) => first)).size, 12, "requests never share one");
+  assert.equal(await openBackends(app), 0);
+});
+
+void test("background work keeps the connection open, then closes it", async () => {
+  const app = `mytuums-wait-${randomUUID()}`;
+  const scope = createRequestScope(pgTestUrl(db.name), { applicationName: app });
+  const background: Promise<unknown>[] = [];
+  let seen = 0;
+  const answer = await scope.run(
+    async (waitUntil) => {
+      await scope.db.execute(sql`select 1`);
+      waitUntil(
+        (async () => {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          await scope.db.execute(sql`select 1`);
+          seen += 1;
+          waitUntil(scope.db.execute(sql`select 1`).then(() => (seen += 1)));
+        })(),
+      );
+      waitUntil(Promise.reject(new Error("a failed task")));
+      return "answer";
+    },
+    (promise) => background.push(promise),
+  );
+  assert.equal(answer, "answer");
+  assert.equal(seen, 0, "the answer does not wait for background work");
+  assert.equal(await openBackends(app), 1);
+  await Promise.all(background);
+  assert.equal(seen, 2);
+  assert.equal(await openBackends(app), 0);
+  await assert.rejects(
+    scope.run(async () => {
+      await scope.db.execute(sql`select 1`);
+      throw new Error("handler failed");
+    }),
+    /handler failed/,
+  );
+  assert.equal(await openBackends(app), 0, "a failed request closes too");
 });
