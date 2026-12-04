@@ -10,6 +10,7 @@ const postgres = [
   "src/native-application-pg-down.test.ts",
   "src/native-load-pg.test.ts",
   "src/native-media-load-pg.test.ts",
+  "src/native-query-timeout-pg.test.ts",
   "src/native-slow-db-pg.test.ts",
 ];
 

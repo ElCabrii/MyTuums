@@ -19,8 +19,40 @@ import type { PgDatabase } from "./client.js";
 export interface RequestDatabaseOptions {
   /** How long `connect()` may take. Defaults to 5 seconds. */
   connectionTimeoutMillis?: number;
+  /**
+   * How long one query may take before it is cut off. Defaults to 10 seconds.
+   * Sent to the server as `statement_timeout` when the connection opens, and
+   * enforced client-side by node-postgres as a backstop (Hyperdrive's
+   * transaction pool resets server session state when a connection returns to
+   * it, so the client timer is the one that always holds). A query that hits
+   * this limit closes its connection and reports `DatabaseConnectionError`,
+   * the same outage the app answers for a stopped database.
+   */
+  queryTimeoutMillis?: number;
   /** Shows up in `pg_stat_activity`; useful for tests and diagnostics. */
   applicationName?: string;
+}
+
+/** The app's limit; jobs pass a longer one. */
+export const DEFAULT_QUERY_TIMEOUT_MILLIS = 10_000;
+
+/** The subset of a driver error this boundary reads. */
+interface QueryFailure {
+  code?: string;
+  message?: string;
+}
+
+/** True for the two ways a query can be cut off: server statement_timeout and the client read timer. */
+function queryTimeoutCode(error: QueryFailure): string | undefined {
+  if (error.code === "57014") return error.code; // canceling statement due to statement timeout
+  if (error.message === "Query read timeout") return "ETIMEDOUT";
+  return undefined;
+}
+
+/** A driver error as the two fields above, without trusting the rest of the object. */
+function queryFailure(error: Error): QueryFailure {
+  const code = "code" in error ? String(error.code) : undefined;
+  return { code, message: error.message };
 }
 
 /**
@@ -47,9 +79,13 @@ export interface RequestDatabase {
 
 /** One request's connection: opened by its first query, with at most one transaction at a time. */
 function createConnection(connectionString: string, options: RequestDatabaseOptions) {
+  const queryTimeoutMillis = options.queryTimeoutMillis ?? DEFAULT_QUERY_TIMEOUT_MILLIS;
   const client = new pg.Client({
     connectionString,
     connectionTimeoutMillis: options.connectionTimeoutMillis ?? 5_000,
+    // The backstop: node-postgres rejects a query this many milliseconds after
+    // asking, even when the server never answers.
+    query_timeout: queryTimeoutMillis,
     application_name: options.applicationName,
   });
   // A lost connection also emits "error", which would crash the process. Queries still reject.
@@ -61,6 +97,12 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
   const open = async () => {
     try {
       await client.connect();
+      // Hyperdrive supports SET for one transaction or query but resets the
+      // session when the pooled connection is reused. This still bounds a
+      // direct connection, and the client-side timer above is the backstop.
+      await client
+        .query(`set statement_timeout = ${Math.trunc(queryTimeoutMillis)}`)
+        .catch(() => {});
     } catch (error) {
       await client.end().catch(() => {});
       // SAFETY: node-postgres sets `code` to a SQLSTATE or errno string on
@@ -73,7 +115,19 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
     async query(...args: Parameters<pg.Client["query"]>) {
       if (closed) throw new Error("This request's database is already closed.");
       await (opening ??= open());
-      return client.query(...args);
+      try {
+        // The overload set types a spread call as the callback form; at
+        // runtime Drizzle always awaits the returned promise.
+        return await Promise.resolve(client.query(...args));
+      } catch (error) {
+        const code = error instanceof Error ? queryTimeoutCode(queryFailure(error)) : undefined;
+        if (code === undefined) throw error;
+        // A timed-out server query can still be running. Closing the socket
+        // ends it in PostgreSQL and leaves no connection behind.
+        closed = true;
+        await client.end().catch(() => {});
+        throw new DatabaseConnectionError(code);
+      }
     },
     /** One connection holds one transaction: a second BEGIN would join the first one's work. */
     async exclusive<T>(run: () => Promise<T>): Promise<T> {

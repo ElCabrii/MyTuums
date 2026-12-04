@@ -97,6 +97,62 @@ void test("a failed connect is a clear, credential-free error", async () => {
   }
 });
 
+void test("a query held by pg_sleep ends within the limit and reports an outage", async () => {
+  const app = `mytuums-sleep-${randomUUID()}`;
+  const started = Date.now();
+
+  try {
+    await withRequestDatabase(
+      pgTestUrl(db.name),
+      (request) => request.db.execute(sql`select pg_sleep(30)`),
+      { applicationName: app, queryTimeoutMillis: 1_000 },
+    );
+    assert.fail("expected the query to be cut off");
+  } catch (failure) {
+    // Drizzle wraps what the driver throws; the driver error is the cause.
+    const error = failure instanceof Error ? failure.cause : failure;
+    if (!(error instanceof DatabaseConnectionError)) throw failure;
+  }
+
+  assert.ok(Date.now() - started < 3_000, "the limit plus two seconds must be enough");
+  assert.equal(await openBackends(`${app}%`), 0, "a timed-out request leaves no backend");
+});
+
+void test("a query blocked by another connection's lock ends within the limit", async () => {
+  const app = `mytuums-lock-${randomUUID()}`;
+  const blocker = await db.pool.connect();
+  const started = Date.now();
+  let held = true;
+  const release = async () => {
+    if (!held) return;
+    held = false;
+    await blocker.query("rollback").catch(() => {});
+    blocker.release();
+  };
+  // If the limit does not fire, release anyway so the suite fails instead of hanging.
+  const fallback = setTimeout(() => void release(), 5_000);
+  try {
+    await blocker.query("begin");
+    await blocker.query('lock table "user" in access exclusive mode');
+    await assert.rejects(
+      withRequestDatabase(
+        pgTestUrl(db.name),
+        (request) => request.db.execute(sql`select id from "user" limit 1`),
+        { applicationName: app, queryTimeoutMillis: 1_000 },
+      ),
+      (failure: Error) => {
+        const error = failure.cause instanceof Error ? failure.cause : failure;
+        return error instanceof DatabaseConnectionError;
+      },
+    );
+    assert.ok(Date.now() - started < 3_000, "the limit plus two seconds must be enough");
+    assert.equal(await openBackends(`${app}%`), 0, "a timed-out request leaves no backend");
+  } finally {
+    clearTimeout(fallback);
+    await release();
+  }
+});
+
 void test("building a query opens nothing, and the first await opens one connection", async () => {
   const app = `mytuums-first-${randomUUID()}`;
   await withRequestDatabase(

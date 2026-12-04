@@ -54,6 +54,14 @@ type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED"> & {
 
 type JobParams = { entityId: string };
 
+/**
+ * Longer than a visitor's ten seconds. The slowest measured job query is the
+ * catalog sync's 100-row upsert batch at 12 ms for the real 5,000-game catalog,
+ * so 30 s leaves large headroom while staying below Hyperdrive's 60-second
+ * statement ceiling — the job sees our timeout, not the platform's blind cut.
+ */
+const JOB_QUERY_TIMEOUT_MILLIS = 30_000;
+
 function streamService(env: PgJobsEnv) {
   return createStreamService({
     binding: env.STREAM,
@@ -64,7 +72,10 @@ function streamService(env: PgJobsEnv) {
 }
 
 function withDb<T>(env: PgJobsEnv, work: (db: PgDatabase) => Promise<T>): Promise<T> {
-  return withRequestDatabase(env.HYPERDRIVE.connectionString, (request) => work(request.db));
+  return withRequestDatabase(env.HYPERDRIVE.connectionString, (request) => work(request.db), {
+    applicationName: "mytuums-jobs",
+    queryTimeoutMillis: JOB_QUERY_TIMEOUT_MILLIS,
+  });
 }
 
 export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
