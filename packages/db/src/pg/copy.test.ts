@@ -408,7 +408,8 @@ values
    ${at(408)}, null);
 
 insert into push_subscription (id, user_id, session_id, endpoint, application_server_key)
-values ('sub-alice', 'u-alice', 's-alice', 'https://push.example/alice', 'key-alice');
+values ('sub-alice', 'u-alice', 's-alice', 'https://push.example/alice', 'key-alice'),
+  ('sub-carol', 'u-carol', 's-carol', 'https://push.example/carol', 'key-carol');
 
 insert into notification (id, recipient_id, actor_id, type, post_id, action_id, video_id,
   created_at)
@@ -417,7 +418,8 @@ values
   ('n-follow', 'u-alice', 'u-bob', 'follow', null, null, null, ${at(501)}),
   ('n-moderation', 'u-bob', null, 'moderation', null, 'a-removed', null, ${at(502)}),
   ('n-video', 'u-bob', null, 'video_failed', null, null, 'v-failed', ${at(503)}),
-  ('n-quote', 'u-alice', 'u-bob', 'quote', 'p-quote', null, null, ${at(504)});
+  ('n-quote', 'u-alice', 'u-bob', 'quote', 'p-quote', null, null, ${at(504)}),
+  ('n-carol', 'u-carol', 'u-bob', 'follow', null, null, null, ${at(505)});
 
 insert into notification_last_seen (recipient_id, seen_at)
 values ('u-alice', ${at(400)});
@@ -507,10 +509,12 @@ void test("copies every table and every changed shape, then compares", async () 
   assert.equal(result.target.session.rows, 2);
   assert.equal(result.target.account.rows, 2);
   assert.equal(result.target.report.rows, 3);
-  assert.equal(result.target.notification.rows, 5);
+  assert.equal(result.target.notification.rows, 6);
   assert.equal(result.target.push_delivery.rows, 2);
   assert.equal(result.sourceRows.rate_limit, 1);
   assert.match(logs.join("\n"), /session: 1 rows belong to a banned account/);
+  assert.match(logs.join("\n"), /push_subscription: 1 rows belong to a banned account/);
+  assert.match(logs.join("\n"), /push_delivery: 1 rows belong to a banned account/);
   assert.match(logs.join("\n"), /rate_limit: 1 rows are not copied/);
   assert.match(logs.join("\n"), /Copy complete/);
 
@@ -613,6 +617,14 @@ void test("copies every table and every changed shape, then compares", async () 
 
   const bannedSession = await shared.pool.query(`select 1 from session where user_id = 'u-carol'`);
   assert.equal(bannedSession.rowCount, 0);
+  const bannedSubscription = await shared.pool.query(
+    `select 1 from push_subscription where user_id = 'u-carol'`,
+  );
+  assert.equal(bannedSubscription.rowCount, 0);
+  const bannedDelivery = await shared.pool.query(
+    `select 1 from push_delivery where notification_id = 'n-carol'`,
+  );
+  assert.equal(bannedDelivery.rowCount, 0);
   const expiredSession = await shared.pool.query(`select 1 from session where id = 's-dave'`);
   assert.equal(expiredSession.rowCount, 1);
 

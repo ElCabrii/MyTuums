@@ -330,10 +330,28 @@ function plan(source: string, table: PgTable, overrides: PlanOverrides = {}): Ta
 const selectAll = (table: string) => () => ({ text: `select * from "${table}"`, params: [] });
 
 // Sessions of a currently banned account are refused by Postgres's own trigger;
-// copy only the ones that are still legitimate.
+// copy only the ones that are still legitimate. Their subscriptions and
+// deliveries go with them (a session delete cascades in normal operation).
+export const bannedSessionSql = (sessionColumn: string): string => `exists (
+  select 1 from "session" sess join "user" u on u.id = sess.user_id
+  where sess.id = ${sessionColumn} and u.banned = 1
+    and (u.ban_expires is null or u.ban_expires > ?))`;
+
 const sessionQuery = (now: number): PlanQuery => ({
-  text: `select s.* from "session" s where not exists (
-    select 1 from "user" u where u.id = s.user_id and u.banned = 1
+  text: `select s.* from "session" s where not ${bannedSessionSql("s.id")}`,
+  params: [now],
+});
+
+const pushSubscriptionQuery = (now: number): PlanQuery => ({
+  text: `select p.* from "push_subscription" p where not ${bannedSessionSql("p.session_id")}`,
+  params: [now],
+});
+
+const pushDeliveryQuery = (now: number): PlanQuery => ({
+  text: `select d.* from "push_delivery" d where not exists (
+    select 1 from "push_subscription" p join "session" s on s.id = p.session_id
+    join "user" u on u.id = s.user_id
+    where p.id = d.subscription_id and u.banned = 1
       and (u.ban_expires is null or u.ban_expires > ?))`,
   params: [now],
 });
@@ -410,8 +428,8 @@ export const PLANS: TablePlan[] = [
   plan("appeal", schema.appeal),
   plan("notification", schema.notification),
   plan("notification_last_seen", schema.notificationLastSeen),
-  plan("push_subscription", schema.pushSubscription),
-  plan("push_delivery", schema.pushDelivery),
+  plan("push_subscription", schema.pushSubscription, { query: pushSubscriptionQuery }),
+  plan("push_delivery", schema.pushDelivery, { query: pushDeliveryQuery }),
   plan("link_card", schema.linkCard),
   plan("conversation", schema.conversation),
   plan("conversation_participant", schema.conversationParticipant),

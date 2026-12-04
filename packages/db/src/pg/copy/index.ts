@@ -9,6 +9,7 @@ import {
 } from "../../../scripts/pg-target.js";
 import { addSummaries, Checksum, emptySummary, summariesEqual, type Summary } from "./checksum.js";
 import {
+  bannedSessionSql,
   checkRow,
   DERIVED_CHECKS,
   FOREIGN_KEYS,
@@ -269,6 +270,31 @@ function readReport(source: DatabaseSync, now: number, log: (line: string) => vo
   );
   if (bannedSessions > 0) {
     warnings.push(`session: ${bannedSessions} rows belong to a banned account and are not copied`);
+  }
+
+  const bannedSubscriptions = scalarCount(
+    source,
+    `select count(*) as n from "push_subscription" p where ${bannedSessionSql("p.session_id")}`,
+    [now],
+  );
+  if (bannedSubscriptions > 0) {
+    warnings.push(
+      `push_subscription: ${bannedSubscriptions} rows belong to a banned account's session and are not copied`,
+    );
+  }
+  const bannedDeliveries = scalarCount(
+    source,
+    `select count(*) as n from "push_delivery" d where exists (
+       select 1 from "push_subscription" p join "session" s on s.id = p.session_id
+       join "user" u on u.id = s.user_id
+       where p.id = d.subscription_id and u.banned = 1
+         and (u.ban_expires is null or u.ban_expires > ?))`,
+    [now],
+  );
+  if (bannedDeliveries > 0) {
+    warnings.push(
+      `push_delivery: ${bannedDeliveries} rows belong to a banned account's session and are not copied`,
+    );
   }
 
   log("Report (D1 source, before any write):");
