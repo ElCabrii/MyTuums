@@ -96,14 +96,31 @@ export const messageGroupRouter = {
   leaveGroup: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput)
-    .handler(async ({ input, context }) =>
-      leaveGroup(context.db, input.conversationId, context.user.id),
-    ),
+    .handler(async ({ input, context }) => {
+      const left = await leaveGroup(context.db, input.conversationId, context.user.id);
+      await publishMessageEvent(context.messageNotifier, context.user.id, {
+        kind: "revoked",
+        conversationId: input.conversationId,
+      });
+      await notifyConversation(context, input.conversationId, "conversation");
+      return left;
+    }),
 
   removeMember: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.follow))
     .input(groupInput.extend({ userId: z.string().min(1) }))
-    .handler(async ({ input, context }) =>
-      removeGroupMember(context.db, input.conversationId, context.user.id, input.userId),
-    ),
+    .handler(async ({ input, context }) => {
+      const removed = await removeGroupMember(
+        context.db,
+        input.conversationId,
+        context.user.id,
+        input.userId,
+      );
+      await publishMessageEvent(context.messageNotifier, input.userId, {
+        kind: "revoked",
+        conversationId: input.conversationId,
+      });
+      await notifyConversation(context, input.conversationId, "conversation");
+      return removed;
+    }),
 };

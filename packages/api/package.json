@@ -52,6 +52,10 @@
       "types": "./src/games-fixture.ts",
       "default": "./src/games-fixture.ts"
     },
+    "./pg/games-fixture": {
+      "types": "./src/pg/games-fixture.ts",
+      "default": "./src/pg/games-fixture.ts"
+    },
     "./r2-storage": {
       "types": "./src/r2-storage.ts",
       "default": "./src/r2-storage.ts"

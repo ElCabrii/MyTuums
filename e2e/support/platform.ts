@@ -2,10 +2,15 @@ import { Miniflare, type WorkerOptions } from "miniflare";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createPgDatabase, createPgPool, type PgDatabase } from "@my-tuums/db/pg";
+import { pgTestUrl } from "@my-tuums/db/pg/testing";
 import { createDatabase } from "@my-tuums/db";
-import { E2E_BUCKET_NAME, E2E_DATABASE_ID } from "../constants.js";
+import { E2E_BUCKET_NAME, E2E_DATABASE_ID, E2E_PG_DATABASE } from "../constants.js";
 
 const root = fileURLToPath(new URL("../.wrangler/e2e_test", import.meta.url));
+
+/** Which store this run uses. Postgres is the default; `E2E_DATABASE=d1` keeps D1. */
+export const e2eStore: "d1" | "pg" = process.env.E2E_DATABASE === "d1" ? "d1" : "pg";
 
 export function assertTestPlatform(): void {
   if (
@@ -14,6 +19,11 @@ export function assertTestPlatform(): void {
     basename(root) !== "e2e_test"
   ) {
     throw new Error("Refusing to use non-test platform resources.");
+  }
+  if (e2eStore === "pg") {
+    if (!E2E_PG_DATABASE.endsWith("_test")) throw new Error("Refusing a non-test database name.");
+    // Throws unless the host is loopback and the name ends in `_test`.
+    pgTestUrl(E2E_PG_DATABASE);
   }
 }
 
@@ -47,29 +57,35 @@ export async function createE2eRuntime(workers: WorkerOptions[], port = 0) {
   }
 }
 
-async function connect() {
-  const local = await createE2eRuntime([
-    {
-      config: {
-        name: "e2e-fixtures",
-        type: "worker",
-        compatibilityDate: "2026-09-11",
-        manifest: {
-          mainModule: "index.js",
-          modules: {
-            "index.js": {
-              type: "esm",
-              contents:
-                "export default { fetch() { return new Response(null, { status: 404 }); } }",
-            },
+function workerConfig(
+  name: string,
+  env: NonNullable<WorkerOptions["config"]>["env"],
+): WorkerOptions {
+  return {
+    config: {
+      name,
+      type: "worker",
+      compatibilityDate: "2026-09-11",
+      manifest: {
+        mainModule: "index.js",
+        modules: {
+          "index.js": {
+            type: "esm",
+            contents: "export default { fetch() { return new Response(null, { status: 404 }); } }",
           },
         },
-        env: {
-          DB: { type: "d1", id: E2E_DATABASE_ID },
-          MEDIA: { type: "r2", name: E2E_BUCKET_NAME, jurisdiction: "eu" },
-        },
       },
+      env,
     },
+  };
+}
+
+async function connectD1() {
+  const local = await createE2eRuntime([
+    workerConfig("e2e-fixtures", {
+      DB: { type: "d1", id: E2E_DATABASE_ID },
+      MEDIA: { type: "r2", name: E2E_BUCKET_NAME, jurisdiction: "eu" },
+    }),
   ]);
   try {
     const binding = await local.runtime.getD1Database("DB", "e2e-fixtures");
@@ -81,10 +97,52 @@ async function connect() {
   }
 }
 
-let platform: ReturnType<typeof connect> | undefined;
+/**
+ * Postgres runs share one database named by the E2E server, which creates and
+ * migrates it. This process only opens a pool; the R2 bucket still comes from
+ * miniflare's shared local storage.
+ */
+async function connectPg() {
+  const local = await createE2eRuntime([
+    workerConfig("e2e-fixtures", {
+      MEDIA: { type: "r2", name: E2E_BUCKET_NAME, jurisdiction: "eu" },
+    }),
+  ]);
+  try {
+    const bucket = await local.runtime.getR2Bucket("MEDIA", "e2e-fixtures");
+    const pool = createPgPool(pgTestUrl(E2E_PG_DATABASE));
+    const pgDb = createPgDatabase(pool);
+    return {
+      // SAFETY: the D1 database helpers only run when e2eStore is "d1"; this
+      // value is never read in a Postgres run.
+      db: undefined as never,
+      pgDb,
+      bucket,
+      dispose: async () => {
+        await pool.end();
+        await local.dispose();
+      },
+    };
+  } catch (error) {
+    await local.dispose();
+    throw error;
+  }
+}
+
+let platform: ReturnType<typeof connectD1> | ReturnType<typeof connectPg> | undefined;
 export function testPlatform() {
-  platform ??= connect();
+  if (!platform) {
+    assertTestPlatform();
+    platform = e2eStore === "d1" ? connectD1() : connectPg();
+  }
   return platform;
+}
+
+/** The Postgres handle for the helpers, refusing a D1 run. */
+export async function testPgDatabase(): Promise<PgDatabase> {
+  const current = await testPlatform();
+  if (!("pgDb" in current)) throw new Error("E2E_DATABASE=d1 has no Postgres database.");
+  return current.pgDb;
 }
 
 /** The setup process and each Playwright worker release their own registry client. */

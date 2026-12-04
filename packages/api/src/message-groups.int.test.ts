@@ -327,3 +327,34 @@ it("invitation budgets count recipients across groups rather than creation reque
     ),
   ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });
+
+it("tells the removed member and the remaining members when someone is removed", async () => {
+  const a = contextFor(await createTestUser());
+  const b = contextFor(await createTestUser());
+  const c = contextFor(await createTestUser());
+  const { conversationId } = await call(
+    appRouter.message.createGroup,
+    { name: "Removal events", recipientIds: [b.session!.user.id, c.session!.user.id] },
+    { context: a },
+  );
+  await call(appRouter.message.join, { conversationId }, { context: b });
+  await call(appRouter.message.join, { conversationId }, { context: c });
+  recordedMessageEvents.length = 0;
+
+  await call(
+    appRouter.message.removeMember,
+    { conversationId, userId: b.session!.user.id },
+    { context: a },
+  );
+
+  expect(
+    recordedMessageEvents
+      .filter(({ event }) => event.kind === "revoked")
+      .map(({ userId }) => userId),
+  ).toContain(b.session!.user.id);
+  expect(
+    recordedMessageEvents.some(
+      ({ event }) => event.kind === "conversation" && event.conversationId === conversationId,
+    ),
+  ).toBe(true);
+});
