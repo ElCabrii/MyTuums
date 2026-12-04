@@ -93,7 +93,11 @@ function addScriptNonce(policy: string): string {
 
 interface HttpEnv {
   Bindings: { waitUntil: ((promise: Promise<unknown>) => void) | undefined };
-  Variables: { requestId: string; declared: number | null };
+  Variables: {
+    requestId: string;
+    declared: number | null;
+    deps: WorkerRequestDependencies;
+  };
 }
 
 function payloadTooLarge(c: Context<HttpEnv>): Response {
@@ -208,7 +212,18 @@ export async function boundedRequest(request: Request, limit: number): Promise<R
  * Routes and middleware run in registration order, which is the HTTP route order
  * documented in docs/architecture.md: edit that order only together with the doc.
  */
-export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
+/**
+ * Postgres needs a database and auth per request. A scope builds those
+ * dependencies from the original Request; D1 passes none and keeps one set.
+ */
+export type WorkerRequestScope = (
+  request: Request,
+) => WorkerRequestDependencies | Promise<WorkerRequestDependencies>;
+
+export function createWorkerRequestHandler(
+  deps: WorkerRequestDependencies,
+  scope?: WorkerRequestScope,
+) {
   const origin = new URL(deps.origin).origin;
   let largeRpcInFlight = 0;
 
@@ -236,6 +251,9 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   app.use(async (c, next) => {
     const requestId = crypto.randomUUID();
     c.set("requestId", requestId);
+    // The first middleware is the one place the per-request dependencies are
+    // resolved, so the page gate, RPC, media and health all share them.
+    c.set("deps", scope ? await scope(c.req.raw) : deps);
     try {
       await next();
     } catch (error) {
@@ -276,7 +294,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
 
   // Reject alternate hosts even if someone presents a valid Access token there.
   app.use(async (c, next) => {
-    if (new URL(c.req.url).origin !== origin || !(await deps.authorizeAccess(c.req.raw)))
+    if (new URL(c.req.url).origin !== origin || !(await c.get("deps").authorizeAccess(c.req.raw)))
       return reply(404, "Not found");
     return next();
   });
@@ -295,14 +313,14 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   });
 
   const probe =
-    (check?: () => Promise<void>): MiddlewareHandler<HttpEnv> =>
+    (check?: (c: Context<HttpEnv>) => Promise<void>): MiddlewareHandler<HttpEnv> =>
     async (c, next) => {
       // Exact match only: with a query string this is an ordinary gated page.
       if (new URL(c.req.url).search) return next();
       if (c.req.method !== "GET" && c.req.method !== "HEAD")
         return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
       try {
-        await check?.();
+        await check?.(c);
         return Response.json({ status: "ok" });
       } catch {
         return Response.json({ status: "error", reason: "database unreachable" }, { status: 503 });
@@ -311,7 +329,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   app.all("/live", probe());
   app.all(
     "/health",
-    probe(() => deps.pingDb()),
+    probe((c) => c.get("deps").pingDb()),
   );
 
   app.all("/api/auth/admin/*", () => reply(404, "Not found"));
@@ -332,7 +350,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   app.all("/api/auth/*", (c) => {
     const declared = c.get("declared");
     if (declared !== null && declared > WORKER_AUTH_MAX_BODY_BYTES) return payloadTooLarge(c);
-    return handleBoundedAuth(c.req.raw, (bounded) => deps.handleAuth(bounded));
+    return handleBoundedAuth(c.req.raw, (bounded) => c.get("deps").handleAuth(bounded));
   });
 
   app.all("/rpc/*", async (c) => {
@@ -344,7 +362,9 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     if (c.req.path === appealPath && large)
       return unknownLength ? reply(411, "Length required") : payloadTooLarge(c);
     if (large) {
-      const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+      const session = hasSessionCookie(request)
+        ? await c.get("deps").resolveSession(request)
+        : null;
       if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
       if (largeRpcInFlight >= WORKER_LARGE_RPC_CAPACITY) return reply(503, "Server busy");
       largeRpcInFlight += 1;
@@ -354,7 +374,9 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
         request,
         large ? RPC_MAX_BODY_BYTES : RPC_SMALL_BODY_BYTES,
       );
-      return (await deps.handleRpc(bounded, c.get("requestId"))) ?? reply(404, "Not found");
+      return (
+        (await c.get("deps").handleRpc(bounded, c.get("requestId"))) ?? reply(404, "Not found")
+      );
     } finally {
       if (large) largeRpcInFlight -= 1;
     }
@@ -364,19 +386,21 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     const request = c.req.raw;
     if (request.method !== "GET" && request.method !== "HEAD")
       return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
-    const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+    const session = hasSessionCookie(request) ? await c.get("deps").resolveSession(request) : null;
     if (session?.kind === "unavailable") return reply(503, "Service unavailable");
     // Pass the decoded, unnormalized key to its authorizer: normalization must
     // never turn a traversal-shaped object key into a valid stored object.
     const decoded = decodeURIComponent(new URL(request.url).pathname);
     const key = decoded.startsWith("/media/") ? decoded.slice("/media/".length) : "";
     return key
-      ? ((await deps.resolveMedia(
-          key,
-          session?.kind === "authenticated" ? session.userId : null,
-          request,
-          c.env.waitUntil,
-        )) ?? reply(404, "Not found"))
+      ? ((await c
+          .get("deps")
+          .resolveMedia(
+            key,
+            session?.kind === "authenticated" ? session.userId : null,
+            request,
+            c.env.waitUntil,
+          )) ?? reply(404, "Not found"))
       : reply(404, "Not found");
   });
 
@@ -393,10 +417,10 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   app.all("/events/messages/*", async (c) => {
     const request = c.req.raw;
     if (request.method !== "GET") return reply(405, "Method not allowed", { Allow: "GET" });
-    const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+    const session = hasSessionCookie(request) ? await c.get("deps").resolveSession(request) : null;
     if (session?.kind === "unavailable") return reply(503, "Service unavailable");
     if (!session || session.kind !== "authenticated") return reply(401, "Unauthorized");
-    return deps.streamMessageEvents(session.userId, request);
+    return c.get("deps").streamMessageEvents(session.userId, request);
   });
 
   app.all("*", async (c) => {
@@ -407,7 +431,9 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
 
     const isAsset = assetPath(url.pathname);
     if (!isAsset && !isSignedOutPath(url.pathname)) {
-      const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+      const session = hasSessionCookie(request)
+        ? await c.get("deps").resolveSession(request)
+        : null;
       // Only page presentation fails open on a database outage. API and media
       // authorization still fail closed, so a shell cannot grant data access.
       if (!session || session.kind === "anonymous")
@@ -415,14 +441,16 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
           Location: `/login?redirect=${encodeURIComponent(url.pathname + url.search)}`,
         });
     }
-    const asset = await deps.fetchAsset(request);
+    const asset = await c.get("deps").fetchAsset(request);
     if (asset.status !== 404) return asset;
     if (isAsset || url.pathname.startsWith("/assets/")) return asset;
     const documentUrl = new URL("/index.html", origin);
     const documentHeaders = new Headers(request.headers);
     documentHeaders.set("accept-encoding", "identity");
-    const document = await deps.fetchAsset(new Request(documentUrl, { headers: documentHeaders }));
-    return document.ok ? deps.transformDocument(document, request) : document;
+    const document = await c
+      .get("deps")
+      .fetchAsset(new Request(documentUrl, { headers: documentHeaders }));
+    return document.ok ? c.get("deps").transformDocument(document, request) : document;
   });
 
   return (request: Request, waitUntil?: (promise: Promise<unknown>) => void): Promise<Response> =>

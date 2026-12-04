@@ -26,3 +26,6 @@ export const appRouter = {
   moderation: moderationRouter,
   video: videoRouter,
 };
+
+/** The inferred Postgres router type, for callers that import the contract. */
+export type AppRouter = typeof appRouter;

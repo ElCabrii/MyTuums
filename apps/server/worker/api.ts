@@ -22,7 +22,7 @@ const databaseCode = z.object({ code: z.string().regex(/^[A-Z0-9_]{1,40}$/) });
 const causedByDatabaseCode = z.object({ cause: databaseCode });
 
 /** Everything else the error might carry — message, SQL, parameters — stays out. */
-function failureDetails(cause: unknown) {
+export function failureDetails(cause: unknown) {
   const name = cause instanceof Error ? cause.constructor.name : "Error";
   return {
     error: errorName.safeParse(name).success ? name : "Error",

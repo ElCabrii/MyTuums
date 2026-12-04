@@ -49,7 +49,7 @@ import { translateGameSummary } from "./translate-summary.js";
 type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED"> & {
   GAME_TRANSLATION_ENABLED: string;
   WEB_PUSH_PRIVATE_JWK?: string;
-  DATABASE_URL: string;
+  HYPERDRIVE: Hyperdrive;
 };
 
 type JobParams = { entityId: string };
@@ -64,7 +64,7 @@ function streamService(env: PgJobsEnv) {
 }
 
 function withDb<T>(env: PgJobsEnv, work: (db: PgDatabase) => Promise<T>): Promise<T> {
-  return withRequestDatabase(env.DATABASE_URL, (request) => work(request.db));
+  return withRequestDatabase(env.HYPERDRIVE.connectionString, (request) => work(request.db));
 }
 
 export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
