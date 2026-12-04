@@ -16,11 +16,12 @@ const previewHyperdrive = "11111111-1111-4111-8111-111111111111";
 const productionHyperdrive = "e4a770d08e474ca2bccfac26ff05eaaf";
 const environment: PgEnvironment = {
   host: "db.example.test",
+  branch: "previewbranch1",
   appRole: "mytuums_test_app",
   hyperdriveId: previewHyperdrive,
 };
 const migrationTarget: PgTarget = {
-  url: "postgres://user:do-not-print@db.example.test/mytuums",
+  url: "postgres://postgres.previewbranch1:do-not-print@db.example.test/mytuums",
   host: "db.example.test",
   database: "mytuums",
   direct: true,
@@ -102,6 +103,27 @@ void test("an unrecorded, mismatched or pooled migration target refuses", () => 
   );
   assert.throws(() =>
     assertMigrationTarget("preview", { ...migrationTarget, direct: false }, environment),
+  );
+  assert.doesNotThrow(() => assertMigrationTarget("preview", migrationTarget, environment));
+});
+
+void test("a login for another branch on the same host refuses", () => {
+  // PlanetScale routes by the branch id after the dot in the user name, so
+  // preview and production can share one host.
+  for (const user of ["postgres.productionbranch", "postgres", "previewbranch1"]) {
+    assert.throws(
+      () =>
+        assertMigrationTarget(
+          "preview",
+          { ...migrationTarget, url: `postgres://${user}:do-not-print@db.example.test/mytuums` },
+          environment,
+        ),
+      (error: Error) => /branch/.test(error.message) && !error.message.includes("do-not-print"),
+      user,
+    );
+  }
+  assert.throws(() =>
+    assertMigrationTarget("preview", migrationTarget, { ...environment, branch: "<record it>" }),
   );
 });
 

@@ -123,9 +123,12 @@ minute Cron schedule so durable video, notification and game-sync recovery
 continues after deployment.
 
 For the Postgres deployment, add `--database=pg` and put the migration login's
-direct connection in `MIGRATION_DATABASE_URL`. The command records each
-target's migration host and app role in `packages/db/pg-environments.json`; a
-host that does not match, a pooled address, the placeholder Hyperdrive id or a
+direct connection in `MIGRATION_DATABASE_URL`. The migration login is
+PlanetScale's default `postgres` role, so it owns every table. Each target's
+host, PlanetScale branch id (the part after the dot in a login's user name,
+for example `postgres.<branch id>`) and app role are recorded in
+`packages/db/pg-environments.json`; a host or branch that does not match, a
+pooled address, the placeholder Hyperdrive id or a
 database/bucket marker naming another environment refuses before anything is
 deployed. `--dry-run` prints the plan without running it:
 
@@ -135,8 +138,11 @@ MIGRATION_DATABASE_URL=... pnpm --filter @my-tuums/db deploy:preview --target=pr
 pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg --dry-run
 ```
 
-The owner creates the app login in the PlanetScale console (no password is
-handled by the repository) and fills its name in `pg-environments.json`.
+The owner creates the app login in the PlanetScale console under Settings >
+Roles > New role, with **no** inherited permissions: `pg_read_all_data` or
+`pg_write_all_data` would bypass the grants and let the app write the identity
+marker and the migration history. `pnpm db:grant:pg` grants exactly what the app
+needs. No password is handled by the repository.
 
 GitHub Actions runs that same command after the target's required checks
 pass for the exact pushed commit. `main` targets production and

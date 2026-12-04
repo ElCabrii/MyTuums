@@ -45,18 +45,21 @@
 
 ## Owner commands
 
-1. Fill each environment's `host` and `appRole` in `packages/db/pg-environments.json`.
-   The host is PlanetScale's Postgres host; no password goes in the file.
-2. Create each app login in the PlanetScale console (`CREATE ROLE mytuums_preview_app LOGIN;`
-   and `CREATE ROLE mytuums_production_app LOGIN;`) and set its password there. The
-   repository never handles that password.
+1. Fill each environment's `host`, `branch` and `appRole` in
+   `packages/db/pg-environments.json`. The host is PlanetScale's Postgres host and the
+   branch is the id after the dot in a login's user name; PlanetScale routes by it, so
+   preview and production may share a host. No password goes in the file.
+2. Create each app login in the PlanetScale console (Settings > Roles > New role, named
+   `mytuums_preview_app` / `mytuums_production_app`) with **no** inherited permissions, and
+   keep its password there. The migration login is the default `postgres` role. The
+   repository never handles a password.
 3. Create preview's Hyperdrive configuration with the command in Prepare item 3, and put
    its id in both preview pg configs and `pg-environments.json`. Production already uses
    `e4a770d08e474ca2bccfac26ff05eaaf`.
 4. Print the plan without running it:
    `pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg --dry-run`.
 5. Run the deploy with `MIGRATION_DATABASE_URL` set to the migration login's direct
-   connection. The command refuses a placeholder Hyperdrive id, a host that does not match
+   connection. The command refuses a placeholder Hyperdrive id, a host or branch that does not match
    `pg-environments.json`, a pooled address, or identity markers naming another environment.
 
 ## Workflow switch (not applied yet)

@@ -37,6 +37,8 @@ const HYPERDRIVE_ID =
 
 const environmentSchema = z.object({
   host: z.string().min(1),
+  /** PlanetScale's branch id: the part after the dot in a login's user name. */
+  branch: z.string().min(1),
   appRole: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/),
   hyperdriveId: z.string().regex(HYPERDRIVE_ID),
 });
@@ -101,6 +103,19 @@ export function assertMigrationTarget(
   if (migrationTarget.host !== environment.host) {
     throw new PgDeployError(
       `MIGRATION_DATABASE_URL does not point at the recorded ${target} host; refusing to deploy.`,
+    );
+  }
+  // PlanetScale routes a login to its branch by the suffix after the last dot,
+  // so preview and production can share a host: the branch must match too.
+  if (!isRecordedHost(environment.branch)) {
+    throw new PgDeployError(
+      `The ${target} PlanetScale branch id is not recorded in packages/db/pg-environments.json; fill it before deploying.`,
+    );
+  }
+  const user = decodeURIComponent(new URL(migrationTarget.url).username);
+  if (!user.endsWith(`.${environment.branch}`)) {
+    throw new PgDeployError(
+      `MIGRATION_DATABASE_URL's login is not for the recorded ${target} branch; refusing to deploy.`,
     );
   }
 }
