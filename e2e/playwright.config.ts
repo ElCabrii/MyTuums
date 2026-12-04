@@ -51,6 +51,8 @@ export default defineConfig({
 
   // Runs after server readiness: resets local application rows and seeds game fixtures.
   globalSetup: "./global-setup.ts",
+  // Drops the Postgres test database after a passing, failing or interrupted run.
+  globalTeardown: "./global-teardown.ts",
 
   projects: [
     // Signs up the fixture accounts through the real auth endpoint and saves
