@@ -7,16 +7,19 @@ import { pgTestUrl } from "@my-tuums/db/pg/testing";
 import { createDatabase } from "@my-tuums/db";
 import { E2E_BUCKET_NAME, E2E_DATABASE_ID, E2E_PG_DATABASE } from "../constants.js";
 
-const root = fileURLToPath(new URL("../.wrangler/e2e_test", import.meta.url));
-
 /** Which store this run uses. Postgres is the default; `E2E_DATABASE=d1` keeps D1. */
 export const e2eStore: "d1" | "pg" = process.env.E2E_DATABASE === "d1" ? "d1" : "pg";
+
+// The two stores never share miniflare storage: a Postgres run's R2-only
+// runtime corrupted the D1 database files when they lived in one root.
+const rootName = e2eStore === "d1" ? "e2e_test" : "e2e_pg_test";
+const root = fileURLToPath(new URL(`../.wrangler/${rootName}`, import.meta.url));
 
 export function assertTestPlatform(): void {
   if (
     !E2E_DATABASE_ID.endsWith("_test") ||
     !E2E_BUCKET_NAME.endsWith("_test") ||
-    basename(root) !== "e2e_test"
+    basename(root) !== rootName
   ) {
     throw new Error("Refusing to use non-test platform resources.");
   }
