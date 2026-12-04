@@ -126,9 +126,10 @@ function assertCompleteSource(source: DatabaseSync): void {
   }
 }
 
-async function assertMigratedTarget(client: pg.Client): Promise<void> {
-  const { rows } = await client.query<{ table_name: string; table_owner: string }>(
-    `select c.relname as table_name, r.rolname as table_owner
+export async function assertMigratedTarget(client: pg.Client): Promise<void> {
+  // `current_user`, not the login's user name: PlanetScale's carries a branch suffix.
+  const { rows } = await client.query<{ table_name: string; table_owner: string; me: string }>(
+    `select c.relname as table_name, r.rolname as table_owner, current_user as me
      from pg_class c
      join pg_namespace n on n.oid = c.relnamespace
      join pg_roles r on r.oid = c.relowner
@@ -148,13 +149,11 @@ async function assertMigratedTarget(client: pg.Client): Promise<void> {
       ...(extra.length > 0 ? [`unknown tables: ${extra.join(", ")}`] : []),
     ]);
   }
-  const foreign = rows
-    .filter((row) => row.table_owner !== client.user)
-    .map((row) => row.table_name);
+  const foreign = rows.filter((row) => row.table_owner !== row.me).map((row) => row.table_name);
   if (foreign.length > 0) {
     throw new CopyError(
       "The copy login does not own every table; run the migrations with the copy login.",
-      [`not owned by ${client.user ?? "this role"}: ${foreign.join(", ")}`],
+      [`not owned by ${rows[0]?.me ?? "this role"}: ${foreign.join(", ")}`],
     );
   }
 }

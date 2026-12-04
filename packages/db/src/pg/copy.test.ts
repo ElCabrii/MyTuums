@@ -8,7 +8,7 @@ import { after, before, test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import pg from "pg";
 import type { PgTestDatabase } from "./testing.js";
-import { CopyError, copyD1ToPg } from "./copy/index.js";
+import { assertMigratedTarget, CopyError, copyD1ToPg } from "./copy/index.js";
 import { createCopierTestDatabase, copyTestUrl, createD1SourceFile } from "./copy/testing.js";
 import {
   gameCatalogLeaseRow,
@@ -1101,3 +1101,16 @@ void test(
     }
   },
 );
+
+void test("a PlanetScale login whose user name carries the branch id still owns its tables", async () => {
+  // PlanetScale routes by `<role>.<branch id>` in the user name, while the
+  // database knows the role as `<role>`: ownership must come from the server.
+  const client = new pg.Client({ connectionString: copyTestUrl(shared.name) });
+  await client.connect();
+  try {
+    client.user = `${client.user ?? ""}.5cvdpl88im3b`;
+    await assert.doesNotReject(assertMigratedTarget(client));
+  } finally {
+    await client.end();
+  }
+});

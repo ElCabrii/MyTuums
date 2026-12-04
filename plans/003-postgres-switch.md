@@ -85,6 +85,48 @@ runtime Worker secrets stay as they are.
 3. Deploy the Postgres version, then test login, posts, media, messages, video and jobs.
 4. Time it, and practise going back to D1.
 
+### Preview rehearsal, 2026-12-04 (release/0.8.0 at a1ef0ec)
+
+Preview has run on Postgres since then. Steps and wall-clock times:
+
+| Step                                                           | Time | Result                                                                |
+| -------------------------------------------------------------- | ---- | --------------------------------------------------------------------- |
+| Maintenance on (D1 deploy with `--maintenance=writes-blocked`) | 73 s | both Workers `writes-blocked`; the minute job stopped                 |
+| Running Workflows                                              | 14 s | none running, queued or waiting                                       |
+| D1 export and local load                                       | 10 s | 57 MB, 45 tables                                                      |
+| Copy and compare                                               | 25 s | 39 tables, 43,953 rows; every count, checksum and foreign key matched |
+| Postgres deploy, maintenance off                               | 60 s | migrations up to date, grants, markers, jobs, app                     |
+| Back to D1 (writes blocked)                                    | 61 s | pages and media read; a like answered the maintenance 503             |
+| Forward to Postgres again                                      | 57 s | writes work                                                           |
+
+Writes were blocked for 15 minutes, most of it fixing the copy tool (below); the
+steps themselves take about 4 minutes. Checked in the owner's browser: the existing
+login carried over; home, notifications, messages, search and games pages; 74
+media images, none broken; a Stream video plays; create, like, unlike and delete a
+post; no console errors; 290 requests in `wrangler tail` with no 4xx/5xx and no
+exception. The minute job ran on Postgres and dispatched a waiting job.
+
+Found and fixed during the rehearsal:
+
+- The copy tool compared table owners with the login's user name, which on
+  PlanetScale carries the branch id (`<role>.<branch>`). It now asks the server
+  (`current_user`).
+- `deploy:preview` needs `GITHUB_TOKEN` to read the checks of a private repository.
+- `node:sqlite` checks foreign keys by default; load the export with them off, as
+  the `sqlite3` CLI does, and let the copy tool check every link.
+
+Still open before production:
+
+- **Speed.** From the owner's browser, D1 answered `/health` in about 55 ms and the
+  ranked feed in about 385 ms; Postgres in about 105 ms and 510 ms. Measure on the
+  server (per-request database time) before production, not from a browser.
+- **A push to `release/**` deploys D1 to preview** until the workflow switch below
+  is applied: do not push a release branch while preview should stay on Postgres.
+- The preview deploy job waits for the D1 checks only, not the Postgres suites.
+- Not tested: sign-up and email, password reset, uploads (image and video),
+  sending a message (only reading), push notifications, moderation actions,
+  Google sign-in on a fresh session.
+
 ## Production (needs a clear OK that day)
 
 1. Take and keep a D1 backup, and check that it restores.
