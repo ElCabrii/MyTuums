@@ -27,6 +27,7 @@ Cloudflare. Nothing reads or generates it; never edit it. The live migrations ar
 | `src/pg/schema/app.ts`               | The Postgres tables from [the table design](../../docs/postgres-design.md).   |
 | `src/pg/client.ts`                   | `createPgPool`, `createPgDatabase`, `PgDatabase`; the one int8 parser.        |
 | `src/pg/testing.ts`                  | Guarded `_test` databases copied from one migrated template.                  |
+| `src/pg/copy/`                       | The D1-to-Postgres copy plan, checksums, report and load.                     |
 | `drizzle.d1.config.ts`               | The schema and the `drizzle-d1/` output directory.                            |
 | `drizzle.pg.config.ts`               | The pg schema and the `drizzle-pg/` output directory.                         |
 | `scripts/maintenance-environment.ts` | The guarded local/preview/production bindings every maintenance CLI opens.    |
@@ -46,6 +47,7 @@ Cloudflare. Nothing reads or generates it; never edit it. The live migrations ar
 | Change which resources a CLI may open      | `scripts/maintenance-environment.ts`                             | its test; every CLI that imports it                                                                                                                                                                                          |
 | Change deployment ordering or admission    | `scripts/deploy-preview.ts`, `scripts/preview-deploy-checks.ts`  | `docs/operations.md`, `.github/CONTEXT.md`                                                                                                                                                                                   |
 | Add a maintenance script                   | `scripts/`                                                       | the `scripts` entry in `package.json`                                                                                                                                                                                        |
+| Copy D1 data into Postgres                 | `src/pg/copy/` (plan, checksums, load)                           | `scripts/copy-d1-to-pg.ts`; a changed table or shape needs its plan entry and a test in `src/pg/copy.test.ts`                                                                                                                |
 | Edit the games fixture                     | `fixtures/games.json`                                            | hand-authored seed data (never generated); `packages/api`'s `games-fixture.test.ts` pins its contract, and its seeder uploads `fixtures/covers/`                                                                             |
 
 ## Invariants
@@ -163,6 +165,18 @@ output with `timestamptz(3)`, and text IDs throughout.
 
 ## Maintenance and deploy tooling
 
+- `scripts/copy-d1-to-pg.ts` (`pnpm db:copy:pg <d1.sqlite> [--resume]`) is the
+  D1-to-Postgres copy from [plan 003](../../plans/003-postgres-switch.md). The
+  source is opened read-only; the target must be freshly migrated and empty
+  unless `--resume` continues from the first table that does not match. It
+  prints a per-table report (duplicates the Postgres keys will refuse, NUL,
+  invalid JSON, integer overflow, missing parents, stale cleanup and unfinished
+  catalog rows) before writing, loads parents before children with
+  `session_replication_role = replica` so no trigger fires, resets the identity
+  sequence, recomputes `game.favorite_count`, then compares every table's row
+  count and checksum and validates every foreign key. It needs a direct
+  migration login, prints only host and database, and never writes to a remote
+  resource.
 - `scripts/admin.ts` backs `pnpm db:promote <username> <role>` (bootstrap-only:
   refuses once an admin exists, atomically) and `pnpm db:grant:founder <username>`
   (refuses a re-grant; capped at three holders). Both accept
@@ -193,6 +207,8 @@ output with `timestamptz(3)`, and text IDs throughout.
 | `./pg/schema`               | the Postgres tables                              | plan 002's ported code (nothing yet)            |
 | `./pg/migrate`              | `runPgMigrations`                                | the Postgres migrate CLI (not built yet)        |
 | `./pg/testing`              | guarded `_test` Postgres databases               | `src/pg/*.test.ts`                              |
+| `./pg/copy`                 | the D1-to-Postgres copy tool                     | the copy CLI and `packages/api` read-back tests |
+| `./pg/copy/testing`         | a SQLite file with every D1 migration applied    | the copy tests                                  |
 | `./maintenance-environment` | guarded local/preview/production bindings        | Node maintenance CLIs                           |
 | `./migrate`                 | `runMigrations`                                  | `scripts/migrate.ts`                            |
 | `./promote`                 | `promoteUser`                                    | `scripts/admin.ts`                              |
@@ -224,8 +240,9 @@ needs the local server: `pnpm --filter @my-tuums/db db:test:pg:setup` first. It
 covers migration idempotency and `drizzle-kit generate` drift, the D1-to-Postgres
 table/column audit, every kept CHECK and trigger (positive and refused), the new
 unique keys, account and 5,000-reply deletion, NUL/ordering/millisecond/count
-behaviour, and the list queries' EXPLAIN plans. `db:check:pg` is the pg schema
-check; `db:test:pg:down` stops the container.
+behaviour, the list queries' EXPLAIN plans, and the D1-to-Postgres copy (rich
+fixture, every refusal, interrupted resume, 200,000 rows). `db:check:pg` is the
+pg schema check; `db:test:pg:down` stops the container.
 
 ## Further reading
 

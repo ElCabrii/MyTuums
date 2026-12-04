@@ -38,6 +38,7 @@
     "db:migrate": "pnpm --filter @my-tuums/db db:migrate",
     "push:keys": "tsx scripts/create-push-keys.ts",
     "db:migrate:pg": "pnpm --filter @my-tuums/db db:migrate:pg",
+    "db:copy:pg": "pnpm --filter @my-tuums/db db:copy:pg",
     "db:promote:pg": "pnpm --filter @my-tuums/db db:promote:pg",
     "db:grant:founder:pg": "pnpm --filter @my-tuums/db db:grant:founder:pg",
     "db:rehearse:recovery:pg": "pnpm --filter @my-tuums/db db:rehearse:recovery:pg",
