@@ -1,4 +1,5 @@
 import { createServer, type Server, type Socket } from "node:net";
+import { z } from "zod";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createPgWorker } from "./pg-worker-harness.js";
 
@@ -13,9 +14,9 @@ beforeAll(async () => {
     sockets.push(socket);
   });
   await new Promise<void>((resolve) => slow.listen(0, "127.0.0.1", resolve));
-  const address = slow.address();
-  if (address === null || typeof address === "string") throw new Error("No slow port.");
-  port = address.port;
+  const address = z.object({ port: z.number() }).safeParse(slow.address());
+  if (!address.success) throw new Error("No slow port.");
+  port = address.data.port;
   worker = await createPgWorker({
     connectionString: `postgres://mytuums:mytuums_local_only@127.0.0.1:${port}/mytuums_test`,
   });
