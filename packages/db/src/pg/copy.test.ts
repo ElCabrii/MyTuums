@@ -7,14 +7,15 @@ import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import pg from "pg";
-import { createPgTestDatabase, pgTestUrl, type PgTestDatabase } from "./testing.js";
+import type { PgTestDatabase } from "./testing.js";
 import { CopyError, copyD1ToPg } from "./copy/index.js";
-import { createD1SourceFile } from "./copy/testing.js";
+import { createCopierTestDatabase, copyTestUrl, createD1SourceFile } from "./copy/testing.js";
 import {
   gameCatalogLeaseRow,
   moderationTarget,
   postMediaUploadIntent,
   reportSnapshot,
+  TARGET_TABLES,
   toBoolean,
   toJsonb,
   toMilliseconds,
@@ -47,8 +48,8 @@ let richPath = "";
 const temporaryDirectories: string[] = [];
 
 before(async () => {
-  shared = await createPgTestDatabase();
-  emptyTarget = await createPgTestDatabase();
+  shared = await createCopierTestDatabase();
+  emptyTarget = await createCopierTestDatabase();
 });
 
 after(async () => {
@@ -88,11 +89,36 @@ async function copy(
 ) {
   return copyD1ToPg({
     sourcePath: path,
-    databaseUrl: pgTestUrl(target.name),
+    databaseUrl: copyTestUrl(target.name),
     resume: options.resume,
     confirm,
     log: options.log ?? (() => {}),
   });
+}
+
+/** Every constraint and user trigger in pg_catalog, as comparable text. */
+async function catalogLines(pool: pg.Pool): Promise<string[]> {
+  const { rows } = await pool.query<{ line: string }>(
+    `select line from (
+       select 'constraint ' || c.relname || ' ' || con.conname || ' ' || con.contype::text || ' ' ||
+              con.condeferrable::text || ' ' || con.condeferred::text || ' ' ||
+              con.convalidated::text || ' ' || pg_get_constraintdef(con.oid) as line
+       from pg_constraint con
+       join pg_class c on c.oid = con.conrelid
+       join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relname = any($1::text[])
+       union all
+       select 'trigger ' || c.relname || ' ' || t.tgname || ' ' || t.tgenabled::text || ' ' ||
+              pg_get_triggerdef(t.oid)
+       from pg_trigger t
+       join pg_class c on c.oid = t.tgrelid
+       join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and not t.tgisinternal and c.relname = any($1::text[])
+     ) lines
+     order by line`,
+    [TARGET_TABLES],
+  );
+  return rows.map((row) => row.line);
 }
 
 // --- One tested function per changed shape. ---
@@ -669,6 +695,91 @@ void test("--resume on a complete copy skips every table and compares", async ()
   assert.match(logs.join("\n"), /every table already matches/);
 });
 
+// --- The role and the catalog the migrations create. ---
+
+void test("the copy role is PlanetScale-shaped and cannot set session_replication_role", async () => {
+  const { rows } = await shared.pool.query<{
+    rolsuper: boolean;
+    rolcreatedb: boolean;
+    rolcreaterole: boolean;
+    rolreplication: boolean;
+    rolbypassrls: boolean;
+  }>(
+    `select rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls
+     from pg_roles where rolname = current_user`,
+  );
+  assert.deepEqual(rows[0], {
+    rolsuper: false,
+    rolcreatedb: true,
+    rolcreaterole: true,
+    rolreplication: true,
+    rolbypassrls: true,
+  });
+  await assert.rejects(
+    () => shared.pool.query("set session_replication_role = replica"),
+    (cause: unknown) => cause instanceof Error && "code" in cause && cause.code === "42501",
+  );
+});
+
+void test("the copied catalog is exactly a freshly migrated database's", async () => {
+  const target = await createCopierTestDatabase();
+  const reference = await createCopierTestDatabase();
+  try {
+    const path = await newSource((database) => database.exec(RICH));
+    await copy(path, target);
+    assert.deepEqual(await catalogLines(target.pool), await catalogLines(reference.pool));
+  } finally {
+    await target.drop();
+    await reference.drop();
+  }
+});
+
+void test("leftover disabled triggers refuse a fresh run, and --resume re-enables them", async () => {
+  const target = await createCopierTestDatabase();
+  const reference = await createCopierTestDatabase();
+  try {
+    await target.pool.query(`alter table "user" disable trigger user`);
+    const path = await newSource((database) => database.exec(RICH));
+    await assert.rejects(
+      () => copy(path, target),
+      (cause: unknown) =>
+        cause instanceof CopyError && /left user triggers disabled/.test(cause.message),
+    );
+    const logs: string[] = [];
+    await copy(path, target, { resume: true, log: (line) => logs.push(line) });
+    assert.match(
+      logs.join("\n"),
+      /previous interrupted run left 3 user triggers disabled; --resume re-enabled them/,
+    );
+    assert.deepEqual(await catalogLines(target.pool), await catalogLines(reference.pool));
+  } finally {
+    await target.drop();
+    await reference.drop();
+  }
+});
+
+void test("loads a reply chain deeper than one batch, parents first", async () => {
+  const target = await createCopierTestDatabase();
+  try {
+    const path = await newSource((database) => {
+      seedMinimalUser(database);
+      const insert = database.prepare(
+        `insert into post (id, author_id, content, parent_id, created_at) values (?, 'u-test', ?, ?, ?)`,
+      );
+      database.exec("begin");
+      insert.run("p-0", "root", null, at(1));
+      for (let index = 1; index <= 750; index += 1) {
+        insert.run(`p-${index}`, `reply ${index}`, `p-${index - 1}`, at(index + 1));
+      }
+      database.exec("commit");
+    });
+    const result = await copy(path, target);
+    assert.equal(result.target.post.rows, 751);
+  } finally {
+    await target.drop();
+  }
+});
+
 // --- Step-1 refusals: each one names the table and a row reference. ---
 
 async function expectRefusal(
@@ -811,6 +922,17 @@ void test("refuses a derived favorite count that drifted", async () => {
   }, /game: rows \d+: favorite_count does not match game_favorite/);
 });
 
+void test("refuses a parent cycle", async () => {
+  await expectRefusal((database) => {
+    seedMinimalUser(database);
+    database.exec("pragma foreign_keys = off");
+    database.exec(`insert into post (id, author_id, content, parent_id, created_at) values
+        ('p-a', 'u-test', 'a', 'p-b', ${at(1)}),
+        ('p-b', 'u-test', 'b', 'p-a', ${at(2)})`);
+    database.exec("pragma foreign_keys = on");
+  }, /post: rows [\d, ]+: parent cycle/);
+});
+
 void test("refuses a snapshot on a user report", async () => {
   await expectRefusal((database) => {
     seedMinimalUser(database);
@@ -836,7 +958,7 @@ void test("refuses a source that is not a complete D1 export", async () => {
 // --- The comparison must catch a row that no longer matches the source. ---
 
 void test("the comparison fails, naming the table, when a copied row differs", async () => {
-  const target = await createPgTestDatabase();
+  const target = await createCopierTestDatabase();
   try {
     const path = await newSource((database) => database.exec(RICH));
     // The seam changes the source between the checksum pass and the load: the
@@ -845,7 +967,7 @@ void test("the comparison fails, naming the table, when a copied row differs", a
       () =>
         copyD1ToPg({
           sourcePath: path,
-          databaseUrl: pgTestUrl(target.name),
+          databaseUrl: copyTestUrl(target.name),
           confirm,
           log: () => {},
           beforeLoad: () => {
@@ -873,7 +995,7 @@ void test(
   "an interrupted load resumes from the first unfinished table",
   { timeout: 120_000 },
   async () => {
-    const target = await createPgTestDatabase();
+    const target = await createCopierTestDatabase();
     try {
       const path = await newSource((database) => {
         seedMinimalUser(database);
@@ -886,7 +1008,7 @@ void test(
       });
 
       const child = spawn(process.execPath, ["--import", "tsx", cli, path], {
-        env: { ...process.env, DATABASE_URL: pgTestUrl(target.name) },
+        env: { ...process.env, DATABASE_URL: copyTestUrl(target.name) },
         stdio: ["pipe", "pipe", "pipe"],
       });
       let output = "";
@@ -894,7 +1016,7 @@ void test(
       child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
       child.stdin.write(`${HOST}\n`);
 
-      const observer = new pg.Client({ connectionString: pgTestUrl(target.name) });
+      const observer = new pg.Client({ connectionString: copyTestUrl(target.name) });
       await observer.connect();
       try {
         const deadline = Date.now() + 60_000;
@@ -921,6 +1043,7 @@ void test(
       const logs: string[] = [];
       const result = await copy(path, target, { resume: true, log: (line) => logs.push(line) });
       assert.match(logs.join("\n"), /Resume: continuing from/);
+      assert.match(logs.join("\n"), /user triggers disabled; --resume re-enabled them/);
       assert.equal(result.target.job_intent.rows, 100_000);
       assert.match(logs.join("\n"), /Copy complete/);
     } finally {
@@ -935,7 +1058,7 @@ void test(
   "copies 200,000 rows without loading the table into memory",
   { timeout: 300_000 },
   async () => {
-    const target = await createPgTestDatabase();
+    const target = await createCopierTestDatabase();
     try {
       const path = await newSource((database) => {
         seedMinimalUser(database);
