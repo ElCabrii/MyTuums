@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { unstable_readConfig } from "wrangler";
 import { requireDeploymentBranch, waitForPreviewChecks } from "./preview-deploy-checks.js";
+import { MAINTENANCE_MODES, workerDeployArgs } from "./worker-deploy.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const { values } = parseArgs({
@@ -13,8 +14,10 @@ const { values } = parseArgs({
     target: { type: "string", default: "preview" },
     database: { type: "string", default: "d1" },
     "dry-run": { type: "boolean", default: false },
+    maintenance: { type: "string", default: "off" },
   },
 });
+const maintenance = z.enum(MAINTENANCE_MODES).parse(values.maintenance);
 const target = z.enum(["preview", "production"]).parse(values.target);
 const database = z.enum(["d1", "pg"]).parse(values.database);
 const environment = target === "preview" ? "preview" : "production";
@@ -23,7 +26,7 @@ if (database === "pg") {
   // The Postgres twin: same target, checks and health flow, different database.
   const { runPgDeploy } = await import("./deploy-pg.js");
   try {
-    await runPgDeploy({ target, dryRun: values["dry-run"] === true });
+    await runPgDeploy({ target, dryRun: values["dry-run"] === true, maintenance });
   } catch (error) {
     console.error(
       error instanceof Error ? error.message : "Postgres deployment failed; nothing else was run.",
@@ -111,8 +114,8 @@ run([
 ]);
 await waitForLinkFetcher(environment);
 run(["db:migrate", "--remote", `--environment=${environment}`]);
-run(["--filter", "@my-tuums/jobs", "exec", "wrangler", "deploy", "--config", appConfiguration]);
-run(["--filter", "@my-tuums/server", "exec", "wrangler", "deploy", "--config", appConfiguration]);
+run(workerDeployArgs("@my-tuums/jobs", appConfiguration, maintenance));
+run(workerDeployArgs("@my-tuums/server", appConfiguration, maintenance));
 if (target === "production") {
   run([
     "--filter",

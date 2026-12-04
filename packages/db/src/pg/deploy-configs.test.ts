@@ -11,7 +11,7 @@ import { unstable_readConfig } from "wrangler";
  * Stream binding, Durable Object, service, var, workflow or cron fails here.
  */
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
-const PLACEHOLDER_HYPERDRIVE_ID = "00000000-0000-0000-0000-000000000000";
+const PREVIEW_HYPERDRIVE_ID = "1ebca97024bd4a70a7e2f87ce0a75288";
 const PRODUCTION_HYPERDRIVE_ID = "e4a770d08e474ca2bccfac26ff05eaaf";
 
 const cases = [
@@ -19,7 +19,7 @@ const cases = [
     app: "server",
     target: "preview",
     entry: "worker/index-pg.ts",
-    hyperdrive: PLACEHOLDER_HYPERDRIVE_ID,
+    hyperdrive: PREVIEW_HYPERDRIVE_ID,
   },
   {
     app: "server",
@@ -31,7 +31,7 @@ const cases = [
     app: "jobs",
     target: "preview",
     entry: "src/pg.ts",
-    hyperdrive: PLACEHOLDER_HYPERDRIVE_ID,
+    hyperdrive: PREVIEW_HYPERDRIVE_ID,
   },
   {
     app: "jobs",

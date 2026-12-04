@@ -8,6 +8,7 @@ import { unstable_readConfig } from "wrangler";
 import { waitForLinkFetcher } from "./link-fetcher-ready.js";
 import { waitForHealthy } from "./deploy-health.js";
 import { requireDeploymentBranch, waitForPreviewChecks } from "./preview-deploy-checks.js";
+import { MAINTENANCE_MODES, type MaintenanceMode, workerDeployArgs } from "./worker-deploy.js";
 import { resolvePgTarget, targetLabel, type PgTarget } from "./pg-target.js";
 import { runPgMigrate } from "./migrate-pg.js";
 import { runPgGrant } from "./grant-pg.js";
@@ -147,6 +148,8 @@ export interface PgDeployInput {
   bucketName: string;
   webOrigin: string;
   migrationTarget: PgTarget;
+  /** Written to both Workers on every deploy; `writes-blocked` during a copy. */
+  maintenance: MaintenanceMode;
 }
 
 export interface PgDeployStep {
@@ -309,33 +312,21 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
       run: () => Promise.resolve(writeBucketMarker(input)),
     },
     {
-      description: `pnpm --filter @my-tuums/jobs exec wrangler deploy --config wrangler.${target}.pg.jsonc`,
+      description: `pnpm ${workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.pg.jsonc`, input.maintenance).join(" ")}`,
       run: () =>
         Promise.resolve(
-          pnpm([
-            "--filter",
-            "@my-tuums/jobs",
-            "exec",
-            "wrangler",
-            "deploy",
-            "--config",
-            `wrangler.${target}.pg.jsonc`,
-          ]),
+          pnpm(
+            workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.pg.jsonc`, input.maintenance),
+          ),
         ),
     },
     {
-      description: `pnpm --filter @my-tuums/server exec wrangler deploy --config wrangler.${target}.pg.jsonc`,
+      description: `pnpm ${workerDeployArgs("@my-tuums/server", `wrangler.${target}.pg.jsonc`, input.maintenance).join(" ")}`,
       run: () =>
         Promise.resolve(
-          pnpm([
-            "--filter",
-            "@my-tuums/server",
-            "exec",
-            "wrangler",
-            "deploy",
-            "--config",
-            `wrangler.${target}.pg.jsonc`,
-          ]),
+          pnpm(
+            workerDeployArgs("@my-tuums/server", `wrangler.${target}.pg.jsonc`, input.maintenance),
+          ),
         ),
     },
   ];
@@ -417,8 +408,9 @@ async function assertDeployment(target: PgDeployTarget) {
 export async function runPgDeploy(options: {
   target: PgDeployTarget;
   dryRun: boolean;
+  maintenance: MaintenanceMode;
 }): Promise<void> {
-  const { target, dryRun } = options;
+  const { target, dryRun, maintenance } = options;
   const environments = readPgEnvironments();
   const environment = environments[target];
   const app = readAppConfig(target);
@@ -429,7 +421,8 @@ export async function runPgDeploy(options: {
   } else if (dryRun) {
     // Dry runs need no secret; the recorded host is enough to print the plan.
     migrationTarget = {
-      url: "",
+      // No login and no secret: the recorded host and branch stand in for it.
+      url: `postgres://dry-run.${environment.branch}@${environment.host}/mytuums`,
       host: environment.host,
       database: "mytuums",
       direct: true,
@@ -447,6 +440,7 @@ export async function runPgDeploy(options: {
     bucketName: app.r2_buckets[0]?.bucket_name ?? "",
     webOrigin: app.vars.WEB_ORIGIN,
     migrationTarget,
+    maintenance,
   };
   const steps = pgDeploySteps(input);
   if (dryRun) {
@@ -483,11 +477,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       options: {
         target: { type: "string", default: "preview" },
         "dry-run": { type: "boolean", default: false },
+        maintenance: { type: "string", default: "off" },
       },
     });
     await runPgDeploy({
       target: z.enum(["preview", "production"]).parse(values.target),
       dryRun: values["dry-run"] === true,
+      maintenance: z.enum(MAINTENANCE_MODES).parse(values.maintenance),
     });
   } catch (error) {
     console.error(

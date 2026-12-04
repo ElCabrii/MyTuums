@@ -35,20 +35,23 @@ function input(overrides: Partial<PgDeployInput> = {}): PgDeployInput {
     bucketName: "mytuums-preview-media",
     webOrigin: "https://preview.mytuums.com",
     migrationTarget,
+    maintenance: "off",
     ...overrides,
   };
 }
 
 const descriptions = (value: PgDeployInput) => pgDeploySteps(value).map((step) => step.description);
 
-void test("the committed file records production and leaves preview for the owner", () => {
+void test("the committed file records preview and leaves production's app login for the switch", () => {
   const environments = readPgEnvironments();
   assert.equal(environments.production.hyperdriveId, productionHyperdrive);
-  assert.equal(environments.preview.hyperdriveId, PLACEHOLDER_HYPERDRIVE_ID);
+  assert.equal(environments.preview.hyperdriveId, "1ebca97024bd4a70a7e2f87ce0a75288");
+  // PlanetScale names managed logins pscale_api_<id>; production's is made at the switch.
   assert.equal(environments.production.appRole, "mytuums_production_app");
-  assert.equal(environments.preview.appRole, "mytuums_preview_app");
-  assert.match(environments.production.host, /^<record/u);
-  assert.match(environments.preview.host, /^<record/u);
+  assert.equal(environments.preview.appRole, "pscale_api_ebowcjhh0opt");
+  // Both branches share one host; PlanetScale routes by the branch id in the user name.
+  assert.equal(environments.preview.host, environments.production.host);
+  assert.notEqual(environments.preview.branch, environments.production.branch);
 });
 
 void test("the preview plan checks markers first, then migrates, grants, marks the bucket and deploys jobs before the app", () => {
@@ -65,6 +68,18 @@ void test("the preview plan checks markers first, then migrates, grants, marks t
   assert.ok(plan[app]?.includes("wrangler.preview.pg.jsonc"));
   assert.ok(plan.at(-1)?.includes("verify https://preview.mytuums.com/health through Access"));
   assert.ok(plan.every((step) => !step.includes("do-not-print")));
+});
+
+void test("both Workers get the maintenance mode explicitly: off by default, or writes blocked", () => {
+  const workers = (plan: string[]) =>
+    plan.filter((step) => /@my-tuums\/(jobs|server) exec wrangler deploy/u.test(step));
+  const open = workers(descriptions(input()));
+  assert.equal(open.length, 2);
+  for (const step of open) assert.ok(step.endsWith("--var MAINTENANCE_MODE:off"), step);
+  const blocked = workers(descriptions(input({ maintenance: "writes-blocked" })));
+  assert.equal(blocked.length, 2);
+  for (const step of blocked)
+    assert.ok(step.endsWith("--var MAINTENANCE_MODE:writes-blocked"), step);
 });
 
 void test("the production plan deploys branding and waits for public health", () => {

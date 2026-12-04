@@ -407,29 +407,21 @@ RPC mutations, auth POSTs, uploads, media writes and push subscriptions answer
 503, and the jobs Cron writes nothing. Workflows that are already running are
 not cancelled; wait for them to finish.
 
-Use `wrangler deploy --var`, not a secret: the flag is not sensitive, it must
-be explicit for exactly the deploy that runs during the copy, and it reverts to
-the committed default (`off`) on the next ordinary deploy. A secret would
-persist silently and could leave the site read-only long after the copy.
+It is a Worker variable passed on every deploy, not a secret: the deploy
+command always writes it to both Workers, so a deploy during the copy cannot
+reopen writes by falling back to the committed default (`off`), and a secret
+cannot silently keep the site read-only afterwards.
 
 ```bash
-# On (run once for the application and once for the jobs Worker).
-pnpm --filter @my-tuums/server exec wrangler deploy \
-  --config wrangler.preview.jsonc --var MAINTENANCE_MODE:writes-blocked
-pnpm --filter @my-tuums/jobs exec wrangler deploy \
-  --config wrangler.preview.jsonc --var MAINTENANCE_MODE:writes-blocked
+# On, for the copy (the D1 app that is live during the copy, or the Postgres one).
+pnpm --filter @my-tuums/db deploy:preview --target=preview --maintenance=writes-blocked
+pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg --maintenance=writes-blocked
 
-# Off, when the copy and its checks pass.
-pnpm --filter @my-tuums/server exec wrangler deploy \
-  --config wrangler.preview.jsonc --var MAINTENANCE_MODE:off
-pnpm --filter @my-tuums/jobs exec wrangler deploy \
-  --config wrangler.preview.jsonc --var MAINTENANCE_MODE:off
+# Off, when the copy and its checks pass (the default).
+pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg
 ```
 
-Use `wrangler.production.jsonc` for production. The ordinary deployment
-command reads the committed default, so pass the same `--var` to its app and
-jobs deploy steps while the copy is in progress; do not let a deploy in that
-window reopen writes early.
+Use `--target=production` for production.
 
 ## Browser push delivery
 
