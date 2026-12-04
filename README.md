@@ -43,10 +43,17 @@ Access, email and Stream transport and owns ports `:3101` / `:5273`. It does not
 prove hosted provider availability.
 
 Run `pnpm dev` for the local app at `http://localhost:5173` (Vite, proxying the
-Worker on `:3001`) and branding at `http://localhost:5174`. Password accounts, posts,
-images and captured email use persistent local D1/R2; no cloud credentials are
-needed. Open `http://localhost:3001/__dev/emails` for verification links. See
-[operations](docs/operations.md#local-development) for persistence and provider limits.
+Worker on `:3001`) and branding at `http://localhost:5174`. Local development
+uses Postgres 18 in Docker (`packages/db/compose.dev.yml`, `127.0.0.1:55434`,
+named volume `mytuums-dev-data`, database `mytuums_development`); the command
+starts the container, waits for it, migrates and seeds a new database, then runs
+the app and local jobs on it. Password accounts, posts, images and captured email
+persist in that database and the local R2 binding; no cloud credentials are
+needed. Open `http://localhost:3001/__dev/emails` for verification links.
+`pnpm dev:db:down` stops the database and `pnpm dev:db:reset` drops and recreates
+it after a typed confirmation. `DEV_DATABASE=d1 pnpm dev` keeps the previous
+local D1/R2 stack. See [operations](docs/operations.md#local-development) for
+persistence and provider limits.
 
 ## Agent browser
 
@@ -90,6 +97,7 @@ in the existing test suites; see [E2E context](e2e/CONTEXT.md).
 | Command                                                         | What it does                                                                                               |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `pnpm dev` · `pnpm jobs:dev`                                    | the local stack · queue one maintenance Workflow in it                                                     |
+| `pnpm dev:db:down` · `pnpm dev:db:reset`                        | stop the local Postgres container · drop and recreate its development database after a typed confirmation  |
 | `pnpm build`                                                    | production builds and Wrangler dry runs across the workspace                                               |
 | `pnpm lint` · `pnpm typecheck`                                  | Oxlint, ESLint and TypeScript across the workspace                                                         |
 | `pnpm format`                                                   | Prettier write; checked separately from `pnpm lint`                                                        |

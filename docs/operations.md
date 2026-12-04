@@ -58,10 +58,22 @@ pnpm db:test:setup
 ```
 
 `pnpm dev` serves the app at `http://localhost:3001`, the Vite client at
-`http://localhost:5173`, and branding at `http://localhost:5174`. The native app
-and jobs runtime share persistent local D1/R2/Workflow state under the
+`http://localhost:5173`, and branding at `http://localhost:5174`. It runs the
+app and local jobs on Postgres 18 in Docker: the service is defined by
+`packages/db/compose.dev.yml`, listens on `127.0.0.1:55434`, keeps its data in
+the named volume `mytuums-dev-data`, and uses the `mytuums_development`
+database. On the first run the command starts the container, waits for it,
+creates the database, applies the Postgres migrations and seeds the game
+fixture; later runs keep the data and do not seed again. The native app and jobs
+runtime keeps its isolated R2 and Workflow state under the
 apps/server/.wrangler/development directory. Development captures email at
 `http://localhost:3001/__dev/emails`; it does not deliver externally.
+
+`pnpm dev:db:down` stops the database container and keeps its volume.
+`pnpm dev:db:reset` drops and recreates the development database after typing
+its name. Both refuse a database ending in `_test` and any non-loopback host.
+Until the Postgres move is final, `DEV_DATABASE=d1 pnpm dev` keeps the previous
+local D1/R2 stack (`.wrangler/development` D1 database and bucket).
 
 `pnpm jobs:dev` queues one local maintenance run. There is no local Cron.
 OAuth, real Stream encoding and IGDB sync require hosted-provider verification.

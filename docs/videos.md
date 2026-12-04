@@ -62,8 +62,9 @@ environment's migrations before replacing its Workers
 
 With `pnpm dev` running, `pnpm jobs:dev` requests a maintenance Workflow through
 the separate loopback development entrypoint. It shares that app's isolated
-persistent D1/R2 and captured mail, with no hosted credentials. Use the compiled
-runtime suite for a self-contained synthetic experiment:
+persistent local data (Postgres by default, or D1 with `DEV_DATABASE=d1`), R2
+and captured mail, with no hosted credentials. Use the compiled runtime suite
+for a self-contained synthetic experiment:
 
 ```bash
 pnpm --filter @my-tuums/jobs test:unit

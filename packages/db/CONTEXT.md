@@ -10,8 +10,8 @@ timestamps as epoch milliseconds.
 
 It also carries the Postgres schema and migration set the app moves to in
 [plan 002](../../plans/002-postgres-code.md), beside the D1 code (see
-[Postgres](#postgres-plan-002) below). Nothing reads it yet; the app still runs
-on D1.
+[Postgres](#postgres-plan-002) below). The local development entry runs on it;
+hosted deployments still run on D1.
 
 `packages/db/drizzle/` is **frozen PostgreSQL history** from before the move to
 Cloudflare. Nothing reads or generates it; never edit it. The live migrations are
@@ -43,6 +43,7 @@ Cloudflare. Nothing reads or generates it; never edit it. The live migrations ar
 | Add a trigger or other custom SQL          | a new hand-written `drizzle-d1/NNNN_*.sql`                       | preserve it in every later table rebuild; cover it in an API integration test                                                                                                                                                |
 | Change how migrations are applied          | `src/migrate.ts`                                                 | `scripts/migrate.ts`, `../../apps/server/wrangler.jsonc`                                                                                                                                                                     |
 | Change test-database handling              | `src/testing/d1.ts`                                              | `scripts/setup-test-db.ts`, `e2e/global-setup.ts`                                                                                                                                                                            |
+| Change the local development database      | `src/pg/development.ts`                                          | `compose.dev.yml`, `apps/server/src/development-server.ts`, `docs/operations.md#local-development`                                                                                                                           |
 | Change which resources a CLI may open      | `scripts/maintenance-environment.ts`                             | its test; every CLI that imports it                                                                                                                                                                                          |
 | Change deployment ordering or admission    | `scripts/deploy-preview.ts`, `scripts/preview-deploy-checks.ts`  | `docs/operations.md`, `.github/CONTEXT.md`                                                                                                                                                                                   |
 | Add a maintenance script                   | `scripts/`                                                       | the `scripts` entry in `package.json`                                                                                                                                                                                        |
@@ -152,9 +153,14 @@ output with `timestamptz(3)`, and text IDs throughout.
 - **Test databases are guarded.** `src/pg/testing.ts` refuses any name not ending in
   `_test` and any host other than localhost, and copies every per-file database from
   one template migrated once per migration-set hash. Column defaults use `now()`.
-- **Local server.** `docker compose -f packages/db/compose.postgres.yml up -d --wait`
-  (image pinned by digest, `127.0.0.1:55432`, tmpfs data). `pnpm verify` does not need
-  it; the Postgres suite runs as `pnpm --filter @my-tuums/db db:test:pg:setup` then
+- **Local server.** `pnpm dev` starts `compose.dev.yml` (image pinned by digest,
+  `127.0.0.1:55434`, named volume `mytuums-dev-data`, database
+  `mytuums_development`) and migrates it through `src/pg/development.ts`; the
+  same module refuses non-loopback hosts and `_test` names. `pnpm dev:db:down`
+  stops it and `pnpm dev:db:reset` drops and recreates the database after a
+  typed confirmation. The test suite uses `compose.postgres.yml` separately
+  (`127.0.0.1:55432`, tmpfs data). `pnpm verify` does not need either server; the
+  Postgres suite runs as `pnpm --filter @my-tuums/db db:test:pg:setup` then
   `pnpm --filter @my-tuums/db test:pg`. CI must run those two commands after its
   existing steps (no CI file is changed yet).
 - **`resolvePeersFromWorkspaceRoot: true`** in `pnpm-workspace.yaml` keeps one
@@ -193,6 +199,7 @@ output with `timestamptz(3)`, and text IDs throughout.
 | `./pg/schema`               | the Postgres tables                              | plan 002's ported code (nothing yet)            |
 | `./pg/migrate`              | `runPgMigrations`                                | the Postgres migrate CLI (not built yet)        |
 | `./pg/testing`              | guarded `_test` Postgres databases               | `src/pg/*.test.ts`                              |
+| `./pg/development`          | local development create/migrate/reset lifecycle | `pnpm dev`, `pnpm dev:db:reset`                 |
 | `./maintenance-environment` | guarded local/preview/production bindings        | Node maintenance CLIs                           |
 | `./migrate`                 | `runMigrations`                                  | `scripts/migrate.ts`                            |
 | `./promote`                 | `promoteUser`                                    | `scripts/admin.ts`                              |
