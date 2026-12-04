@@ -18,7 +18,9 @@ export const pgWorkerSecret = "pg-worker-test-secret-at-least-32-characters";
  * database. The artifact is built exactly as the Worker is, with only the
  * provider services replaced by synthetic workers.
  */
-export async function createPgWorker(options: { connectionString?: string } = {}) {
+export async function createPgWorker(
+  options: { connectionString?: string; maintenanceMode?: "off" | "writes-blocked" } = {},
+) {
   const database = await createPgTestDatabase();
   const output = await mkdtemp(join(tmpdir(), "mytuums-pg-worker-"));
   // Wrangler's own bundling resolves pg's Node built-ins for workerd.
@@ -58,6 +60,7 @@ export async function createPgWorker(options: { connectionString?: string } = {}
     DISCORD_CLIENT_SECRET: "synthetic",
     TWITCH_CLIENT_ID: "synthetic",
     TWITCH_CLIENT_SECRET: "synthetic",
+    MAINTENANCE_MODE: options.maintenanceMode ?? "off",
   } satisfies Record<string, string>;
   const worker: WorkerOptions = {
     config: {

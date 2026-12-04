@@ -72,6 +72,7 @@ async function application(env: PgApplicationEnv) {
             audience: z.string().parse(config.ACCESS_AUDIENCE),
           },
     streamOrigins,
+    maintenanceMode: config.MAINTENANCE_MODE,
   });
   return async (request: Request, waitUntil?: (promise: Promise<unknown>) => void) => {
     const response = await handle(request, waitUntil);

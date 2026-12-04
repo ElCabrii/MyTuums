@@ -74,6 +74,7 @@ async function application(env: AppEnv) {
       "https://cloudflarestream.com",
       "https://*.cloudflarestream.com",
     ],
+    maintenanceMode: config.MAINTENANCE_MODE,
   });
   return async (request: Request, waitUntil?: (promise: Promise<unknown>) => void) => {
     const response = await handle(request, waitUntil);

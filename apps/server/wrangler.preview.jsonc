@@ -77,6 +77,7 @@
     "STREAM_NAMESPACE": "mytuums-preview",
     "EMAIL_FROM": "noreply@mytuums.com",
     "GOOGLE_ANALYTICS": "enabled",
+    "MAINTENANCE_MODE": "off",
   },
   "secrets": {
     "required": [

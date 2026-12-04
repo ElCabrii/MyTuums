@@ -133,6 +133,9 @@ it("boots the Wrangler application artifact with native bindings behind Access",
   const runtime = new Miniflare({
     workers: [
       worker("application", "synthetic-app-secret-at-least-32-characters"),
+      worker("maintenance", "synthetic-app-secret-at-least-32-characters", {
+        MAINTENANCE_MODE: "writes-blocked",
+      }),
       worker("invalid-application", "secret-must-not-leak"),
       worker("production", "synthetic-app-secret-at-least-32-characters", {
         WEB_ORIGIN: "https://mytuums.com",
@@ -297,6 +300,59 @@ it("boots the Wrangler application artifact with native bindings behind Access",
     expect(
       z.object({ user: z.object({ email: z.string() }) }).parse(await session.json()).user.email,
     ).toBe(credentials.email);
+
+    // Maintenance mode on the D1 artifact: reads keep working, writes answer
+    // 503 before their handler, and no row changes.
+    // Route to the maintenance worker while keeping the real origin, so the
+    // app's own host and Better Auth's origin check see a normal request.
+    const maintenanceFetch = (
+      path: string,
+      init: { method?: string; headers?: Record<string, string>; body?: string } = {},
+    ) => {
+      const requestHeaders = {
+        ...headers,
+        ...init.headers,
+        "MF-Route-Override": "maintenance",
+      };
+      return runtime.dispatchFetch(`${origin}${path}`, {
+        method: init.method,
+        headers: requestHeaders,
+        body: init.body,
+      });
+    };
+    const postsBefore = await binding
+      .prepare("select count(*) as n from post")
+      .first<{ n: number }>();
+    const sessionsBefore = await binding
+      .prepare("select count(*) as n from session")
+      .first<{ n: number }>();
+    const blocked = await maintenanceFetch("/rpc/post/create", {
+      method: "POST",
+      headers: {
+        cookie,
+        origin,
+        "content-type": "application/json",
+        "x-csrf-token": "orpc",
+      },
+      body: JSON.stringify({ json: { content: "Maintenance test" } }),
+    });
+    expect(blocked.status, await blocked.clone().text()).toBe(503);
+    expect(await blocked.json()).toMatchObject({ json: { code: "SERVICE_UNAVAILABLE" } });
+    const blockedSignIn = await maintenanceFetch("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify(credentials),
+    });
+    expect(blockedSignIn.status).toBe(503);
+    expect(await binding.prepare("select count(*) as n from post").first<{ n: number }>()).toEqual(
+      postsBefore,
+    );
+    expect(
+      await binding.prepare("select count(*) as n from session").first<{ n: number }>(),
+    ).toEqual(sessionsBefore);
+    for (const path of ["/health", "/login", "/api/auth/get-session"]) {
+      expect((await maintenanceFetch(path, { headers: { cookie } })).status, path).toBe(200);
+    }
     const client: RouterClient<AppRouter> = createORPCClient(
       new RPCLink({
         url: `${origin}/rpc`,
@@ -322,6 +378,9 @@ it("boots the Wrangler application artifact with native bindings behind Access",
       card: null,
     });
     expect(await client.post.linkCard({ url: "http://127.0.0.1/private" })).toEqual({ card: null });
+    // Off is the existing behavior: the same write succeeds on the normal worker.
+    const created = await client.post.create({ content: "Maintenance off test" });
+    expect(created.content).toBe("Maintenance off test");
     for (const [provider, hostname] of [
       ["google", "accounts.google.com"],
       ["discord", "discord.com"],

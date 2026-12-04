@@ -33,6 +33,7 @@ import {
   createPushSender,
   deliverPushNotifications,
 } from "@my-tuums/api/cloudflare-jobs-pg";
+import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { translateGameSummary } from "./translate-summary.js";
 
 /**
@@ -356,6 +357,9 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
 
 export default {
   async scheduled(controller, env) {
+    // Maintenance mode pauses the minute job; Workflows already running are
+    // left alone, since the operator waits for them during the copy.
+    if (isWritesBlocked(env.MAINTENANCE_MODE)) return;
     try {
       await withDb(env, async (db) => {
         const scheduledAt = new Date(controller.scheduledTime);

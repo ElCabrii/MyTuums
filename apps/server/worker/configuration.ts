@@ -14,6 +14,9 @@ export const configuration = z
     STREAM_NAMESPACE: z.enum(["mytuums-preview", "mytuums-production"]),
     EMAIL_FROM: z.literal("noreply@mytuums.com"),
     GOOGLE_ANALYTICS: z.enum(["enabled", "disabled"]).default("disabled"),
+    // Absent or "off" is normal operation; "writes-blocked" is set for the
+    // database copy. Deployed per release with `wrangler deploy --var`.
+    MAINTENANCE_MODE: z.enum(["off", "writes-blocked"]).default("off"),
     BETTER_AUTH_SECRET: z.string().min(32),
     APPEAL_TOKEN_SECRET: z.string().min(32),
     WEB_PUSH_PUBLIC_KEY: z

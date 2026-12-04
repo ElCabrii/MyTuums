@@ -321,6 +321,39 @@ contain sessions and verification capabilities. D1 recovery does not restore
 R2 objects, Stream videos, Workflow history or Durable Object state; coordinate
 those systems before allowing writes to a restored database.
 
+### Write maintenance mode
+
+`MAINTENANCE_MODE` is `off` in every Wrangler configuration. Set it to
+`writes-blocked` on both the app and jobs Workers before copying a database:
+pages, public reads, `/live`, `/health` and media reads keep working, while
+RPC mutations, auth POSTs, uploads, media writes and push subscriptions answer
+503, and the jobs Cron writes nothing. Workflows that are already running are
+not cancelled; wait for them to finish.
+
+Use `wrangler deploy --var`, not a secret: the flag is not sensitive, it must
+be explicit for exactly the deploy that runs during the copy, and it reverts to
+the committed default (`off`) on the next ordinary deploy. A secret would
+persist silently and could leave the site read-only long after the copy.
+
+```bash
+# On (run once for the application and once for the jobs Worker).
+pnpm --filter @my-tuums/server exec wrangler deploy \
+  --config wrangler.preview.jsonc --var MAINTENANCE_MODE:writes-blocked
+pnpm --filter @my-tuums/jobs exec wrangler deploy \
+  --config wrangler.preview.jsonc --var MAINTENANCE_MODE:writes-blocked
+
+# Off, when the copy and its checks pass.
+pnpm --filter @my-tuums/server exec wrangler deploy \
+  --config wrangler.preview.jsonc --var MAINTENANCE_MODE:off
+pnpm --filter @my-tuums/jobs exec wrangler deploy \
+  --config wrangler.preview.jsonc --var MAINTENANCE_MODE:off
+```
+
+Use `wrangler.production.jsonc` for production. The ordinary deployment
+command reads the committed default, so pass the same `--var` to its app and
+jobs deploy steps while the copy is in progress; do not let a deploy in that
+window reopen writes early.
+
 ## Browser push delivery
 
 Browser notifications use the existing minute maintenance Workflow and session-bound

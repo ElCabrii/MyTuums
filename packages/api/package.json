@@ -68,6 +68,10 @@
       "types": "./src/rate-limit.ts",
       "default": "./src/rate-limit.ts"
     },
+    "./maintenance": {
+      "types": "./src/maintenance.ts",
+      "default": "./src/maintenance.ts"
+    },
     "./distributed-rate-limit": {
       "types": "./src/distributed-rate-limit.ts",
       "default": "./src/distributed-rate-limit.ts"

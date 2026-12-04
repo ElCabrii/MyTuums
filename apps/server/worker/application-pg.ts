@@ -14,6 +14,7 @@ import {
   type JobWorkflow,
   type StreamService,
 } from "@my-tuums/api/cloudflare-app-pg";
+import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { createAccessVerifier } from "../src/access.js";
 import { createPublicHeadTransform } from "../src/public-heads-pg.js";
 import { createWorkerDocumentTransform } from "../src/worker-document.js";
@@ -42,6 +43,8 @@ export async function createWorkerApplicationPg(
     /** Null is reserved for validated public production and the separate loopback-only development entrypoint. */
     access: { teamDomain: string; audience: string } | null;
     streamOrigins: readonly string[];
+    /** From MAINTENANCE_MODE; defaults to normal operation for dev and test entrypoints. */
+    maintenanceMode?: string;
   },
 ) {
   const scope = createRequestScope(options.connectionString, { applicationName: "mytuums-app" });
@@ -127,6 +130,7 @@ export async function createWorkerApplicationPg(
       createPublicHeadTransform(db, options.webOrigin),
     ),
     responseHeaders: await workerResponseHeaders(options),
+    writesBlocked: isWritesBlocked(options.maintenanceMode),
     observe: (event) => console.error(event),
   });
   // No answer reads the database while its body streams, so the connection

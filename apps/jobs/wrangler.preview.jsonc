@@ -41,6 +41,7 @@
     "EMAIL_FROM": "noreply@mytuums.com",
     "STREAM_NAMESPACE": "mytuums-preview",
     "CLOUDFLARE_ACCOUNT_ID": "734f3b84571b1967e6940140a0b7d75f",
+    "MAINTENANCE_MODE": "off",
   },
   "secrets": {
     "required": ["STREAM_API_TOKEN", "IGDB_CLIENT_ID", "IGDB_CLIENT_SECRET", "APPEAL_TOKEN_SECRET"],

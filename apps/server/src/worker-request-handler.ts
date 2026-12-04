@@ -2,6 +2,11 @@ import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
+import {
+  isWriteProcedure,
+  MAINTENANCE_MESSAGE,
+  MAINTENANCE_RETRY_AFTER_SECONDS,
+} from "@my-tuums/api/maintenance";
 
 type SessionLookup =
   { kind: "authenticated"; userId: string } | { kind: "anonymous" } | { kind: "unavailable" };
@@ -28,6 +33,8 @@ export interface WorkerRequestDependencies {
   /** Public post/game metadata is injected only when serving the app document. */
   transformDocument(response: Response, request: Request): Promise<Response>;
   responseHeaders: Readonly<Record<string, string>>;
+  /** Set from MAINTENANCE_MODE once per isolate; reads keep working. */
+  writesBlocked?: boolean;
   observe(event: { event: "request_failed"; requestId: string }): void;
 }
 
@@ -102,6 +109,53 @@ function payloadTooLarge(c: Context<HttpEnv>): Response {
   // envelope so the real client still receives a typed PAYLOAD_TOO_LARGE error.
   const error = new ORPCError("PAYLOAD_TOO_LARGE");
   return Response.json({ json: error.toJSON(), meta: [] }, { status: error.status });
+}
+
+/**
+ * What a request could write while maintenance mode is on. RPC reads are the
+ * classified list in `@my-tuums/api/maintenance`; an unknown procedure is
+ * treated as a write. Auth POSTs write (sign-in creates a session), and the
+ * two GET endpoints below write a session or delete an account. Everything
+ * else — pages, `/live`, `/health`, media reads, the message stream — is a
+ * read.
+ */
+function isWriteRequest(method: string, path: string): boolean {
+  if (prefix(path, "/rpc")) {
+    if (!path.startsWith("/rpc/")) return true;
+    return isWriteProcedure(path.slice("/rpc/".length).replaceAll("/", "."));
+  }
+  if (prefix(path, "/api/auth")) {
+    if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") return true;
+    return (
+      path.startsWith("/api/auth/callback/") ||
+      prefix(path, "/api/auth/delete-user/callback") ||
+      prefix(path, "/api/auth/verify-email")
+    );
+  }
+  return false;
+}
+
+/** The 503 every write gets: a short JSON reason, a retry hint, no body copy of the request. */
+function maintenanceReply(c: Context<HttpEnv>): Response {
+  const headers = {
+    "retry-after": String(MAINTENANCE_RETRY_AFTER_SECONDS),
+    "cache-control": "private, no-store",
+  };
+  if (prefix(c.req.path, "/rpc")) {
+    // Keep oRPC's wire envelope so the client surfaces the message through
+    // its normal error display instead of a transport failure.
+    const error = new ORPCError("SERVICE_UNAVAILABLE", {
+      message: MAINTENANCE_MESSAGE,
+      data: { reason: "writes-blocked", retryAfterSeconds: MAINTENANCE_RETRY_AFTER_SECONDS },
+    });
+    return Response.json({ json: error.toJSON(), meta: [] }, { status: error.status, headers });
+  }
+  // Better Auth's client reads `message`; an empty or generic body would show
+  // the generic failure instead.
+  return Response.json(
+    { error: "maintenance", reason: "writes-blocked", message: MAINTENANCE_MESSAGE },
+    { status: 503, headers },
+  );
 }
 
 class BodyTooLarge extends Error {}
@@ -315,6 +369,14 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   );
 
   app.all("/api/auth/admin/*", () => reply(404, "Not found"));
+
+  // Maintenance mode: the one gate every write passes, registered once for
+  // the D1 and Postgres applications. Reads fall through untouched.
+  if (deps.writesBlocked) {
+    app.use((c, next) =>
+      isWriteRequest(c.req.method, c.req.path) ? Promise.resolve(maintenanceReply(c)) : next(),
+    );
+  }
 
   // Hono's bodyLimit trusts a declared length, so the byte counting stays in
   // handleBoundedAuth and boundedRequest below.

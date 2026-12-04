@@ -1,9 +1,14 @@
-import { expect, it, afterEach, vi } from "vitest";
+import { describe, expect, it, afterEach, vi } from "vitest";
+import { z } from "zod";
 import {
   RPC_MAX_BODY_BYTES,
   RPC_SMALL_BODY_BYTES,
   SIGNED_OUT_PATHS,
 } from "@my-tuums/api/constants";
+import {
+  MAINTENANCE_MESSAGE as maintenanceMessage,
+  MAINTENANCE_RETRY_AFTER_SECONDS,
+} from "@my-tuums/api/maintenance";
 import {
   boundedRequest,
   createWorkerRequestHandler,
@@ -1221,4 +1226,94 @@ it("refuses HEAD on the message stream without opening it", async () => {
   expect(response.status).toBe(405);
   expect(response.headers.get("allow")).toBe("GET");
   expect(opened).toBe(0);
+});
+
+describe("maintenance mode", () => {
+  it("answers 503 for every write and never reaches its handler", async () => {
+    let rpcCalls = 0;
+    let authCalls = 0;
+    const handle = await fixture({
+      writesBlocked: true,
+      handleRpc() {
+        rpcCalls += 1;
+        return Promise.resolve(new Response("rpc"));
+      },
+      handleAuth() {
+        authCalls += 1;
+        return Promise.resolve(new Response("auth"));
+      },
+    });
+
+    for (const path of ["/rpc/post/create", "/rpc/message/send", "/rpc/push/subscribe"]) {
+      const response = await handle(request(path, { method: "POST", body: "{}" }));
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get("retry-after"), path).toBe(
+        String(MAINTENANCE_RETRY_AFTER_SECONDS),
+      );
+      const body = z
+        .object({ json: z.object({ message: z.string(), code: z.string() }) })
+        .parse(await response.json());
+      expect(body.json).toEqual({
+        code: "SERVICE_UNAVAILABLE",
+        message: maintenanceMessage,
+      });
+    }
+    // A procedure nobody classified is a write, not a read.
+    expect(
+      (await handle(request("/rpc/future/write", { method: "POST", body: "{}" }))).status,
+    ).toBe(503);
+
+    for (const path of [
+      "/api/auth/sign-in/email",
+      "/api/auth/sign-up/email",
+      "/api/auth/sign-out",
+    ]) {
+      const response = await handle(request(path, { method: "POST", body: "{}" }));
+      expect(response.status, path).toBe(503);
+      expect(await response.json(), path).toMatchObject({
+        reason: "writes-blocked",
+        message: maintenanceMessage,
+      });
+    }
+    // OAuth and email-verification callbacks are GETs that write.
+    for (const path of ["/api/auth/callback/google", "/api/auth/verify-email?token=x"]) {
+      expect((await handle(request(path))).status, path).toBe(503);
+    }
+
+    expect(rpcCalls).toBe(0);
+    expect(authCalls).toBe(0);
+  });
+
+  it("keeps every read working", async () => {
+    const handle = await fixture({ writesBlocked: true });
+    for (const path of [
+      "/rpc/me",
+      "/rpc/post/list",
+      "/rpc/search/typeahead",
+      "/api/auth/get-session",
+      "/media/posts/1.jpg",
+      "/login",
+      "/live",
+      "/health",
+    ]) {
+      expect((await handle(request(path))).status, path).toBe(200);
+    }
+    expect((await handle(request("/events/messages", { headers: sessionCookie }))).status).toBe(
+      200,
+    );
+  });
+
+  it("changes nothing when the mode is off", async () => {
+    const handle = await fixture({ writesBlocked: false });
+    expect(
+      (
+        await handle(
+          request("/rpc/post/create", { method: "POST", headers: sessionCookie, body: "{}" }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (await handle(request("/api/auth/sign-in/email", { method: "POST", body: "{}" }))).status,
+    ).toBe(200);
+  });
 });
