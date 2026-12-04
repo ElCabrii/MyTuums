@@ -5,6 +5,7 @@ import { defineConfig } from "vitest/config";
 // holds the runtime and artifact fixtures; deployment bundles must be built
 // before they run, and fixture entrypoints are never deployed.
 const postgres = [
+  "src/development-pg.test.ts",
   "src/native-application-pg.test.ts",
   "src/native-application-pg-down.test.ts",
   "src/native-load-pg.test.ts",
