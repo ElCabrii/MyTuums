@@ -96,6 +96,12 @@ export interface AuthOptions {
   rateLimitEnabled?: boolean;
   rateLimitStorage?: AuthRateLimitStorage;
   providers?: { google?: OAuthCredentials; discord?: OAuthCredentials; twitch?: OAuthCredentials };
+  /**
+   * While MAINTENANCE_MODE is `writes-blocked`, a session read must not
+   * refresh `updated_at`/`expires_at`: the export and the copy need a still
+   * database. BetterAuth 1.6.25 exposes exactly this switch.
+   */
+  disableSessionRefresh?: boolean;
 }
 
 /** Bind auth to this environment's database, origin and mail transport. */
@@ -115,6 +121,7 @@ export function configureAuth({
   rateLimitEnabled = true,
   rateLimitStorage,
   providers = {},
+  disableSessionRefresh = false,
   database,
   onUserCreated,
 }: Omit<AuthOptions, "db"> & {
@@ -174,6 +181,7 @@ export function configureAuth({
     // by the static splash in apps/web/index.html.
     session: {
       cookieCache: { enabled: false },
+      disableSessionRefresh,
     },
 
     emailAndPassword: {

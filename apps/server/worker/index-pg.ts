@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createEmailSender } from "@my-tuums/auth";
 import { createPgAuth } from "@my-tuums/auth/pg";
+import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import {
   createAppealTokenSigner,
   createR2Storage,
@@ -50,6 +51,7 @@ async function application(env: PgApplicationEnv) {
         sendEmail,
         rateLimitStorage: createAuthRateLimitStorage(env.AUTH_COUNTERS),
         providers,
+        disableSessionRefresh: isWritesBlocked(config.MAINTENANCE_MODE),
       }),
     stream,
     videoWorkflow: env.VIDEO_WORKFLOW,

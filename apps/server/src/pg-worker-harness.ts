@@ -173,6 +173,14 @@ export async function createPgWorker(
       const bucket = await runtime.getR2Bucket("MEDIA", "pg-worker-test");
       await bucket.put(key, bytes, { httpMetadata: { contentType } });
     },
+    /** Every object and its immutable identity, for a before/after snapshot. */
+    async listMedia(): Promise<Record<string, string>> {
+      const bucket = await runtime.getR2Bucket("MEDIA", "pg-worker-test");
+      const listed = await bucket.list();
+      return Object.fromEntries(
+        listed.objects.map((object) => [object.key, `${object.size}:${object.etag}`]),
+      );
+    },
     async mintSessionCookie(): Promise<string> {
       const auth = createTestAuth(database.database, "https://mytuums.com", pgWorkerSecret, "pg");
       const helpers = await resolveTestHelpers(auth);

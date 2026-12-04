@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { MAINTENANCE_MESSAGE, READ_PROCEDURES, WRITE_PROCEDURES } from "@my-tuums/api/maintenance";
@@ -38,6 +39,35 @@ async function tableCounts(): Promise<Record<string, number>> {
   }
   return counts;
 }
+
+/** Every table, every column, order-independent: one digest per table. */
+async function databaseSnapshot(): Promise<Record<string, string>> {
+  const tables = await worker.database.pool.query<{ table_name: string }>(
+    `select table_name from information_schema.tables
+     where table_schema = 'public' and table_type = 'BASE TABLE'`,
+  );
+  const snapshot: Record<string, string> = {};
+  for (const { table_name: name } of tables.rows) {
+    const quoted = `"${name.replaceAll('"', '""')}"`;
+    const { rows } = await worker.database.pool.query<{ n: number; hash: string }>(
+      `select count(*)::int as n,
+              md5(coalesce(string_agg(row_to_json(t)::text, '|' order by row_to_json(t)::text), '')) as hash
+       from ${quoted} t`,
+    );
+    snapshot[name] = `${rows[0]?.n ?? 0}:${rows[0]?.hash ?? ""}`;
+  }
+  return snapshot;
+}
+
+/** The one allowed bucket write: a derived image variant under its base key. */
+const VARIANT_KEY = /\.w\d+\.webp$/;
+
+const PNG_1X1 = Uint8Array.from(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+);
 
 const rpcHeaders = {
   "content-type": "application/json",
@@ -126,6 +156,140 @@ describe("maintenance mode on Postgres", () => {
       expect((await worker.fetch(path, { headers: { cookie } })).status, path).toBe(200);
     }
   }, 120_000);
+
+  it("changes no table or object across every read procedure and GET path", async () => {
+    const pool = worker.database.pool;
+    const [me] = (
+      await pool.query<{ id: string; username: string }>(
+        `select id, username from "user" where email = 'pg-worker@example.test'`,
+      )
+    ).rows;
+    if (!me) throw new Error("the minted session user is missing");
+
+    // The reads need a moderator and a session old enough that Better Auth
+    // would refresh it (expiresIn 7d, updateAge 1d: five days left is inside
+    // the window, but the session is not expired).
+    await pool.query(`update "user" set role = 'staff' where id = $1`, [me.id]);
+    await pool.query(
+      `update session set updated_at = now() - interval '2 days',
+         expires_at = now() + interval '5 days' where user_id = $1`,
+      [me.id],
+    );
+
+    const otherId = randomUUID();
+    await pool.query(
+      `insert into "user" (id, name, email, email_verified, username, role, date_of_birth, legal_accepted_at, legal_version)
+       values ($1, 'Other', $2, true, $3, 'user', '1995-01-01', now(), '2025-01-01')`,
+      [otherId, `${otherId}@example.test`, `other${otherId.replaceAll("-", "").slice(0, 8)}`],
+    );
+
+    const postId = randomUUID();
+    await pool.query(`insert into post (id, author_id, content) values ($1, $2, $3)`, [
+      postId,
+      me.id,
+      "Maintenance read post",
+    ]);
+
+    const [first, second] = me.id < otherId ? [me.id, otherId] : [otherId, me.id];
+    const conversationId = randomUUID();
+    await pool.query(
+      `insert into conversation (id, user_a_id, user_b_id, kind) values ($1, $2, $3, 'direct')`,
+      [conversationId, first, second],
+    );
+    await pool.query(
+      `insert into conversation_participant (conversation_id, user_id, status)
+       values ($1, $2, 'active'), ($1, $3, 'active')`,
+      [conversationId, me.id, otherId],
+    );
+    await pool.query(
+      `insert into message (id, conversation_id, sender_id, body)
+       values ($1, $2, $3, 'unread hello')`,
+      [randomUUID(), conversationId, otherId],
+    );
+
+    const videoId = randomUUID();
+    await pool.query(
+      `insert into video (id, author_id, state, byte_size, stream_creator_id, expires_at)
+       values ($1, $2, 'processing', 100, $3, now() + interval '1 hour')`,
+      [videoId, me.id, `mytuums-test:${videoId}`],
+    );
+
+    const mediaKey = "link-cards/22222222-2222-4222-8222-222222222222.png";
+    await worker.putMedia(mediaKey, PNG_1X1, "image/png");
+
+    const tablesBefore = await databaseSnapshot();
+    const objectsBefore = await worker.listMedia();
+
+    const reads: readonly [string, Record<string, string | number | boolean>][] = [
+      ["me", {}],
+      ["post/list", { feed: "global" }],
+      ["post/thread", { postId }],
+      ["post/linkCard", { url: "https://maintenance-read.example.test/new" }],
+      ["user/byUsername", { username: me.username }],
+      ["user/followers", { username: me.username }],
+      ["user/following", { username: me.username }],
+      ["user/followRequest/list", {}],
+      ["search/typeahead", { q: "maint" }],
+      ["search/users", { q: "maint" }],
+      ["search/posts", { q: "maint" }],
+      ["notification/list", {}],
+      ["notification/unreadCount", {}],
+      ["message/conversations", {}],
+      ["message/requests", {}],
+      ["message/thread", { conversationId }],
+      ["message/conversationWith", { userId: otherId }],
+      ["message/unreadCount", {}],
+      ["moderation/queue", {}],
+      ["moderation/case", { targetType: "post", targetId: postId }],
+      ["moderation/auditLog", {}],
+      ["moderation/team", {}],
+      ["moderation/searchUsers", { q: "pg" }],
+      ["moderation/listBlocked", {}],
+      ["moderation/appealPreview", { postId }],
+      ["game/list", {}],
+      ["game/bySlug", { slug: "no-such-game" }],
+      ["game/favorites", { username: me.username }],
+      ["video/status", { videoId }],
+      ["video/pending", {}],
+      ["push/status", {}],
+    ];
+    for (const [procedure, body] of reads) {
+      const response = await rpc(procedure, body);
+      // A read may answer 4xx for a missing target, but never the write gate.
+      if (response.status === 503) {
+        throw new Error(`${procedure} was blocked by the maintenance write gate`);
+      }
+    }
+
+    const getPaths = [
+      "/",
+      `/post/${postId}`,
+      "/api/auth/get-session",
+      "/events/messages",
+      "/live",
+      "/health",
+      `/media/${mediaKey}`,
+      `/media/${mediaKey}.w320.webp`,
+    ];
+    for (const path of getPaths) {
+      const response = await worker.fetch(path, { headers: { cookie } });
+      // A derived variant may be a miss/transform failure; both are reads.
+      expect(response.status, path).not.toBe(503);
+      if (!path.endsWith(".w320.webp")) expect(response.status, path).toBe(200);
+      await response.body?.cancel().catch(() => {});
+    }
+
+    expect(await databaseSnapshot()).toEqual(tablesBefore);
+
+    const objectsAfter = await worker.listMedia();
+    const changed = Object.keys(objectsBefore).filter(
+      (key) => objectsAfter[key] !== objectsBefore[key],
+    );
+    expect(changed).toEqual([]);
+    const added = Object.keys(objectsAfter).filter((key) => !(key in objectsBefore));
+    expect(added.filter((key) => !VARIANT_KEY.test(key))).toEqual([]);
+    expect(added.every((key) => VARIANT_KEY.test(key))).toBe(true);
+  }, 180_000);
 });
 
 describe("maintenance mode off", () => {

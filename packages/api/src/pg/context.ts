@@ -40,6 +40,12 @@ export interface ApiServices {
   webPushPublicKey?: string;
   webOrigin: string;
   appealToken: AppealTokenSigner;
+  /**
+   * Set while MAINTENANCE_MODE is `writes-blocked`. Read procedures that
+   * would otherwise refresh a cache or write on a miss check this and serve
+   * only what is stored, so the export and the copy see a still database.
+   */
+  writesBlocked?: boolean;
 }
 
 export interface Context extends ApiServices {

@@ -65,6 +65,7 @@ export async function createWorkerApplicationPg(
     emailSender: options.emailSender,
     messageNotifier: options.messageNotifier,
     linkTransport: options.linkTransport,
+    writesBlocked: isWritesBlocked(options.maintenanceMode),
   };
 
   // The page gate, RPC and media share one lookup per request.

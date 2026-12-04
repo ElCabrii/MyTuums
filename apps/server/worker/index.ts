@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createWorkerLinkTransport } from "./link-transport.js";
 import { createAuth, createEmailSender } from "@my-tuums/auth";
+import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { configuration } from "./configuration.js";
 import { createDatabase } from "@my-tuums/db";
 import {
@@ -40,6 +41,7 @@ async function application(env: AppEnv) {
       discord: { clientId: config.DISCORD_CLIENT_ID, clientSecret: config.DISCORD_CLIENT_SECRET },
       twitch: { clientId: config.TWITCH_CLIENT_ID, clientSecret: config.TWITCH_CLIENT_SECRET },
     },
+    disableSessionRefresh: isWritesBlocked(config.MAINTENANCE_MODE),
   });
   const handle = await createWorkerApplication({
     auth,
@@ -55,6 +57,7 @@ async function application(env: AppEnv) {
       emailSender: { send: sendEmail },
       messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
       linkTransport: createWorkerLinkTransport(env.LINK_FETCHER),
+      writesBlocked: isWritesBlocked(config.MAINTENANCE_MODE),
     },
     messageHub: env.MESSAGE_HUB,
     bucket: env.MEDIA,

@@ -541,7 +541,9 @@ export const postRouter = {
             linkTransport: context.linkTransport,
           },
           input.url,
-          { fetchOnMiss: context.user !== undefined },
+          // During the copy even a signed-in reader only sees the stored card:
+          // a fetch would write `link_card` and possibly an object.
+          { fetchOnMiss: context.writesBlocked ? false : context.user !== undefined },
         ),
       };
     }),
