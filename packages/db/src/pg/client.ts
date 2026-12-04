@@ -12,6 +12,7 @@ import * as schema from "./schema/index.js";
 pg.types.setTypeParser(pg.types.builtins.INT8, (value) => Number(value));
 
 export type PgDatabase = NodePgDatabase<typeof schema>;
+export type PgPoolClient = pg.PoolClient;
 
 /** A database handle over an explicit pool; importing this module opens nothing. */
 export function createPgDatabase(pool: pg.Pool): PgDatabase {

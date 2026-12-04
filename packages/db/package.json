@@ -20,6 +20,10 @@
       "types": "./src/pg/migrate.ts",
       "default": "./src/pg/migrate.ts"
     },
+    "./pg/grants": {
+      "types": "./src/pg/grants.ts",
+      "default": "./src/pg/grants.ts"
+    },
     "./pg/testing": {
       "types": "./src/pg/testing.ts",
       "default": "./src/pg/testing.ts"
@@ -110,6 +114,7 @@
     "test:unit": "tsx --test scripts/*.test.ts",
     "deploy:preview": "tsx scripts/deploy-preview.ts",
     "db:migrate:pg": "tsx scripts/migrate-pg.ts",
+    "db:grant:pg": "tsx scripts/grant-pg.ts",
     "db:copy:pg": "tsx scripts/copy-d1-to-pg.ts",
     "db:promote:pg": "tsx scripts/admin-pg.ts promote",
     "db:grant:founder:pg": "tsx scripts/admin-pg.ts founder",
