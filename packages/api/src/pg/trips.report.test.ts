@@ -119,8 +119,8 @@ beforeAll(async () => {
   const pair = [author.id, viewer.id].sort();
   const conversation = {
     id: conversationId,
-    userAId: pair[0]!,
-    userBId: pair[1]!,
+    userAId: pair[0],
+    userBId: pair[1],
     kind: "direct" as const,
   };
   await db.insert(d1Conversation).values(conversation);
