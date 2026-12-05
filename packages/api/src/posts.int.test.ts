@@ -227,6 +227,27 @@ describe("post.create", () => {
     expect(row?.attachments).toHaveLength(1);
   });
 
+  it("passes imageUpload only when the post carries images: a text-only create never claims an upload", async () => {
+    const author = await createTestUser();
+    // `publishPost` with `imageUpload: true` and no recorded upload always
+    // refuses with INTERNAL_SERVER_ERROR ("The image upload expired..."), so a
+    // text-only create succeeding proves the router passed `false`; the image
+    // create proves the true branch still consumes a recorded upload.
+    const text = await call(
+      appRouter.post.create,
+      { content: "no media" },
+      { context: contextFor(author) },
+    );
+    expect(text.attachments).toHaveLength(0);
+
+    const withImage = await call(
+      appRouter.post.create,
+      { content: "with image", attachments: [postImage("flag.png")] },
+      { context: contextFor(author) },
+    );
+    expect(withImage.attachments).toHaveLength(1);
+  });
+
   it("accepts an animated GIF attachment and stores it under the gif extension", async () => {
     // The post_attachment content_type check constraint was extended to allow
     // 'image/gif' (issue #201); this is the one test that exercises the DB

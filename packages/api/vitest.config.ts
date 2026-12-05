@@ -30,6 +30,7 @@ const ON_POSTGRES = [
   "games-favorites",
   "games-mentions",
   "games-sync",
+  "id-sweep",
   "images",
   "jobs",
   "likes",

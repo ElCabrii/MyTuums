@@ -90,6 +90,24 @@ Each item below needs a test with two connections:
 | Publish or clean up uploads            | Claim the upload row                       | A published post whose file was deleted |
 | First admin, founder badge             | Transaction advisory lock                  | A second first admin; a fourth founder  |
 
+**Ban vs a write in flight.** D1 runs writes one at a time, so its only orders
+are "ban first" and "write first"; Postgres lets them overlap. Every write that
+can land after a ban (post, reply, quote, like, repost, follow and request,
+message, report, favorite, profile image, video begin) must therefore reach one
+of D1's answers: refused, or committed and then governed by the ban (hidden by
+the visibility filter, or with the ban still in force). The writes that touch an
+account row lock it `FOR NO KEY UPDATE` — the acting user for every write, plus
+a reply or quote's target author — and the ban (`lockUserState`) takes the same
+lock on the target, so the two serialize: if the ban commits first the write
+sees it, and if the write holds the lock the ban waits and applies afterwards.
+`game.favorite` and the profile-image write take no account lock, but they
+either write one own row or update only the image columns, so a ban that
+commits beside them is never undone; the banned owner's rail still reads
+`NOT_FOUND`, matching D1. A `messages.send` whose sender is banned is
+`FORBIDDEN` and writes nothing. `ban-writes.test.ts` holds the ban open on a
+second connection, starts each write, commits the ban and checks the result and
+the ban row. **Tested.**
+
 ## Search
 
 Use `casefold(unaccent(...))`. A small test worked, but the full search tests must pass before the
@@ -160,6 +178,14 @@ Cleanup claims due intents in one `UPDATE ... RETURNING`, not a delete: it sets 
 **Paging.** Row-value comparison over the same tuple the index orders, `limit(n + 1)` for the look-ahead, anchor on the last returned row. Indexes are ascending; Postgres reads them backwards for DESC walks. `game.name` sorts under the database's C.UTF-8 collation; the equivalence fixture covers accented Latin, Greek, Japanese and emoji names and matched SQLite exactly.
 
 **Errors.** A NUL cannot be bound anywhere in Postgres (SQLSTATE `22021`). Clean provider text at the write boundary (`stripNul`), and turn a NUL in a visitor's slug or query into the same answer as a miss — `NOT_FOUND` or an empty page, never a 500. A failed connect throws `DatabaseConnectionError` with the driver code only; the connection string never reaches a log.
+
+Every caller-chosen id, slug, cursor and username is answered like D1, never
+with a raw driver error: a random UUID, a deleted post/user, a removed message,
+another account's private object, a malformed id and an id of the wrong kind
+all reach the same domain code D1 reaches (`NOT_FOUND`, `BAD_REQUEST`, or an
+idempotent success), and none is a 500 or a leaked SQLSTATE. `id-sweep.int.test.ts`
+runs the same list on both stores against `id-sweep.d1.json`, the recorded D1
+answers. **Tested.**
 
 **Search.** One immutable SQL function owns the fold:
 

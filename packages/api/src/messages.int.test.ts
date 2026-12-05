@@ -1379,6 +1379,43 @@ describe("message media attachments", () => {
     expect(thread.items[0].attachments[0].video?.state).toBe("queued");
   });
 
+  it("dispatches the video job only after a video message commits, never for a text send", async () => {
+    const sender = await createTestUser();
+    const recipient = await createTestUser();
+    const dispatched: string[] = [];
+    const context = {
+      ...contextFor(sender),
+      videoJobs: {
+        dispatch: (id: string) => {
+          dispatched.push(id);
+          return Promise.resolve(true);
+        },
+      },
+    };
+
+    // A text send owns no video intent, so it dispatches nothing.
+    await call(
+      appRouter.message.send,
+      { recipientId: recipient.id, body: "no video" },
+      { context },
+    );
+    expect(dispatched).toEqual([]);
+
+    const videoId = crypto.randomUUID();
+    await sender.context.db.insert(videoTable).values({
+      id: videoId,
+      authorId: sender.id,
+      state: "uploaded",
+      byteSize: 123_456,
+      streamCreatorId: `mytuums-test:${videoId}`,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+    await call(appRouter.message.send, { recipientId: recipient.id, videoId }, { context });
+
+    // Same id D1 dispatches, after the transaction that wrote the intent.
+    expect(dispatched).toEqual([`video-${videoId}`]);
+  });
+
   it.each([false, true])(
     "a video cancelled after pre-read leaves conversation state unchanged (hidden: %s)",
     async (hidden) => {
