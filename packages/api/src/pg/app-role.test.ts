@@ -44,11 +44,16 @@ function roleUrl(role: string, name: string): string {
 
 beforeAll(async () => {
   database = await createPgTestDatabase();
-  for (const role of [migrationRole, appRole]) {
-    await database.pool.query(
-      `create role ${role} login password '${password}' nosuperuser nocreatedb nocreaterole inherit`,
-    );
-  }
+  // The migration login is shaped like PlanetScale's default role; the app
+  // login must not be able to change roles.
+  await database.pool.query(
+    `create role ${migrationRole} login password '${password}' nosuperuser createdb createrole inherit`,
+  );
+  await database.pool.query(
+    `create role ${appRole} login password '${password}' nosuperuser nocreatedb nocreaterole inherit`,
+  );
+  // The role settings grants now records need CREATEROLE plus ADMIN on the target.
+  await database.pool.query(`grant ${appRole} to ${migrationRole} with admin option`);
   // PlanetScale's migration login builds and owns the schema; the template copy
   // is discarded so the migrations really run as that login.
   await database.pool.query(`alter database "${database.name}" owner to ${migrationRole}`);
