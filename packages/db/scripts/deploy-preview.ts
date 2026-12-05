@@ -5,7 +5,11 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { unstable_readConfig } from "wrangler";
-import { requireDeploymentBranch, waitForPreviewChecks } from "./preview-deploy-checks.js";
+import {
+  currentCheckSuite,
+  requireDeploymentBranch,
+  waitForPreviewChecks,
+} from "./preview-deploy-checks.js";
 import { MAINTENANCE_MODES, workerDeployArgs } from "./worker-deploy.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -80,6 +84,7 @@ await waitForPreviewChecks(
     return response.text();
   },
   target,
+  await currentCheckSuite(githubHeaders),
 );
 
 function run(args: string[]) {

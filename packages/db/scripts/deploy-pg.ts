@@ -6,7 +6,11 @@ import { z } from "zod";
 import { unstable_readConfig } from "wrangler";
 import { waitForLinkFetcher } from "./link-fetcher-ready.js";
 import { waitForHealthy } from "./deploy-health.js";
-import { requireDeploymentBranch, waitForPreviewChecks } from "./preview-deploy-checks.js";
+import {
+  currentCheckSuite,
+  requireDeploymentBranch,
+  waitForPreviewChecks,
+} from "./preview-deploy-checks.js";
 import { MAINTENANCE_MODES, type MaintenanceMode, workerDeployArgs } from "./worker-deploy.js";
 import {
   assertHostedTarget,
@@ -418,6 +422,7 @@ async function assertDeployment(target: PgDeployTarget) {
       return response.text();
     },
     target,
+    await currentCheckSuite(headers),
   );
 }
 

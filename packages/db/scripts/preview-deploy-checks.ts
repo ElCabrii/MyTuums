@@ -17,6 +17,12 @@ export function requirePreviewChecks(
   commit: string,
   responseBody: string,
   target: DeploymentTarget,
+  /**
+   * Inside GitHub Actions, the deploying workflow run's check suite. Its jobs
+   * already gate the deploy job; a PR run on the same commit is a different
+   * suite and must not hold the deploy behind the one shared runner.
+   */
+  checkSuiteId?: number,
 ) {
   const checks = z
     .object({
@@ -29,6 +35,7 @@ export function requirePreviewChecks(
           status: z.string(),
           conclusion: z.string().nullable(),
           app: z.object({ slug: z.string() }),
+          check_suite: z.object({ id: z.number().int() }).optional(),
         }),
       ),
     })
@@ -44,7 +51,10 @@ export function requirePreviewChecks(
     const latest = checks.check_runs
       .filter(
         (check) =>
-          check.name === name && check.head_sha === commit && check.app.slug === "github-actions",
+          check.name === name &&
+          check.head_sha === commit &&
+          check.app.slug === "github-actions" &&
+          (checkSuiteId === undefined || check.check_suite?.id === checkSuiteId),
       )
       .sort((a, b) => b.id - a.id)[0];
     if (
@@ -66,13 +76,14 @@ export async function waitForPreviewChecks(
   commit: string,
   readChecks: () => Promise<string>,
   target: DeploymentTarget,
+  checkSuiteId?: number,
 ) {
   const deadline = Date.now() + 30 * 60_000;
   let waitingLogged = false;
   while (Date.now() < deadline) {
     const responseBody = await readChecks();
     try {
-      requirePreviewChecks(commit, responseBody, target);
+      requirePreviewChecks(commit, responseBody, target, checkSuiteId);
       return;
     } catch (error) {
       if (!(error instanceof PendingPreviewChecksError)) throw error;
@@ -84,4 +95,16 @@ export async function waitForPreviewChecks(
     }
   }
   throw new Error("Timed out waiting for required CI checks before deployment.");
+}
+
+/** The check suite of the workflow run this deploy runs in, or undefined outside GitHub Actions. */
+export async function currentCheckSuite(headers: Headers): Promise<number | undefined> {
+  const runId = process.env.GITHUB_RUN_ID;
+  if (!runId) return undefined;
+  const response = await fetch(
+    `https://api.github.com/repos/ElCabrii/MyTuums/actions/runs/${encodeURIComponent(runId)}`,
+    { headers, signal: AbortSignal.timeout(15000) },
+  );
+  if (!response.ok) throw new Error("Cannot read the deploying workflow run.");
+  return z.object({ check_suite_id: z.number().int() }).parse(await response.json()).check_suite_id;
 }

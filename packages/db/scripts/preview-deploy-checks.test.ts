@@ -295,3 +295,39 @@ await test("both targets also require the Postgres suites on the exact commit", 
     requirePreviewChecks(commit, body([...production, "Postgres suites"]), "production"),
   );
 });
+
+await test("inside a workflow run, only that run's checks count; another run's queued checks do not hold it", () => {
+  const names = ["Fast checks", "Integration tests", "Postgres suites"];
+  const own = names.map((name, index) => ({
+    id: index + 1,
+    name,
+    head_sha: commit,
+    status: "completed",
+    conclusion: "success",
+    app: { slug: "github-actions" },
+    check_suite: { id: 7 },
+  }));
+  const other = names.map((name, index) => ({
+    ...own[index],
+    id: index + 100,
+    status: "queued",
+    conclusion: null,
+    check_suite: { id: 8 },
+  }));
+  const body = JSON.stringify({ total_count: 6, check_runs: [...own, ...other] });
+  assert.doesNotThrow(() => requirePreviewChecks(commit, body, "preview", 7));
+  // A failed re-run inside the same suite still supersedes its earlier success.
+  const rerun = { ...own[0], id: 50, conclusion: "failure" };
+  assert.throws(
+    () =>
+      requirePreviewChecks(
+        commit,
+        JSON.stringify({ total_count: 7, check_runs: [...own, rerun, ...other] }),
+        "preview",
+        7,
+      ),
+    /Fast checks/,
+  );
+  // Without a suite (a local deploy), every run still counts.
+  assert.throws(() => requirePreviewChecks(commit, body, "preview"), /pending/);
+});
