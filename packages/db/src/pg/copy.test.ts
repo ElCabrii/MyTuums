@@ -1119,6 +1119,7 @@ void test("a PlanetScale login whose user name carries the branch id still owns 
 
 void test(
   "a failure while disabling triggers re-enables the ones already disabled",
+  { timeout: 120_000 },
   async () => {
     const target = await createCopierTestDatabase();
     try {
@@ -1172,5 +1173,4 @@ void test(
       await target.drop();
     }
   },
-  { timeout: 120_000 },
 );
