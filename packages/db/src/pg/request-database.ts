@@ -70,6 +70,70 @@ export class DatabaseConnectionError extends Error {
   }
 }
 
+/**
+ * A failed statement with no SQL or parameter values in its message. Drizzle's
+ * own wrapper embeds both, so every prepared query is rewrapped; the SQLSTATE
+ * stays on `code`, and the original error is a non-enumerable cause.
+ */
+export class DatabaseQueryError extends Error {
+  readonly code: string | undefined;
+
+  constructor(code: string | undefined) {
+    super(`Database query failed${code === undefined ? "" : ` (${code})`}.`);
+    this.name = "DatabaseQueryError";
+    this.code = code;
+  }
+}
+
+/** Walk to the driver's innermost error, keeping its code and nothing printable. */
+function queryError(error: unknown): DatabaseQueryError {
+  let current: unknown = error;
+  let code: string | undefined;
+  while (current instanceof Error) {
+    if (code === undefined && typeof (current as { code?: unknown }).code === "string") {
+      code = (current as { code: string }).code;
+    }
+    if (current.cause instanceof Error) {
+      current = current.cause;
+      continue;
+    }
+    break;
+  }
+  const sanitized = new DatabaseQueryError(code);
+  Object.defineProperty(sanitized, "cause", { value: current, enumerable: false });
+  return sanitized;
+}
+
+interface PreparedQuery {
+  queryWithCache(
+    queryString: string,
+    params: unknown[],
+    run: () => Promise<unknown>,
+  ): Promise<unknown>;
+}
+
+interface PreparedQuerySession {
+  prepareQuery(...args: unknown[]): PreparedQuery;
+}
+
+/** Drizzle puts `<SQL> params: <values>` in its error message; strip it once here. */
+function hideQueryDetails(db: PgDatabase): void {
+  const session = db.session as unknown as PreparedQuerySession;
+  const prepare = session.prepareQuery.bind(session);
+  session.prepareQuery = (...args: unknown[]) => {
+    const prepared = prepare(...args);
+    const run = prepared.queryWithCache.bind(prepared);
+    prepared.queryWithCache = async (queryString, params, query) => {
+      try {
+        return await run(queryString, params, query);
+      } catch (error) {
+        throw queryError(error);
+      }
+    };
+    return prepared;
+  };
+}
+
 export interface RequestDatabase {
   /** An ordinary handle. The first query that runs opens the connection. */
   db: PgDatabase;
@@ -156,6 +220,7 @@ function handleOver(current: () => Connection): PgDatabase {
     query: async (...args: Parameters<pg.Client["query"]>) => current().query(...args),
   });
   const db = drizzle(client, { schema });
+  hideQueryDetails(db);
   const begin = db.transaction.bind(db);
   db.transaction = async (run, config) => current().exclusive(() => begin(run, config));
   return db;

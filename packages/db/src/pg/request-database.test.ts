@@ -183,6 +183,19 @@ void test("building a query opens nothing, and the first await opens one connect
   assert.equal(await openBackends(app), 0);
 });
 
+void test("a failed query hides its bound values and keeps the SQLSTATE", async () => {
+  await withRequestDatabase(pgTestUrl(db.name), async ({ db: request }) => {
+    const secret = `secret-${randomUUID()}`;
+    await assert.rejects(request.execute(sql`select ${secret}::uuid`), (failure: unknown) => {
+      const error = failure instanceof Error ? failure : new Error(String(failure));
+      const text = `${error.message}\n${String(error)}`;
+      assert.equal(text.includes(secret), false, "the bound value must not reach the caller");
+      assert.equal((error as { code?: string }).code, "22P02");
+      return true;
+    });
+  });
+});
+
 void test("a transaction commits, rolls back, and refuses to mix with another", async () => {
   await withRequestDatabase(pgTestUrl(db.name), async ({ db: request }) => {
     const add = (id: string) =>
