@@ -625,7 +625,8 @@ export async function copyD1ToPg(options: CopyOptions): Promise<CopyResult> {
       throw new CopyError("D1 checks failed; nothing was written.", report.problems);
     }
     log("D1 checks passed.");
-    options.beforeLoad?.();
+    // A seam that can fail is awaited so its failure reaches the same cleanup.
+    await options.beforeLoad?.();
     timings.check = Math.round(performance.now() - checkStart);
 
     const groups = targetGroups();
@@ -651,8 +652,10 @@ export async function copyD1ToPg(options: CopyOptions): Promise<CopyResult> {
 
     const loadStart = performance.now();
     if (resumeFrom < groups.length) {
-      await setUserTriggers(client, true);
+      // Mark before the disable loop: a failure midway leaves earlier tables
+      // disabled, and the outer finally must re-enable them.
       triggersDisabled = true;
+      await setUserTriggers(client, true);
       try {
         for (let index = groups.length - 1; index >= resumeFrom; index -= 1) {
           await deleteGroup(client, groups[index].target);

@@ -1013,7 +1013,7 @@ void test(
         database.exec("commit");
       });
 
-      const child = spawn(process.execPath, ["--import", "tsx", cli, path], {
+      const child = spawn(process.execPath, ["--import", "tsx", cli, path, "--environment=test"], {
         env: { ...process.env, DATABASE_URL: copyTestUrl(target.name) },
         stdio: ["pipe", "pipe", "pipe"],
       });
@@ -1116,3 +1116,57 @@ void test("a PlanetScale login whose user name carries the branch id still owns 
     await client.end();
   }
 });
+
+void test("a failure while disabling triggers re-enables the ones already disabled", async () => {
+  const target = await createCopierTestDatabase();
+  try {
+    const path = await newSource((database) => database.exec(RICH));
+    const order = new Map(TARGET_TABLES.map((table, index) => [table, index]));
+    const triggers = await target.pool.query<{ table_name: string }>(
+      `select distinct c.relname as table_name
+       from pg_trigger t
+       join pg_class c on c.oid = t.tgrelid
+       join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and not t.tgisinternal
+         and c.relname = any($1::text[])`,
+      [TARGET_TABLES],
+    );
+    // The last trigger-bearing table in disable order: every earlier trigger
+    // table is disabled before its ALTER fails.
+    const triggerTables = [...new Set(triggers.rows.map((row) => row.table_name))].sort(
+      (a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0),
+    );
+    assert.ok(triggerTables.length > 1, "the fixture must create at least two trigger tables");
+    const victim = triggerTables.at(-1)!;
+    await assert.rejects(
+      () =>
+        copyD1ToPg({
+          sourcePath: path,
+          databaseUrl: copyTestUrl(target.name),
+          environment: "test",
+          confirm,
+          log: () => {},
+          beforeLoad: async () => {
+            await target.pool.query(`alter table "${victim}" rename to "${victim}_moved"`);
+          },
+        }),
+      (cause: unknown) => cause instanceof Error,
+    );
+    const { rows } = await target.pool.query<{ table_name: string; enabled: string }>(
+      `select c.relname as table_name, t.tgenabled as enabled
+       from pg_trigger t
+       join pg_class c on c.oid = t.tgrelid
+       join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and not t.tgisinternal
+         and c.relname = any($1::text[])`,
+      [TARGET_TABLES],
+    );
+    assert.deepEqual(
+      rows.filter((row) => row.enabled !== "O"),
+      [],
+      "every trigger on a table that still exists must be enabled again",
+    );
+  } finally {
+    await target.drop();
+  }
+}, 120_000);
