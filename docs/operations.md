@@ -43,12 +43,11 @@ maintenance. They are not a third hosted environment.
 
 The Postgres versions add `wrangler.<target>.pg.jsonc` beside each hosted D1
 config. They keep the same Worker names, routes, buckets, Durable Objects,
-services, vars, workflows and crons; only the database binding (D1 → Hyperdrive),
-the entry (`apps/server/worker/index-pg.ts`, jobs `apps/jobs/src/pg.ts`) and region placement change.
-Placement uses `placement.region = "aws:eu-central-1"` so the Worker runs near
-the PlanetScale database ([placement docs](https://developers.cloudflare.com/workers/configuration/placement)).
-Preview's Hyperdrive id is the all-zero placeholder until the owner creates it;
-the deploy command refuses that value.
+services, vars, workflows and crons; only the database connection (D1 → the
+`DATABASE_URL` secret), the entry (`apps/server/worker/index-pg.ts`, jobs
+`apps/jobs/src/pg.ts`) and region placement change. Placement uses
+`placement.region = "aws:eu-central-1"` so the Worker runs near the PlanetScale
+database ([placement docs](https://developers.cloudflare.com/workers/configuration/placement)).
 
 The Worker entrypoints validate each hosted origin, database, media bucket,
 Stream namespace and Access mode as one tuple. Never mix resource bindings
@@ -128,9 +127,10 @@ PlanetScale's default `postgres` role, so it owns every table. Each target's
 host, PlanetScale branch id (the part after the dot in a login's user name,
 for example `postgres.<branch id>`) and app role are recorded in
 `packages/db/pg-environments.json`; a host or branch that does not match, a
-pooled address, the placeholder Hyperdrive id or a
-database/bucket marker naming another environment refuses before anything is
-deployed. `--dry-run` prints the plan without running it:
+pooled address or a database/bucket marker naming another environment refuses
+before anything is deployed. The deploy also lists both Workers' secret names
+with `wrangler secret list` and refuses unless each carries `DATABASE_URL`,
+naming the Worker. `--dry-run` prints the checks without running them:
 
 ```bash
 MIGRATION_DATABASE_URL=... pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg
@@ -153,35 +153,43 @@ access to deploy the account's Workers, Container, Workflows, routes and D1
 migrations, plus a public `VITE_GOOGLE_CLIENT_ID` repository variable. Runtime
 application secrets remain on their Workers in Cloudflare.
 
-Postgres connections go through Hyperdrive, and Hyperdrive must connect as the
-**app** login, never the migration login. Set `PREVIEW_APP_DATABASE_URL` and
-`PRODUCTION_APP_DATABASE_URL` to the app login's direct URL
-(`postgres://mytuums_preview_app:<password>@<host>:5432/<database>?sslmode=require`
-and the production twin); the password is typed only there and never stored in
-the repository. Wrangler cannot set caching from the Worker config, so create or
-update each configuration with `--caching-disabled`. Keep the origin connection
-limit below the database's 25 direct connections (15 leaves room for migrations,
-the copy and emergency sessions):
+Workers connect directly to PlanetScale's PgBouncer pool on port 6432 with TLS;
+Hyperdrive is not used. Measured from the placed preview Worker in Frankfurt
+against the same database, the Hyperdrive binding answered a connect in about
+5 ms then about 18-20 ms per query, even inside a transaction. A direct TLS
+connection to PgBouncer took 40-55 ms for connect plus the first query, then
+about 3 ms per query, for about 15 ms more CPU per request (TLS). Requests run
+3-17 queries (the ranked feed runs 17), so its database time fell from about
+330 ms to about 100 ms. Every connection used to send a `SET statement_timeout`
+too; that round trip is gone because a transaction pool cannot safely hold a
+session setting.
+
+The app and jobs Workers read one secret, `DATABASE_URL`: the app login's
+PgBouncer URL, never the migration login. Set it on both Workers, piping the
+value so it is never echoed or stored in the repository (`PREVIEW_APP_DATABASE_URL`
+stands in for the real value):
 
 ```bash
-npx wrangler hyperdrive create mytuums-preview-db \
-  --connection-string="$PREVIEW_APP_DATABASE_URL" \
-  --caching-disabled --origin-connection-limit=15
-npx wrangler hyperdrive update e4a770d08e474ca2bccfac26ff05eaaf \
-  --connection-string="$PRODUCTION_APP_DATABASE_URL" \
-  --caching-disabled --origin-connection-limit=15
+printf '%s' "$PREVIEW_APP_DATABASE_URL" | pnpm --filter @my-tuums/server exec wrangler secret put DATABASE_URL --config wrangler.preview.pg.jsonc
+printf '%s' "$PREVIEW_APP_DATABASE_URL" | pnpm --filter @my-tuums/jobs exec wrangler secret put DATABASE_URL --config wrangler.preview.pg.jsonc
 ```
 
-The production `mytuums-db` configuration predates the app login, so the
-`update` command above must be run to replace its migration-login origin. The
-app checks its own database role and refuses a superuser or the owner of any
-public table, sequence or function, so this mistake stops the Worker instead of
-silently defeating the app login's grants.
+Use the production configs for production. The deployed URL must use
+`sslmode=require` or `sslmode=verify-full` and the pooled port 6432; the Worker
+refuses a missing or non-postgres URL, and a hosted URL without TLS or on the
+direct port 5432. Loopback URLs are accepted for dev, e2e and the native
+harness.
 
-Replace preview's all-zero Hyperdrive id in both pg configs with the id
-`create` prints. See the
-[Hyperdrive caching docs](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/)
-and [connection-pool tuning](https://developers.cloudflare.com/hyperdrive/configuration/tune-connection-pool/).
+PgBouncer must stay in transaction pooling. Never use session state: no `SET`
+outside a transaction, no session advisory locks (use `pg_advisory_xact_lock`)
+and no `LISTEN`. The app role's grants set `statement_timeout = '30s'` and
+`idle_in_transaction_session_timeout = '30s'`; the client keeps its own query
+timer (10 s app, 30 s jobs).
+
+After production runs on the direct pool, the two old Hyperdrive configurations
+(`mytuums-preview-db` and `mytuums-db`) can be deleted with
+`wrangler hyperdrive delete` or from the Cloudflare dashboard. Nothing reads
+them any more.
 
 Releases apply incremental committed migrations only; see
 [Migrations](#migrations).
@@ -214,9 +222,11 @@ Cloudflare consent-purpose gate; the app's six-month consent decision is the
 single gate. The app strips query strings before it emits the event, and its
 consent controller is the only code allowed to emit `MyTuumsPageview`.
 
-Runtime secrets include authentication, OAuth, Stream, IGDB and appeal-signing
-credentials. The app and jobs Workers share the same independently generated
-`APPEAL_TOKEN_SECRET`; `BETTER_AUTH_SECRET` stays app-only. Changing a runtime
+Runtime secrets include authentication, OAuth, Stream, IGDB, appeal-signing
+credentials and the Postgres `DATABASE_URL`. The app and jobs Workers share the
+same independently generated `APPEAL_TOKEN_SECRET`; `BETTER_AUTH_SECRET` stays
+app-only. Both Workers also read `DATABASE_URL`, the environment's app-login
+PgBouncer URL; it is a secret, never a Wrangler var. Changing a runtime
 secret cannot alter values already baked into the browser bundle.
 
 ## Worker artifacts

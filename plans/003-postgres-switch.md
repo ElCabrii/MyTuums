@@ -18,17 +18,17 @@
 1. Create the preview database branch. Production uses the existing `mytuums` database.
 2. Make two database logins per environment: one for the app, which cannot change tables,
    and one for migrations.
-3. Give preview its own Hyperdrive connection. Keep caching off, and cap connections below
-   the database's limit (25 direct connections in production). Hyperdrive connects as the
-   **app** login (direct port 5432, `sslmode=require`), never the migration login: set
-   `PREVIEW_APP_DATABASE_URL` / `PRODUCTION_APP_DATABASE_URL` and never store the password.
-   Create or update with
-   `npx wrangler hyperdrive create mytuums-preview-db --connection-string="$PREVIEW_APP_DATABASE_URL" --caching-disabled --origin-connection-limit=15`
-   and, because the existing production `mytuums-db` predates the app login,
-   `npx wrangler hyperdrive update e4a770d08e474ca2bccfac26ff05eaaf --connection-string="$PRODUCTION_APP_DATABASE_URL" --caching-disabled --origin-connection-limit=15`.
-   Wrangler cannot set caching from the Worker config; these are the only switches. The app
-   refuses to run as a superuser or the owner of any public table, sequence or function,
-   so the wrong login stops the Worker.
+3. Do not use Hyperdrive. Point both Workers at PlanetScale's own PgBouncer
+   (port 6432, TLS) through one `DATABASE_URL` secret. Measured from the placed
+   preview Worker in Frankfurt against the same database: the Hyperdrive binding
+   answered a connect in about 5 ms then about 18-20 ms per query, even inside a
+   transaction. A direct TLS connection to PgBouncer took 40-55 ms for connect
+   plus the first query, then about 3 ms per query, for about 15 ms more CPU per
+   request (TLS). Requests run 3-17 queries (the ranked feed runs 17), so its
+   database time fell from about 330 ms to about 100 ms. Keep PgBouncer in
+   transaction pooling: never use session state (no `SET` outside a transaction,
+   no session advisory locks, no `LISTEN`). The app refuses a hosted URL without
+   TLS or on the direct port 5432.
 4. Change the deploy command so it runs Postgres migrations and checks that the app, database
    and storage belong to the same environment.
 5. Write a copy tool. It reads D1, writes Postgres and can be run again safely. It compares
@@ -53,14 +53,17 @@
    `mytuums_preview_app` / `mytuums_production_app`) with **no** inherited permissions, and
    keep its password there. The migration login is the default `postgres` role. The
    repository never handles a password.
-3. Create preview's Hyperdrive configuration with the command in Prepare item 3, and put
-   its id in both preview pg configs and `pg-environments.json`. Production already uses
-   `e4a770d08e474ca2bccfac26ff05eaaf`.
+3. Set `DATABASE_URL` on both Workers, piping the app login's PgBouncer URL so
+   it is never echoed: `printf '%s' "$PREVIEW_APP_DATABASE_URL" | pnpm --filter @my-tuums/server exec wrangler secret put DATABASE_URL --config wrangler.preview.pg.jsonc`
+   and the same with `@my-tuums/jobs`. Use the production configs for production.
+   The URL must use TLS (`sslmode=require` or `verify-full`) and port 6432.
 4. Print the plan without running it:
    `pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg --dry-run`.
+   It lists the checks that both Workers carry `DATABASE_URL`.
 5. Run the deploy with `MIGRATION_DATABASE_URL` set to the migration login's direct
-   connection. The command refuses a placeholder Hyperdrive id, a host or branch that does not match
-   `pg-environments.json`, a pooled address, or identity markers naming another environment.
+   connection. The command refuses a missing `DATABASE_URL`, a host or branch that does
+   not match `pg-environments.json`, a pooled address, or identity markers naming another
+   environment.
 
 ## Workflow switch (not applied yet)
 
@@ -74,9 +77,12 @@ When the owner gives the OK, change only the deploy steps:
   `MIGRATION_DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}` to its env.
 
 New repository secrets (names only): `PREVIEW_MIGRATION_DATABASE_URL` and
-`PRODUCTION_MIGRATION_DATABASE_URL`. The app login's password lives only in the
-Hyperdrive configuration; `CLOUDFLARE_API_TOKEN`, `VITE_GOOGLE_CLIENT_ID` and the
-runtime Worker secrets stay as they are.
+`PRODUCTION_MIGRATION_DATABASE_URL`. Each environment's app login password
+lives only in its Workers' `DATABASE_URL` secret (`wrangler secret put`, value
+piped and never echoed); `CLOUDFLARE_API_TOKEN`, `VITE_GOOGLE_CLIENT_ID` and the
+runtime Worker secrets stay as they are. After production has run on the direct
+pool for a while, the old `mytuums-preview-db` and `mytuums-db` Hyperdrive
+configurations can be deleted; nothing reads them.
 
 ## Rehearse on preview
 
@@ -117,9 +123,13 @@ Found and fixed during the rehearsal:
 
 Still open before production:
 
-- **Speed.** From the owner's browser, D1 answered `/health` in about 55 ms and the
-  ranked feed in about 385 ms; Postgres in about 105 ms and 510 ms. Measure on the
-  server (per-request database time) before production, not from a browser.
+- **Speed.** Measured on the placed preview Worker in Frankfurt against the same
+  database: through Hyperdrive, connect about 5 ms then about 18-20 ms per query
+  (even inside a transaction); direct TLS to PgBouncer, connect plus first query
+  40-55 ms then about 3 ms per query, at about 15 ms more CPU per request (TLS).
+  With 3-17 queries per request the direct pool wins: the ranked feed's database
+  time went from about 330 ms to about 100 ms. The Hyperdrive binding and its
+  per-connection `SET statement_timeout` are removed.
 - **A push to `release/**` deploys D1 to preview** until the workflow switch below
   is applied: do not push a release branch while preview should stay on Postgres.
 - The preview deploy job waits for the D1 checks only, not the Postgres suites.

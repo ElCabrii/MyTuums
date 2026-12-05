@@ -19,6 +19,21 @@ When it is built, move what is still useful to `packages/db/CONTEXT.md` and dele
 | Keep `CHECK` rules instead of enums                       | Easier to change                                                            |
 | Name the columns in every insert                          | Values can land in the wrong column when a table changes                    |
 
+## Connections
+
+Workers connect directly to PlanetScale's PgBouncer (port 6432, TLS) with one
+`pg.Client` per request or Workflow step. Hyperdrive was removed: it answered a
+connect in about 5 ms but 18-20 ms per query, while the direct pool takes
+40-55 ms for connect plus the first query and about 3 ms after that, for about
+15 ms more CPU per request (TLS). Requests run 3-17 queries, so the ranked
+feed's database time fell from about 330 ms to about 100 ms.
+
+Keep the pooler in transaction mode: never rely on session state. No `SET`
+outside a transaction, no session advisory locks (`pg_advisory_xact_lock`
+only) and no `LISTEN`. The app role carries `statement_timeout = '30s'` and
+`idle_in_transaction_session_timeout = '30s'` as a server-side backstop; the
+client keeps its own query timer (10 s app, 30 s jobs).
+
 ## Tables that change
 
 | Table                                    | Change                                                                           |
@@ -57,7 +72,7 @@ Before dropping the last three, check again that nothing deletes those rows.
 5. Use `clock_timestamp()` after a lock. `now()` is the time the transaction began.
 6. If something must happen once, let one `INSERT` or `UPDATE ... RETURNING` decide it.
 7. Never send email, or call storage, video or AI, inside a transaction.
-8. Use only `pg_advisory_xact_lock` and `SET LOCAL`. Session locks do not work with Hyperdrive.
+8. Use only `pg_advisory_xact_lock` and `SET LOCAL`. PlanetScale's PgBouncer transaction pool has no session state to hold a session lock.
 
 Each item below needs a test with two connections:
 
@@ -174,5 +189,5 @@ Fold the bound query through the same function too — never in JavaScript again
 ## Still to check
 
 - PlanetScale accepts `C.UTF-8` and `unaccent`.
-- The `pg` driver can send several queries in one trip through Hyperdrive.
+- The `pg` driver can send several queries in one trip to PgBouncer.
 - Speed on real data.
