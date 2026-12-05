@@ -141,8 +141,12 @@ pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg --dry-r
 The owner creates the app login in the PlanetScale console under Settings >
 Roles > New role, with **no** inherited permissions: `pg_read_all_data` or
 `pg_write_all_data` would bypass the grants and let the app write the identity
-marker and the migration history. `pnpm db:grant:pg` grants exactly what the app
-needs. No password is handled by the repository.
+marker and the migration history. PlanetScale generates the login's name — a
+managed login looks like `pscale_api_<id>` (preview is
+`pscale_api_ebowcjhh0opt`; production is `mytuums_production_app`) — so read it
+back and record it as `appRole` in `packages/db/pg-environments.json`; never
+assume a name such as `mytuums_preview_app`. `pnpm db:grant:pg` grants exactly
+what the app needs. No password is handled by the repository.
 
 GitHub Actions runs that same command after the target's required checks
 pass for the exact pushed commit. `main` targets production and
@@ -278,7 +282,7 @@ migrations, then grant the app login and record the environment marker:
 
 ```bash
 MIGRATION_DATABASE_URL=... pnpm db:migrate:pg --environment=preview
-MIGRATION_DATABASE_URL=... pnpm db:grant:pg --app-role=mytuums_preview_app --environment=preview
+MIGRATION_DATABASE_URL=... pnpm db:grant:pg --app-role=pscale_api_ebowcjhh0opt --environment=preview
 MIGRATION_DATABASE_URL=... pnpm db:grant:pg --app-role=mytuums_production_app --environment=production
 ```
 

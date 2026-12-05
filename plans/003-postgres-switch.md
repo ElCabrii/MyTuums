@@ -49,9 +49,12 @@
    `packages/db/pg-environments.json`. The host is PlanetScale's Postgres host and the
    branch is the id after the dot in a login's user name; PlanetScale routes by it, so
    preview and production may share a host. No password goes in the file.
-2. Create each app login in the PlanetScale console (Settings > Roles > New role, named
-   `mytuums_preview_app` / `mytuums_production_app`) with **no** inherited permissions, and
-   keep its password there. The migration login is the default `postgres` role. The
+2. Create each app login in the PlanetScale console (Settings > Roles > New role) with
+   **no** inherited permissions, and keep its password there. PlanetScale generates the
+   login name — a managed login looks like `pscale_api_<id>` (preview is
+   `pscale_api_ebowcjhh0opt`; production is `mytuums_production_app`) — so record what
+   the console shows as `appRole` in `pg-environments.json`; do not assume a name such as
+   `mytuums_preview_app`. The migration login is the default `postgres` role. The
    repository never handles a password.
 3. Set `DATABASE_URL` on both Workers, piping the app login's PgBouncer URL so
    it is never echoed: `printf '%s' "$PREVIEW_APP_DATABASE_URL" | pnpm --filter @my-tuums/server exec wrangler secret put DATABASE_URL --config wrangler.preview.pg.jsonc`
