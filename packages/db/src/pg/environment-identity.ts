@@ -50,10 +50,10 @@ export type EnvironmentIdentityResult =
       reason?: EnvironmentIdentityReason;
     };
 
-/** The app connected as the migration login: it could change the schema. */
+/** The app connected as a login that could change the schema. */
 export class DatabaseRoleOwnsSchemaError extends Error {
   constructor() {
-    super("The database login owns public schema objects.");
+    super("The database login can change the schema.");
     this.name = "DatabaseRoleOwnsSchemaError";
   }
 }
@@ -144,6 +144,9 @@ export async function readDatabaseEnvironment(
         superuser: boolean;
         owns_relation: boolean;
         owns_function: boolean;
+        creates_database: boolean;
+        creates_schema: boolean;
+        member_of_super: boolean;
       }>(sql`
         select
           (select environment from public.environment_identity where id) as environment,
@@ -161,10 +164,23 @@ export async function readDatabaseEnvironment(
             join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public'
               and pg_has_role(current_user, p.proowner, 'MEMBER')
-          ) as owns_function
+          ) as owns_function,
+          has_database_privilege(current_user, current_database(), 'CREATE') as creates_database,
+          has_schema_privilege(current_user, 'public', 'CREATE') as creates_schema,
+          exists (
+            select 1 from pg_roles r
+            where r.rolsuper and pg_has_role(current_user, r.oid, 'MEMBER')
+          ) as member_of_super
       `);
       const row = result.rows[0];
-      if (row?.superuser || row?.owns_relation || row?.owns_function)
+      if (
+        row?.superuser ||
+        row?.owns_relation ||
+        row?.owns_function ||
+        row?.creates_database ||
+        row?.creates_schema ||
+        row?.member_of_super
+      )
         throw new DatabaseRoleOwnsSchemaError();
       return asEnvironmentName(row?.environment);
     },

@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import pg from "pg";
 import {
   checkEnvironmentIdentity,
   createEnvironmentCheck,
+  DatabaseRoleOwnsSchemaError,
   ENVIRONMENT_MARKER_OBJECT,
   environmentFromOrigin,
   readBucketEnvironment,
@@ -14,6 +16,7 @@ import {
 import {
   createPgAppRole,
   createPgTestDatabase,
+  pgTestAdminUrl,
   pgTestUrl,
   type PgAppRole,
   type PgTestDatabase,
@@ -249,4 +252,55 @@ void test("a login that is a member of an owning role cannot run as the app", as
     await client.query(`drop role if exists ${owner}`);
     client.release();
   }
+});
+
+const roleName = (prefix: string): string =>
+  `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 10)}`;
+
+/** A real app role plus one extra privilege, in its own disposable database. */
+async function refusesWithExtraPrivilege(
+  setup: (client: pg.PoolClient, name: string, role: string) => Promise<unknown>,
+  extraRole?: string,
+): Promise<void> {
+  const db = await createPgTestDatabase();
+  const appRole = await createPgAppRole(db);
+  const client = await db.connect();
+  try {
+    await setup(client, db.name, appRole.role);
+    await assert.rejects(readDatabaseEnvironment(appRole.url), DatabaseRoleOwnsSchemaError);
+  } finally {
+    client.release();
+    // Grants depend on the database, so it must go before either role.
+    await db.drop();
+    await appRole.drop();
+    if (extraRole) {
+      const admin = new pg.Client({ connectionString: pgTestAdminUrl() });
+      await admin.connect();
+      try {
+        await admin.query(`drop role if exists ${extraRole}`);
+      } finally {
+        await admin.end();
+      }
+    }
+  }
+}
+
+void test("a login with CREATE on the database cannot run as the app", async () => {
+  await refusesWithExtraPrivilege((client, name, role) =>
+    client.query(`grant create on database "${name}" to ${role}`),
+  );
+});
+
+void test("a login with CREATE on schema public cannot run as the app", async () => {
+  await refusesWithExtraPrivilege((client, _name, role) =>
+    client.query(`grant create on schema public to ${role}`),
+  );
+});
+
+void test("a login that is a member of a superuser role cannot run as the app", async () => {
+  const superuser = roleName("mytuums_super");
+  await refusesWithExtraPrivilege(async (client, _name, role) => {
+    await client.query(`create role ${superuser} superuser nologin`);
+    await client.query(`grant ${superuser} to ${role}`);
+  }, superuser);
 });
