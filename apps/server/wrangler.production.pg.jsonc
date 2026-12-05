@@ -20,12 +20,6 @@
     "html_handling": "none",
     "not_found_handling": "none",
   },
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "e4a770d08e474ca2bccfac26ff05eaaf",
-    },
-  ],
   "placement": { "region": "aws:eu-central-1" },
   "r2_buckets": [
     {

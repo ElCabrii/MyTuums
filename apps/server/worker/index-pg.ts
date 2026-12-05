@@ -19,6 +19,7 @@ import {
   readDatabaseEnvironment,
   type EnvironmentIdentityResult,
 } from "@my-tuums/db/pg/environment-identity";
+import { readDatabaseUrl } from "@my-tuums/db/pg/database-url";
 import { configuration } from "./configuration.js";
 import { createWorkerApplicationPg } from "./application-pg.js";
 import { createWorkerLinkTransport } from "./link-transport.js";
@@ -26,16 +27,16 @@ export { RateLimitCounter } from "./rate-limit-counter.js";
 export { AuthRateLimitCounter } from "./auth-rate-limit-counter.js";
 export { MessageHub } from "./message-hub.js";
 
-type PgApplicationEnv = AppEnv & { HYPERDRIVE: Hyperdrive };
+type PgApplicationEnv = AppEnv & { DATABASE_URL: string };
 
 let identityCheck: (() => Promise<EnvironmentIdentityResult>) | undefined;
 
 /** One environment check for the isolate; only a marker that could not be read is checked again. */
-function environmentCheck(env: PgApplicationEnv, webOrigin: string) {
+function environmentCheck(env: PgApplicationEnv, webOrigin: string, connectionString: string) {
   identityCheck ??= createEnvironmentCheck(() =>
     checkEnvironmentIdentity({
       environment: environmentFromOrigin(webOrigin),
-      database: () => readDatabaseEnvironment(env.HYPERDRIVE.connectionString),
+      database: () => readDatabaseEnvironment(connectionString),
       bucket: () => readBucketEnvironment(env.MEDIA),
     }),
   );
@@ -51,7 +52,8 @@ const streamOrigins = [
 
 async function application(env: PgApplicationEnv) {
   const config = configuration.parse(env);
-  const identity = await environmentCheck(env, config.WEB_ORIGIN);
+  const connectionString = readDatabaseUrl(env);
+  const identity = await environmentCheck(env, config.WEB_ORIGIN, connectionString);
   if (!identity.ok) throw new EnvironmentIdentityError(identity.source, identity.reason);
   const sendEmail = createEmailSender(env.EMAIL, config.EMAIL_FROM);
   const stream = createStreamService({
@@ -66,7 +68,7 @@ async function application(env: PgApplicationEnv) {
     twitch: { clientId: config.TWITCH_CLIENT_ID, clientSecret: config.TWITCH_CLIENT_SECRET },
   };
   const handle = await createWorkerApplicationPg({
-    connectionString: env.HYPERDRIVE.connectionString,
+    connectionString,
     webOrigin: config.WEB_ORIGIN,
     createAuth: (db) =>
       createPgAuth({

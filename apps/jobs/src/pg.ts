@@ -6,6 +6,7 @@ import {
 } from "cloudflare:workers";
 import { withRequestDatabase } from "@my-tuums/db/pg/request-database";
 import type { PgDatabase } from "@my-tuums/db/pg";
+import { readDatabaseUrl } from "@my-tuums/db/pg/database-url";
 import {
   checkEnvironmentIdentity,
   createEnvironmentCheck,
@@ -59,7 +60,7 @@ import { translateGameSummary } from "./translate-summary.js";
 type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED"> & {
   GAME_TRANSLATION_ENABLED: string;
   WEB_PUSH_PRIVATE_JWK?: string;
-  HYPERDRIVE: Hyperdrive;
+  DATABASE_URL: string;
 };
 
 type JobParams = { entityId: string };
@@ -67,18 +68,20 @@ type JobParams = { entityId: string };
 /**
  * Longer than a visitor's ten seconds. The slowest measured job query is the
  * catalog sync's 100-row upsert batch at 12 ms for the real 5,000-game catalog,
- * so 30 s leaves large headroom while staying below Hyperdrive's 60-second
- * statement ceiling — the job sees our timeout, not the platform's blind cut.
+ * so 30 s leaves large headroom. The app role's server-side `statement_timeout`
+ * is also 30 s, so a stuck query is cut off even if the client timer does not
+ * fire.
  */
 const JOB_QUERY_TIMEOUT_MILLIS = 30_000;
 let identityCheck: (() => Promise<EnvironmentIdentityResult>) | undefined;
 
 /** The jobs Worker may not touch another environment's database or bucket. */
 async function requireEnvironment(env: PgJobsEnv): Promise<void> {
+  const connectionString = readDatabaseUrl(env);
   identityCheck ??= createEnvironmentCheck(() =>
     checkEnvironmentIdentity({
       environment: environmentFromOrigin(env.WEB_ORIGIN),
-      database: () => readDatabaseEnvironment(env.HYPERDRIVE.connectionString),
+      database: () => readDatabaseEnvironment(connectionString),
       bucket: () => readBucketEnvironment(env.MEDIA),
     }),
   );
@@ -103,7 +106,7 @@ function streamService(env: PgJobsEnv) {
 }
 
 function withDb<T>(env: PgJobsEnv, work: (db: PgDatabase) => Promise<T>): Promise<T> {
-  return withRequestDatabase(env.HYPERDRIVE.connectionString, (request) => work(request.db), {
+  return withRequestDatabase(readDatabaseUrl(env), (request) => work(request.db), {
     applicationName: "mytuums-jobs",
     queryTimeoutMillis: JOB_QUERY_TIMEOUT_MILLIS,
   });

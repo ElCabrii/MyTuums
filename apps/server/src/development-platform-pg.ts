@@ -108,7 +108,7 @@ export async function createDevelopmentPlatformPg(
             MessageHub: { type: "durable-object", storage: "sqlite" },
           },
           env: {
-            HYPERDRIVE: { type: "json", value: { connectionString } },
+            DATABASE_URL: { type: "json", value: connectionString },
             MEDIA: { type: "r2", name: "mytuums-development_test", jurisdiction: "eu" },
             IMAGES: { type: "images", dev: { remote: false } },
             API_COUNTERS: {
@@ -158,7 +158,7 @@ export async function createDevelopmentPlatformPg(
         config: {
           ...config("development-jobs", "jobs", jobs),
           env: {
-            HYPERDRIVE: { type: "json", value: { connectionString } },
+            DATABASE_URL: { type: "json", value: connectionString },
             MEDIA: { type: "r2", name: "mytuums-development_test", jurisdiction: "eu" },
             ...workflows,
             EMAIL: { type: "worker", worker: "development-app", exportName: "DevelopmentEmail" },

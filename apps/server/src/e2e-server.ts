@@ -111,9 +111,9 @@ const token = await new SignJWT({
 
 // A Postgres run owns one fresh test database; the app and jobs connect to it.
 const pgDatabase = e2eStore === "pg" ? await createPgTestDatabase(E2E_PG_DATABASE) : undefined;
-const pgHyperdrive = {
+const pgDatabaseUrl = {
   type: "json" as const,
-  value: { connectionString: pgTestUrl(E2E_PG_DATABASE) },
+  value: pgTestUrl(E2E_PG_DATABASE),
 };
 
 const platform = await testPlatform();
@@ -152,7 +152,7 @@ try {
           ASSETS: { type: "assets" },
         }
       : {
-          HYPERDRIVE: pgHyperdrive,
+          DATABASE_URL: pgDatabaseUrl,
           MEDIA: { type: "r2", name: E2E_BUCKET_NAME, jurisdiction: "eu" },
           IMAGES: { type: "images", dev: { remote: false } },
           API_COUNTERS: {
@@ -197,7 +197,7 @@ try {
           },
         }
       : {
-          HYPERDRIVE: pgHyperdrive,
+          DATABASE_URL: pgDatabaseUrl,
           MEDIA: { type: "r2", name: E2E_BUCKET_NAME, jurisdiction: "eu" },
           STREAM: { type: "worker", worker: "e2e-stream" },
           CLOUDFLARE_ACCOUNT_ID: { type: "json", value: E2E_STREAM_ACCOUNT },

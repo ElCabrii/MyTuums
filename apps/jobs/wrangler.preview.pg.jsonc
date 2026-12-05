@@ -10,13 +10,6 @@
   "upload_source_maps": true,
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "limits": { "cpu_ms": 300000, "subrequests": 50000 },
-  // mytuums-preview-db: the preview PlanetScale branch through its app login, caching off.
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "1ebca97024bd4a70a7e2f87ce0a75288",
-    },
-  ],
   "placement": { "region": "aws:eu-central-1" },
   "stream": { "binding": "STREAM", "remote": false },
   "ai": { "binding": "AI", "remote": false },

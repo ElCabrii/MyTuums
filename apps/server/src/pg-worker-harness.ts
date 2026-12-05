@@ -89,10 +89,7 @@ export async function createPgWorker(
             { type: "json" as const, value },
           ]),
         ),
-        HYPERDRIVE: {
-          type: "json",
-          value: { connectionString },
-        },
+        DATABASE_URL: { type: "json", value: connectionString },
         MEDIA: { type: "r2", name: "mytuums-pg-worker-test", jurisdiction: "eu" },
         IMAGES: { type: "images", dev: { remote: false } },
         STREAM: { type: "worker", worker: "pg-providers" },

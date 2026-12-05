@@ -27,7 +27,7 @@ import {
 export { RateLimitCounter, AuthRateLimitCounter, MessageHub };
 
 interface Env {
-  HYPERDRIVE: Hyperdrive;
+  DATABASE_URL: string;
   MEDIA: R2Bucket;
   IMAGES: ImagesBinding;
   API_COUNTERS: DurableObjectNamespace<RateLimitCounter>;
@@ -54,7 +54,7 @@ async function application(env: Env) {
     namespace: E2E_STREAM_NAMESPACE,
   });
   return createWorkerApplicationPg({
-    connectionString: env.HYPERDRIVE.connectionString,
+    connectionString: env.DATABASE_URL,
     createAuth: (db) =>
       createPgAuth({
         db,

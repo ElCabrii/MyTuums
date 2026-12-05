@@ -74,7 +74,7 @@ describe.skipIf(!reachable)("Postgres scheduled job in maintenance mode", () => 
               modules: { "index.js": { type: "esm", contents: bundle } },
             },
             env: {
-              HYPERDRIVE: { type: "json", value: { connectionString: databaseUrl(database.name) } },
+              DATABASE_URL: { type: "json", value: databaseUrl(database.name) },
               MAINTENANCE_MODE: { type: "json", value: "writes-blocked" },
             },
             triggers: [{ type: "scheduled", schedule: "* * * * *" }],

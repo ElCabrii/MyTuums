@@ -15,7 +15,7 @@ export { RateLimitCounter, AuthRateLimitCounter, MessageHub };
 const origin = "http://localhost:5173";
 const secret = "mytuums-local-development-only-not-a-hosted-secret";
 interface DevelopmentEnv {
-  HYPERDRIVE: Hyperdrive;
+  DATABASE_URL: string;
   MEDIA: R2Bucket;
   IMAGES: ImagesBinding;
   API_COUNTERS: DurableObjectNamespace<RateLimitCounter>;
@@ -42,7 +42,7 @@ export class DevelopmentEmail extends WorkerEntrypoint<DevelopmentEnv> {
 async function application(env: DevelopmentEnv) {
   const sendEmail = (email: OutgoingEmail) => captureEmail(env, email);
   return createWorkerApplicationPg({
-    connectionString: env.HYPERDRIVE.connectionString,
+    connectionString: env.DATABASE_URL,
     createAuth: (db) =>
       createPgAuth({
         db,

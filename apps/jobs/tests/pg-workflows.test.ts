@@ -105,7 +105,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
               modules: { "index.js": { type: "esm", contents: bundle } },
             },
             env: {
-              HYPERDRIVE: { type: "json", value: { connectionString: appRole.url } },
+              DATABASE_URL: { type: "json", value: appRole.url },
               MEDIA: { type: "r2", name: mediaBucket, jurisdiction: "eu" },
               STREAM: { type: "worker", worker: "stream-fixture" },
               EMAIL: { type: "worker", worker: "stream-fixture" },

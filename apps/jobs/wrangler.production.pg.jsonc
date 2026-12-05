@@ -16,12 +16,6 @@
     "cpu_ms": 300000,
     "subrequests": 50000,
   },
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "e4a770d08e474ca2bccfac26ff05eaaf",
-    },
-  ],
   "placement": { "region": "aws:eu-central-1" },
   "stream": {
     "binding": "STREAM",
