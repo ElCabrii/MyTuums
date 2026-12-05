@@ -3,7 +3,13 @@ import {
   openMaintenanceMedia,
   type MaintenanceEnvironment,
 } from "@my-tuums/db/maintenance-environment";
-import { PgTargetError, targetLabel, type PgTarget } from "@my-tuums/db/pg-target";
+import {
+  PgTargetError,
+  assertToolTarget,
+  targetConfirmation,
+  targetLabel,
+  type PgTarget,
+} from "@my-tuums/db/pg-target";
 import { createR2Storage } from "../src/r2-storage.js";
 import type { ObjectStorageMaintenance } from "../src/object-storage.js";
 
@@ -28,13 +34,16 @@ export async function confirmMediaTarget(
       "The database and the media bucket are not the same environment; nothing was deleted or written.",
     );
   }
+  // Preview and production share a host; the branch id tells them apart.
+  const checked = environment === "local" ? "development" : environment;
+  const record = assertToolTarget(checked, target);
+  const expected = targetConfirmation(checked, target, record);
   const bucket = maintenanceResourceNames(environment).bucket;
   const answer = await confirm(
     environment === "local"
       ? `Write to ${targetLabel(target)} and ${bucket}? Type the host "${target.host}" to confirm: `
-      : `Write to ${targetLabel(target)} and ${bucket}? Type "${target.host} ${bucket}" to confirm: `,
+      : `Write to ${targetLabel(target)} and ${bucket}? Type "${expected}" to confirm: `,
   );
-  const expected = environment === "local" ? target.host : `${target.host} ${bucket}`;
   if (answer.trim() !== expected) {
     throw new PgTargetError(
       "Confirmation did not match the database and bucket; nothing was written.",

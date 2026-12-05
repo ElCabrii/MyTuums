@@ -9,22 +9,34 @@ import {
 } from "../src/pg/notification-retention.js";
 import { ask } from "@my-tuums/db/pg-tool-confirm";
 import {
+  assertToolTarget,
   confirmTargetWrite,
+  readPgEnvironments,
   resolvePgTarget,
+  targetConfirmation,
   targetLabel,
   PgTargetError,
   type PgTarget,
 } from "@my-tuums/db/pg-target";
+import {
+  MAINTENANCE_ENVIRONMENTS,
+  type MaintenanceEnvironment,
+} from "@my-tuums/db/maintenance-environment";
 
-const usage = `Usage: pnpm --filter @my-tuums/api prune:notifications:pg --retention-days=${NOTIFICATION_RETENTION_DAYS} [--apply]`;
+const usage = `Usage: pnpm --filter @my-tuums/api prune:notifications:pg --retention-days=${NOTIFICATION_RETENTION_DAYS} --environment=local|preview|production [--apply]`;
 
 export async function runPruneNotificationsPg(options: {
   target?: PgTarget;
+  /** Which recorded environment the target must belong to. */
+  environment?: MaintenanceEnvironment;
   apply: boolean;
   confirm?: (question: string) => Promise<string>;
   log?: (line: string) => void;
 }): Promise<{ due: number; deleted: number }> {
   const target = options.target ?? resolvePgTarget();
+  const environment = options.environment ?? "local";
+  const checked = environment === "local" ? "development" : environment;
+  const record = assertToolTarget(checked, target, readPgEnvironments());
   const log = options.log ?? console.log;
   log(`Database: ${targetLabel(target)}`);
   const pool = createPgPool(target.url);
@@ -40,7 +52,11 @@ export async function runPruneNotificationsPg(options: {
       log("Dry run — nothing deleted. Pass --apply to prune.");
       return { due, deleted: 0 };
     }
-    await confirmTargetWrite(target, options.confirm ?? ask);
+    await confirmTargetWrite(
+      target,
+      options.confirm ?? ask,
+      targetConfirmation(checked, target, record),
+    );
     let deleted = 0;
     let more = true;
     while (more) {
@@ -58,12 +74,22 @@ export async function runPruneNotificationsPg(options: {
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const { values } = parseArgs({
-      options: { apply: { type: "boolean", default: false }, "retention-days": { type: "string" } },
+      options: {
+        apply: { type: "boolean", default: false },
+        "retention-days": { type: "string" },
+        environment: { type: "string" },
+      },
       allowPositionals: false,
     });
     if (values["retention-days"] !== String(NOTIFICATION_RETENTION_DAYS))
       throw new PgTargetError(usage);
-    await runPruneNotificationsPg({ apply: values.apply === true });
+    const environment = values.environment;
+    if (!environment || !(MAINTENANCE_ENVIRONMENTS as readonly string[]).includes(environment))
+      throw new PgTargetError(usage);
+    await runPruneNotificationsPg({
+      apply: values.apply === true,
+      environment: environment as MaintenanceEnvironment,
+    });
   } catch (error) {
     console.error(
       error instanceof PgTargetError

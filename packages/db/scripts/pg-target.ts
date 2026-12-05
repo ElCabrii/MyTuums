@@ -1,7 +1,16 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+
 /**
  * The one place a Postgres maintenance command reads its target. The
  * connection string comes only from `DATABASE_URL`; the URL itself is never
- * printed, and a write must be confirmed by typing the host exactly.
+ * printed, and a write must be confirmed by typing the exact target.
+ *
+ * Preview and production share a host; PlanetScale routes by the branch id
+ * after the dot in the login (`<role>.<branch>`). A direct connection alone is
+ * therefore not enough to tell them apart, so the hosted checks compare both
+ * the host and the branch recorded in `pg-environments.json`.
  */
 export class PgTargetError extends Error {}
 
@@ -69,18 +78,121 @@ export function targetLabel(target: PgTarget): string {
   return `${target.host}/${target.database}`;
 }
 
+export type HostedEnvironment = "preview" | "production";
+export type PgToolEnvironment = HostedEnvironment | "development" | "test";
+
+export const PG_TOOL_ENVIRONMENTS = ["preview", "production", "development", "test"] as const;
+
+const environmentsFile = fileURLToPath(new URL("../pg-environments.json", import.meta.url));
+
+const environmentRecordSchema = z.object({
+  host: z.string().min(1),
+  /** PlanetScale's branch id: the part after the dot in a login's user name. */
+  branch: z.string().min(1),
+  appRole: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/),
+});
+export type PgEnvironment = z.infer<typeof environmentRecordSchema>;
+
+const environmentsSchema = z.object({
+  preview: environmentRecordSchema,
+  production: environmentRecordSchema,
+});
+export type PgEnvironments = z.infer<typeof environmentsSchema>;
+
+export function readPgEnvironments(path = environmentsFile): PgEnvironments {
+  return environmentsSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+}
+
+export const UNRECORDED_HOST_PREFIX = "<record";
+
+export function isRecordedHost(host: string): boolean {
+  return host.length > 0 && !host.startsWith(UNRECORDED_HOST_PREFIX);
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
 /**
- * A write names its host and requires the operator to type that host back.
- * The CLI passes a readline prompt; tests pass a stub.
+ * The hosted target must match the recorded host, be direct, and carry the
+ * recorded branch id in its login. The password is never read or shown.
+ */
+export function assertHostedTarget(
+  environment: HostedEnvironment,
+  target: PgTarget,
+  record: PgEnvironment,
+): void {
+  if (!isRecordedHost(record.host)) {
+    throw new PgTargetError(
+      `The ${environment} host is not recorded in packages/db/pg-environments.json; fill it before running this command.`,
+    );
+  }
+  if (!target.direct) {
+    throw new PgTargetError(
+      "The target must be a direct connection; a pooled address cannot run migrations, grants or a copy.",
+    );
+  }
+  if (target.host !== record.host) {
+    throw new PgTargetError(
+      `The target does not point at the recorded ${environment} host; refusing.`,
+    );
+  }
+  if (!isRecordedHost(record.branch)) {
+    throw new PgTargetError(
+      `The ${environment} PlanetScale branch id is not recorded in packages/db/pg-environments.json; fill it before running this command.`,
+    );
+  }
+  const user = decodeURIComponent(new URL(target.url).username);
+  if (!user.endsWith(`.${record.branch}`)) {
+    throw new PgTargetError(
+      `The target's login is not for the recorded ${environment} branch; refusing.`,
+    );
+  }
+}
+
+/** Development and test tools never leave the machine. */
+export function assertLoopbackTarget(environment: PgToolEnvironment, target: PgTarget): void {
+  if (!LOOPBACK_HOSTS.has(target.host)) {
+    throw new PgTargetError(`The ${environment} environment only runs against loopback Postgres.`);
+  }
+}
+
+/** The host and branch check every destructive tool shares with the deploy. */
+export function assertToolTarget(
+  environment: PgToolEnvironment,
+  target: PgTarget,
+  environments: PgEnvironments = readPgEnvironments(),
+): PgEnvironment | undefined {
+  if (environment === "preview" || environment === "production") {
+    const record = environments[environment];
+    assertHostedTarget(environment, target, record);
+    return record;
+  }
+  assertLoopbackTarget(environment, target);
+  return undefined;
+}
+
+/**
+ * The exact phrase the operator types. Hosted targets need the branch id, not
+ * just the shared host, and the password is never part of it.
+ */
+export function targetConfirmation(
+  environment: PgToolEnvironment,
+  target: PgTarget,
+  record?: PgEnvironment,
+): string {
+  return record ? `${environment} ${record.branch}` : target.host;
+}
+
+/**
+ * A write names its target and requires the operator to type the expected
+ * phrase back. The CLI passes a readline prompt; tests pass a stub.
  */
 export async function confirmTargetWrite(
   target: PgTarget,
   confirm: (question: string) => Promise<string>,
+  expected = target.host,
 ): Promise<void> {
-  const answer = await confirm(
-    `Write to ${targetLabel(target)}? Type the host "${target.host}" to confirm: `,
-  );
-  if (answer.trim() !== target.host) {
-    throw new PgTargetError("Confirmation did not match the database host; nothing was written.");
+  const answer = await confirm(`Write to ${targetLabel(target)}? Type "${expected}" to confirm: `);
+  if (answer.trim() !== expected) {
+    throw new PgTargetError("Confirmation did not match the database target; nothing was written.");
   }
 }

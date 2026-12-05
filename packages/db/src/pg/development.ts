@@ -176,6 +176,7 @@ export async function prepareDevelopmentDatabase(options: { adminUrl?: string } 
         database: DEVELOPMENT_DATABASE,
         direct: true,
       },
+      environment: "development",
       // The guards above already proved this is the fixed local development
       // database; the interactive host confirmation belongs to hosted tools.
       confirm: () => Promise.resolve(new URL(url).hostname),

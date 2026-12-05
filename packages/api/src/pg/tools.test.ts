@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createPgTestDatabase, pgTestUrl, type PgTestDatabase } from "@my-tuums/db/pg/testing";
-import { resolvePgTarget, PgTargetError } from "@my-tuums/db/pg-target";
+import { resolvePgTarget, PgTargetError, readPgEnvironments } from "@my-tuums/db/pg-target";
 import { queueGamesSyncPg } from "./games-sync-queue.js";
 import { runPruneNotificationsPg } from "../../scripts/prune-notifications-pg.js";
 import { runSeedGamesPg } from "../../scripts/seed-games-pg.js";
@@ -178,4 +178,67 @@ it("games sync queues once per call and twice at once", async () => {
   const rows = await pg.pool.query<{ kind: string }>("select kind from job_intent");
   expect(rows.rows.every((row) => row.kind === "game-sync")).toBe(true);
   expect(rows.rows.length).toBeGreaterThanOrEqual(1);
+});
+
+it("a login for another branch refuses before prompting or opening the database", async () => {
+  const environments = readPgEnvironments();
+  const wrong = {
+    url: `postgres://postgres.not-the-preview-branch:do-not-print@${environments.preview.host}/mytuums?sslmode=require`,
+    host: environments.preview.host,
+    database: "mytuums",
+    direct: true,
+  };
+  const forbidden = () => {
+    throw new Error("unexpected prompt");
+  };
+  const storage = createDirectoryStorage(dir);
+  const runs = [
+    () =>
+      runPruneNotificationsPg({
+        target: wrong,
+        environment: "preview",
+        apply: true,
+        confirm: forbidden,
+        log: () => {},
+      }),
+    () =>
+      queueGamesSyncPg({
+        target: wrong,
+        environment: "preview",
+        confirm: forbidden,
+        log: () => {},
+      }),
+    () =>
+      runSeedGamesPg({
+        target: wrong,
+        environment: "preview",
+        remote: false,
+        storage,
+        confirm: forbidden,
+        log: () => {},
+      }),
+    () =>
+      runReconcileMediaPg({
+        target: wrong,
+        environment: "preview",
+        remote: false,
+        storage,
+        confirm: forbidden,
+        log: () => {},
+      }),
+    () =>
+      runAddGamePg({
+        target: wrong,
+        environment: "preview",
+        remote: false,
+        storage,
+        igdbId: 1,
+        clientId: "x",
+        clientSecret: "y",
+        transport: { fetch: () => Promise.reject(new Error("IGDB must not be reached")) },
+        confirm: forbidden,
+        log: () => {},
+      }),
+  ];
+  for (const run of runs) await expect(run()).rejects.toThrow(/branch/u);
 });

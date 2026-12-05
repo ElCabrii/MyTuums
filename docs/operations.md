@@ -277,7 +277,7 @@ Postgres maintenance uses the migration login's direct address in
 migrations, then grant the app login and record the environment marker:
 
 ```bash
-MIGRATION_DATABASE_URL=... pnpm db:migrate:pg
+MIGRATION_DATABASE_URL=... pnpm db:migrate:pg --environment=preview
 MIGRATION_DATABASE_URL=... pnpm db:grant:pg --app-role=mytuums_preview_app --environment=preview
 MIGRATION_DATABASE_URL=... pnpm db:grant:pg --app-role=mytuums_production_app --environment=production
 ```
@@ -285,6 +285,16 @@ MIGRATION_DATABASE_URL=... pnpm db:grant:pg --app-role=mytuums_production_app --
 `pnpm db:grant:pg` refuses a pooled address, asks the operator to type the
 database host, and is idempotent; rerunning it changes nothing. A later
 migration's tables are covered by the default privileges it records.
+
+Every destructive Postgres tool now also takes
+`--environment=preview|production` (or `development|test` for a loopback
+database). It checks both the host and the branch id after the dot in the login
+against `packages/db/pg-environments.json`, so preview and production — which
+share a host — cannot be confused. The typed confirmation is
+`<environment> <branch id>` (for example `preview 5cvdpl88im3b`), never a
+password. This covers `db:migrate:pg`, `db:grant:pg`, `db:copy:pg`,
+`db:promote:pg`, `db:grant:founder:pg`, `prune:notifications:pg` and the
+`reconcile:media`/game pg tools.
 
 Every database change must also work with the previous application version:
 add tables, columns, indexes and triggers first and remove them in a later

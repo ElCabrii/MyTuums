@@ -5,21 +5,38 @@ import { promoteUserPg } from "../src/pg/promote.js";
 import { FounderGrantError } from "../src/grant-founder-badge.js";
 import { PromotionError } from "../src/promote.js";
 import { ask } from "./pg-confirm.js";
-import { confirmTargetWrite, resolvePgTarget, targetLabel, PgTargetError } from "./pg-target.js";
+import {
+  assertToolTarget,
+  confirmTargetWrite,
+  PG_TOOL_ENVIRONMENTS,
+  readPgEnvironments,
+  resolvePgTarget,
+  targetConfirmation,
+  targetLabel,
+  PgTargetError,
+  type PgToolEnvironment,
+} from "./pg-target.js";
 
 const usage =
-  "Usage: pnpm db:promote:pg <username> <moderator|staff|admin>\n       pnpm db:grant:founder:pg <username>";
+  "Usage: pnpm db:promote:pg <username> <moderator|staff|admin> --environment=preview|production|development|test\n" +
+  "       pnpm db:grant:founder:pg <username> --environment=preview|production|development|test";
 
 /** The command body, injectable so tests can confirm a local target and stub the prompt. */
 export async function runAdminCommand(args: {
   command: string;
   username: string;
   role?: string;
+  environment: PgToolEnvironment;
   target?: ReturnType<typeof resolvePgTarget>;
   confirm?: (question: string) => Promise<string>;
 }): Promise<string> {
   const target = args.target ?? resolvePgTarget();
-  await confirmTargetWrite(target, args.confirm ?? ask);
+  const record = assertToolTarget(args.environment, target, readPgEnvironments());
+  await confirmTargetWrite(
+    target,
+    args.confirm ?? ask,
+    targetConfirmation(args.environment, target, record),
+  );
   const pool = createPgPool(target.url);
   const db = createPgDatabase(pool);
   try {
@@ -33,21 +50,33 @@ export async function runAdminCommand(args: {
 
 async function main() {
   const parsed = parseArgs({
-    options: {},
+    options: { environment: { type: "string" } },
     allowPositionals: true,
-  }).positionals;
-  const [command, username, role] = parsed;
+  });
+  const [command, username, role] = parsed.positionals;
   if (
     !username ||
     !(
-      (command === "promote" && parsed.length === 3 && role) ||
-      (command === "founder" && parsed.length === 2)
+      (command === "promote" && parsed.positionals.length === 3 && role) ||
+      (command === "founder" && parsed.positionals.length === 2)
     )
   )
     throw new PgTargetError(usage);
+  const environment = parsed.values.environment;
+  if (!environment || !(PG_TOOL_ENVIRONMENTS as readonly string[]).includes(environment)) {
+    throw new PgTargetError(usage);
+  }
   const target = resolvePgTarget();
   console.log(`Database: ${targetLabel(target)}`);
-  console.log(`✓ ${await runAdminCommand({ command, username, role, target })}`);
+  console.log(
+    `✓ ${await runAdminCommand({
+      command,
+      username,
+      role,
+      environment: environment as PgToolEnvironment,
+      target,
+    })}`,
+  );
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

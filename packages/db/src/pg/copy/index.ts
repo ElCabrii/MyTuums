@@ -1,11 +1,14 @@
 import { DatabaseSync } from "node:sqlite";
 import pg from "pg";
 import {
+  assertToolTarget,
   confirmTargetWrite,
   resolvePgTarget,
+  targetConfirmation,
   targetLabel,
   PgTargetError,
   type PgTarget,
+  type PgToolEnvironment,
 } from "../../../scripts/pg-target.js";
 import { addSummaries, Checksum, emptySummary, summariesEqual, type Summary } from "./checksum.js";
 import {
@@ -50,12 +53,14 @@ export interface CopyOptions {
   sourcePath: string;
   /** The Postgres target; only `DATABASE_URL`'s value, never printed. */
   databaseUrl: string;
+  /** Which recorded environment the target must belong to. */
+  environment: PgToolEnvironment;
   /** Continue from the first table that does not match instead of refusing. */
   resume?: boolean;
   confirm: (question: string) => Promise<string>;
   log?: (line: string) => void;
   /** Test seam: runs after the checks and before the first write. */
-  beforeLoad?: () => void;
+  beforeLoad?: () => Promise<void> | void;
 }
 
 export interface CopyResult {
@@ -562,7 +567,12 @@ export async function copyD1ToPg(options: CopyOptions): Promise<CopyResult> {
       "The copy needs a direct connection; a pooled address cannot hold the load's session setting.",
     );
   }
-  await confirmTargetWrite(target, options.confirm);
+  const record = assertToolTarget(options.environment, target);
+  await confirmTargetWrite(
+    target,
+    options.confirm,
+    targetConfirmation(options.environment, target, record),
+  );
 
   let source: DatabaseSync;
   try {

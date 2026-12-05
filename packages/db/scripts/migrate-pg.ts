@@ -3,12 +3,18 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { fileURLToPath } from "node:url";
 import {
+  assertToolTarget,
   confirmTargetWrite,
+  PG_TOOL_ENVIRONMENTS,
+  readPgEnvironments,
   resolvePgTarget,
+  targetConfirmation,
   targetLabel,
   PgTargetError,
   type PgTarget,
+  type PgToolEnvironment,
 } from "./pg-target.js";
+import { parseArgs } from "node:util";
 import { ask } from "./pg-confirm.js";
 
 const MIGRATION_LOCK = "mytuums_pg_migrate";
@@ -21,6 +27,8 @@ const MIGRATION_LOCK = "mytuums_pg_migrate";
 export async function runPgMigrate(
   options: {
     target?: PgTarget;
+    /** Which recorded environment the target must belong to. */
+    environment?: PgToolEnvironment;
     confirm?: (question: string) => Promise<string>;
     migrationsFolder?: string;
     log?: (line: string) => void;
@@ -36,7 +44,17 @@ export async function runPgMigrate(
       "Migrations need a direct connection; a pooled address cannot hold a session lock.",
     );
   }
-  await confirmTargetWrite(target, options.confirm ?? ask);
+  if (!options.environment) {
+    throw new PgTargetError(
+      "Pass --environment=preview|production|development|test so the target can be checked.",
+    );
+  }
+  const record = assertToolTarget(options.environment, target, readPgEnvironments());
+  await confirmTargetWrite(
+    target,
+    options.confirm ?? ask,
+    targetConfirmation(options.environment, target, record),
+  );
   const folder =
     options.migrationsFolder ??
     fileURLToPath(new URL("../drizzle-pg", new URL(".", import.meta.url)));
@@ -59,7 +77,16 @@ export async function runPgMigrate(
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    await runPgMigrate();
+    const { values } = parseArgs({ options: { environment: { type: "string" } } });
+    if (
+      !values.environment ||
+      !(PG_TOOL_ENVIRONMENTS as readonly string[]).includes(values.environment)
+    ) {
+      throw new PgTargetError(
+        "Pass --environment=preview|production|development|test; the target is never guessed.",
+      );
+    }
+    await runPgMigrate({ environment: values.environment as PgToolEnvironment });
   } catch (error) {
     console.error(
       error instanceof PgTargetError

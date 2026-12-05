@@ -5,10 +5,11 @@ import { fileURLToPath } from "node:url";
 import { createPgDatabase, createPgPool, type PgDatabase } from "./client.js";
 import { createPgTestDatabase, pgTestAdminUrl, pgTestUrl, type PgTestDatabase } from "./testing.js";
 import { runPgMigrate } from "../../scripts/migrate-pg.js";
-import { resolvePgTarget, PgTargetError } from "../../scripts/pg-target.js";
+import { resolvePgTarget, PgTargetError, readPgEnvironments } from "../../scripts/pg-target.js";
 import { runAdminCommand } from "../../scripts/admin-pg.js";
 import { runPgGrant } from "../../scripts/grant-pg.js";
 import { rehearseRecoveryPg } from "../../scripts/rehearse-recovery-pg.js";
+import { copyD1ToPg } from "./copy/index.js";
 import { promoteUserPg } from "./promote.js";
 import { grantFounderBadgePg } from "./grant-founder-badge.js";
 
@@ -93,6 +94,7 @@ void test("a write refuses a mismatched confirmation", async () => {
       command: "promote",
       username: "nobody",
       role: "admin",
+      environment: "test",
       target,
       confirm: confirmHost("other"),
     }),
@@ -104,6 +106,7 @@ void test("migrations refuse a pooled address", async () => {
   await assert.rejects(
     runPgMigrate({
       target: { ...localTarget(database.name), direct: false },
+      environment: "test",
       confirm: confirmHost("127.0.0.1"),
       migrationsFolder: folder,
     }),
@@ -116,6 +119,7 @@ void test("grants refuse a pooled address or a mismatched confirmation", async (
     runPgGrant({
       target: { ...localTarget(database.name), direct: false },
       appRole: "mytuums_app",
+      environment: "test",
       confirm: confirmHost("127.0.0.1"),
     }),
     PgTargetError,
@@ -124,6 +128,7 @@ void test("grants refuse a pooled address or a mismatched confirmation", async (
     runPgGrant({
       target: localTarget(database.name),
       appRole: "mytuums_app",
+      environment: "test",
       confirm: confirmHost("other"),
     }),
     PgTargetError,
@@ -143,21 +148,41 @@ void test("migrations apply every file once, twice, and two runs at once", async
   }
   const target = localTarget(name);
   try {
-    await runPgMigrate({ target, confirm: confirmHost(target.host), migrationsFolder: folder });
+    await runPgMigrate({
+      target,
+      environment: "test",
+      confirm: confirmHost(target.host),
+      migrationsFolder: folder,
+    });
     const pool = createPgPool(target.url);
     try {
       const first = await pool.query<{ n: number }>(
         "select count(*)::int as n from drizzle.__drizzle_migrations",
       );
       assert.ok(first.rows[0].n > 0);
-      await runPgMigrate({ target, confirm: confirmHost(target.host), migrationsFolder: folder });
+      await runPgMigrate({
+        target,
+        environment: "test",
+        confirm: confirmHost(target.host),
+        migrationsFolder: folder,
+      });
       const second = await pool.query<{ n: number }>(
         "select count(*)::int as n from drizzle.__drizzle_migrations",
       );
       assert.equal(second.rows[0].n, first.rows[0].n);
       await Promise.all([
-        runPgMigrate({ target, confirm: confirmHost(target.host), migrationsFolder: folder }),
-        runPgMigrate({ target, confirm: confirmHost(target.host), migrationsFolder: folder }),
+        runPgMigrate({
+          target,
+          environment: "test",
+          confirm: confirmHost(target.host),
+          migrationsFolder: folder,
+        }),
+        runPgMigrate({
+          target,
+          environment: "test",
+          confirm: confirmHost(target.host),
+          migrationsFolder: folder,
+        }),
       ]);
       const third = await pool.query<{ n: number }>(
         "select count(*)::int as n from drizzle.__drizzle_migrations",
@@ -236,4 +261,103 @@ void test("founder grants once, refuses missing/already/spent, and two at once n
     "select count(*)::int as n from user_badge where badge = 'founder'",
   );
   assert.equal(count.rows[0].n, 3);
+});
+
+// Preview and production share a host; only the branch id in the login differs.
+const environments = readPgEnvironments();
+const hostedTarget = (environment: "preview" | "production", branch: string) => ({
+  url: `postgres://postgres.${branch}:do-not-print@${environments[environment].host}/mytuums?sslmode=require`,
+  host: environments[environment].host,
+  database: "mytuums",
+  direct: true,
+});
+const forbiddenPrompt = (question: string): Promise<string> => {
+  throw new Error(`unexpected prompt: ${question}`);
+};
+
+void test("each tool refuses a login for another branch before prompting or writing", async () => {
+  const wrong = hostedTarget("preview", "not-the-preview-branch");
+  const runs = [
+    () => runPgMigrate({ target: wrong, environment: "preview", confirm: forbiddenPrompt }),
+    () =>
+      runPgGrant({
+        target: wrong,
+        environment: "preview",
+        appRole: "mytuums_app",
+        confirm: forbiddenPrompt,
+      }),
+    () =>
+      copyD1ToPg({
+        databaseUrl: wrong.url,
+        sourcePath: "/nonexistent/d1.sqlite",
+        environment: "preview",
+        confirm: forbiddenPrompt,
+      }),
+    () =>
+      runAdminCommand({
+        command: "promote",
+        username: "nobody",
+        role: "admin",
+        target: wrong,
+        environment: "preview",
+        confirm: forbiddenPrompt,
+      }),
+  ];
+  for (const run of runs) {
+    await assert.rejects(
+      run,
+      (error: Error) => /branch/u.test(error.message) && !error.message.includes("do-not-print"),
+    );
+  }
+});
+
+void test("the typed confirmation names the environment and branch, not the shared host or password", async () => {
+  const captured: string[] = [];
+  const refuse = (question: string) => {
+    captured.push(question);
+    return Promise.resolve("no");
+  };
+  const preview = hostedTarget("preview", environments.preview.branch);
+  const production = hostedTarget("production", environments.production.branch);
+  await assert.rejects(
+    runPgGrant({
+      target: preview,
+      environment: "preview",
+      appRole: "mytuums_app",
+      confirm: refuse,
+    }),
+    /Confirmation/,
+  );
+  await assert.rejects(
+    runPgGrant({
+      target: production,
+      environment: "production",
+      appRole: "mytuums_app",
+      confirm: refuse,
+    }),
+    /Confirmation/,
+  );
+  assert.match(captured[0] ?? "", new RegExp(`preview ${environments.preview.branch}`, "u"));
+  assert.match(captured[1] ?? "", new RegExp(`production ${environments.production.branch}`, "u"));
+  assert.ok(captured.every((question) => !question.includes("do-not-print")));
+});
+
+void test("the admin prompt names the environment and branch, not the shared host", async () => {
+  const captured: string[] = [];
+  const preview = hostedTarget("preview", environments.preview.branch);
+  await assert.rejects(
+    runAdminCommand({
+      command: "promote",
+      username: "nobody",
+      role: "admin",
+      target: preview,
+      environment: "preview",
+      confirm: (question) => {
+        captured.push(question);
+        return Promise.resolve("no");
+      },
+    }),
+    /Confirmation/,
+  );
+  assert.match(captured[0] ?? "", new RegExp(`preview ${environments.preview.branch}`, "u"));
 });

@@ -90,6 +90,7 @@ async function copy(
   return copyD1ToPg({
     sourcePath: path,
     databaseUrl: copyTestUrl(target.name),
+    environment: "test",
     resume: options.resume,
     confirm,
     log: options.log ?? (() => {}),
@@ -968,6 +969,7 @@ void test("the comparison fails, naming the table, when a copied row differs", a
         copyD1ToPg({
           sourcePath: path,
           databaseUrl: copyTestUrl(target.name),
+          environment: "test",
           confirm,
           log: () => {},
           beforeLoad: () => {

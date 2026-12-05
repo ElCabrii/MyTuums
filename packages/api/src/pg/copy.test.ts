@@ -77,6 +77,7 @@ beforeAll(async () => {
   await copyD1ToPg({
     sourcePath: path,
     databaseUrl: copyTestUrl(target.name),
+    environment: "test",
     confirm: () => Promise.resolve("127.0.0.1"),
     log: () => {},
   });

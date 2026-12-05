@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import pg from "pg";
@@ -9,10 +8,22 @@ import { waitForLinkFetcher } from "./link-fetcher-ready.js";
 import { waitForHealthy } from "./deploy-health.js";
 import { requireDeploymentBranch, waitForPreviewChecks } from "./preview-deploy-checks.js";
 import { MAINTENANCE_MODES, type MaintenanceMode, workerDeployArgs } from "./worker-deploy.js";
-import { resolvePgTarget, targetLabel, type PgTarget } from "./pg-target.js";
+import {
+  assertHostedTarget,
+  readPgEnvironments,
+  resolvePgTarget,
+  targetConfirmation,
+  targetLabel,
+  PgTargetError,
+  type PgEnvironment,
+  type PgTarget,
+} from "./pg-target.js";
 import { runPgMigrate } from "./migrate-pg.js";
 import { runPgGrant } from "./grant-pg.js";
 import type { EnvironmentName } from "../src/pg/environment-identity.js";
+
+export { readPgEnvironments };
+export type { PgEnvironment };
 
 /**
  * Plan 003 item 4: the Postgres deployment. It refuses to start against the
@@ -25,34 +36,10 @@ import type { EnvironmentName } from "../src/pg/environment-identity.js";
  * `pg-environments.json`.
  */
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const environmentsFile = fileURLToPath(new URL("../pg-environments.json", import.meta.url));
 
 export type PgDeployTarget = "preview" | "production";
-export const UNRECORDED_HOST_PREFIX = "<record";
 
 export class PgDeployError extends Error {}
-
-const environmentSchema = z.object({
-  host: z.string().min(1),
-  /** PlanetScale's branch id: the part after the dot in a login's user name. */
-  branch: z.string().min(1),
-  appRole: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/),
-});
-export type PgEnvironment = z.infer<typeof environmentSchema>;
-
-const environmentsSchema = z.object({
-  preview: environmentSchema,
-  production: environmentSchema,
-});
-export type PgEnvironments = z.infer<typeof environmentsSchema>;
-
-export function readPgEnvironments(path = environmentsFile): PgEnvironments {
-  return environmentsSchema.parse(JSON.parse(readFileSync(path, "utf8")));
-}
-
-export function isRecordedHost(host: string): boolean {
-  return host.length > 0 && !host.startsWith(UNRECORDED_HOST_PREFIX);
-}
 
 /** `wrangler secret list` names only; the output never carries a secret value. */
 export function secretNames(output: string): string[] {
@@ -77,39 +64,17 @@ export function assertDatabaseSecret(worker: string, names: readonly string[]): 
   }
 }
 
-/** The migration login must be direct and on the host recorded for the target. */
+/** The migration login must be direct and on the branch recorded for the target. */
 export function assertMigrationTarget(
   target: PgDeployTarget,
   migrationTarget: PgTarget,
   environment: PgEnvironment,
 ): void {
-  if (!isRecordedHost(environment.host)) {
-    throw new PgDeployError(
-      `The ${target} migration host is not recorded in packages/db/pg-environments.json; fill it before deploying.`,
-    );
-  }
-  if (!migrationTarget.direct) {
-    throw new PgDeployError(
-      "MIGRATION_DATABASE_URL must be a direct connection; a pooled address cannot run migrations or grants.",
-    );
-  }
-  if (migrationTarget.host !== environment.host) {
-    throw new PgDeployError(
-      `MIGRATION_DATABASE_URL does not point at the recorded ${target} host; refusing to deploy.`,
-    );
-  }
-  // PlanetScale routes a login to its branch by the suffix after the last dot,
-  // so preview and production can share a host: the branch must match too.
-  if (!isRecordedHost(environment.branch)) {
-    throw new PgDeployError(
-      `The ${target} PlanetScale branch id is not recorded in packages/db/pg-environments.json; fill it before deploying.`,
-    );
-  }
-  const user = decodeURIComponent(new URL(migrationTarget.url).username);
-  if (!user.endsWith(`.${environment.branch}`)) {
-    throw new PgDeployError(
-      `MIGRATION_DATABASE_URL's login is not for the recorded ${target} branch; refusing to deploy.`,
-    );
+  try {
+    assertHostedTarget(target, migrationTarget, environment);
+  } catch (error) {
+    if (error instanceof PgTargetError) throw new PgDeployError(error.message);
+    throw error;
   }
 }
 
@@ -321,8 +286,10 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
       run: () =>
         runPgMigrate({
           target: input.migrationTarget,
-          // The host was checked against the recorded one above; CI cannot type it.
-          confirm: () => Promise.resolve(input.migrationTarget.host),
+          environment: target,
+          // The host and branch were checked above; CI cannot type the phrase.
+          confirm: () =>
+            Promise.resolve(targetConfirmation(target, input.migrationTarget, input.environment)),
         }),
     },
     {
@@ -332,7 +299,8 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
           target: input.migrationTarget,
           appRole: input.environment.appRole,
           environment: target,
-          confirm: () => Promise.resolve(input.migrationTarget.host),
+          confirm: () =>
+            Promise.resolve(targetConfirmation(target, input.migrationTarget, input.environment)),
         }),
     },
     {
