@@ -30,9 +30,9 @@ feed's database time fell from about 330 ms to about 100 ms.
 
 Keep the pooler in transaction mode: never rely on session state. No `SET`
 outside a transaction, no session advisory locks (`pg_advisory_xact_lock`
-only) and no `LISTEN`. The app role carries `statement_timeout = '30s'` and
-`idle_in_transaction_session_timeout = '30s'` as a server-side backstop; the
-client keeps its own query timer (10 s app, 30 s jobs).
+only) and no `LISTEN`. PlanetScale's PgBouncer `query_timeout` and
+`idle_transaction_timeout` (30 s, branch parameters) are the server-side
+backstop; the client keeps its own query timer (10 s app, 30 s jobs).
 
 ## Tables that change
 

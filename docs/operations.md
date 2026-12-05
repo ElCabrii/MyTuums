@@ -186,9 +186,18 @@ harness.
 
 PgBouncer must stay in transaction pooling. Never use session state: no `SET`
 outside a transaction, no session advisory locks (use `pg_advisory_xact_lock`)
-and no `LISTEN`. The app role's grants set `statement_timeout = '30s'` and
-`idle_in_transaction_session_timeout = '30s'`; the client keeps its own query
-timer (10 s app, 30 s jobs).
+and no `LISTEN`. The server-side backstop is the branch's PgBouncer, because
+PlanetScale's migration login may not `ALTER ROLE` a managed login. Set it once
+per branch (it applies only to pooled connections, so migrations and the copy
+on port 5432 are not cut off):
+
+```bash
+pscale branch resize mytuums <branch> --parameters pgbouncer.query_timeout=30 \
+  --parameters pgbouncer.idle_transaction_timeout=30 --wait
+```
+
+Both branches (`preview`, `main`) have it since 2026-12-05. The client keeps its
+own query timer (10 s app, 30 s jobs).
 
 After production runs on the direct pool, the two old Hyperdrive configurations
 (`mytuums-preview-db` and `mytuums-db`) can be deleted with

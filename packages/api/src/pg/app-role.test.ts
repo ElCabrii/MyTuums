@@ -52,8 +52,6 @@ beforeAll(async () => {
   await database.pool.query(
     `create role ${appRole} login password '${password}' nosuperuser nocreatedb nocreaterole inherit`,
   );
-  // The role settings grants now records need CREATEROLE plus ADMIN on the target.
-  await database.pool.query(`grant ${appRole} to ${migrationRole} with admin option`);
   // PlanetScale's migration login builds and owns the schema; the template copy
   // is discarded so the migrations really run as that login.
   await database.pool.query(`alter database "${database.name}" owner to ${migrationRole}`);

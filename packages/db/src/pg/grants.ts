@@ -85,11 +85,10 @@ export async function applyAppGrants(
       `alter default privileges in schema public grant execute on functions to ${role}`,
     );
 
-    // A PgBouncer transaction pool cannot accept a per-request session SET, so
-    // the app role's login defaults are the safe place for the server-side
-    // backstop. The client's query timer stays the primary limit.
-    await client.query(`alter role ${role} set statement_timeout = '30s'`);
-    await client.query(`alter role ${role} set idle_in_transaction_session_timeout = '30s'`);
+    // No role defaults here: PlanetScale's migration login may not ALTER a
+    // managed role. The server-side backstop is the branch's PgBouncer
+    // `query_timeout` and `idle_transaction_timeout` (30 s), set with
+    // `pscale branch resize --parameters` (docs/operations.md).
 
     await client.query("commit");
   } catch (error) {

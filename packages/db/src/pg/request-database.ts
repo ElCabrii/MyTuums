@@ -21,10 +21,10 @@ export interface RequestDatabaseOptions {
   connectionTimeoutMillis?: number;
   /**
    * How long one query may take before it is cut off. Defaults to 10 seconds.
-   * Enforced client-side by node-postgres. The app role also carries a 30 s
-   * server-side `statement_timeout` from grants.ts as a backstop, but no
-   * session setting is sent when a connection opens: a PgBouncer transaction
-   * pool may reuse the socket for another client. A query that hits this limit
+   * Enforced client-side by node-postgres. The hosted backstop is the
+   * PlanetScale PgBouncer `query_timeout` (30 s); no session setting is sent
+   * when a connection opens: a transaction pool may reuse the socket for
+   * another client. A query that hits this limit
    * closes its connection and reports `DatabaseConnectionError`, the same
    * outage the app answers for a stopped database.
    */
@@ -189,7 +189,7 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
         const code = error instanceof Error ? queryTimeoutCode(queryFailure(error)) : undefined;
         if (code === undefined) throw error;
         // The client stops waiting. The server query keeps running until it
-        // finishes or the app role's 30 s `statement_timeout` fires; destroying
+        // finishes or PgBouncer's 30 s `query_timeout` cancels it; destroying
         // the socket leaves no reusable connection behind.
         closed = true;
         await client.end().catch(() => {});
