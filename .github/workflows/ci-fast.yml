@@ -102,7 +102,7 @@ jobs:
   deploy-preview:
     name: Deploy preview
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
-    needs: [fast, integration]
+    needs: [fast, integration, postgres]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
@@ -118,8 +118,10 @@ jobs:
           cache: true
           require-lockfile: true
       - name: Deploy the verified Cloudflare stack
-        run: pnpm --filter @my-tuums/db deploy:preview --target=preview
+        # Preview runs on Postgres since plan 003's rehearsal (2026-12-05).
+        run: pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg
         env:
+          MIGRATION_DATABASE_URL: ${{ secrets.PREVIEW_MIGRATION_DATABASE_URL }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}

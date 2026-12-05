@@ -140,7 +140,7 @@ jobs:
   deploy-production:
     name: Deploy production
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [verify, e2e, docker]
+    needs: [verify, postgres, e2e, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
