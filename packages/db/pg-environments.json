@@ -2,13 +2,11 @@
   "preview": {
     "host": "aws-eu-central-1-2.pg.psdb.cloud",
     "branch": "5cvdpl88im3b",
-    "appRole": "pscale_api_ebowcjhh0opt",
-    "hyperdriveId": "1ebca97024bd4a70a7e2f87ce0a75288"
+    "appRole": "pscale_api_ebowcjhh0opt"
   },
   "production": {
     "host": "aws-eu-central-1-2.pg.psdb.cloud",
     "branch": "eab22b4uq5d1",
-    "appRole": "mytuums_production_app",
-    "hyperdriveId": "e4a770d08e474ca2bccfac26ff05eaaf"
+    "appRole": "mytuums_production_app"
   }
 }

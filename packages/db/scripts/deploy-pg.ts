@@ -28,20 +28,15 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const environmentsFile = fileURLToPath(new URL("../pg-environments.json", import.meta.url));
 
 export type PgDeployTarget = "preview" | "production";
-export const PLACEHOLDER_HYPERDRIVE_ID = "00000000-0000-0000-0000-000000000000";
 export const UNRECORDED_HOST_PREFIX = "<record";
 
 export class PgDeployError extends Error {}
-
-const HYPERDRIVE_ID =
-  /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/iu;
 
 const environmentSchema = z.object({
   host: z.string().min(1),
   /** PlanetScale's branch id: the part after the dot in a login's user name. */
   branch: z.string().min(1),
   appRole: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/),
-  hyperdriveId: z.string().regex(HYPERDRIVE_ID),
 });
 export type PgEnvironment = z.infer<typeof environmentSchema>;
 
@@ -59,28 +54,25 @@ export function isRecordedHost(host: string): boolean {
   return host.length > 0 && !host.startsWith(UNRECORDED_HOST_PREFIX);
 }
 
-/** A Worker may only bind the Hyperdrive configuration recorded for its target. */
-export function assertHyperdrive(
-  target: PgDeployTarget,
-  configuredId: string,
-  environment: PgEnvironment,
-): void {
-  if (
-    configuredId === PLACEHOLDER_HYPERDRIVE_ID ||
-    environment.hyperdriveId === PLACEHOLDER_HYPERDRIVE_ID
-  ) {
-    throw new PgDeployError(
-      `The ${target} Hyperdrive id is still the placeholder. Create it with ` +
-        `npx wrangler hyperdrive create mytuums-${target === "preview" ? "preview-db" : "db"} ` +
-        `--connection-string="$${target.toUpperCase()}_APP_DATABASE_URL" ` +
-        `--caching-disabled --origin-connection-limit=15, ` +
-        `then record it in wrangler.${target}.pg.jsonc and packages/db/pg-environments.json. ` +
-        "The connection string must be the app login, never the migration login.",
-    );
+/** `wrangler secret list` names only; the output never carries a secret value. */
+export function secretNames(output: string): string[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output);
+  } catch {
+    throw new PgDeployError("Cannot read the Worker's secret names; wrangler returned no JSON.");
   }
-  if (configuredId !== environment.hyperdriveId) {
+  const list = z.array(z.object({ name: z.string() })).safeParse(parsed);
+  if (!list.success) throw new PgDeployError("Cannot read the Worker's secret names.");
+  return list.data.map((item) => item.name);
+}
+
+/** Both Workers read the app login's pooled URL from this one secret. */
+export function assertDatabaseSecret(worker: string, names: readonly string[]): void {
+  if (!names.includes("DATABASE_URL")) {
     throw new PgDeployError(
-      `The ${target} Hyperdrive id in the Worker config does not match packages/db/pg-environments.json.`,
+      `The ${worker} Worker is missing the DATABASE_URL secret; ` +
+        "set it with wrangler secret put DATABASE_URL before deploying.",
     );
   }
 }
@@ -98,7 +90,7 @@ export function assertMigrationTarget(
   }
   if (!migrationTarget.direct) {
     throw new PgDeployError(
-      "MIGRATION_DATABASE_URL must be a direct connection; a Hyperdrive or pooled address cannot run migrations or grants.",
+      "MIGRATION_DATABASE_URL must be a direct connection; a pooled address cannot run migrations or grants.",
     );
   }
   if (migrationTarget.host !== environment.host) {
@@ -143,8 +135,6 @@ export function assertMarkers(target: PgDeployTarget, markers: ExistingMarkers):
 export interface PgDeployInput {
   target: PgDeployTarget;
   environment: PgEnvironment;
-  /** The id in the Worker config, checked against the recorded one. */
-  hyperdriveId: string;
   bucketName: string;
   webOrigin: string;
   migrationTarget: PgTarget;
@@ -163,6 +153,39 @@ function pnpm(args: string[]): void {
 
 function appConfigPath(target: PgDeployTarget): string {
   return `${root}apps/server/wrangler.${target}.pg.jsonc`;
+}
+
+function workerName(target: PgDeployTarget, role: "app" | "jobs"): string {
+  return `mytuums-${target}-${role}`;
+}
+
+/** Both Workers read DATABASE_URL; read only secret names, never values. */
+function checkDatabaseSecret(target: PgDeployTarget, role: "app" | "jobs"): void {
+  const filter = role === "app" ? "@my-tuums/server" : "@my-tuums/jobs";
+  let output: string;
+  try {
+    output = execFileSync(
+      "pnpm",
+      [
+        "--filter",
+        filter,
+        "exec",
+        "wrangler",
+        "secret",
+        "list",
+        "--config",
+        `wrangler.${target}.pg.jsonc`,
+      ],
+      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (error) {
+    // SAFETY: execFileSync rejects with the child's stderr attached.
+    const stderr = (error as { stderr?: string | Buffer }).stderr?.toString().trim() ?? "";
+    throw new PgDeployError(
+      `Cannot list the ${workerName(target, role)} Worker's secrets${stderr ? `: ${stderr}` : "."}`,
+    );
+  }
+  assertDatabaseSecret(workerName(target, role), secretNames(output));
 }
 
 async function readDatabaseMarker(target: PgTarget): Promise<EnvironmentName | null> {
@@ -257,7 +280,6 @@ function writeBucketMarker(input: PgDeployInput): void {
 }
 
 export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
-  assertHyperdrive(input.target, input.hyperdriveId, input.environment);
   assertMigrationTarget(input.target, input.migrationTarget, input.environment);
   const target = input.target;
 
@@ -265,6 +287,14 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
     {
       description: `check ${target} database and bucket identity markers`,
       run: () => checkMarkers(input),
+    },
+    {
+      description: `check ${workerName(target, "app")} has the DATABASE_URL secret`,
+      run: () => Promise.resolve(checkDatabaseSecret(target, "app")),
+    },
+    {
+      description: `check ${workerName(target, "jobs")} has the DATABASE_URL secret`,
+      run: () => Promise.resolve(checkDatabaseSecret(target, "jobs")),
     },
     { description: "pnpm build", run: () => Promise.resolve(pnpm(["build"])) },
     {
@@ -362,7 +392,6 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
 }
 
 const appSchema = z.object({
-  hyperdrive: z.array(z.object({ binding: z.literal("HYPERDRIVE"), id: z.string() })).min(1),
   r2_buckets: z.array(z.object({ bucket_name: z.string() })).min(1),
   vars: z.object({ WEB_ORIGIN: z.string(), GOOGLE_ANALYTICS: z.enum(["enabled", "disabled"]) }),
 });
@@ -436,7 +465,6 @@ export async function runPgDeploy(options: {
   const input: PgDeployInput = {
     target,
     environment,
-    hyperdriveId: app.hyperdrive[0]?.id ?? "",
     bucketName: app.r2_buckets[0]?.bucket_name ?? "",
     webOrigin: app.vars.WEB_ORIGIN,
     migrationTarget,

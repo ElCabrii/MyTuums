@@ -1,24 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  assertHyperdrive,
+  assertDatabaseSecret,
   assertMarkers,
   assertMigrationTarget,
-  PLACEHOLDER_HYPERDRIVE_ID,
+  PgDeployError,
   pgDeploySteps,
   readPgEnvironments,
+  secretNames,
   type PgDeployInput,
   type PgEnvironment,
 } from "../../scripts/deploy-pg.js";
 import type { PgTarget } from "../../scripts/pg-target.js";
 
-const previewHyperdrive = "11111111-1111-4111-8111-111111111111";
-const productionHyperdrive = "e4a770d08e474ca2bccfac26ff05eaaf";
 const environment: PgEnvironment = {
   host: "db.example.test",
   branch: "previewbranch1",
   appRole: "mytuums_test_app",
-  hyperdriveId: previewHyperdrive,
 };
 const migrationTarget: PgTarget = {
   url: "postgres://postgres.previewbranch1:do-not-print@db.example.test/mytuums",
@@ -31,7 +29,6 @@ function input(overrides: Partial<PgDeployInput> = {}): PgDeployInput {
   return {
     target: "preview",
     environment,
-    hyperdriveId: previewHyperdrive,
     bucketName: "mytuums-preview-media",
     webOrigin: "https://preview.mytuums.com",
     migrationTarget,
@@ -44,20 +41,23 @@ const descriptions = (value: PgDeployInput) => pgDeploySteps(value).map((step) =
 
 void test("the committed file records preview and leaves production's app login for the switch", () => {
   const environments = readPgEnvironments();
-  assert.equal(environments.production.hyperdriveId, productionHyperdrive);
-  assert.equal(environments.preview.hyperdriveId, "1ebca97024bd4a70a7e2f87ce0a75288");
   // PlanetScale names managed logins pscale_api_<id>; production's is made at the switch.
   assert.equal(environments.production.appRole, "mytuums_production_app");
   assert.equal(environments.preview.appRole, "pscale_api_ebowcjhh0opt");
   // Both branches share one host; PlanetScale routes by the branch id in the user name.
   assert.equal(environments.preview.host, environments.production.host);
   assert.notEqual(environments.preview.branch, environments.production.branch);
+  // Connections are direct through PgBouncer now; no Hyperdrive id is recorded.
+  assert.equal("hyperdriveId" in environments.preview, false);
+  assert.equal("hyperdriveId" in environments.production, false);
 });
 
-void test("the preview plan checks markers first, then migrates, grants, marks the bucket and deploys jobs before the app", () => {
+void test("the preview plan checks markers, secrets and then migrates, grants, marks the bucket and deploys jobs before the app", () => {
   const plan = descriptions(input());
   assert.match(plan[0] ?? "", /check preview database and bucket identity markers/u);
-  assert.equal(plan[1], "pnpm build");
+  assert.match(plan[1] ?? "", /check mytuums-preview-app has the DATABASE_URL secret/u);
+  assert.match(plan[2] ?? "", /check mytuums-preview-jobs has the DATABASE_URL secret/u);
+  assert.equal(plan[3], "pnpm build");
   assert.ok(plan.some((step) => step.includes("link-fetcher")));
   const migrate = plan.findIndex((step) => step.includes("Postgres migrations"));
   const grant = plan.findIndex((step) => step.includes("grant app role mytuums_test_app"));
@@ -86,23 +86,35 @@ void test("the production plan deploys branding and waits for public health", ()
   const plan = descriptions(
     input({
       target: "production",
-      environment: { ...environment, hyperdriveId: productionHyperdrive },
-      hyperdriveId: productionHyperdrive,
+      environment: { ...environment },
       bucketName: "mytuums-production-media",
       webOrigin: "https://mytuums.com",
     }),
+  );
+  assert.ok(
+    plan.some((step) => step.includes("check mytuums-production-app has the DATABASE_URL secret")),
   );
   assert.ok(plan.some((step) => step.includes("record environment production")));
   assert.ok(plan.some((step) => step.includes("@my-tuums/branding")));
   assert.ok(plan.at(-1)?.includes("wait for https://mytuums.com/health to report ok"));
 });
 
-void test("a placeholder or mismatched Hyperdrive id refuses", () => {
-  assert.throws(() => assertHyperdrive("preview", PLACEHOLDER_HYPERDRIVE_ID, environment));
-  assert.throws(() =>
-    assertHyperdrive("preview", "22222222-2222-4222-8222-222222222222", environment),
+void test("a missing DATABASE_URL secret refuses and names the Worker", () => {
+  assert.doesNotThrow(() =>
+    assertDatabaseSecret("mytuums-preview-app", ["DATABASE_URL", "BETTER_AUTH_SECRET"]),
   );
-  assert.throws(() => pgDeploySteps(input({ hyperdriveId: PLACEHOLDER_HYPERDRIVE_ID })));
+  assert.throws(
+    () => assertDatabaseSecret("mytuums-preview-app", ["BETTER_AUTH_SECRET"]),
+    (error: Error) => error instanceof PgDeployError && /mytuums-preview-app/u.test(error.message),
+  );
+});
+
+void test("wrangler secret list output is read for names only", () => {
+  assert.deepEqual(
+    secretNames(JSON.stringify([{ name: "DATABASE_URL", type: "secret_text" }, { name: "X" }])),
+    ["DATABASE_URL", "X"],
+  );
+  assert.throws(() => secretNames("not json"), PgDeployError);
 });
 
 void test("an unrecorded, mismatched or pooled migration target refuses", () => {

@@ -32,7 +32,7 @@ export async function runPgGrant(options: {
     });
   if (!target.direct) {
     throw new PgTargetError(
-      "Grants need a direct connection; a Hyperdrive or pooled address cannot be the migration login.",
+      "Grants need a direct connection; a pooled address cannot be the migration login.",
     );
   }
   await confirmTargetWrite(target, options.confirm ?? ask);

@@ -559,7 +559,7 @@ export async function copyD1ToPg(options: CopyOptions): Promise<CopyResult> {
   }
   if (!target.direct) {
     throw new CopyError(
-      "The copy needs a direct connection; a Hyperdrive or pooled address cannot hold the load's session setting.",
+      "The copy needs a direct connection; a pooled address cannot hold the load's session setting.",
     );
   }
   await confirmTargetWrite(target, options.confirm);

@@ -19,7 +19,7 @@ export interface PgTarget {
   url: string;
   host: string;
   database: string;
-  /** False for a Hyperdrive/pooler address, which cannot hold a session lock. */
+  /** False for a pooled PgBouncer address, which cannot hold a session lock. */
   direct: boolean;
 }
 

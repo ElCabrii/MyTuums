@@ -33,7 +33,7 @@ export async function runPgMigrate(
     });
   if (!target.direct) {
     throw new PgTargetError(
-      "Migrations need a direct connection; a Hyperdrive or pooled address cannot hold a session lock.",
+      "Migrations need a direct connection; a pooled address cannot hold a session lock.",
     );
   }
   await confirmTargetWrite(target, options.confirm ?? ask);
