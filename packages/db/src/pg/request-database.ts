@@ -90,9 +90,8 @@ function queryError(error: unknown): DatabaseQueryError {
   let current: unknown = error;
   let code: string | undefined;
   while (current instanceof Error) {
-    if (code === undefined && typeof (current as { code?: unknown }).code === "string") {
-      code = (current as { code: string }).code;
-    }
+    const candidate = (current as { code?: unknown }).code;
+    if (code === undefined && typeof candidate === "string") code = candidate;
     if (current.cause instanceof Error) {
       current = current.cause;
       continue;
@@ -118,7 +117,7 @@ interface PreparedQuerySession {
 
 /** Drizzle puts `<SQL> params: <values>` in its error message; strip it once here. */
 function hideQueryDetails(db: PgDatabase): void {
-  const session = db.session as unknown as PreparedQuerySession;
+  const session = (db as unknown as { session: PreparedQuerySession }).session;
   const prepare = session.prepareQuery.bind(session);
   session.prepareQuery = (...args: unknown[]) => {
     const prepared = prepare(...args);
