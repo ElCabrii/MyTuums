@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   assertToolTarget,
   confirmTargetWrite,
-  PG_TOOL_ENVIRONMENTS,
+  isPgToolEnvironment,
   readPgEnvironments,
   resolvePgTarget,
   targetConfirmation,
@@ -78,15 +78,12 @@ export async function runPgMigrate(
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const { values } = parseArgs({ options: { environment: { type: "string" } } });
-    if (
-      !values.environment ||
-      !(PG_TOOL_ENVIRONMENTS as readonly string[]).includes(values.environment)
-    ) {
+    if (!isPgToolEnvironment(values.environment)) {
       throw new PgTargetError(
         "Pass --environment=preview|production|development|test; the target is never guessed.",
       );
     }
-    await runPgMigrate({ environment: values.environment as PgToolEnvironment });
+    await runPgMigrate({ environment: values.environment });
   } catch (error) {
     console.error(
       error instanceof PgTargetError

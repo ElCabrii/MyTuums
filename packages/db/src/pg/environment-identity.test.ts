@@ -259,7 +259,7 @@ const roleName = (prefix: string): string =>
 
 /** A real app role plus one extra privilege, in its own disposable database. */
 async function refusesWithExtraPrivilege(
-  setup: (client: pg.PoolClient, name: string, role: string) => Promise<unknown>,
+  setup: (client: pg.PoolClient, name: string, role: string) => Promise<void>,
   extraRole?: string,
 ): Promise<void> {
   const db = await createPgTestDatabase();
@@ -286,15 +286,15 @@ async function refusesWithExtraPrivilege(
 }
 
 void test("a login with CREATE on the database cannot run as the app", async () => {
-  await refusesWithExtraPrivilege((client, name, role) =>
-    client.query(`grant create on database "${name}" to ${role}`),
-  );
+  await refusesWithExtraPrivilege(async (client, name, role) => {
+    await client.query(`grant create on database "${name}" to ${role}`);
+  });
 });
 
 void test("a login with CREATE on schema public cannot run as the app", async () => {
-  await refusesWithExtraPrivilege((client, _name, role) =>
-    client.query(`grant create on schema public to ${role}`),
-  );
+  await refusesWithExtraPrivilege(async (client, _name, role) => {
+    await client.query(`grant create on schema public to ${role}`);
+  });
 });
 
 void test("a login that is a member of a superuser role cannot run as the app", async () => {

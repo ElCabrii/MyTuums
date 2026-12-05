@@ -19,7 +19,7 @@ import {
   type PgTarget,
 } from "@my-tuums/db/pg-target";
 import {
-  MAINTENANCE_ENVIRONMENTS,
+  isMaintenanceEnvironment,
   type MaintenanceEnvironment,
 } from "@my-tuums/db/maintenance-environment";
 
@@ -84,12 +84,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (values["retention-days"] !== String(NOTIFICATION_RETENTION_DAYS))
       throw new PgTargetError(usage);
     const environment = values.environment;
-    if (!environment || !(MAINTENANCE_ENVIRONMENTS as readonly string[]).includes(environment))
-      throw new PgTargetError(usage);
-    await runPruneNotificationsPg({
-      apply: values.apply === true,
-      environment: environment as MaintenanceEnvironment,
-    });
+    if (!isMaintenanceEnvironment(environment)) throw new PgTargetError(usage);
+    await runPruneNotificationsPg({ apply: values.apply === true, environment });
   } catch (error) {
     console.error(
       error instanceof PgTargetError

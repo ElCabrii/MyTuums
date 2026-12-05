@@ -83,6 +83,10 @@ export type PgToolEnvironment = HostedEnvironment | "development" | "test";
 
 export const PG_TOOL_ENVIRONMENTS = ["preview", "production", "development", "test"] as const;
 
+export function isPgToolEnvironment(value: string | undefined): value is PgToolEnvironment {
+  return PG_TOOL_ENVIRONMENTS.some((environment) => environment === value);
+}
+
 const environmentsFile = fileURLToPath(new URL("../pg-environments.json", import.meta.url));
 
 const environmentRecordSchema = z.object({

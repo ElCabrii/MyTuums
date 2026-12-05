@@ -8,7 +8,7 @@ import { ask } from "./pg-confirm.js";
 import {
   assertToolTarget,
   confirmTargetWrite,
-  PG_TOOL_ENVIRONMENTS,
+  isPgToolEnvironment,
   readPgEnvironments,
   resolvePgTarget,
   targetConfirmation,
@@ -63,7 +63,7 @@ async function main() {
   )
     throw new PgTargetError(usage);
   const environment = parsed.values.environment;
-  if (!environment || !(PG_TOOL_ENVIRONMENTS as readonly string[]).includes(environment)) {
+  if (!isPgToolEnvironment(environment)) {
     throw new PgTargetError(usage);
   }
   const target = resolvePgTarget();
@@ -73,7 +73,7 @@ async function main() {
       command,
       username,
       role,
-      environment: environment as PgToolEnvironment,
+      environment,
       target,
     })}`,
   );

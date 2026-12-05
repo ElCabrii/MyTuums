@@ -85,18 +85,25 @@ export class DatabaseQueryError extends Error {
   }
 }
 
+/** A bound value or the driver's result; the wrapper only passes both through. */
+type QueryParameter = string | number | boolean | bigint | Date | Uint8Array | null;
+type QueryOutcome = { readonly rows: readonly QueryParameter[] };
+
 /** Walk to the driver's innermost error, keeping its code and nothing printable. */
-function queryError(error: unknown): DatabaseQueryError {
-  let current: unknown = error;
+function queryError(error: Error): DatabaseQueryError {
+  let current = error;
   let code: string | undefined;
-  while (current instanceof Error) {
-    const candidate = (current as { code?: unknown }).code;
-    if (code === undefined && typeof candidate === "string") code = candidate;
-    if (current.cause instanceof Error) {
-      current = current.cause;
-      continue;
+  while (true) {
+    if (code === undefined && "code" in current) {
+      const value = current.code;
+      if (value !== undefined) {
+        // SAFETY: node-postgres sets `code` to a SQLSTATE or errno string.
+        code = value as string;
+      }
     }
-    break;
+    const cause = current.cause;
+    if (!(cause instanceof Error)) break;
+    current = cause;
   }
   const sanitized = new DatabaseQueryError(code);
   Object.defineProperty(sanitized, "cause", { value: current, enumerable: false });
@@ -106,26 +113,28 @@ function queryError(error: unknown): DatabaseQueryError {
 interface PreparedQuery {
   queryWithCache(
     queryString: string,
-    params: unknown[],
-    run: () => Promise<unknown>,
-  ): Promise<unknown>;
+    params: readonly QueryParameter[],
+    run: () => Promise<QueryOutcome>,
+  ): Promise<QueryOutcome>;
 }
 
 interface PreparedQuerySession {
-  prepareQuery(...args: unknown[]): PreparedQuery;
+  prepareQuery(...args: QueryParameter[]): PreparedQuery;
 }
 
 /** Drizzle puts `<SQL> params: <values>` in its error message; strip it once here. */
 function hideQueryDetails(db: PgDatabase): void {
-  const session = (db as unknown as { session: PreparedQuerySession }).session;
+  // SAFETY: NodePgDatabase keeps its NodePgSession on `session`; the public type omits it.
+  const session = (db as PgDatabase & { session: PreparedQuerySession }).session;
   const prepare = session.prepareQuery.bind(session);
-  session.prepareQuery = (...args: unknown[]) => {
+  session.prepareQuery = (...args: QueryParameter[]) => {
     const prepared = prepare(...args);
     const run = prepared.queryWithCache.bind(prepared);
     prepared.queryWithCache = async (queryString, params, query) => {
       try {
         return await run(queryString, params, query);
       } catch (error) {
+        if (!(error instanceof Error)) throw error;
         throw queryError(error);
       }
     };

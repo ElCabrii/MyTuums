@@ -2,7 +2,7 @@ import pg from "pg";
 import {
   assertToolTarget,
   confirmTargetWrite,
-  PG_TOOL_ENVIRONMENTS,
+  isPgToolEnvironment,
   readPgEnvironments,
   resolvePgTarget,
   targetConfirmation,
@@ -77,14 +77,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         "Pass --app-role=<name>: the existing app login to grant (never its password).",
       );
       process.exitCode = 1;
-    } else if (!environment || !(PG_TOOL_ENVIRONMENTS as readonly string[]).includes(environment)) {
+    } else if (!isPgToolEnvironment(environment)) {
       console.error(
         "Pass --environment=preview|production|development|test; the target and its branch are checked.",
       );
       process.exitCode = 1;
     } else {
-      // SAFETY: the membership check above narrowed the string to the union.
-      await runPgGrant({ appRole, environment: environment as PgToolEnvironment });
+      await runPgGrant({ appRole, environment });
     }
   } catch (error) {
     console.error(

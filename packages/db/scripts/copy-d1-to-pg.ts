@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { ask } from "./pg-confirm.js";
-import { PG_TOOL_ENVIRONMENTS, type PgToolEnvironment } from "./pg-target.js";
+import { isPgToolEnvironment } from "./pg-target.js";
 import { CopyError, copyD1ToPg } from "../src/pg/copy/index.js";
 
 /**
@@ -34,7 +34,7 @@ async function run(): Promise<void> {
     return;
   }
   const environment = values.environment;
-  if (!environment || !(PG_TOOL_ENVIRONMENTS as readonly string[]).includes(environment)) {
+  if (!isPgToolEnvironment(environment)) {
     console.error(usage());
     process.exitCode = 1;
     return;
@@ -42,7 +42,7 @@ async function run(): Promise<void> {
   await copyD1ToPg({
     sourcePath: positionals[0],
     databaseUrl: process.env.DATABASE_URL ?? "",
-    environment: environment as PgToolEnvironment,
+    environment,
     resume: values.resume,
     confirm: ask,
   });

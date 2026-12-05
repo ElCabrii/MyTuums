@@ -186,11 +186,11 @@ void test("building a query opens nothing, and the first await opens one connect
 void test("a failed query hides its bound values and keeps the SQLSTATE", async () => {
   await withRequestDatabase(pgTestUrl(db.name), async ({ db: request }) => {
     const secret = `secret-${randomUUID()}`;
-    await assert.rejects(request.execute(sql`select ${secret}::uuid`), (failure: unknown) => {
-      const error = failure instanceof Error ? failure : new Error(String(failure));
-      const text = `${error.message}\n${String(error)}`;
+    await assert.rejects(request.execute(sql`select ${secret}::uuid`), (failure: Error) => {
+      const text = `${failure.message}\n${String(failure)}`;
       assert.equal(text.includes(secret), false, "the bound value must not reach the caller");
-      assert.equal((error as { code?: string }).code, "22P02");
+      // SAFETY: Postgres sets `code` to a SQLSTATE string on a rejected query.
+      assert.equal((failure as { code?: string }).code, "22P02");
       return true;
     });
   });
