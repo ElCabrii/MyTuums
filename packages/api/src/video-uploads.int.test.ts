@@ -1,10 +1,10 @@
 import { post, user, video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
 import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { VIDEO_MAX_BYTES } from "./constants.js";
 import { appRouter } from "./router.js";
-import type { StreamService } from "./stream.js";
+import { StreamError, type StreamService } from "./stream.js";
 import { createVideoUploads } from "./video-uploads.js";
 import { cleanStreamUploads, expireStreamUploads } from "./stream-cleanup.js";
 import { contextFor, createTestUser, failWrites, truncateAll } from "./testing/harness.js";
@@ -302,4 +302,29 @@ it("tells the caller the limit through the video.begin procedure", async () => {
     message: "You already have 3 unfinished video uploads. Finish or cancel one, then try again.",
     data: { code: "VIDEO_UPLOAD_LIMIT" },
   });
+});
+
+it("logs why a provider cleanup was deferred, without the video's private data", async () => {
+  const owner = await createTestUser();
+  const { stream, uploads } = provider();
+  const upload = await uploads.begin(owner.id, 10);
+  await uploads.cancel(upload.id, owner.id);
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await cleanStreamUploads(db, {
+      ...stream,
+      remove: () => Promise.reject(new StreamError("ownership")),
+    });
+    await db.update(videoCleanup).set({ nextAttemptAt: new Date(0) });
+    await cleanStreamUploads(db, {
+      ...stream,
+      remove: () => Promise.reject(new TypeError("fetch failed")),
+    });
+    expect(spy.mock.calls).toEqual([
+      [{ event: "stream_cleanup_deferred", videoId: upload.id, reason: "ownership" }],
+      [{ event: "stream_cleanup_deferred", videoId: upload.id, reason: "TypeError" }],
+    ]);
+  } finally {
+    spy.mockRestore();
+  }
 });

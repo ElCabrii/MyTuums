@@ -147,6 +147,49 @@ Still open before production:
 3. Keep writes blocked until the checks pass, then open the site.
 4. Leave D1 untouched for at least 30 days.
 
+### Release-day runbook
+
+Ready before the day (done 2026-12-05): production branch `main` (`eab22b4uq5d1`) is
+migrated and empty, the marker says `production`, the app login is
+`pscale_api_wji0j1fn49e9` with grants, PgBouncer timeouts are 30 s, and the GitHub secret
+`PRODUCTION_MIGRATION_DATABASE_URL` holds the migration login. Preview has run the same
+code on Postgres since the rehearsal.
+
+`S` below is the lead's private secrets folder. Never echo a URL.
+
+1. **Release the code on D1 first.** Merge the release branch into `main` through a PR.
+   GitHub still deploys production on D1 (`ci.yml` is not switched yet), so users get the
+   new code with maintenance mode available and nothing else changes. Check the site.
+2. **Set the production `DATABASE_URL` secret** on `mytuums-production-app` and
+   `mytuums-production-jobs` (the app login's PgBouncer URL, port 6432,
+   `sslmode=verify-full`), piped from the file. The D1 code ignores it.
+3. **Write the bucket marker** `environment.json` = `{"environment":"production"}` in
+   `mytuums-media` (the pg deploy also does it).
+4. **Maintenance on:** `deploy:preview --target=production --maintenance=writes-blocked`
+   from a clean `main` checkout. Check that a page reads and a like answers 503.
+5. **Wait for Workflows:** none running, queued or waiting for the three production
+   Workflows; the minute job stops.
+6. **Backup:** `wrangler d1 export mytuums-production --remote`, keep the file, load it
+   with `load-sqlite.mjs` (foreign keys off) and compare the table count with
+   `wrangler d1 info`. Note the D1 Time Travel bookmark from
+   `wrangler d1 time-travel info mytuums-production`.
+7. **Copy:** `db:copy:pg --environment=production <sqlite>` with the migration login.
+   Stop if any table differs.
+8. **Switch:** `MIGRATION_DATABASE_URL=… deploy:preview --target=production --database=pg
+--maintenance=writes-blocked`. The deploy refuses a database with no accounts, a wrong
+   marker, branch or host.
+9. **Check with writes still blocked:** home, a profile, a thread, messages, media, a
+   video; `wrangler tail` shows no 5xx.
+10. **Open:** the same deploy without `--maintenance`. Then test a post, a like, a message
+    and a sign-in, and watch `wrangler tail` for 30 minutes.
+11. **Switch GitHub:** change `ci.yml`'s production deploy to `--database=pg` with
+    `MIGRATION_DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}`. Never
+    before step 7: a Postgres deploy before the copy is refused, but do not rely on that.
+12. **Later:** delete both Hyperdrive configurations and the two old `main` logins
+    (`migrator`, `app`, 2026-11-23) once nothing uses them; keep D1 for 30 days.
+
+Going back before step 10: deploy the D1 version (step 4's command). Nothing is lost.
+
 ## Going back
 
 - **Before writes reopen:** deploy the previous version. Nothing is lost.

@@ -81,6 +81,8 @@ export function assertMigrationTarget(
 export interface ExistingMarkers {
   database: EnvironmentName | null;
   bucket: EnvironmentName | null;
+  /** Accounts in the target database; null when it is not migrated yet. */
+  accounts: number | null;
 }
 
 /** Existing markers must agree; missing ones are written by this deployment. */
@@ -93,6 +95,14 @@ export function assertMarkers(target: PgDeployTarget, markers: ExistingMarkers):
   if (markers.bucket !== null && markers.bucket !== target) {
     throw new PgDeployError(
       `The ${target} bucket identity marker names ${markers.bucket}; refusing to deploy.`,
+    );
+  }
+  // The markers name the right place even before the copy, so they cannot
+  // stop the live site from moving onto an empty database. The copy must come
+  // first (plan 003).
+  if (!markers.accounts) {
+    throw new PgDeployError(
+      `The ${target} database has no accounts: copy the D1 data into it first (plan 003); refusing to deploy.`,
     );
   }
 }
@@ -153,7 +163,9 @@ function checkDatabaseSecret(target: PgDeployTarget, role: "app" | "jobs"): void
   assertDatabaseSecret(workerName(target, role), secretNames(output));
 }
 
-async function readDatabaseMarker(target: PgTarget): Promise<EnvironmentName | null> {
+async function readDatabaseState(
+  target: PgTarget,
+): Promise<{ marker: EnvironmentName | null; accounts: number | null }> {
   const client = new pg.Client({
     connectionString: target.url,
     application_name: "mytuums-deploy",
@@ -163,14 +175,19 @@ async function readDatabaseMarker(target: PgTarget): Promise<EnvironmentName | n
     const table = await client.query<{ present: boolean }>(
       "select to_regclass('public.environment_identity') is not null as present",
     );
-    if (!table.rows[0]?.present) return null;
+    const users = await client.query<{ n: number | null }>(
+      `select case when to_regclass('public."user"') is null then null
+         else (select count(*)::int from public."user") end as n`,
+    );
+    const accounts = users.rows[0]?.n ?? null;
+    if (!table.rows[0]?.present) return { marker: null, accounts };
     const result = await client.query<{ environment: string }>(
       "select environment from public.environment_identity where id",
     );
     const parsed = z
       .enum(["preview", "production", "development", "test"])
       .safeParse(result.rows[0]?.environment);
-    return parsed.success ? parsed.data : null;
+    return { marker: parsed.success ? parsed.data : null, accounts };
   } finally {
     await client.end().catch(() => {});
   }
@@ -211,9 +228,11 @@ function readBucketMarker(input: PgDeployInput): EnvironmentName | null {
 }
 
 async function checkMarkers(input: PgDeployInput): Promise<void> {
+  const state = await readDatabaseState(input.migrationTarget);
   assertMarkers(input.target, {
-    database: await readDatabaseMarker(input.migrationTarget),
+    database: state.marker,
     bucket: readBucketMarker(input),
+    accounts: state.accounts,
   });
 }
 
@@ -250,7 +269,7 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
 
   const steps: PgDeployStep[] = [
     {
-      description: `check ${target} database and bucket identity markers`,
+      description: `check ${target} database and bucket identity markers, and that the database holds the copied accounts`,
       run: () => checkMarkers(input),
     },
     {

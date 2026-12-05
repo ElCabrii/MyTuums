@@ -1,7 +1,7 @@
 import type { Database } from "@my-tuums/db";
 import { video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { StreamService } from "./stream.js";
+import { StreamError, type StreamService } from "./stream.js";
 
 /** Expired unsubmitted uploads lose their capability and record cleanup atomically. */
 export async function expireStreamUploads(db: Database): Promise<number> {
@@ -72,7 +72,7 @@ export async function cleanStreamUploads(
           .set({ nextAttemptAt: sql`cast(unixepoch('subsec') * 1000 as integer) + 3600000` })
           .where(unchanged);
       }
-    } catch {
+    } catch (error) {
       deferred += 1;
       await db
         .update(videoCleanup)
@@ -81,7 +81,17 @@ export async function cleanStreamUploads(
           nextAttemptAt: sql`cast(unixepoch('subsec') * 1000 as integer) + min(3600000, 30000 * (1 << min(${videoCleanup.attempts}, 7)))`,
         })
         .where(unchanged);
-      console.error({ event: "stream_cleanup_deferred", videoId: debt.videoId });
+      console.error({
+        event: "stream_cleanup_deferred",
+        videoId: debt.videoId,
+        // The kind of failure only: provider messages may carry URLs or tokens.
+        reason:
+          error instanceof StreamError
+            ? error.reason
+            : error instanceof Error
+              ? error.name
+              : "unknown",
+      });
     }
   }
   return { scanned: due.length, cleaned, deferred };

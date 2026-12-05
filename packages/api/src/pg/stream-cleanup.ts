@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db/pg";
 import { video, videoCleanup, videoSubmission } from "@my-tuums/db/pg/schema";
-import type { StreamService } from "../stream.js";
+import { StreamError, type StreamService } from "../stream.js";
 import { withTransactionRetry } from "./transactions.js";
 
 const timestamp = sql`date_trunc('milliseconds', clock_timestamp())`;
@@ -98,7 +98,7 @@ export async function cleanStreamUploads(
           .set({ nextAttemptAt: sql`${timestamp} + interval '1 hour'` })
           .where(unchanged);
       }
-    } catch {
+    } catch (error) {
       deferred += 1;
       await db
         .update(videoCleanup)
@@ -109,7 +109,17 @@ export async function cleanStreamUploads(
             * interval '1 millisecond'`,
         })
         .where(unchanged);
-      console.error({ event: "stream_cleanup_deferred", videoId: debt.videoId });
+      console.error({
+        event: "stream_cleanup_deferred",
+        videoId: debt.videoId,
+        // The kind of failure only: provider messages may carry URLs or tokens.
+        reason:
+          error instanceof StreamError
+            ? error.reason
+            : error instanceof Error
+              ? error.name
+              : "unknown",
+      });
     }
   }
   return { scanned: due.length, cleaned, deferred };

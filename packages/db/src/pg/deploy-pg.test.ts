@@ -155,8 +155,30 @@ void test("a login for another branch on the same host refuses", () => {
 });
 
 void test("database or bucket markers from another environment refuse; missing ones are allowed", () => {
-  assert.throws(() => assertMarkers("preview", { database: "production", bucket: null }));
-  assert.throws(() => assertMarkers("preview", { database: null, bucket: "production" }));
-  assert.doesNotThrow(() => assertMarkers("preview", { database: "preview", bucket: "preview" }));
-  assert.doesNotThrow(() => assertMarkers("preview", { database: null, bucket: null }));
+  assert.throws(() =>
+    assertMarkers("preview", { database: "production", bucket: null, accounts: 1 }),
+  );
+  assert.throws(() =>
+    assertMarkers("preview", { database: null, bucket: "production", accounts: 1 }),
+  );
+  assert.doesNotThrow(() =>
+    assertMarkers("preview", { database: "preview", bucket: "preview", accounts: 1 }),
+  );
+  assert.doesNotThrow(() =>
+    assertMarkers("preview", { database: null, bucket: null, accounts: 1 }),
+  );
+});
+
+void test("a database with no accounts refuses: the D1 copy must come first", () => {
+  // A deploy to an empty or unmigrated database would put the live site on
+  // no data, and the markers alone cannot tell (they name the right place).
+  for (const accounts of [0, null]) {
+    assert.throws(
+      () => assertMarkers("production", { database: "production", bucket: "production", accounts }),
+      /no accounts/,
+    );
+  }
+  assert.doesNotThrow(() =>
+    assertMarkers("production", { database: "production", bucket: "production", accounts: 1 }),
+  );
 });
