@@ -511,9 +511,26 @@ describe("two writers on one post", () => {
           "select count(*)::int as n from notification where post_id = $1 and type = 'repost'",
           [postId],
         );
-        expect(notices).toBeLessThanOrEqual(1);
-        if (rows === 0) expect(notices).toBe(0);
+        // Notifications are history (notifications.int.test.ts: "an unrepost
+        // removes nothing"): the repost happened exactly once in either order,
+        // so exactly one notice remains, whether or not the row survived.
+        expect(notices, `round ${round}: ${rows} rows`).toBe(1);
       }
+      // The order the race rarely produces: the repost commits, then the undo.
+      await reset("r-ru");
+      const postId = "r-ru-post-ordered";
+      await insertPost(postId, "r-ru-a", "repost target");
+      await addPostReaction(one.db, { postId, actorId: "r-ru-b", kind: "repost" });
+      await removePostReaction(two.db, { postId, actorId: "r-ru-b", kind: "repost" });
+      expect(
+        await scalar("select count(*)::int as n from post_repost where post_id = $1", [postId]),
+      ).toBe(0);
+      expect(
+        await scalar(
+          "select count(*)::int as n from notification where post_id = $1 and type = 'repost'",
+          [postId],
+        ),
+      ).toBe(1);
     } finally {
       one.release();
       two.release();
