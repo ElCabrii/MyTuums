@@ -28,6 +28,10 @@
       "types": "./src/pg/environment-identity.ts",
       "default": "./src/pg/environment-identity.ts"
     },
+    "./pg/database-url": {
+      "types": "./src/pg/database-url.ts",
+      "default": "./src/pg/database-url.ts"
+    },
     "./pg/testing": {
       "types": "./src/pg/testing.ts",
       "default": "./src/pg/testing.ts"

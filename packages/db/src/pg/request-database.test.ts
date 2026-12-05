@@ -28,6 +28,16 @@ const openBackends = async (pattern: string): Promise<number> =>
     ).rows[0].count,
   );
 
+/** A client timeout stops waiting, but the server finishes the statement first. */
+const settleBackends = async (pattern: string): Promise<number> => {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const count = await openBackends(pattern);
+    if (count === 0) return 0;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return openBackends(pattern);
+};
+
 void test("two concurrent requests get two connections and leave none open", async () => {
   const run = `mytuums-req-${randomUUID()}`;
   const pattern = `${run}-%`;
@@ -104,7 +114,7 @@ void test("a query held by pg_sleep ends within the limit and reports an outage"
   try {
     await withRequestDatabase(
       pgTestUrl(db.name),
-      (request) => request.db.execute(sql`select pg_sleep(30)`),
+      (request) => request.db.execute(sql`select pg_sleep(5)`),
       { applicationName: app, queryTimeoutMillis: 1_000 },
     );
     assert.fail("expected the query to be cut off");
@@ -115,7 +125,7 @@ void test("a query held by pg_sleep ends within the limit and reports an outage"
   }
 
   assert.ok(Date.now() - started < 3_000, "the limit plus two seconds must be enough");
-  assert.equal(await openBackends(`${app}%`), 0, "a timed-out request leaves no backend");
+  assert.equal(await settleBackends(`${app}%`), 0, "a timed-out request leaves no backend");
 });
 
 void test("a query blocked by another connection's lock ends within the limit", async () => {
@@ -146,11 +156,12 @@ void test("a query blocked by another connection's lock ends within the limit", 
       },
     );
     assert.ok(Date.now() - started < 3_000, "the limit plus two seconds must be enough");
-    assert.equal(await openBackends(`${app}%`), 0, "a timed-out request leaves no backend");
   } finally {
     clearTimeout(fallback);
     await release();
   }
+  // Releasing the blocker lets the server finish the statement the client gave up on.
+  assert.equal(await settleBackends(`${app}%`), 0, "a timed-out request leaves no backend");
 });
 
 void test("building a query opens nothing, and the first await opens one connection", async () => {

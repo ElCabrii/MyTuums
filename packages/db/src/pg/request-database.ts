@@ -21,12 +21,12 @@ export interface RequestDatabaseOptions {
   connectionTimeoutMillis?: number;
   /**
    * How long one query may take before it is cut off. Defaults to 10 seconds.
-   * Sent to the server as `statement_timeout` when the connection opens, and
-   * enforced client-side by node-postgres as a backstop (Hyperdrive's
-   * transaction pool resets server session state when a connection returns to
-   * it, so the client timer is the one that always holds). A query that hits
-   * this limit closes its connection and reports `DatabaseConnectionError`,
-   * the same outage the app answers for a stopped database.
+   * Enforced client-side by node-postgres. The app role also carries a 30 s
+   * server-side `statement_timeout` from grants.ts as a backstop, but no
+   * session setting is sent when a connection opens: a PgBouncer transaction
+   * pool may reuse the socket for another client. A query that hits this limit
+   * closes its connection and reports `DatabaseConnectionError`, the same
+   * outage the app answers for a stopped database.
    */
   queryTimeoutMillis?: number;
   /** Shows up in `pg_stat_activity`; useful for tests and diagnostics. */
@@ -97,12 +97,6 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
   const open = async () => {
     try {
       await client.connect();
-      // Hyperdrive supports SET for one transaction or query but resets the
-      // session when the pooled connection is reused. This still bounds a
-      // direct connection, and the client-side timer above is the backstop.
-      await client
-        .query(`set statement_timeout = ${Math.trunc(queryTimeoutMillis)}`)
-        .catch(() => {});
     } catch (error) {
       await client.end().catch(() => {});
       // SAFETY: node-postgres sets `code` to a SQLSTATE or errno string on
@@ -122,8 +116,9 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
       } catch (error) {
         const code = error instanceof Error ? queryTimeoutCode(queryFailure(error)) : undefined;
         if (code === undefined) throw error;
-        // A timed-out server query can still be running. Closing the socket
-        // ends it in PostgreSQL and leaves no connection behind.
+        // The client stops waiting. The server query keeps running until it
+        // finishes or the app role's 30 s `statement_timeout` fires; destroying
+        // the socket leaves no reusable connection behind.
         closed = true;
         await client.end().catch(() => {});
         throw new DatabaseConnectionError(code);

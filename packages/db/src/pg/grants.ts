@@ -84,6 +84,13 @@ export async function applyAppGrants(
     await client.query(
       `alter default privileges in schema public grant execute on functions to ${role}`,
     );
+
+    // A PgBouncer transaction pool cannot accept a per-request session SET, so
+    // the app role's login defaults are the safe place for the server-side
+    // backstop. The client's query timer stays the primary limit.
+    await client.query(`alter role ${role} set statement_timeout = '30s'`);
+    await client.query(`alter role ${role} set idle_in_transaction_session_timeout = '30s'`);
+
     await client.query("commit");
   } catch (error) {
     await client.query("rollback").catch(() => {});
