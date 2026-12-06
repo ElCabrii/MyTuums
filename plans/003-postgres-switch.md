@@ -147,6 +147,26 @@ Still open before production:
 3. Keep writes blocked until the checks pass, then open the site.
 4. Leave D1 untouched for at least 30 days.
 
+### Production switch, 2026-12-06 (main at d3d84a0)
+
+Done. Production runs on Postgres. Writes were blocked for 9 minutes (20:28:55 to
+about 20:38 CET).
+
+| Step                          | Time | Result                                                                                                                                                      |
+| ----------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release 0.8.0 on D1 (PR #454) | —    | deployed; GitHub's health probe was blocked by Bot Fight Mode, which is now off                                                                             |
+| Secrets and bucket marker     | —    | `DATABASE_URL` on both production pg Workers; marker `production`                                                                                           |
+| Maintenance on                | 83 s | pages read, a like answered 503, the minute job stopped                                                                                                     |
+| Workflows                     | —    | none running, queued or waiting                                                                                                                             |
+| D1 backup                     | 14 s | 58.6 MB export kept at `~/mytuums-backups/production-d1-2026-12-06.sql`; Time Travel bookmark `00000475-00000000-00005139-c59ef59594c992ef7fea46fe4e553c63` |
+| Copy and compare              | 26 s | 39 tables, 45,175 rows; every count, checksum and foreign key matched                                                                                       |
+| Switch, writes still blocked  | 91 s | health ok, no 5xx                                                                                                                                           |
+| Open                          | 74 s | Google sign-in, feed, like/unlike, notifications, messages, profile, 34 images, a video playlist and poster all work                                        |
+
+All 60 copied sessions had already expired on D1, so every user signs in again once,
+as on D1. Production's PlanetScale branch `main` keeps D1 for 30 days (do not delete
+before 2027-01-05).
+
 ### Release-day runbook
 
 Ready before the day (done 2026-12-05): production branch `main` (`eab22b4uq5d1`) is
