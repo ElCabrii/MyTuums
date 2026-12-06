@@ -12,18 +12,21 @@ import {
   report,
   video as videoTable,
 } from "@my-tuums/db/schema";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Context } from "./context.js";
 import { cleanStreamUploads } from "./stream-cleanup.js";
 import { failStreamVideo } from "./stream-processing.js";
 import { canViewMessageMedia } from "./message-media.js";
-import { parseMessageReportSnapshot } from "./message-report.js";
 import { appRouter } from "./router.js";
 import {
   contextFor,
   createTestUser,
   freshSessionFor,
+  interceptNextWrite,
+  messageReportSnapshot,
+  readAuditTargetUser,
   recordedMessageEvents,
+  runClientSql,
   setUserBan,
   setUserRole,
   testStorageObjects,
@@ -652,6 +655,33 @@ describe("thread reads and pagination", () => {
   });
 });
 
+describe("sent message text", () => {
+  it("cannot be changed, even by a direct database write (trigger message_content_immutable)", async () => {
+    const sender = await createTestUser();
+    const recipient = await createTestUser();
+    const sent = await send(contextFor(sender), recipient.id, "original words");
+    await expect(
+      runClientSql(sender.context.db, "update message set body = ? where id = ?", [
+        "altered words",
+        sent.id,
+      ]),
+    ).rejects.toThrow("Message content is immutable");
+
+    const [row] = await runClientSql<{ body: string }>(
+      sender.context.db,
+      "select body from message where id = ?",
+      [sent.id],
+    );
+    expect(row?.body).toBe("original words");
+
+    // The tombstone path stays open: sender deletion changes only deleted_at.
+    await runClientSql(sender.context.db, "update message set deleted_at = ? where id = ?", [
+      new Date(),
+      sent.id,
+    ]);
+  });
+});
+
 describe("deleteMessage", () => {
   it("tombstones the sender's own message, redacts it everywhere, and is idempotent", async () => {
     const sender = await createTestUser();
@@ -851,12 +881,7 @@ describe("reporting messages", () => {
       { context: contextFor(recipient) },
     );
 
-    const [row] = await contextFor(recipient)
-      .db.select({ snapshotContent: report.snapshotContent })
-      .from(report)
-      .where(and(eq(report.targetType, "message"), eq(report.targetId, reported.id)))
-      .limit(1);
-    const snapshot = parseMessageReportSnapshot(row?.snapshotContent ?? null);
+    const snapshot = await messageReportSnapshot(contextFor(recipient).db, reported.id);
     expect(snapshot).not.toBeNull();
     // The window is the reported message plus AT MOST ten before it.
     expect(snapshot!.messages).toHaveLength(11);
@@ -891,12 +916,7 @@ describe("reporting messages", () => {
       { context: contextFor(recipient) },
     );
 
-    const [row] = await contextFor(recipient)
-      .db.select({ snapshotContent: report.snapshotContent })
-      .from(report)
-      .where(and(eq(report.targetType, "message"), eq(report.targetId, sent.id)))
-      .limit(1);
-    const snapshot = parseMessageReportSnapshot(row?.snapshotContent ?? null);
+    const snapshot = await messageReportSnapshot(contextFor(recipient).db, sent.id);
     expect(snapshot?.messages.at(-1)?.body).toBe("you'll regret this");
   });
 });
@@ -1010,7 +1030,7 @@ describe("the moderation view of a message case", () => {
       .where(eq(moderationAction.action, "case_resolved"))
       .limit(1);
     expect(audit?.targetType).toBe("user");
-    expect(audit?.targetUserId).toBe(sender.id);
+    expect(await readAuditTargetUser(contextFor(staff).db, audit.id)).toBe(sender.id);
     expect(audit?.details).toMatchObject({
       outcome: "actioned",
       messageTargetId: taunt.id,
@@ -1069,6 +1089,57 @@ describe("message media attachments", () => {
   const WEBM_BYTES = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03, 0x04]);
   const voiceFile = (name = "note.webm", type = "audio/webm"): File =>
     new File([WEBM_BYTES], name, { type });
+
+  it("refuses a banned sender before storing its image", async () => {
+    const sender = await createTestUser();
+    const recipient = await createTestUser();
+    await setUserBan(sender.id, { reason: "spam", expiresAt: null });
+    await expect(
+      call(
+        appRouter.message.send,
+        { recipientId: recipient.id, images: [pngFile()] },
+        { context: contextFor(await freshSessionFor(sender)) },
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(testStorageObjects.size).toBe(0);
+  });
+
+  it("refuses a blocked recipient before storing the image", async () => {
+    const sender = await createTestUser();
+    const recipient = await createTestUser();
+    await call(
+      appRouter.moderation.block,
+      { userId: sender.id },
+      { context: contextFor(recipient) },
+    );
+    await expect(
+      call(
+        appRouter.message.send,
+        { recipientId: recipient.id, images: [pngFile()] },
+        { context: contextFor(sender) },
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(testStorageObjects.size).toBe(0);
+  });
+
+  it("refuses a non-member of a group before storing the image", async () => {
+    const owner = await createTestUser();
+    const member = await createTestUser();
+    const outsider = await createTestUser();
+    const group = await call(
+      appRouter.message.createGroup,
+      { name: "Closed", recipientIds: [member.id] },
+      { context: contextFor(owner) },
+    );
+    await expect(
+      call(
+        appRouter.message.send,
+        { conversationId: group.conversationId, images: [pngFile()] },
+        { context: contextFor(outsider) },
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(testStorageObjects.size).toBe(0);
+  });
 
   it("sends an image group with a caption: rows, objects, and the thread projection agree", async () => {
     const sender = await createTestUser();
@@ -1308,6 +1379,43 @@ describe("message media attachments", () => {
     expect(thread.items[0].attachments[0].video?.state).toBe("queued");
   });
 
+  it("dispatches the video job only after a video message commits, never for a text send", async () => {
+    const sender = await createTestUser();
+    const recipient = await createTestUser();
+    const dispatched: string[] = [];
+    const context = {
+      ...contextFor(sender),
+      videoJobs: {
+        dispatch: (id: string) => {
+          dispatched.push(id);
+          return Promise.resolve(true);
+        },
+      },
+    };
+
+    // A text send owns no video intent, so it dispatches nothing.
+    await call(
+      appRouter.message.send,
+      { recipientId: recipient.id, body: "no video" },
+      { context },
+    );
+    expect(dispatched).toEqual([]);
+
+    const videoId = crypto.randomUUID();
+    await sender.context.db.insert(videoTable).values({
+      id: videoId,
+      authorId: sender.id,
+      state: "uploaded",
+      byteSize: 123_456,
+      streamCreatorId: `mytuums-test:${videoId}`,
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+    await call(appRouter.message.send, { recipientId: recipient.id, videoId }, { context });
+
+    // Same id D1 dispatches, after the transaction that wrote the intent.
+    expect(dispatched).toEqual([`video-${videoId}`]);
+  });
+
   it.each([false, true])(
     "a video cancelled after pre-read leaves conversation state unchanged (hidden: %s)",
     async (hidden) => {
@@ -1329,21 +1437,19 @@ describe("message media attachments", () => {
         expiresAt: new Date(Date.now() + 3_600_000),
       });
       // Deterministically land cancellation between the courtesy read and the
-      // atomic send. The actual batch and all its writes still run against D1.
-      const batch = context.db.batch.bind(context.db);
-      const intercept = vi.spyOn(context.db, "batch").mockImplementationOnce(async (queries) => {
+      // atomic send; the store's own write still runs afterwards.
+      const restore = interceptNextWrite(context.db, async () => {
         await context.db
           .update(videoTable)
           .set({ state: "cancelled" })
           .where(eq(videoTable.id, id));
-        return batch(queries);
       });
       try {
         await expect(
           call(appRouter.message.send, { recipientId: recipient.id, videoId: id }, { context }),
         ).rejects.toMatchObject({ code: "NOT_FOUND" });
       } finally {
-        intercept.mockRestore();
+        restore();
       }
       expect(await pairRowCounts(context, sender.id, recipient.id)).toEqual(before);
       const participants = await context.db
@@ -1462,12 +1568,7 @@ describe("message media attachments", () => {
       { targetType: "message", targetId: sent.id, reason: "spam" },
       { context: contextFor(recipient) },
     );
-    const [row] = await contextFor(recipient)
-      .db.select({ snapshotContent: report.snapshotContent })
-      .from(report)
-      .where(and(eq(report.targetType, "message"), eq(report.targetId, sent.id)))
-      .limit(1);
-    const snapshot = parseMessageReportSnapshot(row?.snapshotContent ?? null);
+    const snapshot = await messageReportSnapshot(contextFor(recipient).db, sent.id);
     expect(snapshot?.version).toBe(2);
     if (snapshot?.version !== 2) throw new Error("Expected a v2 message report snapshot.");
     const reported = snapshot.messages.find((entry) => entry.id === sent.id);

@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Socket } from "node:net";
+import pg from "pg";
+import { addCork, corkClientSocket, type CorkableSocket } from "./socket-cork.js";
+
+function fakeSocket(): CorkableSocket & { writes: Uint8Array[] } {
+  const writes: Uint8Array[] = [];
+  return {
+    writes,
+    write(chunk: Uint8Array | string, _encoding?: BufferEncoding, callback?: () => void): boolean {
+      writes.push(chunk instanceof Uint8Array ? chunk : Buffer.from(chunk));
+      callback?.();
+      return true;
+    },
+  };
+}
+
+void test("a corked socket sends the held messages as one write", () => {
+  const socket = fakeSocket();
+  const corkable = addCork(socket);
+  corkable.cork?.();
+  for (const part of ["P", "B", "D", "E", "S"]) socket.write(Buffer.from(part));
+  assert.equal(socket.writes.length, 0, "nothing leaves while corked");
+  corkable.uncork?.();
+  assert.equal(socket.writes.length, 1);
+  assert.equal(Buffer.from(socket.writes[0] ?? []).toString(), "PBDES");
+});
+
+void test("writes outside a cork pass straight through, and callbacks still run", () => {
+  const socket = fakeSocket();
+  addCork(socket);
+  let called = 0;
+  socket.write(Buffer.from("Q"), undefined, () => (called += 1));
+  assert.equal(socket.writes.length, 1);
+  assert.equal(called, 1);
+
+  socket.cork?.();
+  socket.write(Buffer.from("a"), undefined, () => (called += 1));
+  socket.write("b", "utf8", () => (called += 1));
+  assert.equal(called, 1, "held callbacks wait for the real write");
+  socket.uncork?.();
+  assert.equal(called, 3);
+  assert.equal(Buffer.from(socket.writes[1] ?? []).toString(), "ab");
+});
+
+void test("an empty cork writes nothing, and a socket that can cork is left alone", () => {
+  const socket = fakeSocket();
+  addCork(socket);
+  socket.cork?.();
+  socket.uncork?.();
+  assert.equal(socket.writes.length, 0);
+
+  const cork = () => {};
+  const native = { ...fakeSocket(), cork, uncork: () => {} };
+  addCork(native);
+  assert.equal(native.cork, cork, "Node sockets already cork");
+});
+
+void test("a node-postgres client in Node keeps its own corking socket", () => {
+  const client = new pg.Client({});
+  corkClientSocket(client);
+  assert.ok(client.connection.stream instanceof Socket);
+  assert.ok(!Object.hasOwn(client.connection.stream, "cork"), "a Node socket keeps its own cork");
+});

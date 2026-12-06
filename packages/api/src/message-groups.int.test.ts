@@ -1,5 +1,5 @@
 import { call } from "@orpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { conversationParticipant, messageAttachment, user, userBlock } from "@my-tuums/db/schema";
 import { appRouter } from "./router.js";
@@ -316,7 +316,7 @@ it("invitation budgets count recipients across groups rather than creation reque
     );
     await a.db
       .update(conversationParticipant)
-      .set({ invitedAt: sql`${conversationParticipant.invitedAt} - 3600001` })
+      .set({ invitedAt: new Date(Date.now() - 3_600_001) })
       .where(eq(conversationParticipant.invitedBy, a.session!.user.id));
   }
   await expect(
@@ -326,4 +326,35 @@ it("invitation budgets count recipients across groups rather than creation reque
       { context: a },
     ),
   ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+});
+
+it("tells the removed member and the remaining members when someone is removed", async () => {
+  const a = contextFor(await createTestUser());
+  const b = contextFor(await createTestUser());
+  const c = contextFor(await createTestUser());
+  const { conversationId } = await call(
+    appRouter.message.createGroup,
+    { name: "Removal events", recipientIds: [b.session!.user.id, c.session!.user.id] },
+    { context: a },
+  );
+  await call(appRouter.message.join, { conversationId }, { context: b });
+  await call(appRouter.message.join, { conversationId }, { context: c });
+  recordedMessageEvents.length = 0;
+
+  await call(
+    appRouter.message.removeMember,
+    { conversationId, userId: b.session!.user.id },
+    { context: a },
+  );
+
+  expect(
+    recordedMessageEvents
+      .filter(({ event }) => event.kind === "revoked")
+      .map(({ userId }) => userId),
+  ).toContain(b.session!.user.id);
+  expect(
+    recordedMessageEvents.some(
+      ({ event }) => event.kind === "conversation" && event.conversationId === conversationId,
+    ),
+  ).toBe(true);
 });

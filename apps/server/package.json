@@ -14,21 +14,21 @@
     "test": "vitest run",
     "test:unit": "vitest run",
     "test:pure": "vitest run --project pure",
+    "test:pg": "PG_TEST=1 vitest run --project postgres",
     "games:sync": "tsx src/games-sync.ts",
     "typecheck:worker": "tsc --noEmit -p worker/tsconfig.json",
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/dist",
     "types": "wrangler types worker/worker-configuration.d.ts --env-interface AppEnv --include-runtime false",
-    "jobs:dev": "tsx src/development-maintenance.ts"
+    "jobs:dev": "tsx src/development-maintenance.ts",
+    "games:sync:pg": "tsx src/games-sync-pg.ts"
   },
   "dependencies": {
     "@my-tuums/api": "workspace:*",
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
     "@orpc/server": "^1.5.0",
-    "better-auth": "catalog:",
+    "hono": "4.13.22",
     "jose": "6.2.5",
-    "sharp": "^0.35.4",
-    "undici": "^7.30.1",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -36,6 +36,7 @@
     "@orpc/client": "1.14.13",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
+    "sharp": "^0.35.4",
     "tsup": "^8.5.1",
     "tsx": "^4.19.0",
     "vitest": "^4.1.10"

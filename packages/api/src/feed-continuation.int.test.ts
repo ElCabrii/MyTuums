@@ -4,7 +4,13 @@ import { beforeEach, expect, it } from "vitest";
 import { FEED_RANK_POOL_LIMIT } from "./constants.js";
 import { appRouter } from "./router.js";
 import { db } from "./testing/runtime.js";
-import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
+import {
+  contextFor,
+  createTestUser,
+  truncateAll,
+  type TestUser,
+  seedBatch,
+} from "./testing/harness.js";
 
 beforeEach(truncateAll);
 
@@ -58,10 +64,7 @@ it.each([
     createdAt: new Date(now - (index < recentCount ? 1 : daysOld) * 86_400_000),
   }));
   for (let offset = 0; offset < rows.length; offset += 50) {
-    const [first, ...rest] = rows
-      .slice(offset, offset + 50)
-      .map((row) => db.insert(post).values(row));
-    await db.batch([first, ...rest]);
+    await seedBatch(rows.slice(offset, offset + 50).map((row) => db.insert(post).values(row)));
   }
   expect((await readAll(viewer, "global")).sort()).toEqual(rows.map((row) => row.id).sort());
 });

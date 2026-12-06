@@ -512,6 +512,8 @@ export const LINK_CARD_MAX_REDIRECTS = 4;
  * cost outbound fetches, longer ones serve stale titles.
  */
 export const LINK_CARD_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
+/** How long a URL waits before the next fetch when OUR link service was busy or down. */
+export const LINK_CARD_RETRY_MS = 60 * 1000;
 /** Longest card title stored, in characters; longer ones are truncated. */
 export const LINK_CARD_TITLE_MAX_LENGTH = 300;
 /** Longest card description stored, in characters; longer ones are truncated. */
@@ -864,13 +866,12 @@ export const NONBLOCKING_STYLESHEET_ONLOAD_HANDLER = "this.media='all'";
 
 /** Issue #368: decimal MB, shared by server validation and localized UI copy. */
 export const VIDEO_MAX_BYTES = 100_000_000;
+/** Live `uploading` rows per account; the insert itself enforces it. */
+export const VIDEO_MAX_UNFINISHED_UPLOADS = 3;
 export const VIDEO_MAX_DURATION_SECONDS = 300;
 export const VIDEO_MAX_LONG_EDGE = 1920;
 export const VIDEO_MAX_SHORT_EDGE = 1080;
 export const VIDEO_MAX_FPS = 60;
-export const VIDEO_SEGMENT_SECONDS = 4;
-export const VIDEO_PREVIEW_SECONDS = 2;
-export const VIDEO_RENDITION_HEIGHTS = [360, 720, 1080] as const;
 export const VIDEO_INPUT_TYPES = ["video/mp4", "video/quicktime", "video/webm"] as const;
 
 /** Small private groups keep membership and live delivery bounded. */

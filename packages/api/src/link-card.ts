@@ -21,6 +21,7 @@ import {
   LINK_CARD_HTML_MAX_BYTES,
   LINK_CARD_IMAGE_MAX_BYTES,
   LINK_CARD_REFRESH_MS,
+  LINK_CARD_RETRY_MS,
   LINK_CARD_SITE_NAME_MAX_LENGTH,
   type AllowedImageType,
 } from "./constants.js";
@@ -104,7 +105,7 @@ async function fetchCardImage(
   transport: LinkFetchTransport,
   storage: Context["storage"],
   timeoutMs: number | undefined,
-): Promise<{ key: string; bytes: Uint8Array; type: AllowedImageType } | null> {
+): Promise<{ key: string; bytes: Uint8Array; type: AllowedImageType } | null | "unavailable"> {
   if (!storage) return null;
 
   let url: URL;
@@ -120,7 +121,7 @@ async function fetchCardImage(
     maxBytes: LINK_CARD_IMAGE_MAX_BYTES,
     acceptContentType: (contentType) => contentType.startsWith("image/"),
   });
-  if (!result.ok) return null;
+  if (!result.ok) return result.reason === "unavailable" ? "unavailable" : null;
 
   // Sniff, never trust the header: the declared type only decided whether the
   // bytes were worth reading. What is stored is what the magic bytes say —
@@ -166,6 +167,7 @@ export async function resolveLinkCard(
   if (options.fetchOnMiss === false) return cached ? cardView(cached) : null;
 
   const fetched = await fetchCardMetadata(url, context.linkTransport, options.timeoutMs);
+  if (fetched === "unavailable") return retryLinkCardSoon(context.db, url, cached);
   const metadata = fetched?.metadata ?? null;
 
   // A revalidation that failed with a card already stored: keep serving the
@@ -193,6 +195,9 @@ export async function resolveLinkCard(
         options.timeoutMs,
       )
     : null;
+  // No lead image because our service failed (not the target) must not replace
+  // a saved card that has one: keep the row and retry soon.
+  if (image === "unavailable") return retryLinkCardSoon(context.db, url, cached);
   let imageMediaPath: string | null = null;
 
   const card = fetched?.metadata
@@ -256,6 +261,31 @@ export async function resolveLinkCard(
 
 type CachedCard = typeof linkCard.$inferSelect;
 
+/**
+ * Our link service (not the target) was busy or down. Nothing about the link is
+ * learned, so nothing is saved but a short wait: a stored row keeps every field
+ * and only its age moves, a first miss gets an empty row; both are stale again
+ * in `LINK_CARD_RETRY_MS`. A purged row is left alone by the UPDATE's own
+ * condition, and the insert never overwrites a concurrent card or purge.
+ */
+async function retryLinkCardSoon(
+  db: Context["db"],
+  url: string,
+  cached: CachedCard | undefined,
+): Promise<LinkCardView | null> {
+  const staleSoon = sql`cast(unixepoch('subsec') * 1000 as integer) - ${LINK_CARD_REFRESH_MS - LINK_CARD_RETRY_MS}`;
+  if (!cached) {
+    await db.insert(linkCard).values({ url, fetchedAt: staleSoon }).onConflictDoNothing();
+    return null;
+  }
+  const [current] = await db
+    .update(linkCard)
+    .set({ fetchedAt: staleSoon })
+    .where(and(eq(linkCard.url, url), isNull(linkCard.purgedAt)))
+    .returning();
+  return current ? cardView(current) : null;
+}
+
 /** The view of a stored row: a title is what makes a row a card. */
 function cardView(row: CachedCard): LinkCardView | null {
   if (row.purgedAt || !row.title || !row.domain) return null;
@@ -273,7 +303,14 @@ async function fetchCardMetadata(
   url: string,
   transport: LinkFetchTransport,
   timeoutMs: number | undefined,
-): Promise<{ metadata: ReturnType<typeof parseOpenGraphMetadata>; finalUrl: URL } | null> {
+): Promise<
+  | {
+      metadata: ReturnType<typeof parseOpenGraphMetadata>;
+      finalUrl: URL;
+    }
+  | null
+  | "unavailable"
+> {
   let target: URL;
   try {
     target = new URL(url);
@@ -287,7 +324,7 @@ async function fetchCardMetadata(
     maxBytes: LINK_CARD_HTML_MAX_BYTES,
     acceptContentType: isHtmlContentType,
   });
-  if (!result.ok) return null;
+  if (!result.ok) return result.reason === "unavailable" ? "unavailable" : null;
 
   const html = new TextDecoder().decode(result.bytes);
   return { metadata: parseOpenGraphMetadata(html, result.finalUrl), finalUrl: result.finalUrl };

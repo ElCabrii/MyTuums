@@ -1,5 +1,6 @@
 import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
+import { z } from "zod";
 import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES } from "@my-tuums/api/constants";
 import { client } from "@/lib/orpc";
 import { store } from "@/lib/store";
@@ -17,7 +18,7 @@ interface VideoDraft {
   selectionId: string;
   file: File;
   videoId: string | null;
-  status: "uploading" | "paused" | "uploaded";
+  status: "uploading" | "paused" | "limit" | "uploaded";
   bytes: number;
   controller: AbortController;
 }
@@ -34,6 +35,12 @@ function cancelSession(videoId: string): void {
     console.warn("Video cancellation will be reconciled by session expiry.");
   });
 }
+
+/** The unfinished-upload cap is permanent until one finishes; retrying cannot help. */
+const videoUploadLimitErrorSchema = z.object({
+  code: z.literal("TOO_MANY_REQUESTS"),
+  data: z.object({ code: z.literal("VIDEO_UPLOAD_LIMIT") }),
+});
 
 /** Transfer state survives component unmounts; only explicit cancel discards it. */
 export const resumeVideoUploadAtomFamily = atomFamily((scope: string) =>
@@ -61,8 +68,12 @@ export const resumeVideoUploadAtomFamily = atomFamily((scope: string) =>
         });
         update({ status: "uploaded", bytes: draft.file.size });
         return;
-      } catch {
+      } catch (error) {
         if (!current()) return;
+        if (videoUploadLimitErrorSchema.safeParse(error).success) {
+          update({ status: "limit" });
+          return;
+        }
         if (attempt < 2)
           await new Promise<void>((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
       }

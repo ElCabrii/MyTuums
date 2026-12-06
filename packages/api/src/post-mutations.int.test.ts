@@ -1,9 +1,17 @@
 import { call } from "@orpc/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { post, postAttachment, postEdit, user, video, videoCleanup } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
-import { contextFor, createTestUser, seedPosts, truncateAll } from "./testing/harness.js";
+import {
+  cleanupDebt,
+  contextFor,
+  createTestUser,
+  failWrites,
+  seedPosts,
+  truncateAll,
+  videoPlaybackColumns,
+} from "./testing/harness.js";
 import { appRouter } from "./router.js";
 
 beforeEach(truncateAll);
@@ -23,12 +31,11 @@ describe("atomic D1 post mutations", () => {
         { postId: target.id, content: "Replacement" },
         { context: contextFor(author) },
       );
-    await db.run(sql`create trigger reject_edit_test before insert on post_edit
-      begin select raise(abort, 'injected edit history failure'); end`);
+    const undoEdit = await failWrites("insert on post_edit");
     try {
       await expect(edit()).rejects.toThrow();
     } finally {
-      await db.run(sql`drop trigger reject_edit_test`);
+      await undoEdit();
     }
     const [unchanged] = await db.select().from(post).where(eq(post.id, target.id));
     expect(unchanged.content).toBe(original.content);
@@ -61,7 +68,7 @@ describe("atomic D1 post mutations", () => {
       state: "published",
       streamCreatorId: `mytuums-test:${videoId}`,
       streamUid,
-      playback: { width: 640, height: 480, duration: 4, captionLanguage: null },
+      ...videoPlaybackColumns({ width: 640, height: 480, duration: 4, captionLanguage: null }),
       expiresAt: new Date(Date.now() + 3600000),
     });
     await db.insert(postAttachment).values({
@@ -81,12 +88,11 @@ describe("atomic D1 post mutations", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(await db.select().from(videoCleanup)).toHaveLength(0);
 
-    await db.run(sql`create trigger reject_cleanup_test before insert on video_cleanup
-      begin select raise(abort, 'injected video cleanup failure'); end`);
+    const undoCleanup = await failWrites("insert on video_cleanup");
     try {
       await expect(remove()).rejects.toThrow();
     } finally {
-      await db.run(sql`drop trigger reject_cleanup_test`);
+      await undoCleanup();
     }
     expect((await db.select().from(post).where(eq(post.id, target.id)))[0].deletedAt).toBeNull();
     expect((await db.select().from(video).where(eq(video.id, videoId)))[0].state).toBe("published");
@@ -97,11 +103,11 @@ describe("atomic D1 post mutations", () => {
     expect(await db.select().from(postAttachment)).toHaveLength(0);
     expect((await db.select().from(video).where(eq(video.id, videoId)))[0]).toMatchObject({
       state: "deleted",
-      playback: null,
+      ...videoPlaybackColumns(null),
     });
     await db.delete(user).where(eq(user.id, author.id));
     const debts = await db.select().from(videoCleanup);
     expect(debts).toHaveLength(1);
-    expect(debts[0]).toMatchObject({ videoId, prefix: `stream-upload/${videoId}`, streamUid });
+    expect(debts[0]).toMatchObject(cleanupDebt(videoId, streamUid));
   });
 });

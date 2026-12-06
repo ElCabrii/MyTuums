@@ -31,6 +31,7 @@ import {
   anonContext,
   contextFor,
   createTestUser,
+  postTarget,
   setUserRole,
   truncateAll,
   type TestUser,
@@ -62,7 +63,7 @@ async function removedPost(author: TestUser): Promise<{ postId: string; actionId
   const [action] = await anonContext.db
     .select({ id: moderationAction.id })
     .from(moderationAction)
-    .where(eq(moderationAction.targetPostId, row.id))
+    .where(postTarget(row.id))
     .orderBy(desc(moderationAction.createdAt), desc(moderationAction.id))
     .limit(1);
   return { postId: row.id, actionId: action.id };

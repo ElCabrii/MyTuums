@@ -10,7 +10,7 @@ import {
 } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
-import { createTestUser, seedPosts, truncateAll } from "./testing/harness.js";
+import { createTestUser, seedPosts, truncateAll, videoPlaybackColumns } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
 import { resolveVideoMedia } from "./video-media.js";
 import { publicPostHead } from "./public-post-head.js";
@@ -35,7 +35,7 @@ async function published() {
     streamUid: id.replaceAll("-", ""),
     byteSize: 100,
     expiresAt: new Date(),
-    playback: { width: 640, height: 360, duration: 4.5, captionLanguage: "en" },
+    ...videoPlaybackColumns({ width: 640, height: 360, duration: 4.5, captionLanguage: "en" }),
   });
   await db.insert(postAttachment).values({
     postId: target.id,
@@ -127,7 +127,7 @@ it("gates a message video on the conversation's participants and never serves it
   const conversationId = crypto.randomUUID();
   const messageId = crypto.randomUUID();
   const videoId = crypto.randomUUID();
-  await db.batch([
+  const setup = [
     db.insert(conversation).values({ id: conversationId, userAId, userBId }),
     db.insert(conversationParticipant).values([
       { conversationId, userId: sender.id, status: "active" },
@@ -142,7 +142,7 @@ it("gates a message video on the conversation's participants and never serves it
       streamUid: videoId.replaceAll("-", ""),
       byteSize: 100,
       expiresAt: new Date(),
-      playback: { width: 640, height: 360, duration: 4.5, captionLanguage: null },
+      ...videoPlaybackColumns({ width: 640, height: 360, duration: 4.5, captionLanguage: null }),
     }),
     db.insert(messageAttachment).values({
       messageId,
@@ -152,7 +152,8 @@ it("gates a message video on the conversation's participants and never serves it
       byteSize: 100,
       videoId,
     }),
-  ]);
+  ];
+  for (const query of setup) await query;
   const prefix = `videos/${videoId}/`;
 
   // Participants — both sides, whichever sent — read the manifest and poster.
@@ -192,7 +193,7 @@ it("builds a bounded preview index whose image requests still pass through autho
   expect(result.body).not.toContain("signed-token");
   await db
     .update(video)
-    .set({ playback: { width: 640, height: 360, duration: 300, captionLanguage: null } })
+    .set(videoPlaybackColumns({ width: 640, height: 360, duration: 300, captionLanguage: null }))
     .where(eq(video.id, item.id));
   const longest = await resolveVideoMedia(
     db,

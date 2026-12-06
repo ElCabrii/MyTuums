@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Documentation checker for the agent-facing docs. Dependency-free on purpose:
-// it runs in CI's `check` job before anything is installed beyond the workspace,
-// and a doc check that needs its own dependency tree stops being run locally.
+// it imports only Node built-ins, `pnpm verify` and `pnpm verify:fast` both run
+// it, and a doc check that needs its own dependency tree stops being run locally.
 //
 // Every check answers one question: "would an agent following this document be
 // led somewhere that does not exist, or told something the code contradicts?"
@@ -152,6 +152,10 @@ const REMOVED_DOCS = ["PRODUCT.md"];
 /**
  * Generated artefacts. They are absent from a fresh clone (so link checking must
  * tolerate them) and no document may tell an agent to edit one by hand.
+ * `packages/db/drizzle` is the frozen PostgreSQL history and `drizzle-d1` the
+ * live migrations: both are protected, one because nothing may change it and the
+ * other because `pnpm db:generate` owns it (its hand-written files are new
+ * migrations, never edits to an applied one).
  */
 const GENERATED_PATHS = [
   "apps/web/src/routeTree.gen.ts",
@@ -159,6 +163,7 @@ const GENERATED_PATHS = [
   "apps/branding/src/paraglide",
   "packages/db/src/schema/auth.ts",
   "packages/db/drizzle",
+  "packages/db/drizzle-d1",
   "pnpm-lock.yaml",
 ];
 
@@ -167,9 +172,6 @@ const ABSENT_PATH_ALLOWLIST = new Set([
   ...GENERATED_PATHS,
   "apps/web/dist",
   "apps/web/node_modules",
-  "apps/server/dist",
-  "apps/server/dist/migrate.js",
-  "apps/server/dist/promote.js",
   "packages/db/drizzle/meta/_journal.json",
   "e2e/.auth",
   "e2e/playwright-report",
@@ -699,6 +701,10 @@ if (documentedInputs === null) {
 // 10. No document tells an agent to hand-edit a generated file
 // --------------------------------------------------------------------------
 
+/** A mention of `path` that is not merely the prefix of a longer name. */
+const pathMention = (path: string): RegExp =>
+  new RegExp(`${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`);
+
 const EDIT_VERB = /\b(edit|modify|change|update|write to|regenerate by hand|hand-edit)\b/i;
 const NEGATION = /\b(never|not|don't|do not|no|instead of|rather than|without)\b/i;
 
@@ -706,7 +712,8 @@ for (const doc of markdownFiles) {
   const lines = read(doc).split("\n");
   lines.forEach((line, index) => {
     for (const generated of GENERATED_PATHS) {
-      if (!line.includes(generated)) continue;
+      // `drizzle` must not match `drizzle-d1`: a path ends at a non-path character.
+      if (!pathMention(generated).test(line)) continue;
       if (!EDIT_VERB.test(line)) continue;
       const beforeVerb = line.slice(0, line.search(EDIT_VERB));
       if (NEGATION.test(line)) continue;
@@ -790,6 +797,23 @@ function selfTestFailures(): string[] {
 
   // Percent-encoded fragments resolve to the same anchor.
   check("encoded fragment", problemFor("other.md#router%2Dgroups"), null);
+
+  // Generated-path mentions end at a path boundary: `drizzle` is not `drizzle-d1`.
+  check(
+    "path: prefix is not a mention",
+    pathMention("packages/db/drizzle").test("see packages/db/drizzle-d1/0001.sql"),
+    false,
+  );
+  check(
+    "path: directory is a mention",
+    pathMention("packages/db/drizzle").test("see packages/db/drizzle/meta"),
+    true,
+  );
+  check(
+    "path: exact file is a mention",
+    pathMention("packages/db/drizzle-d1").test("`packages/db/drizzle-d1`."),
+    true,
+  );
 
   // Untouched behaviour: external links and non-Markdown targets.
   check("external http", problemFor("https://example.com#anything"), null);

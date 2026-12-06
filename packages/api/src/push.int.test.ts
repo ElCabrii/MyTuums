@@ -1,6 +1,6 @@
 import { call } from "@orpc/server";
 import { afterAll, beforeEach, expect, it } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   notification,
   pushDelivery,
@@ -9,7 +9,13 @@ import {
   userBlock,
 } from "@my-tuums/db/schema";
 import { db, closeDb } from "./testing/runtime.js";
-import { anonContext, contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import {
+  anonContext,
+  contextFor,
+  createTestUser,
+  insertDuplicateNotifications,
+  truncateAll,
+} from "./testing/harness.js";
 import { appRouter } from "./router.js";
 import { notificationInsert } from "./notification-writer.js";
 import { deliverPushNotifications } from "./push-delivery.js";
@@ -56,22 +62,13 @@ it("only queues future notifications, and rolls back delivery with its cause", a
     { context },
   );
   expect(await db.select().from(pushDelivery)).toHaveLength(0);
-  const notice = notificationInsert(db, {
-    recipientId: viewer.id,
-    actorId: actor.id,
-    type: "follow",
-  });
-  if (!notice) throw new Error("Expected notification statement");
   await expect(
-    db.batch([
-      notice,
-      db.insert(notification).values({
-        id: crypto.randomUUID(),
-        recipientId: viewer.id,
-        actorId: actor.id,
-        type: "like",
-      }),
-    ]),
+    insertDuplicateNotifications(db, {
+      id: crypto.randomUUID(),
+      recipientId: viewer.id,
+      actorId: actor.id,
+      type: "follow",
+    }),
   ).rejects.toThrow();
   expect(await db.select().from(pushDelivery)).toHaveLength(0);
   await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
@@ -190,7 +187,7 @@ it("bounds retry exhaustion and drops stale notifications", async () => {
   await deliverPushNotifications(db, { publicKey, send: () => Promise.resolve("retry") });
   expect(await db.select().from(pushDelivery)).toHaveLength(0);
   await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
-  await db.update(notification).set({ createdAt: sql`0` });
+  await db.update(notification).set({ createdAt: new Date(0) });
   const result = await deliverPushNotifications(db, {
     publicKey,
     send: () => Promise.resolve("sent"),

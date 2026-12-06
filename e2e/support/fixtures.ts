@@ -13,6 +13,8 @@ type Fixtures = {
   db: typeof db;
   /** Seeds refusal in unrelated browser specs so the consent banner stays scoped to its own project. */
   analyticsRefusal: void;
+  /** Most specs share Alice, so without this a fast machine spends her minute's read budget. */
+  freshBudgets: void;
   /** Release-note journeys opt in to the fresh-device popup. */
   showReleaseNotes: boolean;
   releaseNotesSeen: void;
@@ -82,6 +84,16 @@ export const test = base.extend<Fixtures, { platformLifetime: void }>({
   analyticsRefusal: [
     async ({ page }, use, testInfo) => {
       if (testInfo.project.name !== "analytics") await seedAnalyticsRefusal(page);
+      await use();
+    },
+    { auto: true },
+  ],
+
+  freshBudgets: [
+    // eslint-disable-next-line no-empty-pattern -- required by Playwright's fixture parser
+    async ({}, use) => {
+      const response = await fetch(`${E2E.workerUrl}/__e2e/fresh-budgets`, { method: "POST" });
+      if (response.status !== 204) throw new Error("Could not start fresh rate-limit budgets.");
       await use();
     },
     { auto: true },

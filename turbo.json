@@ -1,5 +1,5 @@
 {
-  "globalPassThroughEnv": ["TMPDIR"],
+  "globalPassThroughEnv": ["TMPDIR", "DEV_DATABASE"],
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
     "dev": {
@@ -28,6 +28,12 @@
     // Artifact tests must use completed app and branding builds, including assets.
     "@my-tuums/server#test:unit": {
       "dependsOn": ["build", "@my-tuums/branding#build"],
+      "cache": false
+    },
+    // The Postgres twins bundle the same Worker, so they need the same builds.
+    "@my-tuums/server#test:pg": {
+      "dependsOn": ["build", "@my-tuums/branding#build"],
+      "passThroughEnv": ["PG_TEST_ADMIN_URL", "PG_TEST_PORT"],
       "cache": false
     },
     // `lint` and `typecheck` need the generated, git-ignored files that the

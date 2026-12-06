@@ -33,6 +33,7 @@ import {
   createPushSender,
   deliverPushNotifications,
 } from "@my-tuums/api/cloudflare-jobs";
+import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { translateGameSummary } from "./translate-summary.js";
 
 type JobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED"> & {
@@ -338,6 +339,9 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> 
 // No fetch handler, workers.dev or preview URL. Cron and bindings are the only entrypoints.
 export default {
   async scheduled(controller, env) {
+    // Maintenance mode pauses the minute job; Workflows already running are
+    // left alone, since the operator waits for them during the copy.
+    if (isWritesBlocked(env.MAINTENANCE_MODE)) return;
     try {
       const db = createDatabase(env.DB);
       const scheduledAt = new Date(controller.scheduledTime);

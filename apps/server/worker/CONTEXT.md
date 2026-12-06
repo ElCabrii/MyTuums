@@ -1,12 +1,16 @@
 # Native HTTP Worker runtime
 
 This directory contains the deployed Cloudflare application runtime for production
-and preview. The deployment entrypoint is `index.ts`; verification and resource
-identities are in [the production execution record](../../../docs/cloudflare-production-migration.md).
+and preview. The deployment entrypoint is `index.ts`; resource identities are in
+[docs/operations.md](../../../docs/operations.md#resource-identities).
 
-`../src/worker-request-handler.ts` owns the Web Request/Response routing boundary:
-exact-origin and environment admission first, trusted edge identity, health,
-normalized admin endpoint denial, auth, RPC, media and gated static assets.
+`../src/worker-request-handler.ts` owns the HTTP boundary as one Hono app, built by
+`createWorkerRequestHandler`: exact-origin and environment admission first, trusted
+edge identity, `/live` and `/health` probes, normalized admin endpoint denial, auth,
+RPC, media, the message event stream and gated static assets, registered in that
+order. `/live` answers without D1; `/health` pings it. Hono matches routes on the
+canonical path; the media key is read from the raw URL instead, so Hono never
+normalizes it.
 Preview requires a verified Access assertion; public mode is restricted to
 the fixed production origin. The entrypoint supplies auth/RPC/media services and
 assets from validated Worker bindings. Local fixtures do not configure hosted
@@ -15,7 +19,12 @@ Access policies or prove hosted behavior; release checks provide that evidence.
 Reuse one handler per isolate/environment. It permits one upload-sized RPC at a
 time, while small RPCs remain independent. Both declared and actual bytes are
 bounded before framework parsing; anonymous large/lengthless bodies are refused.
-Auth receives a lazy stream capped at 1 MiB. Better Auth's own request-phase
+Reading a `/rpc` body, large or small, has a total 120-second deadline: a stalled
+upload answers 408, cancels the reader and always frees the large-upload slot
+(the cancel is not awaited, so a reader whose `cancel()` never settles cannot
+delay the answer). The deadline covers reading only, not the handler's work.
+Auth receives a lazy stream capped at 1 MiB and no read deadline, because Better
+Auth reads that body itself. Better Auth's own request-phase
 limiter runs before its parser pulls any bytes; do not add a second limiter or
 pre-buffer the stream. This ordering is pinned to Better Auth 1.6.25 and its
 Better Call 1.3.7 router and exercised in the combined native test. Oversized
@@ -57,7 +66,7 @@ entrypoint, bind `MESSAGE_HUB` with its own `new_sqlite_classes` migration
 from `@my-tuums/api/message-events`. Unlike the counters, the hub holds no
 durable state at all: D1 is the single source of truth, events carry ids
 only, and a failed or missed push loses nothing — clients refetch on
-reconnect and focus. Connections are bounded (three per user, oldest
+reconnect and focus. Connections are bounded (twenty per user, oldest
 evicted), keep-alive runs every 25 seconds, and each stream is closed by the
 server after ten minutes so EventSource reconnects through the route, which
 re-authorizes the session — that bound is the revocation cadence. A failed
@@ -92,7 +101,7 @@ and reuse one resolver per isolate. Both existing and generated variants inherit
 their base key's authorization, checked before storage I/O and again before
 delivery. Only shared allowlisted widths are derivable. Responses are always
 `private, no-store`, including profile displays; no bucket metadata may introduce
-shared caching or bypass Access. The application composition and entrypoint now use this resolver.
+shared caching or bypass Access. The application composition and entrypoint use this resolver.
 
 Eligible immutable image bytes and generated variants carry a Workers Cache API
 layer (issue #405). The per-request D1 authorization runs before the cache
@@ -108,7 +117,9 @@ policies; the browser-facing response is built separately and stays
 argument), so a miss is not delayed by the write. Any cache failure —
 including runtimes without a functional Cache API, such as Workers behind
 Cloudflare Access in preview — falls back to the uncached R2 path. Only
-aggregate hit/miss/error events are observed, never keys or viewer ids.
+aggregate hit/miss/error events are observed, never keys or viewer ids. An
+ordinary lookup that finds nothing records `media_cache_miss`; a cache that
+cannot answer is not a miss (a failed write records `media_cache_population_failed`).
 
 The Images binding produces WebP at quality 80 with scale-down and still-image
 output. GIFs bypass transformation intact. R2 needs a known upload length, so
@@ -163,6 +174,13 @@ diagnostics. It is never deployed and does not prove hosted Email Service delive
 context from the current auth session for each request. Keep the CSRF plugin
 paired with the frontend client. It must run behind the HTTP boundary's Access,
 origin, identity and body-admission gates; it does not duplicate those gates.
+A request-level oRPC interceptor logs one content-free `api_failed` event for an
+unexpected procedure failure — request ID, matched procedure path, error class
+name and, only when it looks like one, a database code. Messages, stacks,
+causes, SQL, parameters, input and URLs stay out; expected errors and
+disconnects are not logged, and logging cannot change the response.
+`api.test.ts` drives the real router through `createWorkerApi` with a
+synthetic auth lookup and pins those properties.
 
 `application.ts` composes Access validation, the HTTP boundary, real auth/RPC,
 image authorizers and video capability delivery, database health and public page
@@ -170,6 +188,9 @@ metadata. Construct it with one environment's services, asset binding and media
 resources. `index.ts` constructs those services from validated environment
 configuration. `link-transport.ts` delegates outbound HTTP to the private `LINK_FETCHER` service;
 its Cloudflare Container preserves Node connection-time DNS and TLS validation.
+The transport throws `LinkServiceUnavailableError` for HTTP 429, 500, 503, 504 or a
+throwing service call (not for the caller's own abort); the API retries that after
+a minute instead of caching "no card" for a week.
 
 `tests/rpc-media-entry.ts` exercises this composition with real RPC/auth, D1, R2,
 Images and both Durable Object counters. Access uses ephemeral RSA keys served
@@ -188,27 +209,29 @@ Hosted provider behavior remains unverified; this fixture is never deployed.
 
 `index.ts` creates one application handler per isolate, inside the first request.
 Initialization errors are content-free and retryable. Its configuration accepts
-only the preview or production origin/account/Stream tuple and requires auth,
-Stream and all three OAuth credential pairs. Both Durable Object classes are exported. The
-video binding targets the Workflow owned by the separate jobs Worker; the
-application does not run Cron or apply migrations.
+only the preview or production origin/account/Stream tuple and requires the auth
+and appeal secrets, the Stream token and all three OAuth credential pairs;
+`WEB_PUSH_PUBLIC_KEY` is optional (without it the UI reports push unavailable).
+It exports the three Durable Object classes: `RateLimitCounter`,
+`AuthRateLimitCounter` and `MessageHub`. The video binding targets the Workflow
+owned by the separate jobs Worker; this Worker runs no Cron and applies no
+migrations.
 
 The Wrangler configurations declare D1, private EU R2, Images, Stream,
-restricted-sender Email Service, both SQLite counters and the external video
-Workflow. Hosted configurations declare their exact route and Access mode; the
-unqualified build configuration is non-routable. All disable workers.dev and
-preview URLs and send every asset request through the handler. Source maps are uploaded; automatic
-invocation logs are disabled and query strings redacted to avoid logging auth
-capabilities. Provider credentials belong in secret bindings, never source.
-The sender domain is active in Email Service, and the authorized production test was received; see the production execution record.
+restricted-sender Email Service, the three Durable Objects, the private
+`LINK_FETCHER` service and the external video Workflow. Hosted configurations
+declare their exact route and Access mode; the unqualified build configuration is
+non-routable. All disable workers.dev and preview URLs and send every asset
+request through the handler. Source maps are uploaded; automatic invocation logs
+are disabled and query strings redacted to avoid logging auth capabilities.
+Provider credentials belong in secret bindings, never source.
 
 Run `pnpm --filter @my-tuums/server types` after configuration changes. The
 binding types are generated into `worker-configuration.d.ts`. Build the web
 workspace before `pnpm --filter @my-tuums/server build:worker`; root Turbo builds
-now enforce that order. The server's normal build is the native Worker dry run;
-Node deployment entrypoints and Docker configuration have been removed on this
-main. Native E2E uses disposable D1/R2, interactive development uses separate
-persistent local resources, and hosted production/preview are deployed and verified.
+enforce that order. The server's normal build is the native Worker dry run. Native
+E2E uses disposable D1/R2 and interactive development uses separate persistent
+local resources.
 
 `../src/native-application.test.ts` runs the actual Wrangler bundle and Vite
 assets in Miniflare with committed D1 migrations and real counter namespaces.
@@ -241,8 +264,7 @@ No actual codec processing, hosted playback or external provider request occurs.
 The entrypoint permits the fixed preview origin paired with the
 `mytuums-preview` Stream namespace. `../wrangler.preview.jsonc` binds only the
 isolated EU preview D1/R2 pair and preview Access audience. Origin, route,
-audience and resource tuple must change together; see
-[the execution record](../../../docs/cloudflare-preview-migration.md).
+audience and resource tuple must change together.
 
 Preview and production set `GOOGLE_ANALYTICS=enabled`. The deployment command
 turns that Worker setting into the public build flag that exposes the consent UI

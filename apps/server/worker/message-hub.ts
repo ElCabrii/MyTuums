@@ -16,7 +16,7 @@ import type { MessagePushEvent } from "@my-tuums/api/message-events";
  */
 
 /** How many concurrent streams one user may hold (multiple tabs). */
-const MAX_CONNECTIONS = 3;
+const MAX_CONNECTIONS = 20;
 
 /** Keep-alive comment frames keep intermediaries from idling the stream out. */
 const KEEP_ALIVE_MS = 25_000;

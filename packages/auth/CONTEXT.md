@@ -16,8 +16,7 @@ Every email builder receives this deployment's explicit origin as its first
 argument, including OTP messages with no action URL. There is no fallback logo
 origin or module-load environment access. `src/env.ts` now only defines the
 OAuth credential type. `schema.config.ts` shares the actual auth configuration with the SQLite generator.
-`createTestAuth` supplies isolated fixtures. Hosted composition is recorded in
-[the production execution record](../../docs/cloudflare-production-migration.md).
+`createTestAuth` supplies isolated fixtures.
 
 The server-only `./client-ip` export owns the internal HTTP identity header,
 Better Auth IP options and the shared reader used by anonymous RPC limiting.
@@ -52,8 +51,9 @@ regression in `apps/server/src/native-auth-email.test.ts` captures runtime logs,
 forces a synthetic mail failure and a missing-table error, and checks both the
 retained failure signals and absence of private data. Better Auth still catches
 mail-delivery rejection internally, so signup can return 200 despite failed
-mail. Bounded transport retries now cover documented temporary failures; durable
-intent and recovery for interrupted delivery remain a separate migration requirement.
+mail. Bounded transport retries cover documented temporary failures. Only
+moderation notices have a durable intent with recovery (the jobs Worker); a
+terminal send failure of verification or password-reset mail is not recovered.
 
 ## Responsibility
 
@@ -100,9 +100,7 @@ Each of these is a deliberate, non-default setting. The inline comment in
   email is verified. An unverified password account never holds a session, so
   the existing session gates cover every access path; no blanket `emailVerified`
   check is added to `protectedProcedure` because that would lock out OAuth
-  accounts whose provider returned an unverified email. Existing accounts were
-  grandfathered by the `email_verified = true` backfill migration
-  (`packages/db/drizzle`) so flipping this did not lock them out.
+  accounts whose provider returned an unverified email.
 - **A repeated email does not create another account (issue #380).** Better
   Auth lowercases the submitted email and returns a synthetic user with no
   session when that email already exists, verified or not. The generic
@@ -136,9 +134,9 @@ Each of these is a deliberate, non-default setting. The inline comment in
   `username` and `displayUsername`; the user update hook also mirrors a changed
   username into the display column because Better Auth otherwise leaves the
   previous display value in place, and rejects an independent display-only
-  update. Migration `0015_lowercase_usernames` audits case-folded collisions,
-  installs the database form of the invariant for direct and rolling-deploy
-  writes, then backfills existing rows.
+  change. The database form of the same invariant is the trigger pair in
+  `packages/db/drizzle-d1/0001_database_invariants.sql`, covering direct and
+  rolling-deploy writes.
 - **Legal acceptance is required only on `/sign-up/email`, and only on
   create.** The consent timestamp and version are nullable so existing
   accounts and OAuth/passkey sign-ups remain `NULL` until the web app's global
@@ -164,8 +162,8 @@ Each of these is a deliberate, non-default setting. The inline comment in
   each allow ten. The latter's username hook runs before its session guard,
   so anonymous requests count too. Actionable handle errors are deliberately
   retained with bounded probing; see `docs/security.md` for the trade-off.
-  `AUTH_RATE_LIMIT=false` is the E2E escape hatch only, because one IP drives
-  that whole suite.
+  `createAuth({ rateLimitEnabled: false })` is the E2E and integration-test
+  escape hatch only, because one IP drives those suites.
 - **`lastLoginMethod` is stored but deliberately not in `publicUserColumns`.**
   Sign-in provider is reconnaissance, not profile data.
 - **No module reads process environment.** Factories receive explicit values;
@@ -193,10 +191,9 @@ Each of these is a deliberate, non-default setting. The inline comment in
   path — email/password and OAuth — runs it, calling
   `stampJoinBadges` from `@my-tuums/db/stamp-join-badges`: creation rank is
   fixed the moment the account exists, and the stamp is the only moment it
-  can be earned (accounts that predate the hook were backfilled by migration
-  0028). A hook failure fails the sign-up loudly on purpose — pre-deploy
-  migrations guarantee `user_badge` exists, so anything thrown is a
-  deployment error, not a cosmetic badge worth swallowing. The test instance
+  can be earned. A hook failure fails the sign-up loudly on purpose — migrations
+  run before the Workers are replaced and guarantee `user_badge` exists, so
+  anything thrown is a deployment error, not a cosmetic badge worth swallowing. The test instance
   carries no hooks at all, so fixtures never carry join badges; the stamping
   itself is pinned through this production instance in
   `packages/api/src/badges.int.test.ts`.
@@ -260,26 +257,26 @@ which exercise the _production_ instance; `src/rules.ts` is covered by
 standing proof that the module needs no database, no environment and no
 better-auth instance to import.
 
-The one test suite owned here is `src/email.test.ts`, run by `vitest.config.ts`'s
-single **unit** project. The email HTML rendering (`EmailCopy`,
-`EmailButton`, `MytuumsShell`, `renderBrandedEmail` in
-`src/email-templates/`) is the
-only thing standing between moderator- and user-supplied copy and an email
+Three unit suites are owned here, run by `vitest.config.ts`'s single **unit**
+project: `src/email.test.ts` (the email HTML rendering), `src/email-delivery.test.ts`
+(the Email Service transport contract with synthetic outcomes and fake timers) and
+`src/profile.test.ts` (the profile-field hook). The rendering (`EmailCopy`,
+`EmailButton`, `MytuumsShell`, `renderBrandedEmail` in `src/email-templates/`) is
+the only thing standing between moderator- and user-supplied copy and an email
 client's HTML parser, and it is pure — so it belongs in `pnpm test:unit`, which
-runs with no database service. The tests pin the localized CTA labels, escaped
-action `href` values, the absence of visible action URLs in HTML, retention of
-URLs in the plain-text fallback, safe quoted-content rendering and OTP
-emphasis. There is deliberately no integration project here: delivery
-behaviour already has one in `packages/api`, and giving this package a second
-would hand it a database dependency its modules do not have. Nothing in the
-unit project may read the root `.env`: `vitest.config.ts`, unlike
-`packages/api`'s, never dotenv-loads it. Email unit tests pass origins explicitly
-and verify that concurrent deployments do not share rendering configuration.
-Malformed origins reject instead of falling back to localhost. The native
-`apps/server/src/native-auth-email.test.ts` fixture bundles the real auth factory
-and renderer with the `workerd` export condition, then exercises signup,
-verification and sign-in against isolated local D1. Its delivery transport only
-captures synthetic messages; it is not evidence of hosted email delivery.
+runs with no database. The tests pin the localized CTA labels, escaped action
+`href` values, the absence of visible action URLs in HTML, retention of URLs in
+the plain-text fallback, safe quoted-content rendering and OTP emphasis. There is
+deliberately no integration project here: delivery behaviour already has one in
+`packages/api`, and giving this package a second would hand it a database
+dependency its modules do not have. Nothing in the unit project may read the root
+`.env`. Email unit tests pass origins explicitly and verify that concurrent
+deployments do not share rendering configuration; malformed origins reject instead
+of falling back to localhost. The native `apps/server/src/native-auth-email.test.ts`
+fixture bundles the real auth factory and renderer with the `workerd` export
+condition, then exercises signup, verification and sign-in against isolated local
+D1. Its delivery transport only captures synthetic messages; it is not evidence of
+hosted email delivery.
 
 ## Further reading
 

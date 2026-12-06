@@ -8,12 +8,18 @@ import {
   videoCleanup,
   videoSubmission,
 } from "@my-tuums/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { submitVideo } from "./video-lifecycle.js";
 import { publishStreamVideo, recordStreamReady } from "./stream-publication.js";
 import { failStreamVideo } from "./stream-processing.js";
-import { createTestUser, seedPosts, truncateAll } from "./testing/harness.js";
+import {
+  createTestUser,
+  failWrites,
+  seedPosts,
+  truncateAll,
+  videoPlaybackColumns,
+} from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
 
 beforeEach(async () => {
@@ -80,7 +86,7 @@ it("requires verified readiness and publishes one post, attachment and reply not
     { postId: item.postId, videoId: item.id, width: 640, height: 360, byteSize: 1000 },
   ]);
   expect(await db.select().from(video)).toMatchObject([
-    { state: "published", postId: item.postId, playback: metadata },
+    { state: "published", postId: item.postId, ...videoPlaybackColumns(metadata) },
   ]);
   expect(await db.select().from(notification)).toMatchObject([
     { type: "reply", recipientId: target.id, actorId: author.id, postId: item.postId },
@@ -96,12 +102,11 @@ it("rolls back the ready state and all post effects if notification insertion fa
   const [quoted] = await seedPosts(target.id, 1);
   const item = await submitted(author.id, { quotedPostId: quoted.id });
   await recordStreamReady(db, item.id, item.uid, metadata);
-  await db.run(sql`create trigger reject_video_publication_test before insert on notification
-    begin select raise(abort, 'injected late publication failure'); end`);
+  const undoPublication = await failWrites("insert on notification");
   try {
     await expect(publishStreamVideo(db, item.id)).rejects.toThrow();
   } finally {
-    await db.run(sql`drop trigger reject_video_publication_test`);
+    await undoPublication();
   }
   expect(await db.select().from(video)).toMatchObject([{ state: "ready", postId: null }]);
   expect(await db.select().from(videoSubmission)).toHaveLength(1);
@@ -179,10 +184,14 @@ it("refuses expired, cancelled and account-deleted work without resurrecting its
   expect(await db.select().from(notification)).toHaveLength(1);
   const cancelled = await submitted(owner.id);
   await recordStreamReady(db, cancelled.id, cancelled.uid, metadata);
-  await db.batch([
-    db.update(video).set({ state: "cancelled", playback: null }).where(eq(video.id, cancelled.id)),
+  for (const query of [
+    db
+      .update(video)
+      .set({ state: "cancelled", ...videoPlaybackColumns(null) })
+      .where(eq(video.id, cancelled.id)),
     db.delete(videoSubmission).where(eq(videoSubmission.videoId, cancelled.id)),
-  ]);
+  ])
+    await query;
   expect(await publishStreamVideo(db, cancelled.id)).toBe(false);
   const orphan = await submitted(owner.id);
   await db.delete(user).where(eq(user.id, owner.id));
@@ -204,9 +213,10 @@ it("refuses missing or out-of-policy Stream metadata in both the adapter and dat
   ).rejects.toThrow();
   for (const malformed of [{}, { ...metadata, width: 0 }, { ...metadata, duration: 301 }]) {
     await expect(
-      db.run(
-        sql`update video set state = 'ready', playback = ${JSON.stringify(malformed)} where id = ${item.id}`,
-      ),
+      db
+        .update(video)
+        .set({ state: "ready", ...videoPlaybackColumns(malformed) })
+        .where(eq(video.id, item.id)),
     ).rejects.toThrow();
   }
   expect((await db.select().from(video))[0].state).toBe("queued");

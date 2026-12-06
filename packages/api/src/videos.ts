@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import type { Context } from "./context.js";
-import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES } from "./constants.js";
+import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES, VIDEO_MAX_UNFINISHED_UPLOADS } from "./constants.js";
 import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { VideoLifecycleError } from "./video-lifecycle.js";
@@ -17,6 +17,11 @@ export async function videoAction<T>(action: () => Promise<T>): Promise<T> {
   try {
     return await action();
   } catch (error) {
+    if (error instanceof VideoLifecycleError && error.reason === "limit")
+      throw new ORPCError("TOO_MANY_REQUESTS", {
+        message: `You already have ${VIDEO_MAX_UNFINISHED_UPLOADS} unfinished video uploads. Finish or cancel one, then try again.`,
+        data: { code: "VIDEO_UPLOAD_LIMIT" },
+      });
     if (error instanceof VideoLifecycleError)
       throw new ORPCError(error.reason === "not_found" ? "NOT_FOUND" : "BAD_REQUEST", {
         message:

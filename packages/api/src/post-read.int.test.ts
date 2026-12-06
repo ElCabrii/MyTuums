@@ -3,7 +3,12 @@ import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { follow, post, postAttachment, video } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
-import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import {
+  contextFor,
+  createTestUser,
+  truncateAll,
+  videoPlaybackColumns,
+} from "./testing/harness.js";
 import { appRouter } from "./router.js";
 import { postAttachmentsSelection } from "./post-media.js";
 
@@ -107,7 +112,7 @@ describe("D1 post read contracts", () => {
       streamCreatorId: `mytuums-test:${videoId}`,
       streamUid: videoId.replaceAll("-", ""),
       expiresAt: new Date(),
-      playback,
+      ...videoPlaybackColumns(playback),
     });
     await db.insert(postAttachment).values({
       postId: published.id,
@@ -156,7 +161,7 @@ describe("D1 post read contracts", () => {
       streamCreatorId: `mytuums-test:${videoId}`,
       streamUid: videoId.replaceAll("-", ""),
       expiresAt: new Date(),
-      playback: { width: 640, height: 360, duration: 4.5, captionLanguage: "en" },
+      ...videoPlaybackColumns({ width: 640, height: 360, duration: 4.5, captionLanguage: "en" }),
     });
     const [attachment] = await db
       .insert(postAttachment)

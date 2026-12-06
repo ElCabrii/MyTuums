@@ -2,9 +2,8 @@
 
 This workspace owns the isolated preview and production jobs Workers plus a
 non-routable build configuration. Each hosted environment has its own D1
-database, private media bucket, Stream namespace and Workflow names. Production
-activation and retained source data are recorded
-in [the production execution record](../../docs/cloudflare-production-migration.md).
+database, private media bucket, Stream namespace and Workflow names; identities
+are in [docs/operations.md](../../docs/operations.md#resource-identities).
 
 ## Entry points and ownership
 
@@ -13,12 +12,12 @@ in [the production execution record](../../docs/cloudflare-production-migration.
   preview URLs. Preview and production declare the one-minute Cron; the default
   build configuration has no schedule and uses local resource identities.
 - `packages/api/src/cloudflare-jobs.ts` is the runtime's import boundary. It
-  excludes the router, auth instance, S3, Sharp and legacy queue modules.
+  excludes the router and the auth instance.
 - `packages/api/src/stream-job.ts` owns one restartable video poll, caption
   handoff and publication. D1 state transitions and cleanup remain API-owned.
 - `packages/api/src/jobs.ts` owns transactional dispatch intent and monitoring.
-  A Worker recovers only the job kinds for which it has bindings. All three
-  Workflow kinds are now bound.
+  A Worker recovers only the job kinds for which it has bindings; this one binds
+  all three (video, game sync, maintenance).
 
 ## Invariants
 
@@ -68,17 +67,23 @@ in [the production execution record](../../docs/cloudflare-production-migration.
   due notices through native Email Service. D1 leases fence acknowledgement and
   preserve recipient ordering. Workflow results contain counts only; private
   notice text and signed links are never step parameters or results.
+- The `deliver-browser-push` duty sends at most 25 leased browser-push deliveries
+  per minute (`deliverPushNotifications`). It runs only when the optional
+  `WEB_PUSH_PRIVATE_JWK` secret is set; without it the duty is skipped and the
+  other duties are unaffected. Endpoints and provider errors never enter logs or
+  Workflow results. Key generation and rollout:
+  [docs/browser-notifications.md](../../docs/browser-notifications.md#configuration-and-rollout).
 
 ## Configuration and checks
 
 Wrangler's environment-specific configurations target isolated resources in the
 Ops account. Preview and production minute Cron schedules are enabled and must
 remain in their committed configurations so a deployment cannot silently disable
-recovery. The archive bucket is never a runtime binding. No migration or
-deployment command belongs in the build script. The account ID is a non-secret
-variable; the Stream token, IGDB client credentials and shared app/jobs
-`APPEAL_TOKEN_SECRET` are required secrets. The jobs Worker has no authentication
-session secret. Its Email binding restricts the sender to `noreply@mytuums.com`.
+recovery. No migration or deployment command belongs in the build script. The
+account ID is a non-secret variable; the Stream token, IGDB client credentials and
+shared app/jobs `APPEAL_TOKEN_SECRET` are required secrets, and
+`WEB_PUSH_PRIVATE_JWK` is optional. The jobs Worker has no authentication session
+secret. Its Email binding restricts the sender to `noreply@mytuums.com`.
 Local tests use no production data, account credentials or remote provider.
 
 - `pnpm --filter @my-tuums/jobs types` regenerates `worker-configuration.d.ts`
@@ -95,10 +100,6 @@ Local tests use no production data, account credentials or remote provider.
 - API integration tests cover concurrent publication/cancellation, transactional
   rollback, provider failures, dispatch ambiguity and completion monitoring.
 
-The FFmpeg application and its Docker checks have been removed from this branch.
-The native app and E2E harness now use Cloudflare bindings. Hosted verification
-and interactive local development remain required.
-
 The manual `pnpm games:sync [--remote --environment=preview|production]`
 administration command writes the same
 D1 game-sync intent shape as Cron. It takes its timestamp from D1 and relies on
@@ -108,9 +109,8 @@ fencing are unchanged. Local administrative requests need recovery connected to
 the same local D1 persistence. A remote request must select preview or
 production explicitly; each has its own scheduled recovery.
 
-## Preview migration
+## Preview
 
 `wrangler.preview.jsonc` declares the isolated preview database, private media
-bucket, Stream creator namespace and three Workflow names. Minute Cron is enabled after the completed migration. The archive bucket is never bound to this
-Worker. Deploy preview jobs before its app from the same CI-verified commit;
-see [the execution record](../../docs/cloudflare-preview-migration.md).
+bucket, Stream creator namespace and three Workflow names. Deploy preview jobs
+before its app from the same CI-verified commit.

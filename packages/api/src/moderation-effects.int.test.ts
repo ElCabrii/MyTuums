@@ -2,7 +2,7 @@ import { closeDb, webOrigin } from "./testing/runtime.js";
 import { createAppealTokenSigner } from "./appeal-token.js";
 import { randomUUID } from "node:crypto";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { moderationAction, post, postAttachment, report, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -22,10 +22,13 @@ import {
   anonContext,
   buildPendingEmail,
   createTestUser,
+  failWrites,
+  postTarget,
   setUserBan,
   setUserRole,
   testEmailSender,
   truncateAll,
+  userTarget,
 } from "./testing/harness.js";
 
 beforeAll(async () => {
@@ -170,9 +173,7 @@ describe("forward moderation effects", () => {
     const [action] = await anonContext.db
       .select({ reason: moderationAction.reason })
       .from(moderationAction)
-      .where(
-        and(eq(moderationAction.action, "post_removed"), eq(moderationAction.targetPostId, postId)),
-      );
+      .where(and(eq(moderationAction.action, "post_removed"), postTarget(postId)));
     expect(action?.reason).toBe("spam content");
   });
 
@@ -190,9 +191,7 @@ describe("forward moderation effects", () => {
       reason: "spam",
     });
 
-    await anonContext.db.run(sql`create trigger reject_removal_test before update on post
-      when new.removed_at is not null
-      begin select raise(abort, 'injected removal failure'); end`);
+    const undoRemoval = await failWrites("update on post");
     try {
       await expect(
         removePostEffect(anonContext, {
@@ -203,7 +202,7 @@ describe("forward moderation effects", () => {
         }),
       ).rejects.toThrow();
     } finally {
-      await anonContext.db.run(sql`drop trigger reject_removal_test`);
+      await undoRemoval();
     }
 
     const [row] = await anonContext.db
@@ -221,9 +220,7 @@ describe("forward moderation effects", () => {
     const actions = await anonContext.db
       .select({ id: moderationAction.id })
       .from(moderationAction)
-      .where(
-        and(eq(moderationAction.action, "post_removed"), eq(moderationAction.targetPostId, postId)),
-      );
+      .where(and(eq(moderationAction.action, "post_removed"), postTarget(postId)));
     expect(actions).toHaveLength(0);
 
     expect(vi.mocked(testEmailSender.send)).not.toHaveBeenCalled();
@@ -234,9 +231,7 @@ describe("forward moderation effects", () => {
     await setUserRole(admin.id, "admin");
     const bob = await createTestUser();
 
-    await anonContext.db.run(sql`create trigger reject_role_test before update on user
-      when new.role is not old.role
-      begin select raise(abort, 'injected role change failure'); end`);
+    const undoRole = await failWrites("update on user");
     try {
       await expect(
         setRoleEffect(anonContext.db, {
@@ -247,7 +242,7 @@ describe("forward moderation effects", () => {
         }),
       ).rejects.toThrow();
     } finally {
-      await anonContext.db.run(sql`drop trigger reject_role_test`);
+      await undoRole();
     }
 
     const [row] = await anonContext.db
@@ -259,9 +254,7 @@ describe("forward moderation effects", () => {
     const actions = await anonContext.db
       .select({ id: moderationAction.id })
       .from(moderationAction)
-      .where(
-        and(eq(moderationAction.action, "role_changed"), eq(moderationAction.targetUserId, bob.id)),
-      );
+      .where(and(eq(moderationAction.action, "role_changed"), userTarget(bob.id)));
     expect(actions).toHaveLength(0);
   });
 
@@ -296,9 +289,7 @@ describe("forward moderation effects", () => {
     const actions = await anonContext.db
       .select({ id: moderationAction.id })
       .from(moderationAction)
-      .where(
-        and(eq(moderationAction.action, "role_changed"), eq(moderationAction.targetUserId, bob.id)),
-      );
+      .where(and(eq(moderationAction.action, "role_changed"), userTarget(bob.id)));
     expect(actions).toHaveLength(0);
   });
 
@@ -331,9 +322,7 @@ describe("forward moderation effects", () => {
     const [action] = await anonContext.db
       .select({ details: moderationAction.details })
       .from(moderationAction)
-      .where(
-        and(eq(moderationAction.action, "role_changed"), eq(moderationAction.targetUserId, bob.id)),
-      );
+      .where(and(eq(moderationAction.action, "role_changed"), userTarget(bob.id)));
     expect(action?.details).toEqual({ oldRole: "staff", newRole: "user" });
   });
 
@@ -448,10 +437,7 @@ describe("moderation commit and send", () => {
 
     // Fail the notification write after its audit insert. The public entry
     // point must roll everything back and never send the promised email.
-    await anonContext.db
-      .run(sql`create trigger reject_removal_notice_test before insert on notification
-      when new.type = 'moderation'
-      begin select raise(abort, 'injected notification failure'); end`);
+    const undoNotice = await failWrites("insert on notification");
     try {
       await expect(
         removePost(anonContext, {
@@ -462,7 +448,7 @@ describe("moderation commit and send", () => {
         }),
       ).rejects.toThrow();
     } finally {
-      await anonContext.db.run(sql`drop trigger reject_removal_notice_test`);
+      await undoNotice();
     }
 
     const [row] = await anonContext.db
@@ -474,9 +460,7 @@ describe("moderation commit and send", () => {
     const actions = await anonContext.db
       .select({ id: moderationAction.id })
       .from(moderationAction)
-      .where(
-        and(eq(moderationAction.action, "post_removed"), eq(moderationAction.targetPostId, postId)),
-      );
+      .where(and(eq(moderationAction.action, "post_removed"), postTarget(postId)));
     expect(actions).toHaveLength(0);
 
     expect(vi.mocked(testEmailSender.send)).not.toHaveBeenCalled();

@@ -1,0 +1,29 @@
+# Local Postgres 18 for `pnpm dev`. Nothing here is production: the image is
+# pinned by digest, the password is a fixed local-only value, the port listens
+# on 127.0.0.1 only, and the named volume keeps the development database
+# between restarts.
+#
+#   pnpm dev:db:down
+#   pnpm dev:db:reset
+name: mytuums-dev
+services:
+  postgres:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_USER: mytuums
+      POSTGRES_PASSWORD: mytuums_local_only
+      POSTGRES_DB: mytuums_development
+      # Match the Postgres test databases' builtin C.UTF-8 provider.
+      POSTGRES_INITDB_ARGS: "--locale-provider=builtin --builtin-locale=C.UTF-8"
+    ports:
+      - "127.0.0.1:55434:5432"
+    volumes:
+      - mytuums-dev-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mytuums -d mytuums_development"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+volumes:
+  mytuums-dev-data:
+    name: mytuums-dev-data

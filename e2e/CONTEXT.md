@@ -4,8 +4,8 @@
 
 Playwright journeys through the React/Vite frontend and the real Worker
 application services, using local workerd D1, R2, Images and API rate-limit
-Durable Objects. No PostgreSQL connection, remote bucket, application secrets
-or `.env` is loaded by the test scripts. Video uploads use the real Stream
+Durable Objects. No remote bucket, application secrets or `.env` is loaded by
+the test scripts. Video uploads use the real Stream
 adapter and Video Workflow with a synthetic provider boundary. Hosted Stream
 processing and playback remain unverified; the browser test covers transport
 recovery and pending-post behavior.
@@ -44,7 +44,7 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   client gate; `tests/api` covers the Worker's own page and media gates.
 - D1 ID `mytuums_e2e_test`, R2 name `mytuums-e2e_test` and the
   `.wrangler/e2e_test` root are fixed and checked. No connection string or
-  remote resource selector is accepted. Ordinary PoC development storage is
+  remote resource selector is accepted. Ordinary local development storage is
   separate and cannot be reset through these helpers.
 - Miniflare's shared storage owner and dev registry coordinate processes.
   Clients share `resourcePersistencePath` and `unsafeDevRegistryPath` but each
@@ -64,13 +64,12 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   the real application boundary. Certificate lookup and synthetic Stream upload creation are the only permitted
   outbound requests; both are fulfilled locally. This models an already-authenticated Access visitor;
   production-entrypoint tests separately prove missing/invalid assertions fail.
-- Better Auth's limiter is disabled only in this fixture, preserving the old
-  one-client E2E policy. The API limiter uses the real Durable Object. Native
+- Better Auth's limiter is disabled only in this fixture, because one client IP
+  drives the whole suite. The API limiter uses the real Durable Object. Native
   auth counter enforcement has its own runtime tests.
 - Email is captured in the local R2 bucket under `__e2e_emails/`, never sent or
   printed. Fixture verification links use the fixed synthetic auth secret.
-- Avatar, banner and post-image tests always run against local R2; they no longer
-  skip based on S3 credentials. The video spec intercepts every request to the
+- Avatar, banner and post-image tests always run against local R2. The video spec intercepts every request to the
   synthetic Stream upload host. Local R2 stores only provider metadata. The
   actual jobs Worker and Workflow engine observe upload completion, while the
   provider remains in processing state. No Cron is configured in this harness.
@@ -79,6 +78,8 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
 ## Test conventions
 
 - Keep `workers: 1`. Tests share one application database and rate-limit state.
+  Each browser test starts with fresh API rate-limit budgets (`freshBudgets` in
+  `support/fixtures.ts`); the real limiter still runs inside a test.
   Global setup resets once; each spec seeds unique content and owns its cleanup.
 - Use real HTTP signup when password acceptance matters. `setUserRole` is a
   fixture-only direct update; production role changes remain audited RPC calls.

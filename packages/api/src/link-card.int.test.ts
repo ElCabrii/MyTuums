@@ -20,9 +20,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Context } from "./context.js";
 import { appRouter } from "./router.js";
 import { createRateLimiter } from "./rate-limit.js";
+import { LINK_CARD_REFRESH_MS, LINK_CARD_RETRY_MS } from "./constants.js";
 import { resolveLinkCard } from "./link-card.js";
 import { createLinkFetchTransport } from "./link-card-node.js";
-import type { LinkFetchTransport } from "./link-card-http.js";
+import { LinkServiceUnavailableError, type LinkFetchTransport } from "./link-card-http.js";
 import {
   anonContext,
   contextFor,
@@ -398,6 +399,144 @@ describe("post.linkCard", () => {
     );
     expect(third.card).toEqual(first.card);
     expect(dead.htmlRequests).toBe(1);
+  });
+
+  describe("when our own link service is busy or down (plan 007)", () => {
+    const down: LinkFetchTransport = {
+      lookup: () => Promise.reject(new LinkServiceUnavailableError()),
+      fetch: () => Promise.reject(new LinkServiceUnavailableError()),
+    };
+    const hour = 60 * 60 * 1000;
+    const rowFor = async (target: string) => {
+      const [row] = await db.select().from(linkCard).where(eq(linkCard.url, target));
+      return row;
+    };
+    /** How long until the row is stale again. */
+    const staleIn = (row: { fetchedAt: Date }) =>
+      row.fetchedAt.getTime() + LINK_CARD_REFRESH_MS - Date.now();
+
+    it("retries after about a minute instead of saving no preview for a week", async () => {
+      const user = await createTestUser();
+      const target = url("/service-down");
+      expect(await resolveLinkCard(contextWithTransport(user, down), target)).toBeNull();
+
+      const row = await rowFor(target);
+      expect(row?.title).toBeNull();
+      expect(staleIn(row)).toBeGreaterThan(LINK_CARD_RETRY_MS - 10_000);
+      expect(staleIn(row)).toBeLessThanOrEqual(LINK_CARD_RETRY_MS);
+
+      // Inside the minute nothing dials out; a minute later the card appears.
+      const healthy = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+      expect(await resolveLinkCard(contextWithTransport(user, healthy), target)).toBeNull();
+      expect(healthy.htmlRequests).toBe(0);
+      await db
+        .update(linkCard)
+        .set({ fetchedAt: new Date(row.fetchedAt.getTime() - 2 * 60_000) })
+        .where(eq(linkCard.url, target));
+      const card = await resolveLinkCard(contextWithTransport(user, healthy), target);
+      expect(card?.title).toBe("A very good article");
+    });
+
+    it("keeps a saved good card untouched and retries in a minute", async () => {
+      const user = await createTestUser();
+      const target = url("/saved-then-down");
+      const seeded = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+      const first = await resolveLinkCard(contextWithTransport(user, seeded), target);
+      expect(first).not.toBeNull();
+      const saved = await rowFor(target);
+      await db
+        .update(linkCard)
+        .set({ fetchedAt: new Date(Date.now() - 8 * 24 * hour) })
+        .where(eq(linkCard.url, target));
+
+      expect(await resolveLinkCard(contextWithTransport(user, down), target)).toEqual(first);
+
+      const row = await rowFor(target);
+      expect({ ...row, fetchedAt: null }).toEqual({ ...saved, fetchedAt: null });
+      expect(staleIn(row)).toBeLessThanOrEqual(LINK_CARD_RETRY_MS);
+    });
+
+    it("does not swap a saved card with an image for one without when only the image fetch fails", async () => {
+      const user = await createTestUser();
+      const target = url("/image-service-down");
+      const seeded = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+      const first = await resolveLinkCard(contextWithTransport(user, seeded), target);
+      expect(first?.imageUrl).toMatch(/^\/media\/link-cards\//);
+      const saved = await rowFor(target);
+      await db
+        .update(linkCard)
+        .set({ fetchedAt: new Date(Date.now() - 8 * 24 * hour) })
+        .where(eq(linkCard.url, target));
+
+      // The page loads (with a new title), then the service fails on the image.
+      const imageDown: LinkFetchTransport = {
+        lookup: () => Promise.resolve(["93.184.216.34"]),
+        fetch: (page) =>
+          page.pathname === "/cover.png"
+            ? Promise.reject(new LinkServiceUnavailableError())
+            : Promise.resolve(
+                new Response(OG_PAGE.replace("A very good article", "A new title"), {
+                  headers: { "content-type": "text/html" },
+                }),
+              ),
+      };
+      expect(await resolveLinkCard(contextWithTransport(user, imageDown), target)).toEqual(first);
+
+      const row = await rowFor(target);
+      expect({ ...row, fetchedAt: null }).toEqual({ ...saved, fetchedAt: null });
+      expect(staleIn(row)).toBeLessThanOrEqual(LINK_CARD_RETRY_MS);
+    });
+
+    it("still caches a refused address and a dead target for the whole window", async () => {
+      const user = await createTestUser();
+      const refused: LinkFetchTransport = {
+        lookup: () => Promise.resolve(["10.0.0.8"]),
+        fetch: () => Promise.reject(new Error("must not be reached")),
+      };
+      const dead = scriptedTransport({ html: undefined });
+      for (const [path, transport] of [
+        ["/refused-address", refused],
+        ["/dead-target", dead],
+      ] as const) {
+        const target = url(path);
+        expect(await resolveLinkCard(contextWithTransport(user, transport), target)).toBeNull();
+        expect(staleIn(await rowFor(target))).toBeGreaterThan(LINK_CARD_REFRESH_MS - 10_000);
+      }
+    });
+
+    it("leaves a card purged while the service was down purged", async () => {
+      const user = await createTestUser();
+      const target = url("/purged-while-down");
+      const seeded = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+      await resolveLinkCard(contextWithTransport(user, seeded), target);
+      const aged = new Date(Date.now() - 8 * 24 * hour);
+      await db.update(linkCard).set({ fetchedAt: aged }).where(eq(linkCard.url, target));
+
+      const purgingThenDown: LinkFetchTransport = {
+        lookup: () => Promise.resolve(["93.184.216.34"]),
+        fetch: async () => {
+          await db
+            .update(linkCard)
+            .set({
+              domain: null,
+              title: null,
+              description: null,
+              imageMediaPath: null,
+              purgedAt: new Date(),
+              purgedBy: user.id,
+              purgedReason: "hostile",
+            })
+            .where(eq(linkCard.url, target));
+          throw new LinkServiceUnavailableError();
+        },
+      };
+      expect(await resolveLinkCard(contextWithTransport(user, purgingThenDown), target)).toBeNull();
+
+      const row = await rowFor(target);
+      expect(row.purgedAt).not.toBeNull();
+      expect(row.title).toBeNull();
+      expect(row.fetchedAt).toEqual(aged);
+    });
   });
 
   it("refuses an oversized target and a slow one, and the post still gets no card", async () => {

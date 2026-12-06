@@ -1,10 +1,16 @@
 import { call } from "@orpc/server";
 import { game, gameFavorite, user } from "@my-tuums/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { appRouter } from "./router.js";
 import { db, closeDb } from "./testing/runtime.js";
-import { anonContext, contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import {
+  anonContext,
+  contextFor,
+  createTestUser,
+  failWrites,
+  truncateAll,
+} from "./testing/harness.js";
 
 beforeEach(async () => {
   await truncateAll();
@@ -26,12 +32,11 @@ it("rolls back the favorite edge when its public count cannot change, in both di
     call(appRouter.game.unfavorite, { slug: "favorite-contract" }, { context: contextFor(viewer) });
 
   for (const favorited of [false, true]) {
-    await db.run(sql`create trigger reject_game_count_test before update of favorite_count on game
-      begin select raise(abort, 'injected favorite count failure'); end`);
+    const undo = await failWrites("update of favorite_count on game");
     try {
       await expect(favorited ? unfavorite() : favorite()).rejects.toThrow();
     } finally {
-      await db.run(sql`drop trigger reject_game_count_test`);
+      await undo();
     }
     expect(await db.select().from(gameFavorite)).toHaveLength(favorited ? 1 : 0);
     const page = await call(

@@ -21,7 +21,7 @@
  */
 import { ORPCError } from "@orpc/server";
 import { isAllowedUsernameCharset } from "@my-tuums/auth/rules";
-import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql, type AnyColumn } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@my-tuums/db";
 import {
@@ -346,10 +346,10 @@ async function collectRankCandidates(
  * Count subqueries keyed on a post-id expression, so the repost arm can run
  * them over its deduplicated rows instead of once per repost event.
  */
-const likeCountOf = (postId: AnyColumn) =>
+const likeCountOf = (postId: SQLWrapper) =>
   sql<number>`(select count(*) from ${postLike} where ${postLike.postId} = ${postId})`;
 
-const repostCountOf = (postId: AnyColumn) =>
+const repostCountOf = (postId: SQLWrapper) =>
   sql<number>`(select count(*) from ${postRepost} where ${postRepost.postId} = ${postId})`;
 
 /**
@@ -357,7 +357,7 @@ const repostCountOf = (postId: AnyColumn) =>
  * exclusion the shared `replyCount` applies, so the feature counts what a
  * feed would render.
  */
-const replyCountOf = (postId: AnyColumn) =>
+const replyCountOf = (postId: SQLWrapper) =>
   sql<number>`(select count(*) from ${post} as reply where reply.parent_id = ${postId} and reply.deleted_at is null)`;
 
 /** The repost arm's reposter — aliased because the original owns `post`/`user`. */
@@ -483,7 +483,10 @@ async function fetchRepostCandidates(
     .select({
       position: sql<number>`row_number() over (partition by ${post.id}
         order by ${postRepost.createdAt} desc, ${postRepost.userId} desc)`.as("position"),
-      postId: post.id,
+      // A name no table in the correlated count subqueries carries, so a raw
+      // `sql` reference to it resolves to this derived row, not to `post.id`
+      // inside the reply count's `post as reply` alias.
+      postId: sql<string>`${post.id}`.as("rank_post_id"),
       authorId: post.authorId,
       content: post.content,
       createdAt: post.createdAt,
@@ -835,6 +838,13 @@ function hasAnyHistory(history: ViewerHistory): boolean {
  * window, widened to 30 days when sparse), scores them in JS through the one
  * scorer, applies the diversity penalty, and freezes the order.
  */
+export interface ObservedRankEntry {
+  postId: string;
+  authorId: string;
+  features: RankFeatures;
+  score: number;
+}
+
 export async function buildRankSnapshot(
   db: Database,
   args: {
@@ -842,6 +852,10 @@ export async function buildRankSnapshot(
     scope: RankScope;
     q: string | undefined;
     gameSlug: string | undefined;
+    /** The scoring clock; defaults to the current time. */
+    now?: Date;
+    /** Test-only observer: the features and score each candidate received. */
+    observe?: (entries: ObservedRankEntry[]) => void;
   },
 ): Promise<{
   id: string;
@@ -879,7 +893,8 @@ export async function buildRankSnapshot(
     gameHashtagKey = matched.hashtagKey;
   }
 
-  const windowCutoff = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const clock = args.now ?? new Date();
+  const windowCutoff = (days: number) => new Date(clock.getTime() - days * 24 * 60 * 60 * 1000);
 
   const collect = async (days: number): Promise<RankCandidate[]> => {
     const cutoff = windowCutoff(days);
@@ -929,7 +944,7 @@ export async function buildRankSnapshot(
     candidates.map((candidate) => candidate.authorId),
   );
 
-  const now = rankBucketedNow();
+  const now = rankBucketedNow(clock);
   const scored = candidates.map((candidate) => {
     const postKeys = extractRankHashtagKeys([candidate.content]);
     let favoriteOverlap = 0;
@@ -942,7 +957,7 @@ export async function buildRankSnapshot(
       if (viewerHistory.likedTopicKeys.has(key)) likedOverlap += 1;
       if (viewerHistory.repostedTopicKeys.has(key)) repostedOverlap += 1;
     }
-    const score = scorePost({
+    const features: RankFeatures = {
       favoriteGameOverlap: favoriteOverlap,
       replyTopicOverlap: replyOverlap,
       authorLikedPosts: viewerHistory.authorLikeCounts.get(candidate.authorId) ?? 0,
@@ -955,9 +970,17 @@ export async function buildRankSnapshot(
       repostCount: candidate.repostCount,
       replyCount: candidate.replyCount,
       eventAgeHours: Math.max((now.getTime() - candidate.eventAt.getTime()) / 3_600_000, 0),
-    });
-    return { candidate, score };
+    };
+    return { candidate, features, score: scorePost(features) };
   });
+  args.observe?.(
+    scored.map((entry) => ({
+      postId: entry.candidate.postId,
+      authorId: entry.candidate.authorId,
+      features: entry.features,
+      score: entry.score,
+    })),
+  );
 
   // Pure score orders first (ties by post id, deterministically); the
   // diversity penalty then re-orders post-hoc.

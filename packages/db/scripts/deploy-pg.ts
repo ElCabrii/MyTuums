@@ -1,0 +1,516 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import pg from "pg";
+import { z } from "zod";
+import { unstable_readConfig } from "wrangler";
+import { waitForLinkFetcher } from "./link-fetcher-ready.js";
+import { waitForHealthy } from "./deploy-health.js";
+import {
+  currentCheckSuite,
+  requireDeploymentBranch,
+  waitForPreviewChecks,
+} from "./preview-deploy-checks.js";
+import { MAINTENANCE_MODES, type MaintenanceMode, workerDeployArgs } from "./worker-deploy.js";
+import {
+  assertHostedTarget,
+  readPgEnvironments,
+  resolvePgTarget,
+  targetConfirmation,
+  targetLabel,
+  PgTargetError,
+  type PgEnvironment,
+  type PgTarget,
+} from "./pg-target.js";
+import { runPgMigrate } from "./migrate-pg.js";
+import { runPgGrant } from "./grant-pg.js";
+import type { EnvironmentName } from "../src/pg/environment-identity.js";
+
+export { readPgEnvironments };
+export type { PgEnvironment };
+
+/**
+ * Plan 003 item 4: the Postgres deployment. It refuses to start against the
+ * wrong database or bucket, applies the committed Postgres migrations and
+ * grants, writes the identity markers, then replaces jobs and the app with the
+ * pg configs and runs the existing health checks.
+ *
+ * Nothing here prints a connection string. The migration login comes from
+ * MIGRATION_DATABASE_URL, and only after its host matches the one recorded in
+ * `pg-environments.json`.
+ */
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+
+export type PgDeployTarget = "preview" | "production";
+
+export class PgDeployError extends Error {}
+
+/** `wrangler secret list` names only; the output never carries a secret value. */
+export function secretNames(output: string): string[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output);
+  } catch {
+    throw new PgDeployError("Cannot read the Worker's secret names; wrangler returned no JSON.");
+  }
+  const list = z.array(z.object({ name: z.string() })).safeParse(parsed);
+  if (!list.success) throw new PgDeployError("Cannot read the Worker's secret names.");
+  return list.data.map((item) => item.name);
+}
+
+/** Both Workers read the app login's pooled URL from this one secret. */
+export function assertDatabaseSecret(worker: string, names: readonly string[]): void {
+  if (!names.includes("DATABASE_URL")) {
+    throw new PgDeployError(
+      `The ${worker} Worker is missing the DATABASE_URL secret; ` +
+        "set it with wrangler secret put DATABASE_URL before deploying.",
+    );
+  }
+}
+
+/** The migration login must be direct and on the branch recorded for the target. */
+export function assertMigrationTarget(
+  target: PgDeployTarget,
+  migrationTarget: PgTarget,
+  environment: PgEnvironment,
+): void {
+  try {
+    assertHostedTarget(target, migrationTarget, environment);
+  } catch (error) {
+    if (error instanceof PgTargetError) throw new PgDeployError(error.message);
+    throw error;
+  }
+}
+
+export interface ExistingMarkers {
+  database: EnvironmentName | null;
+  bucket: EnvironmentName | null;
+  /** Accounts in the target database; null when it is not migrated yet. */
+  accounts: number | null;
+}
+
+/** Existing markers must agree; missing ones are written by this deployment. */
+export function assertMarkers(target: PgDeployTarget, markers: ExistingMarkers): void {
+  if (markers.database !== null && markers.database !== target) {
+    throw new PgDeployError(
+      `The ${target} database identity marker names ${markers.database}; refusing to deploy.`,
+    );
+  }
+  if (markers.bucket !== null && markers.bucket !== target) {
+    throw new PgDeployError(
+      `The ${target} bucket identity marker names ${markers.bucket}; refusing to deploy.`,
+    );
+  }
+  // The markers name the right place even before the copy, so they cannot
+  // stop the live site from moving onto an empty database. The copy must come
+  // first (plan 003).
+  if (!markers.accounts) {
+    throw new PgDeployError(
+      `The ${target} database has no accounts: copy the D1 data into it first (plan 003); refusing to deploy.`,
+    );
+  }
+}
+
+export interface PgDeployInput {
+  target: PgDeployTarget;
+  environment: PgEnvironment;
+  bucketName: string;
+  webOrigin: string;
+  migrationTarget: PgTarget;
+  /** Written to both Workers on every deploy; `writes-blocked` during a copy. */
+  maintenance: MaintenanceMode;
+}
+
+export interface PgDeployStep {
+  description: string;
+  run: () => Promise<void>;
+}
+
+function pnpm(args: string[]): void {
+  execFileSync("pnpm", args, { cwd: root, stdio: "inherit" });
+}
+
+function appConfigPath(target: PgDeployTarget): string {
+  return `${root}apps/server/wrangler.${target}.pg.jsonc`;
+}
+
+function workerName(target: PgDeployTarget, role: "app" | "jobs"): string {
+  return `mytuums-${target}-${role}`;
+}
+
+/** Both Workers read DATABASE_URL; read only secret names, never values. */
+function checkDatabaseSecret(target: PgDeployTarget, role: "app" | "jobs"): void {
+  const filter = role === "app" ? "@my-tuums/server" : "@my-tuums/jobs";
+  let output: string;
+  try {
+    output = execFileSync(
+      "pnpm",
+      [
+        "--filter",
+        filter,
+        "exec",
+        "wrangler",
+        "secret",
+        "list",
+        "--config",
+        `wrangler.${target}.pg.jsonc`,
+      ],
+      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (error) {
+    // SAFETY: execFileSync rejects with the child's stderr attached.
+    const stderr = (error as { stderr?: string | Buffer }).stderr?.toString().trim() ?? "";
+    throw new PgDeployError(
+      `Cannot list the ${workerName(target, role)} Worker's secrets${stderr ? `: ${stderr}` : "."}`,
+    );
+  }
+  assertDatabaseSecret(workerName(target, role), secretNames(output));
+}
+
+async function readDatabaseState(
+  target: PgTarget,
+): Promise<{ marker: EnvironmentName | null; accounts: number | null }> {
+  const client = new pg.Client({
+    connectionString: target.url,
+    application_name: "mytuums-deploy",
+  });
+  await client.connect();
+  try {
+    const table = await client.query<{ present: boolean }>(
+      "select to_regclass('public.environment_identity') is not null as present",
+    );
+    const users = await client.query<{ n: number | null }>(
+      `select case when to_regclass('public."user"') is null then null
+         else (select count(*)::int from public."user") end as n`,
+    );
+    const accounts = users.rows[0]?.n ?? null;
+    if (!table.rows[0]?.present) return { marker: null, accounts };
+    const result = await client.query<{ environment: string }>(
+      "select environment from public.environment_identity where id",
+    );
+    const parsed = z
+      .enum(["preview", "production", "development", "test"])
+      .safeParse(result.rows[0]?.environment);
+    return { marker: parsed.success ? parsed.data : null, accounts };
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+function readBucketMarker(input: PgDeployInput): EnvironmentName | null {
+  try {
+    const output = execFileSync(
+      "pnpm",
+      [
+        "exec",
+        "wrangler",
+        "r2",
+        "object",
+        "get",
+        `${input.bucketName}/environment.json`,
+        "--pipe",
+        "--remote",
+        "--jurisdiction",
+        "eu",
+        "--config",
+        appConfigPath(input.target),
+      ],
+      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+    const parsed = z
+      .object({ environment: z.enum(["preview", "production", "development", "test"]) })
+      .safeParse(JSON.parse(output));
+    return parsed.success ? parsed.data.environment : null;
+  } catch (error) {
+    // A missing object is the first-deploy case; anything else means the bucket
+    // could belong to another environment, so refuse rather than overwrite.
+    // SAFETY: execFileSync rejects with an error that carries the child's stderr.
+    const stderr = (error as { stderr?: string | Buffer }).stderr?.toString() ?? "";
+    if (/does not exist|NoSuchKey|not found/iu.test(stderr)) return null;
+    throw new PgDeployError(`Cannot read the ${input.target} bucket identity marker; refusing.`);
+  }
+}
+
+async function checkMarkers(input: PgDeployInput): Promise<void> {
+  const state = await readDatabaseState(input.migrationTarget);
+  assertMarkers(input.target, {
+    database: state.marker,
+    bucket: readBucketMarker(input),
+    accounts: state.accounts,
+  });
+}
+
+function writeBucketMarker(input: PgDeployInput): void {
+  execFileSync(
+    "pnpm",
+    [
+      "exec",
+      "wrangler",
+      "r2",
+      "object",
+      "put",
+      `${input.bucketName}/environment.json`,
+      "--pipe",
+      "--remote",
+      "--jurisdiction",
+      "eu",
+      "--content-type",
+      "application/json",
+      "--config",
+      appConfigPath(input.target),
+    ],
+    {
+      cwd: root,
+      input: JSON.stringify({ environment: input.target }),
+      stdio: ["pipe", "inherit", "inherit"],
+    },
+  );
+}
+
+export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
+  assertMigrationTarget(input.target, input.migrationTarget, input.environment);
+  const target = input.target;
+
+  const steps: PgDeployStep[] = [
+    {
+      description: `check ${target} database and bucket identity markers, and that the database holds the copied accounts`,
+      run: () => checkMarkers(input),
+    },
+    {
+      description: `check ${workerName(target, "app")} has the DATABASE_URL secret`,
+      run: () => Promise.resolve(checkDatabaseSecret(target, "app")),
+    },
+    {
+      description: `check ${workerName(target, "jobs")} has the DATABASE_URL secret`,
+      run: () => Promise.resolve(checkDatabaseSecret(target, "jobs")),
+    },
+    { description: "pnpm build", run: () => Promise.resolve(pnpm(["build"])) },
+    {
+      description: `pnpm --filter @my-tuums/link-fetcher exec wrangler deploy --config wrangler.${target}.jsonc`,
+      run: () =>
+        Promise.resolve(
+          pnpm([
+            "--filter",
+            "@my-tuums/link-fetcher",
+            "exec",
+            "wrangler",
+            "deploy",
+            "--config",
+            `wrangler.${target}.jsonc`,
+          ]),
+        ),
+    },
+    {
+      description: `wait for the ${target} link fetcher`,
+      run: () => waitForLinkFetcher(target),
+    },
+    {
+      description: `Postgres migrations on ${targetLabel(input.migrationTarget)} as the migration login`,
+      run: () =>
+        runPgMigrate({
+          target: input.migrationTarget,
+          environment: target,
+          // The host and branch were checked above; CI cannot type the phrase.
+          confirm: () =>
+            Promise.resolve(targetConfirmation(target, input.migrationTarget, input.environment)),
+        }),
+    },
+    {
+      description: `grant app role ${input.environment.appRole} and record environment ${target}`,
+      run: () =>
+        runPgGrant({
+          target: input.migrationTarget,
+          appRole: input.environment.appRole,
+          environment: target,
+          confirm: () =>
+            Promise.resolve(targetConfirmation(target, input.migrationTarget, input.environment)),
+        }),
+    },
+    {
+      description:
+        `wrangler r2 object put ${input.bucketName}/environment.json --pipe --remote ` +
+        `--jurisdiction eu --config apps/server/wrangler.${target}.pg.jsonc`,
+      run: () => Promise.resolve(writeBucketMarker(input)),
+    },
+    {
+      description: `pnpm ${workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.pg.jsonc`, input.maintenance).join(" ")}`,
+      run: () =>
+        Promise.resolve(
+          pnpm(
+            workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.pg.jsonc`, input.maintenance),
+          ),
+        ),
+    },
+    {
+      description: `pnpm ${workerDeployArgs("@my-tuums/server", `wrangler.${target}.pg.jsonc`, input.maintenance).join(" ")}`,
+      run: () =>
+        Promise.resolve(
+          pnpm(
+            workerDeployArgs("@my-tuums/server", `wrangler.${target}.pg.jsonc`, input.maintenance),
+          ),
+        ),
+    },
+  ];
+
+  if (target === "production") {
+    steps.push({
+      description:
+        "pnpm --filter @my-tuums/branding exec wrangler deploy --config wrangler.production.jsonc",
+      run: () =>
+        Promise.resolve(
+          pnpm([
+            "--filter",
+            "@my-tuums/branding",
+            "exec",
+            "wrangler",
+            "deploy",
+            "--config",
+            "wrangler.production.jsonc",
+          ]),
+        ),
+    });
+    steps.push({
+      description: `wait for ${input.webOrigin}/health to report ok`,
+      run: () => waitForHealthy(input.webOrigin),
+    });
+  } else {
+    steps.push({
+      description: `verify ${input.webOrigin}/health through Access`,
+      run: () => Promise.resolve(),
+    });
+  }
+  return steps;
+}
+
+const appSchema = z.object({
+  r2_buckets: z.array(z.object({ bucket_name: z.string() })).min(1),
+  vars: z.object({ WEB_ORIGIN: z.string(), GOOGLE_ANALYTICS: z.enum(["enabled", "disabled"]) }),
+});
+
+function readAppConfig(target: PgDeployTarget) {
+  return appSchema.parse(unstable_readConfig({ config: appConfigPath(target) }));
+}
+
+async function assertDeployment(target: PgDeployTarget) {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  const branch =
+    process.env.WORKERS_CI_BRANCH ?? process.env.GITHUB_REF_NAME ?? git("branch", "--show-current");
+  const commit = z
+    .string()
+    .regex(/^[a-f0-9]{40}$/)
+    .parse(process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? git("rev-parse", "HEAD"));
+  requireDeploymentBranch(target, branch);
+  if (git("rev-parse", "HEAD") !== commit || git("status", "--porcelain")) {
+    throw new Error(
+      "Deployment requires an unchanged, clean checkout on the target's allowed branch.",
+    );
+  }
+  const headers = new Headers({
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  });
+  if (process.env.GITHUB_TOKEN) headers.set("Authorization", `Bearer ${process.env.GITHUB_TOKEN}`);
+  await waitForPreviewChecks(
+    commit,
+    async () => {
+      const response = await fetch(
+        `https://api.github.com/repos/ElCabrii/MyTuums/commits/${commit}/check-runs?per_page=100`,
+        { headers, signal: AbortSignal.timeout(15000) },
+      );
+      if (!response.ok) throw new Error("Cannot verify the deployment commit's CI checks.");
+      return response.text();
+    },
+    target,
+    await currentCheckSuite(headers),
+  );
+}
+
+export async function runPgDeploy(options: {
+  target: PgDeployTarget;
+  dryRun: boolean;
+  maintenance: MaintenanceMode;
+}): Promise<void> {
+  const { target, dryRun, maintenance } = options;
+  const environments = readPgEnvironments();
+  const environment = environments[target];
+  const app = readAppConfig(target);
+  const migrationUrl = process.env.MIGRATION_DATABASE_URL;
+  let migrationTarget: PgTarget;
+  if (migrationUrl !== undefined) {
+    migrationTarget = resolvePgTarget({ DATABASE_URL: migrationUrl });
+  } else if (dryRun) {
+    // Dry runs need no secret; the recorded host is enough to print the plan.
+    migrationTarget = {
+      // No login and no secret: the recorded host and branch stand in for it.
+      url: `postgres://dry-run.${environment.branch}@${environment.host}/mytuums`,
+      host: environment.host,
+      database: "mytuums",
+      direct: true,
+    };
+  } else {
+    throw new PgDeployError(
+      "Set MIGRATION_DATABASE_URL to the migration login's direct connection before deploying.",
+    );
+  }
+
+  const input: PgDeployInput = {
+    target,
+    environment,
+    bucketName: app.r2_buckets[0]?.bucket_name ?? "",
+    webOrigin: app.vars.WEB_ORIGIN,
+    migrationTarget,
+    maintenance,
+  };
+  const steps = pgDeploySteps(input);
+  if (dryRun) {
+    for (const step of steps) console.log(`[dry-run] ${step.description}`);
+    return;
+  }
+
+  await assertDeployment(target);
+  if (
+    !process.env.VITE_GOOGLE_CLIENT_ID ||
+    process.env.VITE_SOCIAL_PROVIDERS !== "google,discord,twitch"
+  ) {
+    throw new PgDeployError(
+      "Supply the target's public Google client ID and VITE_SOCIAL_PROVIDERS=google,discord,twitch before building.",
+    );
+  }
+  process.env.VITE_WEB_ORIGIN = app.vars.WEB_ORIGIN;
+  process.env.VITE_GOOGLE_ANALYTICS = app.vars.GOOGLE_ANALYTICS;
+  console.log(`Deploying verified ${target} commit to Postgres ${targetLabel(migrationTarget)}.`);
+  for (const step of steps) {
+    console.log(step.description);
+    await step.run();
+  }
+  console.log(
+    target === "production"
+      ? "Production is deployed on Postgres and /health reports ok. Verify provider behavior before reopening writes or schedules."
+      : "Preview deployment commands completed. Verify preview /health through Access and provider behavior before reopening writes or schedules.",
+  );
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  try {
+    const { values } = parseArgs({
+      options: {
+        target: { type: "string", default: "preview" },
+        "dry-run": { type: "boolean", default: false },
+        maintenance: { type: "string", default: "off" },
+      },
+    });
+    await runPgDeploy({
+      target: z.enum(["preview", "production"]).parse(values.target),
+      dryRun: values["dry-run"] === true,
+      maintenance: z.enum(MAINTENANCE_MODES).parse(values.maintenance),
+    });
+  } catch (error) {
+    console.error(
+      error instanceof PgDeployError || error instanceof Error
+        ? error.message
+        : "Postgres deployment failed. Check the target, markers and the first error before retrying.",
+    );
+    process.exitCode = 1;
+  }
+}

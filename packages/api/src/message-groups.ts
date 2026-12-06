@@ -9,12 +9,13 @@ import { RATE_LIMITS } from "./rate-limit.js";
 import { effectivelyBanned } from "./visibility.js";
 import { publishMessageEvent, type MessagePushEvent } from "./message-events.js";
 import { jsonDecoder } from "./sql.js";
+import { textInput } from "./text-input.js";
 import { GROUP_MEMBER_LIMIT, GROUP_NAME_MAX_LENGTH } from "./constants.js";
 
 const now = sql`cast(unixepoch('subsec') * 1000 as integer)`;
 const day = 86_400_000;
 const groupInput = z.object({ conversationId: z.uuid() });
-const groupName = z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH);
+const groupName = textInput(z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH));
 
 /** Membership is independent of hiding a conversation from one's inbox. */
 export function joinedGroup(conversationId: string | SQLWrapper, viewerId: string) {

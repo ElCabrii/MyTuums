@@ -2,7 +2,12 @@ import { ORPCError } from "@orpc/server";
 import { CURSOR_MAX_ENCODED_LENGTH } from "./constants.js";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createCursorCodec } from "./cursor.js";
+import {
+  createCursorCodec,
+  createEventCursorCodec,
+  createGameCursorCodec,
+  createRankCursorCodec,
+} from "./cursor.js";
 
 const VALID_UUID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
 
@@ -111,5 +116,49 @@ describe("createCursorCodec", () => {
       const cursor = codec.encode(new Date(), VALID_UUID);
       expect(codec.decode(cursor).id).toBe(VALID_UUID);
     });
+  });
+});
+
+describe("decode: values Postgres cannot bind", () => {
+  it("refuses a date before year 1 in every dated codec", () => {
+    const oldDate = "0000-01-01T00:00:00.000Z";
+    const simple = createCursorCodec(z.uuid());
+    const event = createEventCursorCodec(z.uuid());
+    const rank = createRankCursorCodec();
+    expectMalformedCursor(() => simple.decode(encodeRaw({ createdAt: oldDate, id: VALID_UUID })));
+    expectMalformedCursor(() => event.decode(encodeRaw({ createdAt: oldDate, first: VALID_UUID })));
+    expectMalformedCursor(() =>
+      rank.decode(
+        encodeRaw({
+          snapshotId: VALID_UUID,
+          offset: 0,
+          after: { eventAt: oldDate, postId: VALID_UUID },
+        }),
+      ),
+    );
+  });
+
+  it("refuses a NUL in any string, escaped or literal", () => {
+    const simple = createCursorCodec(z.string().min(1));
+    const event = createEventCursorCodec(z.uuid());
+    const rank = createRankCursorCodec();
+    const games = createGameCursorCodec();
+    const createdAt = "2026-01-01T00:00:00.000Z";
+    expectMalformedCursor(() => simple.decode(encodeRaw({ createdAt, id: "a\u0000b" })));
+    expectMalformedCursor(() =>
+      event.decode(encodeRaw({ createdAt, first: VALID_UUID, second: "a\u0000b" })),
+    );
+    expectMalformedCursor(() =>
+      rank.decode(
+        encodeRaw({
+          snapshotId: VALID_UUID,
+          offset: 0,
+          after: { eventAt: `${createdAt}\u0000`, postId: VALID_UUID },
+        }),
+      ),
+    );
+    expectMalformedCursor(() =>
+      games.decode(encodeRaw({ sort: "name", name: "a\u0000b", igdbId: 1 }), "name"),
+    );
   });
 });

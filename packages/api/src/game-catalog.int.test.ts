@@ -1,15 +1,7 @@
-import {
-  game,
-  gameCatalogRow,
-  gameCatalogState,
-  gameCatalogVersion,
-  gameFavorite,
-  mediaIntent,
-} from "@my-tuums/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { game, gameFavorite, mediaIntent } from "@my-tuums/db/schema";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
 import {
-  beginGameCatalog,
   CatalogLeaseError,
   CatalogAlreadyCurrent,
   cleanupGameCatalogVersions,
@@ -18,29 +10,45 @@ import {
   stageGameCatalog,
 } from "./game-catalog.js";
 import type { StagedGameRow } from "./games-sync.js";
-import { createTestUser, testStorage, testStorageObjects, truncateAll } from "./testing/harness.js";
+import {
+  beginCatalog,
+  catalogRows,
+  catalogState,
+  catalogVersion,
+  catalogVersions,
+  createTestUser,
+  expireCatalogLease,
+  failCatalogPublish,
+  resetCatalogCompat,
+  testStorage,
+  testStorageObjects,
+  truncateAll,
+} from "./testing/harness.js";
 import { beginMediaUpload, cleanupMediaIntents, readMediaReferences } from "./media-intents.js";
 import { gameCoverObjectKey } from "./game-media.js";
 import { reconcileMedia } from "./reconcile-media.js";
 import { closeDb, db } from "./testing/runtime.js";
 
-beforeEach(truncateAll);
+beforeEach(async () => {
+  await truncateAll();
+  resetCatalogCompat();
+});
 afterAll(closeDb);
 
 it("rejects duplicate or superseded schedules in the lease acquisition boundary", async () => {
   const scheduledAt = new Date("2026-09-15T00:00:00Z");
-  const current = await beginGameCatalog(db, scheduledAt, true);
+  const current = await beginCatalog(db, scheduledAt, true);
   await stageGameCatalog(db, current, [row(1)]);
   await publishGameCatalog(db, current, 1);
   await releaseGameCatalog(db, current);
-  const before = await db.select().from(gameCatalogVersion);
-  await expect(beginGameCatalog(db, scheduledAt, true)).rejects.toThrow(CatalogAlreadyCurrent);
-  await expect(beginGameCatalog(db, new Date(0), true)).rejects.toThrow(CatalogAlreadyCurrent);
-  expect(await db.select().from(gameCatalogVersion)).toEqual(before);
-  const newer = await beginGameCatalog(db, new Date(scheduledAt.getTime() + 86_400_000), true);
+  const before = await catalogVersions(db);
+  await expect(beginCatalog(db, scheduledAt, true)).rejects.toThrow(CatalogAlreadyCurrent);
+  await expect(beginCatalog(db, new Date(0), true)).rejects.toThrow(CatalogAlreadyCurrent);
+  expect(await catalogVersions(db)).toEqual(before);
+  const newer = await beginCatalog(db, new Date(scheduledAt.getTime() + 86_400_000), true);
   expect(newer).not.toBe(current);
   await expect(
-    beginGameCatalog(db, new Date(scheduledAt.getTime() + 172_800_000), true),
+    beginCatalog(db, new Date(scheduledAt.getTime() + 172_800_000), true),
   ).rejects.toThrow(CatalogLeaseError);
 });
 
@@ -65,7 +73,7 @@ function row(id: number): StagedGameRow {
 it("keeps staged pages invisible and publishes complete rows with live favorites intact", async () => {
   const originalTime = new Date("2026-01-01T00:00:00Z");
   await db.insert(game).values({ ...row(1), lastSyncedAt: originalTime, createdAt: originalTime });
-  const version = await beginGameCatalog(db, new Date());
+  const version = await beginCatalog(db, new Date());
   const staged = Array.from({ length: 131 }, (_, index) => ({
     ...row(index + 1),
     name: `Refreshed ${index + 1}`,
@@ -85,65 +93,62 @@ it("keeps staged pages invisible and publishes complete rows with live favorites
     { name: "Refreshed 1", favoriteCount: 1, createdAt: originalTime, hashtagKey: "game1" },
   ]);
   expect(await db.select().from(gameFavorite)).toHaveLength(1);
-  expect(await db.select().from(gameCatalogState)).toMatchObject([{ activeVersion: version }]);
+  expect(await catalogState(db)).toMatchObject([{ activeVersion: version }]);
   await expect(stageGameCatalog(db, version, [row(1)])).rejects.toThrow(CatalogLeaseError);
 });
 
 it("rolls back every catalog row and the version stamp when the final pointer write fails", async () => {
   await db.insert(game).values({ ...row(1), lastSyncedAt: new Date() });
   const before = await db.select().from(game);
-  const version = await beginGameCatalog(db, new Date());
+  const version = await beginCatalog(db, new Date());
   await stageGameCatalog(db, version, [{ ...row(1), name: "Changed" }, row(2)]);
-  await db.run(sql`create trigger reject_catalog_pointer_test before update of active_version on game_catalog_state
-    begin select raise(abort, 'injected pointer failure'); end`);
+  const undoPublish = await failCatalogPublish();
   try {
     await expect(publishGameCatalog(db, version, 2)).rejects.toThrow();
   } finally {
-    await db.run(sql`drop trigger reject_catalog_pointer_test`);
+    await undoPublish();
   }
   expect(await db.select().from(game)).toEqual(before);
-  expect(await db.select().from(gameCatalogVersion)).toMatchObject([
-    { id: version, publishedAt: null },
-  ]);
-  expect(await db.select().from(gameCatalogState)).toMatchObject([{ activeVersion: null }]);
+  expect(await catalogVersions(db)).toMatchObject([{ id: version, publishedAt: null }]);
+  expect(await catalogState(db)).toMatchObject([{ activeVersion: null }]);
   await publishGameCatalog(db, version, 2);
   expect(await db.select().from(game)).toHaveLength(2);
 });
 
 it("fences an expired publisher and its release after a replacement run takes ownership", async () => {
-  const old = await beginGameCatalog(db, new Date());
+  const old = await beginCatalog(db, new Date());
   await stageGameCatalog(db, old, [row(1)]);
-  await db.update(gameCatalogState).set({ leaseUntil: new Date(0) });
-  const current = await beginGameCatalog(db, new Date());
+  await expireCatalogLease(db);
+  const current = await beginCatalog(db, new Date());
   await expect(stageGameCatalog(db, old, [row(2)])).rejects.toThrow(CatalogLeaseError);
   await expect(publishGameCatalog(db, old, 1)).rejects.toThrow(CatalogLeaseError);
   await releaseGameCatalog(db, old);
   await stageGameCatalog(db, current, [row(3)]);
   await publishGameCatalog(db, current, 1);
   expect(await db.select({ id: game.igdbId }).from(game)).toEqual([{ id: 3 }]);
-  expect(await db.select().from(gameCatalogState)).toMatchObject([
+  expect(await catalogState(db)).toMatchObject([
     { activeVersion: current, runningVersion: current },
   ]);
 });
 
 it("grants only one lease to concurrent starters", async () => {
   const starts = await Promise.allSettled(
-    Array.from({ length: 5 }, () => beginGameCatalog(db, new Date())),
+    Array.from({ length: 5 }, () => beginCatalog(db, new Date())),
   );
   expect(starts.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-  expect(await db.select().from(gameCatalogVersion)).toHaveLength(1);
+  expect(await catalogVersions(db)).toHaveLength(1);
 });
 
 it("refuses publication that drops a known game or changes its permanent hashtag identity", async () => {
   await db.insert(game).values({ ...row(1), lastSyncedAt: new Date() });
   const before = await db.select().from(game);
   for (const staged of [[row(2)], [{ ...row(1), hashtagKey: "replacement" }]]) {
-    const version = await beginGameCatalog(db, new Date());
+    const version = await beginCatalog(db, new Date());
     await stageGameCatalog(db, version, staged);
     await expect(publishGameCatalog(db, version, staged.length)).rejects.toThrow(CatalogLeaseError);
     await releaseGameCatalog(db, version);
     expect(await db.select().from(game)).toEqual(before);
-    expect(await db.select().from(gameCatalogState)).toMatchObject([{ activeVersion: null }]);
+    expect(await catalogState(db)).toMatchObject([{ activeVersion: null }]);
   }
 });
 
@@ -157,7 +162,7 @@ it("protects uploading covers, expires unpublished uploads and never reuses a cl
     coverImageId: "coimage",
     lastSyncedAt: new Date(),
   });
-  const version = await beginGameCatalog(db, new Date());
+  const version = await beginCatalog(db, new Date());
   const key = gameCoverObjectKey(1, "coimage", "jpg", version);
   const path = `/media/${key}`;
   const upload = await beginMediaUpload(db, `catalog:${version}`, [path]);
@@ -177,7 +182,7 @@ it("protects uploading covers, expires unpublished uploads and never reuses a cl
   expect(testStorageObjects.has(key)).toBe(false);
   await releaseGameCatalog(db, version);
 
-  const retry = await beginGameCatalog(db, new Date());
+  const retry = await beginCatalog(db, new Date());
   const retryKey = gameCoverObjectKey(1, "coimage", "jpg", retry);
   expect(retryKey).not.toBe(key);
   await beginMediaUpload(db, `catalog:${retry}`, [`/media/${retryKey}`]);
@@ -196,36 +201,24 @@ it("protects uploading covers, expires unpublished uploads and never reuses a cl
 
 it("bounds old-version cleanup while retaining active and running versions", async () => {
   const rows = Array.from({ length: 300 }, (_, index) => row(index + 1));
-  const old = await beginGameCatalog(db, new Date());
+  const old = await beginCatalog(db, new Date());
   await stageGameCatalog(db, old, rows);
   await publishGameCatalog(db, old, rows.length);
   await releaseGameCatalog(db, old);
-  const active = await beginGameCatalog(db, new Date());
+  const active = await beginCatalog(db, new Date());
   await stageGameCatalog(db, active, rows);
   await publishGameCatalog(db, active, rows.length);
   await releaseGameCatalog(db, active);
-  const running = await beginGameCatalog(db, new Date());
+  const running = await beginCatalog(db, new Date());
   await stageGameCatalog(db, running, [row(301)]);
   await cleanupGameCatalogVersions(db);
-  expect(
-    await db.select().from(gameCatalogRow).where(eq(gameCatalogRow.versionId, old)),
-  ).toHaveLength(50);
+  expect(await catalogRows(db, old)).toHaveLength(50);
   await cleanupGameCatalogVersions(db);
-  expect(
-    await db.select().from(gameCatalogVersion).where(eq(gameCatalogVersion.id, old)),
-  ).toHaveLength(0);
-  expect(
-    await db.select().from(gameCatalogRow).where(eq(gameCatalogRow.versionId, active)),
-  ).toHaveLength(300);
-  expect(
-    await db.select().from(gameCatalogRow).where(eq(gameCatalogRow.versionId, running)),
-  ).toHaveLength(1);
-  await db.update(gameCatalogState).set({ leaseUntil: new Date(0) });
+  expect(await catalogVersion(db, old)).toHaveLength(0);
+  expect(await catalogRows(db, active)).toHaveLength(300);
+  expect(await catalogRows(db, running)).toHaveLength(1);
+  await expireCatalogLease(db);
   await cleanupGameCatalogVersions(db);
-  expect(
-    await db.select().from(gameCatalogVersion).where(eq(gameCatalogVersion.id, running)),
-  ).toHaveLength(0);
-  expect(await db.select().from(gameCatalogState)).toMatchObject([
-    { activeVersion: active, runningVersion: null },
-  ]);
+  expect(await catalogVersion(db, running)).toHaveLength(0);
+  expect(await catalogState(db)).toMatchObject([{ activeVersion: active, runningVersion: null }]);
 });

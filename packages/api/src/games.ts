@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server";
 import type { Database } from "@my-tuums/db";
 import { game, gameFavorite, follow, user } from "@my-tuums/db/schema";
 import {
+  containsNullCharacter,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
   normalizeUsername,
@@ -402,15 +403,20 @@ export const gameRouter = {
         limit: z.number().int().min(1).max(GAMES_PAGE_SIZE_MAX).default(GAMES_PAGE_SIZE),
       }),
     )
-    .handler(({ input, context }) =>
-      gameKeysetPage({
+    .handler(({ input, context }) => {
+      // A NUL query matches nothing and must never reach SQL: Postgres cannot
+      // bind the character, and the answer a visitor gets is an empty list.
+      if (input.q && containsNullCharacter(input.q)) {
+        return Promise.resolve({ items: [], nextCursor: null });
+      }
+      return gameKeysetPage({
         db: context.db,
         sort: input.sort,
         cursor: input.cursor,
         limit: input.limit,
         filters: input.q ? matchesGameQuery(input.q) : undefined,
-      }),
-    ),
+      });
+    }),
 
   /**
    * Favorites a game — the `post.bookmark` pair's mirror with one public

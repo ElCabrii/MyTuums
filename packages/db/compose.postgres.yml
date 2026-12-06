@@ -1,0 +1,26 @@
+# Local Postgres 18 for development and tests. Nothing here is production:
+# the image is pinned by digest, the password is a fixed local-only value, the
+# port listens on 127.0.0.1 only, and the data directory is memory (tmpfs), so
+# stopping the container throws the data away.
+#
+#   docker compose -f packages/db/compose.postgres.yml up -d --wait
+#   docker compose -f packages/db/compose.postgres.yml down
+#
+# Test databases are created by `src/pg/testing.ts` from this server; every
+# name ends in `_test` and the helpers refuse any other host or name.
+services:
+  postgres:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_USER: mytuums
+      POSTGRES_PASSWORD: mytuums_local_only
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:${PG_TEST_PORT:-55432}:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mytuums -d postgres"]
+      interval: 1s
+      timeout: 5s
+      retries: 30

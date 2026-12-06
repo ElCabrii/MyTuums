@@ -21,15 +21,8 @@
  */
 import { ne, sql } from "drizzle-orm";
 import type { Database } from "./index.js";
+import { EARLY_ACCESS_RANK, joinBadgeForRank } from "./join-badge-rules.js";
 import { user, userBadge } from "./schema/index.js";
-
-/** Among the first 50 accounts: `super_early_access`. */
-const SUPER_EARLY_ACCESS_RANK = 50;
-/** Among the first 1,000 accounts: `early_access`. */
-const EARLY_ACCESS_RANK = 1_000;
-
-const SUPER_EARLY_ACCESS_BADGE = "super_early_access";
-const EARLY_ACCESS_BADGE = "early_access";
 
 /**
  * Stamps the join badge `userId`'s creation rank earns, if any.
@@ -67,12 +60,7 @@ export async function stampJoinBadges(db: Database, userId: string): Promise<voi
     .as("preceding");
   const [row] = await db.select({ count: sql<number>`count(*)` }).from(preceding);
 
-  const badge =
-    row.count < SUPER_EARLY_ACCESS_RANK
-      ? SUPER_EARLY_ACCESS_BADGE
-      : row.count < EARLY_ACCESS_RANK
-        ? EARLY_ACCESS_BADGE
-        : null;
+  const badge = joinBadgeForRank(row.count);
   if (badge === null) return;
 
   await db.insert(userBadge).values({ userId, badge }).onConflictDoNothing();

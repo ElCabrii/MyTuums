@@ -1,8 +1,8 @@
 import { notification, user, video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { expireStreamProcessing, failStreamVideo } from "./stream-processing.js";
-import { createTestUser, truncateAll } from "./testing/harness.js";
+import { createTestUser, failWrites, truncateAll } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
 
 beforeEach(async () => {
@@ -13,7 +13,7 @@ afterAll(closeDb);
 
 async function pending(authorId: string, expiresAt = new Date(Date.now() + 1_800_000)) {
   const id = crypto.randomUUID();
-  await db.batch([
+  const seed = [
     db.insert(video).values({
       id,
       authorId,
@@ -31,7 +31,8 @@ async function pending(authorId: string, expiresAt = new Date(Date.now() + 1_800
       captionLanguage: "en",
       isPrivate: true,
     }),
-  ]);
+  ];
+  for (const query of seed) await query;
   return id;
 }
 
@@ -54,13 +55,12 @@ it("commits one failure notice, private-text erasure and Stream cleanup across c
 it("preserves pending text and state when recording cleanup or the failure notice fails", async () => {
   const owner = await createTestUser();
   const id = await pending(owner.id);
-  for (const table of [videoCleanup, notification]) {
-    await db.run(sql`create trigger reject_stream_failure_test before insert on ${table}
-      begin select raise(abort, 'injected failure'); end`);
+  for (const on of ["insert on video_cleanup", "insert on notification"]) {
+    const undo = await failWrites(on);
     try {
       await expect(failStreamVideo(db, id)).rejects.toThrow();
     } finally {
-      await db.run(sql`drop trigger reject_stream_failure_test`);
+      await undo();
     }
     expect(await db.select().from(video)).toMatchObject([{ state: "processing" }]);
     expect(await db.select().from(videoSubmission)).toMatchObject([
@@ -101,7 +101,7 @@ it("bounds each recovery pass and keeps overdue work due for the next pass", asy
       expiresAt: new Date(0),
     });
   });
-  await db.batch([rows[0], ...rows.slice(1)]);
+  for (const query of [rows[0], ...rows.slice(1)]) await query;
   expect(await expireStreamProcessing(db)).toEqual({ scanned: 50, failed: 50 });
   expect(await expireStreamProcessing(db)).toEqual({ scanned: 1, failed: 1 });
   expect(await db.select().from(videoCleanup)).toHaveLength(51);

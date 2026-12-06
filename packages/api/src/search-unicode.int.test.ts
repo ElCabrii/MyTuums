@@ -15,13 +15,14 @@ it("Unicode matching reaches user, post and game callers, including one-characte
   const context = contextFor(viewer);
   const [written] = await db
     .insert(post)
-    .values({ authorId: author.id, content: "ÉTOILE 東京" })
+    .values({ id: crypto.randomUUID(), authorId: author.id, content: "ÉTOILE 東京" })
     .returning();
   await db.insert(game).values({
     igdbId: 990001,
     name: "ÉTOILE 東京",
     slug: "etoile-tokyo",
     hashtagKey: "etoiletokyo",
+    // D1 requires it; Postgres ignores the extra key (the column was dropped).
     lastSyncedAt: new Date(),
   });
   const profiles = await call(appRouter.search.users, { q: "él" }, { context });
@@ -50,10 +51,15 @@ it("accepts a full-length Unicode query without losing contiguity or exceeding D
   const alphabet = "àáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿ";
   const query = alphabet.repeat(4).slice(0, SEARCH_QUERY_MAX_LENGTH);
   const content = query.toUpperCase();
-  const [target] = await db.insert(post).values({ authorId: author.id, content }).returning();
-  await db
+  const [target] = await db
     .insert(post)
-    .values({ authorId: author.id, content: `${content.slice(0, 50)}:${content.slice(50)}` });
+    .values({ id: crypto.randomUUID(), authorId: author.id, content })
+    .returning();
+  await db.insert(post).values({
+    id: crypto.randomUUID(),
+    authorId: author.id,
+    content: `${content.slice(0, 50)}:${content.slice(50)}`,
+  });
   const context = contextFor(author);
   const result = await call(appRouter.search.posts, { q: query }, { context });
   expect(result.items.map((item) => item.id)).toEqual([target.id]);

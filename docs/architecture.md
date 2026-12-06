@@ -9,16 +9,19 @@ behaviour and vocabulary, [product.md](product.md).
 **Source of truth:** `pnpm-workspace.yaml`, each package's `package.json`,
 `turbo.json`
 
-Dependencies point one way. `apps/web`, `apps/server` and `apps/jobs` are leaves; nothing
-imports them.
+Dependencies point one way. The apps and `e2e` are leaves: no package imports
+them. The only app-to-app edges are branding's use of the server's Access verifier
+and the tests' use of the server's test entrypoints.
 
 ```
-apps/web ──▶ packages/api, packages/auth (browser-safe subpaths only)
+apps/web ──▶ packages/api, packages/auth (browser-safe subpaths, plus the type-only AppRouter)
 apps/server ──▶ packages/api ──▶ packages/auth ──▶ packages/db
             └─▶ packages/auth ─────────────────────┘
             └─▶ packages/db
-e2e ──▶ packages/api, packages/auth, packages/db
 apps/jobs ──▶ packages/api/cloudflare-jobs, packages/db
+apps/link-fetcher ──▶ packages/api (the link-card transport and guard only)
+apps/branding ──▶ apps/server/src/access.ts (Worker side only; no workspace imports in the browser)
+e2e ──▶ packages/api, packages/auth, packages/db
 ```
 
 `packages/api`, `packages/auth` and `packages/db` export TypeScript source.
@@ -39,8 +42,11 @@ ends in `_test`; no production selectors or credentials enter this stack.
 
 Interactive `pnpm dev` starts Vite on `:5173`, its loopback Worker on `:3001`
 and branding on `:5174`. `apps/server/src/development-platform.ts` composes the
-real app/jobs bundles with isolated persistent D1/R2 and captured email.
-`pnpm jobs:dev` starts a maintenance Workflow in that same local persistence.
+real app/jobs bundles with isolated persistent D1/R2 and captured email when
+`DEV_DATABASE=d1`; otherwise `apps/server/src/development-platform-pg.ts` builds
+the Postgres entries beside them, backed by the `mytuums_development` database in
+the `packages/db/compose.dev.yml` container on `127.0.0.1:55434`.
+`pnpm jobs:dev` starts a maintenance Workflow in that same local stack.
 OAuth, Stream and IGDB remain hosted-preview checks; local development loads no
 provider secrets. See [operations](operations.md#local-development).
 
@@ -50,8 +56,8 @@ provider secrets. See [operations](operations.md#local-development).
 `apps/branding/wrangler.production.jsonc`, `apps/jobs/wrangler.production.jsonc`,
 `apps/link-fetcher/wrangler.production.jsonc`
 
-Production and preview run this native topology with isolated resources. Railway
-is retained only as frozen migration source data; it is not a runtime dependency.
+Production and preview run this topology with isolated resources (identities in
+[operations](operations.md#resource-identities)).
 
 ```mermaid
 flowchart LR
@@ -62,7 +68,7 @@ flowchart LR
   App --> Images[Images transformations]
   App --> Stream[Private Stream video]
   App --> Email[Email Service]
-  App --> Counters[Rate-limit Durable Objects]
+  App --> Counters[Durable Objects: rate limits, MessageHub]
   App --> Video[Video Workflow]
   App --> Links[Private link-fetcher Worker]
   Links --> Container[Cloudflare Container with guarded HTTP]
@@ -73,19 +79,19 @@ flowchart LR
   Jobs --> Stream
   Jobs --> Email
   Jobs --> Video
+  Jobs --> Push[Browser push services]
 ```
 
 The production app serves SPA, auth, RPC and media on `mytuums.com`, preserving
 relative `/rpc` and `/media` URLs. Branding serves `about.mytuums.com` separately.
 Both validate their exact origin; only these fixed production hosts admit public
 traffic. Application authentication and per-object media authorization still
-apply. Preview and PoC add verified Access before every route or asset and
-refuse indexing. Workers.dev and version preview URLs remain disabled.
+apply. Preview adds verified Access before every route or asset and refuses
+indexing. Workers.dev and version preview URLs remain disabled.
 
 The private link-fetcher Container receives bounded URL requests through its
 service binding, with no app cookies, database bindings or provider secrets.
 Its Node transport retains connect-time DNS/IP checks and hostname TLS verification.
-The migration archive bucket is never bound to any runtime Worker or cleanup job.
 
 Jobs dispatch durable D1 intents and coordinate Stream processing, staged game
 catalog publication and pruning. Provider requests happen outside atomic D1
@@ -99,17 +105,28 @@ request. Video source/encoding is owned by Stream; images and game covers use R2
 Every response carries a generated `x-request-id`. Exact host, Access and trusted
 edge identity admission precede dispatch, including health and static assets.
 
-| Order | Match                          | Gate                                                                    |
-| ----- | ------------------------------ | ----------------------------------------------------------------------- |
-| 1     | `GET /health`                  | D1 health after Access                                                  |
-| 2     | normalized `/api/auth/admin/*` | always 404                                                              |
-| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                   |
-| 4     | `/rpc`                         | declared/actual byte caps, large-body session gate, bounded concurrency |
-| 5     | `/media`                       | GET/HEAD, current per-key authorization                                 |
-| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream   |
-| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate            |
-| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                 |
-| 9     | missing/fault                  | private 404/500 with content-free event                                 |
+The routes are one [Hono](https://hono.dev) app. Hono runs middleware and routes
+in registration order, so the table below is the order of the registrations in
+`createWorkerRequestHandler`: change them together. The app routes on the
+canonical path (decoded once, empty and dot segments removed), the same path the
+gates read, so no spelling of a path reaches a route its gate did not see. Three
+things deliberately stay out of Hono's helpers: byte counting for bodies (Hono's
+body limit trusts the declared length), the media key (read from the raw URL,
+never normalized) and the response headers (set by the outermost middleware, so
+errors, 404s, redirects and HEAD get them too).
+
+| Order | Match                          | Gate                                                                                              |
+| ----- | ------------------------------ | ------------------------------------------------------------------------------------------------- |
+| 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                   |
+| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings D1                           |
+| 2     | normalized `/api/auth/admin/*` | always 404                                                                                        |
+| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                             |
+| 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency |
+| 5     | `/media`                       | GET/HEAD, current per-key authorization                                                           |
+| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                             |
+| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                      |
+| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                           |
+| 9     | missing/fault                  | private 404/500 with content-free event                                                           |
 
 Media authorization runs before I/O and again before delivery; session-store
 failure denies media. Only the page shell retains its fail-open presentation
@@ -131,28 +148,30 @@ source of truth (issue #408).
 **Source of truth:** `packages/api/src/context.ts`, `packages/api/src/procedures.ts`,
 `packages/api/src/router.ts`
 
-`createContext` builds one `Context` per request carrying `db`, `session`,
-`rateLimiter`, `storage`, `videoUploads` and `requestId`. The rate limiter and the storage
-client are threaded on the context, never imported as module globals, so tests
-substitute fakes and one suite's limiter state cannot bleed into another's.
+`createContext` builds one `Context` per request: the session plus the
+`ApiServices` the entrypoint binds (`db`, `rateLimiter`, `storage`, `videoUploads`,
+`videoJobs`, `linkTransport`, `emailSender`, `messageNotifier`,
+`webPushPublicKey`, `webOrigin`, `appealToken`) and the `requestId`. Services are
+threaded on the context, never imported as module globals, so tests substitute
+fakes and one suite's limiter state cannot bleed into another's.
 
 The router's top-level groups:
 
 <!-- docs:check=router-groups -->
 
 - `me` — the caller's own session user
-- `post` — `create`, `delete`, `list`, `thread`, `like`, `unlike`
+- `post` — `create`, `edit`, `delete`, `list` (feeds, replies, profile and bookmark modes), `thread`, `linkCard`, and the idempotent `like`/`unlike`, `repost`/`unrepost`, `bookmark`/`unbookmark` pairs
 - `video` — native Stream begin/status/finish/cancel and author-only pending submissions
-- `user` — `byUsername`, `uploadImage`, `removeImage`, `follow`, `unfollow`, `followers`, `following`
-- `game` — `bySlug`, `list` (public: the `/games` directory, issue #314)
+- `user` — `byUsername`, `uploadImage`, `removeImage`, `follow`, `unfollow`, `followers`, `following`, `followRequest`
+- `game` — `bySlug`, `list` (public: the `/games` directory, issue #314), `favorite`, `unfavorite`, `favorites`
 - `search` — `typeahead`, `users`, `posts`
 - `push` — session-bound browser notification status, subscribe and unsubscribe
-- `notification` — `list`, `unreadCount`, `markRead`
-- `message` — `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember` (direct and group private messages)
-- `moderation` — reports, blocks, the queue, the staff actions, the audit log, appeals
+- `notification` — `list`, `unreadCount`, `markRead`, `delete`, `clearAll`
+- `message` — direct and group private messages: `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember`
+- `moderation` — reports, blocks, link-card purge, the queue and cases, the staff actions, the audit log, appeals
 
-There is deliberately no RPC-level health check; liveness is plain HTTP at
-`/health`.
+There is deliberately no RPC-level health check; liveness and health are plain
+HTTP at `/live` and `/health`.
 
 Procedures use `protectedProcedure` (session required) and its moderator,
 staff and admin variants, or `publicReadProcedure` for session-optional reads.
@@ -227,8 +246,9 @@ knowing. The server registers a provider only when _both_ halves of its
 credential pair exist (`packages/auth/src/social.ts`). The browser cannot read
 server env, so the button list comes from `VITE_SOCIAL_PROVIDERS`, which Vite
 inlines into the bundle **at build time** — from the deployment environment
-(`VITE_*` values the deploy jobs pass to the ordered deployment command). The two lists are kept in agreement by hand and asserted from both
-sides by CI. See [operations.md](operations.md).
+(`VITE_*` values the deploy jobs pass to the ordered deployment command). The
+deploy command pins the list to `google,discord,twitch` and the app Worker
+refuses to start without all three credential pairs. See [operations.md](operations.md).
 
 ## Media — upload, retrieval, reconciliation
 
@@ -297,6 +317,9 @@ sides by CI. See [operations.md](operations.md).
   draft: decode → canvas re-encode to WebP (PNG where a browser lacks that
   encoder) bounded by the server's own attachment caps — never upscaled, at
   most 4096 px per side, shrunk until within `POST_ATTACHMENT_MAX_BYTES`.
+  Animated GIFs are the exception: a canvas would flatten them to one frame, so a
+  frame-aware codec pipeline (issue #201) re-encodes them and the server walks
+  the GIF's frames to enforce its own bounds.
   Unlike profile media there is deliberately no `.orig` twin: posts are
   feed-wide content any signed-in viewer can fetch, so the only stored object
   is the re-encoded one — and a canvas encode emits pixels only, which is
@@ -352,10 +375,10 @@ sides by CI. See [operations.md](operations.md).
 `packages/api/src/stream-processing.ts`, `packages/api/src/video-media.ts`,
 `packages/api/src/stream.ts`, `apps/web/src/components/video-player.tsx`.
 
-The deployed native adapters and Workflows handle polling, caption handoff,
-publication and scheduled recovery. The FFmpeg application is retired. Local
-integration and browser tests cover the native contracts; hosted candidate and
-production checks verified Stream upload behavior and preserved-video playback.
+The deployed adapters and Workflows handle polling, caption handoff,
+publication and scheduled recovery. Local integration and browser tests cover
+the contracts; hosted codecs and playback remain deployment checks. The
+[video doc](videos.md) has the operational side.
 
 1. A D1 owner/creator record precedes Stream creation. Only its author can obtain
    the tus upload capability, which expires after 24 hours. The browser resumes
@@ -367,8 +390,8 @@ production checks verified Stream upload behavior and preserved-video playback.
    ambiguous acknowledgements under the same stable instance ID.
 3. Authenticated processing must produce valid Stream dimensions and duration
    before `recordStreamReady`. Captions, when present, must finish their provider
-   upload before that transition. There is no local FFmpeg derivative inventory
-   or source-deletion guarantee in the native schema.
+   upload before that transition. Stream owns encoding and source retention: the
+   schema keeps no derivative inventory or source-deletion flag.
 4. Publication latches author/target/deadline eligibility in the first D1 batch
    statement. That same transaction inserts the ordinary post, attachment and
    notifications, attaches the post ID and removes the private submission.
@@ -412,8 +435,11 @@ need the Access-protected deployed checks.
    bounded excerpt, or the reported account and its effective ban state —
    loaded for the page after the merge and the slice, so a row says which
    case to open rather than only how many are waiting.
-3. **Action.** Removals and suspensions are `moderatorProcedure`; bans, role
-   changes, the team view and audit log are `staffProcedure`. The wrappers in
+3. **Action.** Removals and suspensions are `moderatorProcedure`; bans,
+   unbans (so lifting a suspension directly; overturning an appeal lifts it
+   instead), role changes, the team view and audit log are `staffProcedure`.
+   Inside the suspension batch a moderator's new expiry
+   must not fall short of a live one (staff may shorten). The wrappers in
    `packages/api/src/moderation-actions.ts` call guarded D1 batches owned by
    `moderation-post.ts` and `moderation-user.ts`. Each batch owns state checks,
    report stamps, session revocation where applicable, the audit and in-app
@@ -486,8 +512,8 @@ game-sync Workflow and bounded catalog cleanup against the matching D1/R2 pair.
 
 `packages/api/src/search-text.ts` owns literal substring matching shared by
 users, posts and games. ASCII text uses SQLite `lower()`; other text is folded
-one code point at a time using the generated PostgreSQL unaccent and Unicode 17
-simple-case dictionary, then matched with `INSTR`. Accents and case are folded
+one code point at a time using the generated, checksum-pinned unaccent and Unicode
+17 simple-case dictionaries, then matched with `INSTR`. Accents and case are folded
 (including ß to ss), while wildcard characters remain literal. Matching stays
 in SQL before visibility, ordering and keyset limits. Canonical ASCII handles
 use an indexable prefix range; display-name alternatives and substring searches
@@ -503,17 +529,9 @@ or asynchronous search index needs synchronization.
 
 The home **For you** (`global`), **Following**, and **Discover** feeds are
 ranked by one scorer over three candidate sets — no ML, no model serving, no
-separate infrastructure. The issue's framing cited X's public ranking code as
-inspiration; this implementation does not reproduce it. The
-[2023 release](https://github.com/twitter/the-algorithm) described a roughly
-48-million-parameter MaskNet ranker, not 48 engagement features. The newer
-[2026 release](https://github.com/xai-org/x-algorithm) describes Phoenix,
-a transformer-based ranker. Those models predict viewer actions rather than
-multiply raw engagement counts; public code does not reproduce the complete
-live service. What carries over is the broad shape of sourcing, scoring and
-filtering candidates. MyTuums adds a frozen serving
-order — at this app's scale: bounded SQL queries source the candidates, one
-pure JS function scores them, and a snapshot freezes the order for paging.
+separate infrastructure. At this app's scale, bounded SQL queries source the
+candidates, one pure JS function scores them, and a snapshot freezes the order
+for paging.
 
 1. **Candidate sourcing (bounded SQL).** Two arms per scope: authored
    top-level posts, plus repost events scored on the original's features with
@@ -600,8 +618,10 @@ pure JS function scores them, and a snapshot freezes the order for paging.
 
 The schema is split in two and joined by a barrel:
 
-- `packages/db/src/schema/app.ts` — hand-written: `post`, `post_like`,
-  `follow`, `report`, `user_block`, `moderation_action`, `appeal`.
+- `packages/db/src/schema/app.ts` — hand-written: every application table (posts
+  and reactions, follows, moderation and appeals, messages, games and catalog
+  versions, media and cleanup intents, job intents, notifications, push and more —
+  read the file for the list).
 - `packages/db/src/schema/auth.ts` — generated by the better-auth CLI:
   `user`, `session`, `account`, `verification`, `two_factor`, `passkey`,
   `rate_limit`. App tables must never move into this file; regenerating would
@@ -613,17 +633,18 @@ Lifecycle: edit the schema → `pnpm db:generate` writes SQL and a snapshot into
 and the exact `--environment=preview|production` selector for hosted releases. `pnpm --filter @my-tuums/db db:check`
 catches a schema edit that never had a migration generated.
 
-Migrations run as a pre-deploy step, never at server boot: N replicas would
-race the same DDL. The command validates the selected environment's fixed account/database, opens
+Migrations run before the Workers are replaced, never at Worker startup. The
+command validates the selected environment's fixed account/database, opens
 a D1-only binding, and applies the committed SQL through Drizzle's migration
 ledger. Its nonzero exit must prevent deployment; Wrangler's separate migration
 ledger must not be mixed with this command. Hosted releases apply these migrations
 through the CI-gated deployment command. `db:test:setup` instead validates an ephemeral local D1 database.
 
-Handle canonicalisation is also enforced by the database trigger installed in
-`0001_database_invariants.sql`: `username` is lowercased and `display_username` is
-derived from it on every handle write. This keeps direct database writers and application versions from splitting
-the two representations.
+Handle canonicalisation is also enforced by the triggers in
+`packages/db/drizzle-d1/0001_database_invariants.sql`: `username` is lowercased and
+`display_username` is derived from it on every handle write, so direct database
+writers and Worker versions overlapping during a rollout cannot split the two
+representations.
 
 ## Test topology
 
@@ -638,7 +659,8 @@ the two representations.
 | HTTP contract           | Playwright `api` project                             | local native E2E stack                        |
 | Browser                 | Playwright setup and browser journeys                | same stack plus Chromium                      |
 
-`pnpm verify` includes native artifact tests; CI no longer builds a Node image.
+`pnpm verify` includes native artifact tests; CI's `Docker image builds` job builds
+and smoke-checks only the link-fetcher Container image.
 `pnpm test:e2e` also exercises browser image upload and resumable synthetic video
 transport without cloud credentials. Hosted codecs, provider delivery and account
 configuration remain separate deployment checks. Never rebuild artifacts during

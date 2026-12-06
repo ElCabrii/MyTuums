@@ -50,7 +50,13 @@ function decodeCursorPayload<T>(raw: string, schema: z.ZodType<T>): T {
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+    const json = Buffer.from(raw, "base64url").toString("utf8");
+    // Postgres cannot bind a NUL (22021). It can arrive as a literal or as a
+    // JSON escape, so refuse both before any codec or query sees it.
+    if (json.includes("\u0000") || json.includes("\\u0000")) {
+      throw new ORPCError("BAD_REQUEST", { message: "Malformed pagination cursor." });
+    }
+    parsed = JSON.parse(json);
   } catch {
     throw new ORPCError("BAD_REQUEST", { message: "Malformed pagination cursor." });
   }
@@ -63,9 +69,16 @@ function decodeCursorPayload<T>(raw: string, schema: z.ZodType<T>): T {
   return result.data;
 }
 
+/**
+ * An ISO instant a cursor may carry: year 1 or later. Postgres refuses a
+ * `timestamptz` before year 1 with 22008, and D1 answers such a page empty;
+ * refusing it here keeps both stores on the one BAD_REQUEST.
+ */
+const cursorDate = z.iso.datetime().refine((value) => new Date(value).getUTCFullYear() >= 1);
+
 export function createCursorCodec(idSchema: z.ZodType<string>) {
   const payloadSchema = z.object({
-    createdAt: z.iso.datetime(),
+    createdAt: cursorDate,
     id: z.intersection(idSchema, z.string().max(CURSOR_ID_MAX_LENGTH)),
   });
 
@@ -105,7 +118,7 @@ interface DecodedEventCursor {
  */
 export function createEventCursorCodec(firstSchema: z.ZodType<string>) {
   const payloadSchema = z.object({
-    createdAt: z.iso.datetime(),
+    createdAt: cursorDate,
     first: z.intersection(firstSchema, z.string().max(CURSOR_ID_MAX_LENGTH)),
     second: z.string().min(1).max(CURSOR_ID_MAX_LENGTH).optional(),
   });
@@ -162,7 +175,7 @@ export interface RankContinuationPosition {
 const rankCursorPayload = z.object({
   snapshotId: z.uuid(),
   offset: z.number().int().min(0).max(100000),
-  after: z.object({ eventAt: z.iso.datetime(), postId: z.uuid() }).optional(),
+  after: z.object({ eventAt: cursorDate, postId: z.uuid() }).optional(),
 });
 
 export function createRankCursorCodec() {

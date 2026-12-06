@@ -1,5 +1,5 @@
 import { jobIntent, post, user, video, videoSubmission } from "@my-tuums/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
 import {
   createJobDispatcher,
@@ -9,7 +9,7 @@ import {
   type MonitoredWorkflow,
 } from "./jobs.js";
 import { submitVideo } from "./video-lifecycle.js";
-import { createTestUser, truncateAll } from "./testing/harness.js";
+import { createTestUser, failWrites, truncateAll } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
 
 beforeEach(async () => {
@@ -100,12 +100,11 @@ it("rolls back pending text and state when the dispatch obligation cannot be rec
     "game-sync": fake.binding,
     maintenance: fake.binding,
   });
-  await db.run(sql`create trigger reject_job_intent_test before insert on job_intent
-    begin select raise(abort, 'injected dispatch record failure'); end`);
+  const undoIntent = await failWrites("insert on job_intent");
   try {
     await expect(submitVideo(db, dispatcher, args)).rejects.toThrow();
   } finally {
-    await db.run(sql`drop trigger reject_job_intent_test`);
+    await undoIntent();
   }
   expect(await db.select().from(videoSubmission)).toHaveLength(0);
   expect(await db.select().from(video)).toMatchObject([{ state: "uploaded" }]);
@@ -160,7 +159,7 @@ it("bounds recovery to fifty due jobs", async () => {
       entityId: String(index),
     }),
   );
-  await db.batch([inserts[0], ...inserts.slice(1)]);
+  for (const query of [inserts[0], ...inserts.slice(1)]) await query;
   const fake = workflow();
   const dispatcher = createJobDispatcher(db, {
     video: fake.binding,
@@ -180,7 +179,7 @@ it("leaves another Worker's jobs pending without letting them starve owned recov
       entityId: String(index),
     }),
   );
-  await db.batch([other[0], ...other.slice(1)]);
+  for (const query of [other[0], ...other.slice(1)]) await query;
   await jobIntentInsert(db, { id: "video-owned", kind: "video", entityId: crypto.randomUUID() });
   const fake = workflow();
   const dispatcher = createJobDispatcher(db, { video: fake.binding });

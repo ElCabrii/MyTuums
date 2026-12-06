@@ -199,12 +199,14 @@ export function createWorkerMediaResolver(deps: MediaDependencies) {
     const cacheRequest = cacheable ? cacheRequestFor(key, request) : undefined;
     if (cacheRequest) {
       let cached: Response | undefined;
+      let cacheAvailable = true;
       try {
         cached = await caches.default.match(cacheRequest);
       } catch {
         // Behind Cloudflare Access or on a runtime without the Cache API the
-        // resolver must keep serving from R2 exactly as before.
-        cached = undefined;
+        // resolver must keep serving from R2 exactly as before. An unavailable
+        // cache is not a miss, so nothing is recorded for it.
+        cacheAvailable = false;
       }
       if (cached?.body) {
         const contentType = cached.headers.get("content-type") ?? "";
@@ -229,7 +231,8 @@ export function createWorkerMediaResolver(deps: MediaDependencies) {
           );
         }
         await cached.body.cancel().catch(() => {});
-      } else if (cached) {
+      } else if (cacheAvailable) {
+        // `match` answers undefined for an ordinary miss (or an entry with no body).
         try {
           deps.observe({ event: "media_cache_miss" });
         } catch {

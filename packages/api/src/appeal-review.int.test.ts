@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { appeal, moderationAction, notification, post } from "@my-tuums/db/schema";
 import { reviewAppeal } from "./appeal-review.js";
 import { openAppeal } from "./appeal-intake.js";
@@ -7,8 +7,10 @@ import { removePost } from "./moderation-actions.js";
 import { db } from "./testing/runtime.js";
 import {
   anonContext,
+  failWrites,
   contextFor,
   createTestUser,
+  setUserRole,
   seedPosts,
   testEmailSender,
   truncateAll,
@@ -20,6 +22,7 @@ afterAll(truncateAll);
 async function removedPostAppeal() {
   const author = await createTestUser();
   const moderator = await createTestUser();
+  await setUserRole(moderator.id, "moderator");
   const [target] = await seedPosts(author.id, 1);
   await removePost(anonContext, {
     postId: target.id,
@@ -39,10 +42,9 @@ describe("atomic D1 appeal review", () => {
   it("rolls back a restoration, both audit rows and notices when the final review stamp fails", async () => {
     const { target, opened } = await removedPostAppeal();
     const reviewer = await createTestUser();
+    await setUserRole(reviewer.id, "moderator");
     const [before] = await db.select().from(appeal).where(eq(appeal.id, opened.appealId));
-    await db.run(sql`create trigger reject_review_test before update on appeal
-      when new.status = 'overturned'
-      begin select raise(abort, 'injected review stamp failure'); end`);
+    const undoReview = await failWrites("update on appeal");
     try {
       await expect(
         reviewAppeal(anonContext, {
@@ -54,7 +56,7 @@ describe("atomic D1 appeal review", () => {
         }),
       ).rejects.toThrow();
     } finally {
-      await db.run(sql`drop trigger reject_review_test`);
+      await undoReview();
     }
     expect((await db.select().from(appeal).where(eq(appeal.id, opened.appealId)))[0]).toEqual(
       before,
@@ -83,7 +85,9 @@ describe("atomic D1 appeal review", () => {
   it("commits one of two conflicting reviews with exactly its state, audit, timestamp and notices", async () => {
     const { target, opened } = await removedPostAppeal();
     const first = await createTestUser();
+    await setUserRole(first.id, "moderator");
     const second = await createTestUser();
+    await setUserRole(second.id, "moderator");
     const requests = [
       { outcome: "upheld" as const, actorId: first.id, note: "Decision stands" },
       { outcome: "overturned" as const, actorId: second.id, note: "Restore this post" },

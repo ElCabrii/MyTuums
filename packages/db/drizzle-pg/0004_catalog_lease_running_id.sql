@@ -1,0 +1,2 @@
+ALTER TABLE "game_catalog_lease" ADD COLUMN "running_id" text;--> statement-breakpoint
+ALTER TABLE "game_catalog_lease" ADD CONSTRAINT "game_catalog_lease_fence_pair" CHECK (("game_catalog_lease"."running_id" is null) = ("game_catalog_lease"."lease_until" is null));

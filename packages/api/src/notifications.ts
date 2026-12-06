@@ -82,9 +82,6 @@ export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
  */
 const BURST_WINDOW_SECONDS = 60;
 
-// The worker shares the writer without loading the session-gated inbox router.
-export { insertNotification } from "./notification-writer.js";
-
 /**
  * Feeds are keyset-paginated on `(notification.created_at, notification.id)`
  * DESC; see ./cursor.ts for the encoding. A uuid id, so a cursor minted here

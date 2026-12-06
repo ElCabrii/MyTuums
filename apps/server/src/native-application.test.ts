@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -83,6 +84,7 @@ it("boots the Wrangler application artifact with native bindings behind Access",
         exports: {
           RateLimitCounter: { type: "durable-object", storage: "sqlite" },
           AuthRateLimitCounter: { type: "durable-object", storage: "sqlite" },
+          MessageHub: { type: "durable-object", storage: "sqlite" },
         },
         env: {
           ...Object.fromEntries(
@@ -105,6 +107,7 @@ it("boots the Wrangler application artifact with native bindings behind Access",
             worker: name,
             exportName: "AuthRateLimitCounter",
           },
+          MESSAGE_HUB: { type: "durable-object", worker: name, exportName: "MessageHub" },
           ASSETS: { type: "assets" },
         },
         assets: {
@@ -133,6 +136,9 @@ it("boots the Wrangler application artifact with native bindings behind Access",
   const runtime = new Miniflare({
     workers: [
       worker("application", "synthetic-app-secret-at-least-32-characters"),
+      worker("maintenance", "synthetic-app-secret-at-least-32-characters", {
+        MAINTENANCE_MODE: "writes-blocked",
+      }),
       worker("invalid-application", "secret-must-not-leak"),
       worker("production", "synthetic-app-secret-at-least-32-characters", {
         WEB_ORIGIN: "https://mytuums.com",
@@ -297,6 +303,59 @@ it("boots the Wrangler application artifact with native bindings behind Access",
     expect(
       z.object({ user: z.object({ email: z.string() }) }).parse(await session.json()).user.email,
     ).toBe(credentials.email);
+
+    // Maintenance mode on the D1 artifact: reads keep working, writes answer
+    // 503 before their handler, and no row changes.
+    // Route to the maintenance worker while keeping the real origin, so the
+    // app's own host and Better Auth's origin check see a normal request.
+    const maintenanceFetch = (
+      path: string,
+      init: { method?: string; headers?: Record<string, string>; body?: string } = {},
+    ) => {
+      const requestHeaders = {
+        ...headers,
+        ...init.headers,
+        "MF-Route-Override": "maintenance",
+      };
+      return runtime.dispatchFetch(`${origin}${path}`, {
+        method: init.method,
+        headers: requestHeaders,
+        body: init.body,
+      });
+    };
+    const postsBefore = await binding
+      .prepare("select count(*) as n from post")
+      .first<{ n: number }>();
+    const sessionsBefore = await binding
+      .prepare("select count(*) as n from session")
+      .first<{ n: number }>();
+    const blocked = await maintenanceFetch("/rpc/post/create", {
+      method: "POST",
+      headers: {
+        cookie,
+        origin,
+        "content-type": "application/json",
+        "x-csrf-token": "orpc",
+      },
+      body: JSON.stringify({ json: { content: "Maintenance test" } }),
+    });
+    expect(blocked.status, await blocked.clone().text()).toBe(503);
+    expect(await blocked.json()).toMatchObject({ json: { code: "SERVICE_UNAVAILABLE" } });
+    const blockedSignIn = await maintenanceFetch("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify(credentials),
+    });
+    expect(blockedSignIn.status).toBe(503);
+    expect(await binding.prepare("select count(*) as n from post").first<{ n: number }>()).toEqual(
+      postsBefore,
+    );
+    expect(
+      await binding.prepare("select count(*) as n from session").first<{ n: number }>(),
+    ).toEqual(sessionsBefore);
+    for (const path of ["/health", "/login", "/api/auth/get-session"]) {
+      expect((await maintenanceFetch(path, { headers: { cookie } })).status, path).toBe(200);
+    }
     const client: RouterClient<AppRouter> = createORPCClient(
       new RPCLink({
         url: `${origin}/rpc`,
@@ -322,6 +381,188 @@ it("boots the Wrangler application artifact with native bindings behind Access",
       card: null,
     });
     expect(await client.post.linkCard({ url: "http://127.0.0.1/private" })).toEqual({ card: null });
+    // Off is the existing behavior: the same write succeeds on the normal worker.
+    const created = await client.post.create({ content: "Maintenance off test" });
+    expect(created.content).toBe("Maintenance off test");
+
+    // Every read path must leave D1 and R2 still. The session is aged inside
+    // BetterAuth's refresh window (expiresIn 7d, updateAge 1d) but not expired,
+    // and the account is staff so every moderation read reaches its handler.
+    const account = await binding
+      .prepare("select id, username from user where email = ?")
+      .bind(credentials.email)
+      .first<{ id: string; username: string }>();
+    if (!account) throw new Error("the signed-up account is missing");
+    await binding.prepare("update user set role = 'staff' where id = ?").bind(account.id).run();
+    await binding
+      .prepare("update session set updated_at = ?, expires_at = ? where user_id = ?")
+      .bind(Date.now() - 2 * 86_400_000, Date.now() + 5 * 86_400_000, account.id)
+      .run();
+
+    const otherId = randomUUID();
+    await binding
+      .prepare(
+        `insert into user (id, name, email, email_verified, username, role, date_of_birth,
+           legal_accepted_at, legal_version, created_at, updated_at)
+         values (?, 'Other', ?, 1, ?, 'user', ?, ?, '2025-01-01', ?, ?)`,
+      )
+      .bind(
+        otherId,
+        `${otherId}@example.test`,
+        `other${otherId.replaceAll("-", "").slice(0, 8)}`,
+        Date.now(),
+        Date.now(),
+        Date.now(),
+        Date.now(),
+      )
+      .run();
+
+    const [first, second] = account.id < otherId ? [account.id, otherId] : [otherId, account.id];
+    const conversationId = randomUUID();
+    await binding
+      .prepare(
+        "insert into conversation (id, user_a_id, user_b_id, kind) values (?, ?, ?, 'direct')",
+      )
+      .bind(conversationId, first, second)
+      .run();
+    await binding
+      .prepare(
+        "insert into conversation_participant (conversation_id, user_id, status) values (?, ?, 'active'), (?, ?, 'active')",
+      )
+      .bind(conversationId, account.id, conversationId, otherId)
+      .run();
+    await binding
+      .prepare(
+        "insert into message (id, conversation_id, sender_id, body) values (?, ?, ?, 'unread hello')",
+      )
+      .bind(randomUUID(), conversationId, otherId)
+      .run();
+
+    const videoId = randomUUID();
+    await binding
+      .prepare(
+        `insert into video (id, author_id, state, byte_size, stream_creator_id, expires_at, created_at)
+         values (?, ?, 'processing', 100, ?, ?, ?)`,
+      )
+      .bind(videoId, account.id, `mytuums-test:${videoId}`, Date.now() + 3_600_000, Date.now())
+      .run();
+
+    const mediaKey = "link-cards/33333333-3333-4333-8333-333333333333.png";
+    const bucket = await runtime.getR2Bucket("MEDIA", "application");
+    const png = Uint8Array.from(
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    );
+    await bucket.put(mediaKey, png, { httpMetadata: { contentType: "image/png" } });
+
+    const tables = (
+      await binding
+        .prepare(
+          "select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '_cf_%'",
+        )
+        .all<{ name: string }>()
+    ).results;
+    const databaseSnapshot = async () => {
+      const snapshot: Record<string, string> = {};
+      for (const { name } of tables) {
+        const rows = (await binding.prepare(`select * from "${name.replaceAll('"', '""')}"`).all())
+          .results;
+        const body = rows
+          .map((row) => JSON.stringify(row))
+          .sort()
+          .join("|");
+        snapshot[name] = `${rows.length}:${createHash("sha256").update(body).digest("hex")}`;
+      }
+      return snapshot;
+    };
+    const objectSnapshot = async () =>
+      Object.fromEntries(
+        (await bucket.list()).objects.map((object) => [
+          object.key,
+          `${object.size}:${object.etag}`,
+        ]),
+      );
+
+    const tablesBefore = await databaseSnapshot();
+    const objectsBefore = await objectSnapshot();
+
+    const rpcRead = (procedure: string, body: Record<string, string | number | boolean>) =>
+      maintenanceFetch(`/rpc/${procedure}`, {
+        method: "POST",
+        headers: {
+          cookie,
+          origin,
+          "content-type": "application/json",
+          "x-csrf-token": "orpc",
+        },
+        body: JSON.stringify({ json: body }),
+      });
+    const reads: readonly [string, Record<string, string | number | boolean>][] = [
+      ["me", {}],
+      ["post/list", { feed: "global" }],
+      ["post/thread", { postId: created.id }],
+      ["post/linkCard", { url: "https://maintenance-read.example.test/new" }],
+      ["user/byUsername", { username: account.username }],
+      ["user/followers", { username: account.username }],
+      ["user/following", { username: account.username }],
+      ["user/followRequest/list", {}],
+      ["search/typeahead", { q: "maint" }],
+      ["search/users", { q: "maint" }],
+      ["search/posts", { q: "maint" }],
+      ["notification/list", {}],
+      ["notification/unreadCount", {}],
+      ["message/conversations", {}],
+      ["message/requests", {}],
+      ["message/thread", { conversationId }],
+      ["message/conversationWith", { userId: otherId }],
+      ["message/unreadCount", {}],
+      ["moderation/queue", {}],
+      ["moderation/case", { targetType: "post", targetId: created.id }],
+      ["moderation/auditLog", {}],
+      ["moderation/team", {}],
+      ["moderation/searchUsers", { q: "native" }],
+      ["moderation/listBlocked", {}],
+      ["moderation/appealPreview", { postId: created.id }],
+      ["game/list", {}],
+      ["game/bySlug", { slug: "no-such-game" }],
+      ["game/favorites", { username: account.username }],
+      ["video/status", { videoId }],
+      ["video/pending", {}],
+      ["push/status", {}],
+    ];
+    for (const [procedure, body] of reads) {
+      const response = await rpcRead(procedure, body);
+      expect(response.status, procedure).not.toBe(503);
+      await response.body?.cancel().catch(() => {});
+    }
+
+    for (const path of [
+      "/",
+      `/post/${created.id}`,
+      "/api/auth/get-session",
+      "/events/messages",
+      "/live",
+      "/health",
+      `/media/${mediaKey}`,
+      `/media/${mediaKey}.w320.webp`,
+    ]) {
+      const response = await maintenanceFetch(path, { headers: { cookie } });
+      expect(response.status, path).not.toBe(503);
+      if (!path.endsWith(".w320.webp")) expect(response.status, path).toBe(200);
+      await response.body?.cancel().catch(() => {});
+    }
+
+    expect(await databaseSnapshot()).toEqual(tablesBefore);
+    const objectsAfter = await objectSnapshot();
+    expect(
+      Object.keys(objectsBefore).filter((key) => objectsAfter[key] !== objectsBefore[key]),
+    ).toEqual([]);
+    const added = Object.keys(objectsAfter).filter((key) => !(key in objectsBefore));
+    const VARIANT_KEY = /\.w\d+\.webp$/;
+    expect(added.filter((key) => !VARIANT_KEY.test(key))).toEqual([]);
+
     for (const [provider, hostname] of [
       ["google", "accounts.google.com"],
       ["discord", "discord.com"],

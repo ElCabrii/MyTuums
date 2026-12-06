@@ -10,6 +10,12 @@ import { createDatabase } from "../src/index.js";
 export const MAINTENANCE_ENVIRONMENTS = ["local", "preview", "production"] as const;
 export type MaintenanceEnvironment = (typeof MAINTENANCE_ENVIRONMENTS)[number];
 
+export function isMaintenanceEnvironment(
+  value: string | undefined,
+): value is MaintenanceEnvironment {
+  return MAINTENANCE_ENVIRONMENTS.some((environment) => environment === value);
+}
+
 const localConfigPath = fileURLToPath(
   new URL("../../../apps/server/wrangler.jsonc", import.meta.url),
 );

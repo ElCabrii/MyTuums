@@ -23,6 +23,7 @@ import {
   createTestUser,
   truncateAll,
   type TestUser,
+  seedBatch,
 } from "./testing/harness.js";
 
 /**
@@ -779,10 +780,9 @@ describe("ranked cold start", () => {
 /** Each statement stays inside D1's binding limit for the 500-event fixtures. */
 async function seedReposts(rows: (typeof postRepost.$inferInsert)[]) {
   for (let offset = 0; offset < rows.length; offset += 50) {
-    const [first, ...rest] = rows
-      .slice(offset, offset + 50)
-      .map((row) => db.insert(postRepost).values(row));
-    await db.batch([first, ...rest]);
+    await seedBatch(
+      rows.slice(offset, offset + 50).map((row) => db.insert(postRepost).values(row)),
+    );
   }
 }
 
@@ -801,10 +801,7 @@ describe("ranked candidate limits (#356)", () => {
         createdAt,
       }));
       for (let offset = 0; offset < noise.length; offset += 50) {
-        const [first, ...rest] = noise
-          .slice(offset, offset + 50)
-          .map((row) => db.insert(post).values(row));
-        await db.batch([first, ...rest]);
+        await seedBatch(noise.slice(offset, offset + 50).map((row) => db.insert(post).values(row)));
       }
       const exactId = await makePost(author.id, `${q} #DOOM!`, arm === "authored" ? 2 : 24 * 41);
       if (arm === "reposts") {
@@ -840,10 +837,7 @@ describe("ranked candidate limits (#356)", () => {
       email: `${reader.id}-reposter-${i}@example.com`,
     }));
     for (let offset = 0; offset < actors.length; offset += 50) {
-      const [first, ...rest] = actors
-        .slice(offset, offset + 50)
-        .map((row) => db.insert(user).values(row));
-      await db.batch([first, ...rest]);
+      await seedBatch(actors.slice(offset, offset + 50).map((row) => db.insert(user).values(row)));
     }
     await seedReposts([
       ...actors.map(({ id }, i) => ({

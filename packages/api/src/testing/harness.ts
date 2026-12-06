@@ -7,19 +7,29 @@
  * a real session.
  */
 import { randomUUID } from "node:crypto";
+import { promoteUser } from "@my-tuums/db/promote";
+import { badgeTierStatements } from "../badge-stamping.js";
+import { userModerationStatements } from "../moderation-user.js";
+import { beginGameCatalog } from "../game-catalog.js";
+import { grantFounderBadge } from "@my-tuums/db/grant-founder-badge";
 import { beforeEach, vi } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
 import {
   post,
   user,
   game,
   jobIntent,
+  gameCatalogRow,
   gameCatalogState,
   gameCatalogVersion,
   videoCleanup,
   moderationAction,
   moderationEmail,
+  notification,
+  report,
+  session,
   verification,
   rateLimit,
   postMediaUpload,
@@ -31,6 +41,8 @@ import type { EmailLocale } from "@my-tuums/auth";
 import { makeAppealUrl, type PendingEmail } from "../moderation-actions.js";
 import { moderationEmailContent, renderModerationEmail } from "../moderation-email-content.js";
 import type { Context, EmailSender } from "../context.js";
+import { purgeLinkCard, resolveLinkCard } from "../link-card.js";
+import { parseMessageReportSnapshot } from "../message-report.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
 import type { MessageNotifier, MessagePushEvent } from "../message-events.js";
 import { createRateLimiter, type RateLimiter } from "../rate-limit.js";
@@ -596,4 +608,379 @@ export async function setUserBan(
     .update(user)
     .set({ banned: true, banReason: args.reason, banExpires: args.expiresAt })
     .where(eq(user.id, userId));
+}
+
+/**
+ * Make one kind of write fail, to prove its transaction rolls back. `on` is the
+ * trigger's event, such as "update of favorite_count on game". Returns the undo.
+ */
+export async function failWrites(on: string): Promise<() => Promise<void>> {
+  await db.run(
+    sql.raw(`create trigger injected_failure before ${on}
+      begin select raise(abort, 'injected failure'); end`),
+  );
+  return async () => {
+    await db.run(sql`drop trigger injected_failure`);
+  };
+}
+
+/**
+ * The video playback columns for a directly seeded row. D1 stores one `playback`
+ * JSON document; Postgres spreads it over four columns (the design), so a seed
+ * that predates the row goes through this one helper to stay the same file.
+ */
+export function videoPlaybackColumns(
+  playback: {
+    width?: number;
+    height?: number;
+    duration?: number;
+    captionLanguage?: string | null;
+  } | null,
+) {
+  // SAFETY: a complete playback is what every caller passes except the
+  // deliberate malformed fixtures, which D1's column path rejects regardless.
+  return {
+    playback: playback as {
+      width: number;
+      height: number;
+      duration: number;
+      captionLanguage: string | null;
+    } | null,
+  };
+}
+
+/** Resolve a link card as a procedure would: D1 reads the context directly. */
+export function resolveCard(context: Context, url: string) {
+  return resolveLinkCard(context, url);
+}
+
+/** Purge a link card; the procedure's role gate is the caller's concern, as on D1. */
+export function purgeCard(
+  context: Context,
+  args: { url: string; actorId: string; reason: string },
+) {
+  return purgeLinkCard(context, args);
+}
+
+/**
+ * Run one raw statement with `?` placeholders against the driver, returning
+ * rows. D1's client binds them directly; Postgres rewrites them to `$n`.
+ */
+export async function runClientSql<T = unknown>(
+  database: Context["db"],
+  text: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  const result = await database.$client
+    .prepare(text)
+    .bind(...params.map((value) => (value instanceof Date ? value.getTime() : value)))
+    .all<T>();
+  return result.results ?? [];
+}
+
+/**
+ * Run `hook` once, immediately before the next atomic write (D1's batch).
+ * Returns the restore function.
+ */
+export function interceptNextWrite(database: Context["db"], hook: () => Promise<void>): () => void {
+  const original = database.batch.bind(database);
+  const spy = vi
+    .spyOn(database, "batch")
+    .mockImplementationOnce(async (queries: Parameters<typeof original>[0]) => {
+      await hook();
+      return original(queries);
+    });
+  return () => spy.mockRestore();
+}
+
+/** The message report evidence this store keeps, parsed to the shared shape. */
+export async function messageReportSnapshot(database: Context["db"], targetId: string) {
+  const [row] = await database
+    .select({ snapshotContent: report.snapshotContent })
+    .from(report)
+    .where(and(eq(report.targetType, "message"), eq(report.targetId, targetId)))
+    .limit(1);
+  return parseMessageReportSnapshot(row?.snapshotContent ?? null);
+}
+
+/** The user a `case_resolved` audit row names as its target. */
+export async function readAuditTargetUser(
+  database: Context["db"],
+  actionId: string,
+): Promise<string | null> {
+  const [row] = await database
+    .select({ targetUserId: moderationAction.targetUserId })
+    .from(moderationAction)
+    .where(eq(moderationAction.id, actionId))
+    .limit(1);
+  return row?.targetUserId ?? null;
+}
+
+/** Grant the Founder badge out of band (D1's guarded batch). */
+export function grantFounder(database: Context["db"], username: string) {
+  return grantFounderBadge(database, username);
+}
+
+/** Bulk bare users; D1 needs the JSON array because it caps bound values at 100. */
+export async function insertBareUsers(
+  database: Context["db"],
+  rows: { id: string; name: string; email: string }[],
+): Promise<void> {
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    const part = rows.slice(offset, offset + 500);
+    await database.run(
+      sql`insert into "user" (id, name, email)
+        select json_extract(value, '$.id'), json_extract(value, '$.name'),
+          json_extract(value, '$.email')
+        from json_each(${JSON.stringify(part)})`,
+    );
+  }
+}
+
+/** Bulk follow edges, same JSON-array seeding as `insertBareUsers`. */
+export async function insertFollowEdges(
+  database: Context["db"],
+  followerIds: readonly string[],
+  followingId: string,
+): Promise<void> {
+  for (let offset = 0; offset < followerIds.length; offset += 500) {
+    const part = followerIds.slice(offset, offset + 500);
+    await database.run(
+      sql`insert into follow (follower_id, following_id)
+        select value, ${followingId} from json_each(${JSON.stringify(part)})`,
+    );
+  }
+}
+
+/** Bulk likes, same JSON-array seeding as `insertBareUsers`. */
+export async function insertLikes(
+  database: Context["db"],
+  postId: string,
+  likerIds: readonly string[],
+): Promise<void> {
+  for (let offset = 0; offset < likerIds.length; offset += 500) {
+    const part = likerIds.slice(offset, offset + 500);
+    await database.run(
+      sql`insert into post_like (post_id, user_id)
+        select ${postId}, value from json_each(${JSON.stringify(part)}) where true
+        on conflict do nothing`,
+    );
+  }
+}
+
+/** Seed statements as one D1 batch: one round trip for the whole group. */
+export async function seedBatch(statements: BatchItem<"sqlite">[]): Promise<void> {
+  const [first, ...rest] = statements;
+  if (first) await db.batch([first, ...rest]);
+}
+
+/** Let the clock reach the next millisecond before a second timestamped write. */
+export function nextMillisecond(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 2));
+}
+
+/** Promote one account by handle, refusing a second bootstrap admin. */
+export function promoteAccount(database: Context["db"], username: string, role: string) {
+  return promoteUser(database, username, role);
+}
+
+/** Run one hand-written SELECT and return its rows. */
+export async function selectRows<T>(database: Context["db"], statement: SQL): Promise<T[]> {
+  return database.all<T>(statement);
+}
+
+/** The pending post uploads this store keeps for one post. */
+export async function postMediaUploads(
+  database: Context["db"],
+  postId: string,
+): Promise<{ postId: string; expiresAt: Date }[]> {
+  return database
+    .select({ postId: postMediaUpload.postId, expiresAt: postMediaUpload.expiresAt })
+    .from(postMediaUpload)
+    .where(eq(postMediaUpload.postId, postId));
+}
+
+/** Move a post upload's expiry, so publication/cleanup can be exercised. */
+export async function expirePostMediaUpload(
+  database: Context["db"],
+  postId: string,
+  at: Date,
+): Promise<void> {
+  await database
+    .update(postMediaUpload)
+    .set({ expiresAt: at })
+    .where(eq(postMediaUpload.postId, postId));
+}
+
+/** The stream-cleanup debt row this store records for one video. */
+export function cleanupDebt(videoId: string, streamUid: string) {
+  return { videoId, prefix: `stream-upload/${videoId}`, streamUid };
+}
+
+/** Stamp a tiered badge family from an explicit count (D1's badge statements). */
+export async function stampBadgeTier(
+  database: Context["db"],
+  args: {
+    userId: string;
+    tiers: Parameters<typeof badgeTierStatements>[1]["tiers"];
+    count: Parameters<typeof badgeTierStatements>[1]["count"];
+  },
+): Promise<void> {
+  await database.batch(badgeTierStatements(database, args));
+}
+
+/** Insert one moderation action against a post or user target. */
+export async function insertModerationAction(
+  database: Context["db"],
+  row: {
+    action: string;
+    targetType: "post" | "user" | "message";
+    targetId: string;
+    reason?: string | null;
+    createdAt?: Date;
+  },
+): Promise<string> {
+  const values: typeof moderationAction.$inferInsert = {
+    action: row.action,
+    targetType: row.targetType,
+    reason: row.reason ?? null,
+  };
+  if (row.targetType === "post") values.targetPostId = row.targetId;
+  else values.targetUserId = row.targetId;
+  if (row.createdAt) values.createdAt = row.createdAt;
+  const [inserted] = await database
+    .insert(moderationAction)
+    .values(values)
+    .returning({ id: moderationAction.id });
+  return inserted.id;
+}
+
+/** Bulk notification rows; D1 seeds them through one JSON parameter. */
+export async function insertNotifications(
+  database: Context["db"],
+  rows: Array<{
+    id: string;
+    recipientId: string;
+    actorId: string | null;
+    type: string;
+    createdAt: Date;
+  }>,
+): Promise<void> {
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    const part = rows.slice(offset, offset + 500);
+    await database.run(
+      sql`insert into notification (id, recipient_id, actor_id, type, created_at)
+        select json_extract(value, '$.id'), json_extract(value, '$.recipientId'),
+          json_extract(value, '$.actorId'), json_extract(value, '$.type'),
+          json_extract(value, '$.createdAt')
+        from json_each(${JSON.stringify(
+          part.map((row) => ({ ...row, createdAt: row.createdAt.getTime() })),
+        )})`,
+    );
+  }
+}
+
+/** Insert two notifications that collide on the primary key, atomically. */
+export async function insertDuplicateNotifications(
+  database: Context["db"],
+  row: {
+    id: string;
+    recipientId: string;
+    actorId: string;
+    type: (typeof notification.$inferSelect)["type"];
+  },
+): Promise<void> {
+  await database.batch([
+    database.insert(notification).values(row),
+    database.insert(notification).values(row),
+  ]);
+}
+
+/** Filters a moderation action by its post target, whichever column D1 uses. */
+export function postTarget(postId: string) {
+  return eq(moderationAction.targetPostId, postId);
+}
+
+/** Filters a moderation action by its user target. */
+export function userTarget(userId: string) {
+  return eq(moderationAction.targetUserId, userId);
+}
+
+/** The post a stored moderation action names, or null. */
+export function actionPostTarget(row: typeof moderationAction.$inferSelect): string | null {
+  return row.targetPostId;
+}
+
+/** Seed one session for an account, whatever this store's ban trigger says. */
+export async function insertSession(
+  database: Context["db"],
+  row: {
+    id: string;
+    token: string;
+    userId: string;
+    expiresAt: Date;
+    updatedAt: Date;
+  },
+): Promise<void> {
+  await database.insert(session).values(row);
+}
+
+/** Build a guarded user-moderation plan now, to run later. */
+export function planUserModeration(
+  database: Context["db"],
+  args: Parameters<typeof userModerationStatements>[1],
+) {
+  return userModerationStatements(database, args);
+}
+
+/** Run a user-moderation plan; the last result is its applied effects. */
+export async function runUserModerationPlan(
+  database: Context["db"],
+  plan: ReturnType<typeof planUserModeration>,
+): Promise<unknown[]> {
+  return database.batch([plan.snapshot, ...plan.statements, plan.result]);
+}
+
+/** Start a catalog run, keeping the D1 call shape on both stores. */
+export async function beginCatalog(
+  database: Context["db"],
+  syncedAt: Date,
+  skipIfCurrent = false,
+): Promise<string> {
+  return beginGameCatalog(database, syncedAt, skipIfCurrent);
+}
+
+/** Every staged catalog version, newest shape shared by both stores. */
+export async function catalogVersions(database: Context["db"]) {
+  return database.select().from(gameCatalogVersion);
+}
+
+/** One staged catalog version by id. */
+export async function catalogVersion(database: Context["db"], id: string) {
+  return database.select().from(gameCatalogVersion).where(eq(gameCatalogVersion.id, id));
+}
+
+/** Every staged catalog row of one version. */
+export async function catalogRows(database: Context["db"], id: string) {
+  return database.select().from(gameCatalogRow).where(eq(gameCatalogRow.versionId, id));
+}
+
+/** The catalog state row(s). */
+export async function catalogState(database: Context["db"]) {
+  return database.select().from(gameCatalogState);
+}
+
+/** Let the running catalog lease lapse. */
+export async function expireCatalogLease(database: Context["db"]): Promise<void> {
+  await database.update(gameCatalogState).set({ leaseUntil: new Date(0) });
+}
+
+/** Forget in-memory catalog compatibility runs between tests. */
+export function resetCatalogCompat(): void {
+  // D1 keeps versions in its tables, which truncateAll already clears.
+}
+
+/** Make the catalog publisher's final pointer write fail. */
+export function failCatalogPublish(): Promise<() => Promise<void>> {
+  return failWrites("update of active_version on game_catalog_state");
 }

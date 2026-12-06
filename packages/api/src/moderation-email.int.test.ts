@@ -2,7 +2,13 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { EmailDeliveryError, type OutgoingEmail } from "@my-tuums/auth";
 import { moderationAction, moderationEmail, post, user } from "@my-tuums/db/schema";
-import { anonContext, createTestUser, truncateAll } from "./testing/harness.js";
+import {
+  anonContext,
+  createTestUser,
+  failWrites,
+  setUserRole,
+  truncateAll,
+} from "./testing/harness.js";
 import { closeDb } from "./testing/runtime.js";
 import { removePostEffect, restorePostEffect } from "./moderation-actions.js";
 import { cleanupModerationEmails, deliverModerationEmails } from "./moderation-email.js";
@@ -13,6 +19,7 @@ afterAll(closeDb);
 async function removal() {
   const author = await createTestUser();
   const actor = await createTestUser();
+  await setUserRole(actor.id, "moderator");
   const [target] = await anonContext.db
     .insert(post)
     .values({
@@ -57,18 +64,14 @@ it("recovers a committed removal after losing its in-memory notice", async () =>
 
 it("rolls back the moderation action when its durable notice cannot be stored", async () => {
   const { target, args } = await removal();
-  await anonContext.db.$client
-    .prepare(
-      "CREATE TRIGGER reject_moderation_email BEFORE INSERT ON moderation_email BEGIN SELECT RAISE(ABORT, 'Synthetic notice failure'); END",
-    )
-    .run();
+  const undoNotice = await failWrites("insert on moderation_email");
   try {
     await expect(removePostEffect(anonContext, args)).rejects.toThrow();
     const [unchanged] = await anonContext.db.select().from(post).where(eq(post.id, target.id));
     expect(unchanged.removedAt).toBeNull();
     expect(await anonContext.db.select().from(moderationAction)).toEqual([]);
   } finally {
-    await anonContext.db.$client.prepare("DROP TRIGGER reject_moderation_email").run();
+    await undoNotice();
   }
 });
 

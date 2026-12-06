@@ -6,13 +6,22 @@ packages:
   # Playwright into the root manifest.
   - e2e
 
+# Wait 7 days before using a new package version, in case it is harmful.
+minimumReleaseAge: 10080
+
+# Resolve every package's optional peers from the workspace root. Without this,
+# packages/db's `@types/pg` (needed by `pg`'s types) gives it a second
+# drizzle-orm instance with a different private type identity, and every
+# consumer of the D1 schema stops typechecking against it.
+resolvePeersFromWorkspaceRoot: true
+
 allowBuilds:
   "@swc/core": true
   esbuild: true
   workerd: true
 
 catalog:
-  zod: ^4.4.3
+  zod: ^4.6.7
   "@typescript/native": "npm:typescript@^7.0.2"
   typescript: "npm:@typescript/typescript6@^6.0.2"
   "@types/node": ^24.13.3

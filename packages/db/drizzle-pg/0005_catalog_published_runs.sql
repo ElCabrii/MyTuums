@@ -1,0 +1,1 @@
+ALTER TABLE "game_catalog_lease" ADD COLUMN "published_running_ids" text[] DEFAULT '{}' NOT NULL;

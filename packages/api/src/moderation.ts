@@ -41,7 +41,9 @@ import { moderatorProcedure, protectedProcedure, rateLimit, staffProcedure } fro
 import { RATE_LIMITS } from "./rate-limit.js";
 import { roleAtLeast, roleRank, USER_ROLES } from "./roles.js";
 import { matchesUserQuery, userQueryRank } from "./search.js";
+import { textInput } from "./text-input.js";
 import { publicUserColumns, userCardColumns } from "./users.js";
+import { containsNullCharacter } from "@my-tuums/auth/rules";
 
 /**
  * The moderation router (issue #38): reports, blocks, the staff actions and
@@ -113,14 +115,14 @@ const USER_LOOKUP_LIMIT = 10;
 
 const suspensionInput = z.object({
   userId: z.string().min(1),
-  reason: z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH),
+  reason: textInput(z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH)),
   durationSeconds: z.number().int().min(SUSPENSION_MIN_SECONDS).max(SUSPENSION_MAX_SECONDS),
 });
 
 /** The purge input: the card's URL under the same scheme rule reads accept. */
 const linkCardPurgeInput = z.object({
   url: z.url({ protocol: /^https?$/ }).max(LINK_CARD_URL_MAX_LENGTH),
-  reason: z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH),
+  reason: textInput(z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH)),
 });
 
 export const moderationRouter = {
@@ -332,7 +334,7 @@ export const moderationRouter = {
     .input(
       z.object({
         postId: z.uuid(),
-        reason: z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH),
+        reason: textInput(z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH)),
       }),
     )
     .handler(async ({ input, context }) => {
@@ -389,7 +391,9 @@ export const moderationRouter = {
    * deletes every session (the account locks immediately), stamps open
    * user-target reports actioned, logs `user_suspended`, emails with the
    * expiry and the appeal link. Re-suspending an already-suspended account
-   * just extends the clock. A permanently banned account (no expiry) is
+   * resets the clock: a moderator may only extend a live suspension, staff may
+   * also shorten it (the batch decides, so concurrent requests cannot get
+   * around it). A permanently banned account (no expiry) is
    * refused instead: the suspension would replace that sentence with a
    * lapsing one, silently undoing a staff decision.
    */
@@ -415,7 +419,7 @@ export const moderationRouter = {
     .input(
       z.object({
         userId: z.string().min(1),
-        reason: z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH),
+        reason: textInput(z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH)),
       }),
     )
     .handler(async ({ input, context }) => {
@@ -521,6 +525,8 @@ export const moderationRouter = {
     .use(rateLimit(RATE_LIMITS.search))
     .input(z.object({ q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH) }))
     .handler(async ({ input, context }) => {
+      // A NUL is a query nobody can match, not a validation error.
+      if (containsNullCharacter(input.q)) return { items: [] };
       const rows = await context.db
         .select(rosterColumns)
         .from(user)

@@ -1,20 +1,24 @@
 import { call } from "@orpc/server";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { mediaIntent, user, post, postAttachment, linkCard } from "@my-tuums/db/schema";
 import { db, closeDb } from "./testing/runtime.js";
 import {
   contextFor,
   createTestUser,
+  failWrites,
   seedPosts,
+  setUserRole,
   testStorage,
+  purgeCard,
+  resolveCard,
   testStorageObjects,
   truncateAll,
 } from "./testing/harness.js";
 import { replaceProfileMedia, type ReplaceInput } from "./profile-media.js";
 import { cleanupMediaIntents, readMediaReferences } from "./media-intents.js";
 import { reconcileMedia } from "./reconcile-media.js";
-import { purgeLinkCard, resolveLinkCard } from "./link-card.js";
+
 import type { Context } from "./context.js";
 import { deletePost } from "./post-mutations.js";
 import { appRouter } from "./router.js";
@@ -60,12 +64,11 @@ it("protects both profile objects when reconciliation runs before the row commit
 it("rolls back a swap if intent consumption fails, then retries cleanup without touching the old pair", async () => {
   const owner = await createTestUser();
   const previous = await replaceProfileMedia(db, testStorage, owner.id, image);
-  await db.run(sql`create trigger reject_media_consumption_test before delete on media_intent
-    when old.kind = 'upload' begin select raise(abort, 'injected intent consumption failure'); end`);
+  const undoConsumption = await failWrites("delete on media_intent");
   try {
     await expect(replaceProfileMedia(db, testStorage, owner.id, image)).rejects.toThrow();
   } finally {
-    await db.run(sql`drop trigger reject_media_consumption_test`);
+    await undoConsumption();
   }
   const [stored] = await db.select().from(user).where(eq(user.id, owner.id));
   expect(stored.image).toBe(previous.url);
@@ -81,6 +84,9 @@ it("rolls back a swap if intent consumption fails, then retries cleanup without 
   } finally {
     remove.mockRestore();
   }
+  // Postgres defers a failed claim five minutes; D1 leaves it due. Make the
+  // retry due again so both stores run the same immediate-retry assertion.
+  await db.update(mediaIntent).set({ readyAt: new Date(0) });
   expect(await cleanupMediaIntents(db, testStorage)).toEqual({ completed: 1, failed: 0 });
   expect([...testStorageObjects.keys()].sort()).toEqual(
     [previous.url.slice(7), previous.originalUrl.slice(7)].sort(),
@@ -157,12 +163,11 @@ it("commits an image tombstone and cleanup together, preserving the post when re
     width: 2,
     height: 2,
   });
-  await db.run(sql`create trigger reject_image_cleanup_test before insert on media_intent
-    when new.kind = 'cleanup' begin select raise(abort, 'injected cleanup failure'); end`);
+  const undoCleanup = await failWrites("insert on media_intent");
   try {
     await expect(deletePost(db, owner.id, written.id)).rejects.toThrow();
   } finally {
-    await db.run(sql`drop trigger reject_image_cleanup_test`);
+    await undoCleanup();
   }
   const [unchanged] = await db.select().from(post).where(eq(post.id, written.id));
   expect(unchanged.deletedAt).toBeNull();
@@ -185,6 +190,7 @@ it.each(["success", "failure"])(
   "preserves a purge that commits during %s revalidation",
   async (outcome) => {
     const owner = await createTestUser();
+    await setUserRole(owner.id, "moderator");
     await db.insert(linkCard).values({
       url: pageUrl,
       title: "Old title",
@@ -198,13 +204,13 @@ it.each(["success", "failure"])(
         fetch: async (target) => {
           if (target.pathname === "/cover.png")
             return new Response(png, { headers: { "content-type": "image/png" } });
-          await purgeLinkCard(context, { url: pageUrl, actorId: owner.id, reason: "Removed" });
+          await purgeCard(context, { url: pageUrl, actorId: owner.id, reason: "Removed" });
           if (outcome === "failure") throw new Error("network failure");
           return new Response(html, { headers: { "content-type": "text/html" } });
         },
       },
     };
-    expect(await resolveLinkCard(context, pageUrl)).toBeNull();
+    expect(await resolveCard(context, pageUrl)).toBeNull();
     const [stored] = await db.select().from(linkCard);
     expect(stored.title).toBeNull();
     expect(stored.imageMediaPath).toBeNull();
@@ -236,7 +242,7 @@ it("returns a text-only card after an ambiguous image PUT and later cleans the u
         ),
     },
   };
-  expect(await resolveLinkCard(context, pageUrl)).toMatchObject({
+  expect(await resolveCard(context, pageUrl)).toMatchObject({
     title: "A title",
     imageUrl: null,
   });

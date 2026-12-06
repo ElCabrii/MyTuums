@@ -1,0 +1,12 @@
+{
+  "preview": {
+    "host": "aws-eu-central-1-2.pg.psdb.cloud",
+    "branch": "5cvdpl88im3b",
+    "appRole": "pscale_api_ebowcjhh0opt"
+  },
+  "production": {
+    "host": "aws-eu-central-1-2.pg.psdb.cloud",
+    "branch": "eab22b4uq5d1",
+    "appRole": "pscale_api_wji0j1fn49e9"
+  }
+}

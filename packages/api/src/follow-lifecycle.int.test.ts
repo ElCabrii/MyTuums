@@ -1,9 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { call } from "@orpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { follow, followRequest, notification, user } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
-import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import { contextFor, createTestUser, failWrites, truncateAll } from "./testing/harness.js";
 import { appRouter } from "./router.js";
 
 beforeEach(truncateAll);
@@ -79,8 +79,7 @@ describe("D1 follow lifecycle", () => {
         { requesterId: requester.id },
         { context: contextFor(target) },
       );
-    await db.run(sql`create trigger reject_follow_test before insert on follow
-      begin select raise(abort, 'injected follow failure'); end`);
+    const undo = await failWrites("insert on follow");
     try {
       await expect(accept()).rejects.toThrow();
       expect(await db.select().from(followRequest)).toHaveLength(1);
@@ -88,7 +87,7 @@ describe("D1 follow lifecycle", () => {
         [],
       );
     } finally {
-      await db.run(sql`drop trigger reject_follow_test`);
+      await undo();
     }
     await accept();
     expect(await db.select().from(followRequest)).toEqual([]);

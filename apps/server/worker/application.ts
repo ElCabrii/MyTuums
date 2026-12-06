@@ -10,6 +10,7 @@ import {
   canViewGameCoverMedia,
   resolveVideoMedia,
 } from "@my-tuums/api/cloudflare-app";
+import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { createAccessVerifier } from "../src/access.js";
 import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
 import { createWorkerDocumentTransform } from "../src/worker-document.js";
@@ -31,6 +32,8 @@ export async function createWorkerApplication(options: {
   /** Null is reserved for validated public production and the separate loopback-only development entrypoint. */
   access: { teamDomain: string; audience: string } | null;
   streamOrigins: readonly string[];
+  /** From MAINTENANCE_MODE; defaults to normal operation for dev and test entrypoints. */
+  maintenanceMode?: string;
 }) {
   const { auth, services } = options;
   const { db, webOrigin } = services;
@@ -61,7 +64,7 @@ export async function createWorkerApplication(options: {
       }
     },
     handleAuth: (request) => auth.handler(request),
-    handleRpc: createWorkerApi(auth, services),
+    handleRpc: createWorkerApi(auth, services, (event) => console.error(event)),
     async resolveMedia(key, viewerId, request, waitUntil) {
       if (!key.startsWith("videos/")) return images(key, viewerId, request, waitUntil);
       const media = await resolveVideoMedia(db, options.stream, key, viewerId, (event) =>
@@ -85,6 +88,7 @@ export async function createWorkerApplication(options: {
         .fetch(new Request("https://message-hub/connect", request)),
     transformDocument: createWorkerDocumentTransform(createPublicHeadTransform(db, webOrigin)),
     responseHeaders: await workerResponseHeaders(options),
+    writesBlocked: isWritesBlocked(options.maintenanceMode),
     observe: (event) => console.error(event),
   });
 }

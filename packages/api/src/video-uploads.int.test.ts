@@ -1,13 +1,14 @@
-import { post, video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
+import { post, user, video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
+import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { VIDEO_MAX_BYTES } from "./constants.js";
-import type { StreamService } from "./stream.js";
+import { appRouter } from "./router.js";
+import { StreamError, type StreamService } from "./stream.js";
 import { createVideoUploads } from "./video-uploads.js";
 import { cleanStreamUploads, expireStreamUploads } from "./stream-cleanup.js";
-import { createTestUser, truncateAll } from "./testing/harness.js";
+import { contextFor, createTestUser, failWrites, truncateAll } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
-import { sql } from "drizzle-orm";
 
 beforeEach(async () => {
   await truncateAll();
@@ -91,12 +92,11 @@ it("rolls back cancellation if cleanup cannot be recorded and retries failed pro
   const owner = await createTestUser();
   const { stream, uploads, objects } = provider();
   const upload = await uploads.begin(owner.id, 10);
-  await db.run(sql`create trigger reject_stream_cleanup_test before insert on video_cleanup
-    begin select raise(abort, 'injected cleanup failure'); end`);
+  const undoCleanup = await failWrites("insert on video_cleanup");
   try {
     await expect(uploads.cancel(upload.id, owner.id)).rejects.toThrow();
   } finally {
-    await db.run(sql`drop trigger reject_stream_cleanup_test`);
+    await undoCleanup();
   }
   expect((await uploads.status(upload.id, owner.id)).state).toBe("uploading");
   await uploads.cancel(upload.id, owner.id);
@@ -125,7 +125,7 @@ it("retains a late provider UID when account deletion wins during upload creatio
     {
       ...fake.stream,
       async createUpload(...args) {
-        await db.$client.prepare("delete from user where id = ?").bind(owner.id).run();
+        await db.delete(user).where(eq(user.id, owner.id));
         return create(...args);
       },
     },
@@ -218,4 +218,113 @@ it("recovers provider completion after an interrupted status request and repeate
   unavailable = false;
   expect(await uploads.finish(upload.id, owner.id)).toEqual({ id: upload.id, state: "uploaded" });
   expect(await uploads.finish(upload.id, owner.id)).toEqual({ id: upload.id, state: "uploaded" });
+});
+
+it("allows three unfinished uploads per account and frees a place when one ends", async () => {
+  const owner = await createTestUser();
+  const other = await createTestUser();
+  const { objects, uploads } = provider();
+  const first = await uploads.begin(owner.id, 10);
+  const second = await uploads.begin(owner.id, 10);
+  const third = await uploads.begin(owner.id, 10);
+  await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
+  // The refusal happens before the provider is asked for anything.
+  expect(objects.size).toBe(3);
+  expect(await db.select().from(video).where(eq(video.authorId, owner.id))).toHaveLength(3);
+  await uploads.begin(other.id, 10);
+
+  await uploads.cancel(first.id, owner.id);
+  await uploads.begin(owner.id, 10);
+  await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
+
+  for (const object of objects.values()) object.uploaded = true;
+  await uploads.finish(second.id, owner.id);
+  await uploads.begin(owner.id, 10);
+  await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
+
+  // An expired upload no longer counts, even before the sweep marks it cancelled.
+  await db
+    .update(video)
+    .set({ expiresAt: new Date(0) })
+    .where(eq(video.id, third.id));
+  await uploads.begin(owner.id, 10);
+});
+
+it("lets only three of many simultaneous uploads through", async () => {
+  const owner = await createTestUser();
+  const { objects, uploads } = provider();
+  const results = await Promise.allSettled(
+    Array.from({ length: 6 }, () => uploads.begin(owner.id, 10)),
+  );
+  expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(3);
+  for (const result of results.filter((result) => result.status === "rejected"))
+    expect(result.reason).toMatchObject({ reason: "limit" });
+  expect(await db.select().from(video)).toHaveLength(3);
+  expect(objects.size).toBe(3);
+});
+
+it("does not let failed provider requests hold a place, and keeps their cleanup", async () => {
+  const owner = await createTestUser();
+  const fake = provider();
+  let failing = true;
+  const uploads = createVideoUploads(
+    db,
+    {
+      ...fake.stream,
+      createUpload: (...args) =>
+        failing
+          ? Promise.reject(new Error("Creation acknowledgement lost"))
+          : fake.stream.createUpload(...args),
+    },
+    { dispatch: () => Promise.resolve(false) },
+  );
+  for (let attempt = 0; attempt < 4; attempt++)
+    await expect(uploads.begin(owner.id, 10)).rejects.toThrow("lost");
+  // Each failed create left a cancelled row and a cleanup record for a Stream upload that may exist.
+  expect(await db.select().from(videoCleanup)).toHaveLength(4);
+  failing = false;
+  for (let attempt = 0; attempt < 3; attempt++) await uploads.begin(owner.id, 10);
+  await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
+});
+
+it("tells the caller the limit through the video.begin procedure", async () => {
+  const owner = await createTestUser();
+  const { uploads } = provider();
+  for (let count = 0; count < 3; count++) await uploads.begin(owner.id, 10);
+  await expect(
+    call(
+      appRouter.video.begin,
+      { byteSize: 10, contentType: "video/mp4" },
+      { context: { ...contextFor(owner), videoUploads: uploads } },
+    ),
+  ).rejects.toMatchObject({
+    code: "TOO_MANY_REQUESTS",
+    message: "You already have 3 unfinished video uploads. Finish or cancel one, then try again.",
+    data: { code: "VIDEO_UPLOAD_LIMIT" },
+  });
+});
+
+it("logs why a provider cleanup was deferred, without the video's private data", async () => {
+  const owner = await createTestUser();
+  const { stream, uploads } = provider();
+  const upload = await uploads.begin(owner.id, 10);
+  await uploads.cancel(upload.id, owner.id);
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await cleanStreamUploads(db, {
+      ...stream,
+      remove: () => Promise.reject(new StreamError("ownership")),
+    });
+    await db.update(videoCleanup).set({ nextAttemptAt: new Date(0) });
+    await cleanStreamUploads(db, {
+      ...stream,
+      remove: () => Promise.reject(new TypeError("fetch failed")),
+    });
+    expect(spy.mock.calls).toEqual([
+      [{ event: "stream_cleanup_deferred", videoId: upload.id, reason: "ownership" }],
+      [{ event: "stream_cleanup_deferred", videoId: upload.id, reason: "TypeError" }],
+    ]);
+  } finally {
+    spy.mockRestore();
+  }
 });

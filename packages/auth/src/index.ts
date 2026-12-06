@@ -12,6 +12,7 @@ import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
 import { shortenedName, validateProfileFieldsHook, type ImageWritePolicy } from "./profile.js";
 import { validateLegalAcceptanceHook } from "./legal.js";
+import { rejectNullCharacters } from "./nul.js";
 import {
   isAllowedUsernameCharset,
   normalizeUsername,
@@ -95,6 +96,12 @@ export interface AuthOptions {
   rateLimitEnabled?: boolean;
   rateLimitStorage?: AuthRateLimitStorage;
   providers?: { google?: OAuthCredentials; discord?: OAuthCredentials; twitch?: OAuthCredentials };
+  /**
+   * While MAINTENANCE_MODE is `writes-blocked`, a session read must not
+   * refresh `updated_at`/`expires_at`: the export and the copy need a still
+   * database. BetterAuth 1.6.25 exposes exactly this switch.
+   */
+  disableSessionRefresh?: boolean;
 }
 
 /** Bind auth to this environment's database, origin and mail transport. */
@@ -114,6 +121,7 @@ export function configureAuth({
   rateLimitEnabled = true,
   rateLimitStorage,
   providers = {},
+  disableSessionRefresh = false,
   database,
   onUserCreated,
 }: Omit<AuthOptions, "db"> & {
@@ -173,6 +181,7 @@ export function configureAuth({
     // by the static splash in apps/web/index.html.
     session: {
       cookieCache: { enabled: false },
+      disableSessionRefresh,
     },
 
     emailAndPassword: {
@@ -291,6 +300,13 @@ export function configureAuth({
         // needed beyond the boolean type.
         isPrivate: { type: "boolean", required: false, defaultValue: false },
       },
+    },
+
+    // One global guard, shared by the D1 and Postgres instances: after the
+    // body is parsed, before any endpoint handler (and any database work).
+    // See ./nul.ts for why this cannot live in databaseHooks.
+    hooks: {
+      before: rejectNullCharacters,
     },
 
     databaseHooks: {

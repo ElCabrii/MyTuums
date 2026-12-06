@@ -267,28 +267,6 @@ export interface StreamPlayback {
   captionLanguage: string | null;
 }
 
-/** Legacy encoder types, retained only until the old worker sources are removed. */
-export interface VideoPlayback {
-  width: number;
-  height: number;
-  duration: number;
-  frameRate: number;
-  captionLanguage?: string | null;
-  renditions: {
-    name: string;
-    width: number;
-    height: number;
-    frameRate: number;
-    bandwidth: number;
-  }[];
-}
-
-export interface VideoAsset {
-  name: string;
-  contentType: string;
-  byteSize: number;
-}
-
 /**
  * Durable media ownership exists BEFORE any upload or worker writes to storage.
  * An account/post cascade nulls its reference so cleanup can still find every

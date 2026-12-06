@@ -1,0 +1,141 @@
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { drizzle } from "drizzle-orm/node-postgres";
+import * as pgSchema from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db/pg";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { listPosts, type PostListInput } from "./posts.js";
+
+/**
+ * 30,000 posts and the planner's own answer for every main list: the
+ * chronological home feeds, a profile feed, a reply list and the bookmarks
+ * page must seek their index, never scan `post`. Reply continuations reach
+ * children through the same parent index (a lateral LIMIT per node), so they
+ * are checked too.
+ */
+
+let pgDb: PgTestDatabase;
+
+const captured: { query: string; params: unknown[] }[] = [];
+let logged: PgDatabase;
+
+beforeAll(async () => {
+  pgDb = await createPgTestDatabase();
+  await pgDb.pool.query(`
+    insert into "user" (id, name, email, email_verified, username)
+    select 'u-' || g, 'User ' || g, 'u-' || g || '@example.test', true, 'u' || g
+    from generate_series(1, 300) as g`);
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content, created_at)
+    select 'p-' || g, 'u-' || (1 + g % 200), 'post ' || g, now() - (g || ' seconds')::interval
+    from generate_series(1, 30000) as g`);
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content, parent_id, created_at)
+    select 'r-' || g, 'u-' || (1 + g % 200), 'reply ' || g, 'p-1',
+      now() - (g || ' seconds')::interval
+    from generate_series(1, 500) as g`);
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content, parent_id, created_at)
+    select 'g-' || g, 'u-' || (1 + g % 200), 'grandchild ' || g, 'r-1',
+      now() - (g || ' seconds')::interval
+    from generate_series(1, 200) as g`);
+  // A 4,000-node tree under one direct reply, for the descending budget.
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content) values
+      ('tree-focus', 'u-1', 'tree focus'), ('tree-root', 'u-1', 'tree root')`);
+  await pgDb.pool.query(`
+    update post set parent_id = 'tree-focus' where id = 'tree-root'`);
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content, parent_id)
+    select 'tree-1-' || g, 'u-1', 'tree level 1', 'tree-root'
+    from generate_series(1, 50) as g`);
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content, parent_id)
+    select 'tree-2-' || g, 'u-1', 'tree level 2',
+      'tree-1-' || (1 + (g % 50))
+    from generate_series(1, 2500) as g`);
+  await pgDb.pool.query(`
+    insert into post (id, author_id, content, parent_id)
+    select 'tree-3-' || g, 'u-1', 'tree level 3',
+      'tree-2-' || (1 + (g % 29))
+    from generate_series(1, 1450) as g`);
+  await pgDb.pool.query(`
+    insert into follow (follower_id, following_id)
+    select 'u-1', 'u-' || (2 + g % 199) from generate_series(1, 199) as g
+    on conflict do nothing`);
+  await pgDb.pool.query(`
+    insert into post_bookmark (post_id, user_id, created_at)
+    select 'p-' || (1 + g % 30000), 'u-1', now() - (g || ' seconds')::interval
+    from generate_series(1, 500) as g on conflict do nothing`);
+  await pgDb.pool.query("analyze");
+  logged = drizzle(pgDb.pool, {
+    schema: pgSchema,
+    logger: {
+      logQuery(query, params) {
+        captured.push({ query, params: params ?? [] });
+      },
+    },
+  });
+});
+
+afterAll(async () => {
+  await pgDb.drop();
+});
+
+async function listAndExplain(input: PostListInput) {
+  captured.length = 0;
+  await listPosts(logged, { ...input, viewerId: "u-1" });
+  const postQueries = captured.filter(
+    (entry) => entry.query.includes('from "post"') || entry.query.includes('join "post"'),
+  );
+  expect(postQueries.length, JSON.stringify(input)).toBeGreaterThan(0);
+
+  const plans: string[] = [];
+  for (const entry of postQueries) {
+    const result = await pgDb.pool.query(`explain ${entry.query}`, entry.params);
+    plans.push(result.rows.map((row: Record<string, string>) => row["QUERY PLAN"]).join("\n"));
+  }
+  return plans.join("\n");
+}
+
+it("the chronological home feeds walk post_created_idx", async () => {
+  for (const feed of ["global", "following"] as const) {
+    const plan = await listAndExplain({ feed, limit: 20 });
+    expect(plan, feed).not.toMatch(/Seq Scan on post( |$)/);
+  }
+});
+
+it("a profile feed walks post_author_created_idx", async () => {
+  const plan = await listAndExplain({ authorId: "u-5", kind: "all", limit: 20 });
+  expect(plan).not.toMatch(/Seq Scan on post( |$)/);
+});
+
+it("a reply list walks post_parent_created_idx", async () => {
+  const plan = await listAndExplain({ parentId: "p-1", limit: 20 });
+  expect(plan).not.toMatch(/Seq Scan on post( |$)/);
+});
+
+it("the bookmarks page walks post_bookmark_user_created_idx", async () => {
+  const plan = await listAndExplain({ feed: "bookmarks", limit: 20 });
+  expect(plan).not.toMatch(/Seq Scan on post( |$)/);
+});
+
+it("a reply continuation reaches children through post_parent_created_idx", async () => {
+  const plan = await listAndExplain({ continuationRootId: "r-1", limit: 3 });
+  expect(plan).not.toMatch(/Seq Scan on post( |$)/);
+});
+
+it("a 4,000-reply continuation stops at the descending budget", async () => {
+  captured.length = 0;
+  await listPosts(logged, { continuationRootId: "tree-root", limit: 3, viewerId: "u-1" });
+  const entry = captured.find((query) => query.query.includes("with recursive roots"));
+  if (!entry) throw new Error("the continuation did not issue its recursive query");
+  const result = await pgDb.pool.query(`explain analyze ${entry.query}`, entry.params);
+  const plan = result.rows.map((row: Record<string, string>) => row["QUERY PLAN"]).join("\n");
+  const top = plan.split("\n")[0] ?? "";
+  console.error(
+    `4,000-reply continuation plan (first lines):\n${plan.split("\n").slice(0, 10).join("\n")}`,
+  );
+  expect(top).toContain("Limit");
+  expect(top).toMatch(/actual time=[^)]*rows=1000/);
+  expect(plan).not.toMatch(/rows=4000/);
+});

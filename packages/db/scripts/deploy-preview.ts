@@ -1,16 +1,44 @@
 import { waitForLinkFetcher } from "./link-fetcher-ready.js";
+import { waitForHealthy } from "./deploy-health.js";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { unstable_readConfig } from "wrangler";
-import { requireDeploymentBranch, waitForPreviewChecks } from "./preview-deploy-checks.js";
+import {
+  currentCheckSuite,
+  requireDeploymentBranch,
+  waitForPreviewChecks,
+} from "./preview-deploy-checks.js";
+import { MAINTENANCE_MODES, workerDeployArgs } from "./worker-deploy.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const { values } = parseArgs({ options: { target: { type: "string", default: "preview" } } });
+const { values } = parseArgs({
+  options: {
+    target: { type: "string", default: "preview" },
+    database: { type: "string", default: "d1" },
+    "dry-run": { type: "boolean", default: false },
+    maintenance: { type: "string", default: "off" },
+  },
+});
+const maintenance = z.enum(MAINTENANCE_MODES).parse(values.maintenance);
 const target = z.enum(["preview", "production"]).parse(values.target);
+const database = z.enum(["d1", "pg"]).parse(values.database);
 const environment = target === "preview" ? "preview" : "production";
 const appConfiguration = `wrangler.${target}.jsonc`;
+if (database === "pg") {
+  // The Postgres twin: same target, checks and health flow, different database.
+  const { runPgDeploy } = await import("./deploy-pg.js");
+  try {
+    await runPgDeploy({ target, dryRun: values["dry-run"] === true, maintenance });
+  } catch (error) {
+    console.error(
+      error instanceof Error ? error.message : "Postgres deployment failed; nothing else was run.",
+    );
+    process.exitCode = 1;
+  }
+  process.exit();
+}
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const branch =
@@ -56,6 +84,7 @@ await waitForPreviewChecks(
     return response.text();
   },
   target,
+  await currentCheckSuite(githubHeaders),
 );
 
 function run(args: string[]) {
@@ -74,9 +103,11 @@ const config = z
   .parse(unstable_readConfig({ config: `${root}apps/server/${appConfiguration}` }));
 process.env.VITE_WEB_ORIGIN = config.vars.WEB_ORIGIN;
 process.env.VITE_GOOGLE_ANALYTICS = config.vars.GOOGLE_ANALYTICS;
-console.log(`Deploying verified ${target} commit ${commit}: build, migrations, jobs, application.`);
+console.log(
+  `Deploying verified ${target} commit ${commit}: build, link fetcher, migrations, jobs, application.`,
+);
 run(["build"]);
-run(["db:migrate", "--remote", `--environment=${environment}`]);
+// The link fetcher holds no database and must be ready before any schema change.
 run([
   "--filter",
   "@my-tuums/link-fetcher",
@@ -87,9 +118,10 @@ run([
   `wrangler.${environment}.jsonc`,
 ]);
 await waitForLinkFetcher(environment);
-run(["--filter", "@my-tuums/jobs", "exec", "wrangler", "deploy", "--config", appConfiguration]);
-run(["--filter", "@my-tuums/server", "exec", "wrangler", "deploy", "--config", appConfiguration]);
-if (target === "production")
+run(["db:migrate", "--remote", `--environment=${environment}`]);
+run(workerDeployArgs("@my-tuums/jobs", appConfiguration, maintenance));
+run(workerDeployArgs("@my-tuums/server", appConfiguration, maintenance));
+if (target === "production") {
   run([
     "--filter",
     "@my-tuums/branding",
@@ -99,6 +131,13 @@ if (target === "production")
     "--config",
     "wrangler.production.jsonc",
   ]);
-console.log(
-  "Deployment commands completed. Verify health and provider behavior before reopening writes or schedules.",
-);
+  await waitForHealthy(config.vars.WEB_ORIGIN);
+  console.log(
+    "Production is deployed and its /health reports ok. Verify provider behavior before reopening writes or schedules.",
+  );
+} else {
+  // Preview's /health sits behind Cloudflare Access; a plain request only gets its login page.
+  console.log(
+    "Preview deployment commands completed. Verify preview /health through Access and provider behavior before reopening writes or schedules.",
+  );
+}

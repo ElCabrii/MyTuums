@@ -13,6 +13,8 @@ const repoRoot = path.resolve(import.meta.dirname, "..");
 /** The suite's shared constants: server and web URLs, and the storage-state file path for a named fixture. */
 export const E2E = {
   serverUrl,
+  /** The E2E Worker's own loopback address, for harness-only calls. */
+  workerUrl: nodeServerUrl,
   webUrl,
   storageStateFor: (name: string) => path.join(import.meta.dirname, ".auth", `${name}.json`),
 } as const;
@@ -49,6 +51,8 @@ export default defineConfig({
 
   // Runs after server readiness: resets local application rows and seeds game fixtures.
   globalSetup: "./global-setup.ts",
+  // Drops the Postgres test database after a passing, failing or interrupted run.
+  globalTeardown: "./global-teardown.ts",
 
   projects: [
     // Signs up the fixture accounts through the real auth endpoint and saves

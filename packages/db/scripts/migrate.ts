@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { runMigrations } from "../src/migrate.js";
+import { migrationFailureCode } from "./migration-failure.js";
 import {
   openMaintenanceDatabase,
   resolveMaintenanceEnvironment,
@@ -29,7 +30,9 @@ async function run() {
 
 try {
   await run();
-} catch {
+} catch (error) {
+  const code = error instanceof Error ? migrationFailureCode(error) : undefined;
+  if (code) console.error(`Database error code: ${code}.`);
   console.error(
     "D1 migration failed. Usage: pnpm --filter @my-tuums/db db:migrate [--remote --environment=preview|production]. Local is the safe default. Check Wrangler authentication, the selected configuration and migration state before retrying.",
   );
