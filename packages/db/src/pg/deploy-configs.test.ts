@@ -58,6 +58,7 @@ const cases = [
     target: "preview",
     name: "mytuums-preview-jobs",
     entry: "src/index.ts",
+    // SAFETY: the jobs Workers have no custom-domain routes; the empty list is the expectation.
     routes: [] as { pattern: string; custom_domain: boolean }[],
     bucket: "mytuums-preview-media",
     webOrigin: "https://preview.mytuums.com",
@@ -68,6 +69,7 @@ const cases = [
     target: "production",
     name: "mytuums-production-jobs",
     entry: "src/index.ts",
+    // SAFETY: the jobs Workers have no custom-domain routes; the empty list is the expectation.
     routes: [] as { pattern: string; custom_domain: boolean }[],
     bucket: "mytuums-production-media",
     webOrigin: "https://mytuums.com",
@@ -98,7 +100,9 @@ void test("each hosted Postgres config keeps its deployment shape and binds no D
     const config = read(`${directory}/wrangler.${item.target}.jsonc`);
     const where = `${item.app} ${item.target}`;
 
+    // SAFETY: absent bindings default to an empty list; anything declared fails.
     assert.deepEqual(config.d1_databases ?? [], [], `${where} still binds D1`);
+    // SAFETY: absent bindings default to an empty list; anything declared fails.
     assert.deepEqual(config.hyperdrive ?? [], [], `${where} still binds Hyperdrive`);
     assert.equal(config.name, item.name, `${where} changed name`);
     assert.ok(config.main);

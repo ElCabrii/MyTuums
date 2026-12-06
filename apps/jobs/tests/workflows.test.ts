@@ -57,16 +57,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     const outDir = join(tmpdir(), `mytuums-pg-jobs-${randomUUID()}`);
     execFileSync(
       "pnpm",
-      [
-        "exec",
-        "wrangler",
-        "deploy",
-        "--dry-run",
-        "--outdir",
-        outDir,
-        "--config",
-        "wrangler.jsonc",
-      ],
+      ["exec", "wrangler", "deploy", "--dry-run", "--outdir", outDir, "--config", "wrangler.jsonc"],
       { cwd: appsJobs, stdio: "pipe" },
     );
     const bundle = await readFile(join(outDir, "index.js"), "utf8");

@@ -336,18 +336,14 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
       description: `pnpm ${workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.jsonc`, input.maintenance).join(" ")}`,
       run: () =>
         Promise.resolve(
-          pnpm(
-            workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.jsonc`, input.maintenance),
-          ),
+          pnpm(workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.jsonc`, input.maintenance)),
         ),
     },
     {
       description: `pnpm ${workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, input.maintenance).join(" ")}`,
       run: () =>
         Promise.resolve(
-          pnpm(
-            workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, input.maintenance),
-          ),
+          pnpm(workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, input.maintenance)),
         ),
     },
   ];

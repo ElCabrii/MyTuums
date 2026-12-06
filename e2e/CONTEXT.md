@@ -19,7 +19,7 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
 | ------------------------------------------ | ------------------------------------------------------------------------------ |
 | `constants.ts`                             | Synthetic origins, auth secret, Access issuer/audience and test resource names |
 | `playwright.config.ts`                     | Projects, fixture account state and the two local processes                    |
-| `support/platform.ts`                      | Shared local R2 registry clients and the Postgres pool, and their disposal       |
+| `support/platform.ts`                      | Shared local R2 registry clients and the Postgres pool, and their disposal     |
 | `support/db.ts`                            | Database fixtures and the once-per-run local reset                             |
 | `global-setup.ts`                          | Reset and committed game fixture, including R2 covers                          |
 | `support/fixtures.ts`                      | Browser contexts, consent defaults and per-worker platform cleanup             |

@@ -14,7 +14,6 @@ const emailSchema = z.object({ subject: z.string(), html: z.string(), text: z.st
 const run = promisify(execFile);
 
 it("renders emails in workerd, verifies Postgres accounts, and keeps provider/database failures private", async () => {
-  const appDirectory = fileURLToPath(new URL("../", import.meta.url));
   const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
   const output = await mkdtemp(join(tmpdir(), "mytuums-auth-email-pg-test-"));
   const database = await createPgTestDatabase();

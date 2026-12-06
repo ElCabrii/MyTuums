@@ -101,7 +101,7 @@ in the existing test suites; see [E2E context](e2e/CONTEXT.md).
 | `pnpm lint` · `pnpm typecheck`                                  | Oxlint, ESLint and TypeScript across the workspace                                                         |
 | `pnpm format`                                                   | Prettier write; checked separately from `pnpm lint`                                                        |
 | `pnpm test:unit` · `pnpm verify:fast` · `pnpm verify`           | narrowest to widest local gate; levels in [TESTING_STRATEGY.md](TESTING_STRATEGY.md#verification-levels)   |
-| `pnpm db:test:setup` then `pnpm test:integration`               | API integration suites against ephemeral local databases                                                |
+| `pnpm db:test:setup` then `pnpm test:integration`               | API integration suites against ephemeral local databases                                                   |
 | `pnpm test:e2e` · `pnpm verify:full`                            | Playwright on its own ports · `verify` plus Playwright                                                     |
 | `pnpm db:generate` · `pnpm db:migrate`                          | generate a D1 migration · apply it locally                                                                 |
 | `pnpm docs:check`                                               | validate the docs against the code                                                                         |

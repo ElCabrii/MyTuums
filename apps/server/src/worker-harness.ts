@@ -34,16 +34,7 @@ export async function createPgWorker(
   // Wrangler's own bundling resolves pg's Node built-ins for workerd.
   await run(
     "pnpm",
-    [
-      "exec",
-      "wrangler",
-      "deploy",
-      "--dry-run",
-      "--outdir",
-      output,
-      "--config",
-      "wrangler.jsonc",
-    ],
+    ["exec", "wrangler", "deploy", "--dry-run", "--outdir", output, "--config", "wrangler.jsonc"],
     {
       cwd: directory,
       env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
