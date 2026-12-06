@@ -203,8 +203,8 @@ it("renders emails in workerd, verifies Postgres accounts, and keeps provider/da
     }
   } finally {
     await runtime?.dispose();
-    await appRole.drop();
     await database.drop();
+    await appRole.drop();
     await rm(output, { recursive: true, force: true });
   }
 }, 120_000);

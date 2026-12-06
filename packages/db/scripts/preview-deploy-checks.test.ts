@@ -251,7 +251,7 @@ await test("a missing, failing or pending Postgres suite check stops a preview d
   await setImmediate();
   assert.equal(outcome, "pending");
 
-  runs = [fast, postgres, { ...queued, id: 101 }];
+  runs = [fast, postgres, { ...postgres, id: 101 }];
   t.mock.timers.tick(10_000);
   await result;
   assert.equal(outcome, "passed");

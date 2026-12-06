@@ -1,7 +1,7 @@
 import type { OutgoingEmail } from "@my-tuums/auth";
 import { createPgAuth } from "@my-tuums/auth/pg";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
-import { createPgDatabase, createPgPool } from "@my-tuums/db/pg";
+import { createRequestScope } from "@my-tuums/db/pg/request-database";
 import {
   moderationRemovalEmail,
   passwordResetEmail,
@@ -21,6 +21,7 @@ interface Env {
   AUTH_COUNTERS: DurableObjectNamespace<AuthRateLimitCounter>;
 }
 
+let scope: ReturnType<typeof createRequestScope> | undefined;
 let auth: ReturnType<typeof createPgAuth> | undefined;
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -51,8 +52,10 @@ export default {
         ),
       );
     }
+    // One connection per request, exactly as the application Worker runs it.
+    scope ??= createRequestScope(env.DATABASE_URL, { applicationName: "mytuums-app" });
     auth ??= createPgAuth({
-      db: createPgDatabase(createPgPool(env.DATABASE_URL)),
+      db: scope.db,
       origin,
       secret: "native-auth-email-test-secret-at-least-32-chars",
       sendEmail: (email) => {
@@ -64,6 +67,6 @@ export default {
       },
       rateLimitStorage: createAuthRateLimitStorage(env.AUTH_COUNTERS),
     });
-    return auth.handler(request);
+    return scope.run(() => auth!.handler(request));
   },
 };
