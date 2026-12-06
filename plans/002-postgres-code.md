@@ -43,6 +43,25 @@ release branch before plan 003, because that would update preview.
    one-time Postgres-to-D1 converter.
 7. **Docs.** Update the database, API, operations and security docs.
 
+## Final swap (production runs on Postgres since 2026-12-06)
+
+Three rounds, one worker at a time, each on `refactor/remove-d1` from `main`:
+
+1. **Apps and delivery.** Delete the D1 Worker entries (`apps/server/worker/{index,application,api,development}.ts`,
+   `apps/jobs/src/index.ts`) and rename the `-pg` twins to those names. Rename `wrangler*.pg.jsonc`
+   to `wrangler*.jsonc` after deleting the D1 configs. Remove `--database`, `E2E_DATABASE`,
+   `DEV_DATABASE` and the D1 deploy, migrate, dev and e2e paths. CI: drop the D1 integration job
+   and the D1 browser suite.
+2. **Packages.** In `packages/api`, `packages/db` and `packages/auth`, delete the D1 code and move
+   `src/pg/*` up one level. The old `*.int.test.ts` files run against Postgres only, with the same
+   expected values. Tests that compared Postgres with D1 (`*.equivalence.test.ts`, the D1 trip
+   reports, `id-sweep.d1.json`) keep their checks, with D1's recorded answers as fixed values.
+3. **Docs and proof.** Update the database, API, operations, security and architecture docs and
+   every `CONTEXT.md`; `pnpm verify:full` passes.
+
+Kept on purpose: the copy tool (`packages/db/src/pg/copy`, its CLI and `drizzle-d1/` as its test
+fixture), the D1 databases and the 2026-12-06 backup until at least 2027-01-05.
+
 ## Watch for
 
 - **Writes at the same time.** D1 runs them one by one; Postgres does not. For each batch,
