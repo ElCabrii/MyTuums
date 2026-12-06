@@ -8,7 +8,7 @@ import { createPgWorker } from "./worker-harness.js";
  * shape as a query that never returns.
  *
  * The answer is the stopped-database answer (see
- * native-slow-db-pg.test.ts): a session read that cannot complete counts as
+ * native-slow-db.test.ts): a session read that cannot complete counts as
  * no session, so the same request that a stopped database answers 401 is
  * answered 401 here, never a 500 carrying SQL.
  */

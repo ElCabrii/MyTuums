@@ -70,26 +70,17 @@ export function maintenanceResourceNames(environment: MaintenanceEnvironment) {
   return { database: target.database, bucket: target.bucket };
 }
 
+/**
+ * The app Workers run on Postgres, so their wrangler configs no longer declare
+ * the D1 pair; the recorded identities in `targets` are the D1 source of truth
+ * for the maintenance CLIs until the D1 databases are dropped.
+ */
 function configuration(environment: MaintenanceEnvironment) {
   const target = targets[environment];
   return z.object({
     name: z.literal(target.app),
     account_id: z.literal("734f3b84571b1967e6940140a0b7d75f"),
     compatibility_date: z.string().min(1),
-    d1_databases: z.tuple([
-      z.object({
-        binding: z.literal("DB"),
-        database_name: z.literal(target.database),
-        database_id: z.literal(target.id),
-      }),
-    ]),
-    r2_buckets: z.tuple([
-      z.object({
-        binding: z.literal("MEDIA"),
-        bucket_name: z.literal(target.bucket),
-        jurisdiction: z.literal("eu"),
-      }),
-    ]),
   });
 }
 
@@ -110,8 +101,12 @@ async function openBindings(
         name: `mytuums-${environment}-admin`,
         account_id: app.account_id,
         compatibility_date: app.compatibility_date,
-        d1_databases: [{ ...app.d1_databases[0], remote }],
-        r2_buckets: includeMedia ? [{ ...app.r2_buckets[0], remote }] : [],
+        d1_databases: [
+          { binding: "DB", database_name: target.database, database_id: target.id, remote },
+        ],
+        r2_buckets: includeMedia
+          ? [{ binding: "MEDIA", bucket_name: target.bucket, jurisdiction: "eu", remote }]
+          : [],
       }),
     );
     const proxy = await getPlatformProxy<{ DB: D1Database; MEDIA?: R2Bucket }>({

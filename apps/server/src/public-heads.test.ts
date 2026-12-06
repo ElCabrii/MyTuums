@@ -1,4 +1,4 @@
-import type { Database } from "@my-tuums/db";
+import type { PgDatabase } from "@my-tuums/db/pg";
 import { describe, expect, it } from "vitest";
 import { createPublicHeadTransform } from "./public-heads.js";
 
@@ -25,7 +25,7 @@ const FALLBACK_HEAD = [
 // SAFETY: the contract under test is the failure branch — an empty double
 // makes `publicPostHead`'s first query throw, which the transform's catch
 // turns into "leave the document untouched" rather than a broken one.
-const unreachableDb = {} as Database;
+const unreachableDb = {} as PgDatabase;
 
 const transform = createPublicHeadTransform(unreachableDb, "https://mytuums.com");
 

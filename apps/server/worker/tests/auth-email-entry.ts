@@ -1,18 +1,29 @@
-import { createAuth, type OutgoingEmail } from "@my-tuums/auth";
-import { createDatabase } from "@my-tuums/db";
+import type { OutgoingEmail } from "@my-tuums/auth";
+import { createPgAuth } from "@my-tuums/auth/pg";
+import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
+import { createPgDatabase, createPgPool } from "@my-tuums/db/pg";
 import {
   moderationRemovalEmail,
   passwordResetEmail,
   verificationEmail,
   otpEmail,
 } from "../../../../packages/auth/src/email.js";
+import { AuthRateLimitCounter } from "../auth-rate-limit-counter.js";
 
-// Real auth and templates, isolated D1 and a captured delivery transport.
+export { AuthRateLimitCounter };
+
+// Real auth and templates, isolated Postgres and a captured delivery transport.
 // This fixture is never deployed or connected to an email provider.
 const emails: OutgoingEmail[] = [];
-let auth: ReturnType<typeof createAuth> | undefined;
+
+interface Env {
+  DATABASE_URL: string;
+  AUTH_COUNTERS: DurableObjectNamespace<AuthRateLimitCounter>;
+}
+
+let auth: ReturnType<typeof createPgAuth> | undefined;
 export default {
-  async fetch(request: Request, env: { DB: D1Database }): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const origin = "https://auth-private.example.test";
     const path = new URL(request.url).pathname;
     if (path === "/captured-emails") return Response.json(emails);
@@ -40,8 +51,8 @@ export default {
         ),
       );
     }
-    auth ??= createAuth({
-      db: createDatabase(env.DB),
+    auth ??= createPgAuth({
+      db: createPgDatabase(createPgPool(env.DATABASE_URL)),
       origin,
       secret: "native-auth-email-test-secret-at-least-32-chars",
       sendEmail: (email) => {
@@ -51,6 +62,7 @@ export default {
         emails.push(email);
         return Promise.resolve();
       },
+      rateLimitStorage: createAuthRateLimitStorage(env.AUTH_COUNTERS),
     });
     return auth.handler(request);
   },

@@ -42,10 +42,9 @@ ends in `_test`; no production selectors or credentials enter this stack.
 
 Interactive `pnpm dev` starts Vite on `:5173`, its loopback Worker on `:3001`
 and branding on `:5174`. `apps/server/src/development-platform.ts` composes the
-real app/jobs bundles with isolated persistent D1/R2 and captured email when
-`DEV_DATABASE=d1`; otherwise `apps/server/src/development-platform-pg.ts` builds
-the Postgres entries beside them, backed by the `mytuums_development` database in
-the `packages/db/compose.dev.yml` container on `127.0.0.1:55434`.
+real app/jobs bundles with isolated persistent R2 and captured email, backed by
+the `mytuums_development` database in the `packages/db/compose.dev.yml` container
+on `127.0.0.1:55434`.
 `pnpm jobs:dev` starts a maintenance Workflow in that same local stack.
 OAuth, Stream and IGDB remain hosted-preview checks; local development loads no
 provider secrets. See [operations](operations.md#local-development).

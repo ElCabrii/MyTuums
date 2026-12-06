@@ -104,7 +104,7 @@ async function connectPg() {
   }
 }
 
-let platform: Awaited<ReturnType<typeof connectPg>> | undefined;
+let platform: ReturnType<typeof connectPg> | undefined;
 export function testPlatform() {
   if (!platform) {
     assertTestPlatform();

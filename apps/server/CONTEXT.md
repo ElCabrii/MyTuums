@@ -26,7 +26,7 @@ tests and the maintenance CLIs.
 | `src/public-heads.ts`               | per-route crawler heads for the SPA document                                                                                                                                            |
 | `src/access.ts`                     | fixed issuer/audience Access JWT verification                                                                                                                                           |
 | `wrangler*.jsonc`                   | build, preview and production bindings and observability                                                                                                                                |
-| `src/development-server.ts`         | `pnpm dev`: the loopback app/jobs stack (`worker/development.ts`, `src/development-platform.ts`, or the Postgres twins `worker/development-pg.ts` and `src/development-platform-pg.ts`) |
+| `src/development-server.ts`         | `pnpm dev`: the loopback app/jobs stack (`worker/development.ts`, `src/development-platform.ts`)                                                                                              |
 | `src/development-maintenance.ts`    | `pnpm jobs:dev`: queues one local maintenance run                                                                                                                                       |
 | `src/e2e-server.ts`                 | disposable local native E2E composition                                                                                                                                                 |
 | `src/games-sync.ts`                 | guarded D1 CLI that queues GameSyncWorkflow intent                                                                                                                                      |
@@ -93,16 +93,15 @@ repository gate. Artifact tests need completed app and branding builds; never
 rebuild their assets during a test run.
 
 `pnpm dev` runs `src/development-server.ts` through
-`src/development-platform-pg.ts` and `worker/development-pg.ts` (or the D1
-`development-platform.ts`/`worker/development.ts` pair when `DEV_DATABASE=d1`):
-a separate loopback-only app/jobs composition. The Postgres path starts the
+`src/development-platform.ts` and `worker/development.ts`:
+a separate loopback-only app/jobs composition. It starts the
 `packages/db/compose.dev.yml` container, migrates and seeds `mytuums_development`
 on its first run, and keeps R2 and captured mail under `.wrangler/development`;
 E2E state and hosted configuration are never loaded.
-`src/development-platform.test.ts` checks the D1 admission, account/mail
-persistence and maintenance cleanup across app/jobs storage;
-`src/development-pg.test.ts` covers the Postgres create/migrate/seed-once
-lifecycle, its guards, and the same entry answers. Provider limits and reset
+`src/development-platform.test.ts` checks the loopback admission, account/mail
+persistence and maintenance cleanup across app/jobs storage, and covers the
+Postgres create/migrate/seed-once lifecycle, its guards, and the same entry
+answers. Provider limits and reset
 instructions are in [operations](../../docs/operations.md#local-development).
 
 `worker/index.ts` validates native bindings; `.env.example` contains public

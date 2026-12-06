@@ -37,7 +37,7 @@ pnpm db:test:setup
 pnpm test:e2e
 ```
 
-Tests provision isolated local D1/R2 and need no cloud credentials; only
+Tests provision isolated local Postgres/R2 and need no cloud credentials; only
 `pnpm build` needs Docker (the link-fetcher container image). E2E uses synthetic
 Access, email and Stream transport and owns ports `:3101` / `:5273`. It does not
 prove hosted provider availability.
@@ -51,8 +51,7 @@ the app and local jobs on it. Password accounts, posts, images and captured emai
 persist in that database and the local R2 binding; no cloud credentials are
 needed. Open `http://localhost:3001/__dev/emails` for verification links.
 `pnpm dev:db:down` stops the database and `pnpm dev:db:reset` drops and recreates
-it after a typed confirmation. `DEV_DATABASE=d1 pnpm dev` keeps the previous
-local D1/R2 stack. See [operations](docs/operations.md#local-development) for
+it after a typed confirmation. See [operations](docs/operations.md#local-development) for
 persistence and provider limits.
 
 ## Agent browser
@@ -102,7 +101,7 @@ in the existing test suites; see [E2E context](e2e/CONTEXT.md).
 | `pnpm lint` · `pnpm typecheck`                                  | Oxlint, ESLint and TypeScript across the workspace                                                         |
 | `pnpm format`                                                   | Prettier write; checked separately from `pnpm lint`                                                        |
 | `pnpm test:unit` · `pnpm verify:fast` · `pnpm verify`           | narrowest to widest local gate; levels in [TESTING_STRATEGY.md](TESTING_STRATEGY.md#verification-levels)   |
-| `pnpm db:test:setup` then `pnpm test:integration`               | API integration suites against ephemeral local D1                                                          |
+| `pnpm db:test:setup` then `pnpm test:integration`               | API integration suites against ephemeral local databases                                                |
 | `pnpm test:e2e` · `pnpm verify:full`                            | Playwright on its own ports · `verify` plus Playwright                                                     |
 | `pnpm db:generate` · `pnpm db:migrate`                          | generate a D1 migration · apply it locally                                                                 |
 | `pnpm docs:check`                                               | validate the docs against the code                                                                         |

@@ -65,7 +65,7 @@ void test("the preview plan checks markers, secrets and then migrates, grants, m
   const jobs = plan.findIndex((step) => step.includes("@my-tuums/jobs"));
   const app = plan.findIndex((step) => step.includes("@my-tuums/server"));
   assert.ok(migrate < grant && grant < marker && marker < jobs && jobs < app);
-  assert.ok(plan[app]?.includes("wrangler.preview.pg.jsonc"));
+  assert.ok(plan[app]?.includes("wrangler.preview.jsonc"));
   assert.ok(plan.at(-1)?.includes("verify https://preview.mytuums.com/health through Access"));
   assert.ok(plan.every((step) => !step.includes("do-not-print")));
 });

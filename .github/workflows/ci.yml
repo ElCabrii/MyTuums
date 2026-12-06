@@ -80,7 +80,7 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
       - name: Jobs Postgres Workflow test
-        run: pnpm --filter @my-tuums/jobs exec vitest run tests/pg-workflows.test.ts
+        run: pnpm --filter @my-tuums/jobs exec vitest run tests/workflows.test.ts
         timeout-minutes: 10
         env:
           TMPDIR: ${{ runner.temp }}
@@ -122,12 +122,6 @@ jobs:
       - name: Browser suite on Postgres
         run: pnpm test:e2e
         env:
-          TMPDIR: ${{ runner.temp }}
-      # Production still serves D1 until the switch; keep its browser suite too.
-      - name: Browser suite on D1
-        run: pnpm test:e2e
-        env:
-          E2E_DATABASE: d1
           TMPDIR: ${{ runner.temp }}
       - name: Stop Postgres
         if: always()
@@ -177,7 +171,7 @@ jobs:
           require-lockfile: true
       - name: Deploy the verified Cloudflare stack
         # Production runs on Postgres since the switch on 2026-12-06 (plan 003).
-        run: pnpm --filter @my-tuums/db deploy:preview --target=production --database=pg
+        run: pnpm --filter @my-tuums/db deploy:preview --target=production
         env:
           MIGRATION_DATABASE_URL: ${{ secrets.PRODUCTION_MIGRATION_DATABASE_URL }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -5,28 +5,86 @@ import { fileURLToPath } from "node:url";
 import { unstable_readConfig } from "wrangler";
 
 /**
- * Plan 003 items 3 and 6: the Postgres configs must stay twins of the D1
- * configs. The only permitted differences are the database binding, the Worker
- * entry and placement near the database — a changed name, route, bucket,
- * Stream binding, Durable Object, service, var, workflow, cron or a leftover
- * Hyperdrive binding fails here.
+ * Plan 003 items 3 and 6: the hosted Workers run on Postgres, so their wrangler
+ * configs are checked directly — no D1 or Hyperdrive binding, the Postgres
+ * entry, placement near the database, and the unchanged names, routes, buckets,
+ * vars and secrets a deployment depends on. A leftover D1 or Hyperdrive
+ * binding, a moved route or bucket, a dropped secret or a disabled maintenance
+ * var fails here.
  */
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
+const serverSecrets = [
+  "BETTER_AUTH_SECRET",
+  "APPEAL_TOKEN_SECRET",
+  "STREAM_API_TOKEN",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "DISCORD_CLIENT_ID",
+  "DISCORD_CLIENT_SECRET",
+  "TWITCH_CLIENT_ID",
+  "TWITCH_CLIENT_SECRET",
+];
+const jobsSecrets = [
+  "STREAM_API_TOKEN",
+  "IGDB_CLIENT_ID",
+  "IGDB_CLIENT_SECRET",
+  "APPEAL_TOKEN_SECRET",
+];
+
 const cases = [
-  { app: "server", target: "preview", entry: "worker/index-pg.ts" },
-  { app: "server", target: "production", entry: "worker/index-pg.ts" },
-  { app: "jobs", target: "preview", entry: "src/pg.ts" },
-  { app: "jobs", target: "production", entry: "src/pg.ts" },
+  {
+    app: "server",
+    target: "preview",
+    name: "mytuums-preview-app",
+    entry: "worker/index.ts",
+    routes: [{ pattern: "preview.mytuums.com", custom_domain: true }],
+    bucket: "mytuums-preview-media",
+    webOrigin: "https://preview.mytuums.com",
+    secrets: serverSecrets,
+  },
+  {
+    app: "server",
+    target: "production",
+    name: "mytuums-production-app",
+    entry: "worker/index.ts",
+    routes: [{ pattern: "mytuums.com", custom_domain: true }],
+    bucket: "mytuums-production-media",
+    webOrigin: "https://mytuums.com",
+    secrets: serverSecrets,
+  },
+  {
+    app: "jobs",
+    target: "preview",
+    name: "mytuums-preview-jobs",
+    entry: "src/index.ts",
+    routes: [] as { pattern: string; custom_domain: boolean }[],
+    bucket: "mytuums-preview-media",
+    webOrigin: "https://preview.mytuums.com",
+    secrets: jobsSecrets,
+  },
+  {
+    app: "jobs",
+    target: "production",
+    name: "mytuums-production-jobs",
+    entry: "src/index.ts",
+    routes: [] as { pattern: string; custom_domain: boolean }[],
+    bucket: "mytuums-production-media",
+    webOrigin: "https://mytuums.com",
+    secrets: jobsSecrets,
+  },
 ] as const;
 
 interface WranglerConfig {
   main?: string;
-  configPath?: string;
-  userConfigPath?: string;
-  d1_databases?: { binding: string; database_name: string }[];
-  hyperdrive?: { binding: string; id: string }[];
+  name?: string;
+  routes?: { pattern: string; custom_domain?: boolean }[];
+  d1_databases?: unknown[];
+  hyperdrive?: unknown[];
   placement?: { region?: string };
+  r2_buckets?: { binding: string; bucket_name: string; jurisdiction: string }[];
+  vars?: Record<string, string>;
+  secrets?: { required?: string[] };
 }
 
 function read(config: string): WranglerConfig {
@@ -34,28 +92,38 @@ function read(config: string): WranglerConfig {
   return unstable_readConfig({ config }) as WranglerConfig;
 }
 
-/** The config without the three values a Postgres twin is allowed to change. */
-function comparable(config: WranglerConfig): WranglerConfig {
-  const copy = { ...config };
-  delete copy.main;
-  delete copy.configPath;
-  delete copy.userConfigPath;
-  delete copy.d1_databases;
-  delete copy.placement;
-  return copy;
-}
-
-void test("each Postgres config is its D1 twin minus D1, plus entry and placement", () => {
+void test("each hosted Postgres config keeps its deployment shape and binds no D1 or Hyperdrive", () => {
   for (const item of cases) {
     const directory = `${root}apps/${item.app}`;
-    const d1 = read(`${directory}/wrangler.${item.target}.jsonc`);
-    const pg = read(`${directory}/wrangler.${item.target}.pg.jsonc`);
+    const config = read(`${directory}/wrangler.${item.target}.jsonc`);
+    const where = `${item.app} ${item.target}`;
 
-    assert.deepEqual(comparable(pg), comparable(d1), `${item.app} ${item.target} drifted`);
-    assert.deepEqual(pg.d1_databases ?? [], [], `${item.app} ${item.target} still binds D1`);
-    assert.deepEqual(pg.hyperdrive ?? [], [], `${item.app} ${item.target} still binds Hyperdrive`);
-    assert.ok(pg.main);
-    assert.equal(relative(directory, pg.main), item.entry);
-    assert.deepEqual(pg.placement, { region: "aws:eu-central-1" });
+    assert.deepEqual(config.d1_databases ?? [], [], `${where} still binds D1`);
+    assert.deepEqual(config.hyperdrive ?? [], [], `${where} still binds Hyperdrive`);
+    assert.equal(config.name, item.name, `${where} changed name`);
+    assert.ok(config.main);
+    assert.equal(relative(directory, config.main), item.entry, `${where} changed entry`);
+    assert.deepEqual(
+      config.placement,
+      { region: "aws:eu-central-1" },
+      `${where} moved away from the database`,
+    );
+    assert.deepEqual(config.routes ?? [], item.routes, `${where} changed routes`);
+    assert.deepEqual(
+      config.r2_buckets?.map((bucket) => ({
+        binding: bucket.binding,
+        bucket_name: bucket.bucket_name,
+        jurisdiction: bucket.jurisdiction,
+      })) ?? [],
+      [{ binding: "MEDIA", bucket_name: item.bucket, jurisdiction: "eu" }],
+      `${where} changed media bucket`,
+    );
+    assert.equal(config.vars?.MAINTENANCE_MODE, "off", `${where} does not pin MAINTENANCE_MODE`);
+    assert.equal(config.vars?.WEB_ORIGIN, item.webOrigin, `${where} changed WEB_ORIGIN`);
+    assert.deepEqual(
+      config.secrets?.required ?? [],
+      item.secrets,
+      `${where} changed required secrets`,
+    );
   }
 });

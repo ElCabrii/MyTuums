@@ -38,14 +38,12 @@ The hosted environments use explicit Wrangler configurations:
 | Production  | `apps/server/wrangler.production.jsonc` | `apps/jobs/wrangler.production.jsonc` | `apps/link-fetcher/wrangler.production.jsonc` | `apps/branding/wrangler.production.jsonc` |
 
 The unqualified Wrangler files use `mytuums-build-*` names, no public routes,
-and local D1/R2 identities. They exist for builds, generated types and local
+and local R2 identities. They exist for builds, generated types and local
 maintenance. They are not a third hosted environment.
 
-The Postgres versions add `wrangler.<target>.pg.jsonc` beside each hosted D1
-config. They keep the same Worker names, routes, buckets, Durable Objects,
-services, vars, workflows and crons; only the database connection (D1 → the
-`DATABASE_URL` secret), the entry (`apps/server/worker/index-pg.ts`, jobs
-`apps/jobs/src/pg.ts`) and region placement change. Placement uses
+The hosted `wrangler.<target>.jsonc` configs are the Postgres ones: the Workers
+read the database from the `DATABASE_URL` secret (`apps/server/worker/index.ts`,
+jobs `apps/jobs/src/index.ts` are the entries), and placement uses
 `placement.region = "aws:eu-central-1"` so the Worker runs near the PlanetScale
 database ([placement docs](https://developers.cloudflare.com/workers/configuration/placement)).
 
@@ -82,8 +80,6 @@ apps/server/.wrangler/development directory. Development captures email at
 `pnpm dev:db:down` stops the database container and keeps its volume.
 `pnpm dev:db:reset` drops and recreates the development database after typing
 its name. Both refuse a database ending in `_test` and any non-loopback host.
-Until the Postgres move is final, `DEV_DATABASE=d1 pnpm dev` keeps the previous
-local D1/R2 stack (`.wrangler/development` D1 database and bucket).
 
 `pnpm jobs:dev` queues one local maintenance run. There is no local Cron.
 OAuth, real Stream encoding and IGDB sync require hosted-provider verification.
@@ -100,8 +96,9 @@ rich-link Container. Cloudflare Email Service sends application mail.
 
 Hosted deployments normally run from GitHub Actions after an eligible push.
 For an operator fallback, use a clean checkout of the target's admitted branch
-whose exact commit has successful `Fast checks` and `Integration tests` for
-preview, or `Verify`, `E2E tests` and `Docker image builds` for production. Provide the target's
+whose exact commit has successful `Fast checks` and `Postgres suites` for
+preview, or `Verify`, `E2E tests`, `Docker image builds` and `Postgres suites`
+for production. Provide the target's
 public Vite inputs (`VITE_GOOGLE_CLIENT_ID` and
 `VITE_SOCIAL_PROVIDERS=google,discord,twitch`) and run:
 
@@ -111,8 +108,8 @@ pnpm --filter @my-tuums/db deploy:preview --target=production
 ```
 
 The command derives the target origin and analytics build flag, builds the
-repository, deploys and verifies the link fetcher, applies committed D1
-migrations, then deploys jobs and the application. The link fetcher has no
+repository, deploys and verifies the link fetcher, applies the committed
+Postgres migrations, then deploys jobs and the application. The link fetcher has no
 database binding, so it is replaced and proven ready before any schema change.
 Production also deploys branding and then requires `/health` to report ok within
 a minute. Preview's `/health` sits behind the same Access policy as the
@@ -121,8 +118,8 @@ through Access before reopening writes. Both hosted jobs Workers keep their
 minute Cron schedule so durable video, notification and game-sync recovery
 continues after deployment.
 
-For the Postgres deployment, add `--database=pg` and put the migration login's
-direct connection in `MIGRATION_DATABASE_URL`. The migration login is
+For a deployment, put the migration login's direct connection in
+`MIGRATION_DATABASE_URL`. The migration login is
 PlanetScale's default `postgres` role, so it owns every table. Each target's
 host, PlanetScale branch id (the part after the dot in a login's user name,
 for example `postgres.<branch id>`) and app role are recorded in
@@ -133,9 +130,9 @@ with `wrangler secret list` and refuses unless each carries `DATABASE_URL`,
 naming the Worker. `--dry-run` prints the checks without running them:
 
 ```bash
-MIGRATION_DATABASE_URL=... pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg
-MIGRATION_DATABASE_URL=... pnpm --filter @my-tuums/db deploy:preview --target=production --database=pg
-pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg --dry-run
+MIGRATION_DATABASE_URL=... pnpm --filter @my-tuums/db deploy:preview --target=preview
+MIGRATION_DATABASE_URL=... pnpm --filter @my-tuums/db deploy:preview --target=production
+pnpm --filter @my-tuums/db deploy:preview --target=preview --dry-run
 ```
 
 The owner creates the app login in the PlanetScale console under Settings >
@@ -174,8 +171,8 @@ value so it is never echoed or stored in the repository (`PREVIEW_APP_DATABASE_U
 stands in for the real value):
 
 ```bash
-printf '%s' "$PREVIEW_APP_DATABASE_URL" | pnpm --filter @my-tuums/server exec wrangler secret put DATABASE_URL --config wrangler.preview.pg.jsonc
-printf '%s' "$PREVIEW_APP_DATABASE_URL" | pnpm --filter @my-tuums/jobs exec wrangler secret put DATABASE_URL --config wrangler.preview.pg.jsonc
+printf '%s' "$PREVIEW_APP_DATABASE_URL" | pnpm --filter @my-tuums/server exec wrangler secret put DATABASE_URL --config wrangler.preview.jsonc
+printf '%s' "$PREVIEW_APP_DATABASE_URL" | pnpm --filter @my-tuums/jobs exec wrangler secret put DATABASE_URL --config wrangler.preview.jsonc
 ```
 
 Use the production configs for production. The deployed URL must use
@@ -345,23 +342,20 @@ plus web's Node tests. Its five-minute timeout includes setup; runner queue time
 and the subsequent preview deployment are outside that budget. A timeout fails
 the check rather than accepting an incomplete suite.
 
-The same workflow runs `Integration tests` (`pnpm db:test:setup` then
-`pnpm test:integration`) on the same events, with a 45-minute timeout. It is a required preview check alongside `Fast checks`.
-There is one self-hosted runner that executes one job at a time, so the two
+There is one self-hosted runner that executes one job at a time, so the
 branch jobs queue behind each other; PR updates still cancel the PR's older run,
 and push runs are never cancelled mid-deployment.
 
-PRs targeting `main` and pushes to `main` run all three release checks:
-`Verify` (`pnpm verify`), native browser E2E, and the private Container image build.
-DOM, native Worker/Workflow and D1 integration tests stay in that full suite;
-the D1 integration suite is also the branch workflow's `Integration tests` job.
-All tests use local or disposable D1/R2
+PRs targeting `main` and pushes to `main` run the release checks:
+`Verify` (`pnpm verify`), native browser E2E, the private Container image build
+and the Postgres suites.
+All tests use local or disposable Postgres/R2
 resources and synthetic provider transports. Only the branch-gated deployment
 jobs receive the Cloudflare token after those checks pass; verification jobs do
 not receive deployment credentials.
 
-Before deployment, the command confirms `Fast checks` and `Integration tests`
-for preview, or all three release checks for production, passed on the exact
+Before deployment, the command confirms `Fast checks` and `Postgres suites`
+for preview, or all the release checks for production, passed on the exact
 clean commit. If newer required checks for that commit are queued or
 running, it waits up to thirty minutes before any build, migration or deployment.
 Failed or cancelled checks still stop deployment. Eligible pushes to `main` deploy production;
@@ -446,12 +440,11 @@ reopen writes by falling back to the committed default (`off`), and a secret
 cannot silently keep the site read-only afterwards.
 
 ```bash
-# On, for the copy (the D1 app that is live during the copy, or the Postgres one).
+# On, during the D1-to-Postgres copy.
 pnpm --filter @my-tuums/db deploy:preview --target=preview --maintenance=writes-blocked
-pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg --maintenance=writes-blocked
 
 # Off, when the copy and its checks pass (the default).
-pnpm --filter @my-tuums/db deploy:preview --target=preview --database=pg
+pnpm --filter @my-tuums/db deploy:preview --target=preview
 ```
 
 Use `--target=production` for production.

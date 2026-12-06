@@ -161,7 +161,7 @@ entrypoint must construct the signer from its secret binding and pass it through
 API context alongside the configured origin.
 
 `tests/auth-email-entry.ts` bundles the real Better Auth configuration and email
-templates with isolated local D1 and captured synthetic delivery. The native
+templates with an isolated local Postgres database and captured synthetic delivery. The native
 `../src/native-auth-email.test.ts` uses HTTP ingress (`dispatchFetch`) so a browser
 Origin header reaches auth without the local RPC proxy's origin restriction.
 Keep the `workerd` export condition when bundling React Email so its edge renderer
@@ -179,9 +179,6 @@ unexpected procedure failure — request ID, matched procedure path, error class
 name and, only when it looks like one, a database code. Messages, stacks,
 causes, SQL, parameters, input and URLs stay out; expected errors and
 disconnects are not logged, and logging cannot change the response.
-`api.test.ts` drives the real router through `createWorkerApi` with a
-synthetic auth lookup and pins those properties.
-
 `application.ts` composes Access validation, the HTTP boundary, real auth/RPC,
 image authorizers and video capability delivery, database health and public page
 metadata. Construct it with one environment's services, asset binding and media
@@ -192,10 +189,10 @@ The transport throws `LinkServiceUnavailableError` for HTTP 429, 500, 503, 504 o
 throwing service call (not for the caller's own abort); the API retries that after
 a minute instead of caching "no card" for a week.
 
-`tests/rpc-media-entry.ts` exercises this composition with real RPC/auth, D1, R2,
-Images and both Durable Object counters. Access uses ephemeral RSA keys served
-by a local certificate fixture. Outgoing email, static assets and external
-preview networking are synthetic; video uploads are outside this fixture. The native multipart test
+`../src/native-rpc-media.test.ts` exercises this composition through the
+Postgres harness with real RPC/auth, Postgres, R2, Images and both Durable
+Object counters. Outgoing email, static assets and external preview networking
+are synthetic; video uploads are outside this fixture. The native multipart test
 uses the same oRPC client version as the browser. It exercises private originals,
 private post attachments, derived variants, malformed uploads, deletion/cleanup,
 real session and CSRF refusal, alternate-host/Access rejection and public page

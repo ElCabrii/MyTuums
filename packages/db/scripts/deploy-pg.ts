@@ -131,7 +131,7 @@ function pnpm(args: string[]): void {
 }
 
 function appConfigPath(target: PgDeployTarget): string {
-  return `${root}apps/server/wrangler.${target}.pg.jsonc`;
+  return `${root}apps/server/wrangler.${target}.jsonc`;
 }
 
 function workerName(target: PgDeployTarget, role: "app" | "jobs"): string {
@@ -153,7 +153,7 @@ function checkDatabaseSecret(target: PgDeployTarget, role: "app" | "jobs"): void
         "secret",
         "list",
         "--config",
-        `wrangler.${target}.pg.jsonc`,
+        `wrangler.${target}.jsonc`,
       ],
       { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
@@ -329,24 +329,24 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
     {
       description:
         `wrangler r2 object put ${input.bucketName}/environment.json --pipe --remote ` +
-        `--jurisdiction eu --config apps/server/wrangler.${target}.pg.jsonc`,
+        `--jurisdiction eu --config apps/server/wrangler.${target}.jsonc`,
       run: () => Promise.resolve(writeBucketMarker(input)),
     },
     {
-      description: `pnpm ${workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.pg.jsonc`, input.maintenance).join(" ")}`,
+      description: `pnpm ${workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.jsonc`, input.maintenance).join(" ")}`,
       run: () =>
         Promise.resolve(
           pnpm(
-            workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.pg.jsonc`, input.maintenance),
+            workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.jsonc`, input.maintenance),
           ),
         ),
     },
     {
-      description: `pnpm ${workerDeployArgs("@my-tuums/server", `wrangler.${target}.pg.jsonc`, input.maintenance).join(" ")}`,
+      description: `pnpm ${workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, input.maintenance).join(" ")}`,
       run: () =>
         Promise.resolve(
           pnpm(
-            workerDeployArgs("@my-tuums/server", `wrangler.${target}.pg.jsonc`, input.maintenance),
+            workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, input.maintenance),
           ),
         ),
     },

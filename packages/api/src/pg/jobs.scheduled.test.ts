@@ -11,7 +11,7 @@ import { expireStreamProcessing } from "./stream-processing.js";
 import { cleanStreamUploads, expireStreamUploads } from "./stream-cleanup.js";
 
 /**
- * Every scheduled duty `apps/jobs/src/pg.ts` runs, called once on Postgres.
+ * Every scheduled duty `apps/jobs/src/index.ts` runs, called once on Postgres.
  * The fixtures are empty except for one due link-card image, so each function
  * must answer an empty-but-valid result rather than a raw database error.
  */
