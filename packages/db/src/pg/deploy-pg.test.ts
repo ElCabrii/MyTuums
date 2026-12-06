@@ -39,10 +39,10 @@ function input(overrides: Partial<PgDeployInput> = {}): PgDeployInput {
 
 const descriptions = (value: PgDeployInput) => pgDeploySteps(value).map((step) => step.description);
 
-void test("the committed file records preview and leaves production's app login for the switch", () => {
+void test("the committed file records both environments' branches and app logins", () => {
   const environments = readPgEnvironments();
-  // PlanetScale names managed logins pscale_api_<id>; production's is made at the switch.
-  assert.equal(environments.production.appRole, "mytuums_production_app");
+  // PlanetScale names managed logins pscale_api_<id>.
+  assert.equal(environments.production.appRole, "pscale_api_wji0j1fn49e9");
   assert.equal(environments.preview.appRole, "pscale_api_ebowcjhh0opt");
   // Both branches share one host; PlanetScale routes by the branch id in the user name.
   assert.equal(environments.preview.host, environments.production.host);

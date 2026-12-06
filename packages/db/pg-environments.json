@@ -7,6 +7,6 @@
   "production": {
     "host": "aws-eu-central-1-2.pg.psdb.cloud",
     "branch": "eab22b4uq5d1",
-    "appRole": "mytuums_production_app"
+    "appRole": "pscale_api_wji0j1fn49e9"
   }
 }
