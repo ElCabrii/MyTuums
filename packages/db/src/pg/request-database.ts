@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import pg from "pg";
+import { corkClientSocket } from "./socket-cork.js";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema/index.js";
 // Imported for its effect too: it makes counts arrive as numbers.
@@ -162,6 +163,8 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
   });
   // A lost connection also emits "error", which would crash the process. Queries still reject.
   client.on("error", () => {});
+  // In Workers a query with parameters would otherwise wait ~40 ms (socket-cork.ts).
+  corkClientSocket(client);
   let opening: Promise<void> | undefined;
   let closed = false;
   let busy = false;
