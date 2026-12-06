@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { MAINTENANCE_MESSAGE, READ_PROCEDURES, WRITE_PROCEDURES } from "@my-tuums/api/maintenance";
-import { createPgWorker } from "./pg-worker-harness.js";
+import { createPgWorker } from "./worker-harness.js";
 
 /**
  * Maintenance mode against the real Postgres Worker: every write answers 503

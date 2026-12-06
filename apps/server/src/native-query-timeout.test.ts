@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createPgWorker } from "./pg-worker-harness.js";
+import { createPgWorker } from "./worker-harness.js";
 
 /**
  * A query that never answers must not hold the request or its connection. The
@@ -54,7 +54,7 @@ it("cuts a locked session query off within the limit, answers like an outage and
     });
 
     expect(Date.now() - started).toBeLessThan(12_000);
-    // The same answer a stopped database gives this request (native-application-pg-down).
+    // The same answer a stopped database gives this request (native-application-down).
     expect(response.status).toBe(401);
     const text = await response.text();
     expect(text).not.toMatch(/statement_timeout|pg_sleep|select\s/i);

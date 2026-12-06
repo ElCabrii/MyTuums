@@ -42,7 +42,7 @@ export async function createPgWorker(
       "--outdir",
       output,
       "--config",
-      "wrangler.pg.jsonc",
+      "wrangler.jsonc",
     ],
     {
       cwd: directory,
@@ -51,7 +51,7 @@ export async function createPgWorker(
       timeout: 120_000,
     },
   );
-  const contents = await readFile(join(output, "index-pg.js"), "utf8");
+  const contents = await readFile(join(output, "index.js"), "utf8");
   const variables = {
     WEB_ORIGIN: "https://mytuums.com",
     ACCESS_TEAM_DOMAIN: "https://mytuums.cloudflareaccess.com",

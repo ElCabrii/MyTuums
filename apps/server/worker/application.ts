@@ -1,42 +1,84 @@
-import type { Auth } from "@my-tuums/auth";
-import { pingDb } from "@my-tuums/db";
+import type { PgAuth } from "@my-tuums/auth/pg";
+import { pingDb, type PgDatabase } from "@my-tuums/db/pg";
+import { createRequestScope } from "@my-tuums/db/pg/request-database";
 import {
   type ApiServices,
-  type StreamService,
-  canViewPostMedia,
-  canViewMessageMedia,
-  canViewProfileMedia,
-  canViewLinkCardMedia,
   canViewGameCoverMedia,
+  canViewLinkCardMedia,
+  canViewMessageMedia,
+  canViewPostMedia,
+  canViewProfileMedia,
+  createJobDispatcher,
+  createVideoUploads,
   resolveVideoMedia,
-} from "@my-tuums/api/cloudflare-app";
+  type JobWorkflow,
+  type StreamService,
+} from "@my-tuums/api/cloudflare-app-pg";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { createAccessVerifier } from "../src/access.js";
-import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
-import { createWorkerDocumentTransform } from "../src/worker-document.js";
 import { createPublicHeadTransform } from "../src/public-heads.js";
+import { createWorkerDocumentTransform } from "../src/worker-document.js";
 import { workerResponseHeaders } from "../src/worker-response-headers.js";
-import { createWorkerApi } from "./api.js";
+import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
+import { createWorkerApiPg } from "./api.js";
 import { createWorkerMediaResolver } from "./media.js";
 
-/** Compose one environment's services behind the mandatory HTTP security boundary. */
-export async function createWorkerApplication(options: {
-  auth: Auth;
-  services: ApiServices;
-  /** The per-user SSE hub behind `GET /events/messages`. */
-  messageHub: DurableObjectNamespace;
-  assets: { fetch(request: Request): Promise<Response> };
-  bucket: R2Bucket;
-  images: ImagesBinding;
-  stream: StreamService | null;
-  /** Null is reserved for validated public production and the separate loopback-only development entrypoint. */
-  access: { teamDomain: string; audience: string } | null;
-  streamOrigins: readonly string[];
-  /** From MAINTENANCE_MODE; defaults to normal operation for dev and test entrypoints. */
-  maintenanceMode?: string;
-}) {
-  const { auth, services } = options;
-  const { db, webOrigin } = services;
+type Session = Awaited<ReturnType<PgAuth["api"]["getSession"]>>;
+
+/**
+ * The Postgres twin of `createWorkerApplication`: services and auth are built
+ * once per isolate, and each request gets its own connection from the scope.
+ */
+export async function createWorkerApplicationPg(
+  options: Omit<ApiServices, "db" | "videoUploads" | "videoJobs"> & {
+    connectionString: string;
+    createAuth: (db: PgDatabase) => PgAuth;
+    videoWorkflow: JobWorkflow | null;
+    /** The per-user SSE hub behind `GET /events/messages`. */
+    messageHub: DurableObjectNamespace;
+    assets: { fetch(request: Request): Promise<Response> };
+    bucket: R2Bucket;
+    images: ImagesBinding;
+    stream: StreamService | null;
+    /** Null is reserved for validated public production and the separate loopback-only development entrypoint. */
+    access: { teamDomain: string; audience: string } | null;
+    streamOrigins: readonly string[];
+    /** From MAINTENANCE_MODE; defaults to normal operation for dev and test entrypoints. */
+    maintenanceMode?: string;
+  },
+) {
+  const scope = createRequestScope(options.connectionString, { applicationName: "mytuums-app" });
+  const { db } = scope;
+  const auth = options.createAuth(db);
+  const jobs = options.videoWorkflow
+    ? createJobDispatcher(db, { video: options.videoWorkflow })
+    : null;
+  const services: ApiServices = {
+    db,
+    webOrigin: options.webOrigin,
+    webPushPublicKey: options.webPushPublicKey,
+    storage: options.storage,
+    videoUploads: options.stream && jobs ? createVideoUploads(db, options.stream, jobs) : null,
+    videoJobs: jobs,
+    rateLimiter: options.rateLimiter,
+    appealToken: options.appealToken,
+    emailSender: options.emailSender,
+    messageNotifier: options.messageNotifier,
+    linkTransport: options.linkTransport,
+    writesBlocked: isWritesBlocked(options.maintenanceMode),
+  };
+
+  // The page gate, RPC and media share one lookup per request.
+  const sessions = new WeakMap<object, Promise<Session>>();
+  const session = (headers: Headers): Promise<Session> => {
+    const key = scope.current();
+    const known = sessions.get(key);
+    if (known) return known;
+    const reading = auth.api.getSession({ headers });
+    sessions.set(key, reading);
+    return reading;
+  };
+
   const images = createWorkerMediaResolver({
     bucket: options.bucket,
     images: options.images,
@@ -49,22 +91,22 @@ export async function createWorkerApplication(options: {
     },
     observe: (event) => console.error(event),
   });
-  return createWorkerRequestHandler({
-    origin: webOrigin,
+  const handle = createWorkerRequestHandler({
+    origin: options.webOrigin,
     authorizeAccess: options.access
       ? createAccessVerifier(options.access)
       : () => Promise.resolve(true),
     pingDb: () => pingDb(db),
     async resolveSession(request) {
       try {
-        const session = await auth.api.getSession({ headers: request.headers });
-        return session ? { kind: "authenticated", userId: session.user.id } : { kind: "anonymous" };
+        const found = await session(request.headers);
+        return found ? { kind: "authenticated", userId: found.user.id } : { kind: "anonymous" };
       } catch {
         return { kind: "unavailable" };
       }
     },
     handleAuth: (request) => auth.handler(request),
-    handleRpc: createWorkerApi(auth, services, (event) => console.error(event)),
+    handleRpc: createWorkerApiPg(session, services, (event) => console.error(event)),
     async resolveMedia(key, viewerId, request, waitUntil) {
       if (!key.startsWith("videos/")) return images(key, viewerId, request, waitUntil);
       const media = await resolveVideoMedia(db, options.stream, key, viewerId, (event) =>
@@ -80,15 +122,20 @@ export async function createWorkerApplication(options: {
     },
     fetchAsset: (request) => options.assets.fetch(request),
     // The authenticated user's hub instance streams the response; the abort
-    // signal rides the proxied request so a client disconnect reaches the
-    // stream's cleanup, and stream lifetime bounds reauthorize on reconnect.
+    // signal rides the proxied request so a client disconnect reaches the hub.
     streamMessageEvents: (userId, request) =>
       options.messageHub
         .getByName(userId)
         .fetch(new Request("https://message-hub/connect", request)),
-    transformDocument: createWorkerDocumentTransform(createPublicHeadTransform(db, webOrigin)),
+    transformDocument: createWorkerDocumentTransform(
+      createPublicHeadTransform(db, options.webOrigin),
+    ),
     responseHeaders: await workerResponseHeaders(options),
     writesBlocked: isWritesBlocked(options.maintenanceMode),
     observe: (event) => console.error(event),
   });
+  // No answer reads the database while its body streams, so the connection
+  // closes when the handler and its background tasks are done.
+  return (request: Request, waitUntil?: (promise: Promise<unknown>) => void) =>
+    scope.run((track) => handle(request, track), waitUntil);
 }

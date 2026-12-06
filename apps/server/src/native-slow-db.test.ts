@@ -1,7 +1,7 @@
 import { createServer, type Server, type Socket } from "node:net";
 import { z } from "zod";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createPgWorker } from "./pg-worker-harness.js";
+import { createPgWorker } from "./worker-harness.js";
 
 let slow: Server;
 let sockets: Socket[] = [];

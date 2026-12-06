@@ -52,11 +52,11 @@ describe.skipIf(!reachable)("Postgres scheduled job in maintenance mode", () => 
         "--outdir",
         outDir,
         "--config",
-        "wrangler.pg.jsonc",
+        "wrangler.jsonc",
       ],
       { cwd: appsJobs, stdio: "pipe" },
     );
-    const bundle = await readFile(join(outDir, "pg.js"), "utf8");
+    const bundle = await readFile(join(outDir, "index.js"), "utf8");
 
     const database = await createPgTestDatabase();
     const runtime = new Miniflare({

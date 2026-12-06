@@ -4,7 +4,18 @@ import {
   type WorkflowStep,
   type WorkflowStepConfig,
 } from "cloudflare:workers";
-import { createDatabase } from "@my-tuums/db";
+import { withRequestDatabase } from "@my-tuums/db/pg/request-database";
+import type { PgDatabase } from "@my-tuums/db/pg";
+import { readDatabaseUrl } from "@my-tuums/db/pg/database-url";
+import {
+  checkEnvironmentIdentity,
+  createEnvironmentCheck,
+  EnvironmentIdentityError,
+  environmentFromOrigin,
+  readBucketEnvironment,
+  readDatabaseEnvironment,
+  type EnvironmentIdentityResult,
+} from "@my-tuums/db/pg/environment-identity";
 import {
   advanceStreamVideo,
   cleanStreamUploads,
@@ -18,8 +29,7 @@ import {
   monitorDispatchedJobs,
   createR2Storage,
   cleanupMediaIntents,
-  cleanupExpiredPostMediaUploads,
-  cleanupGameCatalogVersions,
+  cleanupGameCatalogLease,
   readMediaReferences,
   reconcileMedia,
   syncGamesCatalog,
@@ -32,18 +42,61 @@ import {
   createAppealTokenSigner,
   createPushSender,
   deliverPushNotifications,
-} from "@my-tuums/api/cloudflare-jobs";
+} from "@my-tuums/api/cloudflare-jobs-pg";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { translateGameSummary } from "./translate-summary.js";
 
-type JobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED"> & {
+/**
+ * The Postgres twin of `./index.ts`, written beside it. Every scheduled job
+ * runs there too: moderation email cleanup and delivery, notification
+ * retention, push delivery, media/Stream cleanup, the daily inventory,
+ * games sync and translation. Link-card images have no separate cron; their
+ * replaced objects are `link:` media intents and are cleaned by `clean-media`
+ * and the daily inventory, exactly as on D1.
+ *
+ * A `pg.Client` lives for one step and is closed before the step returns, so
+ * a Workflow replay never reuses a stale session.
+ */
+type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED"> & {
   GAME_TRANSLATION_ENABLED: string;
   WEB_PUSH_PRIVATE_JWK?: string;
+  DATABASE_URL: string;
 };
 
 type JobParams = { entityId: string };
 
-function streamService(env: JobsEnv) {
+/**
+ * Longer than a visitor's ten seconds. The slowest measured job query is the
+ * catalog sync's 100-row upsert batch at 12 ms for the real 5,000-game catalog,
+ * so 30 s leaves large headroom. The app role's server-side `statement_timeout`
+ * is also 30 s, so a stuck query is cut off even if the client timer does not
+ * fire.
+ */
+const JOB_QUERY_TIMEOUT_MILLIS = 30_000;
+let identityCheck: (() => Promise<EnvironmentIdentityResult>) | undefined;
+
+/** The jobs Worker may not touch another environment's database or bucket. */
+async function requireEnvironment(env: PgJobsEnv): Promise<void> {
+  const connectionString = readDatabaseUrl(env);
+  identityCheck ??= createEnvironmentCheck(() =>
+    checkEnvironmentIdentity({
+      environment: environmentFromOrigin(env.WEB_ORIGIN),
+      database: () => readDatabaseEnvironment(connectionString),
+      bucket: () => readBucketEnvironment(env.MEDIA),
+    }),
+  );
+  const result = await identityCheck();
+  if (!result.ok) {
+    console.error({
+      event: "environment_identity_refused",
+      source: result.source,
+      reason: result.reason,
+    });
+    throw new EnvironmentIdentityError(result.source, result.reason);
+  }
+}
+
+function streamService(env: PgJobsEnv) {
   return createStreamService({
     binding: env.STREAM,
     accountId: env.CLOUDFLARE_ACCOUNT_ID,
@@ -52,15 +105,20 @@ function streamService(env: JobsEnv) {
   });
 }
 
-export class VideoWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
+function withDb<T>(env: PgJobsEnv, work: (db: PgDatabase) => Promise<T>): Promise<T> {
+  return withRequestDatabase(readDatabaseUrl(env), (request) => work(request.db), {
+    applicationName: "mytuums-jobs",
+    queryTimeoutMillis: JOB_QUERY_TIMEOUT_MILLIS,
+  });
+}
+
+export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+    await requireEnvironment(this.env);
     const id = event.payload.entityId;
-    // Check external invocations before interpolating identifiers into step names or logs.
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
       throw new Error("Invalid video identifier.");
     try {
-      // 90 durable sleeps cover the 30-minute deadline. D1 remains the clock
-      // authority when queue delay, provider latency or retries consume time.
       for (let poll = 0; poll < 90; poll += 1) {
         const result = await step.do(
           `process-${poll}`,
@@ -71,24 +129,26 @@ export class VideoWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
           async () => {
             try {
               const stream = streamService(this.env);
-              return await advanceStreamVideo(
-                createDatabase(this.env.DB),
-                {
-                  status: (videoId, uid) => stream.status(videoId, uid),
-                  uploadCaptions: (videoId, uid, language, text) =>
-                    stream.uploadCaptions(
-                      videoId,
-                      uid,
-                      language,
-                      new ReadableStream<Uint8Array>({
-                        start(controller) {
-                          controller.enqueue(new TextEncoder().encode(text));
-                          controller.close();
-                        },
-                      }),
-                    ),
-                },
-                id,
+              return await withDb(this.env, (db) =>
+                advanceStreamVideo(
+                  db,
+                  {
+                    status: (videoId, uid) => stream.status(videoId, uid),
+                    uploadCaptions: (videoId, uid, language, text) =>
+                      stream.uploadCaptions(
+                        videoId,
+                        uid,
+                        language,
+                        new ReadableStream<Uint8Array>({
+                          start(controller) {
+                            controller.enqueue(new TextEncoder().encode(text));
+                            controller.close();
+                          },
+                        }),
+                      ),
+                  },
+                  id,
+                ),
               );
             } catch {
               throw new Error("Video processing step is temporarily unavailable.");
@@ -100,11 +160,10 @@ export class VideoWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
       }
     } catch {
       // Retry exhaustion also needs the atomic failure/notice/cleanup transition.
-      // Cron deadline recovery covers abrupt termination that cannot run this step.
     }
     await step.do("fail-unfinished-video", async () => {
       try {
-        await failStreamVideo(createDatabase(this.env.DB), id);
+        await withDb(this.env, (db) => failStreamVideo(db, id));
       } catch {
         throw new Error("Video failure recovery is temporarily unavailable.");
       }
@@ -113,13 +172,12 @@ export class VideoWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
   }
 }
 
-export class GameSyncWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
+export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+    await requireEnvironment(this.env);
     const match = /^games-(\d{13})$/.exec(event.payload.entityId);
     if (!match) throw new Error("Invalid game sync identifier.");
     const scheduledAt = new Date(Number(match[1]));
-    // No catalog, credential or cover bytes are persisted in Workflow state.
-    // D1 stages the full catalog invisibly and fences every publication.
     const catalog = await step.do(
       "sync-catalog",
       {
@@ -128,21 +186,21 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
       },
       async () => {
         try {
-          const result = await syncGamesCatalog({
-            db: createDatabase(this.env.DB),
-            storage: createR2Storage(this.env.MEDIA),
-            transport: createIgdbTransport(),
-            clientId: this.env.IGDB_CLIENT_ID,
-            clientSecret: this.env.IGDB_CLIENT_SECRET,
-            now: () => scheduledAt,
-            skipIfCurrent: true,
-          });
+          const result = await withDb(this.env, (db) =>
+            syncGamesCatalog({
+              db,
+              storage: createR2Storage(this.env.MEDIA),
+              transport: createIgdbTransport(),
+              clientId: this.env.IGDB_CLIENT_ID,
+              clientSecret: this.env.IGDB_CLIENT_SECRET,
+              now: () => scheduledAt,
+              skipIfCurrent: true,
+            }),
+          );
           return { status: "published", ...result };
         } catch (error) {
           if (error instanceof CatalogAlreadyCurrent) return { status: "current" };
         }
-        // Unexpected provider/SQL errors are deliberately discarded at this
-        // persistence boundary: their causes can contain credentials or data.
         throw new Error("Game catalog sync is temporarily unavailable.");
       },
     );
@@ -151,8 +209,6 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
     let translated = 0;
     let failed = 0;
     let hasMore = false;
-    // Bound the initial backfill to 6,250 descriptions per run. Unfinished or
-    // failed descriptions remain eligible on the next daily/manual sync.
     for (let batch = 0; batch < 250; batch += 1) {
       const result = await step.do(
         `translate-summaries-${batch}`,
@@ -162,21 +218,23 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
         },
         async () => {
           try {
-            return await translateGameSummaries({
-              db: createDatabase(this.env.DB),
-              afterGameId,
-              translate: async (text) => {
-                const signal = AbortSignal.timeout(30_000);
-                return translateGameSummary(text, async (chunk) => {
-                  const response = await this.env.AI.run(
-                    "@cf/meta/m2m100-1.2b",
-                    { text: chunk, source_lang: "en", target_lang: "fr" },
-                    { signal },
-                  );
-                  return "translated_text" in response ? (response.translated_text ?? "") : "";
-                });
-              },
-            });
+            return await withDb(this.env, (db) =>
+              translateGameSummaries({
+                db,
+                afterGameId,
+                translate: async (text) => {
+                  const signal = AbortSignal.timeout(30_000);
+                  return translateGameSummary(text, async (chunk) => {
+                    const response = await this.env.AI.run(
+                      "@cf/meta/m2m100-1.2b",
+                      { text: chunk, source_lang: "en", target_lang: "fr" },
+                      { signal },
+                    );
+                    return "translated_text" in response ? (response.translated_text ?? "") : "";
+                  });
+                },
+              }),
+            );
           } catch {
             throw new Error("Game description translation is temporarily unavailable.");
           }
@@ -194,37 +252,39 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
 
 type Duty = () => Promise<Rpc.Serializable<unknown>>;
 
-export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> {
+export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+    await requireEnvironment(this.env);
     const entityId = event.payload.entityId;
     const prune = /^prune-(\d{13})-(\d{1,9})$/.exec(entityId);
     const inventory = /^inventory-\d{13}$/.test(entityId);
     if (!/^recover-\d{13}$/.test(entityId) && !prune && !inventory)
       throw new Error("Invalid maintenance identifier.");
-    const db = createDatabase(this.env.DB);
     if (inventory) {
       await step.do("reconcile-media", { timeout: "15 minutes" }, async () => {
         try {
-          return await reconcileMedia({
-            storage: createR2Storage(this.env.MEDIA),
-            readReferences: () => readMediaReferences(db),
-          });
+          return await withDb(this.env, (db) =>
+            reconcileMedia({
+              storage: createR2Storage(this.env.MEDIA),
+              readReferences: () => readMediaReferences(db),
+            }),
+          );
         } catch {
           throw new Error("Media inventory recovery is temporarily unavailable.");
         }
       });
     } else if (prune) {
-      // Keep one instance bounded. A full last batch commits continuation intent
-      // inside its step, so a lost acknowledgement cannot lose the remaining work.
       for (let batch = 0; batch < 100; batch += 1) {
         const more = await step.do(`prune-${batch}`, async () => {
           try {
-            const result = await pruneExpiredNotifications(db);
-            if (batch === 99 && result.hasMore) {
-              const next = `prune-${prune[1]}-${Number(prune[2]) + 1}`;
-              await jobIntentInsert(db, { id: next, kind: "maintenance", entityId: next });
-            }
-            return result.hasMore;
+            return await withDb(this.env, async (db) => {
+              const result = await pruneExpiredNotifications(db);
+              if (batch === 99 && result.hasMore) {
+                const next = `prune-${prune[1]}-${Number(prune[2]) + 1}`;
+                await jobIntentInsert(db, { id: next, kind: "maintenance", entityId: next });
+              }
+              return result.hasMore;
+            });
           } catch {
             throw new Error("Notification pruning is temporarily unavailable.");
           }
@@ -232,8 +292,6 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> 
         if (!more) break;
       }
     } else {
-      // Each duty is independent: one failing duty must not stop the others from
-      // running. Logs carry the step name only, never error contents.
       const failedDuties: string[] = [];
       const duty = async (
         name: string,
@@ -249,55 +307,54 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> 
       };
       await duty("clean-moderation-email", async () => {
         try {
-          return await cleanupModerationEmails(db);
+          return await withDb(this.env, (db) => cleanupModerationEmails(db));
         } catch {
           throw new Error("Moderation email cleanup is temporarily unavailable.");
         }
       });
       await duty("deliver-moderation-email", { timeout: "2 minutes" }, async () => {
         try {
-          return await deliverModerationEmails({
-            db,
-            emailSender: { send: createEmailSender(this.env.EMAIL, this.env.EMAIL_FROM) },
-            webOrigin: this.env.WEB_ORIGIN,
-            appealToken: createAppealTokenSigner(this.env.APPEAL_TOKEN_SECRET),
-            requestId: entityId,
-          });
+          return await withDb(this.env, (db) =>
+            deliverModerationEmails({
+              db,
+              emailSender: { send: createEmailSender(this.env.EMAIL, this.env.EMAIL_FROM) },
+              webOrigin: this.env.WEB_ORIGIN,
+              appealToken: createAppealTokenSigner(this.env.APPEAL_TOKEN_SECRET),
+              requestId: entityId,
+            }),
+          );
         } catch {
           throw new Error("Moderation email recovery is temporarily unavailable.");
         }
       });
+      // Post-upload and link-card images are media intents on this side, so one
+      // duty covers both; the daily inventory reaps anything they miss.
       await duty("clean-media", async () => {
         try {
-          return await cleanupMediaIntents(db, createR2Storage(this.env.MEDIA));
+          return await withDb(this.env, (db) =>
+            cleanupMediaIntents(db, createR2Storage(this.env.MEDIA)),
+          );
         } catch {
           throw new Error("Media cleanup is temporarily unavailable.");
         }
       });
-      await duty("expire-post-uploads", async () => {
-        try {
-          return await cleanupExpiredPostMediaUploads(db, createR2Storage(this.env.MEDIA));
-        } catch {
-          throw new Error("Post upload cleanup is temporarily unavailable.");
-        }
-      });
       await duty("clean-catalog-versions", async () => {
         try {
-          await cleanupGameCatalogVersions(db);
+          await withDb(this.env, (db) => cleanupGameCatalogLease(db));
         } catch {
           throw new Error("Catalog cleanup is temporarily unavailable.");
         }
       });
       await duty("expire-processing", async () => {
         try {
-          return await expireStreamProcessing(db);
+          return await withDb(this.env, (db) => expireStreamProcessing(db));
         } catch {
           throw new Error("Video deadline recovery is temporarily unavailable.");
         }
       });
       await duty("expire-uploads", async () => {
         try {
-          return await expireStreamUploads(db);
+          return await withDb(this.env, (db) => expireStreamUploads(db));
         } catch {
           throw new Error("Video upload expiry is temporarily unavailable.");
         }
@@ -310,25 +367,23 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> 
         },
         async () => {
           try {
-            return await cleanStreamUploads(db, streamService(this.env));
+            return await withDb(this.env, (db) => cleanStreamUploads(db, streamService(this.env)));
           } catch {
             throw new Error("Video storage cleanup is temporarily unavailable.");
           }
         },
       );
-      // Optional push configuration must not prevent the existing maintenance steps.
       const pushPrivateKey = this.env.WEB_PUSH_PRIVATE_JWK;
       if (pushPrivateKey) {
         await duty("deliver-browser-push", { timeout: "3 minutes" }, async () => {
           try {
             const sender = await createPushSender(pushPrivateKey, `mailto:${this.env.EMAIL_FROM}`);
-            return await deliverPushNotifications(db, sender);
+            return await withDb(this.env, (db) => deliverPushNotifications(db, sender));
           } catch {
             throw new Error("Browser push delivery is temporarily unavailable.");
           }
         });
       }
-      // Fail the instance after every duty ran so monitoring still sees an errored run.
       if (failedDuties.length > 0)
         throw new Error(`Maintenance duties failed: ${failedDuties.join(", ")}.`);
     }
@@ -336,43 +391,48 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<JobsEnv, JobParams> 
   }
 }
 
-// No fetch handler, workers.dev or preview URL. Cron and bindings are the only entrypoints.
 export default {
   async scheduled(controller, env) {
     // Maintenance mode pauses the minute job; Workflows already running are
     // left alone, since the operator waits for them during the copy.
     if (isWritesBlocked(env.MAINTENANCE_MODE)) return;
+    await requireEnvironment(env);
     try {
-      const db = createDatabase(env.DB);
-      const scheduledAt = new Date(controller.scheduledTime);
-      const recoveryId = `recover-${controller.scheduledTime}`;
-      await jobIntentInsert(db, { id: recoveryId, kind: "maintenance", entityId: recoveryId });
-      if (scheduledAt.getUTCHours() === 0 && scheduledAt.getUTCMinutes() === 0) {
-        const gameId = `games-${controller.scheduledTime}`;
-        await jobIntentInsert(db, { id: gameId, kind: "game-sync", entityId: gameId });
-      }
-      if (scheduledAt.getUTCHours() === 3 && scheduledAt.getUTCMinutes() === 0) {
-        const inventoryId = `inventory-${controller.scheduledTime}`;
-        await jobIntentInsert(db, { id: inventoryId, kind: "maintenance", entityId: inventoryId });
-      }
-      if (
-        scheduledAt.getUTCDay() === 1 &&
-        scheduledAt.getUTCHours() === 4 &&
-        scheduledAt.getUTCMinutes() === 0
-      ) {
-        const pruneId = `prune-${controller.scheduledTime}-0`;
-        await jobIntentInsert(db, { id: pruneId, kind: "maintenance", entityId: pruneId });
-      }
-      const workflows = {
-        video: env.VIDEO_WORKFLOW,
-        maintenance: env.MAINTENANCE_WORKFLOW,
-        "game-sync": env.GAME_SYNC_WORKFLOW,
-      };
-      const monitoring = await monitorDispatchedJobs(db, workflows);
-      const dispatch = await createJobDispatcher(db, workflows).recover();
-      console.log({ event: "jobs_recovered", monitoring, dispatch });
+      await withDb(env, async (db) => {
+        const scheduledAt = new Date(controller.scheduledTime);
+        const recoveryId = `recover-${controller.scheduledTime}`;
+        await jobIntentInsert(db, { id: recoveryId, kind: "maintenance", entityId: recoveryId });
+        if (scheduledAt.getUTCHours() === 0 && scheduledAt.getUTCMinutes() === 0) {
+          const gameId = `games-${controller.scheduledTime}`;
+          await jobIntentInsert(db, { id: gameId, kind: "game-sync", entityId: gameId });
+        }
+        if (scheduledAt.getUTCHours() === 3 && scheduledAt.getUTCMinutes() === 0) {
+          const inventoryId = `inventory-${controller.scheduledTime}`;
+          await jobIntentInsert(db, {
+            id: inventoryId,
+            kind: "maintenance",
+            entityId: inventoryId,
+          });
+        }
+        if (
+          scheduledAt.getUTCDay() === 1 &&
+          scheduledAt.getUTCHours() === 4 &&
+          scheduledAt.getUTCMinutes() === 0
+        ) {
+          const pruneId = `prune-${controller.scheduledTime}-0`;
+          await jobIntentInsert(db, { id: pruneId, kind: "maintenance", entityId: pruneId });
+        }
+        const workflows = {
+          video: env.VIDEO_WORKFLOW,
+          maintenance: env.MAINTENANCE_WORKFLOW,
+          "game-sync": env.GAME_SYNC_WORKFLOW,
+        };
+        const monitoring = await monitorDispatchedJobs(db, workflows);
+        const dispatch = await createJobDispatcher(db, workflows).recover();
+        console.log({ event: "jobs_recovered", monitoring, dispatch });
+      });
     } catch {
       throw new Error("Scheduled job recovery is temporarily unavailable.");
     }
   },
-} satisfies ExportedHandler<JobsEnv>;
+} satisfies ExportedHandler<PgJobsEnv>;

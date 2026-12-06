@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createPgWorker } from "./pg-worker-harness.js";
+import { createPgWorker } from "./worker-harness.js";
 
 // A 1x1 transparent PNG.
 const PNG = new Uint8Array(

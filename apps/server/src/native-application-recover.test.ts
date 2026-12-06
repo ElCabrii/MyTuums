@@ -2,7 +2,7 @@ import { createServer, connect, type Server, type Socket } from "node:net";
 import { z } from "zod";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { pgTestAdminUrl } from "@my-tuums/db/pg/testing";
-import { createPgWorker } from "./pg-worker-harness.js";
+import { createPgWorker } from "./worker-harness.js";
 
 /**
  * The lead's identity fix, end to end in workerd: a database that is

@@ -5,15 +5,17 @@ import { defineConfig } from "vitest/config";
 // holds the runtime and artifact fixtures; deployment bundles must be built
 // before they run, and fixture entrypoints are never deployed.
 const postgres = [
-  "src/development-pg.test.ts",
-  "src/native-application-pg.test.ts",
-  "src/native-application-pg-down.test.ts",
-  "src/native-application-pg-recover.test.ts",
-  "src/native-load-pg.test.ts",
-  "src/native-maintenance-pg.test.ts",
-  "src/native-media-load-pg.test.ts",
-  "src/native-query-timeout-pg.test.ts",
-  "src/native-slow-db-pg.test.ts",
+  "src/development-platform.test.ts",
+  "src/native-application.test.ts",
+  "src/native-application-down.test.ts",
+  "src/native-application-recover.test.ts",
+  "src/native-load.test.ts",
+  "src/native-maintenance.test.ts",
+  "src/native-media-load.test.ts",
+  "src/native-query-timeout.test.ts",
+  "src/native-rpc-media.test.ts",
+  "src/native-auth-email.test.ts",
+  "src/native-slow-db.test.ts",
 ];
 
 const pure = [
@@ -22,7 +24,6 @@ const pure = [
   "src/worker-document.test.ts",
   "src/worker-request-handler.test.ts",
   "src/worker-response-headers.test.ts",
-  "worker/api.test.ts",
 ];
 
 export default defineConfig({

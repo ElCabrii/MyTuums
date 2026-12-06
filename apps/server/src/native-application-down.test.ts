@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { pgTestUrl } from "@my-tuums/db/pg/testing";
-import { createPgWorker } from "./pg-worker-harness.js";
+import { createPgWorker } from "./worker-harness.js";
 
 let worker: Awaited<ReturnType<typeof createPgWorker>>;
 

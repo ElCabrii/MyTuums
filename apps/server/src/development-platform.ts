@@ -1,38 +1,65 @@
-import { mkdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "tsup";
-import { Miniflare, Response as LocalResponse, type MiniflareWorkerConfig } from "miniflare";
-import { createDatabase } from "@my-tuums/db";
-import { runMigrations } from "@my-tuums/db/migrate";
+import { promisify } from "node:util";
+import { Miniflare, Response as LocalResponse, type WorkerOptions } from "miniflare";
+import { seedGamesFixture } from "@my-tuums/api/pg/games-fixture";
+import { createR2Storage } from "@my-tuums/api/cloudflare-app-pg";
+import { createPgDatabase, createPgPool } from "@my-tuums/db/pg";
 import { createLinkFetchTransport } from "../../../packages/api/src/link-card-node.js";
 import { createLinkFetchHandler, linkFetchRequestSchema } from "../../link-fetcher/src/handler.js";
 
-/** One owner for local app/jobs storage; no cloud config, secrets or test-suite state is loaded. */
-export async function createDevelopmentPlatform(directory: string, port = 3001) {
+const run = promisify(execFile);
+const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+
+/** Wrangler's bundling resolves pg's Node built-ins for workerd, as the E2E server does. */
+async function bundle(name: string, entry: string, outDir: string): Promise<string> {
+  const directory = join(outDir, name);
+  await mkdir(directory, { recursive: true });
+  const config = join(directory, "wrangler.jsonc");
+  await writeFile(
+    config,
+    JSON.stringify({
+      name: `development-${name}`,
+      main: entry,
+      compatibility_date: "2026-09-12",
+      compatibility_flags: ["nodejs_compat"],
+    }),
+  );
+  await run(
+    "pnpm",
+    ["exec", "wrangler", "deploy", "--dry-run", "--outdir", directory, "--config", config],
+    {
+      cwd: repoRoot,
+      env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+      timeout: 120_000,
+    },
+  );
+  return readFile(join(directory, basename(entry).replace(/\.ts$/u, ".js")), "utf8");
+}
+
+/**
+ * The loopback-only
+ * app/jobs composition, with one local database and no Stream.
+ */
+export async function createDevelopmentPlatform(
+  directory: string,
+  connectionString: string,
+  port = 3001,
+) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  const output = join(directory, "bundle");
-  await build({
-    config: false,
-    entry: {
-      app: fileURLToPath(new URL("../worker/development.ts", import.meta.url)),
-      jobs: fileURLToPath(new URL("../../jobs/src/index.ts", import.meta.url)),
-    },
-    platform: "neutral",
-    target: "es2022",
-    format: ["esm"],
-    bundle: true,
-    splitting: false,
-    noExternal: [/^(?!cloudflare:|node:)/],
-    external: [/^node:/, /^cloudflare:/],
-    esbuildOptions(options) {
-      options.conditions = ["workerd", "worker", "browser"];
-    },
-    outDir: output,
-    silent: true,
-  });
-  const database = { type: "d1", id: "mytuums_development_test" } as const;
-  const media = { type: "r2", name: "mytuums-development_test", jurisdiction: "eu" } as const;
+  const output = join(directory, "pg-bundle");
+  const app = await bundle(
+    "app",
+    fileURLToPath(new URL("../worker/development.ts", import.meta.url)),
+    output,
+  );
+  const jobs = await bundle(
+    "jobs",
+    fileURLToPath(new URL("../../jobs/src/index.ts", import.meta.url)),
+    output,
+  );
   const workflows = {
     VIDEO_WORKFLOW: {
       type: "workflow",
@@ -53,7 +80,7 @@ export async function createDevelopmentPlatform(directory: string, port = 3001) 
       exportName: "GameSyncWorkflow",
     },
   } as const;
-  async function config(name: string, module: string): Promise<MiniflareWorkerConfig> {
+  function config(name: string, module: string, contents: string): WorkerOptions["config"] {
     return {
       name,
       type: "worker",
@@ -61,12 +88,7 @@ export async function createDevelopmentPlatform(directory: string, port = 3001) 
       compatibilityFlags: ["nodejs_compat"],
       manifest: {
         mainModule: `${module}.js`,
-        modules: {
-          [`${module}.js`]: {
-            type: "esm",
-            contents: await readFile(join(output, `${module}.js`), "utf8"),
-          },
-        },
+        modules: { [`${module}.js`]: { type: "esm", contents } },
       },
     };
   }
@@ -79,15 +101,15 @@ export async function createDevelopmentPlatform(directory: string, port = 3001) 
     workers: [
       {
         config: {
-          ...(await config("development-app", "app")),
+          ...config("development-app", "app", app),
           exports: {
             RateLimitCounter: { type: "durable-object", storage: "sqlite" },
             AuthRateLimitCounter: { type: "durable-object", storage: "sqlite" },
             MessageHub: { type: "durable-object", storage: "sqlite" },
           },
           env: {
-            DB: database,
-            MEDIA: media,
+            DATABASE_URL: { type: "json", value: connectionString },
+            MEDIA: { type: "r2", name: "mytuums-development_test", jurisdiction: "eu" },
             IMAGES: { type: "images", dev: { remote: false } },
             API_COUNTERS: {
               type: "durable-object",
@@ -104,7 +126,7 @@ export async function createDevelopmentPlatform(directory: string, port = 3001) 
               worker: "development-app",
               exportName: "MessageHub",
             },
-            ...workflows,
+            MAINTENANCE_WORKFLOW: workflows.MAINTENANCE_WORKFLOW,
             LINK_FETCHER: {
               type: "fetcher",
               async handler(request) {
@@ -134,10 +156,10 @@ export async function createDevelopmentPlatform(directory: string, port = 3001) 
       },
       {
         config: {
-          ...(await config("development-jobs", "jobs")),
+          ...config("development-jobs", "jobs", jobs),
           env: {
-            DB: database,
-            MEDIA: media,
+            DATABASE_URL: { type: "json", value: connectionString },
+            MEDIA: { type: "r2", name: "mytuums-development_test", jurisdiction: "eu" },
             ...workflows,
             EMAIL: { type: "worker", worker: "development-app", exportName: "DevelopmentEmail" },
             STREAM: { type: "stream", dev: { remote: false } },
@@ -150,6 +172,7 @@ export async function createDevelopmentPlatform(directory: string, port = 3001) 
             },
             EMAIL_FROM: { type: "json", value: "noreply@mytuums.test" },
             WEB_ORIGIN: { type: "json", value: "http://localhost:5173" },
+            GAME_TRANSLATION_ENABLED: { type: "json", value: "false" },
           },
         },
         dev: {
@@ -163,12 +186,37 @@ export async function createDevelopmentPlatform(directory: string, port = 3001) 
   });
   try {
     await runtime.ready;
-    const db = createDatabase(await runtime.getD1Database("DB", "development-app"));
-    await runMigrations(
-      db,
-      fileURLToPath(new URL("../../../packages/db/drizzle-d1", import.meta.url)),
-    );
-    return { runtime, db, dispose: () => runtime.dispose() };
+    return {
+      runtime,
+      /** Seeds the committed game fixture and its covers into the running local stack. */
+      async seed(): Promise<void> {
+        const bucket = await runtime.getR2Bucket("MEDIA", "development-app");
+        const pool = createPgPool(connectionString);
+        try {
+          await seedGamesFixture({ db: createPgDatabase(pool), storage: createR2Storage(bucket) });
+        } finally {
+          await pool.end();
+        }
+      },
+      /**
+       * The database lives in a Docker volume every checkout shares, but the
+       * files live in this checkout. Seed again when a stored cover is missing here.
+       */
+      async coversMissing(): Promise<boolean> {
+        const bucket = await runtime.getR2Bucket("MEDIA", "development-app");
+        const pool = createPgPool(connectionString);
+        try {
+          const { rows } = await pool.query<{ path: string }>(
+            "select cover_media_path as path from game where cover_media_path is not null limit 1",
+          );
+          const path = rows[0]?.path;
+          return path !== undefined && !(await bucket.head(path.slice("/media/".length)));
+        } finally {
+          await pool.end();
+        }
+      },
+      dispose: () => runtime.dispose(),
+    };
   } catch (error) {
     await runtime.dispose();
     throw error;

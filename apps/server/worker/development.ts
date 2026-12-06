@@ -1,11 +1,11 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { createAuth, type OutgoingEmail } from "@my-tuums/auth";
-import { createDatabase } from "@my-tuums/db";
-import { createAppealTokenSigner, createR2Storage } from "@my-tuums/api/cloudflare-app";
+import type { OutgoingEmail } from "@my-tuums/auth";
+import { createPgAuth } from "@my-tuums/auth/pg";
+import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
+import { createAppealTokenSigner, createR2Storage } from "@my-tuums/api/cloudflare-app-pg";
 import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-limit";
 import { createMessageNotifier } from "@my-tuums/api/message-events";
-import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
-import { createWorkerApplication } from "./application.js";
+import { createWorkerApplicationPg } from "./application.js";
 import { createWorkerLinkTransport } from "./link-transport.js";
 import { RateLimitCounter } from "./rate-limit-counter.js";
 import { AuthRateLimitCounter } from "./auth-rate-limit-counter.js";
@@ -15,7 +15,7 @@ export { RateLimitCounter, AuthRateLimitCounter, MessageHub };
 const origin = "http://localhost:5173";
 const secret = "mytuums-local-development-only-not-a-hosted-secret";
 interface DevelopmentEnv {
-  DB: D1Database;
+  DATABASE_URL: string;
   MEDIA: R2Bucket;
   IMAGES: ImagesBinding;
   API_COUNTERS: DurableObjectNamespace<RateLimitCounter>;
@@ -40,34 +40,30 @@ export class DevelopmentEmail extends WorkerEntrypoint<DevelopmentEnv> {
 }
 
 async function application(env: DevelopmentEnv) {
-  const db = createDatabase(env.DB);
   const sendEmail = (email: OutgoingEmail) => captureEmail(env, email);
-  const auth = createAuth({
-    db,
-    origin,
-    secret,
-    sendEmail,
-    rateLimitStorage: createAuthRateLimitStorage(env.AUTH_COUNTERS),
-  });
-  return createWorkerApplication({
-    auth,
-    services: {
-      db,
-      webOrigin: origin,
-      storage: createR2Storage(env.MEDIA),
-      videoUploads: null,
-      videoJobs: null,
-      rateLimiter: createDistributedRateLimiter(env.API_COUNTERS),
-      emailSender: { send: sendEmail },
-      messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
-      appealToken: createAppealTokenSigner(secret),
-      linkTransport: createWorkerLinkTransport(env.LINK_FETCHER),
-    },
+  return createWorkerApplicationPg({
+    connectionString: env.DATABASE_URL,
+    createAuth: (db) =>
+      createPgAuth({
+        db,
+        origin,
+        secret,
+        sendEmail,
+        rateLimitStorage: createAuthRateLimitStorage(env.AUTH_COUNTERS),
+      }),
+    webOrigin: origin,
+    storage: createR2Storage(env.MEDIA),
+    rateLimiter: createDistributedRateLimiter(env.API_COUNTERS),
+    emailSender: { send: sendEmail },
+    messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
+    appealToken: createAppealTokenSigner(secret),
+    linkTransport: createWorkerLinkTransport(env.LINK_FETCHER),
+    videoWorkflow: null,
+    stream: null,
+    streamOrigins: [],
     messageHub: env.MESSAGE_HUB,
     bucket: env.MEDIA,
     images: env.IMAGES,
-    stream: null,
-    streamOrigins: [],
     access: null,
     assets: { fetch: () => Promise.resolve(new Response(null, { status: 404 })) },
   });
