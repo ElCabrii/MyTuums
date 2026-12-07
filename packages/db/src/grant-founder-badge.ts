@@ -41,4 +41,3 @@ export async function grantFounderBadgePg(db: PgDatabase, username: string): Pro
     return `${username}${target.name ? ` (${target.name})` : ""} is a Founder`;
   });
 }
-

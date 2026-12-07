@@ -1,5 +1,7 @@
 import { getClientIp } from "@my-tuums/auth/client-ip";
+import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { ORPCError, os } from "@orpc/server";
+import { z } from "zod";
 import {
   hasCompletedOnboarding,
   hasCurrentLegalConsent,
@@ -10,24 +12,94 @@ import type { Context } from "./context.js";
 import type { RateLimitPolicy } from "./rate-limit.js";
 import { roleAtLeast, type UserRole } from "./roles.js";
 
-const base = os.$context<Context>();
+/**
+ * Postgres cannot store U+0000 in a text column and cannot bind it as a
+ * parameter: SQLSTATE 22021 would surface as a 500. Every string anywhere in
+ * an input is therefore refused here, before any handler or query — nested
+ * objects and arrays included, File/Blob bytes excluded (they are not text).
+ * A NUL in a `q` search query is the one deliberate exception: search answers
+ * "no matches" (an empty list), exactly as it does on D1.
+ */
+export type InputTree =
+  | string
+  | number
+  | boolean
+  | bigint
+  | null
+  | undefined
+  | File
+  | Blob
+  | Date
+  | Map<string, InputTree>
+  | readonly InputTree[]
+  | { readonly [key: string]: InputTree };
+
+const STRING = z.string();
+const MAX_INPUT_DEPTH = 32;
+
+function isPlainObject(value: InputTree): value is { readonly [key: string]: InputTree } {
+  return (
+    value !== null &&
+    value !== undefined &&
+    Object.prototype.toString.call(value) === "[object Object]"
+  );
+}
+
+/** True when a NUL appears in any string of the input, at any depth. */
+export function containsNul(input: InputTree | undefined, depth = 0): boolean {
+  // Deeper than the walk allows is refused too: an input this tool cannot
+  // inspect is not one it can promise is NUL-free.
+  if (depth > MAX_INPUT_DEPTH) return true;
+  const string = STRING.safeParse(input);
+  if (string.success) return string.data.includes("\u0000");
+  // Bytes and non-plain values (File, Blob, Date, Map, class instances) are
+  // not text and are never walked.
+  if (
+    input instanceof File ||
+    input instanceof Blob ||
+    input instanceof Date ||
+    input instanceof Map
+  ) {
+    return false;
+  }
+  if (Array.isArray(input)) {
+    const items: readonly InputTree[] = input;
+    return items.some((item) => containsNul(item, depth + 1));
+  }
+  if (isPlainObject(input)) {
+    const record: { readonly [key: string]: InputTree } = input;
+    return Object.values(record).some((item) => containsNul(item, depth + 1));
+  }
+  return false;
+}
 
 /**
- * The session-less base procedure — the app's one public surface.
- *
- * Every procedure in this app is built from `protectedProcedure` (issue #36);
- * this export is the single exception, used by exactly one procedure
- * (`moderation.appealOpen`), which is capability-gated by an HMAC token
- * rather than by a session — a suspended or banned user cannot sign in, so
- * the appeal link in their email must work signed-out. The hole exists so a
- * banned account can be heard, not as a door: nothing else may build from it.
- *
- * The one procedure that does build from it is not unthrottled for that:
- * `appealOpen` consumes a budget keyed on the capability the caller
- * presented (see `rateLimitCapability` below) — the `rateLimit` middleware
- * cannot apply here because it keys on a session that this procedure has no
- * guarantee of.
+ * The procedures whose D1 answer to a NUL inside `q` is "no matches" rather
+ * than a refusal: the search surfaces, the two `q`-filtered feeds. They keep
+ * that D1 answer and therefore use the unguarded bases; every other procedure
+ * carries `noNulInput`.
  */
+export const NUL_QUERY_PROCEDURES = [
+  "search.typeahead",
+  "search.users",
+  "search.posts",
+  "post.list",
+  "game.list",
+  "moderation.searchUsers",
+] as const;
+
+export const noNulInput = os.$context<Context>().middleware((options) => {
+  // SAFETY: oRPC stores the schema-validated input on the middleware options;
+  // the base middleware's type omits the input generic.
+  const input = (options as { input?: InputTree }).input;
+  if (containsNul(input)) {
+    throw new ORPCError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
+  }
+  return options.next();
+});
+
+const base = os.$context<Context>();
+
 export const baseProcedure = base;
 
 /** The session user, once a session is guaranteed to exist — what `protectedProcedure` adds to `context.user`. */
@@ -272,3 +344,14 @@ export const moderatorProcedure = requireRole("moderator");
 
 /** Staff and above (staff, admin). */
 export const staffProcedure = requireRole("staff");
+
+/** `baseProcedure` with the central NUL input check, for every non-query procedure. */
+export const guardedBaseProcedure = baseProcedure.use(noNulInput);
+/** `protectedProcedure` with the central NUL input check. */
+export const guardedProtectedProcedure = protectedProcedure.use(noNulInput);
+/** `publicReadProcedure` with the central NUL input check. */
+export const guardedPublicReadProcedure = publicReadProcedure.use(noNulInput);
+/** `moderatorProcedure` with the central NUL input check. */
+export const guardedModeratorProcedure = moderatorProcedure.use(noNulInput);
+/** `staffProcedure` with the central NUL input check. */
+export const guardedStaffProcedure = staffProcedure.use(noNulInput);

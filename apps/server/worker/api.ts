@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { CORSPlugin, SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins";
 import { RPCHandler } from "@orpc/server/fetch";
-import { appRouter, type ApiServices, type Context } from "@my-tuums/api/cloudflare-app-pg";
+import { appRouter, type ApiServices, type Context } from "@my-tuums/api/cloudflare-app";
 import { z } from "zod";
 
 /** The content-free record of one unexpected procedure failure. */

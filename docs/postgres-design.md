@@ -139,7 +139,7 @@ set running_id = $1, lease_until = clock_timestamp() + interval '30 minutes'
 
 **JSON.** `jsonb` for real documents (`feed_rank_snapshot.items`); `text[]` for a list read as a whole (`game.genres`). Do not parse a JSON string: the driver already returns an object.
 
-**Counts.** `count(*)` is bigint and arrives as text. One parser in `packages/db/src/pg/client.ts` turns every int8 into a number, so no caller writes `Number(...)`.
+**Counts.** `count(*)` is bigint and arrives as text. One parser in `packages/db/src/index.ts` turns every int8 into a number, so no caller writes `Number(...)`.
 
 **Conditional writes.** Let one statement decide. Favourites insert with `onConflictDoNothing()`; the catalog skips an unchanged row with a `setWhere`:
 

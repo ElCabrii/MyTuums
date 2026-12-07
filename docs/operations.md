@@ -142,7 +142,7 @@ marker and the migration history. PlanetScale generates the login's name — a
 managed login looks like `pscale_api_<id>` (preview is
 `pscale_api_ebowcjhh0opt`; production is `mytuums_production_app`) — so read it
 back and record it as `appRole` in `packages/db/pg-environments.json`; never
-assume a name such as `mytuums_preview_app`. `pnpm db:grant:pg` grants exactly
+assume a name such as `mytuums_preview_app`. `pnpm db:grant` grants exactly
 what the app needs. No password is handled by the repository.
 
 GitHub Actions runs that same command after the target's required checks
@@ -287,12 +287,12 @@ Postgres maintenance uses the migration login's direct address in
 migrations, then grant the app login and record the environment marker:
 
 ```bash
-MIGRATION_DATABASE_URL=... pnpm db:migrate:pg --environment=preview
-MIGRATION_DATABASE_URL=... pnpm db:grant:pg --app-role=pscale_api_ebowcjhh0opt --environment=preview
-MIGRATION_DATABASE_URL=... pnpm db:grant:pg --app-role=mytuums_production_app --environment=production
+MIGRATION_DATABASE_URL=... pnpm db:migrate --environment=preview
+MIGRATION_DATABASE_URL=... pnpm db:grant --app-role=pscale_api_ebowcjhh0opt --environment=preview
+MIGRATION_DATABASE_URL=... pnpm db:grant --app-role=mytuums_production_app --environment=production
 ```
 
-`pnpm db:grant:pg` refuses a pooled address, asks the operator to type the
+`pnpm db:grant` refuses a pooled address, asks the operator to type the
 database host, and is idempotent; rerunning it changes nothing. A later
 migration's tables are covered by the default privileges it records.
 
@@ -302,8 +302,8 @@ database). It checks both the host and the branch id after the dot in the login
 against `packages/db/pg-environments.json`, so preview and production — which
 share a host — cannot be confused. The typed confirmation is
 `<environment> <branch id>` (for example `preview 5cvdpl88im3b`), never a
-password. This covers `db:migrate:pg`, `db:grant:pg`, `db:copy:pg`,
-`db:promote:pg`, `db:grant:founder:pg`, `prune:notifications:pg` and the
+password. This covers `db:migrate`, `db:grant`, `db:copy`,
+`db:promote`, `db:grant:founder`, `prune:notifications` and the
 `reconcile:media`/game pg tools.
 
 Every database change must also work with the previous application version:
@@ -313,7 +313,6 @@ deploy fails after migrations were applied, fix the cause and rerun the
 deployment; never undo a schema change by hand. D1 applies all waiting migrations
 together or none. A failed run reports only a SQLite error code, never the file or
 SQL.
-
 
 ## Observability
 

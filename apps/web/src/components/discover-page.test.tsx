@@ -28,7 +28,8 @@ describe("DiscoverPage", () => {
     queryFixtures(queryClient).postList.data(
       [
         makePostListPage({
-          items: [makePost({ content: "A community post" })],
+          // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+          items: [makePost({ content: "A community post" }) as never],
           nextCursor: "cursor-1",
           ranking: makeRanking({ suggestions: [] }),
         }),
@@ -178,7 +179,8 @@ describe("DiscoverPage", () => {
     queryFixtures(queryClient).postList.data(
       [
         makePostListPage({
-          items: [makePost({ content: "A community post" })],
+          // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+          items: [makePost({ content: "A community post" }) as never],
           nextCursor: null,
           ranking: makeRanking({
             suggestions: [
@@ -214,7 +216,8 @@ describe("DiscoverPage", () => {
     queryFixtures(queryClient).postList.data(
       [
         makePostListPage({
-          items: [makePost({ content: "A community post" })],
+          // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+          items: [makePost({ content: "A community post" }) as never],
           nextCursor: null,
           ranking: makeRanking({
             suggestions: [
@@ -255,7 +258,8 @@ describe("DiscoverPage", () => {
     queryFixtures(queryClient).postList.data(
       [
         makePostListPage({
-          items: [makePost({ content: "A community post" })],
+          // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+          items: [makePost({ content: "A community post" }) as never],
           nextCursor: null,
           ranking: makeRanking({ hasInterests: false, suggestions: [] }),
         }),

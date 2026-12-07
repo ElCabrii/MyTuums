@@ -42,7 +42,7 @@ import {
   createAppealTokenSigner,
   createPushSender,
   deliverPushNotifications,
-} from "@my-tuums/api/cloudflare-jobs-pg";
+} from "@my-tuums/api/cloudflare-jobs";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { translateGameSummary } from "./translate-summary.js";
 

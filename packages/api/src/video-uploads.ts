@@ -1,13 +1,36 @@
 import { and, desc, eq, notInArray, sql } from "drizzle-orm";
-import type { Database } from "@my-tuums/db";
+import type { PgDatabase } from "@my-tuums/db";
 import { video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
-import { submitVideo, VideoLifecycleError } from "./video-lifecycle.js";
-import type { JobDispatcher } from "./jobs.js";
-import type { StreamService } from "./stream.js";
 import { VIDEO_MAX_BYTES, VIDEO_MAX_UNFINISHED_UPLOADS } from "./constants.js";
+import type { StreamService } from "./stream.js";
+import type { JobDispatcher } from "./jobs.js";
+import { submitVideo, VideoLifecycleError } from "./video-lifecycle.js";
+import { withTransactionRetry, type PgTx } from "./transactions.js";
+
+const timestamp = sql`date_trunc('milliseconds', clock_timestamp())`;
+
+/** Lock the owner first (users by ID), then its video, in that order. */
+async function lockVideo(tx: PgTx, id: string, authorId: string) {
+  await tx.execute(sql`select id from "user" where id = ${authorId} for no key update`);
+  const locked = await tx.execute<{
+    id: string;
+    author_id: string | null;
+    state: typeof video.$inferSelect.state;
+    stream_creator_id: string;
+    stream_uid: string | null;
+    upload_url: string | null;
+    byte_size: number;
+    post_id: string | null;
+    expires_at: Date;
+  }>(sql`
+    select id, author_id, state, stream_creator_id, stream_uid, upload_url, byte_size,
+      post_id, expires_at
+    from video where id = ${id} for no key update`);
+  return locked.rows[0];
+}
 
 /** Native Stream uploads; post text is stored only by explicit submission. */
-export function createVideoUploads(db: Database, stream: StreamService, jobs: JobDispatcher) {
+export function createVideoUploads(db: PgDatabase, stream: StreamService, jobs: JobDispatcher) {
   async function owned(id: string, authorId: string) {
     const [row] = await db
       .select()
@@ -22,30 +45,34 @@ export function createVideoUploads(db: Database, stream: StreamService, jobs: Jo
   }
 
   async function cancel(id: string, authorId: string): Promise<void> {
-    const [before] = await db.batch([
-      db
-        .select({ state: video.state })
-        .from(video)
-        .where(and(eq(video.id, id), eq(video.authorId, authorId))),
-      db
-        .update(video)
-        .set({
-          state: "cancelled",
-          uploadUrl: null,
-          playback: null,
-        })
-        .where(
-          and(
-            eq(video.id, id),
-            eq(video.authorId, authorId),
-            notInArray(video.state, ["published", "failed", "cancelled", "deleted"]),
-          ),
-        ),
-      db.delete(videoSubmission).where(sql`${videoSubmission.videoId} in (select id from video
-        where id = ${id} and author_id = ${authorId} and state = 'cancelled')`),
-    ]);
-    if (!before[0]) throw new VideoLifecycleError("not_found");
-    if (before[0].state === "published") throw new VideoLifecycleError("unavailable");
+    await withTransactionRetry(() =>
+      db.transaction(async (tx) => {
+        const row = await lockVideo(tx, id, authorId);
+        if (!row || row.author_id !== authorId) throw new VideoLifecycleError("not_found");
+        if (row.state === "published") throw new VideoLifecycleError("unavailable");
+        await tx
+          .update(video)
+          .set({
+            state: "cancelled",
+            uploadUrl: null,
+            playbackWidth: null,
+            playbackHeight: null,
+            playbackDurationSeconds: null,
+            playbackCaptionLanguage: null,
+          })
+          .where(
+            and(
+              eq(video.id, id),
+              eq(video.authorId, authorId),
+              notInArray(video.state, ["published", "failed", "cancelled", "deleted"]),
+            ),
+          );
+        await tx.delete(videoSubmission).where(
+          sql`${videoSubmission.videoId} in (select id from video
+              where id = ${id} and author_id = ${authorId} and state = 'cancelled')`,
+        );
+      }),
+    );
   }
 
   return {
@@ -53,48 +80,69 @@ export function createVideoUploads(db: Database, stream: StreamService, jobs: Jo
       if (!Number.isSafeInteger(byteSize) || byteSize <= 0 || byteSize > VIDEO_MAX_BYTES)
         throw new VideoLifecycleError("unavailable");
       const id = crypto.randomUUID();
-      const now = sql`cast(unixepoch('subsec') * 1000 as integer)`;
-      // One statement counts and inserts, so two requests at once cannot both take the
-      // last place. INSERT SELECT follows the video schema's column order.
-      const [row] = await db
-        .insert(video)
-        .select(
-          sql`select ${id}, ${authorId}, null, 'uploading', ${byteSize}, ${stream.creatorId(id)},
-          null, null, null, ${now} + 86400000, ${now}
-          where (select count(*) from video where author_id = ${authorId} and state = 'uploading'
-            and expires_at > ${now}) < ${VIDEO_MAX_UNFINISHED_UPLOADS}`,
-        )
-        .returning();
-      if (!row) throw new VideoLifecycleError("limit");
+      // Lock the owner, then count and insert in the same transaction, so two
+      // requests at once cannot both take the last place.
+      const created = await withTransactionRetry(() =>
+        db.transaction(async (tx) => {
+          const author = await tx.execute(
+            sql`select id from "user" where id = ${authorId} for no key update`,
+          );
+          if (!author.rows[0]) throw new VideoLifecycleError("not_found");
+          const counted = await tx.execute<{ n: number }>(sql`
+            select count(*)::int as n from video
+            where author_id = ${authorId} and state = 'uploading'
+              and expires_at > ${timestamp}`);
+          if ((counted.rows[0]?.n ?? 0) >= VIDEO_MAX_UNFINISHED_UPLOADS) return null;
+          const [row] = await tx
+            .insert(video)
+            .values({
+              id,
+              authorId,
+              state: "uploading",
+              byteSize,
+              streamCreatorId: stream.creatorId(id),
+              expiresAt: sql`${timestamp} + interval '1 day'`,
+              createdAt: sql`${timestamp}`,
+            })
+            .returning();
+          return row ?? null;
+        }),
+      );
+      if (!created) throw new VideoLifecycleError("limit");
+
       try {
-        const capability = await stream.createUpload(id, byteSize, row.expiresAt);
-        const registered = await db
-          .update(video)
-          .set({ streamUid: capability.uid, uploadUrl: capability.uploadUrl })
-          .where(
-            and(
-              eq(video.id, id),
-              eq(video.authorId, authorId),
-              eq(video.state, "uploading"),
-              sql`${video.expiresAt} > cast(unixepoch('subsec') * 1000 as integer)`,
-            ),
-          )
-          .returning({ id: video.id });
+        const capability = await stream.createUpload(id, byteSize, created.expiresAt);
+        const registered = await withTransactionRetry(() =>
+          db
+            .update(video)
+            .set({ streamUid: capability.uid, uploadUrl: capability.uploadUrl })
+            .where(
+              and(
+                eq(video.id, id),
+                eq(video.authorId, authorId),
+                eq(video.state, "uploading"),
+                sql`${video.expiresAt} > ${timestamp}`,
+              ),
+            )
+            .returning({ id: video.id }),
+        );
         if (!registered.length) {
           // Account deletion/cleanup can win while Stream is creating the resource.
           await db
             .insert(videoCleanup)
-            .values({ videoId: id, prefix: `stream-upload/${id}`, streamUid: capability.uid })
+            .values({
+              videoId: id,
+              streamUid: capability.uid,
+              nextAttemptAt: sql`${timestamp}`,
+              createdAt: sql`${timestamp}`,
+            })
             .onConflictDoUpdate({
-              target: videoCleanup.prefix,
-              set: {
-                streamUid: capability.uid,
-                nextAttemptAt: sql`cast(unixepoch('subsec') * 1000 as integer)`,
-              },
+              target: videoCleanup.videoId,
+              set: { streamUid: capability.uid, nextAttemptAt: sql`${timestamp}` },
             });
           throw new VideoLifecycleError("unavailable");
         }
-        return { id, byteSize, expiresAt: row.expiresAt };
+        return { id, byteSize, expiresAt: created.expiresAt };
       } catch (error) {
         // Even an unknown provider UID is recoverable through the pre-recorded creator ID.
         await cancel(id, authorId).catch(() => {
@@ -124,17 +172,19 @@ export function createVideoUploads(db: Database, stream: StreamService, jobs: Jo
         throw new VideoLifecycleError("unavailable");
       }
       if (!status.uploaded) throw new VideoLifecycleError("not_ready");
-      await db
-        .update(video)
-        .set({ state: "uploaded", uploadUrl: null })
-        .where(
-          and(
-            eq(video.id, id),
-            eq(video.authorId, authorId),
-            eq(video.state, "uploading"),
-            sql`${video.expiresAt} > cast(unixepoch('subsec') * 1000 as integer)`,
+      await withTransactionRetry(() =>
+        db
+          .update(video)
+          .set({ state: "uploaded", uploadUrl: null })
+          .where(
+            and(
+              eq(video.id, id),
+              eq(video.authorId, authorId),
+              eq(video.state, "uploading"),
+              sql`${video.expiresAt} > ${timestamp}`,
+            ),
           ),
-        );
+      );
       const current = await owned(id, authorId);
       if (current.state === "uploading") throw new VideoLifecycleError("not_ready");
       return { id, state: current.state };

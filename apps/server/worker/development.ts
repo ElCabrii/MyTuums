@@ -2,7 +2,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import type { OutgoingEmail } from "@my-tuums/auth";
 import { createAuth } from "@my-tuums/auth";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
-import { createAppealTokenSigner, createR2Storage } from "@my-tuums/api/cloudflare-app-pg";
+import { createAppealTokenSigner, createR2Storage } from "@my-tuums/api/cloudflare-app";
 import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-limit";
 import { createMessageNotifier } from "@my-tuums/api/message-events";
 import { createWorkerApplicationPg } from "./application.js";

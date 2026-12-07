@@ -642,7 +642,7 @@ view-history store to leak.
 ## Test and environment isolation
 
 - **Native test resources are isolated and named with `_test`.**
-  `packages/db/src/testing/d1.ts` creates ephemeral D1 runtimes; E2E's explicit
+  `packages/db/src/testing/index.ts` creates ephemeral D1 runtimes; E2E's explicit
   database/bucket names and persistence roots are guarded by
   `e2e/support/platform.ts`. No test selects a production URL or remote bucket.
   Maintenance tools separately validate the selected environment's exact

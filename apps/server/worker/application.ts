@@ -13,7 +13,7 @@ import {
   resolveVideoMedia,
   type JobWorkflow,
   type StreamService,
-} from "@my-tuums/api/cloudflare-app-pg";
+} from "@my-tuums/api/cloudflare-app";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { createAccessVerifier } from "../src/access.js";
 import { createPublicHeadTransform } from "../src/public-heads.js";

@@ -1,0 +1,1673 @@
+{
+  "moderation.equivalence.test.ts:555": [
+    [
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+                "name": "Mod Four",
+                "username": "eq-reporter",
+                "displayUsername": "eq-reporter",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role2",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+                "name": "Mod Five",
+                "username": "eq-tie",
+                "displayUsername": "eq-tie",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjA0LjAwMFoiLCJpZCI6IlRIUVZmOWlUbXBCTW5TbWJkQVhhR21KUk16ZTZzSkZqIn0"
+      },
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+            "newestAt": "2026-06-01T12:00:03.000Z",
+            "reportCount": 1,
+            "reasons": ["underage"],
+            "appeals": [],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+                "name": "Banned Seven",
+                "username": "eq-banned",
+                "displayUsername": "eq-banned",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [
+              {
+                "id": "eq-appeal-suspend",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:02.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": "2026-12-07T04:09:51.108Z"
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6IjZieURqbERtekFXallWbXVJSWFna3laa3VoUGhZREpsIn0"
+      },
+      {
+        "items": [
+          {
+            "targetType": "message",
+            "targetId": "00000000-0000-4000-8000-000000000006",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "message",
+              "excerpt": "reported message",
+              "truncated": false,
+              "deleted": false,
+              "sender": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          },
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000003",
+            "newestAt": "2026-06-01T12:00:01.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "deleted words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [],
+              "author": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000002",
+            "newestAt": "2026-06-01T12:00:00.000Z",
+            "reportCount": 2,
+            "reasons": ["spam", "harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "live words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [
+                {
+                  "id": "eq-attachment",
+                  "url": "/media/posts/eq/live.png",
+                  "position": 0,
+                  "contentType": "image/png",
+                  "byteSize": 24,
+                  "width": 2,
+                  "height": 2
+                }
+              ],
+              "author": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+                "name": "Mod Four",
+                "username": "eq-reporter",
+                "displayUsername": "eq-reporter",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role2",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+                "name": "Mod Five",
+                "username": "eq-tie",
+                "displayUsername": "eq-tie",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjA0LjAwMFoiLCJpZCI6IlRIUVZmOWlUbXBCTW5TbWJkQVhhR21KUk16ZTZzSkZqIn0"
+      },
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+            "newestAt": "2026-06-01T12:00:03.000Z",
+            "reportCount": 1,
+            "reasons": ["underage"],
+            "appeals": [],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+                "name": "Banned Seven",
+                "username": "eq-banned",
+                "displayUsername": "eq-banned",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [
+              {
+                "id": "eq-appeal-suspend",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:02.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": "2026-12-07T04:09:51.108Z"
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6IjZieURqbERtekFXallWbXVJSWFna3laa3VoUGhZREpsIn0"
+      },
+      {
+        "items": [
+          {
+            "targetType": "message",
+            "targetId": "00000000-0000-4000-8000-000000000006",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "message",
+              "excerpt": "reported message",
+              "truncated": false,
+              "deleted": false,
+              "sender": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          },
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000003",
+            "newestAt": "2026-06-01T12:00:01.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "deleted words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [],
+              "author": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000002",
+            "newestAt": "2026-06-01T12:00:00.000Z",
+            "reportCount": 2,
+            "reasons": ["spam", "harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "live words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [
+                {
+                  "id": "eq-attachment",
+                  "url": "/media/posts/eq/live.png",
+                  "position": 0,
+                  "contentType": "image/png",
+                  "byteSize": 24,
+                  "width": 2,
+                  "height": 2
+                }
+              ],
+              "author": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+                "name": "Mod Four",
+                "username": "eq-reporter",
+                "displayUsername": "eq-reporter",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role2",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+                "name": "Mod Five",
+                "username": "eq-tie",
+                "displayUsername": "eq-tie",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjA0LjAwMFoiLCJpZCI6IlRIUVZmOWlUbXBCTW5TbWJkQVhhR21KUk16ZTZzSkZqIn0"
+      },
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+            "newestAt": "2026-06-01T12:00:03.000Z",
+            "reportCount": 1,
+            "reasons": ["underage"],
+            "appeals": [],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+                "name": "Banned Seven",
+                "username": "eq-banned",
+                "displayUsername": "eq-banned",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [
+              {
+                "id": "eq-appeal-suspend",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:02.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": "2026-12-07T04:09:51.108Z"
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6IjZieURqbERtekFXallWbXVJSWFna3laa3VoUGhZREpsIn0"
+      },
+      {
+        "items": [
+          {
+            "targetType": "message",
+            "targetId": "00000000-0000-4000-8000-000000000006",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "message",
+              "excerpt": "reported message",
+              "truncated": false,
+              "deleted": false,
+              "sender": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          },
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000003",
+            "newestAt": "2026-06-01T12:00:01.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "deleted words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [],
+              "author": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000002",
+            "newestAt": "2026-06-01T12:00:00.000Z",
+            "reportCount": 2,
+            "reasons": ["spam", "harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "live words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [
+                {
+                  "id": "eq-attachment",
+                  "url": "/media/posts/eq/live.png",
+                  "position": 0,
+                  "contentType": "image/png",
+                  "byteSize": 24,
+                  "width": 2,
+                  "height": 2
+                }
+              ],
+              "author": {
+                "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ]
+  ],
+  "moderation.equivalence.test.ts:577": [
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000002",
+      "reports": [
+        {
+          "reporterId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+          "reason": "spam",
+          "snapshotContent": "live words",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        },
+        {
+          "reporterId": "H4RE6eBPMYkotjk8XEGSFCGW8dBtPUbZ",
+          "reason": "harassment",
+          "snapshotContent": "live words",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000002",
+        "content": "live words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [
+          {
+            "id": "eq-attachment",
+            "url": "/media/posts/eq/live.png",
+            "position": 0,
+            "contentType": "image/png",
+            "byteSize": 24,
+            "width": 2,
+            "height": 2
+          }
+        ],
+        "author": {
+          "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [
+          {
+            "content": "oldest live words",
+            "createdAt": "2026-06-01T12:00:00.000Z"
+          },
+          {
+            "content": "older live words",
+            "createdAt": "2026-06-01T12:00:00.000Z"
+          }
+        ],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000001",
+      "reports": [
+        {
+          "reporterId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+          "reason": "harassment",
+          "snapshotContent": "removed words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": "2026-06-01T12:00:02.000Z",
+          "resolvedBy": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+          "resolvedOutcome": "actioned",
+          "resolutionNote": "spam"
+        },
+        {
+          "reporterId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+          "reason": "spam",
+          "snapshotContent": "removed words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": "2026-06-01T12:00:02.000Z",
+          "resolvedBy": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+          "resolvedOutcome": "actioned",
+          "resolutionNote": "spam"
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "content": "removed words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": "2026-06-01T12:00:01.000Z",
+        "removedBy": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+        "removedReason": "spam",
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000003",
+      "reports": [
+        {
+          "reporterId": "H4RE6eBPMYkotjk8XEGSFCGW8dBtPUbZ",
+          "reason": "spam",
+          "snapshotContent": "deleted words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000003",
+        "content": "deleted words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000004",
+      "reports": [],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "content": "quote words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": "00000000-0000-4000-8000-000000000002",
+        "quoted": {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "content": "live words",
+          "removed": false,
+          "deleted": false,
+          "removedReason": null,
+          "attachments": [
+            {
+              "id": "eq-attachment",
+              "url": "/media/posts/eq/live.png",
+              "position": 0,
+              "contentType": "image/png",
+              "byteSize": 24,
+              "width": 2,
+              "height": 2
+            }
+          ],
+          "author": {
+            "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "name": "Subject Six",
+            "username": "eq-subject",
+            "displayUsername": "eq-subject",
+            "image": null
+          },
+          "editHistory": [
+            {
+              "content": "oldest live words",
+              "createdAt": "2026-06-01T12:00:00.000Z"
+            },
+            {
+              "content": "older live words",
+              "createdAt": "2026-06-01T12:00:00.000Z"
+            }
+          ],
+          "editHistoryTruncated": false
+        },
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+          "name": "Mod Four",
+          "username": "eq-reporter",
+          "displayUsername": "eq-reporter",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "user",
+      "targetId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+      "reports": [
+        {
+          "reporterId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+          "reason": "spam",
+          "snapshotContent": null,
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [
+        {
+          "id": "eq-appeal-suspend",
+          "reason": "please",
+          "createdAt": "2026-06-01T12:00:02.000Z",
+          "status": "open"
+        }
+      ],
+      "target": {
+        "kind": "user",
+        "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+        "name": "Subject Six",
+        "username": "eq-subject",
+        "displayUsername": "eq-subject",
+        "image": null,
+        "bio": null,
+        "bannerImage": null,
+        "createdAt": "2026-12-07T03:09:50.810Z",
+        "isPrivate": false,
+        "role": "user",
+        "banned": true,
+        "banExpires": "2026-12-07T04:09:51.108Z",
+        "banReason": "spam"
+      }
+    },
+    {
+      "targetType": "user",
+      "targetId": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+      "reports": [
+        {
+          "reporterId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+          "reason": "underage",
+          "snapshotContent": null,
+          "createdAt": "2026-06-01T12:00:03.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "user",
+        "id": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+        "name": "Banned Seven",
+        "username": "eq-banned",
+        "displayUsername": "eq-banned",
+        "image": null,
+        "bio": null,
+        "bannerImage": null,
+        "createdAt": "2026-12-07T03:09:50.873Z",
+        "isPrivate": false,
+        "role": "user",
+        "banned": true,
+        "banExpires": null,
+        "banReason": "abuse"
+      }
+    },
+    {
+      "targetType": "message",
+      "targetId": "00000000-0000-4000-8000-000000000006",
+      "reports": [
+        {
+          "reporterId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+          "reason": "harassment",
+          "snapshotContent": "{\"version\":1,\"reportedMessageId\":\"00000000-0000-4000-8000-000000000006\",\"messages\":[{\"id\":\"00000000-0000-4000-8000-000000000006\",\"senderId\":\"6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl\",\"senderHandle\":\"eq-subject\",\"body\":\"reported message\",\"createdAt\":\"2026-06-01T12:00:00.000Z\"}]}",
+          "createdAt": "2026-06-01T12:00:02.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "message",
+        "message": {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "conversationId": "00000000-0000-4000-8000-000000000007",
+          "body": "reported message",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "deletedAt": null,
+          "sender": {
+            "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "name": "Subject Six",
+            "username": "eq-subject",
+            "displayUsername": "eq-subject",
+            "image": null
+          },
+          "senderBanned": true,
+          "senderBanExpires": "2026-12-07T04:09:51.108Z"
+        },
+        "sender": {
+          "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "senderBanned": true,
+        "senderBanExpires": "2026-12-07T04:09:51.108Z",
+        "evidence": [
+          {
+            "reporterId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+            "snapshot": {
+              "version": 1,
+              "reportedMessageId": "00000000-0000-4000-8000-000000000006",
+              "messages": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000006",
+                  "senderId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                  "senderHandle": "eq-subject",
+                  "body": "reported message",
+                  "createdAt": "2026-06-01T12:00:00.000Z"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000002",
+      "reports": [
+        {
+          "reporterId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+          "reason": "spam",
+          "snapshotContent": "live words",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        },
+        {
+          "reporterId": "H4RE6eBPMYkotjk8XEGSFCGW8dBtPUbZ",
+          "reason": "harassment",
+          "snapshotContent": "live words",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000002",
+        "content": "live words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [
+          {
+            "id": "eq-attachment",
+            "url": "/media/posts/eq/live.png",
+            "position": 0,
+            "contentType": "image/png",
+            "byteSize": 24,
+            "width": 2,
+            "height": 2
+          }
+        ],
+        "author": {
+          "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [
+          {
+            "content": "oldest live words",
+            "createdAt": "2026-06-01T12:00:00.000Z"
+          },
+          {
+            "content": "older live words",
+            "createdAt": "2026-06-01T12:00:00.000Z"
+          }
+        ],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000001",
+      "reports": [
+        {
+          "reporterId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+          "reason": "harassment",
+          "snapshotContent": "removed words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": "2026-06-01T12:00:02.000Z",
+          "resolvedBy": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+          "resolvedOutcome": "actioned",
+          "resolutionNote": "spam"
+        },
+        {
+          "reporterId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+          "reason": "spam",
+          "snapshotContent": "removed words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": "2026-06-01T12:00:02.000Z",
+          "resolvedBy": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+          "resolvedOutcome": "actioned",
+          "resolutionNote": "spam"
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "content": "removed words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": "2026-06-01T12:00:01.000Z",
+        "removedBy": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+        "removedReason": "spam",
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000003",
+      "reports": [
+        {
+          "reporterId": "H4RE6eBPMYkotjk8XEGSFCGW8dBtPUbZ",
+          "reason": "spam",
+          "snapshotContent": "deleted words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000003",
+        "content": "deleted words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000004",
+      "reports": [],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "content": "quote words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": "00000000-0000-4000-8000-000000000002",
+        "quoted": {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "content": "live words",
+          "removed": false,
+          "deleted": false,
+          "removedReason": null,
+          "attachments": [
+            {
+              "id": "eq-attachment",
+              "url": "/media/posts/eq/live.png",
+              "position": 0,
+              "contentType": "image/png",
+              "byteSize": 24,
+              "width": 2,
+              "height": 2
+            }
+          ],
+          "author": {
+            "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "name": "Subject Six",
+            "username": "eq-subject",
+            "displayUsername": "eq-subject",
+            "image": null
+          },
+          "editHistory": [
+            {
+              "content": "oldest live words",
+              "createdAt": "2026-06-01T12:00:00.000Z"
+            },
+            {
+              "content": "older live words",
+              "createdAt": "2026-06-01T12:00:00.000Z"
+            }
+          ],
+          "editHistoryTruncated": false
+        },
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+          "name": "Mod Four",
+          "username": "eq-reporter",
+          "displayUsername": "eq-reporter",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "user",
+      "targetId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+      "reports": [
+        {
+          "reporterId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+          "reason": "spam",
+          "snapshotContent": null,
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [
+        {
+          "id": "eq-appeal-suspend",
+          "reason": "please",
+          "createdAt": "2026-06-01T12:00:02.000Z",
+          "status": "open"
+        }
+      ],
+      "target": {
+        "kind": "user",
+        "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+        "name": "Subject Six",
+        "username": "eq-subject",
+        "displayUsername": "eq-subject",
+        "image": null,
+        "bio": null,
+        "bannerImage": null,
+        "createdAt": "2026-12-07T03:09:50.810Z",
+        "isPrivate": false,
+        "role": "user",
+        "banned": true,
+        "banExpires": "2026-12-07T04:09:51.108Z",
+        "banReason": "spam"
+      }
+    },
+    {
+      "targetType": "user",
+      "targetId": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+      "reports": [
+        {
+          "reporterId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+          "reason": "underage",
+          "snapshotContent": null,
+          "createdAt": "2026-06-01T12:00:03.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "user",
+        "id": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+        "name": "Banned Seven",
+        "username": "eq-banned",
+        "displayUsername": "eq-banned",
+        "image": null,
+        "bio": null,
+        "bannerImage": null,
+        "createdAt": "2026-12-07T03:09:50.873Z",
+        "isPrivate": false,
+        "role": "user",
+        "banned": true,
+        "banExpires": null,
+        "banReason": "abuse"
+      }
+    },
+    {
+      "targetType": "message",
+      "targetId": "00000000-0000-4000-8000-000000000006",
+      "reports": [
+        {
+          "reporterId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+          "reason": "harassment",
+          "snapshotContent": "{\"version\":1,\"reportedMessageId\":\"00000000-0000-4000-8000-000000000006\",\"messages\":[{\"id\":\"00000000-0000-4000-8000-000000000006\",\"senderId\":\"6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl\",\"senderHandle\":\"eq-subject\",\"body\":\"reported message\",\"createdAt\":\"2026-06-01T12:00:00.000Z\"}]}",
+          "createdAt": "2026-06-01T12:00:02.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "message",
+        "message": {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "conversationId": "00000000-0000-4000-8000-000000000007",
+          "body": "reported message",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "deletedAt": null,
+          "sender": {
+            "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "name": "Subject Six",
+            "username": "eq-subject",
+            "displayUsername": "eq-subject",
+            "image": null
+          },
+          "senderBanned": true,
+          "senderBanExpires": "2026-12-07T04:09:51.108Z"
+        },
+        "sender": {
+          "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "senderBanned": true,
+        "senderBanExpires": "2026-12-07T04:09:51.108Z",
+        "evidence": [
+          {
+            "reporterId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+            "snapshot": {
+              "version": 1,
+              "reportedMessageId": "00000000-0000-4000-8000-000000000006",
+              "messages": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000006",
+                  "senderId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+                  "senderHandle": "eq-subject",
+                  "body": "reported message",
+                  "createdAt": "2026-06-01T12:00:00.000Z"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "moderation.equivalence.test.ts:602": [
+    [
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-00000000000d",
+            "action": "case_resolved",
+            "actorId": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "reason": null,
+            "note": null,
+            "details": {
+              "outcome": "dismissed",
+              "reporterCount": 1
+            },
+            "createdAt": "2026-06-01T12:00:05.000Z",
+            "actor": {
+              "id": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": {
+              "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+              "name": "Subject Six",
+              "username": "eq-subject",
+              "displayUsername": "eq-subject",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-00000000000b",
+            "action": "role_changed",
+            "actorId": "cYsRI5nzDOuE01HXyMNm0SAUoFl1qlGS",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+            "reason": null,
+            "note": null,
+            "details": {
+              "oldRole": "user",
+              "newRole": "moderator"
+            },
+            "createdAt": "2026-06-01T12:00:04.000Z",
+            "actor": {
+              "id": "cYsRI5nzDOuE01HXyMNm0SAUoFl1qlGS",
+              "name": "Admin One",
+              "username": "eq-admin",
+              "displayUsername": "eq-admin",
+              "image": null
+            },
+            "targetUser": {
+              "id": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+              "name": "Mod Five",
+              "username": "eq-tie",
+              "displayUsername": "eq-tie",
+              "image": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjA0LjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwYiJ9"
+      },
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-00000000000a",
+            "action": "role_changed",
+            "actorId": "cYsRI5nzDOuE01HXyMNm0SAUoFl1qlGS",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+            "reason": null,
+            "note": null,
+            "details": {
+              "oldRole": "user",
+              "newRole": "moderator"
+            },
+            "createdAt": "2026-06-01T12:00:04.000Z",
+            "actor": {
+              "id": "cYsRI5nzDOuE01HXyMNm0SAUoFl1qlGS",
+              "name": "Admin One",
+              "username": "eq-admin",
+              "displayUsername": "eq-admin",
+              "image": null
+            },
+            "targetUser": {
+              "id": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+              "name": "Mod Four",
+              "username": "eq-reporter",
+              "displayUsername": "eq-reporter",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000009",
+            "action": "user_banned",
+            "actorId": "QPHGQqikjwQy4BpOYI2JsZ2pK6KoReG6",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+            "reason": "abuse",
+            "note": null,
+            "details": {},
+            "createdAt": "2026-06-01T12:00:03.000Z",
+            "actor": {
+              "id": "QPHGQqikjwQy4BpOYI2JsZ2pK6KoReG6",
+              "name": "Staff Two",
+              "username": "eq-staff",
+              "displayUsername": "eq-staff",
+              "image": null
+            },
+            "targetUser": {
+              "id": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+              "name": "Banned Seven",
+              "username": "eq-banned",
+              "displayUsername": "eq-banned",
+              "image": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwOSJ9"
+      },
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-000000000008",
+            "action": "user_suspended",
+            "actorId": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "reason": "spam",
+            "note": null,
+            "details": {
+              "durationSeconds": 3600
+            },
+            "createdAt": "2026-06-01T12:00:02.000Z",
+            "actor": {
+              "id": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": {
+              "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+              "name": "Subject Six",
+              "username": "eq-subject",
+              "displayUsername": "eq-subject",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-00000000000c",
+            "action": "post_removed",
+            "actorId": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+            "targetType": "post",
+            "targetPostId": "00000000-0000-4000-8000-000000000001",
+            "targetUserId": null,
+            "reason": "spam",
+            "note": null,
+            "details": {},
+            "createdAt": "2026-06-01T12:00:01.000Z",
+            "actor": {
+              "id": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": null
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-00000000000d",
+            "action": "case_resolved",
+            "actorId": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "reason": null,
+            "note": null,
+            "details": {
+              "outcome": "dismissed",
+              "reporterCount": 1
+            },
+            "createdAt": "2026-06-01T12:00:05.000Z",
+            "actor": {
+              "id": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": {
+              "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+              "name": "Subject Six",
+              "username": "eq-subject",
+              "displayUsername": "eq-subject",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-00000000000b",
+            "action": "role_changed",
+            "actorId": "cYsRI5nzDOuE01HXyMNm0SAUoFl1qlGS",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+            "reason": null,
+            "note": null,
+            "details": {
+              "oldRole": "user",
+              "newRole": "moderator"
+            },
+            "createdAt": "2026-06-01T12:00:04.000Z",
+            "actor": {
+              "id": "cYsRI5nzDOuE01HXyMNm0SAUoFl1qlGS",
+              "name": "Admin One",
+              "username": "eq-admin",
+              "displayUsername": "eq-admin",
+              "image": null
+            },
+            "targetUser": {
+              "id": "THQVf9iTmpBMnSmbdAXaGmJRMze6sJFj",
+              "name": "Mod Five",
+              "username": "eq-tie",
+              "displayUsername": "eq-tie",
+              "image": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjA0LjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwYiJ9"
+      },
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-00000000000a",
+            "action": "role_changed",
+            "actorId": "cYsRI5nzDOuE01HXyMNm0SAUoFl1qlGS",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+            "reason": null,
+            "note": null,
+            "details": {
+              "oldRole": "user",
+              "newRole": "moderator"
+            },
+            "createdAt": "2026-06-01T12:00:04.000Z",
+            "actor": {
+              "id": "cYsRI5nzDOuE01HXyMNm0SAUoFl1qlGS",
+              "name": "Admin One",
+              "username": "eq-admin",
+              "displayUsername": "eq-admin",
+              "image": null
+            },
+            "targetUser": {
+              "id": "VXm9eyBIm4NA3gQh9ylQofDTrxQyu34A",
+              "name": "Mod Four",
+              "username": "eq-reporter",
+              "displayUsername": "eq-reporter",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000009",
+            "action": "user_banned",
+            "actorId": "QPHGQqikjwQy4BpOYI2JsZ2pK6KoReG6",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+            "reason": "abuse",
+            "note": null,
+            "details": {},
+            "createdAt": "2026-06-01T12:00:03.000Z",
+            "actor": {
+              "id": "QPHGQqikjwQy4BpOYI2JsZ2pK6KoReG6",
+              "name": "Staff Two",
+              "username": "eq-staff",
+              "displayUsername": "eq-staff",
+              "image": null
+            },
+            "targetUser": {
+              "id": "PfwBMiI56PdttcZKU8obtdZGWzLKOF3P",
+              "name": "Banned Seven",
+              "username": "eq-banned",
+              "displayUsername": "eq-banned",
+              "image": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwOSJ9"
+      },
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-000000000008",
+            "action": "user_suspended",
+            "actorId": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+            "reason": "spam",
+            "note": null,
+            "details": {
+              "durationSeconds": 3600
+            },
+            "createdAt": "2026-06-01T12:00:02.000Z",
+            "actor": {
+              "id": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": {
+              "id": "6byDjlDmzAWjYVmuIIagkyZkuhPhYDJl",
+              "name": "Subject Six",
+              "username": "eq-subject",
+              "displayUsername": "eq-subject",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-00000000000c",
+            "action": "post_removed",
+            "actorId": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+            "targetType": "post",
+            "targetPostId": "00000000-0000-4000-8000-000000000001",
+            "targetUserId": null,
+            "reason": "spam",
+            "note": null,
+            "details": {},
+            "createdAt": "2026-06-01T12:00:01.000Z",
+            "actor": {
+              "id": "OFUVIoVQby3GlLFzaI0kxHSntoIb1Unz",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": null
+          }
+        ],
+        "nextCursor": null
+      }
+    ]
+  ]
+}

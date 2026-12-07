@@ -9,7 +9,7 @@ import { Miniflare, Response as LocalResponse } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { R2Bucket, Workflow, WorkflowInstance } from "@cloudflare/workers-types";
 import { createR2Storage } from "@my-tuums/api/r2-storage";
-import { createAppealTokenSigner } from "@my-tuums/api/cloudflare-jobs-pg";
+import { createAppealTokenSigner } from "@my-tuums/api/cloudflare-jobs";
 import {
   createPgAppRole,
   createPgTestDatabase,

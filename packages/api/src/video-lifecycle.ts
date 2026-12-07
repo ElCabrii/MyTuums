@@ -1,7 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
-import type { Database } from "@my-tuums/db";
-import { video, videoSubmission } from "@my-tuums/db/schema";
+import { sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db";
+import { videoSubmission } from "@my-tuums/db/schema";
 import { jobIntentInsert, type JobDispatcher } from "./jobs.js";
+import { withTransactionRetry } from "./transactions.js";
 
 export class VideoLifecycleError extends Error {
   constructor(readonly reason: "not_found" | "not_ready" | "unavailable" | "limit") {
@@ -10,9 +11,15 @@ export class VideoLifecycleError extends Error {
   }
 }
 
-/** Explicit submit is the only operation that stores post text or queues work. */
+/**
+ * Explicit submit is the only operation that stores post text or queues work.
+ * The author is locked first (users by ID), then the video, and the
+ * submission, the queued state and the job obligation commit together or not
+ * at all. A retry finds its existing submission and returns the same pending
+ * post id without writing again.
+ */
 export async function submitVideo(
-  db: Database,
+  db: PgDatabase,
   jobs: JobDispatcher,
   args: {
     videoId: string;
@@ -27,44 +34,61 @@ export async function submitVideo(
 ) {
   const postId = crypto.randomUUID();
   const jobId = `video-${args.videoId}`;
-  const ownsSubmission = sql`exists (select 1 from video_submission where video_id = ${args.videoId} and post_id = ${postId})`;
-  const results = await db.batch([
-    db
-      .insert(videoSubmission)
-      .select(
-        sql`select ${args.videoId}, ${args.authorId}, ${postId}, ${args.content},
-      ${args.parentId}, ${args.quotedPostId}, ${args.isPrivate ? 1 : 0}, ${args.caption}, ${args.captionLanguage},
-      cast(unixepoch('subsec') * 1000 as integer) from video
-      where id = ${args.videoId} and author_id = ${args.authorId} and state = 'uploaded'
-      and expires_at > cast(unixepoch('subsec') * 1000 as integer)`,
-      )
-      .onConflictDoNothing({ target: videoSubmission.videoId }),
-    db
-      .update(video)
-      .set({
-        state: "queued",
-        expiresAt: sql`cast(unixepoch('subsec') * 1000 as integer) + 1800000`,
-      })
-      .where(and(eq(video.id, args.videoId), ownsSubmission)),
-    jobIntentInsert(db, { id: jobId, kind: "video", entityId: args.videoId }, ownsSubmission),
-    db
-      .select({
-        state: video.state,
-        postId: video.postId,
-        pendingId: sql<string | null>`${videoSubmission.postId}`.as("pending_id"),
-      })
-      .from(video)
-      .leftJoin(videoSubmission, eq(videoSubmission.videoId, video.id))
-      .where(and(eq(video.id, args.videoId), eq(video.authorId, args.authorId))),
-  ]);
-  const current = results[3][0];
-  if (!current) throw new VideoLifecycleError("not_found");
-  if (current.state === "published" && current.postId)
-    return { id: current.postId, videoId: args.videoId, status: "published" as const };
-  if (!current.pendingId) throw new VideoLifecycleError("not_ready");
-  // Commit first. Recovery owns a missing/ambiguous Workflow creation acknowledgement.
-  await jobs.dispatch(jobId).catch(() => {
-    console.error({ event: "video_dispatch_deferred", videoId: args.videoId });
-  });
-  return { id: current.pendingId, videoId: args.videoId, status: "pending" as const };
+  const result = await withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`select id from "user" where id = ${args.authorId} for no key update`);
+      const locked = await tx.execute<{
+        id: string;
+        state: string;
+        post_id: string | null;
+        expires_at: Date;
+      }>(sql`
+        select id, state, post_id, expires_at from video
+        where id = ${args.videoId} and author_id = ${args.authorId}
+        for no key update`);
+      const row = locked.rows[0];
+      if (!row) throw new VideoLifecycleError("not_found");
+      if (row.state === "published" && row.post_id) {
+        return { id: row.post_id, videoId: args.videoId, status: "published" as const };
+      }
+
+      const [pending] = await tx
+        .select({ postId: videoSubmission.postId })
+        .from(videoSubmission)
+        .where(sql`${videoSubmission.videoId} = ${args.videoId}`);
+      if (pending) {
+        return { id: pending.postId, videoId: args.videoId, status: "pending" as const };
+      }
+
+      const accepted = await tx.execute<{ video_id: string }>(sql`
+        insert into video_submission
+          (video_id, author_id, post_id, content, parent_id, quoted_post_id, is_private, caption, caption_language, created_at)
+        select ${args.videoId}, ${args.authorId}, ${postId}, ${args.content}, ${args.parentId},
+          ${args.quotedPostId}, ${args.isPrivate}, ${args.caption}, ${args.captionLanguage},
+          date_trunc('milliseconds', clock_timestamp())
+        from video
+        where id = ${args.videoId} and author_id = ${args.authorId} and state = 'uploaded'
+          and expires_at > date_trunc('milliseconds', clock_timestamp())
+        on conflict (video_id) do nothing
+        returning video_id`);
+      if (!accepted.rows[0]) throw new VideoLifecycleError("not_ready");
+
+      await tx.execute(sql`
+        update video set state = 'queued',
+          expires_at = date_trunc('milliseconds', clock_timestamp()) + interval '30 minutes'
+        where id = ${args.videoId} and state = 'uploaded'
+          and exists (select 1 from video_submission
+            where video_id = ${args.videoId} and post_id = ${postId})`);
+      await jobIntentInsert(tx, { id: jobId, kind: "video", entityId: args.videoId });
+      return { id: postId, videoId: args.videoId, status: "pending" as const };
+    }),
+  );
+
+  if (result.status === "pending") {
+    // Commit first. Recovery owns a missing/ambiguous Workflow creation acknowledgement.
+    await jobs.dispatch(jobId).catch(() => {
+      console.error({ event: "video_dispatch_deferred", videoId: args.videoId });
+    });
+  }
+  return result;
 }

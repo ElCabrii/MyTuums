@@ -1,114 +1,171 @@
-import { describe, expect, it } from "vitest";
-import {
-  BADGE_IDS,
-  FOLLOWER_BADGE_TIERS,
-  POST_LIKE_BADGE_TIERS,
-  badgeFamilyOf,
-  displayProfileBadges,
-  followerBadgeTierFor,
-  postLikeBadgeTierFor,
-} from "./badges.js";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import * as pg from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
+import { FOLLOWER_BADGE_TIERS } from "./badges.js";
+import { stampTierBadge } from "./badge-stamping.js";
+import { followUser } from "./follow-lifecycle.js";
+import { getProfileByUsername } from "./users.js";
 
 /**
- * The catalog IS the contract (issue #308): these thresholds are shared by
- * the server's stamping sites and the browser's rendering, and the
- * `user_badge.badge` check constraint repeats the id list — so a threshold
- * or id that drifts silently changes what profiles display. Pinned here,
- * in the dependency-free module's own unit test, with no database. (The
- * join family's ranks live beside its one writer,
- * packages/db/src/stamp-join-badges.ts, and are pinned by the sign-up
- * integration tests instead.)
+ * The follower-tier half of `../badges.int.test.ts`: a tier is stamped by the
+ * follow that first passes its threshold, upgraded in place, never stacked
+ * beside a sibling, and never withdrawn when the count recedes. The post-like
+ * family, join badges and the founder grant belong to their own parts.
  */
-describe("badge catalog", () => {
-  it("is the thirteen decided badges with the decided thresholds", () => {
-    expect(FOLLOWER_BADGE_TIERS).toEqual([
-      { id: "popular", threshold: 1_000 },
-      { id: "rising_star", threshold: 10_000 },
-      { id: "star", threshold: 100_000 },
-      { id: "superstar", threshold: 1_000_000 },
-      { id: "supernova", threshold: 10_000_000 },
-    ]);
-    expect(POST_LIKE_BADGE_TIERS).toEqual([
-      { id: "noticed", threshold: 10_000 },
-      { id: "trendy", threshold: 100_000 },
-      { id: "big", threshold: 1_000_000 },
-      { id: "exploding", threshold: 10_000_000 },
-      { id: "giant", threshold: 100_000_000 },
-    ]);
-  });
 
-  it("lists every id in canonical display order — the check constraint's copy keeps in step", () => {
-    expect(BADGE_IDS).toEqual([
-      "popular",
-      "rising_star",
-      "star",
-      "superstar",
-      "supernova",
-      "noticed",
-      "trendy",
-      "big",
-      "exploding",
-      "giant",
-      "founder",
-      "super_early_access",
-      "early_access",
-    ]);
+let pgDb: PgTestDatabase;
+let db: PgDatabase;
+
+async function insertUser(prefix: string): Promise<string> {
+  const id = `${prefix}-${randomUUID()}`;
+  await db.insert(pg.user).values({
+    id,
+    name: "Badge Fixture",
+    email: `badge+${id}@example.test`,
+    emailVerified: true,
+    username: `${prefix}${id.replaceAll("-", "").slice(-8)}`,
+    role: "user",
   });
+  return id;
+}
+
+async function stamped(userId: string): Promise<string[]> {
+  const rows = await db
+    .select({ badge: pg.userBadge.badge })
+    .from(pg.userBadge)
+    .where(eq(pg.userBadge.userId, userId));
+  return rows.map((row) => row.badge);
+}
+
+/** Bulk followers, inserted directly so the fixture cost stays out of the test's subject. */
+async function seedBulkFollowers(userId: string, count: number, offset = 0): Promise<void> {
+  await db.execute(sql`
+    insert into "user" (id, name, email, email_verified)
+    select 'bulk-' || g, 'Bulk ' || g, 'bulk-' || g || '@example.test', true
+    from generate_series(${offset + 1}::int, ${offset + count}::int) as g`);
+  await db.execute(sql`
+    insert into follow (follower_id, following_id)
+    select 'bulk-' || g, ${userId}
+    from generate_series(${offset + 1}::int, ${offset + count}::int) as g`);
+}
+
+beforeAll(async () => {
+  pgDb = await createPgTestDatabase();
+  db = createPgDatabase(pgDb.pool);
+});
+afterAll(async () => {
+  await pgDb.drop();
 });
 
-describe("followerBadgeTierFor", () => {
-  it("reads 'more than X followers' literally: the threshold itself earns nothing", () => {
-    expect(followerBadgeTierFor(0)).toBeNull();
-    expect(followerBadgeTierFor(1_000)).toBeNull();
-    expect(followerBadgeTierFor(1_001)).toBe("popular");
-  });
+it("upgrades the tier as thresholds are passed; unfollows and recedes never take it back", async () => {
+  const subject = await insertUser("subject");
+  await seedBulkFollowers(subject, 1_000);
 
-  it("returns the highest tier only", () => {
-    expect(followerBadgeTierFor(10_001)).toBe("rising_star");
-    expect(followerBadgeTierFor(10_000_001)).toBe("supernova");
-  });
-});
+  // Exactly at the threshold earns nothing: the tier waits for "passed".
+  expect(await stamped(subject)).toEqual([]);
 
-describe("postLikeBadgeTierFor", () => {
-  it("earns at strictly above the threshold, highest tier only", () => {
-    expect(postLikeBadgeTierFor(10_000)).toBeNull();
-    expect(postLikeBadgeTierFor(10_001)).toBe("noticed");
-    expect(postLikeBadgeTierFor(100_000_001)).toBe("giant");
-  });
-});
+  const first = await insertUser("first");
+  await followUser(db, first, subject);
+  expect(await stamped(subject)).toEqual(["popular"]);
 
-describe("badgeFamilyOf", () => {
-  it("maps every catalog id to its family", () => {
-    expect(badgeFamilyOf("popular")).toBe("followers");
-    expect(badgeFamilyOf("supernova")).toBe("followers");
-    expect(badgeFamilyOf("noticed")).toBe("post-likes");
-    expect(badgeFamilyOf("giant")).toBe("post-likes");
-    expect(badgeFamilyOf("founder")).toBe("founder");
-    expect(badgeFamilyOf("super_early_access")).toBe("join");
-    expect(badgeFamilyOf("early_access")).toBe("join");
-  });
-});
+  // A retried follow is idempotent for the badge as well as the edge.
+  await followUser(db, first, subject);
+  expect(await stamped(subject)).toEqual(["popular"]);
 
-describe("displayProfileBadges", () => {
-  it("orders the display set canonically: follower tier, like tier, founder, super-early, early", () => {
-    expect(
-      displayProfileBadges({
-        stampedBadgeIds: ["early_access", "super_early_access", "founder", "giant", "supernova"],
-      }),
-    ).toEqual(["supernova", "giant", "founder", "super_early_access", "early_access"]);
+  // Followers recede below the threshold; the achievement stays.
+  await db.execute(
+    sql`delete from follow where following_id = ${subject} and follower_id in ('bulk-1', 'bulk-2')`,
+  );
+  const viewer = await insertUser("viewer");
+  const profile = await getProfileByUsername(db, {
+    username: (
+      await db.select({ username: pg.user.username }).from(pg.user).where(eq(pg.user.id, subject))
+    )[0].username!,
+    viewerId: viewer,
   });
+  expect(profile.followerCount).toBe(999);
+  expect(profile.badges).toEqual(["popular"]);
 
-  it("displays only the highest stamped tier per family, even when lower ones are also stamped", () => {
-    expect(
-      displayProfileBadges({ stampedBadgeIds: ["noticed", "trendy", "popular", "star"] }),
-    ).toEqual(["star", "trendy"]);
-  });
+  // Climbing back over the threshold is not a second achievement.
+  const second = await insertUser("second");
+  const third = await insertUser("third");
+  await followUser(db, second, subject);
+  await followUser(db, third, subject);
+  expect(await stamped(subject)).toEqual(["popular"]);
 
-  it("ignores ids that are not badges — a stray user_badge row surfaces nowhere", () => {
-    expect(displayProfileBadges({ stampedBadgeIds: ["not-a-badge"] })).toEqual([]);
-  });
+  // The next tier upgrades in place.
+  await seedBulkFollowers(subject, 9_001, 1_000);
+  const fourth = await insertUser("fourth");
+  await followUser(db, fourth, subject);
+  expect(await stamped(subject)).toEqual(["rising_star"]);
 
-  it("renders an empty set for an account with no rows", () => {
-    expect(displayProfileBadges({ stampedBadgeIds: [] })).toEqual([]);
+  // Receding below the lower tier stamps nothing: the family already holds
+  // the higher tier, which is never withdrawn.
+  await db.execute(sql`
+    delete from follow where following_id = ${subject}
+      and follower_id in (select 'bulk-' || g from generate_series(1::int, 9001::int) as g)`);
+  const fifth = await insertUser("fifth");
+  await followUser(db, fifth, subject);
+  expect(await stamped(subject)).toEqual(["rising_star"]);
+}, 120_000);
+
+it("the helper's own author lock serialises two followers crossing one limit", async () => {
+  const subject = await insertUser("locktarget");
+  await seedBulkFollowers(subject, 9_999, 20_000);
+  expect(await stamped(subject)).toEqual([]);
+
+  const first = await insertUser("lockfirst");
+  const second = await insertUser("locksecond");
+  const [one, two] = await Promise.all([pgDb.connect(), pgDb.connect()]);
+  const run = async (
+    client: Awaited<ReturnType<typeof pgDb.connect>>,
+    followerId: string,
+  ): Promise<void> => {
+    await drizzle(client, { schema: pg }).transaction(async (tx) => {
+      await tx.insert(pg.follow).values({ followerId, followingId: subject });
+      await stampTierBadge(tx, {
+        userId: subject,
+        tiers: FOLLOWER_BADGE_TIERS,
+        count: sql<number>`(select count(*) from follow where following_id = ${subject})`,
+      });
+    });
+  };
+  try {
+    await Promise.all([run(one, first), run(two, second)]);
+  } finally {
+    one.release(true);
+    two.release(true);
+  }
+
+  // 9,999 before, 10,001 after: serialized by the author lock, the second
+  // writer reads the first's edge and stamps the tier the pair crossed.
+  expect(await stamped(subject)).toEqual(["rising_star"]);
+}, 60_000);
+
+it("redacts the founder badge on the suspended stub, like every authored field", async () => {
+  const subject = await insertUser("founder");
+  await db.insert(pg.userBadge).values([
+    { userId: subject, badge: "founder" },
+    { userId: subject, badge: "popular" },
+  ]);
+  await db
+    .update(pg.user)
+    .set({ banned: true, banReason: "test", banExpires: null })
+    .where(eq(pg.user.id, subject));
+  const viewer = await insertUser("suspviewer");
+  const [row] = await db
+    .select({ username: pg.user.username })
+    .from(pg.user)
+    .where(eq(pg.user.id, subject));
+
+  const profile = await getProfileByUsername(db, {
+    username: row.username!,
+    viewerId: viewer,
   });
+  expect(profile.suspended).toBe(true);
+  expect(profile.badges).toEqual([]);
 });

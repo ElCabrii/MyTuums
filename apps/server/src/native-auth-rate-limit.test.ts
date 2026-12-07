@@ -6,7 +6,7 @@ import { setTimeout } from "node:timers/promises";
 import { Miniflare } from "miniflare";
 import { afterAll, expect, it } from "vitest";
 import { createAuth } from "@my-tuums/auth";
-import { createTestDatabase } from "@my-tuums/db/testing/d1";
+import { createPgTestDatabase } from "@my-tuums/db/testing";
 import {
   createAuthRateLimitStorage,
   type AuthCounterNamespace,
@@ -85,12 +85,12 @@ it("preserves Better Auth's inactivity window and never extends it on denied att
 
 it("keeps Better Auth's endpoint policy across a counter runtime restart", async () => {
   const path = await mkdtemp(join(tmpdir(), "mytuums-auth-rate-test-"));
-  const database = await createTestDatabase();
+  const database = await createPgTestDatabase();
   let persistent = createRuntime(path);
   const origin = "http://localhost:3001";
   const authFor = async () =>
     createAuth({
-      db: database.db,
+      db: database.database,
       origin,
       secret: "synthetic-auth-counter-secret-at-least-32-characters",
       sendEmail: () => Promise.resolve(),
@@ -118,7 +118,7 @@ it("keeps Better Auth's endpoint policy across a counter runtime restart", async
     expect(Number(rejected.headers.get("x-retry-after"))).toBeGreaterThan(0);
   } finally {
     await persistent.dispose();
-    await database.dispose();
+    await database.drop();
     await rm(path, { recursive: true, force: true });
   }
 }, 20_000);

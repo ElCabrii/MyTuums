@@ -7,9 +7,9 @@ import {
 import { ask } from "@my-tuums/db/confirm";
 import { resolvePgTarget, targetLabel, PgTargetError, type PgTarget } from "@my-tuums/db/target";
 import type { ObjectStorageMaintenance } from "../src/object-storage.js";
-import { readMediaReferences } from "../src/pg/media-intents.js";
+import { readMediaReferences } from "../src/media-intents.js";
 import { reconcileMedia } from "../src/reconcile-media.js";
-import { confirmMediaTarget, openMediaStorage } from "./pg-media.js";
+import { confirmMediaTarget, openMediaStorage } from "./media.js";
 
 export async function runReconcileMediaPg(options: {
   target?: PgTarget;

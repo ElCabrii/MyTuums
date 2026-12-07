@@ -1,0 +1,3875 @@
+{
+  "messages.equivalence.test.ts:609": [
+    [
+      {
+        "items": [
+          {
+            "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+            "lastMessageAt": "2026-01-01T12:00:02.000Z",
+            "lastReadAt": null,
+            "unreadCount": 1,
+            "user": null,
+            "group": {
+              "name": "Tied Group",
+              "members": [
+                {
+                  "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+                  "name": "Vitest User",
+                  "username": "eqalice",
+                  "displayUsername": "eqalice",
+                  "image": null
+                },
+                {
+                  "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+                  "name": "Vitest User",
+                  "username": "eqcarol",
+                  "displayUsername": "eqcarol",
+                  "image": null
+                },
+                {
+                  "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+                  "name": "Vitest User",
+                  "username": "eqbob",
+                  "displayUsername": "eqbob",
+                  "image": null
+                }
+              ]
+            },
+            "lastMessage": {
+              "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+              "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "body": "g1",
+              "mediaKind": null,
+              "createdAt": "2026-01-01T12:00:03.000Z"
+            }
+          },
+          {
+            "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+            "lastMessageAt": "2026-01-01T12:00:00.500Z",
+            "lastReadAt": null,
+            "unreadCount": 1,
+            "user": {
+              "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+              "name": "Vitest User",
+              "username": "eqdave",
+              "displayUsername": "eqdave",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+              "senderId": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+              "body": "dave reply",
+              "mediaKind": null,
+              "createdAt": "2026-12-07T03:08:58.156Z"
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAwLjUwMFoiLCJpZCI6IjRjYTU2NzQ0LTdiN2EtNDE2YS05YmI3LTU0MTRjM2IyYzM2YiJ9"
+      },
+      {
+        "items": [
+          {
+            "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+            "lastMessageAt": "2026-01-01T12:00:00.500Z",
+            "lastReadAt": null,
+            "unreadCount": 1,
+            "user": {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+              "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "body": "video",
+              "mediaKind": "video",
+              "createdAt": "2026-12-07T03:08:58.630Z"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+            "lastMessageAt": "2026-01-01T12:00:02.000Z",
+            "lastReadAt": "2026-12-07T03:08:58.660Z",
+            "unreadCount": 0,
+            "user": null,
+            "group": {
+              "name": "Tied Group",
+              "members": [
+                {
+                  "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+                  "name": "Vitest User",
+                  "username": "eqalice",
+                  "displayUsername": "eqalice",
+                  "image": null
+                },
+                {
+                  "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+                  "name": "Vitest User",
+                  "username": "eqcarol",
+                  "displayUsername": "eqcarol",
+                  "image": null
+                },
+                {
+                  "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+                  "name": "Vitest User",
+                  "username": "eqbob",
+                  "displayUsername": "eqbob",
+                  "image": null
+                }
+              ]
+            },
+            "lastMessage": {
+              "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+              "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "body": "g1",
+              "mediaKind": null,
+              "createdAt": "2026-01-01T12:00:03.000Z"
+            }
+          },
+          {
+            "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+            "lastMessageAt": "2026-01-01T12:00:01.000Z",
+            "lastReadAt": null,
+            "unreadCount": 0,
+            "user": {
+              "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+              "name": "Vitest User",
+              "username": "eqerin",
+              "displayUsername": "eqerin",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+              "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "body": "erin hi",
+              "mediaKind": null,
+              "createdAt": "2026-01-01T12:00:03.000Z"
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6ImY0NWMzNGVjLWZlOTUtNDAyOC1iMzIwLWRkMDVmYWU1OTUyYiJ9"
+      },
+      {
+        "items": [
+          {
+            "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+            "lastMessageAt": "2026-01-01T12:00:00.500Z",
+            "lastReadAt": null,
+            "unreadCount": 4,
+            "user": {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+              "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "body": "video",
+              "mediaKind": "video",
+              "createdAt": "2026-12-07T03:08:58.630Z"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+            "lastMessageAt": "2026-01-01T12:00:03.000Z",
+            "lastReadAt": null,
+            "unreadCount": 0,
+            "user": {
+              "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+              "name": "Vitest User",
+              "username": "eqjack",
+              "displayUsername": "eqjack",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+              "senderId": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "body": "tied eqcarol",
+              "mediaKind": null,
+              "createdAt": "2026-12-07T03:08:59.453Z"
+            }
+          },
+          {
+            "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+            "lastMessageAt": "2026-01-01T12:00:02.000Z",
+            "lastReadAt": "2026-12-07T03:08:58.660Z",
+            "unreadCount": 0,
+            "user": null,
+            "group": {
+              "name": "Tied Group",
+              "members": [
+                {
+                  "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+                  "name": "Vitest User",
+                  "username": "eqalice",
+                  "displayUsername": "eqalice",
+                  "image": null
+                },
+                {
+                  "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+                  "name": "Vitest User",
+                  "username": "eqcarol",
+                  "displayUsername": "eqcarol",
+                  "image": null
+                },
+                {
+                  "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+                  "name": "Vitest User",
+                  "username": "eqbob",
+                  "displayUsername": "eqbob",
+                  "image": null
+                }
+              ]
+            },
+            "lastMessage": {
+              "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+              "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "body": "g1",
+              "mediaKind": null,
+              "createdAt": "2026-01-01T12:00:03.000Z"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+            "lastMessageAt": "2026-01-01T12:00:00.500Z",
+            "lastReadAt": null,
+            "unreadCount": 1,
+            "user": {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+              "senderId": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+              "body": "dave reply",
+              "mediaKind": null,
+              "createdAt": "2026-12-07T03:08:58.156Z"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+            "lastMessageAt": "2026-01-01T12:00:01.000Z",
+            "lastReadAt": null,
+            "unreadCount": 0,
+            "user": {
+              "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+              "name": "Frank Private",
+              "username": "eqfrank",
+              "displayUsername": "eqfrank",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+              "senderId": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+              "body": "frank hi",
+              "mediaKind": null,
+              "createdAt": "2026-01-01T12:00:03.000Z"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+            "lastMessageAt": "2026-01-01T12:00:03.000Z",
+            "lastReadAt": null,
+            "unreadCount": 0,
+            "user": {
+              "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+              "name": "Vitest User",
+              "username": "eqjack",
+              "displayUsername": "eqjack",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+              "senderId": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+              "body": "tied eqhank",
+              "mediaKind": null,
+              "createdAt": "2026-12-07T03:08:59.514Z"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+            "lastMessageAt": "2026-01-01T12:00:02.000Z",
+            "lastReadAt": null,
+            "unreadCount": 0,
+            "user": {
+              "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+              "name": "Vitest User",
+              "username": "eqjack",
+              "displayUsername": "eqjack",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+              "senderId": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+              "body": "tied eqivy",
+              "mediaKind": null,
+              "createdAt": "2026-12-07T03:08:59.581Z"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ]
+  ],
+  "messages.equivalence.test.ts:629": [
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+            "lastMessageAt": "2026-01-01T12:00:01.000Z",
+            "user": {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+              "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "body": "erin hi",
+              "mediaKind": null,
+              "createdAt": "2026-01-01T12:00:03.000Z"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+            "lastMessageAt": "2026-01-01T12:00:01.000Z",
+            "user": {
+              "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+              "name": "Vitest User",
+              "username": "eqgina",
+              "displayUsername": "eqgina",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+              "senderId": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+              "body": "frank hi",
+              "mediaKind": null,
+              "createdAt": "2026-01-01T12:00:03.000Z"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+            "lastMessageAt": "2026-01-01T12:00:02.000Z",
+            "user": null,
+            "group": {
+              "name": "Tied Group",
+              "members": [
+                {
+                  "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+                  "name": "Vitest User",
+                  "username": "eqalice",
+                  "displayUsername": "eqalice",
+                  "image": null
+                },
+                {
+                  "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+                  "name": "Vitest User",
+                  "username": "eqcarol",
+                  "displayUsername": "eqcarol",
+                  "image": null
+                },
+                {
+                  "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+                  "name": "Vitest User",
+                  "username": "eqbob",
+                  "displayUsername": "eqbob",
+                  "image": null
+                }
+              ]
+            },
+            "lastMessage": null
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+            "lastMessageAt": "2026-01-01T12:00:03.000Z",
+            "user": {
+              "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+              "name": "Vitest User",
+              "username": "eqhank",
+              "displayUsername": "eqhank",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+              "senderId": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+              "body": "tied eqhank",
+              "mediaKind": null,
+              "createdAt": "2026-12-07T03:08:59.514Z"
+            }
+          },
+          {
+            "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+            "lastMessageAt": "2026-01-01T12:00:03.000Z",
+            "user": {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+              "senderId": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "body": "tied eqcarol",
+              "mediaKind": null,
+              "createdAt": "2026-12-07T03:08:59.453Z"
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjA4YmRiNjY5LWJiNzAtNGQzMC05OWZjLTg4ZTI4MjE4MTZmNyJ9"
+      },
+      {
+        "items": [
+          {
+            "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+            "lastMessageAt": "2026-01-01T12:00:02.000Z",
+            "user": {
+              "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+              "name": "Vitest User",
+              "username": "eqivy",
+              "displayUsername": "eqivy",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+              "senderId": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+              "body": "tied eqivy",
+              "mediaKind": null,
+              "createdAt": "2026-12-07T03:08:59.581Z"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ]
+  ],
+  "messages.equivalence.test.ts:645": [
+    {
+      "unreadCount": 3,
+      "requestCount": 0
+    },
+    {
+      "unreadCount": 4,
+      "requestCount": 0
+    },
+    {
+      "unreadCount": 0,
+      "requestCount": 0
+    },
+    {
+      "unreadCount": 1,
+      "requestCount": 0
+    },
+    {
+      "unreadCount": 0,
+      "requestCount": 1
+    },
+    {
+      "unreadCount": 0,
+      "requestCount": 1
+    },
+    {
+      "unreadCount": 0,
+      "requestCount": 0
+    },
+    {
+      "unreadCount": 0,
+      "requestCount": 0
+    },
+    {
+      "unreadCount": 0,
+      "requestCount": 1
+    },
+    {
+      "unreadCount": 0,
+      "requestCount": 3
+    },
+    {
+      "unreadCount": 0,
+      "requestCount": 0
+    },
+    {
+      "unreadCount": 0,
+      "requestCount": 0
+    }
+  ],
+  "messages.equivalence.test.ts:656": [
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+      "hidden": false,
+      "user": {
+        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "name": "Vitest User",
+        "username": "eqalice",
+        "displayUsername": "eqalice",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "name": "Vitest User",
+        "username": "eqjack",
+        "displayUsername": "eqjack",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "name": "Vitest User",
+        "username": "eqalice",
+        "displayUsername": "eqalice",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+      "hidden": false,
+      "user": {
+        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "name": "Vitest User",
+        "username": "eqjack",
+        "displayUsername": "eqjack",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+      "hidden": false,
+      "user": {
+        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "name": "Vitest User",
+        "username": "eqalice",
+        "displayUsername": "eqalice",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "name": "Vitest User",
+        "username": "eqjack",
+        "displayUsername": "eqjack",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "name": "Vitest User",
+        "username": "eqalice",
+        "displayUsername": "eqalice",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "name": "Vitest User",
+        "username": "eqjack",
+        "displayUsername": "eqjack",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "name": "Vitest User",
+        "username": "eqalice",
+        "displayUsername": "eqalice",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "name": "Vitest User",
+        "username": "eqjack",
+        "displayUsername": "eqjack",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "name": "Vitest User",
+        "username": "eqalice",
+        "displayUsername": "eqalice",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "name": "Vitest User",
+        "username": "eqjack",
+        "displayUsername": "eqjack",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "name": "Vitest User",
+        "username": "eqalice",
+        "displayUsername": "eqalice",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+      "hidden": false,
+      "user": {
+        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "name": "Vitest User",
+        "username": "eqjack",
+        "displayUsername": "eqjack",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "name": "Vitest User",
+        "username": "eqalice",
+        "displayUsername": "eqalice",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+      "hidden": false,
+      "user": {
+        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "name": "Vitest User",
+        "username": "eqjack",
+        "displayUsername": "eqjack",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "name": "Vitest User",
+        "username": "eqalice",
+        "displayUsername": "eqalice",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "name": "Vitest User",
+        "username": "eqjack",
+        "displayUsername": "eqjack",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "name": "Vitest User",
+        "username": "eqlee",
+        "displayUsername": "eqlee",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "name": "Vitest User",
+        "username": "eqalice",
+        "displayUsername": "eqalice",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "name": "Vitest User",
+        "username": "eqbob",
+        "displayUsername": "eqbob",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "name": "Vitest User",
+        "username": "eqcarol",
+        "displayUsername": "eqcarol",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "name": "Vitest User",
+        "username": "eqdave",
+        "displayUsername": "eqdave",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "name": "Vitest User",
+        "username": "eqerin",
+        "displayUsername": "eqerin",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "name": "Frank Private",
+        "username": "eqfrank",
+        "displayUsername": "eqfrank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "name": "Vitest User",
+        "username": "eqgina",
+        "displayUsername": "eqgina",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "name": "Vitest User",
+        "username": "eqhank",
+        "displayUsername": "eqhank",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "name": "Vitest User",
+        "username": "eqivy",
+        "displayUsername": "eqivy",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": {
+        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "name": "Vitest User",
+        "username": "eqjack",
+        "displayUsername": "eqjack",
+        "image": null
+      }
+    },
+    {
+      "conversationId": null,
+      "hidden": false,
+      "user": null
+    },
+    {
+      "conversationId": null,
+      "user": null,
+      "hidden": false
+    }
+  ],
+  "messages.equivalence.test.ts:673": [
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "lastReadAt": null,
+        "user": {
+          "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+          "name": "Vitest User",
+          "username": "eqbob",
+          "displayUsername": "eqbob",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "3ff85d0c-3c56-4c7e-b52a-6fd34fbabb6b",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "video",
+            "createdAt": "2026-12-07T03:08:58.630Z",
+            "deletedAt": null,
+            "attachments": [
+              {
+                "id": "890d7fb8-7ed1-40a1-b259-9f0775e0e5e9",
+                "kind": "video",
+                "url": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/master.m3u8",
+                "contentType": "application/vnd.apple.mpegurl",
+                "byteSize": 4096,
+                "position": 0,
+                "width": null,
+                "height": null,
+                "durationMs": null,
+                "video": {
+                  "state": "queued",
+                  "duration": 0,
+                  "posterUrl": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/cover.jpg",
+                  "previewUrl": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/previews.vtt",
+                  "captionUrl": null,
+                  "captionLanguage": null
+                }
+              }
+            ]
+          },
+          {
+            "id": "302a12b8-70a4-4aef-9e05-0966fdd4746f",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "voice",
+            "createdAt": "2026-12-07T03:08:58.520Z",
+            "deletedAt": null,
+            "attachments": [
+              {
+                "id": "57c891f2-5b18-4224-862f-d2bfeaaa115e",
+                "kind": "voice",
+                "url": "/media/messages/302a12b8-70a4-4aef-9e05-0966fdd4746f/57c891f2-5b18-4224-862f-d2bfeaaa115e.webm",
+                "contentType": "audio/webm",
+                "byteSize": 8,
+                "position": 0,
+                "width": null,
+                "height": null,
+                "durationMs": 2400,
+                "video": null
+              }
+            ]
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTA3VDAzOjA4OjU4LjUyMFoiLCJpZCI6IjMwMmExMmI4LTcwYTQtNGFlZi05ZTA1LTA5NjZmZGQ0NzQ2ZiJ9"
+      },
+      {
+        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "lastReadAt": null,
+        "user": {
+          "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+          "name": "Vitest User",
+          "username": "eqbob",
+          "displayUsername": "eqbob",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "b4015fde-03c3-46a9-8d2f-3b9e04364d53",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "how are you",
+            "createdAt": "2026-12-07T03:08:58.031Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "066362d3-698e-45ff-96d1-f387ea0c4897",
+            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "senderName": "Vitest User",
+            "body": "hi alice",
+            "createdAt": "2026-12-07T03:08:57.974Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTA3VDAzOjA4OjU3Ljk3NFoiLCJpZCI6IjA2NjM2MmQzLTY5OGUtNDVmZi05NmQxLWYzODdlYTBjNDg5NyJ9"
+      },
+      {
+        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "lastReadAt": null,
+        "user": {
+          "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+          "name": "Vitest User",
+          "username": "eqbob",
+          "displayUsername": "eqbob",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "ebe3cac8-a10e-4a01-8cbb-2ea24cba52ca",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": null,
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": "2026-12-07T03:08:59.605Z",
+            "attachments": []
+          },
+          {
+            "id": "00046142-0a3f-4bb6-9959-0b756c8d2456",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "photos",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": [
+              {
+                "id": "83c7efaf-59fe-4e78-8191-770a785a918b",
+                "kind": "image",
+                "url": "/media/messages/00046142-0a3f-4bb6-9959-0b756c8d2456/83c7efaf-59fe-4e78-8191-770a785a918b.png",
+                "contentType": "image/png",
+                "byteSize": 94,
+                "position": 0,
+                "width": 2,
+                "height": 2,
+                "durationMs": null,
+                "video": null
+              },
+              {
+                "id": "e4af908f-a886-4eb2-aee1-a5750d980e1a",
+                "kind": "image",
+                "url": "/media/messages/00046142-0a3f-4bb6-9959-0b756c8d2456/e4af908f-a886-4eb2-aee1-a5750d980e1a.png",
+                "contentType": "image/png",
+                "byteSize": 94,
+                "position": 1,
+                "width": 2,
+                "height": 2,
+                "durationMs": null,
+                "video": null
+              }
+            ]
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+        "lastReadAt": null,
+        "user": {
+          "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+          "name": "Vitest User",
+          "username": "eqdave",
+          "displayUsername": "eqdave",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "bacd4a6d-c9e2-483f-b0b3-aee4301ef54f",
+            "senderId": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+            "senderName": "Vitest User",
+            "body": "dave reply",
+            "createdAt": "2026-12-07T03:08:58.156Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "4fdbf724-27ce-4b90-bab3-2f6b3e34ab5f",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "dave secret",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": null,
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "c6c1c5dd-554a-4a6a-9452-1c37dc966a3c",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g1",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "2f371230-2f98-49aa-b04b-e6d0f0299e05",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": null,
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": "2026-12-07T03:08:59.628Z",
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjJmMzcxMjMwLTJmOTgtNDlhYS1iMDRiLWU2ZDBmMDI5OWUwNSJ9"
+      },
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": null,
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "76ceb5ce-8631-4aab-bafa-e1232826ec51",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g4",
+            "createdAt": "2026-01-01T12:00:02.000Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "5d706823-57cd-4d31-bc63-428d6aa440e8",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g3",
+            "createdAt": "2026-01-01T12:00:02.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6IjVkNzA2ODIzLTU3Y2QtNGQzMS1iYzYzLTQyOGQ2YWE0NDBlOCJ9"
+      },
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": null,
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "c5b15d7e-5af8-4b5d-9758-15e06688a88b",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g5",
+            "createdAt": "2026-01-01T12:00:01.000Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "3c3fe81d-8421-40b1-bcfd-909160152684",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g6",
+            "createdAt": "2026-01-01T12:00:01.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjNjM2ZlODFkLTg0MjEtNDBiMS1iY2ZkLTkwOTE2MDE1MjY4NCJ9"
+      },
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": null,
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "b75ae572-f93f-4cb0-9362-d0d9f86b84b4",
+            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "senderName": "Vitest User",
+            "body": "g7",
+            "createdAt": "2026-01-01T12:00:00.500Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "lastReadAt": null,
+        "user": {
+          "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+          "name": "Vitest User",
+          "username": "eqalice",
+          "displayUsername": "eqalice",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "3ff85d0c-3c56-4c7e-b52a-6fd34fbabb6b",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "video",
+            "createdAt": "2026-12-07T03:08:58.630Z",
+            "deletedAt": null,
+            "attachments": [
+              {
+                "id": "890d7fb8-7ed1-40a1-b259-9f0775e0e5e9",
+                "kind": "video",
+                "url": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/master.m3u8",
+                "contentType": "application/vnd.apple.mpegurl",
+                "byteSize": 4096,
+                "position": 0,
+                "width": null,
+                "height": null,
+                "durationMs": null,
+                "video": {
+                  "state": "queued",
+                  "duration": 0,
+                  "posterUrl": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/cover.jpg",
+                  "previewUrl": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/previews.vtt",
+                  "captionUrl": null,
+                  "captionLanguage": null
+                }
+              }
+            ]
+          },
+          {
+            "id": "302a12b8-70a4-4aef-9e05-0966fdd4746f",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "voice",
+            "createdAt": "2026-12-07T03:08:58.520Z",
+            "deletedAt": null,
+            "attachments": [
+              {
+                "id": "57c891f2-5b18-4224-862f-d2bfeaaa115e",
+                "kind": "voice",
+                "url": "/media/messages/302a12b8-70a4-4aef-9e05-0966fdd4746f/57c891f2-5b18-4224-862f-d2bfeaaa115e.webm",
+                "contentType": "audio/webm",
+                "byteSize": 8,
+                "position": 0,
+                "width": null,
+                "height": null,
+                "durationMs": 2400,
+                "video": null
+              }
+            ]
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTA3VDAzOjA4OjU4LjUyMFoiLCJpZCI6IjMwMmExMmI4LTcwYTQtNGFlZi05ZTA1LTA5NjZmZGQ0NzQ2ZiJ9"
+      },
+      {
+        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "lastReadAt": null,
+        "user": {
+          "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+          "name": "Vitest User",
+          "username": "eqalice",
+          "displayUsername": "eqalice",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "b4015fde-03c3-46a9-8d2f-3b9e04364d53",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "how are you",
+            "createdAt": "2026-12-07T03:08:58.031Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "066362d3-698e-45ff-96d1-f387ea0c4897",
+            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "senderName": "Vitest User",
+            "body": "hi alice",
+            "createdAt": "2026-12-07T03:08:57.974Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTA3VDAzOjA4OjU3Ljk3NFoiLCJpZCI6IjA2NjM2MmQzLTY5OGUtNDVmZi05NmQxLWYzODdlYTBjNDg5NyJ9"
+      },
+      {
+        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "lastReadAt": null,
+        "user": {
+          "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+          "name": "Vitest User",
+          "username": "eqalice",
+          "displayUsername": "eqalice",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "ebe3cac8-a10e-4a01-8cbb-2ea24cba52ca",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": null,
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": "2026-12-07T03:08:59.605Z",
+            "attachments": []
+          },
+          {
+            "id": "00046142-0a3f-4bb6-9959-0b756c8d2456",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "photos",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": [
+              {
+                "id": "83c7efaf-59fe-4e78-8191-770a785a918b",
+                "kind": "image",
+                "url": "/media/messages/00046142-0a3f-4bb6-9959-0b756c8d2456/83c7efaf-59fe-4e78-8191-770a785a918b.png",
+                "contentType": "image/png",
+                "byteSize": 94,
+                "position": 0,
+                "width": 2,
+                "height": 2,
+                "durationMs": null,
+                "video": null
+              },
+              {
+                "id": "e4af908f-a886-4eb2-aee1-a5750d980e1a",
+                "kind": "image",
+                "url": "/media/messages/00046142-0a3f-4bb6-9959-0b756c8d2456/e4af908f-a886-4eb2-aee1-a5750d980e1a.png",
+                "contentType": "image/png",
+                "byteSize": 94,
+                "position": 1,
+                "width": 2,
+                "height": 2,
+                "durationMs": null,
+                "video": null
+              }
+            ]
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": "2026-12-07T03:08:58.660Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "c6c1c5dd-554a-4a6a-9452-1c37dc966a3c",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g1",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "2f371230-2f98-49aa-b04b-e6d0f0299e05",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": null,
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": "2026-12-07T03:08:59.628Z",
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjJmMzcxMjMwLTJmOTgtNDlhYS1iMDRiLWU2ZDBmMDI5OWUwNSJ9"
+      },
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": "2026-12-07T03:08:58.660Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "76ceb5ce-8631-4aab-bafa-e1232826ec51",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g4",
+            "createdAt": "2026-01-01T12:00:02.000Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "5d706823-57cd-4d31-bc63-428d6aa440e8",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g3",
+            "createdAt": "2026-01-01T12:00:02.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6IjVkNzA2ODIzLTU3Y2QtNGQzMS1iYzYzLTQyOGQ2YWE0NDBlOCJ9"
+      },
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": "2026-12-07T03:08:58.660Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "c5b15d7e-5af8-4b5d-9758-15e06688a88b",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g5",
+            "createdAt": "2026-01-01T12:00:01.000Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "3c3fe81d-8421-40b1-bcfd-909160152684",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g6",
+            "createdAt": "2026-01-01T12:00:01.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjNjM2ZlODFkLTg0MjEtNDBiMS1iY2ZkLTkwOTE2MDE1MjY4NCJ9"
+      },
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": "2026-12-07T03:08:58.660Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "b75ae572-f93f-4cb0-9362-d0d9f86b84b4",
+            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "senderName": "Vitest User",
+            "body": "g7",
+            "createdAt": "2026-01-01T12:00:00.500Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+        "lastReadAt": null,
+        "user": {
+          "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+          "name": "Vitest User",
+          "username": "eqerin",
+          "displayUsername": "eqerin",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "6953909f-404a-4be9-9de9-01d2df48f779",
+            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "senderName": "Vitest User",
+            "body": "erin hi",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+        "lastReadAt": null,
+        "user": {
+          "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+          "name": "Vitest User",
+          "username": "eqjack",
+          "displayUsername": "eqjack",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "03c1a2d4-ec7d-4876-ae33-ce59ba937f54",
+            "senderId": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+            "senderName": "Vitest User",
+            "body": "tied eqcarol",
+            "createdAt": "2026-12-07T03:08:59.453Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": "2026-12-07T03:08:58.660Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "c6c1c5dd-554a-4a6a-9452-1c37dc966a3c",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g1",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "2f371230-2f98-49aa-b04b-e6d0f0299e05",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": null,
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": "2026-12-07T03:08:59.628Z",
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjJmMzcxMjMwLTJmOTgtNDlhYS1iMDRiLWU2ZDBmMDI5OWUwNSJ9"
+      },
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": "2026-12-07T03:08:58.660Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "76ceb5ce-8631-4aab-bafa-e1232826ec51",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g4",
+            "createdAt": "2026-01-01T12:00:02.000Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "5d706823-57cd-4d31-bc63-428d6aa440e8",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g3",
+            "createdAt": "2026-01-01T12:00:02.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6IjVkNzA2ODIzLTU3Y2QtNGQzMS1iYzYzLTQyOGQ2YWE0NDBlOCJ9"
+      },
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": "2026-12-07T03:08:58.660Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "c5b15d7e-5af8-4b5d-9758-15e06688a88b",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g5",
+            "createdAt": "2026-01-01T12:00:01.000Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "3c3fe81d-8421-40b1-bcfd-909160152684",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "g6",
+            "createdAt": "2026-01-01T12:00:01.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjNjM2ZlODFkLTg0MjEtNDBiMS1iY2ZkLTkwOTE2MDE1MjY4NCJ9"
+      },
+      {
+        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+        "lastReadAt": "2026-12-07T03:08:58.660Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "b75ae572-f93f-4cb0-9362-d0d9f86b84b4",
+            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "senderName": "Vitest User",
+            "body": "g7",
+            "createdAt": "2026-01-01T12:00:00.500Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+        "lastReadAt": null,
+        "user": {
+          "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+          "name": "Vitest User",
+          "username": "eqalice",
+          "displayUsername": "eqalice",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "bacd4a6d-c9e2-483f-b0b3-aee4301ef54f",
+            "senderId": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+            "senderName": "Vitest User",
+            "body": "dave reply",
+            "createdAt": "2026-12-07T03:08:58.156Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "4fdbf724-27ce-4b90-bab3-2f6b3e34ab5f",
+            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "senderName": "Vitest User",
+            "body": "dave secret",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+        "lastReadAt": null,
+        "user": {
+          "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+          "name": "Vitest User",
+          "username": "eqbob",
+          "displayUsername": "eqbob",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "6953909f-404a-4be9-9de9-01d2df48f779",
+            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "senderName": "Vitest User",
+            "body": "erin hi",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+        "lastReadAt": null,
+        "user": {
+          "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+          "name": "Vitest User",
+          "username": "eqgina",
+          "displayUsername": "eqgina",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "43b778b3-1c7e-4202-8752-22799f82114c",
+            "senderId": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+            "senderName": "Vitest User",
+            "body": "frank hi",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+        "lastReadAt": null,
+        "user": {
+          "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+          "name": "Frank Private",
+          "username": "eqfrank",
+          "displayUsername": "eqfrank",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "43b778b3-1c7e-4202-8752-22799f82114c",
+            "senderId": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+            "senderName": "Vitest User",
+            "body": "frank hi",
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+        "lastReadAt": null,
+        "user": {
+          "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+          "name": "Vitest User",
+          "username": "eqjack",
+          "displayUsername": "eqjack",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "0e593cd9-a8ad-4a6d-b04e-b75925bbe7fa",
+            "senderId": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+            "senderName": "Vitest User",
+            "body": "tied eqhank",
+            "createdAt": "2026-12-07T03:08:59.514Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+        "lastReadAt": null,
+        "user": {
+          "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+          "name": "Vitest User",
+          "username": "eqjack",
+          "displayUsername": "eqjack",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "31d183ba-9f85-4b72-9f45-8b87bd5e432d",
+            "senderId": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+            "senderName": "Vitest User",
+            "body": "tied eqivy",
+            "createdAt": "2026-12-07T03:08:59.581Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+        "lastReadAt": null,
+        "user": {
+          "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+          "name": "Vitest User",
+          "username": "eqcarol",
+          "displayUsername": "eqcarol",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "03c1a2d4-ec7d-4876-ae33-ce59ba937f54",
+            "senderId": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+            "senderName": "Vitest User",
+            "body": "tied eqcarol",
+            "createdAt": "2026-12-07T03:08:59.453Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+        "lastReadAt": null,
+        "user": {
+          "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+          "name": "Vitest User",
+          "username": "eqivy",
+          "displayUsername": "eqivy",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "31d183ba-9f85-4b72-9f45-8b87bd5e432d",
+            "senderId": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+            "senderName": "Vitest User",
+            "body": "tied eqivy",
+            "createdAt": "2026-12-07T03:08:59.581Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+        "lastReadAt": null,
+        "user": {
+          "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+          "name": "Vitest User",
+          "username": "eqhank",
+          "displayUsername": "eqhank",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "0e593cd9-a8ad-4a6d-b04e-b75925bbe7fa",
+            "senderId": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+            "senderName": "Vitest User",
+            "body": "tied eqhank",
+            "createdAt": "2026-12-07T03:08:59.514Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    }
+  ],
+  "messages.equivalence.test.ts:699": [
+    [
+      {
+        "items": [
+          {
+            "id": "10b0a5e7-c4ad-49f4-89f1-09c1b2dc6240",
+            "type": "moderation",
+            "read": true,
+            "createdAt": "2026-01-01T12:00:02.000Z",
+            "postId": null,
+            "postContent": null,
+            "postAttachments": [],
+            "actor": null,
+            "action": {
+              "code": "user_banned",
+              "reason": "fixture action",
+              "targetType": "user",
+              "targetPostId": null,
+              "targetUserId": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7"
+            },
+            "targetPostDeletedAt": null
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [],
+        "nextCursor": null
+      }
+    ]
+  ],
+  "messages.equivalence.test.ts:715": [
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    },
+    {
+      "unreadCount": 0
+    }
+  ],
+  "messages.equivalence.test.ts:731": [
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    false,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    false,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    false,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    false
+  ]
+}

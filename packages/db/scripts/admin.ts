@@ -18,7 +18,7 @@ import {
 } from "./target.js";
 
 const usage =
-  "Usage: pnpm db:promote:pg <username> <moderator|staff|admin> --environment=preview|production|development|test\n" +
+  "Usage: pnpm db:promote <username> <moderator|staff|admin> --environment=preview|production|development|test\n" +
   "       pnpm db:grant:founder:pg <username> --environment=preview|production|development|test";
 
 /** The command body, injectable so tests can confirm a local target and stub the prompt. */

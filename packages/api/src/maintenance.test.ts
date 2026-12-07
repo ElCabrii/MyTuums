@@ -8,8 +8,7 @@ import {
   READ_PROCEDURES,
   WRITE_PROCEDURES,
 } from "./maintenance.js";
-import { appRouter as d1Router } from "./router.js";
-import { appRouter as pgRouter } from "./pg/router.js";
+import { appRouter } from "./router.js";
 
 /**
  * Maintenance mode must know which RPCs write. The router is the source of
@@ -35,10 +34,10 @@ function leaves(node: RouterTree, prefix = ""): string[] {
 }
 
 describe("maintenance procedure classification", () => {
-  it("classifies every procedure on both routers, with no overlap", () => {
+  it("classifies every procedure, with no overlap", () => {
     const classified = [...READ_PROCEDURES, ...WRITE_PROCEDURES].sort();
     expect(new Set(classified).size).toBe(classified.length);
-    for (const router of [d1Router, pgRouter]) {
+    for (const router of [appRouter]) {
       expect(leaves(router).sort()).toEqual(classified);
     }
   });

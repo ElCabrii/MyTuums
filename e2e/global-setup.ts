@@ -1,5 +1,5 @@
-import { seedGamesFixture } from "@my-tuums/api/pg/games-fixture";
-import { createR2Storage } from "@my-tuums/api/cloudflare-app-pg";
+import { seedGamesFixture } from "@my-tuums/api/games-fixture";
+import { createR2Storage } from "@my-tuums/api/cloudflare-app";
 import { testPgDatabase, testPlatform } from "./support/platform.js";
 import { truncateAll } from "./support/db.js";
 import { closeTestPlatform } from "./support/platform.js";

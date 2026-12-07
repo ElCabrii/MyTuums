@@ -798,12 +798,12 @@ function selfTestFailures(): string[] {
   // Generated-path mentions end at a path boundary: `drizzle` is not `drizzle-d1`.
   check(
     "path: prefix is not a mention",
-    pathMention("packages/db/drizzle-d1").test("see packages/db/drizzle-d1/0001.sql"),
+    pathMention("packages/db/drizzle").test("see packages/db/drizzle-d1/0001.sql"),
     false,
   );
   check(
     "path: directory is a mention",
-    pathMention("packages/db/drizzle-d1").test("see packages/db/drizzle-d1/meta"),
+    pathMention("packages/db/drizzle").test("see packages/db/drizzle/meta"),
     true,
   );
   check(

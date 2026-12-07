@@ -19,13 +19,13 @@ hosted deployments still run on D1.
 | ------------------------------------ | ----------------------------------------------------------------------------- |
 | `src/index.ts`                       | `createDatabase(binding)`, `Database` and `pingDb(db)`; no global connection. |
 | `src/schema/app.ts`                  | The hand-written tables; its comments record the load-bearing choices.        |
-| `src/testing/d1.ts`                  | Isolated local D1 databases with the actual committed migrations.             |
-| `src/pg/schema/app.ts`               | The Postgres tables from [the table design](../../docs/postgres-design.md).   |
-| `src/pg/client.ts`                   | `createPgPool`, `createPgDatabase`, `PgDatabase`; the one int8 parser.        |
-| `src/pg/testing.ts`                  | Guarded `_test` databases copied from one migrated template.                  |
-| `src/pg/copy/`                       | The D1-to-Postgres copy plan, checksums, report and load.                     |
+| `src/testing/index.ts`                  | Isolated local D1 databases with the actual committed migrations.             |
+| `src/schema/app.ts`               | The Postgres tables from [the table design](../../docs/postgres-design.md).   |
+| `src/index.ts`                   | `createPgPool`, `createPgDatabase`, `PgDatabase`; the one int8 parser.        |
+| `src/testing/index.ts`                  | Guarded `_test` databases copied from one migrated template.                  |
+| `src/copy/`                       | The D1-to-Postgres copy plan, checksums, report and load.                     |
 | `drizzle.d1.config.ts`               | The schema and the `drizzle-d1/` output directory.                            |
-| `drizzle.pg.config.ts`               | The pg schema and the `drizzle-pg/` output directory.                         |
+| `drizzle.config.ts`               | The pg schema and the `drizzle-pg/` output directory.                         |
 | `scripts/maintenance-environment.ts` | The guarded local/preview/production bindings every maintenance CLI opens.    |
 
 ## Change map
@@ -35,16 +35,16 @@ hosted deployments still run on D1.
 | Add or change an app table                 | `src/schema/app.ts`                                              | `pnpm db:generate`, then commit `drizzle-d1/`; an index if a cursor reads it                                                                                                                                                 |
 | Change an auth table                       | `packages/auth/src/index.ts`                                     | `pnpm --filter @my-tuums/db db:generate:auth`, then `pnpm db:generate`                                                                                                                                                       |
 | Add an index for a new list                | `src/schema/app.ts`                                              | the `keysetPage` call in `packages/api` it must mirror; the message lists scope through `conversation_participant_user_idx` and sort the bounded result — `conversation` deliberately carries no ordering index (issue #408) |
-| Add a table to the Postgres schema         | `src/pg/schema/app.ts`                                           | `pnpm --filter @my-tuums/db db:generate:pg`, commit `drizzle-pg/`, and extend the audit in `src/pg/schema-parity.test.ts`                                                                                                    |
+| Add a table to the Postgres schema         | `src/schema/app.ts`                                           | `pnpm --filter @my-tuums/db db:generate`, commit `drizzle-pg/`, and extend the audit in `src/schema-parity.test.ts`                                                                                                    |
 | Add or change a ranked-feed snapshot field | `src/schema/app.ts` (`feedRankSnapshot`, `FeedRankSnapshotItem`) | generate a new D1 migration; update `packages/api/src/feed-rank.ts` (the only reader/writer)                                                                                                                                 |
 | Add a trigger or other custom SQL          | a new hand-written `drizzle-d1/NNNN_*.sql`                       | preserve it in every later table rebuild; cover it in an API integration test                                                                                                                                                |
 | Change how migrations are applied          | `src/migrate.ts`                                                 | `scripts/migrate.ts`, `../../apps/server/wrangler.jsonc`                                                                                                                                                                     |
-| Change test-database handling              | `src/testing/d1.ts`                                              | `scripts/setup-test-db.ts`, `e2e/global-setup.ts`                                                                                                                                                                            |
-| Change the local development database      | `src/pg/development.ts`                                          | `compose.dev.yml`, `apps/server/src/development-server.ts`, `docs/operations.md#local-development`                                                                                                                           |
+| Change test-database handling              | `src/testing/index.ts`                                              | `scripts/setup-test-db.ts`, `e2e/global-setup.ts`                                                                                                                                                                            |
+| Change the local development database      | `src/development.ts`                                          | `compose.dev.yml`, `apps/server/src/development-server.ts`, `docs/operations.md#local-development`                                                                                                                           |
 | Change which resources a CLI may open      | `scripts/maintenance-environment.ts`                             | its test; every CLI that imports it                                                                                                                                                                                          |
 | Change deployment ordering or admission    | `scripts/deploy-preview.ts`, `scripts/preview-deploy-checks.ts`  | `docs/operations.md`, `.github/CONTEXT.md`                                                                                                                                                                                   |
 | Add a maintenance script                   | `scripts/`                                                       | the `scripts` entry in `package.json`                                                                                                                                                                                        |
-| Copy D1 data into Postgres                 | `src/pg/copy/` (plan, checksums, load)                           | `scripts/copy-d1-to-pg.ts`; a changed table or shape needs its plan entry and a test in `src/pg/copy.test.ts`                                                                                                                |
+| Copy D1 data into Postgres                 | `src/copy/` (plan, checksums, load)                           | `scripts/copy.ts`; a changed table or shape needs its plan entry and a test in `src/copy.test.ts`                                                                                                                |
 | Edit the games fixture                     | `fixtures/games.json`                                            | hand-authored seed data (never generated); `packages/api`'s `games-fixture.test.ts` pins its contract, and its seeder uploads `fixtures/covers/`                                                                             |
 
 ## Invariants
@@ -97,7 +97,7 @@ hosted deployments still run on D1.
 - **A rank snapshot is viewer-owned, scope-bound and content-free (issue #305).**
   `feedRankSnapshot` holds ordered IDs with repost attribution, never post text;
   expiry is enforced by the reader, and rows are reaped opportunistically.
-- **Test execution has no remote path.** `src/testing/d1.ts` applies committed
+- **Test execution has no remote path.** `src/testing/index.ts` applies committed
   migrations to an ephemeral binding. The maintenance CLIs default to local
   state; hosted data needs `--remote --environment=preview|production`.
 
@@ -132,10 +132,10 @@ output with `timestamptz(3)`, and text IDs throughout.
 
 | Path                           | What it is                                                                                                              |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `src/pg/schema/`               | `pgTable` schema; `src/pg/schema/auth.ts` mirrors Better Auth 1.6.25's pg adapter, `src/pg/schema/app.ts` is the design |
-| `src/pg/client.ts`             | Explicit pool + database; parses int8 as a number in one place                                                          |
-| `src/pg/migrate.ts`            | `runPgMigrations(pool, folder)` through Drizzle's own ledger                                                            |
-| `src/pg/testing.ts`            | `createPgTestDatabase()` — copies a migrated template, drops the copy                                                   |
+| `src/schema/`               | `pgTable` schema; `src/schema/auth.ts` mirrors Better Auth 1.6.25's pg adapter, `src/schema/app.ts` is the design |
+| `src/index.ts`             | Explicit pool + database; parses int8 as a number in one place                                                          |
+| `src/migrate.ts`            | `runPgMigrations(pool, folder)` through Drizzle's own ledger                                                            |
+| `src/testing/index.ts`            | `createPgTestDatabase()` — copies a migrated template, drops the copy                                                   |
 | `drizzle-pg/0000_init.sql`     | Drizzle-generated DDL for the whole schema                                                                              |
 | `drizzle-pg/0001_triggers.sql` | The 13 hand-written trigger functions and triggers                                                                      |
 
@@ -147,19 +147,19 @@ output with `timestamptz(3)`, and text IDs throughout.
 - **The 13 kept triggers are behaviour-identical.** Functions pin
   `search_path = ''` and name `public.` explicitly.
 - **List indexes are declared ascending.** Postgres reads a btree backwards for the
-  DESC keyset walks; `src/pg/lists.test.ts` pins the planner choice with EXPLAIN.
-- **Test databases are guarded.** `src/pg/testing.ts` refuses any name not ending in
+  DESC keyset walks; `src/lists.test.ts` pins the planner choice with EXPLAIN.
+- **Test databases are guarded.** `src/testing/index.ts` refuses any name not ending in
   `_test` and any host other than localhost, and copies every per-file database from
   one template migrated once per migration-set hash. Column defaults use `now()`.
 - **Local server.** `pnpm dev` starts `compose.dev.yml` (image pinned by digest,
   `127.0.0.1:55434`, named volume `mytuums-dev-data`, database
-  `mytuums_development`) and migrates it through `src/pg/development.ts`; the
+  `mytuums_development`) and migrates it through `src/development.ts`; the
   same module refuses non-loopback hosts and `_test` names. `pnpm dev:db:down`
   stops it and `pnpm dev:db:reset` drops and recreates the database after a
   typed confirmation. The test suite uses `compose.postgres.yml` separately
   (`127.0.0.1:55432`, tmpfs data). `pnpm verify` does not need either server; the
-  Postgres suite runs as `pnpm --filter @my-tuums/db db:test:pg:setup` then
-  `pnpm --filter @my-tuums/db test:pg`. CI must run those two commands after its
+  Postgres suite runs as `pnpm --filter @my-tuums/db db:test:setup` then
+  `pnpm --filter @my-tuums/db test:integration`. CI must run those two commands after its
   existing steps (no CI file is changed yet).
 - **`resolvePeersFromWorkspaceRoot: true`** in `pnpm-workspace.yaml` keeps one
   drizzle-orm instance: `@types/pg` in this package's devDependencies would otherwise
@@ -167,7 +167,7 @@ output with `timestamptz(3)`, and text IDs throughout.
 
 ## Maintenance and deploy tooling
 
-- `scripts/copy-d1-to-pg.ts` (`pnpm db:copy:pg <d1.sqlite> [--resume]`) is the
+- `scripts/copy.ts` (`pnpm db:copy <d1.sqlite> [--resume]`) is the
   D1-to-Postgres copy from [plan 003](../../plans/003-postgres-switch.md). The
   source is opened read-only; the target must be freshly migrated and empty
   unless `--resume` continues from the first table that does not match. It
@@ -209,7 +209,7 @@ output with `timestamptz(3)`, and text IDs throughout.
 | `./pg`                      | `createPgPool`, `createPgDatabase`, `PgDatabase` | plan 002's ported code (nothing yet)            |
 | `./pg/schema`               | the Postgres tables                              | plan 002's ported code (nothing yet)            |
 | `./pg/migrate`              | `runPgMigrations`                                | the Postgres migrate CLI (not built yet)        |
-| `./pg/testing`              | guarded `_test` Postgres databases               | `src/pg/*.test.ts`                              |
+| `./pg/testing`              | guarded `_test` Postgres databases               | `src/*.test.ts`                              |
 | `./pg/development`          | local development create/migrate/reset lifecycle | `pnpm dev`, `pnpm dev:db:reset`                 |
 | `./pg/copy`                 | the D1-to-Postgres copy tool                     | the copy CLI and `packages/api` read-back tests |
 | `./pg/copy/testing`         | a SQLite file with every D1 migration applied    | the copy tests                                  |
@@ -228,7 +228,7 @@ direction is one way.
 | -------------------- | --------------------------------------------- | ----------------------------------------------------------- |
 | `src/schema/auth.ts` | `pnpm --filter @my-tuums/db db:generate:auth` | yes                                                         |
 | `drizzle-d1/`        | `pnpm db:generate`                            | yes — generated SQL plus custom SQL                         |
-| `drizzle-pg/`        | `pnpm --filter @my-tuums/db db:generate:pg`   | yes — generated DDL plus the hand-written trigger migration |
+| `drizzle-pg/`        | `pnpm --filter @my-tuums/db db:generate`   | yes — generated DDL plus the hand-written trigger migration |
 
 ## Verification
 
@@ -239,14 +239,14 @@ Schema behaviour is exercised through the API's real-D1 integration suites
 suites exercise the administrative invariants against real D1, and
 `pnpm --filter @my-tuums/db test:unit` runs the script tests.
 
-The Postgres side has its own suite, `pnpm --filter @my-tuums/db test:pg`, which
-needs the local server: `pnpm --filter @my-tuums/db db:test:pg:setup` first. It
+The Postgres side has its own suite, `pnpm --filter @my-tuums/db test:integration`, which
+needs the local server: `pnpm --filter @my-tuums/db db:test:setup` first. It
 covers migration idempotency and `drizzle-kit generate` drift, the D1-to-Postgres
 table/column audit, every kept CHECK and trigger (positive and refused), the new
 unique keys, account and 5,000-reply deletion, NUL/ordering/millisecond/count
 behaviour, the list queries' EXPLAIN plans, and the D1-to-Postgres copy (rich
 fixture, every refusal, interrupted resume, 200,000 rows). `db:check:pg` is the
-pg schema check; `db:test:pg:down` stops the container.
+pg schema check; `db:test:integration:down` stops the container.
 
 ## Further reading
 

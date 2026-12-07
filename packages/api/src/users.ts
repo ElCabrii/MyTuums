@@ -1,32 +1,24 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, not, sql, type Column } from "drizzle-orm";
-import type { Database } from "@my-tuums/db";
+import { and, desc, eq, not, sql, type AnyColumn } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db";
 import { follow, followRequest, user, userBadge } from "@my-tuums/db/schema";
 import { normalizeUsername, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@my-tuums/auth/rules";
 import { z } from "zod";
 import { displayProfileBadges } from "./badges.js";
-import {
-  CURSOR_MAX_ENCODED_LENGTH,
-  FOLLOW_PAGE_SIZE,
-  FOLLOW_PAGE_SIZE_MAX,
-  IMAGE_KINDS,
-} from "./constants.js";
+import { FOLLOW_PAGE_SIZE, FOLLOW_PAGE_SIZE_MAX } from "./constants.js";
 import { createCursorCodec } from "./cursor.js";
-import { acceptFollowRequest, followUser } from "./follow-lifecycle.js";
-import { jsonDecoder } from "./sql.js";
 import { keysetPage } from "./pagination.js";
-import { acceptImage, type ImageRejection } from "./image.js";
-import { protectedProcedure, rateLimit } from "./procedures.js";
-import { RATE_LIMITS } from "./rate-limit.js";
-import { replaceProfileMedia, removeProfileMedia, requireStorage } from "./profile-media.js";
 import { effectivelyBanned, invisibleUser, privateUserHidden, visibleUser } from "./visibility.js";
+import { acceptFollowRequest } from "./follow-lifecycle.js";
+
+/** The Postgres port of the read half of `../users.ts`. */
 
 type UserCardTable = {
-  id: Column;
-  name: Column;
-  username: Column;
-  displayUsername: Column;
-  image: Column;
+  id: AnyColumn;
+  name: AnyColumn;
+  username: AnyColumn;
+  displayUsername: AnyColumn;
+  image: AnyColumn;
 };
 type UserCard<T extends UserCardTable> = {
   id: T["id"];
@@ -36,13 +28,7 @@ type UserCard<T extends UserCardTable> = {
   image: T["image"];
 };
 
-/**
- * The author card: the five columns every surface that names an account
- * (post authors, message and notification counterparts, moderation subjects)
- * shows. Defined once so no surface can grow a column the others lack, and
- * so none can pick up an email address by hand-selecting one. Takes the table
- * so aliased joins of `user` share the definition.
- */
+/** The author card: the same five columns as D1, from an aliased or plain table. */
 export function userCardColumns(): UserCard<typeof user>;
 export function userCardColumns<T extends UserCardTable>(u: T): UserCard<T>;
 export function userCardColumns(u: UserCardTable = user): UserCard<UserCardTable> {
@@ -56,36 +42,9 @@ export function userCardColumns(u: UserCardTable = user): UserCard<UserCardTable
 }
 
 /**
- * The public shape of a user — deliberately not `select()`-all.
- *
- * `email` is the reason this is an explicit list: `appRouter.me` returns the
- * caller's own session user and can include it, but this procedure is public
- * and serves *anyone's* profile, so returning the whole row would hand out
- * every user's email address to any unauthenticated caller. Same for
- * `emailVerified` and `updatedAt`, which are nobody else's business.
- *
- * The auth hardening pass added two more columns that must stay out for a
- * sharper reason than privacy: `twoFactorEnabled` and `lastLoginMethod` are
- * reconnaissance. The first tells an attacker which accounts a stolen password
- * would be enough for on its own; the second tells them which provider to
- * phish. Neither is profile data, and a `select()`-all here would publish both.
- *
- * `themePreference` and `localePreference` stay out on the same principle,
- * one step milder: they are settings, not profile. Nobody visiting a profile
- * needs to know which theme its owner prefers, and publishing them would make
- * the list mean "every column we happened to add" rather than "what a profile
- * page renders".
- *
- * `bio` and `bannerImage` ARE in, because they are exactly that — the things a
- * profile page renders for a visitor.
- *
- * `isPrivate` IS in, because it is what a visitor's client needs to decide
- * whether to render the feed or the locked-account notice (issue #328) —
- * like the counts, it describes the profile's visibility rather than its
- * owner's settings. Null (pre-privacy rows) reads as public.
- *
- * The follower lists below spread this too, so they inherit the same property
- * rather than growing their own projection that could drift from it.
+ * The public shape of a user — the same privacy boundary as D1, column for
+ * column. Never add `email`, `twoFactorEnabled`, `lastLoginMethod`, `role` or
+ * a preference column; `pg/users.equivalence.test.ts` pins the exact key set.
  */
 export const publicUserColumns = {
   id: user.id,
@@ -99,14 +58,6 @@ export const publicUserColumns = {
   isPrivate: user.isPrivate,
 };
 
-/**
- * Follow counts are derived on read rather than denormalised onto
- * `user.follower_count` columns, for the same reason `likeCount` is in
- * ./posts.ts: a correlated count over an index is cheap at this scale, and it
- * can't drift out of sync the way a counter maintained by the application
- * can. `follow_following_created_idx` and the primary key are what make each
- * of these an index scan rather than a table scan.
- */
 const followerCount = sql<number>`(
   select count(*) from ${follow} where ${follow.followingId} = ${user.id}
 )`;
@@ -115,15 +66,10 @@ const followingCount = sql<number>`(
   select count(*) from ${follow} where ${follow.followerId} = ${user.id}
 )`;
 
-/**
- * The stamped badges an account carries — its `user_badge` rows, every family
- * included (see packages/api/src/badges.ts for who stamps what). The composite
- * primary key makes this an index scan; an account has at most a handful of
- * rows.
- */
+/** The stamped `user_badge` ids as an array; `array_agg` is null for none. */
 const stampedBadges = sql<string[]>`coalesce((
-  select json_group_array(${userBadge.badge}) from ${userBadge} where ${userBadge.userId} = ${user.id}
-), '[]')`.mapWith(jsonDecoder(z.array(z.string())));
+  select array_agg(${userBadge.badge}) from ${userBadge} where ${userBadge.userId} = ${user.id}
+), '{}'::text[])`;
 
 export function viewerIsFollowing(viewerId: string) {
   return sql<boolean>`exists (
@@ -132,12 +78,6 @@ export function viewerIsFollowing(viewerId: string) {
   )`.mapWith(Boolean);
 }
 
-/**
- * Whether the viewer has a pending follow request against the `user` row an
- * outer query is over (issue #328) — an EXISTS over `follow_request`, the
- * same shape as `viewerIsFollowing` above. The FollowButton tri-state reads
- * this alongside `viewerIsFollowing` and `isPrivate`.
- */
 export function viewerHasRequested(viewerId: string) {
   return sql<boolean>`exists (
     select 1 from ${followRequest}
@@ -145,53 +85,23 @@ export function viewerHasRequested(viewerId: string) {
   )`.mapWith(Boolean);
 }
 
-/**
- * Keyset cursor for the follower lists. Unlike ./posts.ts this is
- * `z.string()`, not `z.uuid()` — a `follow` row has no id of its own, so ties
- * break on the listed user's `user.id`, which is BetterAuth's text format.
- */
+/** Follow-list cursor: ties break on the listed user's text id, like D1. */
 const followCursor = createCursorCodec(z.string().min(1));
 
-/**
- * Bounds shared by every handle input here, read from the one account-rule
- * module (`@my-tuums/auth/rules`) that the BetterAuth username plugin and both
- * handle forms also read — so an obviously-invalid handle is rejected at the
- * edge instead of costing a query, and the edge cannot come to disagree with
- * what the plugin will accept.
- */
+/** The handle bounds D1 validates against — imported there from the account rules. */
 const usernameInput = z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MAX_LENGTH);
 
-async function countFollowers(db: Pick<Database, "select">, userId: string): Promise<number> {
-  const [row] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(follow)
-    .where(eq(follow.followingId, userId));
-
-  return row?.count ?? 0;
+/** The procedure boundary's refusal, so a bad handle never reaches SQL. */
+function parseUsername(raw: string): string {
+  const result = usernameInput.safeParse(raw);
+  if (!result.success) {
+    throw new ORPCError("BAD_REQUEST", { message: "Invalid username." });
+  }
+  return result.data;
 }
 
-/**
- * Resolves a handle to the owner of a follower/following graph, or throws
- * `NOT_FOUND`.
- *
- * The username plugin stores both handle columns in canonical lowercase, so
- * `/@AlexMercer` and `/@alexmercer` have to resolve to the same profile.
- * Matching a normalised input against the stored column keeps the lookup on
- * the unique index rather than forcing a sequential scan with
- * `lower(username) = ...`.
- *
- * The visibility half is the point (finding 4): a block in either direction
- * reads as a missing handle — the same NOT_FOUND `byUsername` gives — so a
- * blocking account's graph cannot be traversed by the very person it hides
- * from. Without this filter the lookup returned the id and the caller's query
- * confirmed the account exists and enumerated its visible members, leaking
- * exactly what the block is supposed to hide. A banned target is returned
- * rather than hidden, flagged by the same `effectivelyBanned` predicate the
- * profile stub reads, so the caller can redact the graph to match the stub's
- * zeroed counts instead of the 404 a blocked target gets.
- */
 async function resolveGraphTarget(
-  db: Database,
+  db: Pick<PgDatabase, "select">,
   username: string,
   viewerId: string,
 ): Promise<{ id: string; suspended: boolean; isPrivate: boolean | null }> {
@@ -201,22 +111,12 @@ async function resolveGraphTarget(
     .where(and(eq(user.username, normalizeUsername(username)), not(invisibleUser(viewerId))))
     .limit(1);
 
-  if (!found) {
-    throw new ORPCError("NOT_FOUND", { message: "No such user." });
-  }
-
+  if (!found) throw new ORPCError("NOT_FOUND", { message: "No such user." });
   return found;
 }
 
-/**
- * True when a private account's follow graph must read as empty to the viewer
- * (issue #328): the target is private and the viewer is neither the target
- * nor an approved follower. Null `isPrivate` reads as public. The profile
- * itself still resolves (so the client can render the locked notice); only
- * the member lists redact, mirroring the suspended-stub redaction.
- */
 async function isGraphLockedForViewer(
-  db: Database,
+  db: Pick<PgDatabase, "select">,
   targetId: string,
   targetIsPrivate: boolean | null,
   viewerId: string,
@@ -231,503 +131,182 @@ async function isGraphLockedForViewer(
 }
 
 /**
- * The messages an upload can be refused with.
- *
- * English literals, matching the arrangement `packages/auth/src/dob.ts`
- * established: the web app's `localizeAuthError` maps the ones it recognises to
- * translated copy at the render boundary and passes anything else through, so
- * these must stay byte-identical with the entries in
- * `apps/web/src/lib/auth-error-message.ts`.
- *
- * "content" deliberately does not explain *how* the bytes disagreed with the
- * declared type. A caller probing what the sniffer accepts learns nothing from
- * it, and a legitimate user is served by the same advice either way.
+ * The account-level privacy default a new post inherits when the caller omits
+ * `isPrivate`: a private account posts private by default. Null reads public.
  */
-const IMAGE_REJECTIONS = {
-  type: "That image format isn't supported. Use a PNG, JPEG, WebP or GIF.",
-  size: "That image is too large.",
-  content: "That file doesn't look like an image.",
-} satisfies Record<ImageRejection, string>;
+export async function accountPrivacyDefault(
+  db: Pick<PgDatabase, "select">,
+  userId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ isPrivate: user.isPrivate })
+    .from(user)
+    .where(eq(user.id, userId))
+    .limit(1);
+  return row?.isPrivate ?? false;
+}
+
+export async function getProfileByUsername(
+  db: Pick<PgDatabase, "select">,
+  args: { username: string; viewerId: string },
+) {
+  const parsed = parseUsername(args.username);
+  const [found] = await db
+    .select({
+      ...publicUserColumns,
+      followerCount,
+      followingCount,
+      viewerIsFollowing: viewerIsFollowing(args.viewerId),
+      hasRequested: viewerHasRequested(args.viewerId),
+      suspended: effectivelyBanned,
+      stampedBadges,
+    })
+    .from(user)
+    .where(and(eq(user.username, normalizeUsername(parsed)), not(invisibleUser(args.viewerId))))
+    .limit(1);
+
+  if (!found) throw new ORPCError("NOT_FOUND", { message: "No such user." });
+
+  const { stampedBadges: stamped, ...profile } = found;
+
+  if (profile.suspended) {
+    return {
+      ...profile,
+      name: profile.username ?? "",
+      image: null,
+      bio: null,
+      bannerImage: null,
+      followerCount: 0,
+      followingCount: 0,
+      viewerIsFollowing: false,
+      hasRequested: false,
+      badges: [],
+    };
+  }
+
+  return {
+    ...profile,
+    badges: displayProfileBadges({ stampedBadgeIds: stamped }),
+  };
+}
+
+type FollowListArgs = {
+  username: string;
+  viewerId: string;
+  cursor?: string | undefined;
+  limit?: number | undefined;
+};
+
+async function followList(
+  db: Pick<PgDatabase, "select">,
+  args: FollowListArgs,
+  side: "followers" | "following",
+) {
+  const target = await resolveGraphTarget(db, parseUsername(args.username), args.viewerId);
+  if (target.suspended) return { items: [], nextCursor: null };
+  if (await isGraphLockedForViewer(db, target.id, target.isPrivate, args.viewerId)) {
+    return { items: [], nextCursor: null };
+  }
+
+  const limit = Math.min(args.limit ?? FOLLOW_PAGE_SIZE, FOLLOW_PAGE_SIZE_MAX);
+  const isOwnGraph = target.id === args.viewerId;
+  const listedId = side === "followers" ? follow.followerId : follow.followingId;
+  const targetSide = side === "followers" ? follow.followingId : follow.followerId;
+  const joinedSide = side === "followers" ? follow.followerId : follow.followingId;
+
+  const filters = [
+    eq(targetSide, target.id),
+    visibleUser(args.viewerId),
+    ...(isOwnGraph ? [] : [not(privateUserHidden(args.viewerId))]),
+  ];
+
+  const selection = {
+    ...publicUserColumns,
+    followedAt: follow.createdAt,
+    viewerIsFollowing: viewerIsFollowing(args.viewerId),
+    hasRequested: viewerHasRequested(args.viewerId),
+  };
+
+  return keysetPage({
+    codec: followCursor,
+    cursor: args.cursor,
+    limit,
+    selection,
+    createdAt: follow.createdAt,
+    createdAtField: "followedAt",
+    id: listedId,
+    idField: "id",
+    fetchPage: (cursorFilter) =>
+      db
+        .select(selection)
+        .from(follow)
+        .innerJoin(user, eq(user.id, joinedSide))
+        .where(and(...filters, cursorFilter))
+        .orderBy(desc(follow.createdAt), desc(listedId))
+        .limit(limit + 1),
+  });
+}
+
+export function listFollowers(db: Pick<PgDatabase, "select">, args: FollowListArgs) {
+  return followList(db, args, "followers");
+}
+
+export function listFollowing(db: Pick<PgDatabase, "select">, args: FollowListArgs) {
+  return followList(db, args, "following");
+}
+
+/** The viewer's inbound request inbox, newest first. */
+export async function listFollowRequests(
+  db: Pick<PgDatabase, "select">,
+  args: { viewerId: string; cursor?: string | undefined; limit?: number | undefined },
+) {
+  const limit = Math.min(args.limit ?? FOLLOW_PAGE_SIZE, FOLLOW_PAGE_SIZE_MAX);
+  const filters = [eq(followRequest.targetId, args.viewerId), visibleUser(args.viewerId)];
+
+  const selection = {
+    ...publicUserColumns,
+    requestedAt: followRequest.createdAt,
+    viewerIsFollowing: viewerIsFollowing(args.viewerId),
+    hasRequested: viewerHasRequested(args.viewerId),
+  };
+
+  return keysetPage({
+    codec: followCursor,
+    cursor: args.cursor,
+    limit,
+    selection,
+    createdAt: followRequest.createdAt,
+    createdAtField: "requestedAt",
+    id: followRequest.requesterId,
+    idField: "id",
+    fetchPage: (cursorFilter) =>
+      db
+        .select(selection)
+        .from(followRequest)
+        .innerJoin(user, eq(user.id, followRequest.requesterId))
+        .where(and(...filters, cursorFilter))
+        .orderBy(desc(followRequest.createdAt), desc(followRequest.requesterId))
+        .limit(limit + 1),
+  });
+}
 
 /**
- * The `user` procedure group: byUsername, uploadImage, removeImage, follow,
- * unfollow, followers, following.
+ * `followRequest.accept`'s procedure tail: the count, plus whether the
+ * acceptor follows the requester back.
  */
-export const userRouter = {
-  /**
-   * Returns one user's public profile by handle. Requires a session; the
-   * shape is `publicUserColumns` plus computed fields, never the whole row.
-   *
-   * `badges` (issue #308) crosses the `publicUserColumns` privacy boundary
-   * deliberately: badges are public profile data, like follower counts — an
-   * earned distinction displayed to every visitor. It is selected at read
-   * time from the stamped `user_badge` rows (see ./badges.ts for who stamps
-   * what), never a stored profile column, so widening that boundary by a
-   * column still fails the shape pin in users.int.test.ts.
-   */
-  byUsername: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.read))
-    .input(z.object({ username: usernameInput }))
-    .handler(async ({ input, context }) => {
-      // A profile blocked in either direction reads as nonexistent — the
-      // same "no such user" as a missing handle, so the block doesn't leak
-      // that the profile exists. A banned profile still resolves so the page
-      // can render a stub, but authored fields and relationship state are
-      // redacted before they cross the procedure boundary.
-      const [found] = await context.db
-        .select({
-          ...publicUserColumns,
-          followerCount,
-          followingCount,
-          viewerIsFollowing: viewerIsFollowing(context.user.id),
-          hasRequested: viewerHasRequested(context.user.id),
-          suspended: effectivelyBanned,
-          stampedBadges,
-        })
-        .from(user)
-        .where(
-          and(
-            eq(user.username, normalizeUsername(input.username)),
-            not(invisibleUser(context.user.id)),
-          ),
-        )
-        .limit(1);
-
-      if (!found) {
-        throw new ORPCError("NOT_FOUND", { message: "No such user." });
-      }
-
-      // The raw rows never cross the boundary — `badges` is the public
-      // shape: the display set in canonical order (follower tier, like
-      // tier, founder, super-early, early), computed by the one catalog
-      // definition the browser shares (./badges.ts).
-      const { stampedBadges: stamped, ...profile } = found;
-
-      if (profile.suspended) {
-        return {
-          ...profile,
-          name: profile.username ?? "",
-          image: null,
-          bio: null,
-          bannerImage: null,
-          followerCount: 0,
-          followingCount: 0,
-          viewerIsFollowing: false,
-          hasRequested: false,
-          // Authored-field redaction applies to badges like everything else
-          // (issue #308): a suspended profile displays none of them.
-          badges: [],
-        };
-      }
-
-      return {
-        ...profile,
-        badges: displayProfileBadges({ stampedBadgeIds: stamped }),
-      };
-    }),
-
-  /**
-   * Replaces the caller's avatar or banner.
-   *
-   * One upload carries TWO objects: the untouched original and the small
-   * display object feeds render (see ./image.ts for why the two exist and how
-   * they are bounded). Both bytes come through oRPC as real `File`s — its RPC
-   * protocol serialises them as multipart automatically, so this needs no
-   * base64 hop and no hand-rolled body parsing on the server.
-   *
-   * The row is written with Drizzle rather than through `auth.api.updateUser`,
-   * and that is deliberate: `packages/auth/src/profile.ts` refuses any
-   * hook-visible write of a `/media/` path precisely so that a client cannot
-   * set one directly. Drizzle bypasses Better Auth's hooks, which makes this
-   * procedure the single writer of these columns — and the session, not the
-   * key, is what decides whose row is touched.
-   *
-   * The lifecycle itself — key minting, the locked row swap, the best-effort
-   * cleanup of the replaced pair — lives in `./profile-media.ts`, shared with
-   * `removeImage` so the ordering cannot drift between the two.
-   */
-  uploadImage: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.upload))
-    .input(
-      z.object({
-        kind: z.enum(IMAGE_KINDS),
-        original: z.instanceof(File),
-        display: z.instanceof(File),
-      }),
-    )
-    .handler(async ({ input, context }) => {
-      const storage = requireStorage(context);
-
-      // Neither file is trusted to be what the client says it is, and the two
-      // are checked against different rules: the display object must fit the
-      // slot's display bounds because it is what every feed renders, while the
-      // original is bounded by megapixels because it is served from a public
-      // path. See ./image.ts. The accepted verdict carries the sniffed type —
-      // the one that gets stored, never the declared one.
-      const originalBytes = new Uint8Array(await input.original.arrayBuffer());
-      const originalVerdict = acceptImage(
-        originalBytes,
-        input.original.type,
-        input.kind,
-        "original",
-      );
-      if (!originalVerdict.ok || !originalVerdict.type) {
-        throw new ORPCError("BAD_REQUEST", {
-          message: IMAGE_REJECTIONS[originalVerdict.reason ?? "type"],
-        });
-      }
-
-      const displayBytes = new Uint8Array(await input.display.arrayBuffer());
-      const displayVerdict = acceptImage(displayBytes, input.display.type, input.kind, "display");
-      if (!displayVerdict.ok || !displayVerdict.type) {
-        throw new ORPCError("BAD_REQUEST", {
-          message: IMAGE_REJECTIONS[displayVerdict.reason ?? "type"],
-        });
-      }
-
-      return replaceProfileMedia(context.db, storage, context.user.id, {
-        kind: input.kind,
-        displayBytes,
-        displayType: displayVerdict.type,
-        originalBytes,
-        originalType: originalVerdict.type,
-      });
-    }),
-
-  /** Clears one image slot and deletes both objects behind it, if they were ours. */
-  removeImage: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.upload))
-    .input(z.object({ kind: z.enum(IMAGE_KINDS) }))
-    .handler(async ({ input, context }) => {
-      const storage = requireStorage(context);
-
-      return removeProfileMedia(context.db, storage, context.user.id, input.kind);
-    }),
-
-  /**
-   * Follows a user. Requires a session.
-   *
-   * `follow` and `unfollow` are separate, idempotent procedures rather than
-   * one `toggle`, for the same reason `post.like`/`unlike` are: a toggle's
-   * result depends on the order two in-flight requests happen to arrive in —
-   * a double-click can leave you unfollowed — and it can't be safely retried.
-   */
-  follow: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.follow))
-    .input(z.object({ userId: z.string().min(1) }))
-    .handler(({ input, context }) => followUser(context.db, context.user.id, input.userId)),
-
-  /**
-   * Unfollows a user. Requires a session.
-   *
-   * Deliberately *not* symmetric with `follow`'s self-check: "I do not follow
-   * myself" is an end state that is already true, so unfollowing yourself is a
-   * legitimate no-op. Following yourself is an end state the schema forbids,
-   * which is a genuine bad request.
-   */
-  unfollow: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.follow))
-    .input(z.object({ userId: z.string().min(1) }))
-    .handler(async ({ input, context }) => {
-      const [target] = await context.db
-        .select({ id: user.id })
-        .from(user)
-        .where(eq(user.id, input.userId))
-        .limit(1);
-
-      if (!target) {
-        throw new ORPCError("NOT_FOUND", { message: "No such user." });
-      }
-
-      await context.db.batch([
-        context.db
-          .delete(follow)
-          .where(and(eq(follow.followerId, context.user.id), eq(follow.followingId, input.userId))),
-        context.db
-          .delete(followRequest)
-          .where(
-            and(
-              eq(followRequest.requesterId, context.user.id),
-              eq(followRequest.targetId, input.userId),
-            ),
-          ),
-      ]);
-
-      return {
-        userId: input.userId,
-        followerCount: await countFollowers(context.db, input.userId),
-        viewerIsFollowing: false,
-        requested: false as const,
-      };
-    }),
-
-  /**
-   * Pages a user's followers, newest first. Requires a session.
-   *
-   * Both lists take a `username` rather than a user id so a list page can fire
-   * its two queries — the profile header and the list itself — in parallel,
-   * instead of waiting on `byUsername` to learn an id it would then pass here.
-   */
-  followers: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.read))
-    .input(
-      z.object({
-        username: usernameInput,
-        cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
-        limit: z.number().int().min(1).max(FOLLOW_PAGE_SIZE_MAX).default(FOLLOW_PAGE_SIZE),
-      }),
-    )
-    .handler(async ({ input, context }) => {
-      const target = await resolveGraphTarget(context.db, input.username, context.user.id);
-
-      // A banned target's graph is redacted to an empty page — the same
-      // answer `byUsername`'s stub gives when it zeros the counts, so the
-      // list cannot disagree with the profile that opened it about how many
-      // members exist. The `visibleUser` filter below then has no target
-      // rows to run over, which is the point: nothing about a suspended
-      // account's graph crosses the boundary. A private target's graph
-      // (issue #328) redacts the same way for non-followers — the profile
-      // still resolves so the client can render the locked notice.
-      if (target.suspended) {
-        return { items: [], nextCursor: null };
-      }
-      if (await isGraphLockedForViewer(context.db, target.id, target.isPrivate, context.user.id)) {
-        return { items: [], nextCursor: null };
-      }
-
-      // Your own graph lists everyone: a private follower you have not
-      // followed back still followed YOU, and hiding them here would
-      // contradict the follow notice that named them (issue #328).
-      const isOwnGraph = target.id === context.user.id;
-      const filters = [
-        eq(follow.followingId, target.id),
-        // A user you can't see (or who can't see you) is not a follower to
-        // list — the member-side half of visibility; the target-side half is
-        // `resolveGraphTarget` above. Private members (issue #328) hide from
-        // non-followers the same way.
-        visibleUser(context.user.id),
-        ...(isOwnGraph ? [] : [not(privateUserHidden(context.user.id))]),
-      ];
-
-      const selection = {
-        ...publicUserColumns,
-        followedAt: follow.createdAt,
-        viewerIsFollowing: viewerIsFollowing(context.user.id),
-        hasRequested: viewerHasRequested(context.user.id),
-      };
-      return keysetPage({
-        codec: followCursor,
-        cursor: input.cursor,
-        limit: input.limit,
-        selection,
-        createdAt: follow.createdAt,
-        createdAtField: "followedAt",
-        id: follow.followerId,
-        idField: "id",
-        fetchPage: (cursorFilter) =>
-          context.db
-            .select(selection)
-            .from(follow)
-            // The join is on follower_id: these are the people following the
-            // target. `following` below joins the other column — that one line
-            // is the whole difference between the two procedures.
-            .innerJoin(user, eq(user.id, follow.followerId))
-            .where(and(...filters, cursorFilter))
-            .orderBy(desc(follow.createdAt), desc(follow.followerId))
-            .limit(input.limit + 1),
-      });
-    }),
-
-  /** Pages the users a person follows, newest first. Requires a session. Same `username`-keyed contract as `followers`. */
-  following: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.read))
-    .input(
-      z.object({
-        username: usernameInput,
-        cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
-        limit: z.number().int().min(1).max(FOLLOW_PAGE_SIZE_MAX).default(FOLLOW_PAGE_SIZE),
-      }),
-    )
-    .handler(async ({ input, context }) => {
-      const target = await resolveGraphTarget(context.db, input.username, context.user.id);
-
-      // Same redaction as `followers`: a banned target's graph is an empty
-      // page, matching the stub its profile renders. Private targets
-      // (issue #328) redact for non-followers the same way.
-      if (target.suspended) {
-        return { items: [], nextCursor: null };
-      }
-      if (await isGraphLockedForViewer(context.db, target.id, target.isPrivate, context.user.id)) {
-        return { items: [], nextCursor: null };
-      }
-
-      // Same self-view exemption as `followers` above: your own graph
-      // lists everyone, so a private account you follow never hides from
-      // your own following page.
-      const isOwnFollowingGraph = target.id === context.user.id;
-      const filters = [
-        eq(follow.followerId, target.id),
-        // Same member-side filter as `followers`, which is what keeps the
-        // two lists symmetric. Private members hide from non-followers.
-        visibleUser(context.user.id),
-        ...(isOwnFollowingGraph ? [] : [not(privateUserHidden(context.user.id))]),
-      ];
-
-      const selection = {
-        ...publicUserColumns,
-        followedAt: follow.createdAt,
-        viewerIsFollowing: viewerIsFollowing(context.user.id),
-        hasRequested: viewerHasRequested(context.user.id),
-      };
-      return keysetPage({
-        codec: followCursor,
-        cursor: input.cursor,
-        limit: input.limit,
-        selection,
-        createdAt: follow.createdAt,
-        createdAtField: "followedAt",
-        // The tie-breaker is `following_id` here, matching both the ORDER BY
-        // below and `follow_follower_created_idx`. Copying the `followers`
-        // call without swapping this column yields a cursor that only
-        // misbehaves when two rows share a timestamp.
-        id: follow.followingId,
-        idField: "id",
-        fetchPage: (cursorFilter) =>
-          context.db
-            .select(selection)
-            .from(follow)
-            .innerJoin(user, eq(user.id, follow.followingId))
-            .where(and(...filters, cursorFilter))
-            .orderBy(desc(follow.createdAt), desc(follow.followingId))
-            .limit(input.limit + 1),
-      });
-    }),
-
-  /**
-   * The follow-request inbox (issue #328): pending requests against the
-   * viewer's private account, plus the accept/reject/cancel writes that move
-   * them. All three writes take the pair's relationship lock — they mutate
-   * the same pair `follow`/`block` do, so they serialize against those.
-   */
-  followRequest: {
-    /**
-     * Pages inbound follow requests, newest first. Requires a session.
-     * Only the target sees their own inbox — the query is keyed on the
-     * viewer, never on an input id.
-     */
-    list: protectedProcedure
-      .use(rateLimit(RATE_LIMITS.read))
-      .input(
-        z.object({
-          cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
-          limit: z.number().int().min(1).max(FOLLOW_PAGE_SIZE_MAX).default(FOLLOW_PAGE_SIZE),
-        }),
-      )
-      .handler(async ({ input, context }) => {
-        const filters = [eq(followRequest.targetId, context.user.id), visibleUser(context.user.id)];
-
-        const selection = {
-          ...publicUserColumns,
-          requestedAt: followRequest.createdAt,
-          viewerIsFollowing: viewerIsFollowing(context.user.id),
-          hasRequested: viewerHasRequested(context.user.id),
-        };
-        return keysetPage({
-          codec: followCursor,
-          cursor: input.cursor,
-          limit: input.limit,
-          selection,
-          createdAt: followRequest.createdAt,
-          createdAtField: "requestedAt",
-          id: followRequest.requesterId,
-          idField: "id",
-          fetchPage: (cursorFilter) =>
-            context.db
-              .select(selection)
-              .from(followRequest)
-              .innerJoin(user, eq(user.id, followRequest.requesterId))
-              .where(and(...filters, cursorFilter))
-              .orderBy(desc(followRequest.createdAt), desc(followRequest.requesterId))
-              .limit(input.limit + 1),
-        });
-      }),
-
-    /**
-     * Accepts a pending request: the request becomes a follow edge, and the
-     * target is notified they gained a follower — the same `follow` notice a
-     * public follow mints (recipient is the followed, actor the follower).
-     * Idempotent — accepting twice, or accepting when already following,
-     * succeeds without a second edge or notice.
-     */
-    accept: protectedProcedure
-      .use(rateLimit(RATE_LIMITS.follow))
-      .input(z.object({ requesterId: z.string().min(1) }))
-      .handler(async ({ input, context }) => {
-        const followerCount = await acceptFollowRequest(
-          context.db,
-          input.requesterId,
-          context.user.id,
-        );
-
-        // Whether the acceptor follows the requester back — the profile shape
-        // this returns names the requester, so its viewer-relative flag reads
-        // from the acceptor's side.
-        const [backEdge] = await context.db
-          .select({ followerId: follow.followerId })
-          .from(follow)
-          .where(
-            and(eq(follow.followerId, context.user.id), eq(follow.followingId, input.requesterId)),
-          )
-          .limit(1);
-
-        return {
-          userId: input.requesterId,
-          followerCount,
-          viewerIsFollowing: !!backEdge,
-        };
-      }),
-
-    /**
-     * Rejects a pending request: the row goes away, no edge, no notice.
-     * Idempotent — rejecting a missing row succeeds, like unfollowing
-     * someone you do not follow.
-     */
-    reject: protectedProcedure
-      .use(rateLimit(RATE_LIMITS.follow))
-      .input(z.object({ requesterId: z.string().min(1) }))
-      .handler(async ({ input, context }) => {
-        await context.db
-          .delete(followRequest)
-          .where(
-            and(
-              eq(followRequest.requesterId, input.requesterId),
-              eq(followRequest.targetId, context.user.id),
-            ),
-          );
-
-        return { userId: input.requesterId, rejected: true as const };
-      }),
-
-    /**
-     * Withdraws the viewer's own outgoing request. Idempotent — cancelling a
-     * missing row succeeds. The target-side `reject` above is the same delete
-     * from the other side; the two exist so each party calls the one that
-     * names their own role.
-     */
-    cancel: protectedProcedure
-      .use(rateLimit(RATE_LIMITS.follow))
-      .input(z.object({ targetId: z.string().min(1) }))
-      .handler(async ({ input, context }) => {
-        await context.db
-          .delete(followRequest)
-          .where(
-            and(
-              eq(followRequest.requesterId, context.user.id),
-              eq(followRequest.targetId, input.targetId),
-            ),
-          );
-
-        return { userId: input.targetId, cancelled: true as const };
-      }),
-  },
-};
+export async function acceptRequestAndReport(
+  db: PgDatabase,
+  args: { requesterId: string; targetId: string },
+) {
+  const followerCount = await acceptFollowRequest(db, args.requesterId, args.targetId);
+  const [backEdge] = await db
+    .select({ followerId: follow.followerId })
+    .from(follow)
+    .where(and(eq(follow.followerId, args.targetId), eq(follow.followingId, args.requesterId)))
+    .limit(1);
+  return {
+    userId: args.requesterId,
+    followerCount,
+    viewerIsFollowing: backEdge !== undefined,
+  };
+}

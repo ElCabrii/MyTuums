@@ -6,44 +6,44 @@
  * exactly one place that knows how to safely wipe the test database and mint
  * a real session.
  */
+import { promoteUserPg } from "@my-tuums/db/promote";
+import { badgeTierEffect } from "../badge-stamping.js";
+import { moderateUser } from "../moderation-user.js";
+import {
+  beginGameCatalog,
+  compatibilityRows,
+  compatibilityRuns,
+  compatibilityState,
+  compatibilityVersions,
+  noteCompatibilityRun,
+} from "../game-catalog.js";
+import { grantFounderBadgePg } from "@my-tuums/db/grant-founder-badge";
 import { randomUUID } from "node:crypto";
-import { promoteUser } from "@my-tuums/db/promote";
-import { badgeTierStatements } from "../badge-stamping.js";
-import { userModerationStatements } from "../moderation-user.js";
-import { beginGameCatalog } from "../game-catalog.js";
-import { grantFounderBadge } from "@my-tuums/db/grant-founder-badge";
+import { ORPCError } from "@orpc/server";
 import { beforeEach, vi } from "vitest";
 import { and, eq, sql, type SQL } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
 import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
 import {
-  post,
-  user,
-  game,
-  jobIntent,
-  gameCatalogRow,
-  gameCatalogState,
-  gameCatalogVersion,
-  videoCleanup,
+  follow,
+  mediaIntent,
   moderationAction,
   moderationEmail,
   notification,
+  postLike,
+  post,
   report,
   session,
-  verification,
-  rateLimit,
-  postMediaUpload,
-  mediaIntent,
-  linkCard,
+  user,
 } from "@my-tuums/db/schema";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 import type { EmailLocale } from "@my-tuums/auth";
 import { makeAppealUrl, type PendingEmail } from "../moderation-actions.js";
 import { moderationEmailContent, renderModerationEmail } from "../moderation-email-content.js";
 import type { Context, EmailSender } from "../context.js";
-import { purgeLinkCard, resolveLinkCard } from "../link-card.js";
-import { parseMessageReportSnapshot } from "../message-report.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
+import { resolveLinkCard } from "../link-card.js";
+import { purgeLinkCard } from "../moderation.js";
+import { parseStoredMessageReportSnapshot } from "../message-report.js";
 import type { MessageNotifier, MessagePushEvent } from "../message-events.js";
 import { createRateLimiter, type RateLimiter } from "../rate-limit.js";
 import type { UserRole } from "../roles.js";
@@ -453,22 +453,12 @@ export function contextFor(
   };
 }
 
-/** Clear the file's ephemeral D1 database, including records that intentionally outlive users. */
+/** Clear the file's test database, including records that intentionally outlive users. */
 export async function truncateAll(): Promise<void> {
-  await db.batch([
-    db.delete(user),
-    db.delete(game),
-    db.delete(jobIntent),
-    db.delete(gameCatalogState),
-    db.delete(gameCatalogVersion),
-    db.delete(videoCleanup),
-    db.delete(moderationAction),
-    db.delete(verification),
-    db.delete(rateLimit),
-    db.delete(postMediaUpload),
-    db.delete(linkCard),
-    db.delete(mediaIntent),
-  ]);
+  await db.execute(sql`do $$ begin
+    execute (select 'truncate ' || string_agg(format('%I.%I', schemaname, tablename), ', ')
+      || ' restart identity cascade' from pg_tables where schemaname = 'public');
+  end $$`);
 }
 
 /**
@@ -495,6 +485,7 @@ export async function seedPosts(
 
   const rows: (typeof post.$inferInsert)[] = Array.from({ length: count }, (_, i) => {
     const row: typeof post.$inferInsert = {
+      id: randomUUID(),
       authorId,
       content: `seed post ${i} ${randomUUID()}`,
     };
@@ -505,17 +496,10 @@ export async function seedPosts(
     return row;
   });
 
-  const seeded: { id: string; createdAt: Date }[] = [];
-  // Each statement stays below D1's bound-parameter limit, while batches
-  // avoid a round trip for every fixture row. Preserve the requested size.
-  for (let offset = 0; offset < rows.length; offset += 50) {
-    const [first, ...rest] = rows
-      .slice(offset, offset + 50)
-      .map((row) =>
-        db.insert(post).values(row).returning({ id: post.id, createdAt: post.createdAt }),
-      );
-    seeded.push(...(await db.batch([first, ...rest])).flat());
-  }
+  const seeded = await db
+    .insert(post)
+    .values(rows)
+    .returning({ id: post.id, createdAt: post.createdAt });
 
   // The contract every caller destructures against ("give me N posts, get N
   // rows"), refused here rather than guarded at each call site — the e2e
@@ -615,12 +599,18 @@ export async function setUserBan(
  * trigger's event, such as "update of favorite_count on game". Returns the undo.
  */
 export async function failWrites(on: string): Promise<() => Promise<void>> {
-  await db.run(
-    sql.raw(`create trigger injected_failure before ${on}
-      begin select raise(abort, 'injected failure'); end`),
+  const table = on.split(" ").at(-1) ?? "user";
+  const event = on.split(" ")[0] ?? "update";
+  await db.execute(
+    sql.raw(`create or replace function injected_failure() returns trigger language plpgsql as
+      $$ begin raise exception 'injected failure'; end $$`),
+  );
+  await db.execute(
+    sql.raw(`create trigger injected_failure before ${event} on "${table}"
+      for each row execute function injected_failure()`),
   );
   return async () => {
-    await db.run(sql`drop trigger injected_failure`);
+    await db.execute(sql.raw(`drop trigger injected_failure on "${table}"`));
   };
 }
 
@@ -637,21 +627,20 @@ export function videoPlaybackColumns(
     captionLanguage?: string | null;
   } | null,
 ) {
-  // SAFETY: a complete playback is what every caller passes except the
-  // deliberate malformed fixtures, which D1's column path rejects regardless.
   return {
-    playback: playback as {
-      width: number;
-      height: number;
-      duration: number;
-      captionLanguage: string | null;
-    } | null,
+    playbackWidth: playback?.width ?? null,
+    playbackHeight: playback?.height ?? null,
+    playbackDurationSeconds: playback?.duration ?? null,
+    playbackCaptionLanguage: playback?.captionLanguage ?? null,
   };
 }
 
-/** Resolve a link card as a procedure would: D1 reads the context directly. */
+/** Resolve a link card as a procedure would: Postgres takes the explicit deps. */
 export function resolveCard(context: Context, url: string) {
-  return resolveLinkCard(context, url);
+  return resolveLinkCard(
+    { db: context.db, storage: context.storage, linkTransport: context.linkTransport },
+    url,
+  );
 }
 
 /** Purge a link card; the procedure's role gate is the caller's concern, as on D1. */
@@ -659,7 +648,7 @@ export function purgeCard(
   context: Context,
   args: { url: string; actorId: string; reason: string },
 ) {
-  return purgeLinkCard(context, args);
+  return purgeLinkCard(context.db, context.storage, args);
 }
 
 /**
@@ -671,24 +660,29 @@ export async function runClientSql<T = unknown>(
   text: string,
   params: unknown[] = [],
 ): Promise<T[]> {
-  const result = await database.$client
-    .prepare(text)
-    .bind(...params.map((value) => (value instanceof Date ? value.getTime() : value)))
-    .all<T>();
-  return result.results ?? [];
+  let index = 0;
+  const converted = text.replace(/\?/g, () => `$${(index += 1)}`);
+  type PgClientDatabase = Context["db"] & {
+    $client: { query<T>(text: string, params: unknown[]): Promise<{ rows: T[] }> };
+  };
+  // SAFETY: drizzle's node-postgres handle keeps the driver client on `$client`;
+  // the schema-derived type omits it.
+  const client = (database as PgClientDatabase).$client;
+  const result = await client.query<T>(converted, params);
+  return result.rows;
 }
 
 /**
- * Run `hook` once, immediately before the next atomic write (D1's batch).
- * Returns the restore function.
+ * Run `hook` once, immediately before the next atomic write (Postgres's
+ * transaction). Returns the restore function.
  */
 export function interceptNextWrite(database: Context["db"], hook: () => Promise<void>): () => void {
-  const original = database.batch.bind(database);
+  const original = database.transaction.bind(database);
   const spy = vi
-    .spyOn(database, "batch")
-    .mockImplementationOnce(async (queries: Parameters<typeof original>[0]) => {
+    .spyOn(database, "transaction")
+    .mockImplementationOnce(async (callback: Parameters<typeof original>[0]) => {
       await hook();
-      return original(queries);
+      return original(callback);
     });
   return () => spy.mockRestore();
 }
@@ -696,11 +690,16 @@ export function interceptNextWrite(database: Context["db"], hook: () => Promise<
 /** The message report evidence this store keeps, parsed to the shared shape. */
 export async function messageReportSnapshot(database: Context["db"], targetId: string) {
   const [row] = await database
-    .select({ snapshotContent: report.snapshotContent })
+    .select({ snapshotJson: report.snapshotJson })
     .from(report)
     .where(and(eq(report.targetType, "message"), eq(report.targetId, targetId)))
     .limit(1);
-  return parseMessageReportSnapshot(row?.snapshotContent ?? null);
+  // SAFETY: jsonb columns come back already parsed; the parser accepts the
+  // stored document shape and returns null for anything else.
+  const stored = (row?.snapshotJson ?? null) as Parameters<
+    typeof parseStoredMessageReportSnapshot
+  >[0];
+  return parseStoredMessageReportSnapshot(stored);
 }
 
 /** The user a `case_resolved` audit row names as its target. */
@@ -709,69 +708,60 @@ export async function readAuditTargetUser(
   actionId: string,
 ): Promise<string | null> {
   const [row] = await database
-    .select({ targetUserId: moderationAction.targetUserId })
+    .select({ targetType: moderationAction.targetType, targetId: moderationAction.targetId })
     .from(moderationAction)
     .where(eq(moderationAction.id, actionId))
     .limit(1);
-  return row?.targetUserId ?? null;
+  return row?.targetType === "user" ? (row.targetId ?? null) : null;
 }
 
-/** Grant the Founder badge out of band (D1's guarded batch). */
+/** Grant the Founder badge out of band (Postgres's advisory-lock transaction). */
 export function grantFounder(database: Context["db"], username: string) {
-  return grantFounderBadge(database, username);
+  return grantFounderBadgePg(database, username);
 }
 
-/** Bulk bare users; D1 needs the JSON array because it caps bound values at 100. */
+/** Bulk bare users; one multi-row insert per 500 rows (well under the parameter cap). */
 export async function insertBareUsers(
   database: Context["db"],
   rows: { id: string; name: string; email: string }[],
 ): Promise<void> {
   for (let offset = 0; offset < rows.length; offset += 500) {
-    const part = rows.slice(offset, offset + 500);
-    await database.run(
-      sql`insert into "user" (id, name, email)
-        select json_extract(value, '$.id'), json_extract(value, '$.name'),
-          json_extract(value, '$.email')
-        from json_each(${JSON.stringify(part)})`,
-    );
+    await database.insert(user).values(rows.slice(offset, offset + 500));
   }
 }
 
-/** Bulk follow edges, same JSON-array seeding as `insertBareUsers`. */
+/** Bulk follow edges. */
 export async function insertFollowEdges(
   database: Context["db"],
   followerIds: readonly string[],
   followingId: string,
 ): Promise<void> {
   for (let offset = 0; offset < followerIds.length; offset += 500) {
-    const part = followerIds.slice(offset, offset + 500);
-    await database.run(
-      sql`insert into follow (follower_id, following_id)
-        select value, ${followingId} from json_each(${JSON.stringify(part)})`,
-    );
+    await database
+      .insert(follow)
+      .values(
+        followerIds.slice(offset, offset + 500).map((followerId) => ({ followerId, followingId })),
+      );
   }
 }
 
-/** Bulk likes, same JSON-array seeding as `insertBareUsers`. */
+/** Bulk likes. */
 export async function insertLikes(
   database: Context["db"],
   postId: string,
   likerIds: readonly string[],
 ): Promise<void> {
   for (let offset = 0; offset < likerIds.length; offset += 500) {
-    const part = likerIds.slice(offset, offset + 500);
-    await database.run(
-      sql`insert into post_like (post_id, user_id)
-        select ${postId}, value from json_each(${JSON.stringify(part)}) where true
-        on conflict do nothing`,
-    );
+    await database
+      .insert(postLike)
+      .values(likerIds.slice(offset, offset + 500).map((userId) => ({ postId, userId })))
+      .onConflictDoNothing();
   }
 }
 
-/** Seed statements as one D1 batch: one round trip for the whole group. */
-export async function seedBatch(statements: BatchItem<"sqlite">[]): Promise<void> {
-  const [first, ...rest] = statements;
-  if (first) await db.batch([first, ...rest]);
+/** Postgres has no D1 batch: the seed statements run one after another. */
+export async function seedBatch(statements: PromiseLike<unknown>[]): Promise<void> {
+  for (const statement of statements) await statement;
 }
 
 /** Let the clock reach the next millisecond before a second timestamped write. */
@@ -781,12 +771,17 @@ export function nextMillisecond(): Promise<void> {
 
 /** Promote one account by handle, refusing a second bootstrap admin. */
 export function promoteAccount(database: Context["db"], username: string, role: string) {
-  return promoteUser(database, username, role);
+  return promoteUserPg(database, username, role);
 }
 
 /** Run one hand-written SELECT and return its rows. */
-export async function selectRows<T>(database: Context["db"], statement: SQL): Promise<T[]> {
-  return database.all<T>(statement);
+export async function selectRows<T extends Record<string, string | number | boolean | null>>(
+  database: Context["db"],
+  statement: SQL,
+): Promise<T[]> {
+  const result = await database.execute(statement);
+  // SAFETY: the caller names the row shape of its own hand-written SELECT.
+  return result.rows as T[];
 }
 
 /** The pending post uploads this store keeps for one post. */
@@ -794,10 +789,11 @@ export async function postMediaUploads(
   database: Context["db"],
   postId: string,
 ): Promise<{ postId: string; expiresAt: Date }[]> {
-  return database
-    .select({ postId: postMediaUpload.postId, expiresAt: postMediaUpload.expiresAt })
-    .from(postMediaUpload)
-    .where(eq(postMediaUpload.postId, postId));
+  const rows = await database
+    .select({ scope: mediaIntent.scope, readyAt: mediaIntent.readyAt })
+    .from(mediaIntent)
+    .where(and(eq(mediaIntent.kind, "upload"), eq(mediaIntent.scope, `post:${postId}`)));
+  return rows.map((row) => ({ postId, expiresAt: row.readyAt }));
 }
 
 /** Move a post upload's expiry, so publication/cleanup can be exercised. */
@@ -807,26 +803,26 @@ export async function expirePostMediaUpload(
   at: Date,
 ): Promise<void> {
   await database
-    .update(postMediaUpload)
-    .set({ expiresAt: at })
-    .where(eq(postMediaUpload.postId, postId));
+    .update(mediaIntent)
+    .set({ readyAt: at })
+    .where(and(eq(mediaIntent.kind, "upload"), eq(mediaIntent.scope, `post:${postId}`)));
 }
 
 /** The stream-cleanup debt row this store records for one video. */
 export function cleanupDebt(videoId: string, streamUid: string) {
-  return { videoId, prefix: `stream-upload/${videoId}`, streamUid };
+  return { videoId, streamUid };
 }
 
-/** Stamp a tiered badge family from an explicit count (D1's badge statements). */
+/** Stamp a tiered badge family from an explicit count (Postgres's one effect). */
 export async function stampBadgeTier(
   database: Context["db"],
   args: {
     userId: string;
-    tiers: Parameters<typeof badgeTierStatements>[1]["tiers"];
-    count: Parameters<typeof badgeTierStatements>[1]["count"];
+    tiers: Parameters<typeof badgeTierEffect>[0]["tiers"];
+    count: Parameters<typeof badgeTierEffect>[0]["count"];
   },
 ): Promise<void> {
-  await database.batch(badgeTierStatements(database, args));
+  await database.execute(sql`with ${badgeTierEffect(args)} select 1`);
 }
 
 /** Insert one moderation action against a post or user target. */
@@ -840,43 +836,32 @@ export async function insertModerationAction(
     createdAt?: Date;
   },
 ): Promise<string> {
-  const values: typeof moderationAction.$inferInsert = {
-    action: row.action,
-    targetType: row.targetType,
-    reason: row.reason ?? null,
-  };
-  if (row.targetType === "post") values.targetPostId = row.targetId;
-  else values.targetUserId = row.targetId;
-  if (row.createdAt) values.createdAt = row.createdAt;
   const [inserted] = await database
     .insert(moderationAction)
-    .values(values)
+    .values({
+      action: row.action,
+      targetType: row.targetType,
+      targetId: row.targetId,
+      reason: row.reason ?? null,
+      createdAt: row.createdAt,
+    })
     .returning({ id: moderationAction.id });
   return inserted.id;
 }
 
-/** Bulk notification rows; D1 seeds them through one JSON parameter. */
+/** Bulk notification rows. */
 export async function insertNotifications(
   database: Context["db"],
   rows: Array<{
     id: string;
     recipientId: string;
     actorId: string | null;
-    type: string;
+    type: (typeof notification.$inferSelect)["type"];
     createdAt: Date;
   }>,
 ): Promise<void> {
   for (let offset = 0; offset < rows.length; offset += 500) {
-    const part = rows.slice(offset, offset + 500);
-    await database.run(
-      sql`insert into notification (id, recipient_id, actor_id, type, created_at)
-        select json_extract(value, '$.id'), json_extract(value, '$.recipientId'),
-          json_extract(value, '$.actorId'), json_extract(value, '$.type'),
-          json_extract(value, '$.createdAt')
-        from json_each(${JSON.stringify(
-          part.map((row) => ({ ...row, createdAt: row.createdAt.getTime() })),
-        )})`,
-    );
+    await database.insert(notification).values(rows.slice(offset, offset + 500));
   }
 }
 
@@ -890,25 +875,25 @@ export async function insertDuplicateNotifications(
     type: (typeof notification.$inferSelect)["type"];
   },
 ): Promise<void> {
-  await database.batch([
-    database.insert(notification).values(row),
-    database.insert(notification).values(row),
-  ]);
+  await database.transaction(async (tx) => {
+    await tx.insert(notification).values(row);
+    await tx.insert(notification).values(row);
+  });
 }
 
 /** Filters a moderation action by its post target, whichever column D1 uses. */
 export function postTarget(postId: string) {
-  return eq(moderationAction.targetPostId, postId);
+  return eq(moderationAction.targetId, postId);
 }
 
 /** Filters a moderation action by its user target. */
 export function userTarget(userId: string) {
-  return eq(moderationAction.targetUserId, userId);
+  return eq(moderationAction.targetId, userId);
 }
 
 /** The post a stored moderation action names, or null. */
 export function actionPostTarget(row: typeof moderationAction.$inferSelect): string | null {
-  return row.targetPostId;
+  return row.targetType === "post" ? row.targetId : null;
 }
 
 /** Seed one session for an account, whatever this store's ban trigger says. */
@@ -922,23 +907,36 @@ export async function insertSession(
     updatedAt: Date;
   },
 ): Promise<void> {
-  await database.insert(session).values(row);
+  // The ban trigger refuses a new session for a suspended account. A fixture
+  // testing what a suspension does to a *pre-existing* session must insert it.
+  await database.execute(sql`alter table session disable trigger session_refuse_banned`);
+  try {
+    await database.insert(session).values(row);
+  } finally {
+    await database.execute(sql`alter table session enable trigger session_refuse_banned`);
+  }
 }
 
-/** Build a guarded user-moderation plan now, to run later. */
+/** Build a user-moderation plan now, to run later. */
 export function planUserModeration(
   database: Context["db"],
-  args: Parameters<typeof userModerationStatements>[1],
+  args: Parameters<typeof moderateUser>[1],
 ) {
-  return userModerationStatements(database, args);
+  return args;
 }
 
-/** Run a user-moderation plan; the last result is its applied effects. */
+/** Run a user-moderation plan; a refusal leaves the account untouched. */
 export async function runUserModerationPlan(
   database: Context["db"],
   plan: ReturnType<typeof planUserModeration>,
 ): Promise<unknown[]> {
-  return database.batch([plan.snapshot, ...plan.statements, plan.result]);
+  try {
+    await moderateUser(database, plan);
+    return [[], []];
+  } catch (error) {
+    if (error instanceof ORPCError && error.code === "FORBIDDEN") return [[], []];
+    throw error;
+  }
 }
 
 /** Start a catalog run, keeping the D1 call shape on both stores. */
@@ -947,40 +945,47 @@ export async function beginCatalog(
   syncedAt: Date,
   skipIfCurrent = false,
 ): Promise<string> {
-  return beginGameCatalog(database, syncedAt, skipIfCurrent);
+  const id = await beginGameCatalog(database, syncedAt, skipIfCurrent);
+  noteCompatibilityRun(id, syncedAt);
+  return id;
 }
 
 /** Every staged catalog version, newest shape shared by both stores. */
-export async function catalogVersions(database: Context["db"]) {
-  return database.select().from(gameCatalogVersion);
+export function catalogVersions(database: Context["db"]) {
+  void database;
+  return Promise.resolve(compatibilityVersions());
 }
 
 /** One staged catalog version by id. */
-export async function catalogVersion(database: Context["db"], id: string) {
-  return database.select().from(gameCatalogVersion).where(eq(gameCatalogVersion.id, id));
+export function catalogVersion(database: Context["db"], id: string) {
+  void database;
+  return Promise.resolve(compatibilityVersions().filter((row) => row.id === id));
 }
 
 /** Every staged catalog row of one version. */
-export async function catalogRows(database: Context["db"], id: string) {
-  return database.select().from(gameCatalogRow).where(eq(gameCatalogRow.versionId, id));
+export function catalogRows(database: Context["db"], id: string) {
+  void database;
+  return Promise.resolve(compatibilityRows(id));
 }
 
 /** The catalog state row(s). */
-export async function catalogState(database: Context["db"]) {
-  return database.select().from(gameCatalogState);
+export function catalogState(database: Context["db"]) {
+  return compatibilityState(database);
 }
 
 /** Let the running catalog lease lapse. */
 export async function expireCatalogLease(database: Context["db"]): Promise<void> {
-  await database.update(gameCatalogState).set({ leaseUntil: new Date(0) });
+  await database.execute(
+    sql`update game_catalog_lease set lease_until = clock_timestamp() - interval '1 second' where id = 1`,
+  );
 }
 
 /** Forget in-memory catalog compatibility runs between tests. */
 export function resetCatalogCompat(): void {
-  // D1 keeps versions in its tables, which truncateAll already clears.
+  compatibilityRuns.clear();
 }
 
 /** Make the catalog publisher's final pointer write fail. */
 export function failCatalogPublish(): Promise<() => Promise<void>> {
-  return failWrites("update of active_version on game_catalog_state");
+  return failWrites("update on game_catalog_lease");
 }

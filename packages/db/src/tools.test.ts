@@ -3,7 +3,12 @@ import { after, before, beforeEach, test } from "node:test";
 import pg from "pg";
 import { fileURLToPath } from "node:url";
 import { createPgDatabase, createPgPool, type PgDatabase } from "./index.js";
-import { createPgTestDatabase, pgTestAdminUrl, pgTestUrl, type PgTestDatabase } from "./testing/index.js";
+import {
+  createPgTestDatabase,
+  pgTestAdminUrl,
+  pgTestUrl,
+  type PgTestDatabase,
+} from "./testing/index.js";
 import { runPgMigrate } from "../scripts/migrate.js";
 import { resolvePgTarget, PgTargetError, readPgEnvironments } from "../scripts/target.js";
 import { runAdminCommand } from "../scripts/admin.js";

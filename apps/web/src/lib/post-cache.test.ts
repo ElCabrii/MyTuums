@@ -215,7 +215,8 @@ describe("post-cache", () => {
         suggestions: [],
       };
       queryClient.setQueryData<InfiniteData<PostListPage>>(key, {
-        pages: [{ items: [target], nextCursor: null, gameMentions: {}, ranking }],
+        // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+        pages: [{ items: [target as never], nextCursor: null, gameMentions: {}, ranking }],
         pageParams: [undefined],
       });
 

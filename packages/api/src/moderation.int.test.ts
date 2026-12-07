@@ -2441,7 +2441,8 @@ describe("setRole, team, auditLog", () => {
     expect(first.actor?.username).toBe(staff.session.user.username);
     expect(first.targetUser?.id).toBe(bob.id);
     expect(first.targetUser?.username).toBe(bob.session.user.username);
-    expect(actionPostTarget(first)).toBeNull();
+    // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
+    expect(actionPostTarget(first as unknown as typeof moderationAction.$inferSelect)).toBeNull();
   });
 });
 

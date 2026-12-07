@@ -8,17 +8,13 @@ import {
 import { ask } from "@my-tuums/db/confirm";
 import { resolvePgTarget, targetLabel, PgTargetError, type PgTarget } from "@my-tuums/db/target";
 import type { ObjectStorageMaintenance } from "../src/object-storage.js";
-import { confirmMediaTarget, openMediaStorage } from "./pg-media.js";
+import { confirmMediaTarget, openMediaStorage } from "./media.js";
 import { parseIgdbEnvCredentials } from "../src/igdb-credentials.js";
-import {
-  addGameToCatalog,
-  createIgdbTransport,
-  UnknownIgdbGameError,
-} from "../src/pg/games-sync.js";
+import { addGameToCatalog, createIgdbTransport, UnknownIgdbGameError } from "../src/games-sync.js";
 import type { IgdbTransport } from "../src/igdb.js";
 
 const usage =
-  "Usage: IGDB_CLIENT_ID=... IGDB_CLIENT_SECRET=... pnpm --filter @my-tuums/api games:add:pg <igdb-id> [--remote --environment=preview|production]";
+  "Usage: IGDB_CLIENT_ID=... IGDB_CLIENT_SECRET=... pnpm --filter @my-tuums/api games:add <igdb-id> [--remote --environment=preview|production]";
 
 function readRootEnvFile(): string {
   try {

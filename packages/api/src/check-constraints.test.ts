@@ -1,4 +1,4 @@
-import { getTableConfig, SQLiteSyncDialect, type SQLiteTable } from "drizzle-orm/sqlite-core";
+import { getTableConfig, PgDialect, type PgTable } from "drizzle-orm/pg-core";
 import { PROMOTABLE_ROLES } from "@my-tuums/db/promote";
 import { moderationAction, notification, report } from "@my-tuums/db/schema";
 import { describe, expect, it } from "vitest";
@@ -19,10 +19,10 @@ import { USER_ROLES } from "./roles.js";
  */
 
 /** The quoted literals of the `in (...)` list in the named CHECK constraint. */
-function checkLiterals(table: SQLiteTable, name: string): string[] {
+function checkLiterals(table: PgTable, name: string): string[] {
   const found = getTableConfig(table).checks.find((c) => c.name === name);
   if (!found) throw new Error(`no CHECK constraint named ${name}`);
-  const { sql } = new SQLiteSyncDialect().sqlToQuery(found.value);
+  const { sql } = new PgDialect().sqlToQuery(found.value);
   const list = /\bin\s*\(([^)]*)\)/i.exec(sql)?.[1];
   if (list === undefined) throw new Error(`CHECK ${name} has no in (...) list: ${sql}`);
   return [...list.matchAll(/'([^']*)'/g)].map((match) => match[1] ?? "");

@@ -1,25 +1,8 @@
-/**
- * Private-message attachment rules (issue #408): the image group and voice
- * note validation, the storage key shapes, and the `/media/` authorizer.
- *
- * Deliberately separate from `post-media.ts` for the same reason post media
- * is separate from profile media: a message attachment's visibility follows
- * the CONVERSATION (its participants, and its reports' moderator gate), not a
- * post's visibility filter. The image rules themselves are the shared
- * post-image acceptance — the same formats, byte caps and dimension checks —
- * so a DM photo and a post photo are validated by one definition.
- */
-import { and, eq, getTableName, sql, type AnyColumn } from "drizzle-orm";
-import type { Database } from "@my-tuums/db";
-import {
-  conversationParticipant,
-  message,
-  messageAttachment,
-  report,
-  user,
-  video,
-} from "@my-tuums/db/schema";
-import { z } from "zod";
+import { getTableName, sql, type AnyColumn } from "drizzle-orm";
+
+import type { PgDatabase } from "@my-tuums/db";
+import { message, messageAttachment, video } from "@my-tuums/db/schema";
+import { mediaPathFor } from "./image.js";
 import {
   MESSAGE_IMAGE_MAX_BYTES,
   MESSAGE_IMAGE_MAX_TOTAL_BYTES,
@@ -28,9 +11,157 @@ import {
   type AllowedImageType,
 } from "./constants.js";
 import { acceptPostImage, type ImageRejection } from "./post-image.js";
-import { roleAtLeast } from "./roles.js";
+import { USER_ROLES } from "./roles.js";
 
-/** One validated image attachment ready for storage. */
+/**
+ * The Postgres port of the read half of `../message-media.ts`: the shared
+ * attachment aggregate and the one media-permission query.
+ *
+ * `jsonb` replaces D1's `json_object`/`json_group_array`, and the driver
+ * returns the object already parsed. The `video.playback` JSON became columns
+ * (the design), so width, height and duration read them directly.
+ */
+
+/** One served attachment — the same wire shape `../message-media.ts` defines. */
+export interface MessageAttachment {
+  id: string;
+  kind: "image" | "voice" | "video";
+  url: string;
+  contentType: string;
+  byteSize: number;
+  position: number;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  video: {
+    state:
+      | "uploading"
+      | "uploaded"
+      | "queued"
+      | "processing"
+      | "ready"
+      | "published"
+      | "failed"
+      | "cancelled"
+      | "deleted";
+    duration: number;
+    posterUrl: string;
+    previewUrl: string;
+    captionUrl: string | null;
+    captionLanguage: string | null;
+  } | null;
+}
+
+/**
+ * A correlated subquery resolves an unqualified `id` against its own inner
+ * table, so every reference to the outer message spells the table out.
+ */
+function qualified(column: AnyColumn) {
+  return sql`${sql.identifier(getTableName(column.table))}.${sql.identifier(column.name)}`;
+}
+
+function outerMessage(column: "id" | "deleted_at") {
+  return sql`${sql.identifier("message")}.${sql.identifier(column)}`;
+}
+
+/**
+ * Every attachment of one message as a single correlated aggregate, shared by
+ * the thread walk, the inbox previews and the report snapshots. Tombstoned
+ * messages expose no attachments; the report path asks for them explicitly.
+ */
+export function messageAttachmentsSelection(includeDeleted = false) {
+  const attachment = sql`jsonb_build_object(
+    'id', ${qualified(messageAttachment.id)},
+    'kind', ${qualified(messageAttachment.kind)},
+    'url', ${qualified(messageAttachment.mediaPath)},
+    'contentType', ${qualified(messageAttachment.contentType)},
+    'byteSize', ${qualified(messageAttachment.byteSize)},
+    'position', ${qualified(messageAttachment.position)},
+    'width', coalesce(${qualified(messageAttachment.width)}, ${qualified(video.playbackWidth)}),
+    'height', coalesce(${qualified(messageAttachment.height)}, ${qualified(video.playbackHeight)}),
+    'durationMs', ${qualified(messageAttachment.durationMs)},
+    'video', case when ${qualified(video.id)} is null then null else jsonb_build_object(
+      'state', ${qualified(video.state)},
+      'duration', coalesce(${qualified(video.playbackDurationSeconds)}, 0),
+      'posterUrl', replace(${qualified(messageAttachment.mediaPath)}, 'master.m3u8', 'cover.jpg'),
+      'previewUrl', replace(${qualified(messageAttachment.mediaPath)}, 'master.m3u8', 'previews.vtt'),
+      'captionUrl', null,
+      'captionLanguage', null
+    ) end
+  )`;
+  return sql<MessageAttachment[]>`coalesce((
+    select jsonb_agg(${attachment} order by ${qualified(messageAttachment.position)})
+    from ${messageAttachment}
+    left join ${video} on ${qualified(video.id)} = ${qualified(messageAttachment.videoId)}
+    where ${qualified(messageAttachment.messageId)} = ${outerMessage("id")}
+      and ${includeDeleted ? sql`true` : sql`${outerMessage("deleted_at")} is null`}
+  ), '[]'::jsonb)`;
+}
+
+/**
+ * The preview line's media marker: the newest live message's first attachment
+ * kind, or null for a text message. The caller gates on the message's own
+ * deletion stamp.
+ */
+export function previewMediaKind() {
+  return sql<string | null>`(
+    select ${qualified(messageAttachment.kind)} from ${messageAttachment}
+    where ${qualified(messageAttachment.messageId)} = ${outerMessage("id")}
+    order by ${qualified(messageAttachment.position)}
+    limit 1
+  )`;
+}
+
+const moderatorRank = USER_ROLES.indexOf("moderator") + 1;
+
+/**
+ * Authorizes a `/media/` request for a message attachment in one query.
+ *
+ * A current member of the conversation may see a live message's attachment.
+ * A moderator may see only paths captured in a submitted message report's
+ * evidence, including its bounded context — a report never unlocks the rest of
+ * the conversation. A named viewer whose account row is gone stays fail-closed;
+ * an anonymous caller does not query at all.
+ */
+export async function canViewMessageMedia(
+  db: Pick<PgDatabase, "execute">,
+  key: string,
+  viewerId: string | null,
+): Promise<boolean> {
+  if (!viewerId) return false;
+  const path = mediaPathFor(key);
+  const result = await db.execute<{ allowed: boolean }>(sql`
+    select (
+      -- CASE, not AND: Postgres may run an AND's report scan before its role check.
+      case when coalesce(array_position(${sql.param([...USER_ROLES])}::text[],
+          (select coalesce(viewer.role, 'user') from "user" viewer where viewer.id = ${viewerId})),
+          0) >= ${moderatorRank}
+      then exists (
+        select 1 from ${sql.identifier("report")} r
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(r.snapshot_json -> 'messages') = 'array'
+            then r.snapshot_json -> 'messages' else '[]'::jsonb end) entry
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(entry -> 'attachments') = 'array'
+            then entry -> 'attachments' else '[]'::jsonb end) attachment
+        where r.target_type = 'message' and attachment ->> 'url' = ${path}
+      ) else false end
+      or exists (
+        select 1 from message_attachment a
+        inner join ${message} m on m.id = a.message_id
+        where a.media_path = ${path}
+          and m.deleted_at is null
+          and exists (
+            select 1 from conversation_participant p
+            where p.conversation_id = m.conversation_id
+              and p.user_id = ${viewerId}
+              and p.membership = 'joined'
+          )
+      )
+    ) as allowed`);
+  return result.rows[0]?.allowed === true;
+}
+
 export interface MessageImageInput {
   bytes: Uint8Array;
   type: AllowedImageType;
@@ -151,11 +282,6 @@ export function acceptVoiceAudio(bytes: Uint8Array, declaredType: string): Voice
   return { ok: true, type };
 }
 
-/**
- * Container signatures for the voice formats. WebM is EBML; MP4/M4A is ISO
- * BMFF (`ftyp` box); Ogg, WAVE and ID3 are literal. Frame sync distinguishes
- * ADTS AAC from MPEG audio.
- */
 function sniffAudioType(bytes: Uint8Array): MessageVoiceType | null {
   const ascii = (offset: number, text: string) =>
     Array.from(text, (character, index) => bytes[offset + index] === character.charCodeAt(0)).every(
@@ -182,180 +308,4 @@ function sniffAudioType(bytes: Uint8Array): MessageVoiceType | null {
     return "audio/mpeg";
   }
   return null;
-}
-
-/**
- * Authorizes a `/media/` request for a message attachment.
- *
- * Participants of the conversation may see it — pending and hidden sides
- * included, exactly like the thread read they sit beside — for as long as
- * the message is live; a tombstoned message's attachments close with its
- * body (the projections hide both, and report evidence is the moderator's
- * way back in). A named viewer whose account row is gone stays fail-closed.
- *
- * The one moderator pass is report-gated: a moderator may fetch a message's
- * media only when its exact path appears in a submitted report's evidence,
- * including the bounded context captured alongside the reported message.
- * Reports outlive their resolution on purpose (report stamps), so evidence
- * stays reachable through the case that judged it and through nothing else.
- */
-export async function canViewMessageMedia(
-  db: Database,
-  key: string,
-  viewerId: string | null,
-): Promise<boolean> {
-  const path = `/media/${key}`;
-  if (!viewerId) return false;
-  const [viewer] = await db
-    .select({ role: user.role })
-    .from(user)
-    .where(eq(user.id, viewerId))
-    .limit(1);
-  if (!viewer) return false;
-  const isModerator = roleAtLeast(viewer.role ?? "user", "moderator");
-  if (isModerator) {
-    // Only paths captured in a submitted report (including its context) are
-    // evidence. A report must never unlock the rest of the conversation.
-    const evidence = await db.all(sql`
-      select 1 from ${report},
-        json_each(case when ${report.targetType} = 'message' and json_valid(${report.snapshotContent})
-          then ${report.snapshotContent} else '{}' end, '$.messages') as entry,
-        json_each(entry.value, '$.attachments') as attachment
-      where json_extract(attachment.value, '$.url') = ${path} limit 1
-    `);
-    if (evidence.length > 0) return true;
-  }
-
-  const [found] = await db
-    .select({ id: messageAttachment.id })
-    .from(messageAttachment)
-    .leftJoin(message, eq(message.id, messageAttachment.messageId))
-    .where(
-      and(
-        eq(messageAttachment.mediaPath, path),
-        sql`(
-          (${message.deletedAt} is null and exists (
-            select 1 from ${conversationParticipant}
-            where ${conversationParticipant.conversationId} = ${message.conversationId}
-              and ${conversationParticipant.userId} = ${viewerId}
-              and ${conversationParticipant.membership} = 'joined'
-          ))
-
-        )`,
-      ),
-    )
-    .limit(1);
-  return found !== undefined;
-}
-
-/** The zod shape of one attachment row as every thread reader serves it. */
-export const messageAttachmentSchema = z.object({
-  id: z.string(),
-  kind: z.enum(["image", "voice", "video"]),
-  url: z.string(),
-  contentType: z.string(),
-  byteSize: z.number(),
-  position: z.number(),
-  width: z.number().nullable(),
-  height: z.number().nullable(),
-  durationMs: z.number().nullable(),
-  video: z
-    .object({
-      state: z.enum([
-        "uploading",
-        "uploaded",
-        "queued",
-        "processing",
-        "ready",
-        "published",
-        "failed",
-        "cancelled",
-        "deleted",
-      ]),
-      duration: z.number(),
-      posterUrl: z.string(),
-      previewUrl: z.string(),
-      // The post video object's shape, mirrored so one player renders both
-      // (a DM video carries no captions — these stay null).
-      captionUrl: z.string().nullable(),
-      captionLanguage: z.string().nullable(),
-    })
-    .nullable(),
-});
-export type MessageAttachment = z.infer<typeof messageAttachmentSchema>;
-
-/**
- * Joins strip the table qualifier from column references (issue #368, the
- * same trap `postAttachmentsSelection` documents): inside the correlated
- * aggregates below every column is therefore qualified EXPLICITLY, never by
- * drizzle's mood — `message.id` left bare would resolve against the INNER
- * `message_attachment` scope and every attachment list would come back empty.
- */
-function qualified(table: string, column: string) {
-  return sql`${sql.identifier(table)}.${sql.identifier(column)}`;
-}
-
-function outerMessage(column: "id" | "deleted_at") {
-  return qualified("message", column);
-}
-
-function attachmentColumn(column: AnyColumn) {
-  return qualified(getTableName(column.table), column.name);
-}
-
-/**
- * Every attachment of one message as a single correlated aggregate — the same
- * shape discipline as the posts' `postAttachmentsSelection`: one JSON
- * projection that the thread walk, the inbox previews and the report
- * snapshots share, so no second hand-maintained copy can drift (the quote
- * preview's drift was issue #403). Video attachments join the video row for
- * its live processing state and playback metadata — a message lands while its
- * video is still `queued`, and the bubble renders processing until the state
- * turns terminal. Tombstoned messages expose no attachments (the report
- * snapshot and the report-gated moderator pass are the evidence path).
- */
-export function messageAttachmentsSelection(includeDeleted = false) {
-  const attachment = sql`json_object(
-    'id', ${attachmentColumn(messageAttachment.id)},
-    'kind', ${attachmentColumn(messageAttachment.kind)},
-    'url', ${attachmentColumn(messageAttachment.mediaPath)},
-    'contentType', ${attachmentColumn(messageAttachment.contentType)},
-    'byteSize', ${attachmentColumn(messageAttachment.byteSize)},
-    'position', ${attachmentColumn(messageAttachment.position)},
-    'width', coalesce(${attachmentColumn(messageAttachment.width)}, ${attachmentColumn(video.playback)} -> 'width'),
-    'height', coalesce(${attachmentColumn(messageAttachment.height)}, ${attachmentColumn(video.playback)} -> 'height'),
-    'durationMs', ${attachmentColumn(messageAttachment.durationMs)},
-    'video', case when ${attachmentColumn(video.id)} is null then null else json_object(
-      'state', ${attachmentColumn(video.state)},
-      'duration', coalesce(${attachmentColumn(video.playback)} -> 'duration', 0),
-      'posterUrl', replace(${attachmentColumn(messageAttachment.mediaPath)}, 'master.m3u8', 'cover.jpg'),
-      'previewUrl', replace(${attachmentColumn(messageAttachment.mediaPath)}, 'master.m3u8', 'previews.vtt'),
-      'captionUrl', null,
-      'captionLanguage', null
-    ) end
-  )`;
-  return sql`coalesce((
-    select json_group_array(json(${attachment}) order by ${attachmentColumn(messageAttachment.position)})
-    from ${messageAttachment}
-    left join ${video} on ${attachmentColumn(video.id)} = ${attachmentColumn(messageAttachment.videoId)}
-    where ${attachmentColumn(messageAttachment.messageId)} = ${outerMessage("id")}
-      and ${includeDeleted ? sql`true` : sql`${outerMessage("deleted_at")} is null`}
-  ), '[]')`.mapWith((raw: string | null): MessageAttachment[] =>
-    messageAttachmentSchema.array().parse(JSON.parse(raw ?? "[]")),
-  );
-}
-
-/**
- * The preview line's media marker: the newest live message's first attachment
- * kind, or null for a text message. Media-only messages have no body to
- * preview, so the inbox needs the kind to show a localized placeholder. The
- * caller gates on the message's own deletion stamp.
- */
-export function previewMediaKind() {
-  return sql<string | null>`(
-    select ${attachmentColumn(messageAttachment.kind)} from ${messageAttachment}
-    where ${attachmentColumn(messageAttachment.messageId)} = ${outerMessage("id")}
-    order by ${attachmentColumn(messageAttachment.position)}
-    limit 1
-  )`;
 }

@@ -6,7 +6,7 @@ import { NOTIFICATION_RETENTION_DAYS } from "../src/constants.js";
 import {
   pruneExpiredNotifications,
   withinNotificationRetention,
-} from "../src/pg/notification-retention.js";
+} from "../src/notification-retention.js";
 import { ask } from "@my-tuums/db/confirm";
 import {
   assertToolTarget,
@@ -23,7 +23,7 @@ import {
   type MaintenanceEnvironment,
 } from "@my-tuums/db/maintenance-environment";
 
-const usage = `Usage: pnpm --filter @my-tuums/api prune:notifications:pg --retention-days=${NOTIFICATION_RETENTION_DAYS} --environment=local|preview|production [--apply]`;
+const usage = `Usage: pnpm --filter @my-tuums/api prune:notifications --retention-days=${NOTIFICATION_RETENTION_DAYS} --environment=local|preview|production [--apply]`;
 
 export async function runPruneNotificationsPg(options: {
   target?: PgTarget;

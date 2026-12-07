@@ -7,8 +7,8 @@ import {
 import { ask } from "@my-tuums/db/confirm";
 import { resolvePgTarget, targetLabel, PgTargetError, type PgTarget } from "@my-tuums/db/target";
 import type { ObjectStorageMaintenance } from "../src/object-storage.js";
-import { seedGamesFixture } from "../src/pg/games-fixture.js";
-import { confirmMediaTarget, openMediaStorage } from "./pg-media.js";
+import { seedGamesFixture } from "../src/games-fixture.js";
+import { confirmMediaTarget, openMediaStorage } from "./media.js";
 
 export async function runSeedGamesPg(options: {
   target?: PgTarget;

@@ -44,4 +44,3 @@ export async function promoteUserPg(
     return `${target.username}${target.name ? ` (${target.name})` : ""} is now ${role}`;
   });
 }
-

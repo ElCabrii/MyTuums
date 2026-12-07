@@ -34,7 +34,7 @@ release branch before plan 003, because that would update preview.
    notifications and push; videos and jobs. The four `games-mentions.int.test.ts`
    cases that ride `post.list`, `post.thread`, reply mode and `search.posts` were
    left on D1 with the post surface; port them with posts (see
-   `packages/api/src/pg/games.test.ts` for the direct `gameMentionsFor` cases).
+   `packages/api/src/games.test.ts` for the direct `gameMentionsFor` cases).
    At the switch, one input check refuses NUL in any string with BAD_REQUEST, for every procedure and route.
    - After `sendMessage` commits a video message, dispatch job `video-<id>` like D1 does
      (`packages/api/src/messages.ts`); pg `sendMessage` only saves the job.
@@ -59,7 +59,7 @@ Three rounds, one worker at a time, each on `refactor/remove-d1` from `main`:
 3. **Docs and proof.** Update the database, API, operations, security and architecture docs and
    every `CONTEXT.md`; `pnpm verify:full` passes.
 
-Kept on purpose: the copy tool (`packages/db/src/pg/copy`, its CLI and `drizzle-d1/` as its test
+Kept on purpose: the copy tool (`packages/db/src/copy`, its CLI and `drizzle-d1/` as its test
 fixture), the D1 databases and the 2026-12-06 backup until at least 2027-01-05.
 
 ## Watch for

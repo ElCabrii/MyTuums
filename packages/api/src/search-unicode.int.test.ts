@@ -22,8 +22,6 @@ it("Unicode matching reaches user, post and game callers, including one-characte
     name: "ÉTOILE 東京",
     slug: "etoile-tokyo",
     hashtagKey: "etoiletokyo",
-    // D1 requires it; Postgres ignores the extra key (the column was dropped).
-    lastSyncedAt: new Date(),
   });
   const profiles = await call(appRouter.search.users, { q: "él" }, { context });
   expect(profiles.items.map((item) => item.id)).toEqual([author.id]);

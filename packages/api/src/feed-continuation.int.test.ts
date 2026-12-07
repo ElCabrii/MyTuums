@@ -128,8 +128,7 @@ it("keeps Discover's exact filters and live visibility through the continuation"
     igdbId: 1,
     slug: "doom",
     hashtagKey: "doom",
-    name: "Doom",
-    lastSyncedAt: new Date(),
+    name: "Seed",
   });
   const [recent, older, oldest] = await db
     .insert(post)

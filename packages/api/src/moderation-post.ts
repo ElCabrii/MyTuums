@@ -1,184 +1,44 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, sql, type SQL } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
-import type { Database } from "@my-tuums/db";
-import type { EmailLocale } from "@my-tuums/auth";
-import { appeal, moderationAction, post, postAttachment, report, user } from "@my-tuums/db/schema";
-import { notificationInsert } from "./notification-writer.js";
-import { outerPost } from "./post-media.js";
-import { moderationEmailInsert } from "./moderation-email.js";
-import { canManageRole, roleRank, USER_ROLES } from "./roles.js";
+import { and, eq, sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db";
+import { appeal, moderationAction, post } from "@my-tuums/db/schema";
+import { canManageRole, roleAtLeast } from "./roles.js";
+import {
+  lockUserState,
+  withTransactionRetry,
+  type LockedUserState,
+  type PgTx,
+} from "./transactions.js";
 
 export const POST_AUTHOR_DELETED_MESSAGE =
   "This post was deleted by its author and can no longer be moderated.";
 
-type PostModeration = {
+export type PostModerationArgs = {
   postId: string;
   actorId: string;
+  actorRole: string;
   closeAppeals?: boolean;
-  emailLocale?: EmailLocale;
+  emailLocale?: "en" | "fr";
+  actorGate?: "moderator";
 } & (
   | { operation: "remove"; reason: string; note?: never }
   | { operation: "restore"; note?: string; reason?: never }
 );
 
-/** The post's author is not the actor, and the actor outranks the author's current role. */
-export function actorMayModeratePost(actorId: string, actorRole: string): SQL {
-  return sql`${post.authorId} is not ${actorId} and ${roleRank(actorRole)} > coalesce((
-    select key from json_each(${JSON.stringify(USER_ROLES)})
-    where value = coalesce((select ${user.role} from ${user} where ${user.id} = ${post.authorId}), 'user')
-  ), -1)`;
+export interface PostModerationResult {
+  postId: string;
+  authorId: string;
+  actionId: string;
+  content: string;
+  attachmentCount: number;
+  changed: boolean;
 }
 
 /**
- * The audit row is the batch's change marker. Every dependent write requires
- * that exact row, so a no-op or failed guard cannot leave partial effects.
- * Exposed as statements so appeal review can share the same outer D1 batch.
+ * Withdraw open appeals against removals of a post its author has deleted.
+ * This commits on its own so the caller's refusal cannot roll it back.
  */
-export function postModerationStatements(db: Database, args: PostModeration, when?: SQL) {
-  const actionId = crypto.randomUUID();
-  const live = and(eq(post.id, args.postId), sql`${post.deletedAt} is null`, when);
-  const changed = and(
-    live,
-    args.operation === "remove"
-      ? sql`${post.removedAt} is null`
-      : sql`${post.removedAt} is not null`,
-  );
-  const applied = sql`exists (select 1 from ${moderationAction} where ${moderationAction.id} = ${actionId})`;
-  const snapshot = db
-    .select({
-      authorId: post.authorId,
-      authorRole: sql<
-        string | null
-      >`(select ${user.role} from ${user} where ${user.id} = ${post.authorId})`,
-      content: post.content,
-      removedAt: post.removedAt,
-      deletedAt: post.deletedAt,
-      attachmentCount: sql<number>`(select count(*) from ${postAttachment}
-      where ${postAttachment.postId} = ${outerPost("id")})`,
-    })
-    .from(post)
-    .where(eq(post.id, args.postId));
-  const statements: BatchItem<"sqlite">[] = [];
-  if (args.closeAppeals)
-    statements.push(
-      db
-        .update(appeal)
-        .set({ status: args.operation === "remove" ? "superseded" : "reversed" })
-        .where(
-          and(
-            eq(appeal.status, "open"),
-            sql`${appeal.actionId} in (
-      select ${moderationAction.id} from ${moderationAction}
-      where ${moderationAction.targetPostId} = ${args.postId}
-        and ${moderationAction.targetType} = 'post' and ${moderationAction.action} = 'post_removed'
-    )`,
-            sql`exists (select 1 from ${post} where ${args.operation === "remove" ? changed : live})`,
-          ),
-        ),
-    );
-  // INSERT SELECT follows all moderation_action columns in schema order.
-  statements.push(
-    db.insert(moderationAction).select(sql`select ${actionId},
-    ${args.operation === "remove" ? "post_removed" : "post_restored"}, ${args.actorId},
-    'post', ${args.postId}, null, ${args.reason ?? null}, ${args.note ?? null}, '{}',
-    cast(unixepoch('subsec') * 1000 as integer)
-    from ${post} where ${changed}`),
-  );
-  const notice = notificationInsert(
-    db,
-    {
-      recipientId: sql<string>`(select ${post.authorId} from ${post} where ${post.id} = ${args.postId})`,
-      actorId: null,
-      type: "moderation",
-      actionId,
-    },
-    applied,
-  );
-  if (notice) statements.push(notice);
-  statements.push(
-    moderationEmailInsert(
-      db,
-      {
-        sourceId: actionId,
-        recipients: sql`select ${post.authorId} from ${post} where ${post.id} = ${args.postId}`,
-        fallbackLocale: args.emailLocale ?? "en",
-        content:
-          args.operation === "remove"
-            ? sql`(select json_object('kind', 'post_removed', 'postText', ${post.content},
-          'attachmentCount', (select count(*) from ${postAttachment}
-            where ${postAttachment.postId} = ${outerPost("id")}), 'reason', ${args.reason})
-          from ${post} where ${post.id} = ${args.postId})`
-            : sql`json_object('kind', 'post_restored')`,
-      },
-      applied,
-    ),
-  );
-  if (args.operation === "remove") {
-    statements.push(
-      db
-        .update(report)
-        .set({
-          resolvedAt: sql`cast(unixepoch('subsec') * 1000 as integer)`,
-          resolvedBy: args.actorId,
-          resolvedOutcome: "actioned",
-          resolutionNote: args.reason,
-        })
-        .where(
-          and(
-            eq(report.targetType, "post"),
-            eq(report.targetId, args.postId),
-            sql`${report.resolvedAt} is null`,
-            applied,
-          ),
-        ),
-    );
-    statements.push(
-      db
-        .update(post)
-        .set({
-          removedAt: sql`(select ${moderationAction.createdAt} from ${moderationAction} where ${moderationAction.id} = ${actionId})`,
-          removedBy: args.actorId,
-          removedReason: args.reason,
-        })
-        .where(and(eq(post.id, args.postId), applied)),
-    );
-  } else {
-    statements.push(
-      db
-        .update(post)
-        .set({ removedAt: null, removedBy: null, removedReason: null })
-        .where(and(eq(post.id, args.postId), applied)),
-    );
-  }
-  return { snapshot, statements, actionId };
-}
-
-export async function moderatePost(
-  db: Database,
-  args: PostModeration,
-  actor: { id: string; role: string },
-) {
-  const plan = postModerationStatements(db, args, actorMayModeratePost(actor.id, actor.role));
-  const [targets] = await db.batch([plan.snapshot, ...plan.statements]);
-  const target = targets[0];
-  if (!target) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
-  if (target.deletedAt)
-    throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
-  if (target.authorId === actor.id)
-    throw new ORPCError("FORBIDDEN", { message: "You can't moderate your own post." });
-  if (!canManageRole(actor.role, target.authorRole ?? "user")) throw new ORPCError("FORBIDDEN");
-  if (args.operation === "remove" && target.removedAt)
-    throw new ORPCError("BAD_REQUEST", { message: "This post is already removed." });
-  return {
-    ...target,
-    actionId: plan.actionId,
-    changed: args.operation === "remove" || target.removedAt !== null,
-  };
-}
-
-/** This stamp must commit even when the caller subsequently refuses moderation. */
-export async function withdrawDeletedPostAppeals(db: Database, postId: string) {
+export async function withdrawDeletedPostAppeals(db: PgDatabase, postId: string) {
   await db
     .update(appeal)
     .set({ status: "withdrawn" })
@@ -186,9 +46,199 @@ export async function withdrawDeletedPostAppeals(db: Database, postId: string) {
       and(
         eq(appeal.status, "open"),
         sql`${appeal.actionId} in (select ${moderationAction.id} from ${moderationAction}
-      where ${moderationAction.targetPostId} = ${postId}
-      and ${moderationAction.targetType} = 'post' and ${moderationAction.action} = 'post_removed')`,
-        sql`exists (select 1 from ${post} where ${post.id} = ${postId} and ${post.deletedAt} is not null)`,
+          where ${moderationAction.targetType} = 'post'
+            and ${moderationAction.targetId} = ${postId}
+            and ${moderationAction.action} = 'post_removed')`,
+        sql`exists (select 1 from ${post}
+          where ${post.id} = ${postId} and ${post.deletedAt} is not null)`,
       ),
     );
+}
+
+/** D1's guard: the withdrawal commits, then the refusal. */
+export async function refuseIfAuthorDeleted(db: PgDatabase, postId: string) {
+  const [row] = await db
+    .select({ deletedAt: post.deletedAt })
+    .from(post)
+    .where(eq(post.id, postId))
+    .limit(1);
+  if (!row?.deletedAt) return;
+  await withdrawDeletedPostAppeals(db, postId);
+  throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
+}
+
+/** Remove or restore one post, its audit, notice, email, reports and appeals. */
+export async function moderatePostTx(
+  tx: PgTx,
+  args: PostModerationArgs,
+  lockedUsers: Map<string, LockedUserState>,
+): Promise<PostModerationResult> {
+  // State is built inside the retry; the author is read before the lock
+  // only to know whom to lock, and re-read under the post lock below.
+  const [pre] = await tx
+    .select({ authorId: post.authorId })
+    .from(post)
+    .where(eq(post.id, args.postId))
+    .limit(1);
+  if (!pre) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+  const actor = lockedUsers.get(args.actorId);
+  if (!actor) {
+    throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+  }
+  // The locked row decides: a demotion that just committed must count.
+  const actorRole = actor.role ?? "user";
+  if (args.actorGate && !roleAtLeast(actorRole, args.actorGate)) {
+    throw new ORPCError("FORBIDDEN");
+  }
+  // One locked statement carries the attachment count too: a separate count
+  // costs a trip the moderation budget does not have.
+  const lockedTarget = await tx.execute<{
+    author_id: string;
+    content: string;
+    removed_at: Date | null;
+    deleted_at: Date | null;
+    attachment_count: number;
+  }>(sql`
+    select author_id, content, removed_at, deleted_at,
+      (select count(*)::int from post_attachment where post_id = ${args.postId})
+        as attachment_count
+    from post where id = ${args.postId} for no key update`);
+  const lockedRow = lockedTarget.rows[0];
+  if (!lockedRow) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+  const target = {
+    authorId: lockedRow.author_id,
+    content: lockedRow.content,
+    removedAt: lockedRow.removed_at,
+    deletedAt: lockedRow.deleted_at,
+  };
+  const attachmentCount = lockedRow.attachment_count;
+  if (target.deletedAt) {
+    throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
+  }
+  if (target.authorId === args.actorId) {
+    throw new ORPCError("FORBIDDEN", { message: "You can't moderate your own post." });
+  }
+  const author = lockedUsers.get(target.authorId);
+  if (!canManageRole(actorRole, author?.role ?? "user")) {
+    throw new ORPCError("FORBIDDEN");
+  }
+  if (args.operation === "remove" && target.removedAt) {
+    throw new ORPCError("BAD_REQUEST", { message: "This post is already removed." });
+  }
+  const changed = args.operation === "remove" || target.removedAt !== null;
+
+  const actionId = crypto.randomUUID();
+  if (!changed) {
+    if (args.closeAppeals) {
+      await tx
+        .update(appeal)
+        .set({ status: "reversed" })
+        .where(
+          and(
+            eq(appeal.status, "open"),
+            sql`${appeal.actionId} in (select ${moderationAction.id} from ${moderationAction}
+                  where ${moderationAction.targetType} = 'post'
+                    and ${moderationAction.targetId} = ${args.postId}
+                    and ${moderationAction.action} = 'post_removed')`,
+          ),
+        );
+    }
+    return {
+      postId: args.postId,
+      authorId: target.authorId,
+      actionId,
+      content: target.content,
+      attachmentCount,
+      changed: false,
+    };
+  }
+
+  const emailContent =
+    args.operation === "remove"
+      ? sql`jsonb_build_object('kind', 'post_removed', 'postText', ${target.content}::text,
+              'attachmentCount', ${attachmentCount}::integer, 'reason', ${args.reason}::text)`
+      : sql`jsonb_build_object('kind', 'post_restored')`;
+  const ctes: ReturnType<typeof sql>[] = [
+    sql`inserted as (
+          insert into moderation_action
+            (id, action, actor_id, target_type, target_id, reason, note, details, created_at)
+          values (${actionId}, ${args.operation === "remove" ? "post_removed" : "post_restored"},
+            ${args.actorId}, 'post', ${args.postId}, ${args.reason ?? null},
+            ${args.note ?? null}, '{}'::jsonb, date_trunc('milliseconds', clock_timestamp()))
+          returning id, created_at
+        )`,
+    sql`post_update as (
+          update post set ${
+            args.operation === "remove"
+              ? sql`removed_at = (select created_at from inserted),
+                  removed_by = ${args.actorId}, removed_reason = ${args.reason}`
+              : sql`removed_at = null, removed_by = null, removed_reason = null`
+          }
+          where id = ${args.postId} and exists (select 1 from inserted)
+        )`,
+    sql`notice as (
+          insert into notification (id, recipient_id, actor_id, type, action_id, created_at)
+          select ${crypto.randomUUID()}, ${target.authorId}, null, 'moderation', ${actionId},
+            date_trunc('milliseconds', clock_timestamp())
+          where exists (select 1 from inserted)
+        )`,
+    sql`mail as (
+          insert into moderation_email
+            (id, source_id, user_id, locale, content, attempts, next_attempt_at,
+             lease_id, lease_until, failed_at, created_at, expires_at)
+          select gen_random_uuid()::text, ${actionId}, u.id,
+            case when u.locale_preference in ('en', 'fr') then u.locale_preference
+              else ${args.emailLocale ?? "en"} end,
+            ${emailContent}, 0, date_trunc('milliseconds', clock_timestamp()), null, null, null,
+            date_trunc('milliseconds', clock_timestamp()),
+            date_trunc('milliseconds', clock_timestamp()) + interval '1 day'
+          from "user" u where u.id = ${target.authorId} and exists (select 1 from inserted)
+        )`,
+  ];
+  if (args.closeAppeals) {
+    ctes.push(sql`appeals as (
+          update appeal set status = ${args.operation === "remove" ? "superseded" : "reversed"}
+          where status = 'open'
+            and action_id in (select id from moderation_action
+              where target_type = 'post' and target_id = ${args.postId}
+                and action = 'post_removed')
+        )`);
+  }
+  if (args.operation === "remove") {
+    ctes.push(sql`reports as (
+          update report set resolved_at = date_trunc('milliseconds', clock_timestamp()),
+            resolved_by = ${args.actorId}, resolved_outcome = 'actioned',
+            resolution_note = ${args.reason}
+          where target_type = 'post' and target_id = ${args.postId}
+            and resolved_at is null and exists (select 1 from inserted)
+        )`);
+  }
+  await tx.execute(sql`with ${sql.join(ctes, sql`, `)} select 1`);
+  return {
+    postId: args.postId,
+    authorId: target.authorId,
+    actionId,
+    content: target.content,
+    attachmentCount,
+    changed,
+  };
+}
+
+/** Lock actor and author, then run the post write. */
+export async function moderatePost(
+  db: PgDatabase,
+  args: PostModerationArgs,
+): Promise<PostModerationResult> {
+  return withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      const [pre] = await tx
+        .select({ authorId: post.authorId })
+        .from(post)
+        .where(eq(post.id, args.postId))
+        .limit(1);
+      if (!pre) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+      const locked = await lockUserState(tx, [args.actorId, pre.authorId]);
+      return moderatePostTx(tx, args, locked.byId);
+    }),
+  );
 }

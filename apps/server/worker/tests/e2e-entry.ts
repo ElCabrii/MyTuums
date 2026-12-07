@@ -5,7 +5,7 @@ import {
   createAppealTokenSigner,
   createR2Storage,
   createStreamService,
-} from "@my-tuums/api/cloudflare-app-pg";
+} from "@my-tuums/api/cloudflare-app";
 import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-limit";
 import { createMessageNotifier } from "@my-tuums/api/message-events";
 import { createWorkerApplicationPg } from "../application.js";

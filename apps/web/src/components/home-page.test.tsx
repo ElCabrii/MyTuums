@@ -32,7 +32,8 @@ beforeEach(() => {
 
 function rankedGlobalPage(content: string) {
   return makePostListPage({
-    items: [makePost({ content })],
+    // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+    items: [makePost({ content }) as never],
     nextCursor: null,
     ranking: makeRanking({ suggestions: [] }),
   });
@@ -41,7 +42,8 @@ function rankedGlobalPage(content: string) {
 /** A ranked page carrying four follow suggestions — one more than the module shows. */
 function suggestionsPage(content: string) {
   return makePostListPage({
-    items: [makePost({ content })],
+    // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+    items: [makePost({ content }) as never],
     nextCursor: null,
     ranking: makeRanking({
       suggestions: [
@@ -253,7 +255,8 @@ describe("HomePage", () => {
     // The card's Refresh mints a fresh ranking on the mounted feed.
     fakeClient.post.list.mockResolvedValue(
       makePostListPage({
-        items: [makePost({ content: "A fresh ranking" })],
+        // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+        items: [makePost({ content: "A fresh ranking" }) as never],
         nextCursor: null,
         ranking: makeRanking({ snapshotId: "snapshot-fresh", suggestions: [] }),
       }),
@@ -272,7 +275,8 @@ describe("HomePage", () => {
     queryFixtures(forYouClient).postList.data(
       [
         makePostListPage({
-          items: [makePost({ content: "A ranked post" })],
+          // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+          items: [makePost({ content: "A ranked post" }) as never],
           nextCursor: null,
           ranking: makeRanking({ hasInterests: false, suggestions: [] }),
         }),
@@ -295,7 +299,8 @@ describe("HomePage", () => {
     queryFixtures(followingClient).postList.data(
       [
         makePostListPage({
-          items: [makePost({ content: "A followed post" })],
+          // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+          items: [makePost({ content: "A followed post" }) as never],
           nextCursor: null,
           ranking: makeRanking({ hasInterests: false, suggestions: [] }),
         }),

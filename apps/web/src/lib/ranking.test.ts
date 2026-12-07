@@ -48,7 +48,8 @@ describe("flattenFeedPages", () => {
     const repeat = makePost({ id: "post-1" });
     const pages = [
       makePostListPage({
-        items: [first, makePost({ id: "post-2" })],
+        // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+        items: [first as never, makePost({ id: "post-2" }) as never],
         nextCursor: "cursor-1",
         ranking: makeRanking(),
       }),

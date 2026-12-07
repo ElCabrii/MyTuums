@@ -5,7 +5,7 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { SimpleCsrfProtectionLinkPlugin } from "@orpc/client/plugins";
 import type { RouterClient } from "@orpc/server";
-import type { AppRouter } from "@my-tuums/api/cloudflare-app-pg";
+import type { AppRouter } from "@my-tuums/api/cloudflare-app";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 import { createPgWorker } from "./worker-harness.js";
 

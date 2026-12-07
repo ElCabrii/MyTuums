@@ -1,26 +1,17 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, isNull, not, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
-import type { Database } from "@my-tuums/db";
+import { and, desc, eq, isNull, not, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import type { PgDatabase } from "@my-tuums/db";
 import { follow, game, post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/schema";
-import type { FeedRankSnapshotItem } from "@my-tuums/db/schema";
 import { z } from "zod";
 import {
-  POST_MAX_LENGTH,
-  POST_ATTACHMENT_MAX_BYTES,
-  POST_ATTACHMENT_MAX_COUNT,
-  POST_ATTACHMENT_MAX_TOTAL_BYTES,
   POST_PAGE_SIZE,
   POST_PAGE_SIZE_MAX,
-  CURSOR_MAX_ENCODED_LENGTH,
   THREAD_ANCESTOR_MAX,
   THREAD_REPLY_BRANCH_INITIAL_SIZE,
-  THREAD_REPLY_BRANCH_MAX_DEPTH,
   THREAD_REPLY_BRANCH_CHILD_FANOUT,
   THREAD_REPLY_BRANCH_DESCENDANT_BUDGET,
-  LINK_CARD_URL_MAX_LENGTH,
-  SEARCH_QUERY_MAX_LENGTH,
-  GAME_SLUG_MAX_LENGTH,
+  THREAD_REPLY_BRANCH_MAX_DEPTH,
   RANK_SNAPSHOT_INVALID_MESSAGE,
 } from "./constants.js";
 import {
@@ -29,34 +20,25 @@ import {
   createRankCursorCodec,
   type RankContinuationPosition,
 } from "./cursor.js";
+import { extractRankHashtagKeys, type RankScope } from "./feed-rank.js";
 import {
   buildRankSnapshot,
-  extractRankHashtagKeys,
   loadRankSnapshot,
   rankContinuation,
   suggestRankAuthorIds,
   type LoadedRankSnapshot,
-  type RankScope,
 } from "./feed-rank.js";
 import { gameMentionsFor } from "./games.js";
-import { resolveLinkCard } from "./link-card.js";
-import { addPostReaction } from "./post-reactions.js";
-import { publishPost, resolvePostTarget } from "./post-publication.js";
-import { editPost, deletePost } from "./post-mutations.js";
-import { requireVideoUploads, videoAction } from "./videos.js";
-import { keysetPage } from "./pagination.js";
-import { beginPostMediaUpload } from "./post-media-upload.js";
 import {
-  protectedProcedure,
-  publicRateLimit,
-  publicReadProcedure,
-  rateLimit,
-} from "./procedures.js";
-import { RATE_LIMITS } from "./rate-limit.js";
-import { jsonDecoder, runSql, textIn } from "./sql.js";
+  outerPost,
+  postAttachments,
+  postAttachmentsSelection,
+  type PostAttachment,
+} from "./post-media.js";
+import { keysetPage } from "./pagination.js";
 import { containsText } from "./search-text.js";
-import { textInput } from "./text-input.js";
-import { containsNullCharacter } from "@my-tuums/auth/rules";
+import { runSql, textIn } from "./sql.js";
+import { userCardColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
 import {
   invisibleAuthor,
   invisibleAuthorOf,
@@ -66,465 +48,202 @@ import {
   privateUserHiddenOf,
   visibleUser,
 } from "./visibility.js";
-import { acceptPostImage, type ImageRejection } from "./post-image.js";
-import {
-  cleanupDeletedPostAttachments,
-  outerPost,
-  postAttachmentRows,
-  postAttachmentSchema,
-  postAttachments,
-  postAttachmentsSelection,
-  preparePostAttachments,
-  writePostAttachments,
-  type AttachmentOwnerPost,
-  type PostAttachmentInput,
-} from "./post-media.js";
-import { requireStorage } from "./profile-media.js";
 import { selectReplyBranch, type ReplyBranchNode } from "./reply-branch.js";
-import { userCardColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
 
 /**
- * Feeds are keyset-paginated on `(post.created_at, post.id) DESC`; see
- * ./cursor.ts for why, and for the encoding. `post.id` is a uuid, so a cursor
- * minted here won't validate anywhere else.
+ * The Postgres port of the read half of `../posts.ts`: the shared projection,
+ * every chronological list mode except ranked, the merged home-feed event
+ * timeline, reply continuations and the thread. Ranked feeds (`feed-rank.ts`)
+ * are the next part.
+ *
+ * The projection mirrors D1 expression for expression; the driver returns
+ * `jsonb` already parsed and `count(*)` already a number (one int8 parser in
+ * `packages/db/src/pg/client.ts`). Times are `timestamptz(3)`, so a cursor
+ * keeps milliseconds and no row is skipped or repeated at a tied boundary.
  */
+
 const postCursor = createCursorCodec(z.uuid());
-
-/**
- * The merged home-feed cursor (issue #261). The timeline a feed walks is a
- * union of two event kinds — an authored post at its own `created_at`, a
- * repost amplifying the original at the repost's `created_at` — so the
- * stopping point names both the post and, for a repost event, the reposter.
- * The reposter half is absent for authored-post events; the SQL comparison
- * binds that absence as `''` (the smallest text value), keeping the
- * `(event_at, post_id, reposter_key)` comparison a total order.
- */
 const postFeedCursor = createEventCursorCodec(z.uuid());
-
-/**
- * The ranked-feed cursor (issue #305): the snapshot id plus the offset into
- * its frozen order the next page starts at. Offset-based because the snapshot
- * freezes the order — a score cursor could skip or repeat rows sharing a
- * score, while an offset cannot. See `createRankCursorCodec` in ./cursor.ts.
- */
 const postRankCursor = createRankCursorCodec();
 
-/**
- * Like counts are derived on read rather than denormalised onto a
- * `post.like_count` column. A correlated count over the `post_like` primary
- * key is cheap at this scale, and it can't drift out of sync the way a
- * counter maintained by the application can. If it ever shows up in a slow
- * query log, a stored counter can replace this without changing the shape
- * the API returns.
- */
-const likeCount = sql<number>`(
-  select count(*) from ${postLike} where ${postLike.postId} = ${post.id}
-)`;
-
-/**
- * Derived exactly like `likeCount` above, over the `post_repost` primary key:
- * cheap at this scale, and it cannot drift out of sync the way a maintained
- * counter can. A repost is an event about the post, so the count belongs to
- * the post, not to any one feed it appears in.
- */
-const repostCount = sql<number>`(
-  select count(*) from ${postRepost} where ${postRepost.postId} = ${post.id}
-)`;
-
-/**
- * Derived the same way — and for the same reasons — as `likeCount` above.
- *
- * The subquery needs its own alias for the table it is already inside, hence
- * `as reply`: without it `parent_id = id` would compare the outer row to
- * itself and count every post whose parent is its own id, i.e. nothing.
- *
- * Author-deleted replies are excluded so the count matches the reply feed,
- * which filters them out (see the `isNull(post.deletedAt)` filter below). A
- * deleted reply would otherwise leave a permanent "1 reply" header above an
- * empty list. Moderator-removed replies are still counted: removal is not
- * invisibility, and their tombstone cards stay in the thread.
- */
-const replyCount = sql<number>`(
-  select count(*) from ${post} as reply
-  where reply.parent_id = ${post.id} and reply.deleted_at is null
-)`;
-
-/**
- * The compact context shown above a reply in a feed. This deliberately keeps
- * the parent as an additive field on the shared post projection: every feed
- * and thread reader gets the same visibility and tombstone semantics without
- * a second request per reply.
- */
-const previewAuthorSchema = z.object({
-  id: z.string(),
-  name: z.string().nullable(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-});
-const parentPreviewSchema = z.object({
-  id: z.string(),
-  excerpt: z.string().nullable(),
-  truncated: z.boolean(),
-  removed: z.boolean(),
-  author: previewAuthorSchema,
-});
-type ParentPreview = z.infer<typeof parentPreviewSchema>;
-
-/** Keep the profile-feed context compact even when the parent is a full post. */
-const PARENT_EXCERPT_LENGTH = 140;
-
-/** The parent tables are aliased because `postSelection` already reads `post`/`user`. */
 const parentPost = alias(post, "parent_post");
 const parentAuthor = alias(user, "parent_author");
-
-/** Same reason as the parent aliases: the quoted preview is correlated inside `postSelection`. */
 const quotedPostTable = alias(post, "quoted_post");
 const quotedAuthor = alias(user, "quoted_author");
 
-/**
- * The quoted row the shared attachment aggregate correlates against. Passing
- * the aliased columns is what lets the quote preview reuse
- * `postAttachmentsSelection` (issue #403) instead of forking a hand-maintained
- * copy that once omitted the `video` playback object — an omission decoding
- * happily accepted, and the renderer then fetched the HLS manifest as an
- * image.
- */
-const quotedAttachmentOwner = {
-  id: quotedPostTable.id,
-  removedAt: quotedPostTable.removedAt,
-  deletedAt: quotedPostTable.deletedAt,
-} satisfies AttachmentOwnerPost;
+const PARENT_EXCERPT_LENGTH = 140;
 
-const POST_IMAGE_REJECTIONS = {
-  type: "That image format isn't supported. Use a PNG, JPEG, WebP or GIF.",
-  size: "That image is too large.",
-  content: "That file doesn't look like an image.",
-} satisfies Record<ImageRejection, string>;
-
-function rejectPostImage(reason: ImageRejection): never {
-  throw new ORPCError("BAD_REQUEST", { message: POST_IMAGE_REJECTIONS[reason] });
-}
-
-/** Reads and validates the files before any object is written. */
-async function readPostAttachments(files: readonly File[]): Promise<PostAttachmentInput[]> {
-  let declaredTotal = 0;
-  for (const file of files) {
-    if (
-      !Number.isSafeInteger(file.size) ||
-      file.size <= 0 ||
-      file.size > POST_ATTACHMENT_MAX_BYTES
-    ) {
-      rejectPostImage("size");
-    }
-    declaredTotal += file.size;
-    if (declaredTotal > POST_ATTACHMENT_MAX_TOTAL_BYTES) rejectPostImage("size");
-  }
-
-  const attachments: PostAttachmentInput[] = [];
-  let actualTotal = 0;
-  for (const file of files) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    // File.size is a declared multipart value at the procedure boundary; the
-    // bytes read from the stream are the authority for storage accounting.
-    if (bytes.byteLength !== file.size) rejectPostImage("size");
-    actualTotal += bytes.byteLength;
-    if (actualTotal > POST_ATTACHMENT_MAX_TOTAL_BYTES) rejectPostImage("size");
-
-    const verdict = acceptPostImage(bytes, file.type);
-    if (
-      !verdict.ok ||
-      !verdict.type ||
-      verdict.width === undefined ||
-      verdict.height === undefined
-    ) {
-      rejectPostImage(verdict.reason ?? "content");
-    }
-    attachments.push({
-      bytes,
-      type: verdict.type,
-      width: verdict.width,
-      height: verdict.height,
-    });
-  }
-  return attachments;
-}
-
-/**
- * Immediate-parent preview for a reply. A correlated JSON projection keeps
- * this in one round trip while allowing the outer query to keep its existing
- * joins and keyset shape. Hidden parents produce null (rather than leaking
- * their identity/content); removed parents remain present as appeal/context
- * stubs, while author-deleted parents disappear like every other fresh feed
- * rendering.
- */
-function parentPreview(viewerId: string | null) {
-  return sql<ParentPreview | null>`(
-    select json_object(
-      'id', ${parentPost.id},
-      'excerpt', case
-        when ${parentPost.removedAt} is not null then null
-        else substr(${parentPost.content}, 1, ${PARENT_EXCERPT_LENGTH})
-      end,
-      'truncated', json(case
-        when ${parentPost.removedAt} is null and length(${parentPost.content}) > ${PARENT_EXCERPT_LENGTH}
-        then 'true' else 'false' end),
-      'removed', json(case when ${parentPost.removedAt} is not null then 'true' else 'false' end),
-      'author', json_object(
-        'id', ${parentAuthor.id},
-        'name', ${parentAuthor.name},
-        'username', ${parentAuthor.username},
-        'displayUsername', ${parentAuthor.displayUsername},
-        'image', ${parentAuthor.image}
-      )
-    )
-    from ${post} as "parent_post"
-    inner join ${user} as "parent_author" on ${parentAuthor.id} = ${parentPost.authorId}
-    where ${parentPost.id} = ${post.parentId}
-      and ${parentPost.deletedAt} is null
-      and not ${invisibleAuthorOf(viewerId, parentPost.authorId, parentAuthor)}
-      and not ${privatePostHiddenOf(viewerId, parentPost, parentAuthor)}
-    limit 1
-  )`.mapWith(jsonDecoder(parentPreviewSchema.nullable()));
-}
-
-/**
- * True when the immediate parent is hidden from the viewer specifically by
- * privacy (followers-only post or private account) rather than by a block,
- * ban, or delete. The `parent` preview above yields null for all of those;
- * this flag is what lets the client render "This post is private" instead of
- * the generic unavailable line. Null parent ids yield false — there is no
- * parent to be private.
- */
-function parentPrivateFlag(viewerId: string | null) {
-  return sql<boolean>`exists (
-    select 1 from ${post} as "parent_post"
-    inner join ${user} as "parent_author" on ${parentAuthor.id} = ${parentPost.authorId}
-    where ${parentPost.id} = ${post.parentId}
-      and ${privatePostHiddenOf(viewerId, parentPost, parentAuthor)}
-  )`.mapWith(Boolean);
-}
-
-/** Whether the viewer has liked this post — an EXISTS subquery. */
-function viewerHasLiked(viewerId: string | null) {
-  return sql<boolean>`exists (
-    select 1 from ${postLike}
-    where ${postLike.postId} = ${post.id} and ${postLike.userId} = ${viewerId}
-  )`.mapWith(Boolean);
-}
-
-/** Whether the viewer has reposted this post — the same shape as `viewerHasLiked`. */
-function viewerHasReposted(viewerId: string | null) {
-  return sql<boolean>`exists (
-    select 1 from ${postRepost}
-    where ${postRepost.postId} = ${post.id} and ${postRepost.userId} = ${viewerId}
-  )`.mapWith(Boolean);
-}
-
-/** The embedded quoted post a quote renders inside itself (issue #261). */
-const quotedPostPreviewSchema = z.object({
-  id: z.string(),
-  content: z.string().nullable(),
-  removed: z.boolean(),
-  deleted: z.boolean(),
-  removedReason: z.string().nullable(),
-  attachments: z.array(postAttachmentSchema),
-  author: previewAuthorSchema,
-});
-export type QuotedPostPreview = z.infer<typeof quotedPostPreviewSchema>;
-
-/**
- * The quoted post, embedded as a correlated projection so every surface that
- * reads a post through `postSelection` renders the same quote card — feed,
- * permalink, thread, search — without a second request per row.
- *
- * Degradation is the point (issue #261, "decided and documented"):
- *
- * - Removed or author-deleted original: the row stays and the flags say which
- *   stub to render. The quote's own text is the quoting post's; it survives.
- *   `removedReason` follows the same author-only rule as the outer post's.
- * - Banned or blocked original author: the whole subquery yields null, so the
- *   card reads "unavailable" — the same treatment `parentPreview` gives a
- *   hidden parent, leaking neither the author's identity nor the content.
- *   Unlike a deleted parent, a deleted *quoted* post is still projected:
- *   hiding it would take the quoting post's own words hostage to someone
- *   else's delete.
- * - Attachments ride along except under either tombstone, matching the outer
- *   post's `postAttachments` — served through the same shared aggregate, so a
- *   quoted video carries the full playback projection an ordinary one does
- *   (issue #403). A removed original keeps its rows for restore, but they
- *   must not render.
- */
-function quotedPreview(viewerId: string | null) {
-  return sql<QuotedPostPreview | null>`(
-    select json_object(
-      'id', ${quotedPostTable.id},
-      'content', case
-        when ${quotedPostTable.removedAt} is not null or ${quotedPostTable.deletedAt} is not null then null
-        else ${quotedPostTable.content}
-      end,
-      'removed', json(case when ${quotedPostTable.removedAt} is not null then 'true' else 'false' end),
-      'deleted', json(case when ${quotedPostTable.deletedAt} is not null then 'true' else 'false' end),
-      'removedReason', case
-        when ${quotedPostTable.removedAt} is not null and ${quotedPostTable.authorId} = ${viewerId}
-        then ${quotedPostTable.removedReason}
-        else null
-      end,
-      'attachments', json(${postAttachmentsSelection(false, quotedAttachmentOwner)}),
-      'author', json_object(
-        'id', ${quotedAuthor.id},
-        'name', ${quotedAuthor.name},
-        'username', ${quotedAuthor.username},
-        'displayUsername', ${quotedAuthor.displayUsername},
-        'image', ${quotedAuthor.image}
-      )
-    )
-    from ${post} as "quoted_post"
-    inner join ${user} as "quoted_author" on ${quotedAuthor.id} = ${quotedPostTable.authorId}
-    where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
-      and not ${invisibleAuthorOf(viewerId, quotedPostTable.authorId, quotedAuthor)}
-      and not ${privatePostHiddenOf(viewerId, quotedPostTable, quotedAuthor)}
-    limit 1
-  )`.mapWith(jsonDecoder(quotedPostPreviewSchema.nullable()));
-}
-
-/**
- * True when the quoted post is hidden from the viewer specifically by privacy
- * rather than by a block, ban, or missing row. Mirrors `parentPrivateFlag`
- * above: the `quoted` preview yields null for all of those, and this flag is
- * what lets the client render "This post is private" instead of the generic
- * unavailable card. Null `quotedPostId` rows yield false.
- */
-function quotedPrivateFlag(viewerId: string | null) {
-  return sql<boolean>`exists (
-    select 1 from ${post} as "quoted_post"
-    inner join ${user} as "quoted_author" on ${quotedAuthor.id} = ${quotedPostTable.authorId}
-    where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
-      and ${privatePostHiddenOf(viewerId, quotedPostTable, quotedAuthor)}
-  )`.mapWith(Boolean);
-}
-
-/**
- * The reposter a feed event attributes: who amplified the post, and when they
- * did (the event time the feed ordered the row by). A property of the *event*,
- * not the post — see `repostedBy` in `postSelection`.
- */
-export type RepostAttribution = {
+export interface PreviewAuthor {
   id: string;
   name: string | null;
   username: string | null;
   displayUsername: string | null;
   image: string | null;
-  repostedAt: Date;
-};
-
-/**
- * The moderator's view of a quoted post: raw content regardless of either
- * tombstone — the same evidence rule `moderation.case` applies to the target
- * post itself (`postAttachmentsSelection(true)`) — and no visibility filter,
- * because the case view is a staff surface that has to reach a banned or
- * blocked author's evidence. Null only when the quoted row no longer exists
- * (its author's account was hard-deleted).
- */
-export function quotedPostEvidence() {
-  return sql<QuotedPostPreview | null>`(
-    select json_object(
-      'id', ${quotedPostTable.id},
-      'content', ${quotedPostTable.content},
-      'removed', json(case when ${quotedPostTable.removedAt} is not null then 'true' else 'false' end),
-      'deleted', json(case when ${quotedPostTable.deletedAt} is not null then 'true' else 'false' end),
-      'removedReason', ${quotedPostTable.removedReason},
-      'attachments', json(${postAttachmentsSelection(true, quotedAttachmentOwner)}),
-      'author', json_object(
-        'id', ${quotedAuthor.id},
-        'name', ${quotedAuthor.name},
-        'username', ${quotedAuthor.username},
-        'displayUsername', ${quotedAuthor.displayUsername},
-        'image', ${quotedAuthor.image}
-      )
-    )
-    from ${post} as "quoted_post"
-    inner join ${user} as "quoted_author" on ${quotedAuthor.id} = ${quotedPostTable.authorId}
-    where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
-    limit 1
-  )`.mapWith(jsonDecoder(quotedPostPreviewSchema.nullable()));
 }
 
-/**
- * Whether the viewer has bookmarked this post — the bookmark pair's whole
- * read model. Bookmarks are private by construction (issue #262): no count is
- * derived from `post_bookmark`, no other reader exists, and this probe answers
- * for the caller alone.
- */
-function viewerHasBookmarked(viewerId: string | null) {
+export interface ParentPreview {
+  id: string;
+  excerpt: string | null;
+  truncated: boolean;
+  removed: boolean;
+  author: PreviewAuthor;
+}
+
+export interface QuotedPreview {
+  id: string;
+  content: string | null;
+  removed: boolean;
+  deleted: boolean;
+  removedReason: string | null;
+  attachments: PostAttachment[];
+  author: PreviewAuthor;
+}
+
+/** The preview author card shared by the parent and quote projections. */
+const previewAuthor = (a: typeof parentAuthor | typeof quotedAuthor) =>
+  sql`jsonb_build_object(
+    'id', ${a.id},
+    'name', ${a.name},
+    'username', ${a.username},
+    'displayUsername', ${a.displayUsername},
+    'image', ${a.image}
+  )`;
+
+/** The compact immediate-parent context a reply feed row carries. */
+function parentPreview(viewerId: string | null): SQL<ParentPreview | null> {
+  return sql<ParentPreview | null>`(
+    select jsonb_build_object(
+      'id', ${parentPost.id},
+      'excerpt', case
+        when ${parentPost.removedAt} is not null then null
+        else substr(${parentPost.content}, 1, ${PARENT_EXCERPT_LENGTH})
+      end,
+      'truncated', (${parentPost.removedAt} is null
+        and length(${parentPost.content}) > ${PARENT_EXCERPT_LENGTH}),
+      'removed', (${parentPost.removedAt} is not null),
+      'author', ${previewAuthor(parentAuthor)}
+    )
+    from ${post} as parent_post
+    inner join ${user} as parent_author on ${parentAuthor.id} = ${parentPost.authorId}
+    where ${parentPost.id} = ${outerPost("parent_id")}
+      and ${parentPost.deletedAt} is null
+      and not ${invisibleAuthorOf(viewerId, parentPost.authorId, parentAuthor)}
+      and not ${privatePostHiddenOf(viewerId, parentPost, parentAuthor)}
+    limit 1
+  )`;
+}
+
+function parentPrivateFlag(viewerId: string | null) {
+  // A scalar LIMIT 1 (not EXISTS) keeps the planner on post_pkey; the
+  // correlated id is the primary key, so the answer is identical.
+  return sql<boolean>`((
+    select true from ${post} as parent_post
+    inner join ${user} as parent_author on ${parentAuthor.id} = ${parentPost.authorId}
+    where ${parentPost.id} = ${outerPost("parent_id")}
+      and ${privatePostHiddenOf(viewerId, parentPost, parentAuthor)}
+    limit 1
+  ) is not null)`.mapWith(Boolean);
+}
+
+const quotedAttachmentOwner = {
+  id: quotedPostTable.id,
+  removedAt: quotedPostTable.removedAt,
+  deletedAt: quotedPostTable.deletedAt,
+};
+
+/** The quoted post embedded in a quote, or null when its author is hidden. */
+function quotedPreview(viewerId: string | null): SQL<QuotedPreview | null> {
+  return sql<QuotedPreview | null>`(
+    select jsonb_build_object(
+      'id', ${quotedPostTable.id},
+      'content', case
+        when ${quotedPostTable.removedAt} is not null or ${quotedPostTable.deletedAt} is not null
+        then null else ${quotedPostTable.content}
+      end,
+      'removed', (${quotedPostTable.removedAt} is not null),
+      'deleted', (${quotedPostTable.deletedAt} is not null),
+      'removedReason', case
+        when ${quotedPostTable.removedAt} is not null and ${quotedPostTable.authorId} = ${viewerId}
+        then ${quotedPostTable.removedReason}
+        else null
+      end,
+      'attachments', ${postAttachmentsSelection(false, quotedAttachmentOwner)},
+      'author', ${previewAuthor(quotedAuthor)}
+    )
+    from ${post} as quoted_post
+    inner join ${user} as quoted_author on ${quotedAuthor.id} = ${quotedPostTable.authorId}
+    where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
+      and not ${invisibleAuthorOf(viewerId, quotedPostTable.authorId, quotedAuthor)}
+      and not ${privatePostHiddenOf(viewerId, quotedPostTable, quotedAuthor)}
+    limit 1
+  )`;
+}
+
+function quotedPrivateFlag(viewerId: string | null) {
+  return sql<boolean>`((
+    select true from ${post} as quoted_post
+    inner join ${user} as quoted_author on ${quotedAuthor.id} = ${quotedPostTable.authorId}
+    where ${quotedPostTable.id} = ${outerPost("quoted_post_id")}
+      and ${privatePostHiddenOf(viewerId, quotedPostTable, quotedAuthor)}
+    limit 1
+  ) is not null)`.mapWith(Boolean);
+}
+
+const likeCount = sql<number>`(
+  select count(*) from ${postLike} where ${postLike.postId} = ${outerPost("id")}
+)`;
+
+const repostCount = sql<number>`(
+  select count(*) from ${postRepost} where ${postRepost.postId} = ${outerPost("id")}
+)`;
+
+/** Author-deleted replies are excluded so the count matches the reply feed. */
+const replyCount = sql<number>`(
+  select count(*) from ${post} as reply
+  where reply.parent_id = ${outerPost("id")} and reply.deleted_at is null
+)`;
+
+function viewerHasLiked(viewerId: string | null) {
   return sql<boolean>`exists (
-    select 1 from ${postBookmark}
-    where ${postBookmark.postId} = ${post.id} and ${postBookmark.userId} = ${viewerId}
+    select 1 from ${postLike}
+    where ${postLike.postId} = ${outerPost("id")} and ${postLike.userId} = ${viewerId}
   )`.mapWith(Boolean);
 }
 
-/**
- * The one projection every feed and thread reads posts through, so no view of
- * a post can drift from another's (an int test asserts the equality).
- */
+function viewerHasReposted(viewerId: string | null) {
+  return sql<boolean>`exists (
+    select 1 from ${postRepost}
+    where ${postRepost.postId} = ${outerPost("id")} and ${postRepost.userId} = ${viewerId}
+  )`.mapWith(Boolean);
+}
+
+function viewerHasBookmarked(viewerId: string | null) {
+  return sql<boolean>`exists (
+    select 1 from ${postBookmark}
+    where ${postBookmark.postId} = ${outerPost("id")} and ${postBookmark.userId} = ${viewerId}
+  )`.mapWith(Boolean);
+}
+
+/** The one projection every feed and thread reads posts through. */
 export const postSelection = (viewerId: string | null) => ({
   id: post.id,
-  // The tombstone projection (issue #38, widened by #148): a post that was
-  // removed by a moderator OR deleted by its author keeps its row — neither
-  // is a hard delete — but reads as null content here, which is what renders
-  // the stub. `removedReason` is null for everyone but the author, so a
-  // removed post can say why to the person it happened to and nothing to
-  // anyone else. The moderation case view reads a separate raw-content
-  // projection (moderator-gated), never this one.
   content: sql<
     string | null
   >`case when ${post.removedAt} is not null or ${post.deletedAt} is not null then null else ${post.content} end`,
   removed: sql<boolean>`${post.removedAt} is not null`.mapWith(Boolean),
-  // Two flags rather than one, because the two tombstones mean different
-  // things to the reader: a removal is a moderation action the author can
-  // appeal, a deletion is the author's own doing and has nothing to appeal.
-  // The stub copy differs accordingly (see `post-card.tsx`).
   deleted: sql<boolean>`${post.deletedAt} is not null`.mapWith(Boolean),
   removedReason: sql<
     string | null
   >`case when ${post.removedAt} is not null and ${post.authorId} = ${viewerId} then ${post.removedReason} else null end`,
-  // Ordinary post readers filter hidden authors before this projection, so
-  // their rows are always available. The merged feed can keep a visible
-  // reposter's event while redacting its newly blocked original; that one
-  // feed-only branch replaces this flag and every sensitive field below —
-  // including a deliberately non-nullable sentinel `author` (see the
-  // redaction in `feedEventPage`): read `unavailable` before ever reading
-  // `author` off a feed item.
   unavailable: sql<boolean>`false`.mapWith(Boolean),
-  // True when this row is hidden from the viewer specifically by privacy
-  // (followers-only post or private account). Direct readers filter such rows
-  // before this projection, so it is always false there; the merged feed's
-  // second query reads without that filter and re-evaluates, so a repost of a
-  // private original keeps the event with `unavailable` + `private` both true
-  // — the client renders "This post is private" instead of "unavailable".
   private: privatePostHidden(viewerId),
   createdAt: post.createdAt,
-  // Null until the author edits the text (issue #264); carries the LAST edit
-  // time, which is what the "Edited" marker renders. `createdAt` above stays
-  // the original publication instant — an edit never re-ranks a feed.
   editedAt: post.editedAt,
-  // Null for a top-level post. The web app reads it to decide whether a card
-  // needs a "Replying to" line, so it belongs in the shared selection rather
-  // than only in the thread payload.
   parentId: post.parentId,
   parent: parentPreview(viewerId),
-  // Null for every reason `parent` is null except privacy — when true the
-  // client renders the private copy instead of the generic unavailable line.
   parentPrivate: parentPrivateFlag(viewerId),
-  // The quote reference (issue #261): `quotedPostId` names the quoted post,
-  // `quoted` is its embedded preview — full content and attachments, or the
-  // tombstone flags, or null when the quoted author is hidden from this
-  // viewer. A quote is a normal post everywhere else, which is why this lives
-  // in the shared selection: every reader renders the same quote card.
   quotedPostId: post.quotedPostId,
   quoted: quotedPreview(viewerId),
-  // Like `parentPrivate` above: true when the quoted post is hidden
-  // specifically by privacy, so the client renders the private copy.
   quotedPrivate: quotedPrivateFlag(viewerId),
   attachments: postAttachments,
   author: userCardColumns(),
@@ -534,27 +253,22 @@ export const postSelection = (viewerId: string | null) => ({
   viewerHasLiked: viewerHasLiked(viewerId),
   viewerHasReposted: viewerHasReposted(viewerId),
   viewerHasBookmarked: viewerHasBookmarked(viewerId),
-  // Attribution is a property of a feed *event*, not of a post row: every
-  // row-shaped reader (thread, search, reply list, this projection) reads a
-  // post with no repost attached, and only the merged home feed — which reads
-  // events — replaces it per item (see `post.list`). Typed as the full
-  // nullable attribution so one item type covers both event kinds.
   repostedBy: sql<RepostAttribution | null>`null`,
 });
 
+export type RepostAttribution = {
+  id: string;
+  name: string | null;
+  username: string | null;
+  displayUsername: string | null;
+  image: string | null;
+  repostedAt: Date;
+};
+
 type ReplyDescendant = ReplyBranchNode & { rootPostId: string };
 
-interface ReplyContinuationPageArgs {
-  db: Database;
-  viewerId: string | null;
-  focusedAuthorId: string;
-  rootPostIds: readonly string[];
-  limit: number;
-  cursors?: ReadonlyMap<string, string>;
-}
-
 async function visiblePostAuthorId(
-  db: Database,
+  db: Pick<PgDatabase, "select">,
   viewerId: string | null,
   postId: string,
 ): Promise<string | undefined> {
@@ -566,54 +280,58 @@ async function visiblePostAuthorId(
       and(eq(post.id, postId), not(invisibleAuthor(viewerId)), not(privatePostHidden(viewerId))),
     )
     .limit(1);
-
   return visiblePost?.authorId;
 }
 
 /**
- * Builds one bounded, deterministic continuation page for each direct reply.
- * The recursive query collects only tree identity; every caller-visible row
- * is selected afterwards through `postSelection` and the ordinary visibility
- * filter, preserving attachments, tombstones and viewer-relative like state.
+ * The same bounded continuation the D1 code builds, rewritten for Postgres.
+ * A recursive term may not carry ORDER BY or LIMIT here, so each node's
+ * oldest `THREAD_REPLY_BRANCH_CHILD_FANOUT` children are chosen by a LATERAL
+ * subquery — the same per-node index lookup D1's `WHERE id IN (SELECT … LIMIT)`
+ * did, just spelled as a lateral join the recursive term can contain. The
+ * branch selector sorts the rows itself, so traversal order does not leak
+ * into the answer.
  *
- * The descendant scan is bounded three ways so a user-shaped tree can never
- * turn a permalink into a forest scan: each fork expands only its oldest
- * `THREAD_REPLY_BRANCH_CHILD_FANOUT` children (the candidates the branch rule
- * walks), recursion stops at `THREAD_REPLY_BRANCH_MAX_DEPTH`, and the total
- * output is capped at `THREAD_REPLY_BRANCH_DESCENDANT_BUDGET` rows — which
- * also bounds the parameter list of the metadata lookup below.
+ * The outer LIMIT stops the recursive query once it has enough rows —
+ * nothing sorts the recursive result — so `DESCENDANT_BUDGET` bounds work as
+ * well as output, exactly as it did on D1. The fanout and depth caps bound
+ * each path.
  */
-async function replyContinuationPages(args: ReplyContinuationPageArgs) {
+async function replyContinuationPages(args: {
+  db: PgDatabase;
+  viewerId: string | null;
+  focusedAuthorId: string;
+  rootPostIds: readonly string[];
+  limit: number;
+  cursors?: ReadonlyMap<string, string>;
+}) {
   if (args.rootPostIds.length === 0) return [];
 
   const descendantIds = await runSql<{ id: string; root_id: string }>(
     args.db,
     sql`
     with recursive roots(root_id) as (
-      select value from json_each(${JSON.stringify(args.rootPostIds)})
+      select unnest(${sql.param([...args.rootPostIds])}::text[])
     ),
     descendants as (
       select child.id, child.parent_id, roots.root_id, 1 as depth
       from roots
-      join ${post} as child on child.id in (
-        select id
-        from ${post}
+      cross join lateral (
+        select id, parent_id from ${post}
         where parent_id = roots.root_id
         order by created_at asc, id asc
         limit ${THREAD_REPLY_BRANCH_CHILD_FANOUT}
-      )
+      ) child
       union all
       select child.id, child.parent_id, descendants.root_id, descendants.depth + 1
       from descendants
-      join ${post} as child on child.id in (
-        select id
-        from ${post}
+      cross join lateral (
+        select id, parent_id from ${post}
         where parent_id = descendants.id
         order by created_at asc, id asc
         limit ${THREAD_REPLY_BRANCH_CHILD_FANOUT}
-      )
+      ) child
       where descendants.depth < ${THREAD_REPLY_BRANCH_MAX_DEPTH}
-      limit ${THREAD_REPLY_BRANCH_DESCENDANT_BUDGET}
     )
     select id, root_id from descendants
     limit ${THREAD_REPLY_BRANCH_DESCENDANT_BUDGET}
@@ -636,9 +354,9 @@ async function replyContinuationPages(args: ReplyContinuationPageArgs) {
         descendantIds.map((row) => row.id),
       ),
     );
+
   const rootByPostId = new Map(descendantIds.map((row) => [row.id, row.root_id]));
   const descendantsByRoot = new Map<string, ReplyDescendant[]>();
-
   for (const row of metadataRows) {
     const rootPostId = rootByPostId.get(row.id);
     if (!rootPostId || !row.parentId) continue;
@@ -703,81 +421,19 @@ async function replyContinuationPages(args: ReplyContinuationPageArgs) {
   });
 }
 
-/** The repost arm of the merged feed joins the original post and two users, so all three need aliases. */
 const feedOriginal = alias(post, "feed_original");
 const feedReposter = alias(user, "feed_reposter");
 const feedOriginalAuthor = alias(user, "feed_original_author");
 
-/** One row of the merged event timeline the home feeds walk (raw keys, as selected). */
 type FeedEventRow = {
-  /**
-   * Raw D1 queries return epoch milliseconds; convert once after the fetch.
-   */
-  event_at: number;
+  event_at: Date;
   post_id: string;
-  /** Null for an authored-post event; the reposter's id for a repost event. */
   reposter_id: string | null;
-  /** The reposter's id again, `''` for authored-post events — the cursor's third key. */
   reposter_key: string;
 };
 
-/**
- * The event-union half of the merged feed timeline: authored posts at their
- * own `created_at`, repost events amplifying the original at the repost's
- * `created_at` (issue #261 — a repost places the original at the repost's
- * timestamp; strictly reverse-chronological, no ranking, no deduplication).
- *
- * The two arms are separate scopes, each with its own FROM, so the un-aliased
- * `post`/`user` references in the authored arm coexist with the aliases in
- * the repost arm. Degradation rules, decided with the issue:
- *
- * - A repost whose original was author-deleted or moderator-removed STAYS —
- *   the event renders the same stub the post itself would, because the
- *   repost is the reposter's event, not the original author's. (Authored
- *   posts with an author-delete tombstone drop from feeds, as before.)
- * - A repost whose original author is banned or blocked — either direction —
- *   keeps the reposter's event but redacts the original to the unavailable
- *   treatment: no identity, content, media, counts or viewer interactions.
- * - The repost arm runs for the home feeds, and for a profile feed
- *   (`authorId`) that opts in through `includeReposts` — scoped there to
- *   the profile's own amplifications (`post_repost.user_id`), mirroring the
- *   authored arm's author filter: a profile carries the events its owner
- *   caused, never other people's reposts of the owner's posts. The
- *   `kind: "replies"` axis runs no arm at all: it selects reply rows, not
- *   amplification events. Under `kind: "posts"` the arm also excludes
- *   reposts of replies (the original's `parentId` must be null): the tab is
- *   top-level only, the same rule the home feeds follow, and the web does
- *   not offer the repost control on replies rather than sell an action
- *   whose result never renders anywhere.
- */
-
-/**
- * The texts a page's renderer linkifies — every surface that renders post
- * text through the web's linkifier reads the response's `gameMentions`
- * map, which is built from exactly these: each item's own content, its
- * quoted preview's content, and any inline continuation slices the reply
- * mode embedded (issue #314, Q16).
- */
-function pageTextsForMentions(page: {
-  items: ReadonlyArray<{ content: string | null; quoted: { content: string | null } | null }>;
-  continuations?: ReadonlyArray<{
-    items: ReadonlyArray<{ content: string | null; quoted: { content: string | null } | null }>;
-  }>;
-}): Array<string | null> {
-  const texts: Array<string | null> = [];
-  for (const item of page.items) {
-    texts.push(item.content, item.quoted?.content ?? null);
-  }
-  for (const continuation of page.continuations ?? []) {
-    for (const item of continuation.items) {
-      texts.push(item.content, item.quoted?.content ?? null);
-    }
-  }
-  return texts;
-}
-
 async function feedEventPage(
-  db: Database,
+  db: PgDatabase,
   args: {
     viewerId: string | null;
     cursor: string | undefined;
@@ -786,37 +442,28 @@ async function feedEventPage(
     feed: "global" | "following";
     kind: "posts" | "replies" | "all" | "shares";
     includeReposts: boolean;
-    /** Free-text substring on the post's own text (the Discover search box). */
     q?: string;
-    /** A game's hashtag key, resolved from `gameSlug` — the Discover game filter. */
     gameHashtagKey?: string;
   },
 ) {
   const decoded = args.cursor ? postFeedCursor.decode(args.cursor) : undefined;
-  // The absent reposter half of a post-event cursor binds as '' — the value
-  // the authored arm emits for `reposter_key` — so one row-value comparison
-  // serves both event kinds. Each bound is typed by the column that arm
-  // selects into the key: the reposter half is the repost arm's `user_id`
-  // (text, like every user id; the authored arm's '' literal is what makes
-  // the union's column text), and the param encoder must be a text column —
-  // a uuid one would reject the '' bound.
-  const cursorFilter = decoded
-    ? sql`(event_at, post_id, reposter_key) < (
+  const cursorAuthored = decoded
+    ? sql`(${post.createdAt}, ${post.id}, ''::text) < (
         ${sql.param(decoded.createdAt, post.createdAt)},
         ${sql.param(decoded.first, post.id)},
         ${sql.param(decoded.second ?? "", postRepost.userId)}
       )`
     : undefined;
+  const cursorRepost = decoded
+    ? sql`(${postRepost.createdAt}, ${postRepost.postId}, ${postRepost.userId}) < (
+        ${sql.param(decoded.createdAt, postRepost.createdAt)},
+        ${sql.param(decoded.first, postRepost.postId)},
+        ${sql.param(decoded.second ?? "", postRepost.userId)}
+      )`
+    : undefined;
 
   const authoredArmFilters = [
-    // Author-deleted posts drop from a fresh feed read, as before the merge.
     isNull(post.deletedAt),
-    // A text-filtered feed matches the raw content column, which no
-    // projection touches — the same leak search.posts closes by excluding
-    // both tombstones outright. Without this, a filtered Discover could
-    // surface a removed post's hidden text via its query. The game filter
-    // keeps the feed's normal stub rules (removed stays as a stub); only `q`
-    // needs the exclusion.
     args.q ? isNull(post.removedAt) : undefined,
     args.q ? containsText(post.content, args.q) : undefined,
     args.gameHashtagKey ? containsText(post.content, `#${args.gameHashtagKey}`) : undefined,
@@ -827,12 +474,6 @@ async function feedEventPage(
       : args.kind === "replies"
         ? not(isNull(post.parentId))
         : undefined,
-    // A semi-join rather than an INNER JOIN on `follow`: EXISTS cannot
-    // duplicate a post row, and it composes as one more entry in this array.
-    // Your own posts are included unconditionally — the composer sits
-    // directly above this feed, and a post that appears to vanish on submit
-    // reads as a bug. This walks post_created_idx newest-first and probes the
-    // follow primary key per candidate.
     args.feed === "following"
       ? sql`(${post.authorId} = ${args.viewerId} or exists (
             select 1 from ${follow}
@@ -840,28 +481,12 @@ async function feedEventPage(
           ))`
       : undefined,
     not(invisibleAuthor(args.viewerId)),
-    // Private posts and private-account posts (issue #328) drop from feeds
-    // for non-followers, like banned/blocked authors above — the author and
-    // approved followers still walk the same timeline.
     not(privatePostHidden(args.viewerId)),
   ];
 
   const repostArmFilters = [
-    // The reposter is the event's author: hidden reposter, hidden event. The
-    // ORIGINAL author is deliberately not a filter — a hidden original keeps
-    // the reposter's event and is redacted to the unavailable treatment below,
-    // which is the same "the author is gone" result blocked profiles use.
-    // Private reposters (issue #328) hide the same way: a private account's
-    // amplifications are visible only to their followers.
     not(invisibleAuthorOf(args.viewerId, feedReposter.id, feedReposter)),
     not(privateUserHiddenOf(args.viewerId, feedReposter)),
-    // The text and game filters read the ORIGINAL's text on the repost arm —
-    // a repost amplifies the original, so a filtered feed matches what the
-    // event is about, not who amplified it. The `q` tombstone exclusion
-    // mirrors the authored arm: the original's hidden text must not be
-    // probeable through the filter. A private original is excluded outright
-    // under either text filter — matching its raw words while redacting the
-    // event to `unavailable` would be a one-bit oracle for the hidden text.
     args.q ? isNull(feedOriginal.deletedAt) : undefined,
     args.q ? isNull(feedOriginal.removedAt) : undefined,
     args.q || args.gameHashtagKey
@@ -869,9 +494,6 @@ async function feedEventPage(
       : undefined,
     args.q ? containsText(feedOriginal.content, args.q) : undefined,
     args.gameHashtagKey ? containsText(feedOriginal.content, `#${args.gameHashtagKey}`) : undefined,
-    // The profile feed's mirror of the authored arm's author filter: a
-    // profile that opts into repost events carries the ones its owner
-    // caused, never other people's amplifications of the owner's posts.
     args.authorId ? eq(postRepost.userId, args.authorId) : undefined,
     args.kind === "posts" ? isNull(feedOriginal.parentId) : undefined,
     args.feed === "following"
@@ -882,36 +504,36 @@ async function feedEventPage(
       : undefined,
   ];
 
-  // The arm drops for the reply axis (an amplification is not a reply) and
-  // for a profile feed that has not opted in through includeReposts or the
-  // shares view — every existing `authorId` caller keeps the pre-#277 feed.
   const repostArm =
     args.kind === "replies" || (args.authorId && !args.includeReposts && args.kind !== "shares")
       ? undefined
-      : sql`
-    select ${postRepost.createdAt} as event_at, ${postRepost.postId} as post_id, ${postRepost.userId} as reposter_id, ${postRepost.userId} as reposter_key
+      : sql`union all (
+    select ${postRepost.createdAt} as event_at, ${postRepost.postId} as post_id,
+      ${postRepost.userId} as reposter_id, ${postRepost.userId} as reposter_key
     from ${postRepost}
-    inner join ${user} as "feed_reposter" on ${feedReposter.id} = ${postRepost.userId}
-    inner join ${post} as "feed_original" on ${feedOriginal.id} = ${postRepost.postId}
-    inner join ${user} as "feed_original_author" on ${feedOriginalAuthor.id} = ${feedOriginal.authorId}
-    where ${and(...repostArmFilters)}
-  `;
+    inner join ${user} as feed_reposter on ${feedReposter.id} = ${postRepost.userId}
+    inner join ${post} as feed_original on ${feedOriginal.id} = ${postRepost.postId}
+    inner join ${user} as feed_original_author
+      on ${feedOriginalAuthor.id} = ${feedOriginal.authorId}
+    where ${and(...repostArmFilters)} ${cursorRepost ? sql`and ${cursorRepost}` : sql``}
+    order by ${postRepost.createdAt} desc, ${postRepost.postId} desc, ${postRepost.userId} desc
+    limit ${args.limit + 1})`;
 
-  // `new Date(iso)` round-trips exactly at precision 3 (the reason every
-  // cursor column in the schema is ms, not µs — see the schema comment).
   const events = (
     await runSql<FeedEventRow>(
       db,
       sql`
       with events as (
-        select ${post.createdAt} as event_at, ${post.id} as post_id, null as reposter_id, '' as reposter_key
+        (select ${post.createdAt} as event_at, ${post.id} as post_id,
+          null::text as reposter_id, ''::text as reposter_key
         from ${post}
         inner join ${user} on ${user.id} = ${post.authorId}
-        where ${and(...authoredArmFilters)}
-        ${repostArm ? sql`union all ${repostArm}` : sql``}
+        where ${and(...authoredArmFilters)} ${cursorAuthored ? sql`and ${cursorAuthored}` : sql``}
+        order by ${post.createdAt} desc, ${post.id} desc, ''::text desc
+        limit ${args.limit + 1})
+        ${repostArm ? sql`${repostArm}` : sql``}
       )
       select event_at, post_id, reposter_id, reposter_key from events
-      ${cursorFilter ? sql`where ${cursorFilter}` : sql``}
       order by event_at desc, post_id desc, reposter_key desc
       limit ${args.limit + 1}
     `,
@@ -923,18 +545,9 @@ async function feedEventPage(
   const last = page.at(-1);
   if (page.length === 0 || !last) return { items: [], nextCursor: null };
 
-  // The events are identity rows; the visible post rows come back through the
-  // one shared projection, so a repost event renders the original exactly as
-  // its own permalink would — tombstones included.
   const postRows = await db
     .select({
       ...postSelection(args.viewerId),
-      // Re-evaluated in the projection phase, closing a block/ban race between
-      // the event query and this read without throwing the reposter's event
-      // away. Only repost events consume a hidden row; authored events below
-      // still disappear exactly like every other feed surface. Private
-      // originals (issue #328) redact the same way — the event stays, the
-      // content does not cross to non-followers.
       originalUnavailable:
         sql<boolean>`${invisibleAuthor(args.viewerId)} or ${privatePostHidden(args.viewerId)}`.mapWith(
           Boolean,
@@ -946,13 +559,11 @@ async function feedEventPage(
   const rowById = new Map(postRows.map((row) => [row.id, row]));
 
   const reposterIds = [
-    ...new Set(page.map((e) => e.reposter_id).filter((id): id is string => id !== null)),
+    ...new Set(page.map((event) => event.reposter_id).filter((id): id is string => id !== null)),
   ];
   const reposters = reposterIds.length
     ? await db
-        .select({
-          ...userCardColumns(),
-        })
+        .select(userCardColumns())
         .from(user)
         .where(
           and(
@@ -969,19 +580,12 @@ async function feedEventPage(
 
   for (const event of page) {
     const row = rowById.get(event.post_id);
-    // The row vanished between the two queries (a hard delete raced us):
-    // drop the event rather than 500 on a missing row.
     if (!row) continue;
     const reposter = event.reposter_id ? reposterById.get(event.reposter_id) : undefined;
     if (event.reposter_id && !reposter) continue;
 
     const { originalUnavailable, ...visibleRow } = row;
 
-    // An authored event with a newly hidden author disappears. A repost event
-    // survives because its visible reposter still owns the event, but every
-    // original field that can identify or expose the hidden author is replaced
-    // with the existing unavailable treatment — no permalink, content, media,
-    // counts or viewer actions cross the boundary.
     if (originalUnavailable) {
       if (!reposter) continue;
       items.push({
@@ -996,12 +600,6 @@ async function feedEventPage(
         quotedPostId: null,
         quoted: null,
         attachments: [],
-        // The sentinel author: this row has no author the viewer may learn
-        // anything about, and the post shape keeps `author` non-nullable —
-        // widening it here would ripple through every web render to say
-        // "unknown" in exactly one place. Consumers must guard every author
-        // read on `unavailable` first (the web card does); the empty id,
-        // empty name and null handle are placeholders, not a real user.
         author: { id: "", name: "", username: null, displayUsername: null, image: null },
         likeCount: 0,
         replyCount: 0,
@@ -1029,11 +627,6 @@ async function feedEventPage(
   };
 }
 
-/**
- * A ranked page's follow suggestion: a followable user summary. The
- * name/handle nullability mirrors `publicUserColumns` — `name` is never
- * null, the handle and image are.
- */
 export interface RankSuggestion {
   id: string;
   name: string;
@@ -1044,44 +637,23 @@ export interface RankSuggestion {
   hasRequested: boolean;
 }
 
-/** The `ranking` metadata every `post.list` branch carries (issue #305). */
 export interface RankingMetadata {
   snapshotId: string;
-  /** ISO instant the frozen ordering stops being resumable. */
   expiresAt: string;
-  /** False marks a cold start — the client prompts for game interests. */
   hasInterests: boolean;
-  /** Follow suggestions; empty on the Following feed, cursor pages and every chronological page. */
   suggestions: RankSuggestion[];
 }
 
 /**
- * Hydrates one slice of a ranked snapshot through the shared `postSelection`
- * — the same projection every other reader gets — then re-checks liveness
- * per item. Ranked feeds never serve tombstones: a removed or deleted row
- * drops, it never renders a stub.
- *
- * - visibility (banned/blocked/private), live: a row hidden since the build
- *   drops instead of rendering;
- * - source membership, live: a repost-attributed item keeps its attribution
- *   only while the amplification row still exists and its reposter is still
- *   visible and followed-or-self (a private reposter is never revealed after
- *   an unfollow). A withdrawn amplification downgrades to the original post
- *   in place — same position — when the original is scope-eligible, else the
- *   item drops;
- * - scope membership, live: Following keeps authored items by
- *   followed-or-self authors; Discover excludes the viewer's own posts;
- * - filter membership, live: edited-away query text or hashtag tokens drop.
- *
- * Nothing but IDs and attribution is ever read off the snapshot — never
- * content — so a mutation between the build and this page cannot serve stale
- * or newly-invisible text.
+ * Hydrates one ranked slice through the shared projection, then re-checks
+ * liveness item by item: hidden, deleted, removed, filter-mismatched and
+ * scope-ineligible rows drop, a withdrawn amplification downgrades in place.
  */
 async function hydrateRankedSlice(args: {
-  db: Database;
+  db: PgDatabase;
   viewerId: string;
   scope: RankScope;
-  slice: readonly FeedRankSnapshotItem[];
+  slice: readonly { postId: string; reposterId: string | null; eventAt: string }[];
   q: string | undefined;
   gameHashtagKey: string | null;
 }) {
@@ -1106,11 +678,10 @@ async function hydrateRankedSlice(args: {
     return new Set(found.map((row) => row.followingId));
   };
   const repostPairs = args.slice.filter(
-    (item): item is FeedRankSnapshotItem & { reposterId: string } => item.reposterId !== null,
+    (item): item is { postId: string; reposterId: string; eventAt: string } =>
+      item.reposterId !== null,
   );
-  // Everything the slice's IDs alone determine starts together with the rows
-  // query; only the author follow lookup has to wait for the rows' authors.
-  const [rows, followedReposters, liveReposts, reposterRows] = await Promise.all([
+  const [rows, reposterMatches] = await Promise.all([
     args.db
       .select(selection)
       .from(post)
@@ -1123,38 +694,43 @@ async function hydrateRankedSlice(args: {
           not(privatePostHidden(args.viewerId)),
         ),
       ),
-    followedOf(reposterIds),
     repostPairs.length === 0
-      ? Promise.resolve(new Set<string>())
-      : args.db
-          .select({ postId: postRepost.postId, userId: postRepost.userId })
-          .from(postRepost)
-          .where(
-            or(
-              ...repostPairs.map((item) =>
-                and(eq(postRepost.postId, item.postId), eq(postRepost.userId, item.reposterId)),
-              ),
-            ),
-          )
-          .then((found) => new Set(found.map((row) => `${row.postId}:${row.userId}`))),
-    reposterIds.length === 0
       ? Promise.resolve([])
       : args.db
           .select({
+            postId: postRepost.postId,
+            userId: postRepost.userId,
             ...userCardColumns(),
           })
-          .from(user)
+          .from(postRepost)
+          .innerJoin(user, eq(user.id, postRepost.userId))
           .where(
             and(
-              textIn(user.id, reposterIds),
+              or(
+                ...repostPairs.map((item) =>
+                  and(eq(postRepost.postId, item.postId), eq(postRepost.userId, item.reposterId)),
+                ),
+              ),
               visibleUser(args.viewerId),
               not(privateUserHidden(args.viewerId)),
             ),
           ),
   ]);
   const rowById = new Map(rows.map((row) => [row.id, row]));
-  const followedAuthors = await followedOf([...new Set(rows.map((row) => row.authorId))]);
-  const reposterById = new Map(reposterRows.map((row) => [row.id, row]));
+  const followedIds = await followedOf([
+    ...reposterIds,
+    ...new Set(rows.map((row) => row.authorId)),
+  ]);
+  const followedAuthors = followedIds;
+  const liveReposts = new Set(reposterMatches.map((row) => `${row.postId}:${row.userId}`));
+  const reposterById = new Map(
+    reposterMatches.map((row) => {
+      const { postId, userId, ...card } = row;
+      void postId;
+      void userId;
+      return [row.userId, card] as const;
+    }),
+  );
 
   const matchesFilters = (rawContent: string | null): boolean => {
     if (args.gameHashtagKey) {
@@ -1170,16 +746,10 @@ async function hydrateRankedSlice(args: {
     return true;
   };
 
-  const items: Array<
-    Omit<(typeof rows)[number], "authorId" | "rawContent" | "removedAt" | "deletedAt">
-  > = [];
+  const items = [];
   for (const entry of args.slice) {
     const row = rowById.get(entry.postId);
-    // The row vanished between the build and this page (a hard delete raced
-    // us) or became invisible: drop the event rather than 500 on a missing row.
     if (!row) continue;
-    // Ranked feeds never render tombstone stubs — removal or deletion since
-    // the build drops the item (candidates already exclude both).
     if (row.deletedAt || row.removedAt) continue;
     const { authorId, rawContent, removedAt, deletedAt, ...visibleRow } = row;
     void deletedAt;
@@ -1194,7 +764,7 @@ async function hydrateRankedSlice(args: {
         reposter !== undefined &&
         (args.scope !== "following" ||
           entry.reposterId === args.viewerId ||
-          followedReposters.has(entry.reposterId));
+          followedIds.has(entry.reposterId));
       if (amplificationLive && reposter) {
         if (args.scope === "discover" && !authorEligible(authorId)) continue;
         items.push({
@@ -1203,8 +773,6 @@ async function hydrateRankedSlice(args: {
         });
         continue;
       }
-      // The amplification is gone: downgrade to the original in place when
-      // scope-eligible, else drop — order never moves for a withdrawn repost.
       if (!authorEligible(authorId)) continue;
       items.push({ ...visibleRow, repostedBy: null });
       continue;
@@ -1216,14 +784,8 @@ async function hydrateRankedSlice(args: {
   return items;
 }
 
-/**
- * Hydrates a ranked feed's follow suggestions: the snapshot-derived author ids
- * in rank order, resolved to followable user summaries with the viewer's live
- * follow/request state. Order follows the input ids — snapshot position IS
- * the rank, there is no second ranker.
- */
 async function hydrateRankSuggestions(
-  db: Database,
+  db: PgDatabase,
   viewerId: string,
   authorIds: readonly string[],
 ): Promise<RankSuggestion[]> {
@@ -1235,1263 +797,456 @@ async function hydrateRankSuggestions(
       hasRequested: viewerHasRequested(viewerId),
     })
     .from(user)
-    .where(textIn(user.id, [...authorIds]));
+    .where(and(textIn(user.id, [...authorIds]), visibleUser(viewerId)));
   const byId = new Map(rows.map((row) => [row.id, row]));
   return authorIds
     .map((id) => byId.get(id))
     .filter((row): row is NonNullable<typeof row> => row !== undefined);
 }
 
-/**
- * The text of a post, shared by `post.create` and `post.edit` (issue #264) so
- * the trim and the length bound have exactly one definition. Trimming first
- * is what keeps whitespace from persisting as fake content on either path.
- */
-const postContentInput = textInput(z.string().trim().max(POST_MAX_LENGTH));
+export interface PostListInput {
+  cursor?: string | undefined;
+  limit?: number | undefined;
+  authorId?: string | undefined;
+  feed?: "global" | "following" | "bookmarks" | "discover" | undefined;
+  ranked?: boolean | undefined;
+  snapshotId?: string | undefined;
+  parentId?: string | undefined;
+  continuationRootId?: string | undefined;
+  includeReplies?: boolean | undefined;
+  includeReposts?: boolean | undefined;
+  kind?: "posts" | "replies" | "all" | "shares" | undefined;
+  q?: string | undefined;
+  gameSlug?: string | undefined;
+}
 
-/**
- * The `post` procedure group: create (posts, replies and quotes), edit,
- * delete, list, thread, like/unlike, repost/unrepost, bookmark/unbookmark.
- */
-export const postRouter = {
-  /**
-   * Creates a post, or a reply when `parentId` is set. Requires a session.
-   */
-  create: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.write))
-    .input(
-      z
-        .object({
-          // The shared content field (see `postContentInput`): trim first so
-          // whitespace never persists as fake content. An empty body is legal
-          // only when at least one attachment rides along — the cross-field
-          // rule below is what keeps a fully empty submission out.
-          content: postContentInput,
-          /** Omit for a top-level post; set to reply to an existing one. */
-          parentId: z.uuid().optional(),
-          /**
-           * Set to quote an existing post (issue #261). A quote is a normal
-           * post — every text/image rule above applies unchanged — plus this
-           * reference. Quoting your own post is allowed; a quote may itself be
-           * quoted. Mutually exclusive with `parentId`: a quote is a top-level
-           * post form, and a row that was both would have to render two
-           * embedded posts.
-           */
-          quotedPostId: z.uuid().optional(),
-          /** The same ordered image capability is available to posts and replies. */
-          attachments: z.array(z.instanceof(File)).max(POST_ATTACHMENT_MAX_COUNT).default([]),
-          videoId: z.uuid().optional(),
-          // Reject obsolete clients explicitly instead of silently dropping their subtitles.
-          captions: z.never().optional(),
-          captionLanguage: z.never().optional(),
-          /**
-           * Followers-only visibility (issue #328). Omitted inherits the
-           * author's account default. The flag is one-way while the account
-           * is private: an explicitly opened post from a private account is
-           * still gated by the author flag — only followers see it. The stored
-           * value matters if the account later goes public, at which point old
-           * private-by-default posts stay followers-only. Replies may carry it
-           * like top-level posts; the thread gates on both the focused post
-           * and each reply independently.
-           */
-          isPrivate: z.boolean().optional(),
-        })
-        // The one invariant neither field can hold alone (issue #202): a post
-        // must carry text, images, or both. Keeping `content` string-shaped
-        // and non-null means every reader stays a plain string — no nullable
-        // column, no null handling spread across the projections.
-        .refine(
-          ({ content, attachments, videoId }) =>
-            content.length > 0 || attachments.length > 0 || Boolean(videoId),
-          {
-            error: "Post cannot be empty.",
-            path: ["content"],
-          },
-        )
-        .refine(({ parentId, quotedPostId }) => !(parentId && quotedPostId), {
-          error: "A reply cannot also be a quote.",
-          path: ["quotedPostId"],
-        })
-        .refine(({ videoId, attachments }) => !videoId || attachments.length === 0, {
-          error: "A post can contain one video or up to four images.",
-          path: ["attachments"],
-        }),
-    )
-    .handler(async ({ input, context }) => {
-      // The foreign key already rejects a parent that doesn't exist, but it
-      // surfaces as an unexplained INTERNAL_SERVER_ERROR. Checking first is
-      // the same courtesy `user.follow` pays for its CHECK constraint — the
-      // constraint remains the invariant.
-      //
-      // The visibility filter is part of the same courtesy: a parent hidden
-      // from you (banned author, a block either way) reads as nonexistent
-      // rather than hinting it exists. A parent that was *removed* stays
-      // replyable — removal is not invisibility, and a removed post is still
-      // a real post with a thread. The quoted target below resolves through
-      // exactly the same rule, for the same reasons: quoting a removed post
-      // is allowed (the embedded card renders the removal stub), quoting one
-      // whose author is hidden reads as "no such post".
-      // The reply's notification (below) needs the parent's author, so the
-      // resolution selects `authorId` alongside `id`: one lookup keeps the
-      // existence check and the notification recipient in step, instead of
-      // re-reading the row inside the insert's transaction.
-      const parent = input.parentId
-        ? await resolvePostTarget(context.db, context.user.id, input.parentId)
-        : undefined;
-      const parentAuthorId = parent?.authorId;
-      if (input.parentId && !parent) {
-        throw new ORPCError("NOT_FOUND", {
-          message: "The post you replied to no longer exists.",
-        });
+function pageTextsForMentions(page: {
+  items: ReadonlyArray<{ content: string | null; quoted: QuotedPreview | null }>;
+  continuations?: ReadonlyArray<{
+    items: ReadonlyArray<{ content: string | null; quoted: QuotedPreview | null }>;
+  }>;
+}): Array<string | null> {
+  const texts: Array<string | null> = [];
+  for (const item of page.items) texts.push(item.content, item.quoted?.content ?? null);
+  for (const continuation of page.continuations ?? []) {
+    for (const item of continuation.items) texts.push(item.content, item.quoted?.content ?? null);
+  }
+  return texts;
+}
+
+/** The chronological list modes and the thread: everything except ranked. */
+export async function listPosts(
+  db: PgDatabase,
+  // `now` is for tests. It is not part of PostListInput: a visitor must never set the clock.
+  input: PostListInput & { viewerId: string | null; now?: Date | undefined },
+) {
+  const anonymous = input.viewerId === null;
+  if (anonymous && !input.parentId && !input.continuationRootId) {
+    throw new ORPCError("UNAUTHORIZED");
+  }
+  const viewerId = input.viewerId;
+  const limit = Math.min(input.limit ?? POST_PAGE_SIZE, POST_PAGE_SIZE_MAX);
+
+  // D1 answers these filters with an empty page; Postgres cannot bind a NUL.
+  if ([input.q, input.authorId, input.gameSlug].some((value) => value?.includes("\u0000"))) {
+    return { items: [], nextCursor: null, gameMentions: {}, ranking: null };
+  }
+
+  if (input.ranked) {
+    if (!viewerId) throw new ORPCError("UNAUTHORIZED");
+    // SAFETY: the procedure's input refinement refuses ranked bookmarks and
+    // every scoping filter, and non-ranked discover; only the three ranked
+    // scopes reach the snapshot calls.
+    const scope = input.feed as RankScope;
+    const q = input.q;
+    const gameSlug = input.gameSlug;
+    const now = input.now ?? new Date();
+
+    let snapshot: LoadedRankSnapshot;
+    let offset = 0;
+    let after: RankContinuationPosition | undefined;
+    if (input.cursor) {
+      const decoded = postRankCursor.decode(input.cursor);
+      if (input.snapshotId && input.snapshotId !== decoded.snapshotId) {
+        throw new ORPCError("BAD_REQUEST", { message: RANK_SNAPSHOT_INVALID_MESSAGE });
       }
-
-      // The quote's notification needs the quoted post's author for the same
-      // reason the reply's needs the parent's, so this resolution keeps the
-      // author too — one lookup serves the existence check and the recipient.
-      const quoted = input.quotedPostId
-        ? await resolvePostTarget(context.db, context.user.id, input.quotedPostId)
-        : undefined;
-      const quotedAuthorId = quoted?.authorId;
-      if (input.quotedPostId && !quoted) {
-        throw new ORPCError("NOT_FOUND", {
-          message: "The post you quoted no longer exists.",
-        });
-      }
-
-      const mediaInputs = await readPostAttachments(input.attachments);
-      const postId = crypto.randomUUID();
-      const prepared = preparePostAttachments(context.user.id, postId, mediaInputs);
-      const storage = prepared.length > 0 ? requireStorage(context) : null;
-
-      // Account-default privacy (issue #328): an omitted `isPrivate` inherits
-      // the author's `isPrivate` — private accounts post private by default.
-      // Null (pre-privacy rows) reads as public.
-      const [authorRow] = await context.db
-        .select({ isPrivate: user.isPrivate })
-        .from(user)
-        .where(eq(user.id, context.user.id))
-        .limit(1);
-      const isPrivate = input.isPrivate ?? authorRow?.isPrivate ?? false;
-
-      const responseDefaults = {
-        // Matches the additive tombstone fields of `postSelection` — a fresh
-        // post is neither removed nor deleted, so these are constants rather
-        // than columns. The same goes for `editedAt`: a fresh post has never
-        // been edited.
-        removed: false,
-        deleted: false,
-        removedReason: null,
-        editedAt: null,
-        unavailable: false,
-        private: false,
-        author: {
-          id: context.user.id,
-          name: context.user.name,
-          username: context.user.username ?? null,
-          displayUsername: context.user.displayUsername ?? null,
-          image: context.user.image ?? null,
-        },
-        likeCount: 0,
-        replyCount: 0,
-        repostCount: 0,
-        viewerHasLiked: false,
-        viewerHasReposted: false,
-        viewerHasBookmarked: false,
-        // `quoted` is deliberately absent, like `parent` above: the response
-        // is not a render source (the web invalidates and refetches), and
-        // resolving the embedded preview here would cost a query nothing
-        // consumes.
-        repostedBy: null,
-      };
-
-      const videoId = input.videoId;
-      if (videoId) {
-        const submitted = await videoAction(() =>
-          requireVideoUploads(context).submit({
-            videoId,
-            authorId: context.user.id,
-            content: input.content,
-            parentId: input.parentId ?? null,
-            quotedPostId: input.quotedPostId ?? null,
-            isPrivate,
-            caption: null,
-            captionLanguage: null,
-          }),
-        );
-        return {
-          ...submitted,
-          content: input.content,
-          parentId: input.parentId ?? null,
-          quotedPostId: input.quotedPostId ?? null,
-          createdAt: new Date(),
-          ...responseDefaults,
-          attachments: [],
-        };
-      }
-
-      if (storage) {
-        await beginPostMediaUpload(
-          context.db,
-          postId,
-          prepared.map(({ key }) => key),
-        );
-        try {
-          await writePostAttachments(storage, prepared);
-        } catch {
-          // The intent survives failed best-effort deletion and account
-          // deletion, so recovery can finish cleaning every attempted key.
-          throw new ORPCError("INTERNAL_SERVER_ERROR", {
-            message: "Failed to store post images.",
-          });
-        }
-      }
-
-      // Never delete objects on an ambiguous database response: D1 may have
-      // committed before its acknowledgement was lost. A failed batch leaves
-      // the intent for recovery; a committed batch leaves live attachments.
-      const created = await publishPost(context.db, {
-        postId,
-        authorId: context.user.id,
-        content: input.content,
-        parentId: input.parentId ?? null,
-        quotedPostId: input.quotedPostId ?? null,
-        isPrivate,
-        attachments: postAttachmentRows(prepared),
-        parentAuthorId,
-        quotedAuthorId,
-        imageUpload: storage !== null,
+      snapshot = await loadRankSnapshot(db, {
+        viewerId,
+        snapshotId: decoded.snapshotId,
+        scope,
+        q,
+        gameSlug,
+        now,
       });
-
-      return {
-        ...created,
-        ...responseDefaults,
-        attachments: prepared.map(
-          ({ id, mediaPath, position, contentType, byteSize, width, height }) => ({
-            id,
-            url: mediaPath,
-            position,
-            contentType,
-            byteSize,
-            width,
-            height,
-          }),
-        ),
+      offset = decoded.offset;
+      after = decoded.after;
+    } else if (input.snapshotId) {
+      snapshot = await loadRankSnapshot(db, {
+        viewerId,
+        snapshotId: input.snapshotId,
+        scope,
+        q,
+        gameSlug,
+        now,
+      });
+    } else {
+      const built = await buildRankSnapshot(db, { viewerId, scope, q, gameSlug, now });
+      snapshot = {
+        id: built.id,
+        createdAt: built.createdAt,
+        scope,
+        q: q ?? null,
+        gameSlug: gameSlug ?? null,
+        gameHashtagKey: built.gameHashtagKey,
+        items: built.items,
+        hasInterests: built.hasInterests,
+        expiresAt: built.expiresAt,
       };
-    }),
+    }
 
-  /**
-   * Edits the text of the caller's own post or reply (issue #264). Requires a
-   * session.
-   *
-   * Text-only for v1: attachments are not editable here. `content` is the one
-   * field this procedure rewrites, through the same shared input field
-   * (`postContentInput`) `post.create` validates with — the trim and the
-   * length bound are not restated. The "text, images, or both" rule (issue
-   * #202) IS re-checked, against the row's existing attachments rather than
-   * an upload batch: clearing the text of a post that carries images is a
-   * legal edit (it stays an image-only post), while emptying a text-only post
-   * is refused with the same message `post.create` returns.
-   *
-   * The guards, in the order they refuse:
-   * - FORBIDDEN — not the author. Ownership is the whole authorisation rule,
-   *   same as `post.delete`.
-   * - BAD_REQUEST — removed by a moderator. Mirrors the delete rule: editing
-   *   on top of a removal would rewrite what the author was told the removal
-   *   was about, and `moderation.appealPreview` hands the author back the
-   *   removed post's own content — the removal rule is what keeps an appealed
-   *   post's story from mutating under the appeal.
-   * - BAD_REQUEST — deleted. A tombstoned post has no editable text left.
-   * - BAD_REQUEST — empty content on a post with no attachments (the create
-   *   cross-field rule, against server state).
-   *
-   * Editing deliberately stays OPEN while the post is under moderation review
-   * (pinned choice, issue #264): rather than freezing the text, every edit
-   * records the version it superseded in `post_edit`, and `moderation.case`
-   * hands the moderator that history beside the current text. The evidence
-   * is belt and braces: a report row snapshots the content it was raised
-   * against (`report.snapshot_content`), and `post_edit` keeps every
-   * version — a rewrite mid-case (or after a dismissal) can hide what was
-   * written through neither. The moderator judges every version the author
-   * published. The history is moderator-gated: no public surface exposes it.
-   *
-   * Idempotent, like `like`/`unlike` and `post.delete`: re-sending the content
-   * the row already holds is a no-op that keeps the original `editedAt` rather
-   * than restamping it (and records no history row), so a retry after a lost
-   * response must not bump the marker.
-   *
-   * Ownership, tombstone and nonempty-content guards run inside the same D1
-   * batch as the history insert and content update. Concurrent editors each
-   * record the text they actually replace; retries keep the original marker.
-   *
-   * `createdAt` never moves: feeds keyset on `(created_at, id)` and search
-   * matches the raw `content` column, so the edited text is simply what
-   * feeds, threads and search return from their next read — no re-ranking, no
-   * bump in the chronological feed.
-   */
-  edit: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.write))
-    .input(z.object({ postId: z.uuid(), content: postContentInput }))
-    .handler(({ input, context }) =>
-      editPost(context.db, context.user.id, input.postId, input.content),
-    ),
-
-  /**
-   * Deletes the caller's own post (issue #148). Requires a session.
-   *
-   * A tombstone, not a post-row delete: `deleted_at` is stamped and the post
-   * row stays, so replies, likes and the conversation above it keep their
-   * shape. Its non-restorable attachment rows/objects are cleaned after the
-   * tombstone commits; moderation removal keeps its attachments for restore.
-   * Hard subtree deletion belongs to the account-deletion trigger; an
-   * individual post deletion preserves the conversation's structure.
-   *
-   * It is deliberately NOT a moderation action: no `moderation_action` row,
-   * no email, nothing to appeal. `postSelection` renders the stub, and
-   * `search.posts` excludes the row outright — the one surface where matching
-   * on text the viewer can no longer read would leak it back.
-   *
-   * Ownership and removal checks run inside the D1 batch that stamps the
-   * tombstone and records durable video cleanup. Repeated deletes keep the
-   * original timestamp and safely retry attachment cleanup after commit.
-   */
-  delete: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.write))
-    .input(z.object({ postId: z.uuid() }))
-    .handler(async ({ input, context }) => {
-      const result = await deletePost(context.db, context.user.id, input.postId);
-      await cleanupDeletedPostAttachments(context.db, context.storage, input.postId);
-      return result;
-    }),
-
-  /**
-   * Lists posts, keyset-paginated: the global feed, one author's posts, the
-   * following feed, the caller's bookmarks, one post's direct replies, a
-   * selected inline reply continuation, or — with `ranked: true` — the ranked
-   * global, following, or discover feed served from a frozen snapshot.
-   *
-   * Session-optional since 0.4.0, for the public post permalink ONLY: an
-   * anonymous caller may use the two reply modes (`parentId`,
-   * `continuationRootId`) — the halves of a public thread page — and nothing
-   * else. Every feed, profile, search or bookmarks mode still demands a
-   * session exactly as before, enforced in the handler where the mode is
-   * known rather than in middleware where it is not.
-   */
-  list: publicReadProcedure
-    .use(publicRateLimit(RATE_LIMITS.read))
-    .input(
-      z
-        .object({
-          cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
-          limit: z.number().int().min(1).max(POST_PAGE_SIZE_MAX).default(POST_PAGE_SIZE),
-          /**
-           * Omit for the global feed; set to scope the feed to one author.
-           * Composes with `feed` as AND — "posts by X, if I follow X" — which is
-           * coherent if degenerate. The UI never sends both.
-           */
-          authorId: z.string().optional(),
-          /**
-           * An enum rather than a boolean because this axis will grow (a ranked
-           * "for you", lists), and each new value should be a widening here
-           * rather than another orthogonal flag with undefined interactions.
-           *
-           * `bookmarks` (issue #262) is the caller's private saved list: it
-           * selects posts joined to their own `post_bookmark` rows and pages
-           * on the *bookmark's* creation time (see the handler branch), which
-           * is why it cannot compose with the scoping filters below.
-           *
-           * `discover` is the ranked-only community feed: originals by other
-           * authors, including accounts the viewer follows. It has no
-           * chronological mode — the UI never offers one — so a non-ranked
-           * `discover` call is refused below.
-           */
-          feed: z.enum(["global", "following", "bookmarks", "discover"]).default("global"),
-          /**
-           * Serves the feed ranked (issue #305) instead of reverse-chronological:
-           * the first page freezes the scope's scored order into a snapshot and
-           * later pages resume it. Applies to the `global` (For you),
-           * `following`, and `discover` feeds only; profile feeds, replies,
-           * search, and bookmarks stay strictly chronological. `q`/`gameSlug`
-           * compose as candidate filters. Defaults off so every existing
-           * caller keeps its chronological feed byte-for-byte.
-           */
-          ranked: z.boolean().default(false),
-          /**
-           * Resumes the SAME snapshot from its first page — what the client
-           * sends on refetch to keep the order stable instead of building a
-           * fresh one. Without a cursor the page starts at offset zero; with
-           * one the cursor's snapshot must match this id. Unknown, foreign,
-           * differently-scoped, differently-filtered, or expired ids are an
-           * explicit error, never a silent restart.
-           */
-          snapshotId: z.uuid().optional(),
-          /**
-           * Set to list one post's direct replies. This is deliberately a mode
-           * of `list` rather than its own `post.replies` procedure: the web
-           * app's optimistic like sweeps every cached `post.list` query by key
-           * prefix (see apps/web/src/lib/post-cache.ts), so a separate
-           * procedure would sit outside that sweep and likes on replies would
-           * silently stop updating. Sharing the procedure means the reply list
-           * inherits the cursor, the feed atom family, and the sweep.
-           *
-           * Composes with `authorId`/`feed` as AND — "replies to X, by someone
-           * I follow" — which is coherent if degenerate. The UI never sends
-           * both, same as `authorId` and `feed`.
-           */
-          parentId: z.uuid().optional(),
-          /**
-           * Continues the original-author branch beneath one direct reply. It
-           * remains a `post.list` mode so continuation rows share the same query
-           * prefix as feeds and direct replies for optimistic cache sweeps.
-           */
-          continuationRootId: z.uuid().optional(),
-          /**
-           * Replies are excluded by default, which is what keeps the home
-           * timelines top-level only. A profile feed opts in, because a
-           * person's profile is their whole activity.
-           *
-           * An explicit flag rather than inferring it from `authorId` keeps the
-           * two axes independent — it is what a profile's "Both" view uses.
-           */
-          includeReplies: z.boolean().default(false),
-          /**
-           * Reposts stay out of a profile feed unless this is set — the same
-           * opt-in shape `includeReplies` uses, so the two activity axes stay
-           * independent and existing `authorId` callers keep their feed. The
-           * home feeds carry repost events unconditionally (a home timeline IS
-           * the merged event stream), so the flag is a no-op without
-           * `authorId`. Under `kind: "replies"` the arm never runs — an
-           * amplification is not a reply — the same precedence `kind` already
-           * holds over `includeReplies`.
-           */
-          includeReposts: z.boolean().default(false),
-          /**
-           * The profile feed's activity filter. `shares` selects the owner's
-           * quotes and repost events, regardless of `includeReposts`.
-           * `includeReplies` is retained for existing clients and means
-           * `all` when true; `kind`
-           * takes precedence when both are supplied. Keeping the legacy field
-           * avoids changing existing query-key/input shapes during rollout.
-           */
-          kind: z.enum(["posts", "replies", "all", "shares"]).optional(),
-          /**
-           * Free-text substring on the post's own text — the Discover search
-           * box. Composes with `gameSlug` as AND. Top-level feeds only; the
-           * refine below refuses it beside reply, profile and bookmarks modes
-           * so a filtered Discover stays one surface with one ordering.
-           */
-          q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH).optional(),
-          /**
-           * A game's URL slug — the Discover game filter and the hashtag's
-           * click target (`/discover?game=slug`). Resolved server-side to the
-           * catalog's hashtag key, then matched as `#key` against post text,
-           * the same substring rule the `#tag` search link uses. Unknown slugs
-           * answer an empty page, never NOT_FOUND, so a stale shared URL
-           * renders Discover's empty state instead of an error card.
-           */
-          gameSlug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH).optional(),
-        })
-        .superRefine((input, refinement) => {
-          if (input.kind === "shares" && (!input.authorId || input.parentId)) {
-            refinement.addIssue({
-              code: "custom",
-              message: "Quotes and reposts require a profile feed.",
-            });
-          }
-          if (
-            input.continuationRootId &&
-            (input.parentId ||
-              input.authorId ||
-              input.feed === "following" ||
-              input.includeReplies ||
-              input.includeReposts ||
-              input.kind)
-          ) {
-            refinement.addIssue({
-              code: "custom",
-              message: "A continuation cannot be combined with feed filters.",
-            });
-          }
-          if (
-            (input.q || input.gameSlug) &&
-            (input.parentId ||
-              input.continuationRootId ||
-              input.authorId ||
-              input.feed === "bookmarks" ||
-              input.includeReplies ||
-              input.includeReposts ||
-              input.kind)
-          ) {
-            refinement.addIssue({
-              code: "custom",
-              message: "Discover filters apply to the top-level feeds only.",
-            });
-          }
-          if (
-            input.feed === "bookmarks" &&
-            (input.parentId ||
-              input.authorId ||
-              input.continuationRootId ||
-              input.includeReplies ||
-              input.includeReposts ||
-              input.kind)
-          ) {
-            refinement.addIssue({
-              code: "custom",
-              message: "The bookmarks feed cannot be combined with scoping filters.",
-            });
-          }
-          if (
-            input.ranked &&
-            (input.authorId ||
-              input.parentId ||
-              input.continuationRootId ||
-              input.feed === "bookmarks" ||
-              input.includeReplies ||
-              input.includeReposts ||
-              input.kind)
-          ) {
-            refinement.addIssue({
-              code: "custom",
-              message: "Ranked feeds cannot be combined with scoping filters.",
-            });
-          }
-          if (!input.ranked && input.feed === "discover") {
-            refinement.addIssue({
-              code: "custom",
-              message: "The discover feed is ranked-only.",
-            });
-          }
-        }),
-    )
-    .handler(async ({ input, context }) => {
-      // The anonymous boundary: reply modes are the public thread page, every
-      // other mode is a signed-in surface. Checked before any query runs so
-      // the refusal costs nothing and reveals nothing.
-      const anonymous = !context.user;
-      if (anonymous && !input.parentId && !input.continuationRootId) {
-        throw new ORPCError("UNAUTHORIZED");
-      }
-      const viewerId = context.user?.id ?? null;
-
-      // A NUL in a search query is a no-match, not a validation error: the
-      // request never reaches SQL with a string Postgres cannot bind.
-      if (input.q && containsNullCharacter(input.q)) {
-        return { items: [], nextCursor: null, gameMentions: {}, ranking: null };
-      }
-
-      // The ranked feeds (issue #305): the home For you (global) and
-      // Following tabs and Discover serve from the one scorer, each over its
-      // own candidate set, paged through a frozen per-viewer snapshot. Ranked
-      // is a signed-in surface — the mode guard above already refused the
-      // anonymous reader, restated here so the snapshot below binds a string.
-      if (input.ranked) {
-        if (!viewerId) throw new ORPCError("UNAUTHORIZED");
-        // SAFETY: the input refinement refuses ranked `bookmarks` and every
-        // scoping filter, and non-ranked `discover` — only the three ranked
-        // scopes reach the snapshot calls below.
-        const scope = input.feed as RankScope;
-        const q = input.q;
-        const gameSlug = input.gameSlug;
-
-        let snapshot: LoadedRankSnapshot;
-        let offset = 0;
-        let after: RankContinuationPosition | undefined;
-        if (input.cursor) {
-          const decoded = postRankCursor.decode(input.cursor);
-          if (input.snapshotId && input.snapshotId !== decoded.snapshotId) {
-            throw new ORPCError("BAD_REQUEST", {
-              message: RANK_SNAPSHOT_INVALID_MESSAGE,
-            });
-          }
-          snapshot = await loadRankSnapshot(context.db, {
-            viewerId,
-            snapshotId: decoded.snapshotId,
-            scope,
-            q,
-            gameSlug,
-          });
-          offset = decoded.offset;
-          after = decoded.after;
-        } else if (input.snapshotId) {
-          // A refetch resuming the SAME snapshot from its first page.
-          snapshot = await loadRankSnapshot(context.db, {
-            viewerId,
-            snapshotId: input.snapshotId,
-            scope,
-            q,
-            gameSlug,
-          });
-        } else {
-          const built = await buildRankSnapshot(context.db, { viewerId, scope, q, gameSlug });
-          snapshot = {
-            id: built.id,
-            createdAt: built.createdAt,
-            scope,
-            q: q ?? null,
-            gameSlug: gameSlug ?? null,
-            gameHashtagKey: built.gameHashtagKey,
-            items: built.items,
-            hasInterests: built.hasInterests,
-            expiresAt: built.expiresAt,
-          };
-        }
-        // For you and Discover derive their follow suggestions from the same
-        // frozen order, on the first page only (the web reads them from there);
-        // cursor pages carry an empty list. Following carries none by design —
-        // its candidates are the viewer and followed authors, which the live
-        // follow filter leaves empty. The reads depend only on the snapshot,
-        // so they run alongside page hydration.
-        const suggestionsPromise: Promise<RankSuggestion[]> =
-          scope !== "following" && !input.cursor
-            ? suggestRankAuthorIds(context.db, viewerId, snapshot.items, {
-                q,
-                gameHashtagKey: snapshot.gameHashtagKey,
-              }).then((authorIds) => hydrateRankSuggestions(context.db, viewerId, authorIds))
-            : Promise.resolve([]);
-        // A hydration failure abandons this promise; keep its rejection handled.
-        suggestionsPromise.catch(() => undefined);
-        const items: Awaited<ReturnType<typeof hydrateRankedSlice>> = [];
-        // Advance over hidden entries too, so an empty slice cannot strand
-        // the reader before eligible posts later in the frozen sequence.
-        while (items.length < input.limit && offset < snapshot.items.length) {
-          const slice = snapshot.items.slice(offset, offset + POST_PAGE_SIZE_MAX);
-          const hydrated = await hydrateRankedSlice({
-            db: context.db,
-            viewerId,
-            scope,
-            slice,
+    const suggestionsPromise: Promise<RankSuggestion[]> =
+      scope !== "following" && !input.cursor
+        ? suggestRankAuthorIds(db, viewerId, snapshot.items, {
             q,
             gameHashtagKey: snapshot.gameHashtagKey,
-          });
-          const selected = hydrated.slice(0, input.limit - items.length);
-          items.push(...selected);
-          const last = selected.at(-1);
-          // A full page stops at its last returned ID, not the overfetch's
-          // end; otherwise eligible rows in that lookahead would be skipped.
-          offset +=
-            items.length === input.limit && last
-              ? slice.findIndex((entry) => entry.postId === last.id) + 1
-              : slice.length;
+          }).then((authorIds) => hydrateRankSuggestions(db, viewerId, authorIds))
+        : Promise.resolve([]);
+    suggestionsPromise.catch(() => undefined);
+    const items: Awaited<ReturnType<typeof hydrateRankedSlice>> = [];
+    while (items.length < limit && offset < snapshot.items.length) {
+      const slice = snapshot.items.slice(offset, offset + POST_PAGE_SIZE_MAX);
+      const hydrated = await hydrateRankedSlice({
+        db,
+        viewerId,
+        scope,
+        slice,
+        q,
+        gameHashtagKey: snapshot.gameHashtagKey,
+      });
+      const selected = hydrated.slice(0, limit - items.length);
+      items.push(...selected);
+      const last = selected.at(-1);
+      offset +=
+        items.length === limit && last
+          ? slice.findIndex((entry) => entry.postId === last.id) + 1
+          : slice.length;
+    }
+    let hasMore = offset < snapshot.items.length;
+    if (!hasMore) {
+      let scanAfter = after;
+      while (items.length <= limit) {
+        const slice = await rankContinuation(db, {
+          viewerId,
+          snapshot,
+          after: scanAfter,
+          limit: POST_PAGE_SIZE_MAX,
+        });
+        if (slice.length === 0) break;
+        const hydrated = await hydrateRankedSlice({
+          db,
+          viewerId,
+          scope,
+          slice,
+          q,
+          gameHashtagKey: snapshot.gameHashtagKey,
+        });
+        const selected = hydrated.slice(0, limit + 1 - items.length);
+        const room = limit - items.length;
+        items.push(...selected.slice(0, room));
+        if (selected.length > room) {
+          hasMore = true;
+          const last = items.at(-1);
+          const entry = slice.find((candidate) => candidate.postId === last?.id);
+          if (entry) after = { eventAt: entry.eventAt, postId: entry.postId };
+          break;
         }
-        // Once the frozen ranking ends, fill the page (plus one lookahead)
-        // from the rest of the timeline. Advance over filtered/hidden rows,
-        // but keep the cursor before the lookahead so it is never skipped.
-        let hasMore = offset < snapshot.items.length;
-        if (!hasMore) {
-          let scanAfter = after;
-          while (items.length <= input.limit) {
-            const slice = await rankContinuation(context.db, {
-              viewerId,
-              snapshot,
-              after: scanAfter,
-              limit: POST_PAGE_SIZE_MAX,
-            });
-            if (slice.length === 0) break;
-            const hydrated = await hydrateRankedSlice({
-              db: context.db,
-              viewerId,
-              scope,
-              slice,
-              q,
-              gameHashtagKey: snapshot.gameHashtagKey,
-            });
-            const selected = hydrated.slice(0, input.limit + 1 - items.length);
-            const room = input.limit - items.length;
-            items.push(...selected.slice(0, room));
-            if (selected.length > room) {
-              hasMore = true;
-              const last = items.at(-1);
-              const entry = slice.find((candidate) => candidate.postId === last?.id);
-              if (entry) after = { eventAt: entry.eventAt, postId: entry.postId };
-              break;
-            }
-            const lastScanned = slice.at(-1);
-            if (!lastScanned) break;
-            scanAfter = { eventAt: lastScanned.eventAt, postId: lastScanned.postId };
-            after = scanAfter;
-            if (slice.length < POST_PAGE_SIZE_MAX) break;
-          }
-        }
-        const rankedPage = {
-          items,
-          nextCursor: hasMore ? postRankCursor.encode(snapshot.id, offset, after) : null,
-        };
-        const [gameMentions, suggestions] = await Promise.all([
-          gameMentionsFor(context.db, pageTextsForMentions(rankedPage)),
-          suggestionsPromise,
-        ]);
-        return {
-          ...rankedPage,
-          gameMentions,
-          ranking: {
-            snapshotId: snapshot.id,
-            expiresAt: snapshot.expiresAt.toISOString(),
-            hasInterests: snapshot.hasInterests,
-            suggestions,
-          } satisfies RankingMetadata,
-        };
+        const lastScanned = slice.at(-1);
+        if (!lastScanned) break;
+        scanAfter = { eventAt: lastScanned.eventAt, postId: lastScanned.postId };
+        after = scanAfter;
+        if (slice.length < POST_PAGE_SIZE_MAX) break;
       }
+    }
+    const rankedPage = {
+      items,
+      nextCursor: hasMore ? postRankCursor.encode(snapshot.id, offset, after) : null,
+    };
+    const [gameMentions, suggestions] = await Promise.all([
+      gameMentionsFor(db, pageTextsForMentions(rankedPage)),
+      suggestionsPromise,
+    ]);
+    return {
+      ...rankedPage,
+      gameMentions,
+      ranking: {
+        snapshotId: snapshot.id,
+        expiresAt: snapshot.expiresAt.toISOString(),
+        hasInterests: snapshot.hasInterests,
+        suggestions,
+      } satisfies RankingMetadata,
+    };
+  }
 
-      if (input.continuationRootId) {
-        const [rootReply] = await context.db
-          .select({ parentId: post.parentId })
+  if (input.continuationRootId) {
+    const [rootReply] = await db
+      .select({ parentId: post.parentId })
+      .from(post)
+      .innerJoin(user, eq(user.id, post.authorId))
+      .where(
+        and(
+          eq(post.id, input.continuationRootId),
+          not(invisibleAuthor(viewerId)),
+          not(privatePostHidden(viewerId)),
+        ),
+      )
+      .limit(1);
+    if (!rootReply?.parentId) {
+      throw new ORPCError("NOT_FOUND", { message: "Reply not found." });
+    }
+
+    const focusedAuthorId = await visiblePostAuthorId(db, viewerId, rootReply.parentId);
+    if (!focusedAuthorId) {
+      throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+    }
+
+    const [continuation] = await replyContinuationPages({
+      db,
+      viewerId,
+      focusedAuthorId,
+      rootPostIds: [input.continuationRootId],
+      limit,
+      cursors: input.cursor ? new Map([[input.continuationRootId, input.cursor]]) : undefined,
+    });
+
+    return continuation
+      ? {
+          items: continuation.items,
+          nextCursor: continuation.nextCursor,
+          gameMentions: await gameMentionsFor(db, pageTextsForMentions(continuation)),
+          ranking: null,
+        }
+      : { items: [], nextCursor: null, gameMentions: {}, ranking: null };
+  }
+
+  if (input.feed === "bookmarks") {
+    if (!viewerId) throw new ORPCError("UNAUTHORIZED");
+    const bookmarkSelection = {
+      ...postSelection(viewerId),
+      bookmarkedAt: postBookmark.createdAt,
+    };
+
+    const bookmarkPage = await keysetPage({
+      codec: postCursor,
+      cursor: input.cursor,
+      limit,
+      selection: bookmarkSelection,
+      createdAt: postBookmark.createdAt,
+      createdAtField: "bookmarkedAt",
+      id: post.id,
+      idField: "id",
+      fetchPage: (cursorFilter) =>
+        db
+          .select(bookmarkSelection)
           .from(post)
           .innerJoin(user, eq(user.id, post.authorId))
+          .innerJoin(
+            postBookmark,
+            and(eq(postBookmark.postId, post.id), eq(postBookmark.userId, viewerId)),
+          )
           .where(
             and(
-              eq(post.id, input.continuationRootId),
+              isNull(post.deletedAt),
               not(invisibleAuthor(viewerId)),
               not(privatePostHidden(viewerId)),
+              cursorFilter,
             ),
           )
-          .limit(1);
-        if (!rootReply?.parentId) {
-          throw new ORPCError("NOT_FOUND", { message: "Reply not found." });
-        }
+          .orderBy(desc(postBookmark.createdAt), desc(post.id))
+          .limit(limit + 1),
+    });
 
-        const focusedAuthorId = await visiblePostAuthorId(context.db, viewerId, rootReply.parentId);
-        if (!focusedAuthorId) {
-          throw new ORPCError("NOT_FOUND", { message: "Post not found." });
-        }
+    return {
+      ...bookmarkPage,
+      gameMentions: await gameMentionsFor(db, pageTextsForMentions(bookmarkPage)),
+      ranking: null,
+    };
+  }
 
-        const continuationArgs: ReplyContinuationPageArgs = {
-          db: context.db,
-          viewerId,
-          focusedAuthorId,
-          rootPostIds: [input.continuationRootId],
-          limit: input.limit,
-        };
-        if (input.cursor) {
-          continuationArgs.cursors = new Map([[input.continuationRootId, input.cursor]]);
-        }
-        const [continuation] = await replyContinuationPages(continuationArgs);
+  const kind = input.kind ?? (input.includeReplies ? "all" : "posts");
 
-        return continuation
-          ? {
-              items: continuation.items,
-              nextCursor: continuation.nextCursor,
-              gameMentions: await gameMentionsFor(context.db, pageTextsForMentions(continuation)),
-              // Chronological modes carry no ranking: the `ranking` key stays
-              // present on every branch so the output shape is one coherent
-              // union, with the ranked branch filling it.
-              ranking: null,
-            }
-          : { items: [], nextCursor: null, gameMentions: {}, ranking: null };
-      }
+  if (!input.parentId) {
+    let gameHashtagKey: string | undefined;
+    if (input.gameSlug) {
+      const [matched] = await db
+        .select({ hashtagKey: game.hashtagKey })
+        .from(game)
+        .where(eq(game.slug, input.gameSlug))
+        .limit(1);
+      if (!matched) return { items: [], nextCursor: null, gameMentions: {}, ranking: null };
+      gameHashtagKey = matched.hashtagKey;
+    }
+    const page = await feedEventPage(db, {
+      viewerId,
+      cursor: input.cursor,
+      limit,
+      authorId: input.authorId,
+      // SAFETY: ranked returned above, `bookmarks` returned above, and the
+      // input refinement refuses non-ranked `discover`; only the two home
+      // feeds reach this call.
+      feed: input.feed as "global" | "following",
+      kind,
+      includeReposts: input.includeReposts ?? false,
+      q: input.q,
+      gameHashtagKey,
+    });
+    return {
+      ...page,
+      gameMentions: await gameMentionsFor(db, pageTextsForMentions(page)),
+      ranking: null,
+    };
+  }
 
-      // The caller's private bookmarks page (issue #262): posts joined to
-      // their own bookmark rows, newest bookmark first, strictly
-      // chronological. It rides `post.list` rather than being its own
-      // procedure for the same reason the reply modes are: the web app's
-      // optimistic like/deletion/moderation sweeps match every cached
-      // `post.list` query by prefix, so a separate procedure would sit
-      // outside them and toggles made on the bookmarks page would silently
-      // stop updating.
-      //
-      // The keyset is on the *bookmark's* (created_at, post_id) — the page's
-      // order is when the caller saved each post, not when the post was
-      // written — which `post_bookmark_user_created_idx` mirrors exactly. The
-      // selection therefore carries `bookmarkedAt`, so the cursor encodes the
-      // row-side of the same pair the SQL compares.
-      if (input.feed === "bookmarks") {
-        // The caller's private saved list: unreachable for the anonymous
-        // reader (the mode guard above refused them), restated here so the
-        // keyset below binds a string, not a string | null.
-        if (!viewerId) throw new ORPCError("UNAUTHORIZED");
-        const bookmarkSelection = {
-          ...postSelection(viewerId),
-          bookmarkedAt: postBookmark.createdAt,
-        };
+  const filters = [
+    isNull(post.deletedAt),
+    eq(post.parentId, input.parentId),
+    input.authorId ? eq(post.authorId, input.authorId) : undefined,
+    not(invisibleAuthor(viewerId)),
+    not(privatePostHidden(viewerId)),
+  ];
 
-        const bookmarkPage = await keysetPage({
-          codec: postCursor,
-          cursor: input.cursor,
-          limit: input.limit,
-          selection: bookmarkSelection,
-          createdAt: postBookmark.createdAt,
-          createdAtField: "bookmarkedAt",
-          id: post.id,
-          idField: "id",
-          fetchPage: (cursorFilter) =>
-            context.db
-              .select(bookmarkSelection)
-              .from(post)
-              .innerJoin(user, eq(user.id, post.authorId))
-              .innerJoin(
-                postBookmark,
-                and(eq(postBookmark.postId, post.id), eq(postBookmark.userId, viewerId)),
-              )
-              .where(
-                and(
-                  // The same fresh-feed rules as every other mode: an
-                  // author-deleted post is omitted entirely, a moderator
-                  // removal keeps its stub (removal is not invisibility), and
-                  // banned/blocked authors drop out through the visibility
-                  // filter.
-                  isNull(post.deletedAt),
-                  not(invisibleAuthor(viewerId)),
-                  not(privatePostHidden(viewerId)),
-                  cursorFilter,
-                ),
-              )
-              .orderBy(desc(postBookmark.createdAt), desc(post.id))
-              .limit(input.limit + 1),
-        });
+  const selection = postSelection(viewerId);
+  const page = await keysetPage({
+    codec: postCursor,
+    cursor: input.cursor,
+    limit,
+    selection,
+    createdAt: post.createdAt,
+    createdAtField: "createdAt",
+    id: post.id,
+    idField: "id",
+    fetchPage: (cursorFilter) =>
+      db
+        .select(selection)
+        .from(post)
+        .innerJoin(user, eq(user.id, post.authorId))
+        .where(and(...filters, cursorFilter))
+        .orderBy(desc(post.createdAt), desc(post.id))
+        .limit(limit + 1),
+  });
 
-        return {
-          ...bookmarkPage,
-          gameMentions: await gameMentionsFor(context.db, pageTextsForMentions(bookmarkPage)),
-          ranking: null,
-        };
-      }
+  if (page.items.length === 0) return { ...page, gameMentions: {}, ranking: null };
 
-      const kind = input.kind ?? (input.includeReplies ? "all" : "posts");
+  const focusedAuthorId = await visiblePostAuthorId(db, viewerId, input.parentId);
+  if (!focusedAuthorId) return { ...page, continuations: [], gameMentions: {}, ranking: null };
 
-      // The home and profile feeds walk the merged event timeline
-      // (`feedEventPage` above): authored posts, plus repost events — always
-      // on the home feeds, and on a profile feed that opts in through
-      // `includeReposts`. A reply list under one post stays a plain post
-      // query — it lists the parent's direct replies by their own event time,
-      // and an amplification is not a reply.
-      if (!input.parentId) {
-        let gameHashtagKey: string | undefined;
-        if (input.gameSlug) {
-          const [matched] = await context.db
-            .select({ hashtagKey: game.hashtagKey })
-            .from(game)
-            .where(eq(game.slug, input.gameSlug))
-            .limit(1);
-          if (!matched) return { items: [], nextCursor: null, gameMentions: {}, ranking: null };
-          gameHashtagKey = matched.hashtagKey;
-        }
-        const page = await feedEventPage(context.db, {
-          viewerId,
-          cursor: input.cursor,
-          limit: input.limit,
-          authorId: input.authorId,
-          // SAFETY: the ranked branch returned above, the input refinement
-          // refuses non-ranked `discover`, and the bookmarks branch returned
-          // too — only the two chronological home feeds reach this call.
-          feed: input.feed as "global" | "following",
-          kind,
-          includeReposts: input.includeReposts,
-          q: input.q,
-          gameHashtagKey,
-        });
-        return {
-          ...page,
-          gameMentions: await gameMentionsFor(context.db, pageTextsForMentions(page)),
-          ranking: null,
-        };
-      }
+  const continuations = await replyContinuationPages({
+    db,
+    viewerId,
+    focusedAuthorId,
+    rootPostIds: page.items.map((item) => item.id),
+    limit: THREAD_REPLY_BRANCH_INITIAL_SIZE,
+  });
 
-      const filters = [
-        // Author-deleted posts survive for direct thread URLs and ancestor
-        // context, but a fresh feed/profile/reply-list read must not render a
-        // tombstone card. Moderator removals deliberately remain visible.
-        isNull(post.deletedAt),
-        eq(post.parentId, input.parentId),
-        input.authorId ? eq(post.authorId, input.authorId) : undefined,
-        // The visibility filter (issue #38): posts by a banned author or by
-        // someone blocked in either direction drop out of every feed. This
-        // does NOT drop removed posts — removal is not invisibility.
+  const response = { ...page, continuations };
+  return {
+    ...response,
+    gameMentions: await gameMentionsFor(db, pageTextsForMentions(response)),
+    ranking: null,
+  };
+}
+
+/**
+ * One post plus the conversation above it. The ancestor walk and the row
+ * projection are one statement: a recursive CTE joins the ordinary projection,
+ * so a reply thread costs two queries (the focused row and this) instead of
+ * D1's three. Hidden ancestors still leave a gap rather than 404ing the
+ * thread.
+ */
+export async function getThread(db: PgDatabase, args: { postId: string; viewerId: string | null }) {
+  const viewerId = args.viewerId;
+
+  const [focused] = await db
+    .select(postSelection(viewerId))
+    .from(post)
+    .innerJoin(user, eq(user.id, post.authorId))
+    .where(
+      and(
+        eq(post.id, args.postId),
         not(invisibleAuthor(viewerId)),
         not(privatePostHidden(viewerId)),
-      ];
-
-      // The cursor filter, the hasMore decision and the next-cursor anchor
-      // live in keysetPage (./pagination.ts) — the house skeleton every feed
-      // shares. The ORDER BY and the +1 lookahead stay here, on the same
-      // columns as the cursor comparison.
-      const selection = postSelection(viewerId);
-      const page = await keysetPage({
-        codec: postCursor,
-        cursor: input.cursor,
-        limit: input.limit,
-        selection,
-        createdAt: post.createdAt,
-        createdAtField: "createdAt",
-        id: post.id,
-        idField: "id",
-        fetchPage: (cursorFilter) =>
-          context.db
-            .select(selection)
-            .from(post)
-            .innerJoin(user, eq(user.id, post.authorId))
-            .where(and(...filters, cursorFilter))
-            .orderBy(desc(post.createdAt), desc(post.id))
-            .limit(input.limit + 1),
-      });
-
-      if (page.items.length === 0) return { ...page, gameMentions: {}, ranking: null };
-
-      const focusedAuthorId = await visiblePostAuthorId(context.db, viewerId, input.parentId);
-      if (!focusedAuthorId) return { ...page, continuations: [], gameMentions: {}, ranking: null };
-
-      const continuations = await replyContinuationPages({
-        db: context.db,
-        viewerId,
-        focusedAuthorId,
-        rootPostIds: page.items.map((item) => item.id),
-        limit: THREAD_REPLY_BRANCH_INITIAL_SIZE,
-      });
-
-      const response = { ...page, continuations };
-      return {
-        ...response,
-        gameMentions: await gameMentionsFor(context.db, pageTextsForMentions(response)),
-        ranking: null,
-      };
-    }),
-
-  /**
-   * One post plus the conversation above it — what `/post/$postId` renders.
-   *
-   * Two queries rather than one join, on purpose. The recursive CTE walks
-   * `parent_id` upward collecting *ids only*, and a second ordinary select
-   * turns those into rows through `postSelection`. That split is what lets
-   * the ancestors reuse the same projection as every feed — `likeCount`,
-   * `replyCount` and `viewerHasLiked` come along for free — instead of a
-   * hand-mapped column list inside the CTE that would drift from it.
-   *
-   * The direct replies are deliberately NOT here: they are paginated, and
-   * `post.list({ parentId })` already serves them. Returning a first page of
-   * replies here too would give the same rows two cache homes with no way to
-   * keep them in step.
-   *
-   * Session-optional since 0.4.0: this is the procedure a public post
-   * permalink renders through. An anonymous reader gets the same rows a
-   * signed-in one does — the projection's viewer-relative probes all read
-   * false for a null viewer, and the visibility filter hides the same
-   * banned/blocked authors it always has.
-   */
-  thread: publicReadProcedure
-    .use(publicRateLimit(RATE_LIMITS.read))
-    .input(z.object({ postId: z.uuid() }))
-    .handler(async ({ input, context }) => {
-      const viewerId = context.user?.id ?? null;
-
-      const [focused] = await context.db
-        .select(postSelection(viewerId))
-        .from(post)
-        .innerJoin(user, eq(user.id, post.authorId))
-        .where(
-          and(
-            eq(post.id, input.postId),
-            not(invisibleAuthor(viewerId)),
-            not(privatePostHidden(viewerId)),
-          ),
-        )
-        .limit(1);
-
-      if (!focused) {
-        throw new ORPCError("NOT_FOUND", { message: "Post not found." });
-      }
-
-      // The common case by a wide margin: most posts are top-level, and
-      // there is no chain to walk for those.
-      if (!focused.parentId) {
-        return {
-          post: focused,
-          ancestors: [],
-          truncated: false,
-          gameMentions: await gameMentionsFor(
-            context.db,
-            pageTextsForMentions({ items: [focused] }),
-          ),
-        };
-      }
-
-      const chain = await runSql<{ id: string; depth: number }>(
-        context.db,
-        sql`
-        with recursive chain as (
-          select ${post.id} as id, ${post.parentId} as parent_id, 0 as depth
-          from ${post}
-          where ${post.id} = ${sql.param(input.postId, post.id)}
-          union all
-          select ancestor.id, ancestor.parent_id, chain.depth + 1
-          from ${post} as ancestor
-          join chain on ancestor.id = chain.parent_id
-          where chain.depth < ${THREAD_ANCESTOR_MAX}
-        )
-        -- depth 0 is the focused post itself, already selected above.
-        -- Descending depth puts the root of the conversation first, which is
-        -- the order it reads in.
-        select id, depth from chain where depth > 0 order by depth desc
-      `,
-      );
-
-      const ancestorIds = chain.map((row) => row.id);
-
-      // Hidden ancestors are dropped rather than 404ing the thread: the
-      // focused post's chain is walked through them, so a blocked middle
-      // link must leave a gap, not take the whole conversation down.
-      const rows = await context.db
-        .select(postSelection(viewerId))
-        .from(post)
-        .innerJoin(user, eq(user.id, post.authorId))
-        .where(
-          and(
-            textIn(post.id, ancestorIds),
-            not(invisibleAuthor(viewerId)),
-            not(privatePostHidden(viewerId)),
-          ),
-        );
-
-      // `inArray` has no ordering of its own, so the CTE's depth ordering is
-      // reapplied here rather than trusted from the second query.
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      const ancestors = ancestorIds.map((id) => byId.get(id)).filter((row) => row !== undefined);
-
-      // The focused post AND every ancestor render their text through the
-      // same linkifier, so the map covers both.
-      const texts = [focused, ...ancestors].flatMap((row) => [
-        row.content,
-        row.quoted?.content ?? null,
-      ]);
-
-      return {
-        post: focused,
-        ancestors,
-        // The root-most ancestor still having a parent means the chain was
-        // cut off by THREAD_ANCESTOR_MAX, not that we reached the top. Read
-        // off the rows we already have rather than costing another query.
-        truncated: ancestors[0]?.parentId != null,
-        gameMentions: await gameMentionsFor(context.db, texts),
-      };
-    }),
-
-  /**
-   * Resolves the link preview card for one absolute http(s) URL — the first
-   * URL of a post, as recognized by the client's own linkifier (issue #260).
-   * Session-optional since 0.4.0: a public post permalink renders the cards
-   * already cached, so an anonymous caller may resolve one. A signed-out
-   * caller is served only cached cards and never triggers an outbound fetch
-   * or a stored row; a signed-in caller's cache miss is bounded by the SSRF
-   * guard, the size and time caps in `link-card-http.ts`, and the per-user
-   * rate limit.
-   *
-   * Every failure mode — refused address, dead target, timeout, no Open
-   * Graph payload — answers `{ card: null }` so the post degrades to the
-   * plain link it always rendered.
-   */
-  linkCard: publicReadProcedure
-    .use(publicRateLimit(RATE_LIMITS.linkCard))
-    .input(
-      z.object({
-        // The same scheme rule the client's linkifier applies, stated here so
-        // a hand-crafted caller cannot ask the server to dial anything the
-        // browser would not have linked.
-        url: z.url({ protocol: /^https?$/ }).max(LINK_CARD_URL_MAX_LENGTH),
-      }),
+      ),
     )
-    .handler(async ({ input, context }) => {
-      return {
-        card: await resolveLinkCard(context, input.url, {
-          // During the copy even a signed-in reader only sees the stored card:
-          // a fetch would write `link_card` and possibly an object.
-          fetchOnMiss: context.writesBlocked ? false : context.user !== undefined,
-        }),
-      };
-    }),
+    .limit(1);
 
-  /**
-   * Likes a post for the caller. Requires a session.
-   *
-   * `like` and `unlike` are separate, idempotent procedures rather than one
-   * `toggle`. A toggle's result depends on the order two in-flight requests
-   * happen to arrive in — a double-click can leave the post unliked — and it
-   * can't be safely retried. These two state the intended end state, so
-   * repeating either is a no-op and matches the optimistic UI update.
-   */
-  like: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.like))
-    .input(z.object({ postId: z.uuid() }))
-    .handler(async ({ input, context }) => {
-      const likeCount = await addPostReaction(context.db, {
-        postId: input.postId,
-        actorId: context.user.id,
-        kind: "like",
-      });
-      return { postId: input.postId, likeCount, viewerHasLiked: true };
-    }),
+  if (!focused) {
+    throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+  }
 
-  /**
-   * Removes the caller's like from a post. Requires a session; a no-op when the like isn't there.
-   *
-   * No private-visibility check (issue #328): the row is the caller's own, and
-   * a like left on a private account's post must stay removable after
-   * unfollowing — or after the author goes private — rather than strand.
-   * Counts are read only through full visibility. Hidden and missing posts
-   * return the same zero count, so removal cannot probe private activity.
-   */
-  unlike: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.like))
-    .input(z.object({ postId: z.uuid() }))
-    .handler(async ({ input, context }) => {
-      await context.db
-        .delete(postLike)
-        .where(and(eq(postLike.postId, input.postId), eq(postLike.userId, context.user.id)));
+  if (!focused.parentId) {
+    return {
+      post: focused,
+      ancestors: [],
+      truncated: false,
+      gameMentions: await gameMentionsFor(db, pageTextsForMentions({ items: [focused] })),
+    };
+  }
 
-      const [target] = await context.db
-        .select({
-          likeCount: sql<number>`(select count(*) from ${postLike} where ${postLike.postId} = ${post.id})`,
-        })
-        .from(post)
-        .innerJoin(user, eq(user.id, post.authorId))
-        .where(
-          and(
-            eq(post.id, input.postId),
-            not(invisibleAuthor(context.user.id)),
-            not(privatePostHidden(context.user.id)),
-          ),
-        )
-        .limit(1);
+  const selection = postSelection(viewerId);
+  const projection = sql.join(
+    Object.entries(selection).map(([key, value]) =>
+      key === "author"
+        ? sql`jsonb_build_object(
+            'id', ${user.id}, 'name', ${user.name}, 'username', ${user.username},
+            'displayUsername', ${user.displayUsername}, 'image', ${user.image}
+          ) as ${sql.identifier("author")}`
+        : sql`${value} as ${sql.identifier(key)}`,
+    ),
+    sql`, `,
+  );
+  const rows = await runSql<typeof focused & { depth: number }>(
+    db,
+    sql`
+      with recursive chain as (
+        select ${post.id} as id, ${post.parentId} as parent_id, 0 as depth
+        from ${post}
+        where ${post.id} = ${args.postId}
+        union all
+        select ancestor.id, ancestor.parent_id, chain.depth + 1
+        from ${post} as ancestor
+        join chain on ancestor.id = chain.parent_id
+        where chain.depth < ${THREAD_ANCESTOR_MAX}
+      )
+      select ${projection}, chain.depth
+      from chain
+      join ${post} on ${post.id} = chain.id
+      join ${user} on ${user.id} = ${post.authorId}
+      where chain.depth > 0
+        and not ${invisibleAuthor(viewerId)}
+        and not ${privatePostHidden(viewerId)}
+      order by chain.depth desc
+    `,
+  );
 
-      return {
-        postId: input.postId,
-        likeCount: target?.likeCount ?? 0,
-        viewerHasLiked: false,
-      };
-    }),
+  // `depth` was only the ordering key; the wire shape matches D1's ancestors.
+  // The raw execution path hands timestamps back as text, so restore the Date
+  // shape the projection declares (jsonb and int8 are already parsed).
+  const ancestors = rows.map(({ depth, ...row }) => {
+    void depth;
+    return {
+      ...row,
+      createdAt: new Date(row.createdAt),
+      editedAt: row.editedAt === null ? null : new Date(row.editedAt),
+    };
+  });
+  const texts = [focused, ...ancestors].flatMap((row) => [
+    row.content,
+    row.quoted?.content ?? null,
+  ]);
 
-  /**
-   * Reposts a post for the caller (issue #261). Requires a session.
-   *
-   * The same idempotent pair as `like`/`unlike` above, for the same reasons —
-   * and the same target rules: a post whose author is hidden from the caller
-   * reads as nonexistent. Tombstones are not checked, matching `like`: removal
-   * is not invisibility, and the feed renders the stub for a repost whose
-   * original was later removed or deleted.
-   *
-   * Reposting your own post is allowed (amplifying it to your followers).
-   * "Reposting a repost" cannot be expressed: a repost is an event in
-   * `post_repost`, not a post row, so the only id any client can send names an
-   * original — re-amplifying an already-reposted post is a second repost event
-   * about the same original, and no more.
-   */
-  repost: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.repost))
-    .input(z.object({ postId: z.uuid() }))
-    .handler(async ({ input, context }) => {
-      const repostCount = await addPostReaction(context.db, {
-        postId: input.postId,
-        actorId: context.user.id,
-        kind: "repost",
-      });
-      return { postId: input.postId, repostCount, viewerHasReposted: true };
-    }),
-
-  /**
-   * Removes the caller's repost. Requires a session; a no-op when the repost isn't there.
-   *
-   * Like `unlike`, removal stays possible after losing visibility, but the
-   * response reveals no counts or existence for hidden posts.
-   */
-  unrepost: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.repost))
-    .input(z.object({ postId: z.uuid() }))
-    .handler(async ({ input, context }) => {
-      await context.db
-        .delete(postRepost)
-        .where(and(eq(postRepost.postId, input.postId), eq(postRepost.userId, context.user.id)));
-
-      const [target] = await context.db
-        .select({
-          repostCount: sql<number>`(select count(*) from ${postRepost} where ${postRepost.postId} = ${post.id})`,
-        })
-        .from(post)
-        .innerJoin(user, eq(user.id, post.authorId))
-        .where(
-          and(
-            eq(post.id, input.postId),
-            not(invisibleAuthor(context.user.id)),
-            not(privatePostHidden(context.user.id)),
-          ),
-        )
-        .limit(1);
-
-      return {
-        postId: input.postId,
-        repostCount: target?.repostCount ?? 0,
-        viewerHasReposted: false,
-      };
-    }),
-
-  /**
-   * Saves a post to the caller's private bookmarks (issue #262). Requires a
-   * session.
-   *
-   * The same separate-idempotent-procedures reasoning as `like`/`unlike`
-   * above, and the same mechanism: the (post_id, user_id) primary key makes
-   * the duplicate impossible and `onConflictDoNothing` declines to error on
-   * it. The one deliberate difference is the response: a like is public
-   * state, so it answers with the post's count; a bookmark is private, so
-   * there is no count to answer with — only the caller's own flag.
-   *
-   * The target check deliberately does NOT refuse a post the author has since
-   * deleted or a moderator has removed: the row survives either tombstone,
-   * and `unbookmark` must keep working for a post that is already gone from
-   * fresh feeds. Bookmarking one is harmless for the same reason — the
-   * bookmarks list applies the feed rules on read, so a tombstoned post never
-   * renders there.
-   */
-  bookmark: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.bookmark))
-    .input(z.object({ postId: z.uuid() }))
-    .handler(async ({ input, context }) => {
-      const [target] = await context.db
-        .select({ id: post.id })
-        .from(post)
-        .innerJoin(user, eq(user.id, post.authorId))
-        .where(
-          and(
-            eq(post.id, input.postId),
-            not(invisibleAuthor(context.user.id)),
-            not(privatePostHidden(context.user.id)),
-          ),
-        )
-        .limit(1);
-
-      if (!target) {
-        throw new ORPCError("NOT_FOUND", { message: "Post not found." });
-      }
-
-      await context.db
-        .insert(postBookmark)
-        .values({ postId: input.postId, userId: context.user.id })
-        .onConflictDoNothing();
-
-      return { postId: input.postId, viewerHasBookmarked: true };
-    }),
-
-  /**
-   * Removes the post from the caller's bookmarks. Requires a session; a no-op
-   * when the bookmark isn't there. A re-bookmark later inserts a fresh row, so
-   * the post returns at the top of the page rather than at its old position —
-   * "bookmark order" is the order the caller last saved, not a remembered
-   * rank.
-   *
-   * Deliberately NO target check, unlike `bookmark` (and `unlike`) above. The
-   * only row this can delete is the caller's own, the response is the same
-   * whether the post is missing, tombstoned or merely invisible, and the
-   * saver already knew it existed when they saved it — so the check buys no
-   * privacy. Dropping it buys something instead: a post whose author has
-   * since blocked the saver (or been banned) is filtered off the bookmarks
-   * page, and with the check in place its saved row could then never be
-   * removed at all.
-   */
-  unbookmark: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.bookmark))
-    .input(z.object({ postId: z.uuid() }))
-    .handler(async ({ input, context }) => {
-      await context.db
-        .delete(postBookmark)
-        .where(
-          and(eq(postBookmark.postId, input.postId), eq(postBookmark.userId, context.user.id)),
-        );
-
-      return { postId: input.postId, viewerHasBookmarked: false };
-    }),
-};
+  return {
+    post: focused,
+    ancestors,
+    truncated: ancestors[0]?.parentId != null,
+    gameMentions: await gameMentionsFor(db, texts),
+  };
+}

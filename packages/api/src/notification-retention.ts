@@ -1,21 +1,22 @@
 import { sql } from "drizzle-orm";
-import type { Database } from "@my-tuums/db";
+import type { PgDatabase } from "@my-tuums/db";
 import { notification } from "@my-tuums/db/schema";
 import { NOTIFICATION_RETENTION_DAYS } from "./constants.js";
 
-const retentionMs = NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60 * 1000;
-const horizon = sql`(cast(unixepoch('subsec') * 1000 as integer) - ${retentionMs})`;
+const horizon = sql`clock_timestamp() - ${NOTIFICATION_RETENTION_DAYS} * interval '1 day'`;
 
 /** The list and badge share the pruning boundary; moderation never expires. */
 export function withinNotificationRetention() {
-  return sql`(${notification.type} = 'moderation' or ${notification.createdAt} > ${horizon})`;
+  return sql<boolean>`(
+    ${notification.type} = 'moderation' or ${notification.createdAt} > ${horizon}
+  )`.mapWith(Boolean);
 }
 
 /**
- * One bounded, restartable pruning step. A scheduler repeats while a full
- * batch was removed. Read cursors and moderation audit notices stay intact.
+ * One bounded, restartable pruning step, exactly D1's: at most 250 rows past
+ * the horizon, oldest first; moderation audit notices and read cursors stay.
  */
-export async function pruneExpiredNotifications(db: Database) {
+export async function pruneExpiredNotifications(db: Pick<PgDatabase, "delete" | "execute">) {
   const batchSize = 250;
   const deleted = await db
     .delete(notification)

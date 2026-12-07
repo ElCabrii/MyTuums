@@ -1,21 +1,56 @@
-import { createAppealTokenSigner } from "../appeal-token.js";
-import { afterAll } from "vitest";
-import { createTestDatabase } from "@my-tuums/db/testing/d1";
-import { createAuth, type OutgoingEmail } from "@my-tuums/auth";
+import { createAuth } from "@my-tuums/auth";
 import { createTestAuth, testHelpers as resolveTestHelpers } from "@my-tuums/auth/testing";
+import type { OutgoingEmail } from "@my-tuums/auth";
+import { createPgTestDatabase } from "@my-tuums/db/testing";
+import { afterAll } from "vitest";
+import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
+import { createAppealTokenSigner } from "../appeal-token.js";
 
-// Each Vitest file gets an ephemeral database. This module has no route to a
-// remote binding, even if a developer's shell contains production credentials.
-const local = await createTestDatabase();
-export const db = local.db;
+/** The Postgres twin of `../../testing/runtime.ts`: one local test database per file. */
+const local = await createPgTestDatabase();
+export const db = local.database;
 export const webOrigin = "http://localhost:3001";
 const secret = "vitest-integration-secret-at-least-32-chars";
 export const appealToken = createAppealTokenSigner(secret);
 export const authEmails: OutgoingEmail[] = [];
+function createMemoryAuthStorage() {
+  const counters = new Map<string, { count: number; lastRequest: number }>();
+  return createAuthRateLimitStorage({
+    getByName(name: string) {
+      return {
+        consume(rule: { window: number; max: number }) {
+          const now = Date.now();
+          const current = counters.get(name);
+          if (!current || now - current.lastRequest > rule.window * 1000) {
+            counters.set(name, { count: 1, lastRequest: now });
+            return Promise.resolve({ allowed: true, retryAfter: null });
+          }
+          if (current.count >= rule.max) {
+            return Promise.resolve({
+              allowed: false,
+              retryAfter: Math.ceil((rule.window * 1000 - (now - current.lastRequest)) / 1000),
+            });
+          }
+          current.count += 1;
+          return Promise.resolve({ allowed: true, retryAfter: null });
+        },
+        get: () => Promise.resolve(counters.get(name) ?? null),
+        set: (value: { count: number; lastRequest: number }) => {
+          counters.set(name, value);
+          return Promise.resolve();
+        },
+      };
+    },
+  });
+}
+
 export const auth = createAuth({
   db,
   origin: webOrigin,
   secret,
+  // An in-memory fixed window: the app's limiter is a Durable Object, but
+  // Better Auth's own endpoint budgets are the security control under test.
+  rateLimitStorage: createMemoryAuthStorage(),
   sendEmail: (email) => {
     authEmails.push(email);
     return Promise.resolve();
@@ -26,7 +61,7 @@ export const testHelpers = () => resolveTestHelpers(authTest);
 
 let closing: Promise<void> | undefined;
 export function closeDb(): Promise<void> {
-  closing ??= local.dispose();
+  closing ??= local.drop();
   return closing;
 }
 afterAll(closeDb);

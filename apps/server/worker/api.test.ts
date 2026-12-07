@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { ApiServices, Context } from "@my-tuums/api/cloudflare-app-pg";
+import type { ApiServices, Context } from "@my-tuums/api/cloudflare-app";
 import type { PgDatabase } from "@my-tuums/db";
 import { ORPCError } from "@orpc/server";
 import { createWorkerApiPg, type ApiFailureEvent } from "./api.js";

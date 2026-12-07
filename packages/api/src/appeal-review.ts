@@ -1,267 +1,370 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, sql, type SQL } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
-import { z } from "zod";
-import { localeFromRequest, type EmailLocale } from "@my-tuums/auth";
-import type { Database } from "@my-tuums/db";
-import { appeal, moderationAction, post, user } from "@my-tuums/db/schema";
+import { and, eq, sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db";
+import { appeal, moderationAction, post } from "@my-tuums/db/schema";
 import { APPEALABLE_ACTIONS } from "./constants.js";
-import type { Context } from "./context.js";
-import { moderationActionState } from "./moderation-action-state.js";
-import { refuseIfAuthorDeleted } from "./moderation-actions.js";
+import type { EmailLocale } from "@my-tuums/auth";
+import { canManageRole, roleAtLeast } from "./roles.js";
+import type { ModerationActionDetails } from "@my-tuums/db/schema";
+import { z } from "zod";
 import { deliverModerationEmails, moderationEmailInsert } from "./moderation-email.js";
-import { postModerationStatements } from "./moderation-post.js";
-import { userModerationStatements } from "./moderation-user.js";
+import {
+  moderatePostTx,
+  refuseIfAuthorDeleted,
+  withdrawDeletedPostAppeals,
+} from "./moderation-post.js";
+import { moderationActionState } from "./moderation-state.js";
 import { notificationInsert } from "./notification-writer.js";
-import { canManageRole, roleRank, USER_ROLES } from "./roles.js";
+import { lockUserState, withTransactionRetry, type PgTx } from "./transactions.js";
+import { moderateUserTx } from "./moderation-user.js";
 
-type ReviewRequest = {
+type ReviewArgs = {
   appealId: string;
   outcome: "upheld" | "overturned";
   note?: string;
   actorId: string;
   actorRole: string;
+  emailLocale: EmailLocale;
 };
 
-function reviewSnapshot(db: Database, appealId: string) {
-  return db
-    .select({
-      status: appeal.status,
-      appellantId: appeal.appellantId,
-      action: {
-        id: moderationAction.id,
-        action: moderationAction.action,
-        actorId: moderationAction.actorId,
-        targetType: moderationAction.targetType,
-        targetPostId: moderationAction.targetPostId,
-        targetUserId: moderationAction.targetUserId,
-        details: moderationAction.details,
-      },
-      current: moderationActionState.current,
-      latest: moderationActionState.latest,
-      role: user.role,
-      postAuthorRole: sql<
-        string | null
-      >`(select ${user.role} from ${user} where ${user.id} = (select ${post.authorId} from ${post} where ${post.id} = ${moderationAction.targetPostId}))`,
-    })
-    .from(appeal)
-    .innerJoin(moderationAction, eq(moderationAction.id, appeal.actionId))
-    .leftJoin(user, eq(user.id, moderationAction.targetUserId))
-    .where(eq(appeal.id, appealId));
-}
+type ReviewContext = {
+  db: PgDatabase;
+  emailSender: Parameters<typeof deliverModerationEmails>[0]["emailSender"];
+  webOrigin: string;
+  appealToken: Parameters<typeof deliverModerationEmails>[0]["appealToken"];
+  requestId: string;
+};
 
-type ReviewRow = Awaited<ReturnType<typeof reviewSnapshot>>[number];
-
-function assertOpenReview(row: ReviewRow | undefined, actorId: string): asserts row is ReviewRow {
-  if (!row) throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
-  if (row.status !== "open")
-    throw new ORPCError("BAD_REQUEST", { message: "This appeal has already been resolved." });
-  if (row.action.actorId === actorId)
-    throw new ORPCError("FORBIDDEN", { message: "You can't review your own action." });
-  if (row.appellantId === actorId)
-    throw new ORPCError("FORBIDDEN", { message: "You can't review your own appeal." });
-}
-
-/** The role of the account an appeal is about: the sanctioned user, or the removed post's author. */
-function subjectRole(row: ReviewRow): string {
-  return (row.action.targetType === "user" ? row.role : row.postAuthorRole) ?? "user";
-}
+const now = sql`date_trunc('milliseconds', clock_timestamp())`;
 
 const roleChange = z.object({ oldRole: z.string().min(1), newRole: z.string().min(1) });
 
-/** Return statements only: the inverse must never commit outside the review. */
-function reviewInverse(
-  db: Database,
-  row: ReviewRow,
-  input: ReviewRequest,
-  when: SQL,
-  emailLocale: EmailLocale,
-) {
-  const action = row.action;
-  const common = { actorId: input.actorId, note: input.note, emailLocale };
-  switch (action.action) {
-    case "post_removed": {
-      if (!action.targetPostId) return;
-      const plan = postModerationStatements(
-        db,
-        {
-          ...common,
-          operation: "restore",
-          postId: action.targetPostId,
-        },
-        when,
-      );
-      return plan;
-    }
-    case "user_suspended":
-    case "user_banned": {
-      if (!action.targetUserId) return;
-      const plan = userModerationStatements(
-        db,
-        {
-          ...common,
-          operation: "unban",
-          userId: action.targetUserId,
-          actorRole: input.actorRole,
-        },
-        when,
-      );
-      return plan;
-    }
-    case "role_changed": {
-      const details = roleChange.safeParse(action.details);
-      if (!details.success || !action.targetUserId) return;
-      const plan = userModerationStatements(
-        db,
-        {
-          ...common,
-          operation: "restoreRole",
-          userId: action.targetUserId,
-          actorRole: input.actorRole,
-          grantedRole: details.data.newRole,
-          oldRole: details.data.oldRole,
-        },
-        when,
-      );
-      return plan;
-    }
+function roleChangeDetails(value: ModerationActionDetails) {
+  const parsed = roleChange.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+async function actionRow(tx: PgTx, actionId: string) {
+  const [row] = await tx
+    .select({
+      id: moderationAction.id,
+      action: moderationAction.action,
+      actorId: moderationAction.actorId,
+      targetType: moderationAction.targetType,
+      targetId: moderationAction.targetId,
+      details: moderationAction.details,
+      current: moderationActionState.current,
+      latest: moderationActionState.latest,
+    })
+    .from(moderationAction)
+    .where(eq(moderationAction.id, actionId))
+    .limit(1);
+  return row;
+}
+
+class AuthorDeletedDuringReview extends Error {
+  constructor(readonly postId: string) {
+    super("post deleted during review");
   }
 }
 
-/**
- * A guarded inverse (if requested), review stamp, audit and notices share one
- * serialized D1 batch. The immutable action is read first only to choose the
- * inverse statements. The batch rechecks appeal status, author, action order,
- * current state and target rank before any write. Its snapshot explains a lost
- * race; its newly minted audit row proves which reviewer actually changed state.
- */
+/** Uphold or overturn one open appeal, applying the inverse under the same locks. */
+export function reviewAppeal(
+  context: ReviewContext,
+  args: Omit<ReviewArgs, "emailLocale"> & { emailLocale?: ReviewArgs["emailLocale"] },
+): ReturnType<typeof reviewAppealBody>;
 export async function reviewAppeal(
-  context: Pick<
-    Context,
-    "db" | "headers" | "emailSender" | "webOrigin" | "requestId" | "appealToken"
-  >,
-  input: ReviewRequest,
+  context: ReviewContext,
+  args:
+    ReviewArgs | (Omit<ReviewArgs, "emailLocale"> & { emailLocale?: ReviewArgs["emailLocale"] }),
 ) {
+  // SAFETY: the context form of the call supplies everything ReviewArgs needs
+  // except the optional emailLocale, which the body defaults.
+  return reviewAppealBody(context, args as ReviewArgs);
+}
+async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
   const db = context.db;
-  const [initial] = await reviewSnapshot(db, input.appealId);
-  assertOpenReview(initial, input.actorId);
-  if (!canManageRole(input.actorRole, subjectRole(initial))) throw new ORPCError("FORBIDDEN");
-  if (input.outcome === "overturned" && initial.action.targetPostId)
-    await refuseIfAuthorDeleted(db, initial.action.targetPostId);
 
-  const eligible = sql`exists (select 1 from ${appeal}
-    inner join ${moderationAction} on ${moderationAction.id} = ${appeal.actionId}
-    where ${appeal.id} = ${input.appealId} and ${appeal.status} = 'open'
-      and ${moderationAction.id} = ${initial.action.id}
-      and ${moderationAction.actorId} is not ${input.actorId}
-      and ${appeal.appellantId} is not ${input.actorId}
-      and ${roleRank(input.actorRole)} > coalesce((
-        select key from json_each(${JSON.stringify(USER_ROLES)})
-        where value = coalesce((select ${user.role} from ${user} where ${user.id} = coalesce(
-          ${moderationAction.targetUserId},
-          (select ${post.authorId} from ${post} where ${post.id} = ${moderationAction.targetPostId}))), 'user')
-      ), -1)
-      and (${moderationActionState.latest})
-      and (${input.outcome === "overturned" ? moderationActionState.current : sql`1`}))`;
-  const inverse =
-    input.outcome === "overturned"
-      ? reviewInverse(db, initial, input, eligible, localeFromRequest(context.headers))
-      : undefined;
-  const resolutionId = crypto.randomUUID();
-  const changed =
-    input.outcome === "upheld"
-      ? eligible
-      : inverse
-        ? sql`exists (select 1 from ${moderationAction} where ${moderationAction.id} = ${inverse.actionId})`
-        : sql`0`;
-  const applied = sql`exists (select 1 from ${moderationAction} where ${moderationAction.id} = ${resolutionId})`;
-  const statements: BatchItem<"sqlite">[] = [...(inverse?.statements ?? [])];
-  // Every moderation_action column, in schema order. After an inverse the
-  // original action is no longer current; its committed marker gates this row.
-  statements.push(
-    db.insert(moderationAction).select(sql`select ${resolutionId},
-    'appeal_resolved', ${input.actorId}, ${initial.action.targetType},
-    ${initial.action.targetPostId}, ${initial.action.targetUserId}, null, ${input.note ?? null},
-    ${JSON.stringify({ outcome: input.outcome })}, cast(unixepoch('subsec') * 1000 as integer)
-    where ${changed}`),
-  );
-  statements.push(
-    db
-      .update(appeal)
-      .set({
-        status: input.outcome,
-        reviewedBy: input.actorId,
-        reviewNote: input.note ?? null,
-        reviewedAt: sql`(select ${moderationAction.createdAt} from ${moderationAction}
-      where ${moderationAction.id} = ${resolutionId})`,
-      })
-      .where(and(eq(appeal.id, input.appealId), applied)),
-  );
-  const notice = notificationInsert(
-    db,
-    {
-      recipientId: initial.appellantId,
-      actorId: null,
-      type: "moderation",
-      actionId: resolutionId,
-    },
-    applied,
-  );
-  if (notice) statements.push(notice);
-  statements.push(
-    moderationEmailInsert(
-      db,
-      {
-        sourceId: resolutionId,
-        recipients: sql`select ${initial.appellantId}`,
-        fallbackLocale: localeFromRequest(context.headers),
-        content: sql`json_object('kind', 'appeal_resolved', 'outcome', ${input.outcome}, 'note', ${input.note ?? null})`,
-      },
-      applied,
-    ),
-  );
-  const [snapshots, ...results] = await db.batch([
-    reviewSnapshot(db, input.appealId),
-    ...statements,
-    db
-      .select({ id: moderationAction.id })
-      .from(moderationAction)
-      .where(eq(moderationAction.id, resolutionId)),
-  ]);
-  const committed = z.array(z.object({ id: z.string() })).parse(results.at(-1));
-  if (committed.length === 0) {
-    const snapshot = snapshots[0];
-    assertOpenReview(snapshot, input.actorId);
-    if (!canManageRole(input.actorRole, subjectRole(snapshot))) throw new ORPCError("FORBIDDEN");
-    if (!snapshot.latest)
-      throw new ORPCError("BAD_REQUEST", {
-        message: "A newer moderation action has superseded this one.",
-      });
-    if (!APPEALABLE_ACTIONS.some((action) => action === snapshot.action.action))
-      throw new ORPCError("BAD_REQUEST", { message: "This action can't be overturned." });
-    if (!snapshot.current)
-      throw new ORPCError("BAD_REQUEST", {
-        message: "There's nothing left to overturn — this action was already undone.",
-      });
-    if (snapshot.action.targetPostId) await refuseIfAuthorDeleted(db, snapshot.action.targetPostId);
-    if (!inverse)
-      throw new ORPCError("BAD_REQUEST", { message: "This action can't be overturned." });
-    const details = roleChange.safeParse(snapshot.action.details);
-    if (
-      snapshot.action.targetType === "user" &&
-      (!canManageRole(input.actorRole, snapshot.role ?? "user") ||
-        (snapshot.action.action === "role_changed" &&
-          details.success &&
-          !canManageRole(input.actorRole, details.data.oldRole)))
-    )
-      throw new ORPCError("FORBIDDEN");
-    // A suspension can expire between statements even within a serialized
-    // batch. Nothing was committed, so report the same already-undone refusal.
+  // D1 reads the appeal once for its caller-facing checks, then refuses an
+  // author-deleted post only for an overturn. A plain user must be refused
+  // before that withdrawal can commit.
+  const [pre] = await db
+    .select({
+      status: appeal.status,
+      appellantId: appeal.appellantId,
+      actionId: appeal.actionId,
+      action: sql<string>`${moderationAction.action}`,
+      actionActorId: moderationAction.actorId,
+      targetType: moderationAction.targetType,
+      targetId: moderationAction.targetId,
+      details: moderationAction.details,
+      current: moderationActionState.current,
+      latest: moderationActionState.latest,
+      subjectRole: sql<string | null>`case when ${moderationAction.targetType} = 'user'
+        then (select role from "user" where id = ${moderationAction.targetId})
+        else (select role from "user" where id =
+          (select author_id from post where id = ${moderationAction.targetId})) end`,
+      reviewerRole: sql<string | null>`(select role from "user" where id = ${args.actorId})`,
+    })
+    .from(appeal)
+    .innerJoin(moderationAction, eq(moderationAction.id, appeal.actionId))
+    .where(eq(appeal.id, args.appealId))
+    .limit(1);
+  if (!pre) throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+  if (pre.status !== "open") {
+    throw new ORPCError("BAD_REQUEST", { message: "This appeal has already been resolved." });
+  }
+  if (pre.actionActorId === args.actorId) {
+    throw new ORPCError("FORBIDDEN", { message: "You can't review your own action." });
+  }
+  if (pre.appellantId === args.actorId) {
+    throw new ORPCError("FORBIDDEN", { message: "You can't review your own appeal." });
+  }
+  if (!roleAtLeast(pre.reviewerRole ?? "user", "moderator")) throw new ORPCError("FORBIDDEN");
+  if (!canManageRole(pre.reviewerRole ?? "user", pre.subjectRole ?? "user")) {
+    throw new ORPCError("FORBIDDEN");
+  }
+  if (args.outcome === "overturned" && pre.targetType === "post") {
+    await refuseIfAuthorDeleted(db, pre.targetId);
+  }
+  if (!pre.latest) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: "A newer moderation action has superseded this one.",
+    });
+  }
+  if (!APPEALABLE_ACTIONS.some((code) => code === pre.action)) {
+    throw new ORPCError("BAD_REQUEST", { message: "This action can't be overturned." });
+  }
+  if (args.outcome === "overturned" && !pre.current) {
     throw new ORPCError("BAD_REQUEST", {
       message: "There's nothing left to overturn — this action was already undone.",
     });
   }
-  if (inverse) await deliverModerationEmails(context, inverse.actionId);
-  await deliverModerationEmails(context, resolutionId);
-  return { appealId: input.appealId, status: input.outcome };
+
+  let result: {
+    appealId: string;
+    status: "upheld" | "overturned";
+    inverseActionId: string | null;
+    resolutionId: string;
+  };
+  try {
+    result = await withTransactionRetry(() =>
+      db.transaction(async (tx) => {
+        const [before] = await tx
+          .select({
+            appellantId: appeal.appellantId,
+            actionId: appeal.actionId,
+            targetType: moderationAction.targetType,
+            targetId: moderationAction.targetId,
+          })
+          .from(appeal)
+          .innerJoin(moderationAction, eq(moderationAction.id, appeal.actionId))
+          .where(eq(appeal.id, args.appealId))
+          .limit(1);
+        if (!before) throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+        const subjectId =
+          before.targetType === "user"
+            ? before.targetId
+            : (
+                await tx
+                  .select({ authorId: post.authorId })
+                  .from(post)
+                  .where(eq(post.id, before.targetId))
+                  .limit(1)
+              )[0]?.authorId;
+        if (!subjectId) {
+          throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+        }
+        // Lock users first; a post target locks next, then the appeal.
+        const locked = await lockUserState(tx, [args.actorId, before.appellantId, subjectId]);
+        const actor = locked.byId.get(args.actorId);
+        const subject = locked.byId.get(subjectId);
+        if (!actor) {
+          throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+        }
+        if (!roleAtLeast(actor.role ?? "user", "moderator")) throw new ORPCError("FORBIDDEN");
+
+        let postRow: {
+          id: string;
+          authorId: string;
+          removedAt: Date | null;
+          deletedAt: Date | null;
+        } | null = null;
+        if (before.targetType === "post") {
+          const [row] = await tx
+            .select({
+              id: post.id,
+              authorId: post.authorId,
+              removedAt: post.removedAt,
+              deletedAt: post.deletedAt,
+            })
+            .from(post)
+            .where(eq(post.id, before.targetId))
+            .for("no key update");
+          if (!row) throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+          if (row.deletedAt && args.outcome === "overturned") {
+            throw new AuthorDeletedDuringReview(row.id);
+          }
+          postRow = row;
+        }
+
+        const [lockedAppeal] = await tx
+          .select({
+            status: appeal.status,
+            appellantId: appeal.appellantId,
+            actionId: appeal.actionId,
+          })
+          .from(appeal)
+          .where(eq(appeal.id, args.appealId))
+          .for("no key update");
+        if (!lockedAppeal) {
+          throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+        }
+        if (lockedAppeal.status !== "open") {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "This appeal has already been resolved.",
+          });
+        }
+        const action = await actionRow(tx, lockedAppeal.actionId);
+        if (!action) throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+        if (action.actorId === args.actorId) {
+          throw new ORPCError("FORBIDDEN", { message: "You can't review your own action." });
+        }
+        if (lockedAppeal.appellantId === args.actorId) {
+          throw new ORPCError("FORBIDDEN", { message: "You can't review your own appeal." });
+        }
+        if (!canManageRole(actor.role ?? "user", subject?.role ?? "user")) {
+          throw new ORPCError("FORBIDDEN");
+        }
+        if (!action.latest) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "A newer moderation action has superseded this one.",
+          });
+        }
+        if (!APPEALABLE_ACTIONS.some((code) => code === action.action)) {
+          throw new ORPCError("BAD_REQUEST", { message: "This action can't be overturned." });
+        }
+        if (args.outcome === "overturned" && !action.current) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "There's nothing left to overturn — this action was already undone.",
+          });
+        }
+
+        const resolutionId = crypto.randomUUID();
+        let inverseActionId: string | null = null;
+        if (args.outcome === "overturned") {
+          const targetUserId = action.targetType === "user" ? action.targetId : subjectId;
+          const details = roleChangeDetails(action.details);
+          if (action.action === "post_removed") {
+            if (!postRow) throw new ORPCError("BAD_REQUEST");
+            const inverse = await moderatePostTx(
+              tx,
+              {
+                postId: action.targetId,
+                actorId: args.actorId,
+                actorRole: actor.role ?? "user",
+                operation: "restore",
+                note: args.note,
+                closeAppeals: false,
+                emailLocale: args.emailLocale,
+              },
+              locked.byId,
+            );
+            if (!inverse.changed) {
+              throw new ORPCError("BAD_REQUEST", {
+                message: "There's nothing left to overturn — this action was already undone.",
+              });
+            }
+            inverseActionId = inverse.actionId;
+          } else if (action.action === "user_suspended" || action.action === "user_banned") {
+            const inverse = await moderateUserTx(
+              tx,
+              {
+                userId: targetUserId,
+                actorId: args.actorId,
+                actorRole: actor.role ?? "user",
+                operation: "unban",
+                note: args.note,
+                closeAppeals: false,
+                emailLocale: args.emailLocale,
+              },
+              locked.byId,
+            );
+            inverseActionId = inverse.actionId;
+          } else {
+            if (!details || !canManageRole(actor.role ?? "user", details.oldRole)) {
+              throw new ORPCError("FORBIDDEN");
+            }
+            const inverse = await moderateUserTx(
+              tx,
+              {
+                userId: targetUserId,
+                actorId: args.actorId,
+                actorRole: actor.role ?? "user",
+                operation: "restoreRole",
+                grantedRole: details.newRole,
+                oldRole: details.oldRole,
+                note: args.note,
+                closeAppeals: false,
+                emailLocale: args.emailLocale,
+              },
+              locked.byId,
+            );
+            inverseActionId = inverse.actionId;
+          }
+        }
+
+        await tx.insert(moderationAction).values({
+          id: resolutionId,
+          action: "appeal_resolved",
+          actorId: args.actorId,
+          targetType: action.targetType,
+          targetId: action.targetId,
+          note: args.note ?? null,
+          details: { outcome: args.outcome },
+          createdAt: now,
+        });
+        const resolved = await tx
+          .update(appeal)
+          .set({
+            status: args.outcome,
+            reviewedBy: args.actorId,
+            reviewNote: args.note ?? null,
+            reviewedAt: sql`(select created_at from moderation_action where id = ${resolutionId})`,
+          })
+          .where(and(eq(appeal.id, args.appealId), eq(appeal.status, "open")))
+          .returning({ id: appeal.id });
+        if (!resolved[0]) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "This appeal has already been resolved.",
+          });
+        }
+        await notificationInsert(tx, {
+          recipientId: lockedAppeal.appellantId,
+          actorId: null,
+          type: "moderation",
+          actionId: resolutionId,
+        });
+        await moderationEmailInsert(tx, {
+          sourceId: resolutionId,
+          recipientIds: [lockedAppeal.appellantId],
+          fallbackLocale: args.emailLocale ?? "en",
+          content: { kind: "appeal_resolved", outcome: args.outcome, note: args.note ?? null },
+        });
+        return { appealId: args.appealId, status: args.outcome, inverseActionId, resolutionId };
+      }),
+    );
+  } catch (error) {
+    if (error instanceof AuthorDeletedDuringReview) {
+      await withdrawDeletedPostAppeals(db, error.postId);
+      throw new ORPCError("BAD_REQUEST", {
+        message: "This post was deleted by its author and can no longer be moderated.",
+      });
+    }
+    throw error;
+  }
+
+  if (result.inverseActionId) await deliverModerationEmails(context, result.inverseActionId);
+  await deliverModerationEmails(context, result.resolutionId);
+  return { appealId: args.appealId, status: args.outcome };
 }
