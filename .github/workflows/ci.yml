@@ -41,6 +41,10 @@ jobs:
       - run: pnpm verify
         env:
           TMPDIR: ${{ runner.temp }}
+      - name: OpenAPI file is up to date
+        run: pnpm openapi:check
+        env:
+          TMPDIR: ${{ runner.temp }}
 
   postgres:
     name: Postgres suites
