@@ -121,11 +121,12 @@ errors, 404s, redirects and HEAD get them too).
 | 2     | normalized `/api/auth/admin/*` | always 404                                                                                        |
 | 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                             |
 | 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency |
-| 5     | `/media`                       | GET/HEAD, current per-key authorization                                                           |
-| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                             |
-| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                      |
-| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                           |
-| 9     | missing/fault                  | private 404/500 with content-free event                                                           |
+| 5     | `/api/v1`                      | the REST surface (`packages/api/src/rest/server.ts`), same admission, scope and headers as `/rpc` |
+| 6     | `/media`                       | GET/HEAD, current per-key authorization                                                           |
+| 7     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                             |
+| 8     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                      |
+| 9     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                           |
+| 10    | missing/fault                  | private 404/500 with content-free event                                                           |
 
 Media authorization runs before I/O and again before delivery; session-store
 failure denies media. Only the page shell retains its fail-open presentation

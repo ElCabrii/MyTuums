@@ -20,6 +20,8 @@ export interface WorkerRequestDependencies {
   /** Better Auth must retain its request-phase limiter, before parsing the bounded stream. */
   handleAuth(request: Request): Promise<Response>;
   handleRpc(request: Request, requestId: string): Promise<Response | null>;
+  /** The REST surface at /api/v1, behind the same admission as /rpc. */
+  handleRest(request: Request, requestId: string): Promise<Response | null>;
   resolveMedia(
     key: string,
     viewerId: string | null,
@@ -420,6 +422,16 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     } finally {
       if (large) largeRpcInFlight -= 1;
     }
+  });
+
+  // The REST surface (plan 004): same Access admission, request scope and
+  // response headers as /rpc; the reserved-/api 404 below still catches
+  // every other /api path.
+  app.all("/api/v1", async (c) => {
+    return (await deps.handleRest(c.req.raw, c.get("requestId"))) ?? reply(404, "Not found");
+  });
+  app.all("/api/v1/*", async (c) => {
+    return (await deps.handleRest(c.req.raw, c.get("requestId"))) ?? reply(404, "Not found");
   });
 
   app.all("/media/*", async (c) => {

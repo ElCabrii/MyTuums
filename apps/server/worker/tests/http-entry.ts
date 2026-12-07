@@ -27,6 +27,7 @@ export default {
           ip: request.headers.get("x-mytuums-client-ip"),
         });
       },
+      handleRest: () => Promise.resolve(null),
       resolveMedia: () => Promise.resolve(null),
       streamMessageEvents: () =>
         Promise.resolve(
