@@ -1,0 +1,553 @@
+import { call } from "@orpc/server";
+import { user } from "@my-tuums/db/schema";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
+import { auth, closeDb, db, webOrigin, appealToken } from "../testing/runtime.js";
+import {
+  anonContext,
+  contextFor,
+  createTestUser,
+  freshSessionFor,
+  setUserBan,
+  testEmailSender,
+  testMessageNotifier,
+  testStorage,
+  truncateAll,
+  type TestUser,
+} from "../testing/harness.js";
+import { createLinkFetchTransport } from "../link-card-node.js";
+import { upsertGames, type StagedGameRow } from "../games-sync.js";
+import { appRouter } from "../router.js";
+import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
+import type { ApiServices, Context } from "../context.js";
+import type { ApiFailureEvent } from "../errors.js";
+import { MAINTENANCE_MESSAGE } from "../maintenance.js";
+import { createRestApp } from "./server.js";
+import {
+  favoriteGamesPageSchema,
+  favoriteResultSchema,
+  gamePageSchema,
+  gamesPageSchema,
+  restErrorSchema,
+} from "./contract.js";
+
+/**
+ * The REST games surface end to end at the api boundary (plan 004 steps
+ * 2/4/5/7): contract + shared middleware + handlers over the real `_test`
+ * database and the real Better Auth instance. Every response is parsed
+ * against its route schema, signed in and signed out; every gate is driven
+ * to its refusal; and each REST games response is proven equal to the oRPC
+ * response for the same call after the date-to-string conversion.
+ */
+
+const now = new Date("2026-09-04T00:00:00.000Z");
+
+function seedRow(overrides: Partial<StagedGameRow> & { igdbId: number }): StagedGameRow {
+  return {
+    slug: `game-${overrides.igdbId}`,
+    hashtagKey: `game${overrides.igdbId}`,
+    name: `Game ${overrides.igdbId}`,
+    summary: null,
+    coverMediaPath: null,
+    coverImageId: null,
+    firstReleaseYear: 2010,
+    firstReleaseDate: null,
+    hypeCount: 0,
+    genres: [],
+    platforms: [],
+    popularityRank: null,
+    ...overrides,
+  };
+}
+
+const SEED: StagedGameRow[] = [
+  seedRow({ igdbId: 1, name: "Zelda", popularityRank: 3, firstReleaseYear: 2020 }),
+  seedRow({ igdbId: 2, name: "Alpha", popularityRank: 1, firstReleaseYear: 1999 }),
+  seedRow({ igdbId: 3, name: "Midway", popularityRank: 2, firstReleaseYear: null }),
+  seedRow({ igdbId: 4, name: "Beta", popularityRank: null, firstReleaseYear: 2015 }),
+  seedRow({ igdbId: 5, name: "Gamma", popularityRank: 5, firstReleaseYear: 2024 }),
+  seedRow({ igdbId: 6, name: "Delta", popularityRank: 4, firstReleaseYear: 2024 }),
+  seedRow({ igdbId: 7, name: "Omega", popularityRank: 3, firstReleaseYear: 2001 }),
+];
+
+const app = createRestApp();
+const linkTransport = createLinkFetchTransport();
+
+let rateLimiter: RateLimiter = createRateLimiter();
+let writesBlocked = false;
+let failures: ApiFailureEvent[] = [];
+
+function services(): ApiServices {
+  return {
+    db,
+    webOrigin,
+    appealToken,
+    rateLimiter,
+    storage: testStorage,
+    videoUploads: null,
+    videoJobs: null,
+    linkTransport,
+    emailSender: testEmailSender,
+    messageNotifier: testMessageNotifier,
+    writesBlocked,
+  };
+}
+
+const getSession = (headers: Headers): Promise<Context["session"]> =>
+  auth.api.getSession({ headers });
+
+async function rest(path: string, init: RequestInit = {}, testUser?: TestUser): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (testUser) headers.set("cookie", `better-auth.session_token=${testUser.sessionCookie}`);
+  const request = new Request(`https://mytuums.test${path}`, { ...init, headers });
+  return app.fetch(request, {
+    services: services(),
+    getSession,
+    observe: (event) => failures.push(event),
+    requestId: "rest-test-request-id",
+  });
+}
+
+/** oRPC's answer with Date objects rendered as the ISO text REST sends. */
+function dateToIso(value: unknown): unknown {
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(dateToIso);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, dateToIso(entry)]));
+  }
+  return value;
+}
+
+async function restJson(path: string, init: RequestInit = {}, testUser?: TestUser) {
+  const response = await rest(path, init, testUser);
+  return { response, body: (await response.json()) as Record<string, unknown> };
+}
+
+beforeAll(async () => {
+  await truncateAll();
+  await upsertGames(db, SEED, now);
+});
+
+afterAll(async () => {
+  await truncateAll();
+  await closeDb();
+});
+
+describe("GET /api/v1/games", () => {
+  it("serves a signed-out visitor a schema-valid page — the public directory's whole point", async () => {
+    const { response, body } = await restJson("/api/v1/games");
+    expect(response.status).toBe(200);
+    expect(gamesPageSchema.safeParse(body).success).toBe(true);
+    const page = gamesPageSchema.parse(body);
+    expect(page.items).toHaveLength(7);
+    expect(page.nextCursor).toBeNull();
+    expect(page.items.map((item) => item.slug)).toEqual([
+      "game-2",
+      "game-3",
+      "game-1",
+      "game-7",
+      "game-6",
+      "game-5",
+      "game-4",
+    ]);
+  });
+
+  it("serves a signed-in visitor the same schema-valid page", async () => {
+    const member = await createTestUser();
+    const { response, body } = await restJson("/api/v1/games", {}, member);
+    expect(response.status).toBe(200);
+    expect(gamesPageSchema.safeParse(body).success).toBe(true);
+  });
+
+  it("paginates by keyset cursor and narrows by q, with the oRPC input limits", async () => {
+    const first = await restJson("/api/v1/games?limit=2&sort=name");
+    expect(first.response.status).toBe(200);
+    const firstPage = gamesPageSchema.parse(first.body);
+    expect(firstPage.items.map((item) => item.slug)).toEqual(["game-2", "game-4"]);
+    expect(firstPage.nextCursor).toBeTruthy();
+
+    const second = await restJson(
+      `/api/v1/games?limit=2&sort=name&cursor=${encodeURIComponent(firstPage.nextCursor!)}`,
+    );
+    const secondPage = gamesPageSchema.parse(second.body);
+    expect(secondPage.items.map((item) => item.slug)).toEqual(["game-6", "game-5"]);
+
+    const searched = await restJson("/api/v1/games?q=alpha");
+    expect(gamesPageSchema.parse(searched.body).items.map((item) => item.slug)).toEqual(["game-2"]);
+
+    const tooBig = await rest("/api/v1/games?limit=51");
+    expect(tooBig.status).toBe(400);
+    expect(restErrorSchema.safeParse(await tooBig.json()).success).toBe(true);
+  });
+
+  it("answers a NUL in q with an empty list, exactly like oRPC game.list", async () => {
+    const { response, body } = await restJson("/api/v1/games?q=alpha%00");
+    expect(response.status).toBe(200);
+    expect(gamesPageSchema.parse(body)).toEqual({ items: [], nextCursor: null });
+  });
+});
+
+describe("GET /api/v1/games/{slug}", () => {
+  it("returns the game page projection, schema-valid, signed out and in", async () => {
+    const member = await createTestUser();
+    for (const testUser of [undefined, member] as const) {
+      const { response, body } = await restJson("/api/v1/games/game-2", {}, testUser);
+      expect(response.status).toBe(200);
+      expect(gamePageSchema.safeParse(body).success).toBe(true);
+      const page = gamePageSchema.parse(body);
+      expect(page).toMatchObject({
+        slug: "game-2",
+        name: "Alpha",
+        firstReleaseYear: 1999,
+        viewerHasFavoritedGame: false,
+        favoriteCount: 0,
+      });
+    }
+  });
+
+  it("answers 404 in the one error format for an unknown slug — indistinguishable from a hidden one", async () => {
+    const { response, body } = await restJson("/api/v1/games/no-such-game");
+    expect(response.status).toBe(404);
+    const parsed = restErrorSchema.parse(body);
+    expect(parsed.error.code).toBe("NOT_FOUND");
+  });
+
+  it("refuses a NUL in the slug with 400, like the guarded oRPC procedure", async () => {
+    const { response, body } = await restJson("/api/v1/games/game-2%00");
+    expect(response.status).toBe(400);
+    const parsed = restErrorSchema.parse(body);
+    expect(parsed.error.code).toBe("BAD_REQUEST");
+    expect(parsed.error.message).toBe(NULL_CHARACTER_MESSAGE);
+  });
+
+  it("honours the locale query", async () => {
+    const { response, body } = await restJson("/api/v1/games/game-2?locale=fr");
+    expect(response.status).toBe(200);
+    expect(gamePageSchema.parse(body).slug).toBe("game-2");
+    const bad = await rest("/api/v1/games/game-2?locale=de");
+    expect(bad.status).toBe(400);
+  });
+});
+
+describe("PUT/DELETE /api/v1/me/favorite-games/{slug}", () => {
+  it("favorites and unfavorites idempotently, schema-valid, per viewer", async () => {
+    const member = await createTestUser();
+
+    const put = await restJson("/api/v1/me/favorite-games/game-2", { method: "PUT" }, member);
+    expect(put.response.status).toBe(200);
+    expect(favoriteResultSchema.parse(put.body)).toEqual({
+      slug: "game-2",
+      favoriteCount: 1,
+      viewerHasFavoritedGame: true,
+    });
+    // Idempotent: a repeated PUT changes nothing.
+    const again = await restJson("/api/v1/me/favorite-games/game-2", { method: "PUT" }, member);
+    expect(favoriteResultSchema.parse(again.body).favoriteCount).toBe(1);
+
+    const page = await restJson("/api/v1/games/game-2", {}, member);
+    expect(gamePageSchema.parse(page.body).viewerHasFavoritedGame).toBe(true);
+    const asOther = await restJson("/api/v1/games/game-2");
+    expect(gamePageSchema.parse(asOther.body).viewerHasFavoritedGame).toBe(false);
+    expect(gamePageSchema.parse(asOther.body).favoriteCount).toBe(1);
+
+    const del = await restJson("/api/v1/me/favorite-games/game-2", { method: "DELETE" }, member);
+    expect(del.response.status).toBe(200);
+    expect(favoriteResultSchema.parse(del.body)).toEqual({
+      slug: "game-2",
+      favoriteCount: 0,
+      viewerHasFavoritedGame: false,
+    });
+    const redel = await restJson("/api/v1/me/favorite-games/game-2", { method: "DELETE" }, member);
+    expect(favoriteResultSchema.parse(redel.body).favoriteCount).toBe(0);
+  });
+
+  it("answers 401 in the error format when signed out", async () => {
+    for (const method of ["PUT", "DELETE"] as const) {
+      const { response, body } = await restJson("/api/v1/me/favorite-games/game-2", { method });
+      expect(response.status).toBe(401);
+      expect(restErrorSchema.parse(body).error.code).toBe("UNAUTHORIZED");
+    }
+  });
+
+  it("answers 404 for an unknown slug, and 400 for a NUL slug", async () => {
+    const member = await createTestUser();
+    const missing = await restJson(
+      "/api/v1/me/favorite-games/no-such-game",
+      { method: "PUT" },
+      member,
+    );
+    expect(missing.response.status).toBe(404);
+    expect(restErrorSchema.parse(missing.body).error.code).toBe("NOT_FOUND");
+
+    const nul = await restJson("/api/v1/me/favorite-games/game-2%00", { method: "PUT" }, member);
+    expect(nul.response.status).toBe(400);
+    expect(restErrorSchema.parse(nul.body).error.message).toBe(NULL_CHARACTER_MESSAGE);
+  });
+});
+
+describe("GET /api/v1/me/favorite-games", () => {
+  it("lists the signed-in user's favorites rail, schema-valid", async () => {
+    const member = await createTestUser();
+    await rest("/api/v1/me/favorite-games/game-3", { method: "PUT" }, member);
+    await rest("/api/v1/me/favorite-games/game-1", { method: "PUT" }, member);
+
+    const { response, body } = await restJson("/api/v1/me/favorite-games", {}, member);
+    expect(response.status).toBe(200);
+    const page = favoriteGamesPageSchema.parse(body);
+    expect(page.items.map((item) => item.slug)).toEqual(["game-1", "game-3"]);
+    expect(page.items[0]).toMatchObject({ name: "Zelda", coverMediaPath: null });
+  });
+
+  it("answers 401 when signed out", async () => {
+    const { response, body } = await restJson("/api/v1/me/favorite-games");
+    expect(response.status).toBe(401);
+    expect(restErrorSchema.parse(body).error.code).toBe("UNAUTHORIZED");
+  });
+});
+
+describe("gates", () => {
+  it("refuses a session without current legal consent with 403", async () => {
+    const member = await createTestUser();
+    await db.update(user).set({ legalVersion: "2000-01-01" }).where(eq(user.id, member.id));
+    const stale = await freshSessionFor(member);
+    const { response, body } = await restJson("/api/v1/me/favorite-games", {}, stale);
+    expect(response.status).toBe(403);
+    expect(restErrorSchema.parse(body).error.code).toBe("FORBIDDEN");
+  });
+
+  it("refuses a session that never completed onboarding with 403", async () => {
+    const member = await createTestUser();
+    await db.update(user).set({ dateOfBirth: null }).where(eq(user.id, member.id));
+    const stale = await freshSessionFor(member);
+    const { response, body } = await restJson("/api/v1/me/favorite-games", {}, stale);
+    expect(response.status).toBe(403);
+    expect(restErrorSchema.parse(body).error.code).toBe("FORBIDDEN");
+  });
+
+  it("refuses a banned account's session with 403", async () => {
+    const member = await createTestUser();
+    await setUserBan(member.id, { reason: "test", expiresAt: new Date(Date.now() + 60_000) });
+    const stale = await freshSessionFor(member);
+    const { response, body } = await restJson("/api/v1/me/favorite-games", {}, stale);
+    expect(response.status).toBe(403);
+    expect(restErrorSchema.parse(body).error.code).toBe("FORBIDDEN");
+  });
+
+  it("answers 429 with retryAfterSeconds once the favoriteGame budget is spent", async () => {
+    rateLimiter = createRateLimiter();
+    const member = await createTestUser();
+    let last = 0;
+    for (let i = 0; i < RATE_LIMITS.favoriteGame.limit; i += 1) {
+      const { response } = await restJson(
+        "/api/v1/me/favorite-games/game-5",
+        { method: "PUT" },
+        member,
+      );
+      last = response.status;
+    }
+    expect(last).toBe(200);
+    const { response, body } = await restJson(
+      "/api/v1/me/favorite-games/game-5",
+      { method: "PUT" },
+      member,
+    );
+    expect(response.status).toBe(429);
+    const parsed = restErrorSchema.parse(body);
+    expect(parsed.error.code).toBe("TOO_MANY_REQUESTS");
+    const details = parsed.error.details as { retryAfterSeconds?: unknown };
+    expect(typeof details.retryAfterSeconds).toBe("number");
+  });
+
+  it("answers 503 with the maintenance message on writes during maintenance, reads still work", async () => {
+    writesBlocked = true;
+    try {
+      const member = await createTestUser();
+      const write = await restJson("/api/v1/me/favorite-games/game-5", { method: "PUT" }, member);
+      expect(write.response.status).toBe(503);
+      expect(write.response.headers.get("retry-after")).toBe("60");
+      const parsed = restErrorSchema.parse(write.body);
+      expect(parsed.error.code).toBe("SERVICE_UNAVAILABLE");
+      expect(parsed.error.message).toBe(MAINTENANCE_MESSAGE);
+
+      const read = await restJson("/api/v1/games");
+      expect(read.response.status).toBe(200);
+      expect(gamesPageSchema.safeParse(read.body).success).toBe(true);
+    } finally {
+      writesBlocked = false;
+    }
+  });
+
+  it("answers 500 with no details and one content-free log line on an unexpected failure", async () => {
+    failures = [];
+    rateLimiter = {
+      consume: () => Promise.reject(new TypeError("boom")),
+    };
+    try {
+      const { response, body } = await restJson("/api/v1/games");
+      expect(response.status).toBe(500);
+      expect(body).toEqual({
+        error: { code: "INTERNAL_SERVER_ERROR", message: "Internal server error." },
+      });
+      expect(failures).toEqual([
+        {
+          event: "api_failed",
+          requestId: "rest-test-request-id",
+          procedure: "GET /api/v1/games",
+          error: "TypeError",
+        },
+      ]);
+    } finally {
+      rateLimiter = createRateLimiter();
+    }
+  });
+});
+
+describe("CSRF: cookie-authenticated writes must come from our own origin", () => {
+  it("refuses a JSON write from a foreign origin, allows our own and no Origin", async () => {
+    const member = await createTestUser();
+    const foreign = await rest(
+      "/api/v1/me/favorite-games/game-4",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json", origin: "https://evil.example" },
+        body: "{}",
+      },
+      member,
+    );
+    expect(foreign.status).toBe(403);
+    expect(restErrorSchema.parse(await foreign.json()).error.code).toBe("FORBIDDEN");
+
+    const own = await restJson(
+      "/api/v1/me/favorite-games/game-4",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json", origin: webOrigin },
+        body: "{}",
+      },
+      member,
+    );
+    expect(own.response.status).toBe(200);
+
+    const noOrigin = await restJson(
+      "/api/v1/me/favorite-games/game-4",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      },
+      member,
+    );
+    expect(noOrigin.response.status).toBe(200);
+  });
+
+  it("refuses a multipart write from a foreign origin, allows our own", async () => {
+    const member = await createTestUser();
+    const boundary = "----resttest";
+    const multipart = (origin: string) =>
+      rest(
+        "/api/v1/me/favorite-games/game-6",
+        {
+          method: "PUT",
+          headers: {
+            "content-type": `multipart/form-data; boundary=${boundary}`,
+            origin,
+          },
+          body: `--${boundary}\r\nContent-Disposition: form-data; name="f"\r\n\r\nv\r\n--${boundary}--\r\n`,
+        },
+        member,
+      );
+
+    expect((await multipart("https://evil.example")).status).toBe(403);
+    const allowed = await multipart(webOrigin);
+    expect(allowed.status).toBe(200);
+    expect(favoriteResultSchema.parse(await allowed.json()).slug).toBe("game-6");
+  });
+
+  it("treats a signed-out write as unauthenticated, not a CSRF refusal", async () => {
+    const response = await rest("/api/v1/me/favorite-games/game-4", {
+      method: "PUT",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(response.status).toBe(401);
+    expect(restErrorSchema.parse(await response.json()).error.code).toBe("UNAUTHORIZED");
+  });
+});
+
+describe("REST equals oRPC for the same calls", () => {
+  it("list: every page of every sort matches game.list after the date-to-string conversion", async () => {
+    for (const sort of ["popularity", "name", "year", "favorites", "upcoming"] as const) {
+      let cursor: string | undefined;
+      do {
+        const orpc = await call(
+          appRouter.game.list,
+          { sort, limit: 2, cursor },
+          { context: anonContext },
+        );
+        const query = new URLSearchParams({ sort, limit: "2" });
+        if (cursor) query.set("cursor", cursor);
+        const { response, body } = await restJson(`/api/v1/games?${query.toString()}`);
+        expect(response.status).toBe(200);
+        expect(body).toEqual(dateToIso(orpc));
+        cursor = orpc.nextCursor ?? undefined;
+      } while (cursor);
+    }
+  });
+
+  it("bySlug: signed out and signed in match game.bySlug", async () => {
+    const member = await createTestUser();
+    for (const testUser of [undefined, member] as const) {
+      const orpc = await call(
+        appRouter.game.bySlug,
+        { slug: "game-7", locale: "en" },
+        { context: testUser ? contextFor(testUser) : anonContext },
+      );
+      const { response, body } = await restJson("/api/v1/games/game-7", {}, testUser);
+      expect(response.status).toBe(200);
+      expect(body).toEqual(dateToIso(orpc));
+    }
+  });
+
+  it("favorite/unfavorite and the favorites rail match game.favorite / game.unfavorite / game.favorites", async () => {
+    const member = await createTestUser();
+
+    const orpcFav = await call(
+      appRouter.game.favorite,
+      { slug: "game-5" },
+      { context: contextFor(member) },
+    );
+    const restFav = await restJson("/api/v1/me/favorite-games/game-5", { method: "PUT" }, member);
+    expect(restFav.response.status).toBe(200);
+    expect(restFav.body).toEqual(dateToIso(orpcFav));
+
+    const orpcRail = await call(
+      appRouter.game.favorites,
+      { username: member.session.user.username ?? "" },
+      { context: contextFor(member) },
+    );
+    const restRail = await restJson("/api/v1/me/favorite-games", {}, member);
+    expect(restRail.response.status).toBe(200);
+    expect(restRail.body).toEqual(dateToIso(orpcRail));
+
+    const orpcUnfav = await call(
+      appRouter.game.unfavorite,
+      { slug: "game-5" },
+      { context: contextFor(member) },
+    );
+    const restUnfav = await restJson(
+      "/api/v1/me/favorite-games/game-5",
+      { method: "DELETE" },
+      member,
+    );
+    expect(restUnfav.response.status).toBe(200);
+    expect(restUnfav.body).toEqual(dateToIso(orpcUnfav));
+  });
+});
+
+describe("unknown /api/v1 paths", () => {
+  it("answer 404 in the error format, not the SPA document", async () => {
+    const { response, body } = await restJson("/api/v1/nope");
+    expect(response.status).toBe(404);
+    expect(restErrorSchema.parse(body).error.code).toBe("NOT_FOUND");
+  });
+});

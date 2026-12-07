@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "../errors.js";
 import { LOCALE_PREFERENCES, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@my-tuums/auth/rules";
 import { z } from "zod";
 import {
@@ -40,7 +40,7 @@ export const gameRouter = {
         ...input,
         viewerId: context.user?.id ?? null,
       });
-      if (!row) throw new ORPCError("NOT_FOUND", { message: "No such game." });
+      if (!row) throw new AppError("NOT_FOUND", { message: "No such game." });
       return row;
     }),
 

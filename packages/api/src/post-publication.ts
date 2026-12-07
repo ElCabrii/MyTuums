@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, eq, not, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { post, postAttachment, user } from "@my-tuums/db/schema";
@@ -178,17 +178,17 @@ export async function publishPost(db: PgDatabase, args: PublishPostArgs): Promis
     db.transaction(async (tx) => {
       const authorExists = await lockPublicationUsers(tx, args);
       if (!authorExists) {
-        throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+        throw new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
       }
 
       const { parentAuthor, quotedAuthor } = await lockPublicationTargets(tx, args);
       if (args.parentId && !parentAuthor) {
-        throw new ORPCError("NOT_FOUND", {
+        throw new AppError("NOT_FOUND", {
           message: "The post you replied to no longer exists.",
         });
       }
       if (args.quotedPostId && !quotedAuthor) {
-        throw new ORPCError("NOT_FOUND", { message: "The post you quoted no longer exists." });
+        throw new AppError("NOT_FOUND", { message: "The post you quoted no longer exists." });
       }
 
       const uploaded = args.imageUpload ? await claimPostMediaUpload(tx, args.postId) : [];
@@ -198,7 +198,7 @@ export async function publishPost(db: PgDatabase, args: PublishPostArgs): Promis
         uploaded.length !== images.length ||
         !images.every((image) => uploaded.includes(image.mediaPath))
       ) {
-        throw new ORPCError("INTERNAL_SERVER_ERROR", {
+        throw new AppError("INTERNAL_SERVER_ERROR", {
           message: "The image upload expired or was already used.",
         });
       }

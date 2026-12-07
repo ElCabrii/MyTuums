@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { isAllowedUsernameCharset } from "@my-tuums/auth/rules";
 import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -818,7 +818,7 @@ async function persistRankSnapshot(
     // The viewer's account can be deleted between the build and this insert;
     // a foreign-key failure is the account, not a server fault to leak raw.
     if (error instanceof Error && isForeignKeyViolation(error)) {
-      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+      throw new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
     }
     throw error;
   }
@@ -837,7 +837,7 @@ export interface LoadedRankSnapshot {
 }
 
 function invalidSnapshot(): never {
-  throw new ORPCError("BAD_REQUEST", { message: RANK_SNAPSHOT_INVALID_MESSAGE });
+  throw new AppError("BAD_REQUEST", { message: RANK_SNAPSHOT_INVALID_MESSAGE });
 }
 
 export async function loadRankSnapshot(

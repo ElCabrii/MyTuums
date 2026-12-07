@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, desc, eq, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
@@ -398,7 +398,7 @@ async function replyContinuationPages(args: {
       const cursorIndex = branch.findIndex((row) => row.id === cursor.id);
       const cursorPost = branch[cursorIndex];
       if (!cursorPost || cursorPost.createdAt.getTime() !== cursor.createdAt.getTime()) {
-        throw new ORPCError("BAD_REQUEST", { message: "Malformed pagination cursor." });
+        throw new AppError("BAD_REQUEST", { message: "Malformed pagination cursor." });
       }
       start = cursorIndex + 1;
     }
@@ -845,7 +845,7 @@ export async function listPosts(
 ) {
   const anonymous = input.viewerId === null;
   if (anonymous && !input.parentId && !input.continuationRootId) {
-    throw new ORPCError("UNAUTHORIZED");
+    throw new AppError("UNAUTHORIZED");
   }
   const viewerId = input.viewerId;
   const limit = Math.min(input.limit ?? POST_PAGE_SIZE, POST_PAGE_SIZE_MAX);
@@ -856,7 +856,7 @@ export async function listPosts(
   }
 
   if (input.ranked) {
-    if (!viewerId) throw new ORPCError("UNAUTHORIZED");
+    if (!viewerId) throw new AppError("UNAUTHORIZED");
     // SAFETY: the procedure's input refinement refuses ranked bookmarks and
     // every scoping filter, and non-ranked discover; only the three ranked
     // scopes reach the snapshot calls.
@@ -871,7 +871,7 @@ export async function listPosts(
     if (input.cursor) {
       const decoded = postRankCursor.decode(input.cursor);
       if (input.snapshotId && input.snapshotId !== decoded.snapshotId) {
-        throw new ORPCError("BAD_REQUEST", { message: RANK_SNAPSHOT_INVALID_MESSAGE });
+        throw new AppError("BAD_REQUEST", { message: RANK_SNAPSHOT_INVALID_MESSAGE });
       }
       snapshot = await loadRankSnapshot(db, {
         viewerId,
@@ -1004,12 +1004,12 @@ export async function listPosts(
       )
       .limit(1);
     if (!rootReply?.parentId) {
-      throw new ORPCError("NOT_FOUND", { message: "Reply not found." });
+      throw new AppError("NOT_FOUND", { message: "Reply not found." });
     }
 
     const focusedAuthorId = await visiblePostAuthorId(db, viewerId, rootReply.parentId);
     if (!focusedAuthorId) {
-      throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+      throw new AppError("NOT_FOUND", { message: "Post not found." });
     }
 
     const [continuation] = await replyContinuationPages({
@@ -1032,7 +1032,7 @@ export async function listPosts(
   }
 
   if (input.feed === "bookmarks") {
-    if (!viewerId) throw new ORPCError("UNAUTHORIZED");
+    if (!viewerId) throw new AppError("UNAUTHORIZED");
     const bookmarkSelection = {
       ...postSelection(viewerId),
       bookmarkedAt: postBookmark.createdAt,
@@ -1182,7 +1182,7 @@ export async function getThread(db: PgDatabase, args: { postId: string; viewerId
     .limit(1);
 
   if (!focused) {
-    throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+    throw new AppError("NOT_FOUND", { message: "Post not found." });
   }
 
   if (!focused.parentId) {

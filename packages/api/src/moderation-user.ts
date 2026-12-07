@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { sql } from "drizzle-orm";
 import { user } from "@my-tuums/db/schema";
 import type { PgDatabase } from "@my-tuums/db";
@@ -49,15 +49,15 @@ export async function moderateUserTx(
 ): Promise<UserModerationResult> {
   const actor = lockedUsers.get(args.actorId);
   const target = lockedUsers.get(args.userId);
-  if (!target) throw new ORPCError("NOT_FOUND", { message: "This account doesn't exist." });
+  if (!target) throw new AppError("NOT_FOUND", { message: "This account doesn't exist." });
   if (!actor) {
-    throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+    throw new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
   }
   // The locked row's role is the authority: a concurrent demotion must
   // close this actor's gate even though the session still says moderator.
   const actorRole = actor.role ?? "user";
   if (args.actorGate && !roleAtLeast(actorRole, args.actorGate)) {
-    throw new ORPCError("FORBIDDEN");
+    throw new AppError("FORBIDDEN");
   }
   const actionId = crypto.randomUUID();
   let action: string;
@@ -80,7 +80,7 @@ export async function moderateUserTx(
         action: null,
       };
     }
-    throw new ORPCError("BAD_REQUEST", {
+    throw new AppError("BAD_REQUEST", {
       message: "This account isn't banned or suspended.",
     });
   }
@@ -99,21 +99,21 @@ export async function moderateUserTx(
     };
   }
 
-  if (!canManageRole(actorRole, target.role ?? "user")) throw new ORPCError("FORBIDDEN");
+  if (!canManageRole(actorRole, target.role ?? "user")) throw new AppError("FORBIDDEN");
   if (args.operation === "restoreRole" && !canManageRole(actorRole, args.oldRole)) {
-    throw new ORPCError("FORBIDDEN");
+    throw new AppError("FORBIDDEN");
   }
   if (
     args.operation === "role" &&
     roleAtLeast(args.role, "staff") &&
     !roleAtLeast(actorRole, "admin")
   ) {
-    throw new ORPCError("FORBIDDEN");
+    throw new AppError("FORBIDDEN");
   }
 
   if (args.operation === "suspend" || args.operation === "ban") {
     if (target.banned && target.banExpires === null) {
-      throw new ORPCError("BAD_REQUEST", {
+      throw new AppError("BAD_REQUEST", {
         message:
           args.operation === "suspend"
             ? "This account is permanently banned. Unban it before suspending."
@@ -137,7 +137,7 @@ export async function moderateUserTx(
         row.current !== null &&
         new Date(row.current).getTime() > new Date(row.next).getTime()
       ) {
-        throw new ORPCError("FORBIDDEN", { message: "Only staff can shorten a suspension." });
+        throw new AppError("FORBIDDEN", { message: "Only staff can shorten a suspension." });
       }
     }
     action = args.operation === "suspend" ? "user_suspended" : "user_banned";
@@ -146,7 +146,7 @@ export async function moderateUserTx(
     action = target.banExpires === null ? "user_unbanned" : "user_unsuspended";
   } else if (args.operation === "role") {
     if ((target.role ?? "user") === args.role) {
-      throw new ORPCError("BAD_REQUEST", {
+      throw new AppError("BAD_REQUEST", {
         message: "This account already has that role.",
       });
     }
@@ -247,7 +247,7 @@ export async function moderateUserTx(
   const banExpires =
     updated.rows[0]?.ban_expires == null ? null : new Date(updated.rows[0].ban_expires);
   if (args.operation === "suspend" && !banExpires) {
-    throw new ORPCError("INTERNAL_SERVER_ERROR", {
+    throw new AppError("INTERNAL_SERVER_ERROR", {
       message: "Failed to set the suspension expiry.",
     });
   }

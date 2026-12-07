@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { conversation, conversationParticipant } from "@my-tuums/db/schema";
@@ -25,9 +25,9 @@ export interface CreateGroupArgs {
 
 export async function createGroup(db: PgDatabase, args: CreateGroupArgs) {
   const ids = [...new Set(args.recipientIds)];
-  if (ids.includes(args.creatorId)) throw new ORPCError("BAD_REQUEST");
+  if (ids.includes(args.creatorId)) throw new AppError("BAD_REQUEST");
   if (ids.length === 0 || ids.length > GROUP_MEMBER_LIMIT - 1) {
-    throw new ORPCError("BAD_REQUEST");
+    throw new AppError("BAD_REQUEST");
   }
   const id = args.conversationId ?? crypto.randomUUID();
 
@@ -45,7 +45,7 @@ export async function createGroup(db: PgDatabase, args: CreateGroupArgs) {
           (select count(*) from "user" where id = any(${sql.param(ids)})) as recipients`);
       const row = checked.rows[0];
       if (!row?.creator_eligible || row.recipients !== ids.length || !row.budget_ok) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: "Cannot create this group. Check the recipients or try again later.",
         });
       }
@@ -104,7 +104,7 @@ export async function inviteToGroup(
     db.transaction(async (tx) => {
       await lockUsers(tx, [args.actorId, args.userId]);
       if (!(await lockGroupConversation(tx, args.conversationId, args.actorId))) {
-        throw new ORPCError("NOT_FOUND");
+        throw new AppError("NOT_FOUND");
       }
 
       const [existing] = await tx
@@ -138,7 +138,7 @@ export async function inviteToGroup(
                 or departed_at > clock_timestamp() - interval '1 day')) as clear`);
       const row = checked.rows[0];
       if (!row?.target_exists || !row.budget_ok || !row.room || !row.clear) {
-        throw new ORPCError("TOO_MANY_REQUESTS", {
+        throw new AppError("TOO_MANY_REQUESTS", {
           message:
             "This invitation is unavailable. The group may be full; otherwise try again later.",
         });
@@ -183,7 +183,7 @@ export async function joinGroup(
         where id = ${args.conversationId} and kind = 'group'
         for no key update`);
       if (!locked.rows[0]) {
-        throw new ORPCError("CONFLICT", {
+        throw new AppError("CONFLICT", {
           message: "This invitation is no longer available or the group is full.",
         });
       }
@@ -234,7 +234,7 @@ export async function joinGroup(
       if (row?.membership === "invited" && row.blocked === true && !confirmBlocked) {
         return { conversationId: args.conversationId, requiresConfirmation: true };
       }
-      throw new ORPCError("CONFLICT", {
+      throw new AppError("CONFLICT", {
         message: "This invitation is no longer available or the group is full.",
       });
     }),
@@ -249,7 +249,7 @@ export async function renameGroup(
     db.transaction(async (tx) => {
       await lockUsers(tx, [args.actorId]);
       if (!(await lockGroupConversation(tx, args.conversationId, args.actorId))) {
-        throw new ORPCError("NOT_FOUND");
+        throw new AppError("NOT_FOUND");
       }
       await tx
         .update(conversation)
@@ -265,7 +265,7 @@ async function depart(db: PgDatabase, conversationId: string, actorId: string, t
     db.transaction(async (tx) => {
       await lockUsers(tx, actorId === targetId ? [actorId] : [actorId, targetId]);
       if (!(await lockGroupConversation(tx, conversationId, actorId))) {
-        throw new ORPCError("NOT_FOUND");
+        throw new AppError("NOT_FOUND");
       }
 
       const rows = await tx
@@ -283,7 +283,7 @@ async function depart(db: PgDatabase, conversationId: string, actorId: string, t
           ),
         )
         .returning({ userId: conversationParticipant.userId });
-      if (!rows[0]) throw new ORPCError("NOT_FOUND");
+      if (!rows[0]) throw new AppError("NOT_FOUND");
       return { conversationId };
     }),
   );

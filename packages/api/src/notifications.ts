@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
@@ -197,7 +197,7 @@ export async function deleteNotification(
     .delete(notification)
     .where(and(eq(notification.id, id), eq(notification.recipientId, viewerId)))
     .returning({ id: notification.id });
-  if (deleted.length === 0) throw new ORPCError("NOT_FOUND");
+  if (deleted.length === 0) throw new AppError("NOT_FOUND");
   return { success: true as const, id };
 }
 

@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, desc, eq } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { moderationAction, post } from "@my-tuums/db/schema";
@@ -36,14 +36,14 @@ async function previewActionId(
   input: { token?: string; postId?: string },
 ): Promise<string> {
   if ((input.token ? 1 : 0) + (input.postId ? 1 : 0) !== 1) {
-    throw new ORPCError("BAD_REQUEST", {
+    throw new AppError("BAD_REQUEST", {
       message: "Provide either an appeal link or the removed post.",
     });
   }
   if (input.token) {
     const payload = await appealToken.verify(input.token);
     if (!payload) {
-      throw new ORPCError("BAD_REQUEST", {
+      throw new AppError("BAD_REQUEST", {
         message: "This appeal link is invalid or has expired.",
       });
     }
@@ -62,7 +62,7 @@ async function previewActionId(
     .orderBy(desc(moderationAction.createdAt), desc(moderationAction.id))
     .limit(1);
   if (!removal) {
-    throw new ORPCError("NOT_FOUND", { message: "This post has no removal to appeal." });
+    throw new AppError("NOT_FOUND", { message: "This post has no removal to appeal." });
   }
   return removal.id;
 }
@@ -88,10 +88,10 @@ export async function previewAppeal(
     .from(moderationAction)
     .where(eq(moderationAction.id, actionId))
     .limit(1);
-  if (!action) throw new ORPCError("BAD_REQUEST", { message: APPEAL_LINK_INVALID });
+  if (!action) throw new AppError("BAD_REQUEST", { message: APPEAL_LINK_INVALID });
   const targetUserId = await appealActionTargetUser(db, action);
   if (!targetUserId || targetUserId !== viewerId) {
-    throw new ORPCError("BAD_REQUEST", { message: APPEAL_LINK_INVALID });
+    throw new AppError("BAD_REQUEST", { message: APPEAL_LINK_INVALID });
   }
   if (action.targetType !== "post") return { post: null };
   const [target] = await db

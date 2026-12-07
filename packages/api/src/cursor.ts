@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { z } from "zod";
 import { CURSOR_ID_MAX_LENGTH, CURSOR_MAX_ENCODED_LENGTH } from "./constants.js";
 
@@ -45,7 +45,7 @@ function isCanonicalBase64Url(raw: string): boolean {
 /** The shared malformed-cursor refusal and payload validation every decode starts with. */
 function decodeCursorPayload<T>(raw: string, schema: z.ZodType<T>): T {
   if (raw.length > CURSOR_MAX_ENCODED_LENGTH || !isCanonicalBase64Url(raw)) {
-    throw new ORPCError("BAD_REQUEST", { message: "Malformed pagination cursor." });
+    throw new AppError("BAD_REQUEST", { message: "Malformed pagination cursor." });
   }
 
   let parsed: unknown;
@@ -54,16 +54,16 @@ function decodeCursorPayload<T>(raw: string, schema: z.ZodType<T>): T {
     // Postgres cannot bind a NUL (22021). It can arrive as a literal or as a
     // JSON escape, so refuse both before any codec or query sees it.
     if (json.includes("\u0000") || json.includes("\\u0000")) {
-      throw new ORPCError("BAD_REQUEST", { message: "Malformed pagination cursor." });
+      throw new AppError("BAD_REQUEST", { message: "Malformed pagination cursor." });
     }
     parsed = JSON.parse(json);
   } catch {
-    throw new ORPCError("BAD_REQUEST", { message: "Malformed pagination cursor." });
+    throw new AppError("BAD_REQUEST", { message: "Malformed pagination cursor." });
   }
 
   const result = schema.safeParse(parsed);
   if (!result.success) {
-    throw new ORPCError("BAD_REQUEST", { message: "Malformed pagination cursor." });
+    throw new AppError("BAD_REQUEST", { message: "Malformed pagination cursor." });
   }
 
   return result.data;
@@ -263,7 +263,7 @@ export function createGameCursorCodec() {
     decode(raw: string, sort: GameSort): DecodedGameCursor {
       const data = decodeCursorPayload(raw, gameCursorPayload);
       if (data.sort !== sort) {
-        throw new ORPCError("BAD_REQUEST", { message: "Malformed pagination cursor." });
+        throw new AppError("BAD_REQUEST", { message: "Malformed pagination cursor." });
       }
       return {
         sort,

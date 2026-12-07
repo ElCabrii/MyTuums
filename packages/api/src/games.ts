@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, or, sql, type SQL } from "drizzle-orm";
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import type { PgDatabase } from "@my-tuums/db";
 import { follow, game, gameFavorite, user } from "@my-tuums/db/schema";
 import {
@@ -252,7 +252,7 @@ export async function setGameFavorite(
   favorited: boolean,
 ) {
   if (containsNullCharacter(slug)) {
-    throw new ORPCError("NOT_FOUND", { message: "No such game." });
+    throw new AppError("NOT_FOUND", { message: "No such game." });
   }
 
   // Two trips, deliberately. The count is maintained by a trigger that runs
@@ -277,7 +277,7 @@ export async function setGameFavorite(
     .from(game)
     .where(eq(game.slug, slug))
     .limit(1);
-  if (!row) throw new ORPCError("NOT_FOUND", { message: "No such game." });
+  if (!row) throw new AppError("NOT_FOUND", { message: "No such game." });
   return { slug, favoriteCount: row.favoriteCount, viewerHasFavoritedGame: favorited };
 }
 
@@ -290,7 +290,7 @@ export async function listGameFavorites(
     .from(user)
     .where(and(eq(user.username, normalizeUsername(args.username)), visibleUser(args.viewerId)))
     .limit(1);
-  if (!owner) throw new ORPCError("NOT_FOUND", { message: "No such user." });
+  if (!owner) throw new AppError("NOT_FOUND", { message: "No such user." });
 
   if (owner.isPrivate && owner.id !== args.viewerId) {
     const [edge] = await db

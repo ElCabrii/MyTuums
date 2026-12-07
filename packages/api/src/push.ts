@@ -1,7 +1,7 @@
 import { and, eq, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { pushSubscription, session } from "@my-tuums/db/schema";
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { withTransactionRetry, isUniqueViolation } from "./transactions.js";
 
 /**
@@ -34,7 +34,7 @@ export async function subscribePush(
   },
 ) {
   if (!args.publicKey || args.applicationServerKey !== args.publicKey) {
-    throw new ORPCError("PRECONDITION_FAILED");
+    throw new AppError("PRECONDITION_FAILED");
   }
   try {
     return await withTransactionRetry(() =>
@@ -48,7 +48,7 @@ export async function subscribePush(
               sql`${pushSubscription.sessionId} <> ${args.sessionId}`,
             ),
           );
-        if (existing) throw new ORPCError("CONFLICT");
+        if (existing) throw new AppError("CONFLICT");
 
         const [active] = await tx
           .select({ id: session.id })
@@ -62,7 +62,7 @@ export async function subscribePush(
           )
           // A logout cannot delete the login, nor a second opt-in pass, before this commits.
           .for("update");
-        if (!active) throw new ORPCError("UNAUTHORIZED");
+        if (!active) throw new AppError("UNAUTHORIZED");
 
         // Replacing an endpoint discards its queued work; retrying the same
         // opt-in preserves it.
@@ -91,7 +91,7 @@ export async function subscribePush(
       }),
     );
   } catch (error) {
-    if (error instanceof Error && isUniqueViolation(error)) throw new ORPCError("CONFLICT");
+    if (error instanceof Error && isUniqueViolation(error)) throw new AppError("CONFLICT");
     throw error;
   }
 }
