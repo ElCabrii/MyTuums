@@ -22,6 +22,8 @@ export default tseslint.config(
       "apps/web/src/paraglide/**",
       "apps/branding/src/paraglide/**",
       "packages/db/drizzle/**",
+      // openapi-generator output for the native clients (scripts/generate-native-clients.sh)
+      "clients/**",
       "e2e/test-results/**",
       "e2e/playwright-report/**",
     ],
