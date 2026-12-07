@@ -3,7 +3,6 @@ import { afterAll, beforeAll, it } from "vitest";
 import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { createAuth } from "@my-tuums/auth";
-import { createPgAuth } from "@my-tuums/auth/pg";
 import { createDatabase } from "@my-tuums/db";
 import {
   conversation as d1Conversation,
@@ -161,7 +160,7 @@ it("reports statements per request on D1 and Postgres", async () => {
     secret,
     sendEmail: () => Promise.resolve(),
   });
-  const pgAuth = createPgAuth({
+  const pgAuth = createAuth({
     db: pgCounter.db,
     origin: webOrigin,
     secret,

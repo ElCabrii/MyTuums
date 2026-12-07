@@ -1,4 +1,4 @@
-import { createPgAuth } from "@my-tuums/auth/pg";
+import { createAuth } from "@my-tuums/auth";
 import { createTestAuth, testHelpers as resolveTestHelpers } from "@my-tuums/auth/testing";
 import type { OutgoingEmail } from "@my-tuums/auth";
 import { createPgTestDatabase } from "@my-tuums/db/pg/testing";
@@ -44,7 +44,7 @@ function createMemoryAuthStorage() {
   });
 }
 
-export const auth = createPgAuth({
+export const auth = createAuth({
   db,
   origin: webOrigin,
   secret,
@@ -56,7 +56,7 @@ export const auth = createPgAuth({
     return Promise.resolve();
   },
 });
-export const authTest = createTestAuth(db, webOrigin, secret, "pg");
+export const authTest = createTestAuth(db, webOrigin, secret);
 export const testHelpers = () => resolveTestHelpers(authTest);
 
 let closing: Promise<void> | undefined;

@@ -6,8 +6,8 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, lastLoginMethod, oneTap, twoFactor, username } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { i18n } from "@better-auth/i18n";
-import type { Database } from "@my-tuums/db";
-import { stampJoinBadges } from "@my-tuums/db/stamp-join-badges";
+import type { PgDatabase } from "@my-tuums/db/pg";
+import { stampJoinBadgesPg } from "@my-tuums/db/pg/stamp-join-badges";
 import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
 import { shortenedName, validateProfileFieldsHook, type ImageWritePolicy } from "./profile.js";
@@ -89,12 +89,17 @@ const validateUserCreate = async (
 };
 
 export interface AuthOptions {
-  db: Database;
+  db: PgDatabase;
   origin: string;
   secret: string;
   sendEmail: (email: OutgoingEmail) => Promise<void>;
   rateLimitEnabled?: boolean;
-  rateLimitStorage?: AuthRateLimitStorage;
+  /**
+   * REQUIRED: the Postgres schema has no `rate_limit` table, so passing
+   * Better Auth's database storage would fail at the first limited request.
+   * Callers pass the Durable Object-backed storage they already build.
+   */
+  rateLimitStorage: AuthRateLimitStorage;
   providers?: { google?: OAuthCredentials; discord?: OAuthCredentials; twitch?: OAuthCredentials };
   /**
    * While MAINTENANCE_MODE is `writes-blocked`, a session read must not
@@ -104,12 +109,12 @@ export interface AuthOptions {
   disableSessionRefresh?: boolean;
 }
 
-/** Bind auth to this environment's database, origin and mail transport. */
+/** Bind auth to this environment's Postgres database, origin and mail transport. */
 export function createAuth({ db, ...options }: AuthOptions) {
   return configureAuth({
     ...options,
-    database: drizzleAdapter(db, { provider: "sqlite" }),
-    onUserCreated: (id) => stampJoinBadges(db, id),
+    database: drizzleAdapter(db, { provider: "pg" }),
+    onUserCreated: (id) => stampJoinBadgesPg(db, id),
   });
 }
 
@@ -124,9 +129,10 @@ export function configureAuth({
   disableSessionRefresh = false,
   database,
   onUserCreated,
-}: Omit<AuthOptions, "db"> & {
+}: Omit<AuthOptions, "db" | "rateLimitStorage"> & {
   database: ReturnType<typeof drizzleAdapter>;
   onUserCreated: (id: string) => Promise<void>;
+  rateLimitStorage?: AuthRateLimitStorage;
 }) {
   const passkeyRpId = new URL(webOrigin).hostname;
   const { socialProviders, trustedProviders } = createSocialProviders(providers);

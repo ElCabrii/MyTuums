@@ -1,5 +1,5 @@
 import type { OutgoingEmail } from "@my-tuums/auth";
-import { createPgAuth } from "@my-tuums/auth/pg";
+import { createAuth } from "@my-tuums/auth";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import {
   createAppealTokenSigner,
@@ -56,7 +56,7 @@ async function application(env: Env) {
   return createWorkerApplicationPg({
     connectionString: env.DATABASE_URL,
     createAuth: (db) =>
-      createPgAuth({
+      createAuth({
         db,
         origin: E2E_WEB_ORIGIN,
         secret: E2E_AUTH_SECRET,

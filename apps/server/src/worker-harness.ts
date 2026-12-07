@@ -195,7 +195,7 @@ export async function createPgWorker(
       );
     },
     async mintSessionCookie(): Promise<string> {
-      const auth = createTestAuth(database.database, "https://mytuums.com", pgWorkerSecret, "pg");
+      const auth = createTestAuth(database.database, "https://mytuums.com", pgWorkerSecret);
       const helpers = await resolveTestHelpers(auth);
       const created = helpers.createUser({
         email: "pg-worker@example.test",

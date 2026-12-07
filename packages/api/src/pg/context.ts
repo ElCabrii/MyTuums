@@ -1,5 +1,5 @@
 import type { OutgoingEmail } from "@my-tuums/auth";
-import type { PgAuth } from "@my-tuums/auth/pg";
+import type { Auth } from "@my-tuums/auth";
 import type { PgDatabase } from "@my-tuums/db/pg";
 import type { LinkFetchTransport } from "../link-card-http.js";
 import type { MessageNotifier } from "../message-events.js";
@@ -10,7 +10,7 @@ import type { VideoUploads } from "./video-uploads.js";
 
 import type { AppealTokenSigner } from "../appeal-token.js";
 
-type Session = Awaited<ReturnType<PgAuth["api"]["getSession"]>>;
+type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
 
 /** The session user shared by the procedure authorization middleware. */
 export type SessionUser = NonNullable<Session>["user"];
@@ -63,7 +63,7 @@ export async function createContext({
   requestId,
   ...services
 }: ApiServices & {
-  auth: Pick<PgAuth, "api">;
+  auth: Pick<Auth, "api">;
   headers: Headers;
   requestId: string;
 }): Promise<Context> {

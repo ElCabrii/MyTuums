@@ -21,7 +21,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { testUtils, username } from "better-auth/plugins";
-import type { Database } from "@my-tuums/db";
 import type { PgDatabase } from "@my-tuums/db/pg";
 
 import {
@@ -32,17 +31,12 @@ import {
 } from "./rules.js";
 
 /** The test-only Better Auth instance, carrying the privileged testUtils helpers (file header explains why). */
-export function createTestAuth(
-  db: Database | PgDatabase,
-  webOrigin: string,
-  secret: string,
-  provider: "sqlite" | "pg" = "sqlite",
-) {
+export function createTestAuth(db: PgDatabase, webOrigin: string, secret: string) {
   return betterAuth({
     baseURL: webOrigin,
     secret,
     appName: "MyTuums",
-    database: drizzleAdapter(db, { provider }),
+    database: drizzleAdapter(db, { provider: "pg" }),
     emailAndPassword: { enabled: true },
 
     // Same additionalFields as production (./index.ts), for the same reason

@@ -12,7 +12,7 @@ import {
   game,
   gameFavorite,
 } from "@my-tuums/db/pg/schema";
-import { createPgAuth } from "@my-tuums/auth/pg";
+import { createAuth } from "@my-tuums/auth";
 import type { AuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 import type { OutgoingEmail } from "@my-tuums/auth";
@@ -20,12 +20,12 @@ import type { OutgoingEmail } from "@my-tuums/auth";
 /**
  * Part 1 of plan 002: the real auth configuration over the Drizzle `pg`
  * adapter and the new tables. This is the production instance
- * (`createPgAuth` → `configureAuth`), not the test fixture instance, so every
+ * (`createAuth` → `configureAuth`), not the test fixture instance, so every
  * rule and plugin the app ships with is exercised.
  */
 
 let pg: PgTestDatabase;
-let auth: ReturnType<typeof createPgAuth>;
+let auth: ReturnType<typeof createAuth>;
 let db: ReturnType<typeof createPgDatabase>;
 const emails: OutgoingEmail[] = [];
 
@@ -102,7 +102,7 @@ async function signIn(email: string, pass = password) {
 beforeAll(async () => {
   pg = await createPgTestDatabase();
   db = createPgDatabase(pg.pool);
-  auth = createPgAuth({
+  auth = createAuth({
     db,
     origin: webOrigin,
     secret,

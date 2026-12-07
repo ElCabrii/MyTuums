@@ -1,5 +1,5 @@
 import type { OutgoingEmail } from "@my-tuums/auth";
-import { createPgAuth } from "@my-tuums/auth/pg";
+import { createAuth } from "@my-tuums/auth";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { createRequestScope } from "@my-tuums/db/pg/request-database";
 import {
@@ -22,7 +22,7 @@ interface Env {
 }
 
 let scope: ReturnType<typeof createRequestScope> | undefined;
-let auth: ReturnType<typeof createPgAuth> | undefined;
+let auth: ReturnType<typeof createAuth> | undefined;
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = "https://auth-private.example.test";
@@ -54,7 +54,7 @@ export default {
     }
     // One connection per request, exactly as the application Worker runs it.
     scope ??= createRequestScope(env.DATABASE_URL, { applicationName: "mytuums-app" });
-    auth ??= createPgAuth({
+    auth ??= createAuth({
       db: scope.db,
       origin,
       secret: "native-auth-email-test-secret-at-least-32-chars",

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createEmailSender } from "@my-tuums/auth";
-import { createPgAuth } from "@my-tuums/auth/pg";
+import { createAuth } from "@my-tuums/auth";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import {
   createAppealTokenSigner,
@@ -71,7 +71,7 @@ async function application(env: PgApplicationEnv) {
     connectionString,
     webOrigin: config.WEB_ORIGIN,
     createAuth: (db) =>
-      createPgAuth({
+      createAuth({
         db,
         origin: config.WEB_ORIGIN,
         secret: config.BETTER_AUTH_SECRET,

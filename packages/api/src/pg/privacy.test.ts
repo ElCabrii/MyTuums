@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createPgDatabase } from "@my-tuums/db/pg";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
-import { createPgAuth } from "@my-tuums/auth/pg";
+import { createAuth } from "@my-tuums/auth";
 import type { AuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 import type { OutgoingEmail } from "@my-tuums/auth";
@@ -24,7 +24,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let pgDb: PgTestDatabase;
 let db: ReturnType<typeof createPgDatabase>;
-let auth: ReturnType<typeof createPgAuth>;
+let auth: ReturnType<typeof createAuth>;
 let target: string;
 let follower: string;
 let headers: Headers;
@@ -89,7 +89,7 @@ async function followState(): Promise<{ edge: boolean; request: number; isPrivat
 beforeAll(async () => {
   pgDb = await createPgTestDatabase();
   db = createPgDatabase(pgDb.pool);
-  auth = createPgAuth({
+  auth = createAuth({
     db,
     origin: "http://localhost:3001",
     secret: "vitest-privacy-secret-at-least-32-chars",

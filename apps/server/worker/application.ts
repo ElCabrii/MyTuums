@@ -1,4 +1,4 @@
-import type { PgAuth } from "@my-tuums/auth/pg";
+import type { Auth } from "@my-tuums/auth";
 import { pingDb, type PgDatabase } from "@my-tuums/db/pg";
 import { createRequestScope } from "@my-tuums/db/pg/request-database";
 import {
@@ -23,7 +23,7 @@ import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
 import { createWorkerApiPg } from "./api.js";
 import { createWorkerMediaResolver } from "./media.js";
 
-type Session = Awaited<ReturnType<PgAuth["api"]["getSession"]>>;
+type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
 
 /**
  * The Postgres twin of `createWorkerApplication`: services and auth are built
@@ -32,7 +32,7 @@ type Session = Awaited<ReturnType<PgAuth["api"]["getSession"]>>;
 export async function createWorkerApplicationPg(
   options: Omit<ApiServices, "db" | "videoUploads" | "videoJobs"> & {
     connectionString: string;
-    createAuth: (db: PgDatabase) => PgAuth;
+    createAuth: (db: PgDatabase) => Auth;
     videoWorkflow: JobWorkflow | null;
     /** The per-user SSE hub behind `GET /events/messages`. */
     messageHub: DurableObjectNamespace;
