@@ -40,14 +40,19 @@ docker run --rm --user "$(id -u):$(id -g)" \
   -g rust -i /spec/openapi.json -o /out/rust \
   --additional-properties packageName=mytuums_client,library=reqwest
 
+# Each compile proves the client builds, then drops its (root-owned) build
+# output so the sources stay the only thing on disk.
 echo "== compiling the Swift client (swift:6.4)"
 docker run --rm -v "$PWD/$OUT/swift:/app" -w /app swift:6.4 swift build
+docker run --rm -v "$PWD/$OUT/swift:/app" -w /app alpine:latest rm -rf /app/.build
 
 echo "== compiling the Kotlin client (gradle:8.14-jdk17)"
 docker run --rm -v "$PWD/$OUT/kotlin:/app" -w /app gradle:8.14-jdk17 \
   gradle build -x test --no-daemon --console=plain
+docker run --rm -v "$PWD/$OUT/kotlin:/app" -w /app alpine:latest rm -rf /app/build /app/.gradle
 
 echo "== compiling the Rust client (rust:1.100)"
 docker run --rm -v "$PWD/$OUT/rust:/app" -w /app rust:1.100 cargo build
+docker run --rm -v "$PWD/$OUT/rust:/app" -w /app alpine:latest rm -rf /app/target
 
 echo "== all three native clients generated and compiled: $OUT/{swift,kotlin,rust}"
