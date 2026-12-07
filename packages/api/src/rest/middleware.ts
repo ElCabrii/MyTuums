@@ -231,6 +231,8 @@ export function noNulInput(): MiddlewareHandler<RestEnv> {
         // Not JSON — the route's validator refuses it with 400 anyway.
       }
     }
+    // SAFETY: `input` is built above only from string maps and a JSON object,
+    // which is exactly the InputTree shape containsNul walks.
     if (containsNul(input as InputTree)) {
       throw new AppError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
     }
