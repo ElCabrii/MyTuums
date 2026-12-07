@@ -1,6 +1,6 @@
 import { eq, sql, type SQLWrapper } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { conversation, conversationParticipant, user } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { conversation, conversationParticipant, user } from "@my-tuums/db/schema";
 import { GROUP_MEMBER_LIMIT } from "../constants.js";
 import { publishMessageEvent, type MessageNotifier } from "../message-events.js";
 import { bannedOf, blockedBetween } from "./visibility.js";

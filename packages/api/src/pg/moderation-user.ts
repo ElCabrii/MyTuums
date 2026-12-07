@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { sql } from "drizzle-orm";
-import { user } from "@my-tuums/db/pg/schema";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import { user } from "@my-tuums/db/schema";
+import type { PgDatabase } from "@my-tuums/db";
 
 import { canManageRole, roleAtLeast } from "../roles.js";
 import type { UserRole } from "../roles.js";

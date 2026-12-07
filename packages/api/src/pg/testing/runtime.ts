@@ -1,7 +1,7 @@
 import { createAuth } from "@my-tuums/auth";
 import { createTestAuth, testHelpers as resolveTestHelpers } from "@my-tuums/auth/testing";
 import type { OutgoingEmail } from "@my-tuums/auth";
-import { createPgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgTestDatabase } from "@my-tuums/db/testing";
 import { afterAll } from "vitest";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { createAppealTokenSigner } from "../../appeal-token.js";

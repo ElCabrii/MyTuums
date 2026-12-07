@@ -1,7 +1,7 @@
 import { getTableName, sql, type AnyColumn, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { post, postAttachment, user, video } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { post, postAttachment, user, video } from "@my-tuums/db/schema";
 import { USER_ROLES } from "../roles.js";
 import { mediaVariantKeys } from "../constants.js";
 import { mediaPathFor } from "../image.js";

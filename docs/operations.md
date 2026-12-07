@@ -314,7 +314,6 @@ deployment; never undo a schema change by hand. D1 applies all waiting migration
 together or none. A failed run reports only a SQLite error code, never the file or
 SQL.
 
-`packages/db/drizzle/` is frozen PostgreSQL history; nothing reads or applies it.
 
 ## Observability
 

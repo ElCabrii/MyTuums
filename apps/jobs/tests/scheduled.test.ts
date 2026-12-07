@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
 import { describe, expect, it } from "vitest";
-import { createPgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgTestDatabase } from "@my-tuums/db/testing";
 
 /**
  * The minute job on Postgres. With maintenance mode on it must return before

@@ -1,6 +1,6 @@
 import type { OutgoingEmail } from "@my-tuums/auth";
 import type { Auth } from "@my-tuums/auth";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import type { LinkFetchTransport } from "../link-card-http.js";
 import type { MessageNotifier } from "../message-events.js";
 import type { RateLimiter } from "../rate-limit.js";

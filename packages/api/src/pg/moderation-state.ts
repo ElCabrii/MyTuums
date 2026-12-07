@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { moderationAction, post, user } from "@my-tuums/db/pg/schema";
+import { moderationAction, post, user } from "@my-tuums/db/schema";
 
 /**
  * The Postgres twin of `../moderation-action-state.ts`: what an audit row's

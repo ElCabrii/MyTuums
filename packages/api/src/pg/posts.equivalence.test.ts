@@ -24,9 +24,9 @@ import {
   video as d1Video,
   linkCard as d1LinkCard,
 } from "@my-tuums/db/schema";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import * as pg from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import * as pg from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { publicPostHead as publicPostHeadD1 } from "../public-post-head.js";
 import { canViewPostMedia as canViewPostMediaD1 } from "../post-media.js";
 import { resolveLinkCard } from "../link-card.js";

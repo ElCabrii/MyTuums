@@ -3,7 +3,7 @@ import {
   ensureDevelopmentService,
   developmentDatabaseUrl,
   prepareDevelopmentDatabase,
-} from "@my-tuums/db/pg/development";
+} from "@my-tuums/db/development";
 import { createDevelopmentPlatform } from "./development-platform.js";
 
 const directory = fileURLToPath(new URL("../.wrangler/development", import.meta.url));

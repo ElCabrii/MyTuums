@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { EmailDeliveryError, type EmailLocale } from "@my-tuums/auth/email";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { moderationEmail, user } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { moderationEmail, user } from "@my-tuums/db/schema";
 import type { AppealTokenSigner } from "../appeal-token.js";
 import type { EmailSender } from "../context.js";
 import { moderationEmailContent, renderModerationEmail } from "../moderation-email-content.js";

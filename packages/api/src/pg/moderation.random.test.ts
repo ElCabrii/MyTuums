@@ -9,9 +9,9 @@ import {
   report as d1Report,
   user as d1User,
 } from "@my-tuums/db/schema";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import * as pg from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import * as pg from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db } from "../testing/runtime.js";
 import {
   contextFor,

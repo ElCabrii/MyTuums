@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import {
   feedRankSnapshot,
   follow,
@@ -12,7 +12,7 @@ import {
   postRepost,
   user,
   type FeedRankSnapshotItem,
-} from "@my-tuums/db/pg/schema";
+} from "@my-tuums/db/schema";
 import {
   FEED_RANK_HISTORY_LIMIT,
   FEED_RANK_MAX_SNAPSHOTS_PER_VIEWER,

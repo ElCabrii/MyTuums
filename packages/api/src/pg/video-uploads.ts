@@ -1,6 +1,6 @@
 import { and, desc, eq, notInArray, sql } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { video, videoCleanup, videoSubmission } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
 import { VIDEO_MAX_BYTES, VIDEO_MAX_UNFINISHED_UPLOADS } from "../constants.js";
 import type { StreamService } from "../stream.js";
 import type { JobDispatcher } from "./jobs.js";

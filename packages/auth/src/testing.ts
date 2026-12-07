@@ -21,7 +21,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { testUtils, username } from "better-auth/plugins";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 
 import {
   isAllowedUsernameCharset,

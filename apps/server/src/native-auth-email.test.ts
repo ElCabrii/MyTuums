@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Miniflare, type WorkerdStructuredLog } from "miniflare";
 import { expect, it } from "vitest";
 import { z } from "zod";
-import { createPgAppRole, createPgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgAppRole, createPgTestDatabase } from "@my-tuums/db/testing";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 
 const emailSchema = z.object({ subject: z.string(), html: z.string(), text: z.string() });

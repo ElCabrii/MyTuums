@@ -1,6 +1,6 @@
 import type { Auth } from "@my-tuums/auth";
-import { pingDb, type PgDatabase } from "@my-tuums/db/pg";
-import { createRequestScope } from "@my-tuums/db/pg/request-database";
+import { pingDb, type PgDatabase } from "@my-tuums/db";
+import { createRequestScope } from "@my-tuums/db/request-database";
 import {
   type ApiServices,
   canViewGameCoverMedia,

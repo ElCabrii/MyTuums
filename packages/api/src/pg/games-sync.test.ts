@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import { game, mediaIntent } from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import { game, mediaIntent } from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import type { IgdbGameRow, IgdbTransport, TwitchTopGame } from "../igdb.js";
 import { GAMES_CATALOG_SIZE, GAMES_TWITCH_SIZE } from "../constants.js";
 import type { ObjectStorage } from "../object-storage.js";

@@ -1,6 +1,6 @@
 import { sql, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { follow, post, user, userBlock } from "@my-tuums/db/pg/schema";
+import { follow, post, user, userBlock } from "@my-tuums/db/schema";
 
 /**
  * The Postgres twin of `../visibility.ts`: the one filter every surface

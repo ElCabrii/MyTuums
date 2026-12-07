@@ -2,14 +2,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import { copyD1ToPg } from "@my-tuums/db/pg/copy";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import { copyD1ToPg } from "@my-tuums/db/copy";
 import {
   createCopierTestDatabase,
   copyTestUrl,
   createD1SourceFile,
-} from "@my-tuums/db/pg/copy/testing";
-import type { PgTestDatabase } from "@my-tuums/db/pg/testing";
+} from "@my-tuums/db/copy/testing";
+import type { PgTestDatabase } from "@my-tuums/db/testing";
 import { getProfileByUsername } from "./users.js";
 import { listPosts, getThread } from "./posts.js";
 import { listConversations } from "./messages.js";

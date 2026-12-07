@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { drizzle } from "drizzle-orm/node-postgres";
-import * as pgSchema from "@my-tuums/db/pg/schema";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import * as pgSchema from "@my-tuums/db/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { getMessageThread, listConversations, messageUnreadCount } from "./messages.js";
 import { listNotifications } from "./notifications.js";
 import { deliverPushNotifications } from "./push-delivery.js";

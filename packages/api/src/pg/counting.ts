@@ -1,8 +1,8 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import * as schema from "@my-tuums/db/pg/schema";
-import type { PgTestDatabase } from "@my-tuums/db/pg/testing";
+import type { PgDatabase } from "@my-tuums/db";
+import * as schema from "@my-tuums/db/schema";
+import type { PgTestDatabase } from "@my-tuums/db/testing";
 
 /**
  * A Postgres database handle that counts round trips. Each `query` on the

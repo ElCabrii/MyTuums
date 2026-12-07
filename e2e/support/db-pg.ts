@@ -7,7 +7,7 @@ import { E2E_AUTH_SECRET } from "../constants.js";
 import { assertTestPlatform, testPgDatabase, testPlatform } from "./platform.js";
 import { legalConsentBody } from "./users";
 
-const schemaModulePromise = import("@my-tuums/db/pg/schema");
+const schemaModulePromise = import("@my-tuums/db/schema");
 async function getDb() {
   return testPgDatabase();
 }

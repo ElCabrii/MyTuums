@@ -4,15 +4,15 @@ import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import type { Workflow } from "@cloudflare/workers-types";
 import { z } from "zod";
-import { createPgPool } from "@my-tuums/db/pg";
+import { createPgPool } from "@my-tuums/db";
 import {
   DEVELOPMENT_DATABASE,
   assertDevelopmentDatabaseName,
   assertDevelopmentHost,
   developmentDatabaseUrl,
   prepareDevelopmentDatabase,
-} from "@my-tuums/db/pg/development";
-import { pgTestAdminUrl } from "@my-tuums/db/pg/testing";
+} from "@my-tuums/db/development";
+import { pgTestAdminUrl } from "@my-tuums/db/testing";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 import { createDevelopmentPlatform } from "./development-platform.js";
 

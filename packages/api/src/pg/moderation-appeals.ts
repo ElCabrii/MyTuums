@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { moderationAction, post } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { moderationAction, post } from "@my-tuums/db/schema";
 import type { AppealTokenSigner } from "../appeal-token.js";
 import { postAttachmentsSelection } from "./post-media.js";
 

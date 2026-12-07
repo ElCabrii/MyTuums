@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNull, not, sql } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { game, post, user } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { game, post, user } from "@my-tuums/db/schema";
 import { containsNullCharacter } from "@my-tuums/auth/rules";
 import { z } from "zod";
 import { SEARCH_PAGE_SIZE, SEARCH_PAGE_SIZE_MAX, SEARCH_QUERY_MAX_LENGTH } from "../constants.js";

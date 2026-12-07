@@ -6,7 +6,7 @@
  * exactly one place that knows how to safely wipe the test database and mint
  * a real session.
  */
-import { promoteUserPg } from "@my-tuums/db/pg/promote";
+import { promoteUserPg } from "@my-tuums/db/promote";
 import { badgeTierEffect } from "../badge-stamping.js";
 import { moderateUser } from "../moderation-user.js";
 import {
@@ -17,7 +17,7 @@ import {
   compatibilityVersions,
   noteCompatibilityRun,
 } from "../game-catalog.js";
-import { grantFounderBadgePg } from "@my-tuums/db/pg/grant-founder-badge";
+import { grantFounderBadgePg } from "@my-tuums/db/grant-founder-badge";
 import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { beforeEach, vi } from "vitest";
@@ -34,7 +34,7 @@ import {
   report,
   session,
   user,
-} from "@my-tuums/db/pg/schema";
+} from "@my-tuums/db/schema";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 import type { EmailLocale } from "@my-tuums/auth";
 import { makeAppealUrl, type PendingEmail } from "../../moderation-actions.js";

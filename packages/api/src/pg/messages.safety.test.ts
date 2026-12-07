@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import * as schema from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import * as schema from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { mediaPathFor } from "../image.js";
 import { inviteToGroup, leaveGroup, removeGroupMember, renameGroup } from "./message-groups.js";
 import { canViewMessageMedia } from "./message-media.js";

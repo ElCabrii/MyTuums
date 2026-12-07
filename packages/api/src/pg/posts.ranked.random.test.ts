@@ -9,10 +9,10 @@ import {
   userBlock as d1Block,
 } from "@my-tuums/db/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import * as pgSchema from "@my-tuums/db/pg/schema";
-import * as pg from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import type { PgDatabase } from "@my-tuums/db";
+import * as pgSchema from "@my-tuums/db/schema";
+import * as pg from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db } from "../testing/runtime.js";
 import { createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
 import {

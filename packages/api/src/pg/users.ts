@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, not, sql, type AnyColumn } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { follow, followRequest, user, userBadge } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { follow, followRequest, user, userBadge } from "@my-tuums/db/schema";
 import { normalizeUsername, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@my-tuums/auth/rules";
 import { z } from "zod";
 import { displayProfileBadges } from "../badges.js";

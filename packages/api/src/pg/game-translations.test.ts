@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import { game, gameSummaryTranslation } from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import { game, gameSummaryTranslation } from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { getGameBySlug } from "./games.js";
 import { translateGameSummaries } from "./game-translations.js";
 import { upsertGames } from "./games-sync.js";

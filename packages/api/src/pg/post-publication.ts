@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq, not, sql, type SQL } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { post, postAttachment, user } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { post, postAttachment, user } from "@my-tuums/db/schema";
 import { claimPostMediaUpload } from "./post-media-upload.js";
 import { withTransactionRetry, type PgTx } from "./transactions.js";
 import { invisibleAuthorOf, privatePostHiddenOf } from "./visibility.js";

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { followUser } from "./follow-lifecycle.js";
 import { listGameFavorites, setGameFavorite } from "./games.js";
 import { sendMessage } from "./messages.js";

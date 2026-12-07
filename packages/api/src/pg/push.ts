@@ -1,6 +1,6 @@
 import { and, eq, ne, or, sql } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { pushSubscription, session } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { pushSubscription, session } from "@my-tuums/db/schema";
 import { ORPCError } from "@orpc/server";
 import { withTransactionRetry, isUniqueViolation } from "./transactions.js";
 

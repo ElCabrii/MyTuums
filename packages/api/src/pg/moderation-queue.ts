@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import {
   appeal,
   message,
@@ -10,7 +10,7 @@ import {
   postEdit,
   report,
   user,
-} from "@my-tuums/db/pg/schema";
+} from "@my-tuums/db/schema";
 import type { EmailLocale } from "@my-tuums/auth";
 import { EDIT_HISTORY_CASE_LIMIT } from "../constants.js";
 import { createCursorCodec } from "../cursor.js";

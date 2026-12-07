@@ -1,7 +1,7 @@
 import { createServer, connect, type Server, type Socket } from "node:net";
 import { z } from "zod";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { pgTestAdminUrl } from "@my-tuums/db/pg/testing";
+import { pgTestAdminUrl } from "@my-tuums/db/testing";
 import { createPgWorker } from "./worker-harness.js";
 
 /**

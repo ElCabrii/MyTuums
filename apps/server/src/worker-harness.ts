@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { Miniflare, Response as LocalResponse, type WorkerOptions } from "miniflare";
-import { createPgAppRole, createPgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgAppRole, createPgTestDatabase } from "@my-tuums/db/testing";
 import { createTestAuth, testHelpers as resolveTestHelpers } from "@my-tuums/auth/testing";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 

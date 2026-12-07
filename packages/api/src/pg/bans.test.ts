@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { expect, it } from "vitest";
-import { createPgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgTestDatabase } from "@my-tuums/db/testing";
 import { listGameFavorites } from "./games.js";
 
 it("hides exactly the bans D1 hides", async () => {

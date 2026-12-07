@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 
 /** The transaction handle `PgDatabase.transaction` hands its callback. */
 export type PgTx = Parameters<Parameters<PgDatabase["transaction"]>[0]>[0];

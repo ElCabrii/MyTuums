@@ -1,5 +1,5 @@
-import { createPgDatabase, createPgPool, type PgDatabase } from "@my-tuums/db/pg";
-import { ask } from "@my-tuums/db/pg-tool-confirm";
+import { createPgDatabase, createPgPool, type PgDatabase } from "@my-tuums/db";
+import { ask } from "@my-tuums/db/confirm";
 import {
   assertToolTarget,
   confirmTargetWrite,
@@ -9,7 +9,7 @@ import {
   targetLabel,
   PgTargetError,
   type PgTarget,
-} from "@my-tuums/db/pg-target";
+} from "@my-tuums/db/target";
 import type { MaintenanceEnvironment } from "@my-tuums/db/maintenance-environment";
 import { jobIntentInsert } from "./jobs.js";
 

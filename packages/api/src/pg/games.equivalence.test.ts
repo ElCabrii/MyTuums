@@ -6,9 +6,9 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { eq } from "drizzle-orm";
 import { createDatabase, type Database } from "@my-tuums/db";
 import { gameFavorite as d1GameFavorite } from "@my-tuums/db/schema";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import * as pgSchema from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import * as pgSchema from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db } from "../testing/runtime.js";
 import {
   anonContext,

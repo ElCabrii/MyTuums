@@ -1,4 +1,4 @@
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import { describe, expect, it } from "vitest";
 import { createPublicHeadTransform } from "./public-heads.js";
 

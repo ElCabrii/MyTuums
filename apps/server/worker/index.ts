@@ -18,8 +18,8 @@ import {
   readBucketEnvironment,
   readDatabaseEnvironment,
   type EnvironmentIdentityResult,
-} from "@my-tuums/db/pg/environment-identity";
-import { readDatabaseUrl } from "@my-tuums/db/pg/database-url";
+} from "@my-tuums/db/environment-identity";
+import { readDatabaseUrl } from "@my-tuums/db/database-url";
 import { configuration } from "./configuration.js";
 import { createWorkerApplicationPg } from "./application.js";
 import { createWorkerLinkTransport } from "./link-transport.js";

@@ -13,10 +13,6 @@ It also carries the Postgres schema and migration set the app moves to in
 [Postgres](#postgres-plan-002) below). The local development entry runs on it;
 hosted deployments still run on D1.
 
-`packages/db/drizzle/` is **frozen PostgreSQL history** from before the move to
-Cloudflare. Nothing reads or generates it; never edit it. The live migrations are
-`drizzle-d1/`.
-
 ## Start here
 
 | File                                 | Why                                                                           |

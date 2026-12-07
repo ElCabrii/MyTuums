@@ -3,9 +3,9 @@ import { createDatabase } from "@my-tuums/db";
 import { createTestDatabase } from "@my-tuums/db/testing/d1";
 import { game as d1Game } from "@my-tuums/db/schema";
 import { isNotNull } from "drizzle-orm";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import * as pg from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import * as pg from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { seedGamesFixture as d1Seed } from "../games-fixture.js";
 import { seedGamesFixture as pgSeed } from "./games-fixture.js";
 

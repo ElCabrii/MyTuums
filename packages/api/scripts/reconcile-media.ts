@@ -1,18 +1,50 @@
 import { parseArgs } from "node:util";
+import { createPgDatabase, createPgPool } from "@my-tuums/db";
 import {
-  maintenanceResourceNames,
-  openMaintenanceMedia,
   resolveMaintenanceEnvironment,
+  type MaintenanceEnvironment,
 } from "@my-tuums/db/maintenance-environment";
-import { readMediaReferences } from "../src/media-intents.js";
+import { ask } from "@my-tuums/db/confirm";
+import { resolvePgTarget, targetLabel, PgTargetError, type PgTarget } from "@my-tuums/db/target";
+import type { ObjectStorageMaintenance } from "../src/object-storage.js";
+import { readMediaReferences } from "../src/pg/media-intents.js";
 import { reconcileMedia } from "../src/reconcile-media.js";
-import { createR2Storage } from "../src/r2-storage.js";
+import { confirmMediaTarget, openMediaStorage } from "./pg-media.js";
 
-const usage =
-  "Usage: pnpm --filter @my-tuums/api reconcile:media [--remote --environment=preview|production]";
-class ReconcileUsageError extends Error {}
+export async function runReconcileMediaPg(options: {
+  target?: PgTarget;
+  environment?: MaintenanceEnvironment;
+  remote?: boolean;
+  storage?: ObjectStorageMaintenance;
+  confirm?: (question: string) => Promise<string>;
+  log?: (line: string) => void;
+}): Promise<{ listed: number; deleted: number }> {
+  const target = options.target ?? resolvePgTarget();
+  const environment = options.environment ?? "local";
+  const log = options.log ?? console.log;
+  const opened =
+    options.storage === undefined
+      ? await openMediaStorage(environment, options.remote ?? false)
+      : undefined;
+  const storage = options.storage ?? opened!.storage;
+  log(`Resources: ${targetLabel(target)} / ${environment}`);
+  await confirmMediaTarget(target, environment, options.confirm ?? ask);
+  const pool = createPgPool(target.url);
+  const db = createPgDatabase(pool);
+  try {
+    const { listed, deleted } = await reconcileMedia({
+      storage,
+      readReferences: () => readMediaReferences(db),
+    });
+    log(`Done: listed ${listed}, deleted ${deleted}, kept ${listed - deleted}.`);
+    return { listed, deleted };
+  } finally {
+    await pool.end();
+    await opened?.dispose();
+  }
+}
 
-function options() {
+if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const { values } = parseArgs({
       options: {
@@ -21,41 +53,17 @@ function options() {
       },
       allowPositionals: false,
     });
-    return values;
-  } catch {
-    throw new ReconcileUsageError(usage);
-  }
-}
-
-async function run() {
-  const args = options();
-  const remote = args.remote === true;
-  const environment = resolveMaintenanceEnvironment(args.environment, remote);
-  const resources = maintenanceResourceNames(environment);
-  console.log(
-    `Resources: ${resources.database} / ${resources.bucket} (${remote ? "remote" : "local"})`,
-  );
-  const platform = await openMaintenanceMedia(environment, remote);
-  try {
-    // The existing reconciliation operation lists every managed prefix before
-    // reading live and pending D1 references. Preserve that ordering here.
-    const { listed, deleted } = await reconcileMedia({
-      storage: createR2Storage(platform.bucket),
-      readReferences: () => readMediaReferences(platform.db),
+    const remote = values.remote === true;
+    await runReconcileMediaPg({
+      environment: resolveMaintenanceEnvironment(values.environment, remote),
+      remote,
     });
-    console.log(`Done: listed ${listed}, deleted ${deleted}, kept ${listed - deleted}.`);
-  } finally {
-    await platform.dispose();
+  } catch (error) {
+    console.error(
+      error instanceof PgTargetError
+        ? error.message
+        : "Media reconciliation failed. Check DATABASE_URL, the selected environment and applied migrations.",
+    );
+    process.exitCode = 1;
   }
-}
-
-try {
-  await run();
-} catch (error) {
-  console.error(
-    error instanceof ReconcileUsageError
-      ? error.message
-      : "Media reconciliation failed. Check Wrangler authentication, the selected environment and applied D1 migrations.",
-  );
-  process.exitCode = 1;
 }

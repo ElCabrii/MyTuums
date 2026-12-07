@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { game } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { game } from "@my-tuums/db/schema";
 import { readGamesFixture } from "../games-fixture.js";
 import { gameCoverObjectKey } from "../game-media.js";
 import { mediaPathFor } from "../image.js";

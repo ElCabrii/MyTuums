@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { linkCard } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { linkCard } from "@my-tuums/db/schema";
 import {
   LINK_CARD_HTML_MAX_BYTES,
   LINK_CARD_IMAGE_MAX_BYTES,

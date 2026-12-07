@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { runPgDeploy } from "./deploy-pg.js";
+import { runPgDeploy } from "./deploy.js";
 import { MAINTENANCE_MODES } from "./worker-deploy.js";
 
 const { values } = parseArgs({

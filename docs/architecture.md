@@ -612,7 +612,7 @@ for paging.
 
 ## Schemas and migrations
 
-**Source of truth:** `packages/db/src/schema`, `packages/db/drizzle.d1.config.ts`,
+**Source of truth:** `packages/db/src/schema`, `packages/db/drizzle.config.ts`,
 `packages/db/scripts/migrate.ts`
 
 The schema is split in two and joined by a barrel:

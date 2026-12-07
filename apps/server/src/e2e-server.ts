@@ -15,7 +15,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { Response as LocalResponse, type WorkerOptions } from "miniflare";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
-import { createPgTestDatabase, pgTestUrl } from "@my-tuums/db/pg/testing";
+import { createPgTestDatabase, pgTestUrl } from "@my-tuums/db/testing";
 import {
   createE2eRuntime,
   testPlatform,

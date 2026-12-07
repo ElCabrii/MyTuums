@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { game } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { game } from "@my-tuums/db/schema";
 import type { StagedGameRow } from "../games-sync.js";
 
 /**

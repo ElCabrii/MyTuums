@@ -1,4 +1,4 @@
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import { publicGameHead } from "@my-tuums/api/pg/public-game-head";
 import { publicPostHead } from "@my-tuums/api/pg/public-post-head";
 import { createPublicHeadTransformFrom } from "@my-tuums/api/public-head-transform";

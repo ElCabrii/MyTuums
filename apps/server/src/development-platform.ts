@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { Miniflare, Response as LocalResponse, type WorkerOptions } from "miniflare";
 import { seedGamesFixture } from "@my-tuums/api/pg/games-fixture";
 import { createR2Storage } from "@my-tuums/api/cloudflare-app-pg";
-import { createPgDatabase, createPgPool } from "@my-tuums/db/pg";
+import { createPgDatabase, createPgPool } from "@my-tuums/db";
 import { createLinkFetchTransport } from "../../../packages/api/src/link-card-node.js";
 import { createLinkFetchHandler, linkFetchRequestSchema } from "../../link-fetcher/src/handler.js";
 

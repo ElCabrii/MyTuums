@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { resolveLinkCard } from "./link-card.js";
 import { cleanupMediaIntents } from "./media-intents.js";
 import { failStreamVideo } from "./stream-processing.js";

@@ -1,5 +1,5 @@
 import { localeFromRequest, type EmailLocale } from "@my-tuums/auth";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import type { AppealTokenSigner } from "../appeal-token.js";
 import type { EmailSender } from "../context.js";
 import type { UserRole } from "../roles.js";

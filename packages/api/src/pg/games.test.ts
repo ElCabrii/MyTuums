@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { countingPg } from "./counting.js";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import { gameSummaryTranslation } from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import { gameSummaryTranslation } from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { ORPCError } from "@orpc/server";
 import {
   extractHashtagKeys,

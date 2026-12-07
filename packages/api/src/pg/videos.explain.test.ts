@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 
 import { createDatabase } from "@my-tuums/db";
 import { closeDb, db as d1 } from "../testing/runtime.js";

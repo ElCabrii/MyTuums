@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import * as pgSchema from "@my-tuums/db/pg/schema";
-import { game, mediaIntent } from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import * as pgSchema from "@my-tuums/db/schema";
+import { game, mediaIntent } from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import {
   beginGameCatalog,
   CatalogAlreadyCurrent,

@@ -84,7 +84,7 @@ const onPostgres: Plugin = {
   enforce: "pre",
   resolveId(source, importer) {
     if (!importer?.endsWith(".int.test.ts")) return null;
-    if (source === "@my-tuums/db/schema") return this.resolve("@my-tuums/db/pg/schema", importer);
+    if (source === "@my-tuums/db/schema") return this.resolve("@my-tuums/db/schema", importer);
     if (!source.startsWith(".")) return null;
     const file = resolve(dirname(importer), source).replace(/\.js$/, ".ts");
     const twin = join(src, "pg", file.slice(src.length + 1));

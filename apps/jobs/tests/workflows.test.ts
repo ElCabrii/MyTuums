@@ -15,7 +15,7 @@ import {
   createPgTestDatabase,
   type PgAppRole,
   type PgTestDatabase,
-} from "@my-tuums/db/pg/testing";
+} from "@my-tuums/db/testing";
 
 /**
  * The Postgres port of the former D1 Workflow suite: the real bundle, the real

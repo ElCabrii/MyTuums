@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { ORPCError } from "@orpc/server";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { createAppealTokenSigner } from "../appeal-token.js";
 import { openAppeal } from "./appeal-intake.js";
 import { reviewAppeal } from "./appeal-review.js";

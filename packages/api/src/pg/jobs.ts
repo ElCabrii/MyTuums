@@ -1,7 +1,7 @@
 import type { Workflow, WorkflowInstance } from "@cloudflare/workers-types";
 import { and, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { jobIntent } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { jobIntent } from "@my-tuums/db/schema";
 import { textIn } from "./sql.js";
 
 type JobKind = typeof jobIntent.$inferSelect.kind;

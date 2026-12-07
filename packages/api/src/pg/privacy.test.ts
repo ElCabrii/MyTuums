@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createPgDatabase } from "@my-tuums/db/pg";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase } from "@my-tuums/db";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { createAuth } from "@my-tuums/auth";
 import type { AuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";

@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { sql } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import { withTransactionRetry, type PgTx } from "./transactions.js";
 
 /**

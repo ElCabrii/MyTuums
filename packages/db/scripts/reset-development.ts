@@ -1,9 +1,9 @@
-import { ask } from "./pg-confirm.js";
+import { ask } from "./confirm.js";
 import {
   DEVELOPMENT_DATABASE,
   ensureDevelopmentService,
   resetDevelopmentDatabase,
-} from "../src/pg/development.js";
+} from "../src/development.js";
 
 // `pnpm dev:db:reset` — the typed confirmation is the only way through.
 try {

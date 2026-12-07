@@ -1,7 +1,7 @@
 import type { OutgoingEmail } from "@my-tuums/auth";
 import { createAuth } from "@my-tuums/auth";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
-import { createRequestScope } from "@my-tuums/db/pg/request-database";
+import { createRequestScope } from "@my-tuums/db/request-database";
 import {
   moderationRemovalEmail,
   passwordResetEmail,

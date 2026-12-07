@@ -1,14 +1,14 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import {
   moderationAction,
   notification,
   notificationLastSeen,
   post,
   user,
-} from "@my-tuums/db/pg/schema";
+} from "@my-tuums/db/schema";
 import { z } from "zod";
 import {
   NOTIFICATION_PAGE_SIZE,

@@ -2,8 +2,8 @@ import { Miniflare, type WorkerOptions } from "miniflare";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createPgDatabase, createPgPool, type PgDatabase } from "@my-tuums/db/pg";
-import { pgTestUrl } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, createPgPool, type PgDatabase } from "@my-tuums/db";
+import { pgTestUrl } from "@my-tuums/db/testing";
 import { E2E_BUCKET_NAME, E2E_PG_DATABASE } from "../constants.js";
 
 // Postgres runs keep their miniflare storage separate from the old D1 root.

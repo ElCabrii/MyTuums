@@ -1,8 +1,8 @@
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import * as pgSchema from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import type { PgDatabase } from "@my-tuums/db";
+import * as pgSchema from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { buildRankSnapshot, rankContinuation, type LoadedRankSnapshot } from "./feed-rank.js";
 import { listPosts } from "./posts.js";
 

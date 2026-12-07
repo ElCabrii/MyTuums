@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq, sql } from "drizzle-orm";
-import { conversation, user, video } from "@my-tuums/db/pg/schema";
+import { conversation, user, video } from "@my-tuums/db/schema";
 import { z } from "zod";
 import {
   CURSOR_MAX_ENCODED_LENGTH,

@@ -8,62 +8,6 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./pg": {
-      "types": "./src/pg/client.ts",
-      "default": "./src/pg/client.ts"
-    },
-    "./pg/schema": {
-      "types": "./src/pg/schema/index.ts",
-      "default": "./src/pg/schema/index.ts"
-    },
-    "./pg/migrate": {
-      "types": "./src/pg/migrate.ts",
-      "default": "./src/pg/migrate.ts"
-    },
-    "./pg/grants": {
-      "types": "./src/pg/grants.ts",
-      "default": "./src/pg/grants.ts"
-    },
-    "./pg/environment-identity": {
-      "types": "./src/pg/environment-identity.ts",
-      "default": "./src/pg/environment-identity.ts"
-    },
-    "./pg/database-url": {
-      "types": "./src/pg/database-url.ts",
-      "default": "./src/pg/database-url.ts"
-    },
-    "./pg/testing": {
-      "types": "./src/pg/testing.ts",
-      "default": "./src/pg/testing.ts"
-    },
-    "./pg/development": {
-      "types": "./src/pg/development.ts",
-      "default": "./src/pg/development.ts"
-    },
-    "./pg/copy": {
-      "types": "./src/pg/copy/index.ts",
-      "default": "./src/pg/copy/index.ts"
-    },
-    "./pg/copy/testing": {
-      "types": "./src/pg/copy/testing.ts",
-      "default": "./src/pg/copy/testing.ts"
-    },
-    "./pg/request-database": {
-      "types": "./src/pg/request-database.ts",
-      "default": "./src/pg/request-database.ts"
-    },
-    "./pg/stamp-join-badges": {
-      "types": "./src/pg/stamp-join-badges.ts",
-      "default": "./src/pg/stamp-join-badges.ts"
-    },
-    "./pg/grant-founder-badge": {
-      "types": "./src/pg/grant-founder-badge.ts",
-      "default": "./src/pg/grant-founder-badge.ts"
-    },
-    "./pg/promote": {
-      "types": "./src/pg/promote.ts",
-      "default": "./src/pg/promote.ts"
-    },
     "./schema": {
       "types": "./src/schema/index.ts",
       "default": "./src/schema/index.ts"
@@ -72,61 +16,83 @@
       "types": "./src/migrate.ts",
       "default": "./src/migrate.ts"
     },
-    "./promote": {
-      "types": "./src/promote.ts",
-      "default": "./src/promote.ts"
+    "./grants": {
+      "types": "./src/grants.ts",
+      "default": "./src/grants.ts"
     },
-    "./grant-founder-badge": {
-      "types": "./src/grant-founder-badge.ts",
-      "default": "./src/grant-founder-badge.ts"
+    "./environment-identity": {
+      "types": "./src/environment-identity.ts",
+      "default": "./src/environment-identity.ts"
+    },
+    "./database-url": {
+      "types": "./src/database-url.ts",
+      "default": "./src/database-url.ts"
+    },
+    "./testing": {
+      "types": "./src/testing/index.ts",
+      "default": "./src/testing/index.ts"
+    },
+    "./development": {
+      "types": "./src/development.ts",
+      "default": "./src/development.ts"
+    },
+    "./copy": {
+      "types": "./src/copy/index.ts",
+      "default": "./src/copy/index.ts"
+    },
+    "./copy/testing": {
+      "types": "./src/copy/testing.ts",
+      "default": "./src/copy/testing.ts"
+    },
+    "./request-database": {
+      "types": "./src/request-database.ts",
+      "default": "./src/request-database.ts"
     },
     "./stamp-join-badges": {
       "types": "./src/stamp-join-badges.ts",
       "default": "./src/stamp-join-badges.ts"
     },
-    "./testing/d1": {
-      "types": "./src/testing/d1.ts",
-      "default": "./src/testing/d1.ts"
+    "./grant-founder-badge": {
+      "types": "./src/grant-founder-badge.ts",
+      "default": "./src/grant-founder-badge.ts"
+    },
+    "./promote": {
+      "types": "./src/promote.ts",
+      "default": "./src/promote.ts"
     },
     "./maintenance-environment": {
       "types": "./scripts/maintenance-environment.ts",
       "default": "./scripts/maintenance-environment.ts"
     },
-    "./pg-target": {
-      "types": "./scripts/pg-target.ts",
-      "default": "./scripts/pg-target.ts"
+    "./target": {
+      "types": "./scripts/target.ts",
+      "default": "./scripts/target.ts"
     },
-    "./pg-tool-confirm": {
-      "types": "./scripts/pg-confirm.ts",
-      "default": "./scripts/pg-confirm.ts"
+    "./confirm": {
+      "types": "./scripts/confirm.ts",
+      "default": "./scripts/confirm.ts"
     }
   },
   "scripts": {
-    "db:generate": "drizzle-kit generate --config drizzle.d1.config.ts",
-    "db:check": "drizzle-kit check --config drizzle.d1.config.ts",
-    "db:generate:pg": "drizzle-kit generate --config drizzle.pg.config.ts",
-    "db:check:pg": "drizzle-kit check --config drizzle.pg.config.ts",
-    "db:test:pg:setup": "tsx scripts/setup-pg-test-db.ts",
-    "db:test:pg:down": "docker compose -f compose.postgres.yml down",
-    "dev:db:down": "docker compose -f compose.dev.yml down",
-    "dev:db:reset": "tsx scripts/reset-development.ts",
-    "test:pg": "tsx --test src/pg/*.test.ts",
+    "db:generate": "drizzle-kit generate --config drizzle.config.ts",
+    "db:check": "drizzle-kit check --config drizzle.config.ts",
     "db:generate:auth": "NODE_OPTIONS=\"--import tsx/esm\" pnpm exec auth generate --config ../auth/schema.config.ts --output ./src/schema/auth.ts -y && tsx ./scripts/patch-auth-schema.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:rehearse:recovery": "tsx scripts/rehearse-recovery.ts",
     "db:test:setup": "tsx scripts/setup-test-db.ts",
+    "db:test:down": "docker compose -f compose.postgres.yml down",
+    "dev:db:down": "docker compose -f compose.dev.yml down",
+    "dev:db:reset": "tsx scripts/reset-development.ts",
     "db:promote": "tsx scripts/admin.ts promote",
     "db:grant:founder": "tsx scripts/admin.ts founder",
+    "db:grant": "tsx scripts/grant.ts",
+    "db:copy": "tsx scripts/copy.ts",
+    "deploy:preview": "tsx scripts/deploy-preview.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test src/*.test.ts scripts/*.test.ts",
     "test:unit": "tsx --test scripts/*.test.ts",
-    "deploy:preview": "tsx scripts/deploy-preview.ts",
-    "db:migrate:pg": "tsx scripts/migrate-pg.ts",
-    "db:grant:pg": "tsx scripts/grant-pg.ts",
-    "db:copy:pg": "tsx scripts/copy-d1-to-pg.ts",
-    "db:promote:pg": "tsx scripts/admin-pg.ts promote",
-    "db:grant:founder:pg": "tsx scripts/admin-pg.ts founder",
-    "db:rehearse:recovery:pg": "tsx scripts/rehearse-recovery-pg.ts"
+    "test:integration": "tsx --test src/*.test.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.2",

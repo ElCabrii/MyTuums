@@ -1,81 +1,97 @@
 import { parseArgs } from "node:util";
-import { sql } from "drizzle-orm";
-import {
-  maintenanceResourceNames,
-  openMaintenanceDatabase,
-  resolveMaintenanceEnvironment,
-} from "@my-tuums/db/maintenance-environment";
+import { createPgDatabase, createPgPool } from "@my-tuums/db";
 import { notification } from "@my-tuums/db/schema";
+import { sql } from "drizzle-orm";
 import { NOTIFICATION_RETENTION_DAYS } from "../src/constants.js";
 import {
   pruneExpiredNotifications,
   withinNotificationRetention,
-} from "../src/notification-retention.js";
+} from "../src/pg/notification-retention.js";
+import { ask } from "@my-tuums/db/confirm";
+import {
+  assertToolTarget,
+  confirmTargetWrite,
+  readPgEnvironments,
+  resolvePgTarget,
+  targetConfirmation,
+  targetLabel,
+  PgTargetError,
+  type PgTarget,
+} from "@my-tuums/db/target";
+import {
+  isMaintenanceEnvironment,
+  type MaintenanceEnvironment,
+} from "@my-tuums/db/maintenance-environment";
 
-const usage = `Usage: pnpm --filter @my-tuums/api prune:notifications --retention-days=${NOTIFICATION_RETENTION_DAYS} [--apply] [--remote --environment=preview|production]`;
-class PruneUsageError extends Error {}
+const usage = `Usage: pnpm --filter @my-tuums/api prune:notifications:pg --retention-days=${NOTIFICATION_RETENTION_DAYS} --environment=local|preview|production [--apply]`;
 
-function options() {
+export async function runPruneNotificationsPg(options: {
+  target?: PgTarget;
+  /** Which recorded environment the target must belong to. */
+  environment?: MaintenanceEnvironment;
+  apply: boolean;
+  confirm?: (question: string) => Promise<string>;
+  log?: (line: string) => void;
+}): Promise<{ due: number; deleted: number }> {
+  const target = options.target ?? resolvePgTarget();
+  const environment = options.environment ?? "local";
+  const checked = environment === "local" ? "development" : environment;
+  const record = assertToolTarget(checked, target, readPgEnvironments());
+  const log = options.log ?? console.log;
+  log(`Database: ${targetLabel(target)}`);
+  const pool = createPgPool(target.url);
+  const db = createPgDatabase(pool);
+  try {
+    const [row] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(notification)
+      .where(sql`not ${withinNotificationRetention()}`);
+    const due = row?.count ?? 0;
+    log(`${due} notification rows past the ${NOTIFICATION_RETENTION_DAYS}-day horizon.`);
+    if (!options.apply) {
+      log("Dry run — nothing deleted. Pass --apply to prune.");
+      return { due, deleted: 0 };
+    }
+    await confirmTargetWrite(
+      target,
+      options.confirm ?? ask,
+      targetConfirmation(checked, target, record),
+    );
+    let deleted = 0;
+    let more = true;
+    while (more) {
+      const batch = await pruneExpiredNotifications(db);
+      deleted += batch.deletedCount;
+      more = batch.hasMore;
+    }
+    log(`Deleted ${deleted} notification rows.`);
+    return { due, deleted };
+  } finally {
+    await pool.end();
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const { values } = parseArgs({
       options: {
         apply: { type: "boolean", default: false },
-        remote: { type: "boolean", default: false },
-        environment: { type: "string", default: "local" },
         "retention-days": { type: "string" },
+        environment: { type: "string" },
       },
       allowPositionals: false,
     });
     if (values["retention-days"] !== String(NOTIFICATION_RETENTION_DAYS))
-      throw new PruneUsageError(usage);
-    return values;
-  } catch {
-    throw new PruneUsageError(usage);
-  }
-}
-
-async function run() {
-  const args = options();
-  const remote = args.remote === true;
-  const environment = resolveMaintenanceEnvironment(args.environment, remote);
-  console.log(
-    `Database: ${maintenanceResourceNames(environment).database} (${remote ? "remote" : "local"})`,
-  );
-  const database = await openMaintenanceDatabase(environment, remote);
-  try {
-    const [row] = await database.db
-      .select({ count: sql<number>`count(*)` })
-      .from(notification)
-      .where(sql`not ${withinNotificationRetention()}`);
-    console.log(
-      `${row?.count ?? 0} notification rows past the ${NOTIFICATION_RETENTION_DAYS}-day horizon.`,
+      throw new PgTargetError(usage);
+    const environment = values.environment;
+    if (!isMaintenanceEnvironment(environment)) throw new PgTargetError(usage);
+    await runPruneNotificationsPg({ apply: values.apply === true, environment });
+  } catch (error) {
+    console.error(
+      error instanceof PgTargetError
+        ? error.message
+        : "Notification pruning failed. Check DATABASE_URL and applied migrations.",
     );
-    if (!args.apply) {
-      console.log("Dry run — nothing deleted. Pass --apply to prune.");
-      return;
-    }
-    // Use the scheduler's same bounded operation and retention predicate.
-    // Moderation notices and read cursors never enter this deletion set.
-    let deleted = 0;
-    let more = true;
-    while (more) {
-      const batch = await pruneExpiredNotifications(database.db);
-      deleted += batch.deletedCount;
-      more = batch.hasMore;
-    }
-    console.log(`Deleted ${deleted} notification rows.`);
-  } finally {
-    await database.dispose();
+    process.exitCode = 1;
   }
-}
-
-try {
-  await run();
-} catch (error) {
-  console.error(
-    error instanceof PruneUsageError
-      ? error.message
-      : "Notification pruning failed. Check Wrangler authentication, the selected environment and applied D1 migrations.",
-  );
-  process.exitCode = 1;
 }

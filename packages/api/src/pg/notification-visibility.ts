@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { notification, post, user } from "@my-tuums/db/pg/schema";
+import { notification, post, user } from "@my-tuums/db/schema";
 import { bannedOf, blockedWithOf } from "./visibility.js";
 
 /**

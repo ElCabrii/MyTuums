@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { follow, game, gameFavorite, user } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { follow, game, gameFavorite, user } from "@my-tuums/db/schema";
 import {
   containsNullCharacter,
   normalizeUsername,

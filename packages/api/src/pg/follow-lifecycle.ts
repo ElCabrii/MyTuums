@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq, sql, type SQL } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { follow, followRequest } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { follow, followRequest } from "@my-tuums/db/schema";
 import { FOLLOWER_BADGE_TIERS } from "../badges.js";
 import { badgeTierEffect } from "./badge-stamping.js";
 import { relationshipTransaction, type PgTx } from "./transactions.js";

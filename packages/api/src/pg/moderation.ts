@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import {
   follow,
   followRequest,
@@ -12,7 +12,7 @@ import {
   report,
   user,
   userBlock,
-} from "@my-tuums/db/pg/schema";
+} from "@my-tuums/db/schema";
 import { z } from "zod";
 import {
   MODERATION_PAGE_SIZE,

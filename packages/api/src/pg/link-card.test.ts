@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { LINK_CARD_REFRESH_MS, LINK_CARD_RETRY_MS } from "../constants.js";
 import type { LinkFetchTransport } from "../link-card-http.js";
 import { LinkServiceUnavailableError } from "../link-card-http.js";

@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
-import { createPgDatabase, createPgPool, type PgPoolClient } from "@my-tuums/db/pg";
+import { createPgDatabase, createPgPool, type PgPoolClient } from "@my-tuums/db";
 import {
   assertLocalDatabaseUrl,
   committedPgMigrationsFolder,
   createPgTestDatabase,
   pgTestAdminUrl,
   type PgTestDatabase,
-} from "@my-tuums/db/pg/testing";
-import { applyAppGrants } from "@my-tuums/db/pg/grants";
-import { runPgMigrations } from "@my-tuums/db/pg/migrate";
+} from "@my-tuums/db/testing";
+import { applyAppGrants } from "@my-tuums/db/grants";
+import { runPgMigrations } from "@my-tuums/db/migrate";
 import { readMediaReferences } from "./media-intents.js";
 import { listPosts } from "./posts.js";
 import { listGameFavorites } from "./games.js";

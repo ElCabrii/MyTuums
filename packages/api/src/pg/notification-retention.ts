@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { notification } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { notification } from "@my-tuums/db/schema";
 import { NOTIFICATION_RETENTION_DAYS } from "../constants.js";
 
 const horizon = sql`clock_timestamp() - ${NOTIFICATION_RETENTION_DAYS} * interval '1 day'`;

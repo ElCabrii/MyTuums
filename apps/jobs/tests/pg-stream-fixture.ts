@@ -1,6 +1,6 @@
 import { WorkerEntrypoint, RpcTarget } from "cloudflare:workers";
 import { sql } from "drizzle-orm";
-import { withRequestDatabase } from "@my-tuums/db/pg/request-database";
+import { withRequestDatabase } from "@my-tuums/db/request-database";
 
 /**
  * The provider protocol fixture behind an actual workerd service binding: a

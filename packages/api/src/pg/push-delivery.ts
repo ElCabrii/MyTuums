@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import {
   notification,
   notificationLastSeen,
@@ -9,7 +9,7 @@ import {
   pushSubscription,
   session,
   user,
-} from "@my-tuums/db/pg/schema";
+} from "@my-tuums/db/schema";
 import type { PushSender } from "../web-push.js";
 import { visibleNotification } from "./notification-visibility.js";
 

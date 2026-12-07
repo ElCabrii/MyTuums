@@ -6,8 +6,8 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, lastLoginMethod, oneTap, twoFactor, username } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { i18n } from "@better-auth/i18n";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { stampJoinBadgesPg } from "@my-tuums/db/pg/stamp-join-badges";
+import type { PgDatabase } from "@my-tuums/db";
+import { stampJoinBadgesPg } from "@my-tuums/db/stamp-join-badges";
 import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
 import { shortenedName, validateProfileFieldsHook, type ImageWritePolicy } from "./profile.js";
@@ -207,7 +207,7 @@ export function configureAuth({
       // accounts whose provider returned an unverified email, which this config
       // deliberately leaves alone). Existing accounts were grandfathered by the
       // `email_verified = true` backfill migration so this flip did not lock
-      // them out; see packages/db/drizzle and docs/security.md.
+      // them out; see docs/security.md.
       requireEmailVerification: true,
       // Reset is the one moment the old password is known-or-likely-compromised;
       // leaving existing sessions alive would let whoever held the old password

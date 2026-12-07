@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { game } from "@my-tuums/db/pg/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { game } from "@my-tuums/db/schema";
 import { mediaVariantPath } from "../constants.js";
 import type { PublicGameHead } from "../public-game-head.js";
 

@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { PgDatabase } from "@my-tuums/db/pg";
+import type { PgDatabase } from "@my-tuums/db";
 import {
   follow,
   game,
@@ -10,7 +10,7 @@ import {
   postLike,
   postRepost,
   user,
-} from "@my-tuums/db/pg/schema";
+} from "@my-tuums/db/schema";
 import { z } from "zod";
 import {
   POST_PAGE_SIZE,

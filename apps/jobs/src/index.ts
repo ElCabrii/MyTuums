@@ -4,9 +4,9 @@ import {
   type WorkflowStep,
   type WorkflowStepConfig,
 } from "cloudflare:workers";
-import { withRequestDatabase } from "@my-tuums/db/pg/request-database";
-import type { PgDatabase } from "@my-tuums/db/pg";
-import { readDatabaseUrl } from "@my-tuums/db/pg/database-url";
+import { withRequestDatabase } from "@my-tuums/db/request-database";
+import type { PgDatabase } from "@my-tuums/db";
+import { readDatabaseUrl } from "@my-tuums/db/database-url";
 import {
   checkEnvironmentIdentity,
   createEnvironmentCheck,
@@ -15,7 +15,7 @@ import {
   readBucketEnvironment,
   readDatabaseEnvironment,
   type EnvironmentIdentityResult,
-} from "@my-tuums/db/pg/environment-identity";
+} from "@my-tuums/db/environment-identity";
 import {
   advanceStreamVideo,
   cleanStreamUploads,

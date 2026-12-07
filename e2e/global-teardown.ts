@@ -1,4 +1,4 @@
-import { createPgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgTestDatabase } from "@my-tuums/db/testing";
 import { E2E_PG_DATABASE } from "./constants.js";
 
 /**

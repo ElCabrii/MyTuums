@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, getTableName, sql } from "drizzle-orm";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
-import { createPgDatabase } from "@my-tuums/db/pg";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
+import { createPgDatabase } from "@my-tuums/db";
 import {
   account,
   passkey,
@@ -11,7 +11,7 @@ import {
   user,
   game,
   gameFavorite,
-} from "@my-tuums/db/pg/schema";
+} from "@my-tuums/db/schema";
 import { createAuth } from "@my-tuums/auth";
 import type { AuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";

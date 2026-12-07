@@ -9,9 +9,9 @@ import {
   video as d1Video,
   videoSubmission as d1VideoSubmission,
 } from "@my-tuums/db/schema";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db/pg";
-import * as pg from "@my-tuums/db/pg/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/pg/testing";
+import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
+import * as pg from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db as d1 } from "../testing/runtime.js";
 import { createTestUser, setUserRole, truncateAll } from "../testing/harness.js";
 import type { JobDispatcher } from "../jobs.js";
