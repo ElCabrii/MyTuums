@@ -16,23 +16,24 @@ SPEC="packages/api/openapi.json"
 echo "== checking the OpenAPI file is current"
 pnpm openapi:check
 
-rm -rf "$OUT"
+# The compiles below run as root in their images, so clean through Docker too.
 mkdir -p "$OUT"
+docker run --rm -v "$PWD/$OUT:/out" alpine:latest sh -c 'rm -rf /out/* /out/.[!.]* 2>/dev/null || true'
 
 echo "== generating Swift, Kotlin and Rust clients from $SPEC"
-docker run --rm \
+docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/$SPEC:/spec/openapi.json:ro" \
   -v "$PWD/$OUT:/out" \
   "$GENERATOR_IMAGE" generate \
   -g swift6 -i /spec/openapi.json -o /out/swift \
   --additional-properties packageName=MyTuumsClient,library=urlsession
-docker run --rm \
+docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/$SPEC:/spec/openapi.json:ro" \
   -v "$PWD/$OUT:/out" \
   "$GENERATOR_IMAGE" generate \
   -g kotlin -i /spec/openapi.json -o /out/kotlin \
-  --additional-properties library=jvm-okhttp,serializationLibrary=gson
-docker run --rm \
+  --additional-properties library=jvm-okhttp4,serializationLibrary=gson,enumPropertyNaming=UPPERCASE
+docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/$SPEC:/spec/openapi.json:ro" \
   -v "$PWD/$OUT:/out" \
   "$GENERATOR_IMAGE" generate \
