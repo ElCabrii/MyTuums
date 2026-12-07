@@ -27,6 +27,7 @@ await test("deployment targets accept only their designated release branches", (
   assert.throws(() => requireDeploymentBranch("preview", "feature/video"));
   assert.throws(() => requireDeploymentBranch("preview", "release/"));
 });
+
 await test("production deployment requires all three successful GitHub Actions checks on the exact commit", () => {
   assert.doesNotThrow(() =>
     requirePreviewChecks(
@@ -60,6 +61,7 @@ await test("production deployment requires all three successful GitHub Actions c
     ),
   );
 });
+
 await test("a newer failed or pending check prevents deployment even if an older run passed", () => {
   for (const conclusion of ["failure", "cancelled", null]) {
     const runs = [...checks, { ...checks[0], id: 100, conclusion }];
@@ -153,9 +155,8 @@ await test("pending checks cannot hold a deployment indefinitely", async (t) => 
 
 await test("preview accepts both branch checks without release checks; production cannot substitute them", () => {
   const fast = { ...checks[0], name: "Fast checks" };
-  const integration = { ...checks[1], name: "Integration tests" };
   const postgres = { ...checks[3], id: 50, name: "Postgres suites" };
-  const response = JSON.stringify({ total_count: 2, check_runs: [fast, integration, postgres] });
+  const response = JSON.stringify({ total_count: 2, check_runs: [fast, postgres] });
   assert.doesNotThrow(() => requirePreviewChecks(commit, response, "preview"));
   assert.throws(() => requirePreviewChecks(commit, response, "production"), /Verify/);
   assert.throws(() => requirePreviewChecks("b".repeat(40), response, "preview"), /Fast checks/);
@@ -165,10 +166,9 @@ await test("preview accepts both branch checks without release checks; productio
     requirePreviewChecks(
       commit,
       JSON.stringify({
-        total_count: 5,
+        total_count: 4,
         check_runs: [
           fast,
-          integration,
           postgres,
           ...checks.map((check) => ({ ...check, conclusion: "skipped" })),
         ],
@@ -189,7 +189,7 @@ await test("preview accepts both branch checks without release checks; productio
           commit,
           JSON.stringify({
             total_count: 3,
-            check_runs: [fast, integration, postgres, { ...replacement, id: 100 }],
+            check_runs: [fast, postgres, { ...replacement, id: 100 }],
           }),
           "preview",
         ),
@@ -197,8 +197,8 @@ await test("preview accepts both branch checks without release checks; productio
     );
   }
   for (const [runs, expected] of [
-    [[...checks, integration], /Fast checks/],
-    [[fast, { ...integration, app: { slug: "another-app" } }], /Integration tests/],
+    [checks, /Fast checks/],
+    [[fast, { ...postgres, app: { slug: "another-app" } }], /Postgres suites/],
   ] as const) {
     assert.throws(
       () =>
@@ -215,31 +215,30 @@ await test("preview accepts both branch checks without release checks; productio
   }
 });
 
-await test("a missing, failing or pending integration check stops a preview deployment", async (t) => {
+await test("a missing, failing or pending Postgres suite check stops a preview deployment", async (t) => {
   const fast = { ...checks[0], name: "Fast checks" };
-  const integration = { ...checks[1], name: "Integration tests" };
   const postgres = { ...checks[3], id: 50, name: "Postgres suites" };
   const parse = (runs: unknown[]) => JSON.stringify({ total_count: runs.length, check_runs: runs });
 
   // Missing: a passing fast-check run cannot stand in for the database suite.
-  assert.throws(() => requirePreviewChecks(commit, parse([fast]), "preview"), /Integration tests/);
+  assert.throws(() => requirePreviewChecks(commit, parse([fast]), "preview"), /Postgres suites/);
   // Failing or cancelled is final, even below an older success.
   for (const conclusion of ["failure", "cancelled", "skipped"]) {
     assert.throws(
       () =>
         requirePreviewChecks(
           commit,
-          parse([fast, integration, postgres, { ...integration, id: 100, conclusion }]),
+          parse([fast, postgres, { ...postgres, id: 100, conclusion }]),
           "preview",
         ),
-      /Integration tests/,
+      /Postgres suites/,
     );
   }
 
   // Pending: the deployment waits, and only a later success releases it.
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  const queued = { ...integration, id: 100, status: "queued", conclusion: null };
-  let runs = [fast, integration, postgres, queued];
+  const queued = { ...postgres, id: 100, status: "queued", conclusion: null };
+  let runs = [fast, postgres, queued];
   let outcome = "pending";
   const result = waitForPreviewChecks(commit, () => Promise.resolve(parse(runs)), "preview").then(
     () => {
@@ -252,7 +251,7 @@ await test("a missing, failing or pending integration check stops a preview depl
   await setImmediate();
   assert.equal(outcome, "pending");
 
-  runs = [fast, integration, postgres, { ...integration, id: 101 }];
+  runs = [fast, postgres, { ...postgres, id: 101 }];
   t.mock.timers.tick(10_000);
   await result;
   assert.equal(outcome, "passed");
@@ -281,7 +280,7 @@ await test("both targets also require the Postgres suites on the exact commit", 
   });
   const body = (names: string[]) =>
     JSON.stringify({ total_count: names.length, check_runs: names.map(run) });
-  const preview = ["Fast checks", "Integration tests"];
+  const preview = ["Fast checks"];
   const production = ["Verify", "E2E tests", "Docker image builds"];
   assert.throws(() => requirePreviewChecks(commit, body(preview), "preview"), /Postgres suites/);
   assert.throws(
@@ -297,7 +296,7 @@ await test("both targets also require the Postgres suites on the exact commit", 
 });
 
 await test("inside a workflow run, only that run's checks count; another run's queued checks do not hold it", () => {
-  const names = ["Fast checks", "Integration tests", "Postgres suites"];
+  const names = ["Fast checks", "Postgres suites"];
   const own = names.map((name, index) => ({
     id: index + 1,
     name,
@@ -314,7 +313,7 @@ await test("inside a workflow run, only that run's checks count; another run's q
     conclusion: null,
     check_suite: { id: 8 },
   }));
-  const body = JSON.stringify({ total_count: 6, check_runs: [...own, ...other] });
+  const body = JSON.stringify({ total_count: 4, check_runs: [...own, ...other] });
   assert.doesNotThrow(() => requirePreviewChecks(commit, body, "preview", 7));
   // A failed re-run inside the same suite still supersedes its earlier success.
   const rerun = { ...own[0], id: 50, conclusion: "failure" };
@@ -322,7 +321,7 @@ await test("inside a workflow run, only that run's checks count; another run's q
     () =>
       requirePreviewChecks(
         commit,
-        JSON.stringify({ total_count: 7, check_runs: [...own, rerun, ...other] }),
+        JSON.stringify({ total_count: 5, check_runs: [...own, rerun, ...other] }),
         "preview",
         7,
       ),

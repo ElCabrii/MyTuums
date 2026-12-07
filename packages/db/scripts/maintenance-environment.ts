@@ -1,11 +1,10 @@
-import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
+import type { R2Bucket } from "@cloudflare/workers-types";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getPlatformProxy, unstable_readConfig } from "wrangler";
 import { z } from "zod";
-import { createDatabase } from "../src/index.js";
 
 export const MAINTENANCE_ENVIRONMENTS = ["local", "preview", "production"] as const;
 export type MaintenanceEnvironment = (typeof MAINTENANCE_ENVIRONMENTS)[number];
@@ -67,38 +66,25 @@ export function resolveMaintenanceEnvironment(
 
 export function maintenanceResourceNames(environment: MaintenanceEnvironment) {
   const target = targets[environment];
-  return { database: target.database, bucket: target.bucket };
+  return { bucket: target.bucket };
 }
 
+/**
+ * The app Workers run on Postgres, so their wrangler configs no longer declare
+ * the database pair; the recorded identities in `targets` are the source of
+ * truth for each environment's media bucket.
+ */
 function configuration(environment: MaintenanceEnvironment) {
   const target = targets[environment];
   return z.object({
     name: z.literal(target.app),
     account_id: z.literal("734f3b84571b1967e6940140a0b7d75f"),
     compatibility_date: z.string().min(1),
-    d1_databases: z.tuple([
-      z.object({
-        binding: z.literal("DB"),
-        database_name: z.literal(target.database),
-        database_id: z.literal(target.id),
-      }),
-    ]),
-    r2_buckets: z.tuple([
-      z.object({
-        binding: z.literal("MEDIA"),
-        bucket_name: z.literal(target.bucket),
-        jurisdiction: z.literal("eu"),
-      }),
-    ]),
   });
 }
 
-/** Open only the selected D1/R2 pair; never inherit application secrets or provider bindings. */
-async function openBindings(
-  environment: MaintenanceEnvironment,
-  remote: boolean,
-  includeMedia: boolean,
-) {
+/** Open only the selected environment's EU R2 bucket; never inherit application secrets or provider bindings. */
+async function openMediaBucket(environment: MaintenanceEnvironment, remote: boolean) {
   const target = targets[environment];
   const app = configuration(environment).parse(unstable_readConfig({ config: target.config }));
   const directory = await mkdtemp(join(tmpdir(), "mytuums-maintenance-"));
@@ -110,18 +96,16 @@ async function openBindings(
         name: `mytuums-${environment}-admin`,
         account_id: app.account_id,
         compatibility_date: app.compatibility_date,
-        d1_databases: [{ ...app.d1_databases[0], remote }],
-        r2_buckets: includeMedia ? [{ ...app.r2_buckets[0], remote }] : [],
+        r2_buckets: [{ binding: "MEDIA", bucket_name: target.bucket, jurisdiction: "eu", remote }],
       }),
     );
-    const proxy = await getPlatformProxy<{ DB: D1Database; MEDIA?: R2Bucket }>({
+    const proxy = await getPlatformProxy<{ MEDIA: R2Bucket }>({
       configPath,
       envFiles: [],
       remoteBindings: remote,
       persist: { path: localStatePath },
     });
     return {
-      db: createDatabase(proxy.env.DB),
       bucket: proxy.env.MEDIA,
       async dispose(this: void) {
         try {
@@ -137,20 +121,12 @@ async function openBindings(
   }
 }
 
-export async function openMaintenanceDatabase(
-  environment: MaintenanceEnvironment,
-  remote: boolean,
-) {
-  const { db, dispose } = await openBindings(environment, remote, false);
-  return { db, dispose };
-}
-
-/** Media maintenance always uses the selected environment's matching D1/EU-R2 pair. */
+/** Media maintenance always uses the selected environment's matching EU bucket. */
 export async function openMaintenanceMedia(environment: MaintenanceEnvironment, remote: boolean) {
-  const resources = await openBindings(environment, remote, true);
+  const resources = await openMediaBucket(environment, remote);
   if (!resources.bucket) {
     await resources.dispose();
     throw new Error("The selected media binding is unavailable.");
   }
-  return { db: resources.db, bucket: resources.bucket, dispose: resources.dispose };
+  return { bucket: resources.bucket, dispose: resources.dispose };
 }

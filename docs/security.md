@@ -12,8 +12,8 @@ The live trust boundaries are:
    runs first. Public mode is restricted to the fixed production hosts; preview
    requires a verified Access JWT before any route or asset. Application
    sessions and authorization still apply after environment admission.
-2. **Workers → D1 and private R2.** Native bindings select the environment's fixed
-   resources. SQL parameters, constraints and atomic batches protect data writes;
+2. **Workers → Postgres and private R2.** The `DATABASE_URL` secret selects the
+   environment's fixed database. SQL parameters, constraints and atomic transactions protect data writes;
    media authorization precedes storage access and delivery. Browsers receive no
    public R2 URLs. No Worker or cleanup job binds the archive buckets
    ([operations](operations.md#resource-identities)).
@@ -61,12 +61,12 @@ keeps `/rpc` the only route to a moderation action, so the rank hierarchy and
 the audit log stay the only enforcement surface.
 
 Post and account moderation check target state
-and rank inside D1 write batches; post moderation compares the actor with the
+and rank inside database transactions; post moderation compares the actor with the
 post's author (never the author, and must outrank them). Audit records, in-app notices, report stamps,
 session revocation and applicable appeal closure roll back together. The role
 catalog remains the authority for rank checks; restoring a contested role must
 not overwrite a newer grant. Email intent commits with the action and the jobs
-Worker retries delivery. Appeal intake and review use guarded D1 batches.
+Worker retries delivery. Appeal intake and review use guarded transactions.
 
 **Other RPC mutations require a session.** They build from
 `protectedProcedure`; the public reads build from `publicReadProcedure` and
@@ -350,7 +350,7 @@ measurement. HLS manifests and segments are never cached or proxied; Stream's
 own CDN delivers them.
 
 Authorized R2 image bytes carry an authorization-preserving Workers Cache API
-layer (issue #405) in the application Worker: the per-request D1 authorization
+layer (issue #405) in the application Worker: the per-request Postgres authorization
 runs before any cache consultation and again before delivering cached bytes,
 the cache key is a synthetic canonical URL derived from the object key alone
 (no cookies, session headers, query strings or viewer identity), profile
@@ -407,7 +407,7 @@ not the boundary:
 **Replacement and removal** (`packages/api/src/profile-media.ts`):
 
 - The lifecycle registers an upload intent before any storage write, then
-  publishes the pair and consumes its unexpired intent in one D1 batch.
+  publishes the pair and consumes its unexpired intent in one Postgres transaction.
   Triggers capture the actual previous paths in each serialized transition,
   so concurrent replacements record cleanup for every superseded pair.
 - Replacement cleanup uses only previous managed paths; provider URLs are
@@ -511,7 +511,7 @@ private profile still resolves for everyone so the client can render the
 locked notice; its posts, replies, follower/following lists, search rows and
 media rows hide from non-followers at the query layer (`privatePostHidden`,
 `privateUserHidden`, `canViewPostMedia`), and `follow` becomes a request.
-Privacy and block checks execute inside the same D1 batch as the relationship
+Privacy and block checks execute inside the same transaction as the relationship
 write, notification and badge effects. `block` atomically severs pending requests
 in both directions along with the follow edges. Approval and withdrawal cannot
 act on a request read outside their write batch.
@@ -547,8 +547,8 @@ view-history store to leak.
 - The rank guard lives in `packages/api/src/moderation-actions.ts`, on the
   inverse paths as well as the forward ones, so no restore can skip it.
 - The audit log is **append-only**. Every effect — forward and inverse —
-  evaluates its guard inside the same D1 batch as its writes, and D1
-  serializes the batch: of two concurrent restores only one can pass its guard
+  evaluates its guard inside the same transaction as its writes, and the
+  transaction serializes it: of two concurrent restores only one can pass its guard
   and log, whereas an unguarded pre-read is a TOCTOU that both pass and both
   log, and a double log is a lie about what happened. The role overturn
   re-checks the contested grant inside the batch (`restoreRoleEffect`), so a
@@ -584,7 +584,7 @@ view-history store to leak.
   the encoded audio length. Video access uses the existing short-lived Stream
   capability, with the same revocation window as post videos.
 - The bootstrap promotion (`pnpm db:promote`, with
-  `--remote --environment=preview|production` for hosted D1) is the one deliberate
+  `--remote --environment=preview|production` for the hosted database) is the one deliberate
   exception to "role changes go through `/rpc`": it exists to appoint the first
   admin before anyone can moderate. It is bootstrap-only by construction —
   `promoteUser` in `packages/db/src/promote.ts` atomically refuses to run once an
@@ -610,7 +610,7 @@ view-history store to leak.
   `APPEAL_TOKEN_SECRET` independently keys appeal links and is shared by the app
   and jobs Workers. Rotating the latter invalidates outstanding appeal links;
   rotate it consistently on both Workers. Pending notices hold private content
-  in D1 for at most 24 hours, are deleted after acknowledged delivery, and cascade
+  in Postgres for at most 24 hours, are deleted after acknowledged delivery, and cascade
   with recipient deletion. Workflow state contains counts rather than message
   text or capabilities. Accepted-but-unacknowledged delivery may repeat after
   lease recovery; the provider binding supplies no idempotency key.
@@ -642,13 +642,13 @@ view-history store to leak.
 ## Test and environment isolation
 
 - **Native test resources are isolated and named with `_test`.**
-  `packages/db/src/testing/d1.ts` creates ephemeral D1 runtimes; E2E's explicit
+  `packages/db/src/testing/index.ts` creates ephemeral `_test` Postgres databases; E2E's explicit
   database/bucket names and persistence roots are guarded by
   `e2e/support/platform.ts`. No test selects a production URL or remote bucket.
   Maintenance tools separately validate the selected environment's exact
-  app/D1/R2 tuple and default to local storage; remote access requires an
+  app/Postgres/R2 tuple and default to local storage; remote access requires an
   explicit `--remote --environment=preview|production`.
-- **Every hosted environment has its own D1/R2 pair and Stream creator namespace.**
+- **Every hosted environment has its own Postgres/R2 pair and Stream creator namespace.**
   A cleanup job must never cross that boundary or bind an archive bucket.
 - **E2E and local development capture mail through synthetic transports.**
   They load no provider credentials and cannot send fixture mail externally.
@@ -668,7 +668,7 @@ for key custody, delivery semantics and the endpoint allowlist.
 
 ## Private message storage
 
-Message text is stored as plaintext in D1 and is accessible to the service.
+Message text is stored as plaintext in Postgres and is accessible to the service.
 HTTPS protects transport; participant and block checks protect ordinary reads,
 and moderators can read only the evidence captured by a participant report.
 No browser-held message keys or recovery secrets are required.
@@ -679,14 +679,14 @@ Only joined group members may send or read text/media. Invitations expose group
 metadata and current members for informed consent, not message bodies. Leaving
 or removal revokes new reads and sends; rejoining grants the full retained
 history. Previously issued Stream bearer capabilities retain their existing
-one-hour expiry. Membership/cap checks are inside D1 writes. Every joined member
+one-hour expiry. Membership/cap checks are inside database writes. Every joined member
 has equal management rights; no creator privilege survives account deletion.
 
 Blocks still prevent direct messages. Groups intentionally allow shared content
 across blocks after explicit confirmation on Join when a block exists in either
 direction. Confirmation is generic and does not reveal who initiated the block.
 Moderation still receives only submitted evidence; no group browse privilege is
-added. Invitation cooldowns and per-inviter budgets are enforced in D1 across
+added. Invitation cooldowns and per-inviter budgets are enforced in the database across
 all groups and all inviters of a particular group/person pair.
 
 A group invitation from an account blocked in either direction with the invitee

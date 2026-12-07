@@ -1,8 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { CORSPlugin, SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins";
 import { RPCHandler } from "@orpc/server/fetch";
-import { appRouter, createContext, type ApiServices } from "@my-tuums/api/cloudflare-app";
-import type { Auth } from "@my-tuums/auth";
+import { appRouter, type ApiServices, type Context } from "@my-tuums/api/cloudflare-app";
 import { z } from "zod";
 
 /** The content-free record of one unexpected procedure failure. */
@@ -33,27 +32,28 @@ export function failureDetails(cause: unknown) {
   };
 }
 
-/** Bind the real RPC router once per isolate, after HTTP admission has bounded its request. */
-export function createWorkerApi(
-  auth: Pick<Auth, "api">,
+/** Bind the real RPC router once per isolate, after HTTP admission has bounded its request. `session` is the request's one shared lookup. */
+export function createWorkerApiPg(
+  session: (headers: Headers) => Promise<Context["session"]>,
   services: ApiServices,
   observe: (event: ApiFailureEvent) => void,
 ) {
   const handler = new RPCHandler(appRouter, {
     clientInterceptors: [
-      async (options) => {
+      async (requestOptions) => {
         try {
-          return await options.next();
+          return await requestOptions.next();
         } catch (cause) {
-          // Expected refusals and a caller that disconnected are not failures.
-          // Log the matched procedure, never the URL the caller supplied.
-          if (!(cause instanceof ORPCError && cause.status < 500) && !options.signal?.aborted) {
+          if (
+            !(cause instanceof ORPCError && cause.status < 500) &&
+            !requestOptions.signal?.aborted
+          ) {
             try {
               const details = failureDetails(cause);
               const event: ApiFailureEvent = {
                 event: "api_failed",
-                requestId: options.context.requestId,
-                procedure: options.path.join("."),
+                requestId: requestOptions.context.requestId,
+                procedure: requestOptions.path.join("."),
                 error: details.error,
               };
               if (details.code) event.code = details.code;
@@ -77,7 +77,8 @@ export function createWorkerApi(
     ],
   });
   return async (request: Request, requestId: string): Promise<Response | null> => {
-    const context = await createContext({ ...services, auth, headers: request.headers, requestId });
+    const { headers } = request;
+    const context: Context = { ...services, session: await session(headers), requestId, headers };
     const result = await handler.handle(request, { prefix: "/rpc", context });
     return result.response ?? null;
   };

@@ -1,40 +1,95 @@
+import pg from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
-import { runMigrations } from "../src/migrate.js";
-import { migrationFailureCode } from "./migration-failure.js";
 import {
-  openMaintenanceDatabase,
-  resolveMaintenanceEnvironment,
-} from "./maintenance-environment.js";
+  assertToolTarget,
+  confirmTargetWrite,
+  isPgToolEnvironment,
+  readPgEnvironments,
+  resolvePgTarget,
+  targetConfirmation,
+  targetLabel,
+  PgTargetError,
+  type PgTarget,
+  type PgToolEnvironment,
+} from "./target.js";
+import { parseArgs } from "node:util";
+import { ask } from "./confirm.js";
 
-async function run() {
-  const { values } = parseArgs({
-    options: {
-      remote: { type: "boolean", default: false },
-      environment: { type: "string", default: "local" },
-    },
-  });
-  const remote = values.remote === true;
-  const environment = resolveMaintenanceEnvironment(values.environment, remote);
-  const database = await openMaintenanceDatabase(environment, remote);
-  try {
-    console.log(
-      `Applying committed D1 migrations to ${environment} (${remote ? "remote" : "local"}).`,
+const MIGRATION_LOCK = "mytuums_pg_migrate";
+
+/**
+ * Apply every committed Postgres migration once. A session advisory lock on a
+ * direct connection makes two runs serialize; the ledger means the second
+ * finds nothing pending. The first error aborts and closes the client.
+ */
+export async function runPgMigrate(
+  options: {
+    target?: PgTarget;
+    /** Which recorded environment the target must belong to. */
+    environment?: PgToolEnvironment;
+    confirm?: (question: string) => Promise<string>;
+    migrationsFolder?: string;
+    log?: (line: string) => void;
+  } = {},
+): Promise<void> {
+  const target =
+    options.target ??
+    resolvePgTarget({
+      DATABASE_URL: process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL,
+    });
+  if (!target.direct) {
+    throw new PgTargetError(
+      "Migrations need a direct connection; a pooled address cannot hold a session lock.",
     );
-    await runMigrations(database.db, fileURLToPath(new URL("../drizzle-d1", import.meta.url)));
-    console.log("D1 migrations up to date.");
+  }
+  if (!options.environment) {
+    throw new PgTargetError(
+      "Pass --environment=preview|production|development|test so the target can be checked.",
+    );
+  }
+  const record = assertToolTarget(options.environment, target, readPgEnvironments());
+  await confirmTargetWrite(
+    target,
+    options.confirm ?? ask,
+    targetConfirmation(options.environment, target, record),
+  );
+  const folder =
+    options.migrationsFolder ??
+    fileURLToPath(new URL("../drizzle-pg", new URL(".", import.meta.url)));
+  const log = options.log ?? console.log;
+  const client = new pg.Client({
+    connectionString: target.url,
+    application_name: "mytuums-migrate",
+  });
+  await client.connect();
+  try {
+    await client.query("select pg_advisory_lock(hashtext($1))", [MIGRATION_LOCK]);
+    log(`Applying Postgres migrations to ${targetLabel(target)}.`);
+    await migrate(drizzle(client), { migrationsFolder: folder });
+    log("Postgres migrations up to date.");
   } finally {
-    await database.dispose();
+    await client.query("select pg_advisory_unlock(hashtext($1))", [MIGRATION_LOCK]).catch(() => {});
+    await client.end().catch(() => {});
   }
 }
 
-try {
-  await run();
-} catch (error) {
-  const code = error instanceof Error ? migrationFailureCode(error) : undefined;
-  if (code) console.error(`Database error code: ${code}.`);
-  console.error(
-    "D1 migration failed. Usage: pnpm --filter @my-tuums/db db:migrate [--remote --environment=preview|production]. Local is the safe default. Check Wrangler authentication, the selected configuration and migration state before retrying.",
-  );
-  process.exitCode = 1;
+if (import.meta.url === `file://${process.argv[1]}`) {
+  try {
+    const { values } = parseArgs({ options: { environment: { type: "string" } } });
+    if (!isPgToolEnvironment(values.environment)) {
+      throw new PgTargetError(
+        "Pass --environment=preview|production|development|test; the target is never guessed.",
+      );
+    }
+    await runPgMigrate({ environment: values.environment });
+  } catch (error) {
+    console.error(
+      error instanceof PgTargetError
+        ? error.message
+        : "Postgres migration failed. The target, ledger and the first migration error must be checked before retrying.",
+    );
+    process.exitCode = 1;
+  }
 }

@@ -27,10 +27,6 @@
     "./email": {
       "types": "./src/email.ts",
       "default": "./src/email.ts"
-    },
-    "./pg": {
-      "types": "./src/pg/index.ts",
-      "default": "./src/pg/index.ts"
     }
   },
   "scripts": {

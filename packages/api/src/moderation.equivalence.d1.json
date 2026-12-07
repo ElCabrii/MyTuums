@@ -1,0 +1,2095 @@
+{
+  "moderation.equivalence.test.ts:555": [
+    [
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+                "name": "Mod Four",
+                "username": "eq-reporter",
+                "displayUsername": "eq-reporter",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role2",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+                "name": "Mod Five",
+                "username": "eq-tie",
+                "displayUsername": "eq-tie",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjA0LjAwMFoiLCJpZCI6IjU3ODg2MmNjLTY0YTQtNTgzYS1hNDhiLWJmYTljMjhkNzIxOSJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+            "newestAt": "2026-06-01T12:00:03.000Z",
+            "reportCount": 1,
+            "reasons": ["underage"],
+            "appeals": [],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+                "name": "Banned Seven",
+                "username": "eq-banned",
+                "displayUsername": "eq-banned",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [
+              {
+                "id": "eq-appeal-suspend",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:02.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": "2026-12-07T08:23:35.346Z"
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6ImVjYjE3ODYyLTVkOGEtNTQyZS1hZWFjLWEzZmEyODM4NWE4ZiJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "message",
+            "targetId": "00000000-0000-4000-8000-000000000006",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "message",
+              "excerpt": "reported message",
+              "truncated": false,
+              "deleted": false,
+              "sender": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          },
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000003",
+            "newestAt": "2026-06-01T12:00:01.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "deleted words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [],
+              "author": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000002",
+            "newestAt": "2026-06-01T12:00:00.000Z",
+            "reportCount": 2,
+            "reasons": ["spam", "harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "live words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [
+                {
+                  "id": "eq-attachment",
+                  "url": "/media/posts/eq/live.png",
+                  "position": 0,
+                  "contentType": "image/png",
+                  "byteSize": 24,
+                  "width": 2,
+                  "height": 2
+                }
+              ],
+              "author": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+                "name": "Mod Four",
+                "username": "eq-reporter",
+                "displayUsername": "eq-reporter",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role2",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+                "name": "Mod Five",
+                "username": "eq-tie",
+                "displayUsername": "eq-tie",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjA0LjAwMFoiLCJpZCI6IjU3ODg2MmNjLTY0YTQtNTgzYS1hNDhiLWJmYTljMjhkNzIxOSJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+            "newestAt": "2026-06-01T12:00:03.000Z",
+            "reportCount": 1,
+            "reasons": ["underage"],
+            "appeals": [],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+                "name": "Banned Seven",
+                "username": "eq-banned",
+                "displayUsername": "eq-banned",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [
+              {
+                "id": "eq-appeal-suspend",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:02.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": "2026-12-07T08:23:35.346Z"
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6ImVjYjE3ODYyLTVkOGEtNTQyZS1hZWFjLWEzZmEyODM4NWE4ZiJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "message",
+            "targetId": "00000000-0000-4000-8000-000000000006",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "message",
+              "excerpt": "reported message",
+              "truncated": false,
+              "deleted": false,
+              "sender": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          },
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000003",
+            "newestAt": "2026-06-01T12:00:01.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "deleted words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [],
+              "author": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000002",
+            "newestAt": "2026-06-01T12:00:00.000Z",
+            "reportCount": 2,
+            "reasons": ["spam", "harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "live words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [
+                {
+                  "id": "eq-attachment",
+                  "url": "/media/posts/eq/live.png",
+                  "position": 0,
+                  "contentType": "image/png",
+                  "byteSize": 24,
+                  "width": 2,
+                  "height": 2
+                }
+              ],
+              "author": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+                "name": "Mod Four",
+                "username": "eq-reporter",
+                "displayUsername": "eq-reporter",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+            "newestAt": "2026-06-01T12:00:04.000Z",
+            "reportCount": 0,
+            "reasons": [],
+            "appeals": [
+              {
+                "id": "eq-appeal-role2",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:04.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+                "name": "Mod Five",
+                "username": "eq-tie",
+                "displayUsername": "eq-tie",
+                "image": null
+              },
+              "banned": false,
+              "banExpires": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjA0LjAwMFoiLCJpZCI6IjU3ODg2MmNjLTY0YTQtNTgzYS1hNDhiLWJmYTljMjhkNzIxOSJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "user",
+            "targetId": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+            "newestAt": "2026-06-01T12:00:03.000Z",
+            "reportCount": 1,
+            "reasons": ["underage"],
+            "appeals": [],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+                "name": "Banned Seven",
+                "username": "eq-banned",
+                "displayUsername": "eq-banned",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": null
+            }
+          },
+          {
+            "targetType": "user",
+            "targetId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [
+              {
+                "id": "eq-appeal-suspend",
+                "reason": "please",
+                "createdAt": "2026-06-01T12:00:02.000Z"
+              }
+            ],
+            "preview": {
+              "kind": "user",
+              "user": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              },
+              "banned": true,
+              "banExpires": "2026-12-07T08:23:35.346Z"
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6ImVjYjE3ODYyLTVkOGEtNTQyZS1hZWFjLWEzZmEyODM4NWE4ZiJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "message",
+            "targetId": "00000000-0000-4000-8000-000000000006",
+            "newestAt": "2026-06-01T12:00:02.000Z",
+            "reportCount": 1,
+            "reasons": ["harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "message",
+              "excerpt": "reported message",
+              "truncated": false,
+              "deleted": false,
+              "sender": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          },
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000003",
+            "newestAt": "2026-06-01T12:00:01.000Z",
+            "reportCount": 1,
+            "reasons": ["spam"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "deleted words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [],
+              "author": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMyJ9"
+      },
+      {
+        "items": [
+          {
+            "targetType": "post",
+            "targetId": "00000000-0000-4000-8000-000000000002",
+            "newestAt": "2026-06-01T12:00:00.000Z",
+            "reportCount": 2,
+            "reasons": ["spam", "harassment"],
+            "appeals": [],
+            "preview": {
+              "kind": "post",
+              "excerpt": "live words",
+              "truncated": false,
+              "isReply": false,
+              "removed": false,
+              "attachments": [
+                {
+                  "id": "eq-attachment",
+                  "url": "/media/posts/eq/live.png",
+                  "position": 0,
+                  "contentType": "image/png",
+                  "byteSize": 24,
+                  "width": 2,
+                  "height": 2
+                }
+              ],
+              "author": {
+                "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                "name": "Subject Six",
+                "username": "eq-subject",
+                "displayUsername": "eq-subject",
+                "image": null
+              }
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    ]
+  ],
+  "moderation.equivalence.test.ts:577": [
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000002",
+      "reports": [
+        {
+          "reporterId": "ff2f73dd-6846-55c8-a20d-7d5041de6b50",
+          "reason": "harassment",
+          "snapshotContent": "live words",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        },
+        {
+          "reporterId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "reason": "spam",
+          "snapshotContent": "live words",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000002",
+        "content": "live words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [
+          {
+            "id": "eq-attachment",
+            "url": "/media/posts/eq/live.png",
+            "position": 0,
+            "contentType": "image/png",
+            "byteSize": 24,
+            "width": 2,
+            "height": 2
+          }
+        ],
+        "author": {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [
+          {
+            "content": "oldest live words",
+            "createdAt": "2026-06-01T12:00:00.000Z"
+          },
+          {
+            "content": "older live words",
+            "createdAt": "2026-06-01T12:00:00.000Z"
+          }
+        ],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000001",
+      "reports": [
+        {
+          "reporterId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "reason": "harassment",
+          "snapshotContent": "removed words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": "2026-06-01T12:00:02.000Z",
+          "resolvedBy": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+          "resolvedOutcome": "actioned",
+          "resolutionNote": "spam"
+        },
+        {
+          "reporterId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+          "reason": "spam",
+          "snapshotContent": "removed words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": "2026-06-01T12:00:02.000Z",
+          "resolvedBy": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+          "resolvedOutcome": "actioned",
+          "resolutionNote": "spam"
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "content": "removed words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": "2026-06-01T12:00:01.000Z",
+        "removedBy": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+        "removedReason": "spam",
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000003",
+      "reports": [
+        {
+          "reporterId": "ff2f73dd-6846-55c8-a20d-7d5041de6b50",
+          "reason": "spam",
+          "snapshotContent": "deleted words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000003",
+        "content": "deleted words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000004",
+      "reports": [],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "content": "quote words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": "00000000-0000-4000-8000-000000000002",
+        "quoted": {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "content": "live words",
+          "removed": false,
+          "deleted": false,
+          "removedReason": null,
+          "attachments": [
+            {
+              "id": "eq-attachment",
+              "url": "/media/posts/eq/live.png",
+              "position": 0,
+              "contentType": "image/png",
+              "byteSize": 24,
+              "width": 2,
+              "height": 2
+            }
+          ],
+          "author": {
+            "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "name": "Subject Six",
+            "username": "eq-subject",
+            "displayUsername": "eq-subject",
+            "image": null
+          },
+          "editHistory": [
+            {
+              "content": "oldest live words",
+              "createdAt": "2026-06-01T12:00:00.000Z"
+            },
+            {
+              "content": "older live words",
+              "createdAt": "2026-06-01T12:00:00.000Z"
+            }
+          ],
+          "editHistoryTruncated": false
+        },
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "name": "Mod Four",
+          "username": "eq-reporter",
+          "displayUsername": "eq-reporter",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "user",
+      "targetId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+      "reports": [
+        {
+          "reporterId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "reason": "spam",
+          "snapshotContent": null,
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [
+        {
+          "id": "eq-appeal-suspend",
+          "reason": "please",
+          "createdAt": "2026-06-01T12:00:02.000Z",
+          "status": "open"
+        }
+      ],
+      "target": {
+        "kind": "user",
+        "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+        "name": "Subject Six",
+        "username": "eq-subject",
+        "displayUsername": "eq-subject",
+        "image": null,
+        "bio": null,
+        "bannerImage": null,
+        "createdAt": "2026-12-07T07:23:35.064Z",
+        "isPrivate": false,
+        "role": "user",
+        "banned": true,
+        "banExpires": "2026-12-07T08:23:35.346Z",
+        "banReason": "spam"
+      }
+    },
+    {
+      "targetType": "user",
+      "targetId": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+      "reports": [
+        {
+          "reporterId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "reason": "underage",
+          "snapshotContent": null,
+          "createdAt": "2026-06-01T12:00:03.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "user",
+        "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+        "name": "Banned Seven",
+        "username": "eq-banned",
+        "displayUsername": "eq-banned",
+        "image": null,
+        "bio": null,
+        "bannerImage": null,
+        "createdAt": "2026-12-07T07:23:35.130Z",
+        "isPrivate": false,
+        "role": "user",
+        "banned": true,
+        "banExpires": null,
+        "banReason": "abuse"
+      }
+    },
+    {
+      "targetType": "message",
+      "targetId": "00000000-0000-4000-8000-000000000006",
+      "reports": [
+        {
+          "reporterId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+          "reason": "harassment",
+          "snapshotContent": "{\"version\":1,\"reportedMessageId\":\"00000000-0000-4000-8000-000000000006\",\"messages\":[{\"id\":\"00000000-0000-4000-8000-000000000006\",\"senderId\":\"ecb17862-5d8a-542e-aeac-a3fa28385a8f\",\"senderHandle\":\"eq-subject\",\"body\":\"reported message\",\"createdAt\":\"2026-06-01T12:00:00.000Z\"}]}",
+          "createdAt": "2026-06-01T12:00:02.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "message",
+        "message": {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "conversationId": "00000000-0000-4000-8000-000000000007",
+          "body": "reported message",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "deletedAt": null,
+          "sender": {
+            "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "name": "Subject Six",
+            "username": "eq-subject",
+            "displayUsername": "eq-subject",
+            "image": null
+          },
+          "senderBanned": true,
+          "senderBanExpires": "2026-12-07T08:23:35.346Z"
+        },
+        "sender": {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "senderBanned": true,
+        "senderBanExpires": "2026-12-07T08:23:35.346Z",
+        "evidence": [
+          {
+            "reporterId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+            "snapshot": {
+              "version": 1,
+              "reportedMessageId": "00000000-0000-4000-8000-000000000006",
+              "messages": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000006",
+                  "senderId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                  "senderHandle": "eq-subject",
+                  "body": "reported message",
+                  "createdAt": "2026-06-01T12:00:00.000Z"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000002",
+      "reports": [
+        {
+          "reporterId": "ff2f73dd-6846-55c8-a20d-7d5041de6b50",
+          "reason": "harassment",
+          "snapshotContent": "live words",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        },
+        {
+          "reporterId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "reason": "spam",
+          "snapshotContent": "live words",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000002",
+        "content": "live words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [
+          {
+            "id": "eq-attachment",
+            "url": "/media/posts/eq/live.png",
+            "position": 0,
+            "contentType": "image/png",
+            "byteSize": 24,
+            "width": 2,
+            "height": 2
+          }
+        ],
+        "author": {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [
+          {
+            "content": "oldest live words",
+            "createdAt": "2026-06-01T12:00:00.000Z"
+          },
+          {
+            "content": "older live words",
+            "createdAt": "2026-06-01T12:00:00.000Z"
+          }
+        ],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000001",
+      "reports": [
+        {
+          "reporterId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "reason": "harassment",
+          "snapshotContent": "removed words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": "2026-06-01T12:00:02.000Z",
+          "resolvedBy": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+          "resolvedOutcome": "actioned",
+          "resolutionNote": "spam"
+        },
+        {
+          "reporterId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+          "reason": "spam",
+          "snapshotContent": "removed words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": "2026-06-01T12:00:02.000Z",
+          "resolvedBy": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+          "resolvedOutcome": "actioned",
+          "resolutionNote": "spam"
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "content": "removed words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": "2026-06-01T12:00:01.000Z",
+        "removedBy": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+        "removedReason": "spam",
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000003",
+      "reports": [
+        {
+          "reporterId": "ff2f73dd-6846-55c8-a20d-7d5041de6b50",
+          "reason": "spam",
+          "snapshotContent": "deleted words",
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000003",
+        "content": "deleted words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": null,
+        "quoted": null,
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "post",
+      "targetId": "00000000-0000-4000-8000-000000000004",
+      "reports": [],
+      "appeals": [],
+      "target": {
+        "kind": "post",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "content": "quote words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "parentId": null,
+        "quotedPostId": "00000000-0000-4000-8000-000000000002",
+        "quoted": {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "content": "live words",
+          "removed": false,
+          "deleted": false,
+          "removedReason": null,
+          "attachments": [
+            {
+              "id": "eq-attachment",
+              "url": "/media/posts/eq/live.png",
+              "position": 0,
+              "contentType": "image/png",
+              "byteSize": 24,
+              "width": 2,
+              "height": 2
+            }
+          ],
+          "author": {
+            "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "name": "Subject Six",
+            "username": "eq-subject",
+            "displayUsername": "eq-subject",
+            "image": null
+          },
+          "editHistory": [
+            {
+              "content": "oldest live words",
+              "createdAt": "2026-06-01T12:00:00.000Z"
+            },
+            {
+              "content": "older live words",
+              "createdAt": "2026-06-01T12:00:00.000Z"
+            }
+          ],
+          "editHistoryTruncated": false
+        },
+        "removedAt": null,
+        "removedBy": null,
+        "removedReason": null,
+        "editedAt": null,
+        "attachments": [],
+        "author": {
+          "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "name": "Mod Four",
+          "username": "eq-reporter",
+          "displayUsername": "eq-reporter",
+          "image": null
+        },
+        "editHistory": [],
+        "editHistoryTruncated": false
+      }
+    },
+    {
+      "targetType": "user",
+      "targetId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+      "reports": [
+        {
+          "reporterId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "reason": "spam",
+          "snapshotContent": null,
+          "createdAt": "2026-06-01T12:00:01.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [
+        {
+          "id": "eq-appeal-suspend",
+          "reason": "please",
+          "createdAt": "2026-06-01T12:00:02.000Z",
+          "status": "open"
+        }
+      ],
+      "target": {
+        "kind": "user",
+        "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+        "name": "Subject Six",
+        "username": "eq-subject",
+        "displayUsername": "eq-subject",
+        "image": null,
+        "bio": null,
+        "bannerImage": null,
+        "createdAt": "2026-12-07T07:23:35.064Z",
+        "isPrivate": false,
+        "role": "user",
+        "banned": true,
+        "banExpires": "2026-12-07T08:23:35.346Z",
+        "banReason": "spam"
+      }
+    },
+    {
+      "targetType": "user",
+      "targetId": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+      "reports": [
+        {
+          "reporterId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "reason": "underage",
+          "snapshotContent": null,
+          "createdAt": "2026-06-01T12:00:03.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "user",
+        "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+        "name": "Banned Seven",
+        "username": "eq-banned",
+        "displayUsername": "eq-banned",
+        "image": null,
+        "bio": null,
+        "bannerImage": null,
+        "createdAt": "2026-12-07T07:23:35.130Z",
+        "isPrivate": false,
+        "role": "user",
+        "banned": true,
+        "banExpires": null,
+        "banReason": "abuse"
+      }
+    },
+    {
+      "targetType": "message",
+      "targetId": "00000000-0000-4000-8000-000000000006",
+      "reports": [
+        {
+          "reporterId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+          "reason": "harassment",
+          "snapshotContent": "{\"version\":1,\"reportedMessageId\":\"00000000-0000-4000-8000-000000000006\",\"messages\":[{\"id\":\"00000000-0000-4000-8000-000000000006\",\"senderId\":\"ecb17862-5d8a-542e-aeac-a3fa28385a8f\",\"senderHandle\":\"eq-subject\",\"body\":\"reported message\",\"createdAt\":\"2026-06-01T12:00:00.000Z\"}]}",
+          "createdAt": "2026-06-01T12:00:02.000Z",
+          "resolvedAt": null,
+          "resolvedBy": null,
+          "resolvedOutcome": null,
+          "resolutionNote": null
+        }
+      ],
+      "appeals": [],
+      "target": {
+        "kind": "message",
+        "message": {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "conversationId": "00000000-0000-4000-8000-000000000007",
+          "body": "reported message",
+          "createdAt": "2026-06-01T12:00:00.000Z",
+          "deletedAt": null,
+          "sender": {
+            "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "name": "Subject Six",
+            "username": "eq-subject",
+            "displayUsername": "eq-subject",
+            "image": null
+          },
+          "senderBanned": true,
+          "senderBanExpires": "2026-12-07T08:23:35.346Z"
+        },
+        "sender": {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null
+        },
+        "senderBanned": true,
+        "senderBanExpires": "2026-12-07T08:23:35.346Z",
+        "evidence": [
+          {
+            "reporterId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+            "snapshot": {
+              "version": 1,
+              "reportedMessageId": "00000000-0000-4000-8000-000000000006",
+              "messages": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000006",
+                  "senderId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+                  "senderHandle": "eq-subject",
+                  "body": "reported message",
+                  "createdAt": "2026-06-01T12:00:00.000Z"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "moderation.equivalence.test.ts:602": [
+    [
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-00000000000d",
+            "action": "case_resolved",
+            "actorId": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "reason": null,
+            "note": null,
+            "details": {
+              "outcome": "dismissed",
+              "reporterCount": 1
+            },
+            "createdAt": "2026-06-01T12:00:05.000Z",
+            "actor": {
+              "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": {
+              "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+              "name": "Subject Six",
+              "username": "eq-subject",
+              "displayUsername": "eq-subject",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-00000000000b",
+            "action": "role_changed",
+            "actorId": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+            "reason": null,
+            "note": null,
+            "details": {
+              "oldRole": "user",
+              "newRole": "moderator"
+            },
+            "createdAt": "2026-06-01T12:00:04.000Z",
+            "actor": {
+              "id": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+              "name": "Admin One",
+              "username": "eq-admin",
+              "displayUsername": "eq-admin",
+              "image": null
+            },
+            "targetUser": {
+              "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+              "name": "Mod Five",
+              "username": "eq-tie",
+              "displayUsername": "eq-tie",
+              "image": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjA0LjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwYiJ9"
+      },
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-00000000000a",
+            "action": "role_changed",
+            "actorId": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+            "reason": null,
+            "note": null,
+            "details": {
+              "oldRole": "user",
+              "newRole": "moderator"
+            },
+            "createdAt": "2026-06-01T12:00:04.000Z",
+            "actor": {
+              "id": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+              "name": "Admin One",
+              "username": "eq-admin",
+              "displayUsername": "eq-admin",
+              "image": null
+            },
+            "targetUser": {
+              "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+              "name": "Mod Four",
+              "username": "eq-reporter",
+              "displayUsername": "eq-reporter",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000009",
+            "action": "user_banned",
+            "actorId": "4dbfed0d-fd3b-57b9-ad80-cb53602ea028",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+            "reason": "abuse",
+            "note": null,
+            "details": {},
+            "createdAt": "2026-06-01T12:00:03.000Z",
+            "actor": {
+              "id": "4dbfed0d-fd3b-57b9-ad80-cb53602ea028",
+              "name": "Staff Two",
+              "username": "eq-staff",
+              "displayUsername": "eq-staff",
+              "image": null
+            },
+            "targetUser": {
+              "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+              "name": "Banned Seven",
+              "username": "eq-banned",
+              "displayUsername": "eq-banned",
+              "image": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwOSJ9"
+      },
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-000000000008",
+            "action": "user_suspended",
+            "actorId": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "reason": "spam",
+            "note": null,
+            "details": {
+              "durationSeconds": 3600
+            },
+            "createdAt": "2026-06-01T12:00:02.000Z",
+            "actor": {
+              "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": {
+              "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+              "name": "Subject Six",
+              "username": "eq-subject",
+              "displayUsername": "eq-subject",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-00000000000c",
+            "action": "post_removed",
+            "actorId": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+            "targetType": "post",
+            "targetPostId": "00000000-0000-4000-8000-000000000001",
+            "targetUserId": null,
+            "reason": "spam",
+            "note": null,
+            "details": {},
+            "createdAt": "2026-06-01T12:00:01.000Z",
+            "actor": {
+              "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": null
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    [
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-00000000000d",
+            "action": "case_resolved",
+            "actorId": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "reason": null,
+            "note": null,
+            "details": {
+              "outcome": "dismissed",
+              "reporterCount": 1
+            },
+            "createdAt": "2026-06-01T12:00:05.000Z",
+            "actor": {
+              "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": {
+              "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+              "name": "Subject Six",
+              "username": "eq-subject",
+              "displayUsername": "eq-subject",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-00000000000b",
+            "action": "role_changed",
+            "actorId": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+            "reason": null,
+            "note": null,
+            "details": {
+              "oldRole": "user",
+              "newRole": "moderator"
+            },
+            "createdAt": "2026-06-01T12:00:04.000Z",
+            "actor": {
+              "id": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+              "name": "Admin One",
+              "username": "eq-admin",
+              "displayUsername": "eq-admin",
+              "image": null
+            },
+            "targetUser": {
+              "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+              "name": "Mod Five",
+              "username": "eq-tie",
+              "displayUsername": "eq-tie",
+              "image": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjA0LjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwYiJ9"
+      },
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-00000000000a",
+            "action": "role_changed",
+            "actorId": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "e834d015-1983-59d0-a4aa-ddb30b098600",
+            "reason": null,
+            "note": null,
+            "details": {
+              "oldRole": "user",
+              "newRole": "moderator"
+            },
+            "createdAt": "2026-06-01T12:00:04.000Z",
+            "actor": {
+              "id": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+              "name": "Admin One",
+              "username": "eq-admin",
+              "displayUsername": "eq-admin",
+              "image": null
+            },
+            "targetUser": {
+              "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+              "name": "Mod Four",
+              "username": "eq-reporter",
+              "displayUsername": "eq-reporter",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000009",
+            "action": "user_banned",
+            "actorId": "4dbfed0d-fd3b-57b9-ad80-cb53602ea028",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+            "reason": "abuse",
+            "note": null,
+            "details": {},
+            "createdAt": "2026-06-01T12:00:03.000Z",
+            "actor": {
+              "id": "4dbfed0d-fd3b-57b9-ad80-cb53602ea028",
+              "name": "Staff Two",
+              "username": "eq-staff",
+              "displayUsername": "eq-staff",
+              "image": null
+            },
+            "targetUser": {
+              "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+              "name": "Banned Seven",
+              "username": "eq-banned",
+              "displayUsername": "eq-banned",
+              "image": null
+            }
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTA2LTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwOSJ9"
+      },
+      {
+        "items": [
+          {
+            "id": "00000000-0000-4000-8000-000000000008",
+            "action": "user_suspended",
+            "actorId": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+            "targetType": "user",
+            "targetPostId": null,
+            "targetUserId": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+            "reason": "spam",
+            "note": null,
+            "details": {
+              "durationSeconds": 3600
+            },
+            "createdAt": "2026-06-01T12:00:02.000Z",
+            "actor": {
+              "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": {
+              "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+              "name": "Subject Six",
+              "username": "eq-subject",
+              "displayUsername": "eq-subject",
+              "image": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-00000000000c",
+            "action": "post_removed",
+            "actorId": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+            "targetType": "post",
+            "targetPostId": "00000000-0000-4000-8000-000000000001",
+            "targetUserId": null,
+            "reason": "spam",
+            "note": null,
+            "details": {},
+            "createdAt": "2026-06-01T12:00:01.000Z",
+            "actor": {
+              "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+              "name": "Mod Three",
+              "username": "eq-mod",
+              "displayUsername": "eq-mod",
+              "image": null
+            },
+            "targetUser": null
+          }
+        ],
+        "nextCursor": null
+      }
+    ]
+  ],
+  "moderation.equivalence.test.ts:614": [
+    {
+      "items": [
+        {
+          "id": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+          "name": "Admin One",
+          "username": "eq-admin",
+          "displayUsername": "eq-admin",
+          "image": null,
+          "role": "admin"
+        },
+        {
+          "id": "4dbfed0d-fd3b-57b9-ad80-cb53602ea028",
+          "name": "Staff Two",
+          "username": "eq-staff",
+          "displayUsername": "eq-staff",
+          "image": null,
+          "role": "staff"
+        },
+        {
+          "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+          "name": "Mod Five",
+          "username": "eq-tie",
+          "displayUsername": "eq-tie",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "name": "Mod Four",
+          "username": "eq-reporter",
+          "displayUsername": "eq-reporter",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+          "name": "Mod Three",
+          "username": "eq-mod",
+          "displayUsername": "eq-mod",
+          "image": null,
+          "role": "moderator"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+          "name": "Admin One",
+          "username": "eq-admin",
+          "displayUsername": "eq-admin",
+          "image": null,
+          "role": "admin"
+        },
+        {
+          "id": "4dbfed0d-fd3b-57b9-ad80-cb53602ea028",
+          "name": "Staff Two",
+          "username": "eq-staff",
+          "displayUsername": "eq-staff",
+          "image": null,
+          "role": "staff"
+        },
+        {
+          "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+          "name": "Mod Five",
+          "username": "eq-tie",
+          "displayUsername": "eq-tie",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "name": "Mod Four",
+          "username": "eq-reporter",
+          "displayUsername": "eq-reporter",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+          "name": "Mod Three",
+          "username": "eq-mod",
+          "displayUsername": "eq-mod",
+          "image": null,
+          "role": "moderator"
+        }
+      ]
+    }
+  ],
+  "moderation.equivalence.test.ts:618": [
+    {
+      "items": [
+        {
+          "id": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+          "name": "Admin One",
+          "username": "eq-admin",
+          "displayUsername": "eq-admin",
+          "image": null,
+          "role": "admin"
+        },
+        {
+          "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+          "name": "Banned Seven",
+          "username": "eq-banned",
+          "displayUsername": "eq-banned",
+          "image": null,
+          "role": "user"
+        },
+        {
+          "id": "ff2f73dd-6846-55c8-a20d-7d5041de6b50",
+          "name": "Deleted Eight",
+          "username": "eq-deleted",
+          "displayUsername": "eq-deleted",
+          "image": null,
+          "role": "user"
+        },
+        {
+          "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+          "name": "Mod Five",
+          "username": "eq-tie",
+          "displayUsername": "eq-tie",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "name": "Mod Four",
+          "username": "eq-reporter",
+          "displayUsername": "eq-reporter",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+          "name": "Mod Three",
+          "username": "eq-mod",
+          "displayUsername": "eq-mod",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "4dbfed0d-fd3b-57b9-ad80-cb53602ea028",
+          "name": "Staff Two",
+          "username": "eq-staff",
+          "displayUsername": "eq-staff",
+          "image": null,
+          "role": "staff"
+        },
+        {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null,
+          "role": "user"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null,
+          "role": "user"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+          "name": "Admin One",
+          "username": "eq-admin",
+          "displayUsername": "eq-admin",
+          "image": null,
+          "role": "admin"
+        },
+        {
+          "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+          "name": "Banned Seven",
+          "username": "eq-banned",
+          "displayUsername": "eq-banned",
+          "image": null,
+          "role": "user"
+        },
+        {
+          "id": "ff2f73dd-6846-55c8-a20d-7d5041de6b50",
+          "name": "Deleted Eight",
+          "username": "eq-deleted",
+          "displayUsername": "eq-deleted",
+          "image": null,
+          "role": "user"
+        },
+        {
+          "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+          "name": "Mod Five",
+          "username": "eq-tie",
+          "displayUsername": "eq-tie",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "name": "Mod Four",
+          "username": "eq-reporter",
+          "displayUsername": "eq-reporter",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+          "name": "Mod Three",
+          "username": "eq-mod",
+          "displayUsername": "eq-mod",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "4dbfed0d-fd3b-57b9-ad80-cb53602ea028",
+          "name": "Staff Two",
+          "username": "eq-staff",
+          "displayUsername": "eq-staff",
+          "image": null,
+          "role": "staff"
+        },
+        {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null,
+          "role": "user"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+          "name": "Admin One",
+          "username": "eq-admin",
+          "displayUsername": "eq-admin",
+          "image": null,
+          "role": "admin"
+        },
+        {
+          "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+          "name": "Banned Seven",
+          "username": "eq-banned",
+          "displayUsername": "eq-banned",
+          "image": null,
+          "role": "user"
+        },
+        {
+          "id": "ff2f73dd-6846-55c8-a20d-7d5041de6b50",
+          "name": "Deleted Eight",
+          "username": "eq-deleted",
+          "displayUsername": "eq-deleted",
+          "image": null,
+          "role": "user"
+        },
+        {
+          "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+          "name": "Mod Five",
+          "username": "eq-tie",
+          "displayUsername": "eq-tie",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "name": "Mod Four",
+          "username": "eq-reporter",
+          "displayUsername": "eq-reporter",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+          "name": "Mod Three",
+          "username": "eq-mod",
+          "displayUsername": "eq-mod",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "4dbfed0d-fd3b-57b9-ad80-cb53602ea028",
+          "name": "Staff Two",
+          "username": "eq-staff",
+          "displayUsername": "eq-staff",
+          "image": null,
+          "role": "staff"
+        },
+        {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null,
+          "role": "user"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null,
+          "role": "user"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "c45227ba-d751-5ca6-a993-a0ba02f14ba6",
+          "name": "Admin One",
+          "username": "eq-admin",
+          "displayUsername": "eq-admin",
+          "image": null,
+          "role": "admin"
+        },
+        {
+          "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+          "name": "Banned Seven",
+          "username": "eq-banned",
+          "displayUsername": "eq-banned",
+          "image": null,
+          "role": "user"
+        },
+        {
+          "id": "ff2f73dd-6846-55c8-a20d-7d5041de6b50",
+          "name": "Deleted Eight",
+          "username": "eq-deleted",
+          "displayUsername": "eq-deleted",
+          "image": null,
+          "role": "user"
+        },
+        {
+          "id": "578862cc-64a4-583a-a48b-bfa9c28d7219",
+          "name": "Mod Five",
+          "username": "eq-tie",
+          "displayUsername": "eq-tie",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "e834d015-1983-59d0-a4aa-ddb30b098600",
+          "name": "Mod Four",
+          "username": "eq-reporter",
+          "displayUsername": "eq-reporter",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "23fe3419-c640-5bb5-a7c4-45aedd5b9842",
+          "name": "Mod Three",
+          "username": "eq-mod",
+          "displayUsername": "eq-mod",
+          "image": null,
+          "role": "moderator"
+        },
+        {
+          "id": "4dbfed0d-fd3b-57b9-ad80-cb53602ea028",
+          "name": "Staff Two",
+          "username": "eq-staff",
+          "displayUsername": "eq-staff",
+          "image": null,
+          "role": "staff"
+        },
+        {
+          "id": "ecb17862-5d8a-542e-aeac-a3fa28385a8f",
+          "name": "Subject Six",
+          "username": "eq-subject",
+          "displayUsername": "eq-subject",
+          "image": null,
+          "role": "user"
+        }
+      ]
+    }
+  ],
+  "moderation.equivalence.test.ts:623": [
+    {
+      "items": [
+        {
+          "id": "b3b8d410-c56f-5bdd-adf8-d9d8de1124ac",
+          "name": "Banned Seven",
+          "username": "eq-banned",
+          "displayUsername": "eq-banned",
+          "image": null,
+          "bio": null,
+          "bannerImage": null,
+          "createdAt": "2026-12-07T07:23:35.130Z",
+          "isPrivate": false,
+          "blockedAt": "2026-06-01T12:00:00.000Z"
+        }
+      ]
+    }
+  ],
+  "moderation.equivalence.test.ts:629": [
+    {
+      "post": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "content": "removed words",
+        "createdAt": "2026-06-01T12:00:00.000Z",
+        "removedReason": "spam",
+        "attachments": []
+      }
+    }
+  ],
+  "moderation.equivalence.test.ts:641": [
+    {
+      "code": "BAD_REQUEST"
+    }
+  ]
+}

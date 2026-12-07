@@ -1,37 +1,26 @@
 import { and, asc, desc, eq, or, sql, type SQL } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
 import { ORPCError } from "@orpc/server";
-import type { Database } from "@my-tuums/db";
-import { game, gameFavorite, follow, user } from "@my-tuums/db/schema";
+import type { PgDatabase } from "@my-tuums/db";
+import { follow, game, gameFavorite, user } from "@my-tuums/db/schema";
 import {
   containsNullCharacter,
-  USERNAME_MAX_LENGTH,
-  USERNAME_MIN_LENGTH,
   normalizeUsername,
-  LOCALE_PREFERENCES,
   type LocalePreference,
 } from "@my-tuums/auth/rules";
 import { z } from "zod";
-import {
-  CURSOR_MAX_ENCODED_LENGTH,
-  GAME_FAVORITES_PAGE_SIZE,
-  GAME_SLUG_MAX_LENGTH,
-  GAMES_PAGE_SIZE,
-  GAMES_PAGE_SIZE_MAX,
-  SEARCH_QUERY_MAX_LENGTH,
-} from "./constants.js";
-import { createCursorCodec, createGameCursorCodec, type GameSort } from "./cursor.js";
-import {
-  protectedProcedure,
-  publicRateLimit,
-  publicReadProcedure,
-  rateLimit,
-} from "./procedures.js";
+import { GAME_FAVORITES_PAGE_SIZE, SEARCH_QUERY_MAX_LENGTH } from "./constants.js";
+import { createGameCursorCodec, createCursorCodec, type GameSort } from "./cursor.js";
 import { containsText } from "./search-text.js";
 import { textIn } from "./sql.js";
-import { RATE_LIMITS } from "./rate-limit.js";
-import { visibleUser } from "./visibility.js";
 import { localizedGameSummary } from "./game-translations.js";
+import { visibleUser } from "./visibility.js";
+
+/**
+ * The Postgres port of `../games.ts`: the same reads and the same favourite
+ * pair over the pg tables. Nothing here is wired to an oRPC procedure yet;
+ * plan 002's switch-over step will do that, and the equivalence suite
+ * (`games.equivalence.test.ts`) runs both implementations against one fixture.
+ */
 
 const favoriteCursor = createCursorCodec(
   z
@@ -40,84 +29,33 @@ const favoriteCursor = createCursorCodec(
     .refine((value) => Number(value) <= 2147483647),
 );
 
-/**
- * The public game directory and its favorites (issue #314, stages 2–3): the
- * reads behind `/games` and `/games/{slug}`, and the favorite pair that
- * stamps them.
- *
- * The reads build from `publicReadProcedure` — the session-optional surface
- * the anonymous post permalink opened (0.4.0), and deliberately the same
- * reviewed boundary: `/games` is the app's second public page family (issue
- * Q6), so the crawler shell, the anonymous reader and the signed-in one all
- * land here. `viewerHasFavoritedGame` treats a missing viewer the way every
- * viewer probe does — a NULL user id matches no favorite row.
- *
- * The favorite pair mirrors the bookmark pair exactly (separate idempotent
- * procedures, composite-PK insert with `onConflictDoNothing`, no
- * notification) and diverges on one deliberate point: the count is PUBLIC
- * (Q26's showcase — the rail is visible to every signed-in viewer), so it
- * is denormalized on `game.favorite_count` and maintained in the same
- * transaction as the pair's own write. The rail itself is visible to every
- * signed-in viewer EXCEPT on a private profile, where it redacts to empty
- * for non-followers like the follow graphs do.
- */
+type GameReader = Pick<PgDatabase, "select">;
+type GameWriter = Pick<PgDatabase, "execute" | "select">;
 
-/**
- * Whether the viewer has favorited this game — the favorite pair's viewer
- * probe, the exact shape of `viewerHasBookmarked` in ./posts.ts. Public
- * unlike it: the showcase, not the private shelf (issue Q26).
- */
 function viewerHasFavoritedGame(viewerId: string | null) {
   return sql<boolean>`exists (
     select 1 from ${gameFavorite}
     where ${gameFavorite.gameId} = ${game.igdbId} and ${gameFavorite.userId} = ${viewerId}
-  )`.mapWith(Boolean);
+  )`;
 }
 
-/** The batch returns the count from the same commit as the viewer's change.
- * D1 triggers own count maintenance, including account-deletion cascades. */
-async function setGameFavorite(db: Database, slug: string, userId: string, favorited: boolean) {
-  const mutation: BatchItem<"sqlite"> = favorited
-    ? db
-        .insert(gameFavorite)
-        .select(
-          sql`select ${game.igdbId}, ${userId}, cast(unixepoch('subsec') * 1000 as integer)
-          from ${game} where ${game.slug} = ${slug}`,
-        )
-        .onConflictDoNothing()
-    : db
-        .delete(gameFavorite)
-        .where(
-          and(
-            eq(gameFavorite.userId, userId),
-            sql`${gameFavorite.gameId} = (select ${game.igdbId} from ${game} where ${game.slug} = ${slug})`,
-          ),
-        );
-  const [, rows] = await db.batch([
-    mutation,
-    db.select({ favoriteCount: game.favoriteCount }).from(game).where(eq(game.slug, slug)),
-  ]);
-  const row = rows[0];
-  if (!row) throw new ORPCError("NOT_FOUND", { message: "No such game." });
-  return { slug, favoriteCount: row.favoriteCount, viewerHasFavoritedGame: favorited };
+/** The game page's whole read: the catalog row plus the favourite state. */
+export function gamePageSelection(viewerId: string | null, locale: LocalePreference) {
+  return {
+    slug: game.slug,
+    name: game.name,
+    summary: localizedGameSummary(locale),
+    coverMediaPath: game.coverMediaPath,
+    firstReleaseYear: game.firstReleaseYear,
+    firstReleaseDate: game.firstReleaseDate,
+    hypeCount: game.hypeCount,
+    genres: game.genres,
+    platforms: game.platforms,
+    favoriteCount: game.favoriteCount,
+    viewerHasFavoritedGame: viewerHasFavoritedGame(viewerId),
+  };
 }
 
-/** The game page's whole read: the catalog row plus the favorite state. */
-const gamePageSelection = (viewerId: string | null, locale: LocalePreference) => ({
-  slug: game.slug,
-  name: game.name,
-  summary: localizedGameSummary(locale),
-  coverMediaPath: game.coverMediaPath,
-  firstReleaseYear: game.firstReleaseYear,
-  firstReleaseDate: game.firstReleaseDate,
-  hypeCount: game.hypeCount,
-  genres: game.genres,
-  platforms: game.platforms,
-  favoriteCount: game.favoriteCount,
-  viewerHasFavoritedGame: viewerHasFavoritedGame(viewerId),
-});
-
-/** The grid row: what a cover card renders, plus the cursor halves. */
 const gameCardSelection = {
   igdbId: game.igdbId,
   slug: game.slug,
@@ -132,25 +70,9 @@ const gameCardSelection = {
 
 const gameCursor = createGameCursorCodec();
 
-/**
- * Each sort's total order and cursor filter. One entry per sort, spelled
- * out rather than derived from a direction flag — the three keysets have
- * different key columns, nullability and comparison directions, and three
- * explicit fragments read truer than one engine.
- *
- * NULLS: `coalesce` puts nulls at the deterministic end of each order
- * (unranked games last by popularity, unknown-year games last by year) in
- * BOTH the ORDER BY and the cursor comparison. The plain row-value
- * comparison cannot carry a NULL key — `(NULL, id) < (NULL, id)` is NULL,
- * and every row after a null-keyed cursor row would silently vanish — so
- * the coalesce is load-bearing, not cosmetic. The indexes in
- * `packages/db/src/schema/app.ts` mirror these exact expressions.
- */
-/** One sort's keyset definition — the `GAME_SORTS` entry contract. */
 interface GameSortEntry {
   orderBy: SQL[];
   cursorFilter: (cursor: { key: number | string | null; igdbId: number }) => SQL;
-  /** The row-side value of this sort's key, for the next cursor. */
   keyOf: (row: {
     popularityRank: number | null;
     name: string;
@@ -158,17 +80,12 @@ interface GameSortEntry {
     favoriteCount: number;
     hypeCount: number;
   }) => number | string | null;
-  /** An inherent WHERE the sort always carries — the upcoming sort's unreleased filter. */
   baseFilter?: SQL | undefined;
 }
 
-/**
- * Whether a game row counts as unreleased for the upcoming sort: TBA (null
- * date) or a first-release instant in the future. Compared in SQL against
- * the database clock so the boundary never skews with the app server's.
- */
+/** TBA or a first release strictly in the future, compared on the database clock. */
 function unreleasedFilter(): SQL {
-  return sql`(${game.firstReleaseDate} is null or ${game.firstReleaseDate} > unixepoch('subsec'))`;
+  return sql`(${game.firstReleaseDate} is null or ${game.firstReleaseDate} > floor(extract(epoch from clock_timestamp())))`;
 }
 
 const GAME_SORTS = {
@@ -191,21 +108,12 @@ const GAME_SORTS = {
     keyOf: (row: { firstReleaseYear: number | null }) => row.firstReleaseYear,
   },
   favorites: {
-    // (count DESC, id DESC) — most-favorited first (issue Q23). No coalesce:
-    // `favorite_count` is NOT NULL by default, so the keyset stays total
-    // without one. The order is live: counts move while someone scrolls, and
-    // the cursor guarantees no repeats of what it has already seen, not a
-    // frozen snapshot — the accepted posture for any ranked list.
     orderBy: [desc(game.favoriteCount), desc(game.igdbId)],
     cursorFilter: ({ key, igdbId }: { key: number | string | null; igdbId: number }) =>
       sql`(${game.favoriteCount}, ${game.igdbId}) < (${sql.param(key, game.favoriteCount)}, ${igdbId})`,
     keyOf: (row: { favoriteCount: number }) => row.favoriteCount,
   },
   upcoming: {
-    // Unreleased games by most-wanted first: IGDB `hypes` DESC. The
-    // unreleased predicate lives in `baseFilter` so it ANDs with both the
-    // cursor comparison and the caller's `q` — one definition of "upcoming",
-    // not two that could drift. No coalesce: `hype_count` defaults 0.
     orderBy: [desc(game.hypeCount), desc(game.igdbId)],
     cursorFilter: ({ key, igdbId }: { key: number | string | null; igdbId: number }) =>
       sql`(${game.hypeCount}, ${game.igdbId}) < (${sql.param(key, game.hypeCount)}, ${igdbId})`,
@@ -214,11 +122,6 @@ const GAME_SORTS = {
   },
 } satisfies Record<GameSort, GameSortEntry>;
 
-/**
- * Binds a cursor's key through its column's own encoder and re-applies the
- * order's null placement, so a null-keyed cursor compares as "past every
- * ranked row" exactly like the rows themselves do.
- */
 function coalesceRankParam(key: number | string | null): SQL {
   return sql`coalesce(${sql.param(key, game.popularityRank)}, 2147483647)`;
 }
@@ -227,24 +130,11 @@ function coalesceYearParam(key: number | string | null): SQL {
   return sql`coalesce(${sql.param(key, game.firstReleaseYear)}, 0)`;
 }
 
-/** The `Database` slice the walker selects through — `db` and any `tx` satisfy it. */
-type GameReader = Pick<Database, "select">;
-
-/**
- * Whether a game row matches a free-text query — the game half of "this is
- * the thing you typed" (issue #314, Q24): a case-insensitive, accent-folded
- * substring of the display name or of the hashtag key, so both `world of`
- * and `worldofwarcraft` find World of Warcraft — and `pokemon` finds
- * Pokémon. Defined here, beside the game reads that share it;
- * `search.typeahead` imports it so the dropdown and the directory pages
- * match on exactly one predicate. The folding helpers live in
- * ./search-text.ts, the leaf module this file and search.ts share.
- */
+/** The same predicate as the D1 `matchesGameQuery`, over the pg fold. */
 export function matchesGameQuery(q: string): SQL | undefined {
   return or(containsText(game.name, q), containsText(game.hashtagKey, q));
 }
 
-/** A grid row `gameKeysetPage` returns. */
 export type GameCardRow = {
   igdbId: number;
   slug: string;
@@ -257,22 +147,8 @@ export type GameCardRow = {
   favoriteCount: number;
 };
 
-/**
- * The hashtag tokens the client's linkifier can produce, as one regex — the
- * server-side mirror of `matchHashtag`'s word charset (`[a-zA-Z0-9_]`, apps/
- * web `linked-text.tsx`). Extracting a SUPERSET of what the client will
- * actually linkify is harmless (extra map keys are never read); a subset
- * would silently drop resolutions.
- */
 const HASHTAG_TOKEN = /#([a-zA-Z0-9_]{1,99})/g;
 
-/**
- * Every distinct hashtag key a batch of texts contains, lowercased and
- * hash-stripped — the client's canonical tag shape. Underscored tokens stay
- * (the client links them; no game key contains one, so they simply match
- * nothing), and the set is capped so a pathological batch cannot build an
- * unbounded IN list.
- */
 export function extractHashtagKeys(
   texts: Iterable<string | null | undefined>,
   maxKeys = 200,
@@ -288,42 +164,19 @@ export function extractHashtagKeys(
   return [...keys];
 }
 
-/**
- * The per-batch hashtag→game map (issue #314, Q16/Q21): one keyed lookup
- * alongside the posts query, returned on the response so the renderer can
- * link resolved tags to `/games/{slug}` while unresolved tags keep their
- * search link. A superset of the client's tokens is fine; a miss is simply
- * an absent key.
- */
 export async function gameMentionsFor(
   db: GameReader,
   texts: Iterable<string | null | undefined>,
 ): Promise<Record<string, string>> {
   const keys = extractHashtagKeys(texts);
   if (keys.length === 0) return {};
-
   const rows = await db
     .select({ hashtagKey: game.hashtagKey, slug: game.slug })
     .from(game)
     .where(textIn(game.hashtagKey, keys));
-
   return Object.fromEntries(rows.map((row) => [row.hashtagKey, row.slug]));
 }
 
-/**
- * The games list's keyset walker — the shared skeleton's discipline (+1
- * lookahead, extra row dropped, last-returned-row anchor) over the games'
- * own (sortKey, igdb_id) keysets. It bypasses `keysetPage` in
- * ./pagination.ts on purpose, the third such bypass in this package: that
- * skeleton is typed to `(created_at, id) DESC` over Date and string columns,
- * and these keysets are (rank|name|year, igdb_id) over integers and a
- * nullable key with per-sort directions. The exactly-once keyset-walk tests
- * in games.int.test.ts pin the invariants the skeleton can no longer enforce.
- *
- * `filters` is how `search.games` joins the party: same keyset, same order,
- * one extra predicate — one definition of the games' popularity order, not
- * two that could drift.
- */
 export async function gameKeysetPage(args: {
   db: GameReader;
   sort: GameSort;
@@ -333,9 +186,6 @@ export async function gameKeysetPage(args: {
 }): Promise<{ items: GameCardRow[]; nextCursor: string | null }> {
   const entry = GAME_SORTS[args.sort];
   const decoded = args.cursor ? gameCursor.decode(args.cursor, args.sort) : undefined;
-  // Only the upcoming sort carries an inherent WHERE (the unreleased
-  // predicate); the `in` guard keeps the union's members without it from
-  // needing the property.
   const baseFilter = "baseFilter" in entry ? entry.baseFilter : undefined;
   const where = and(baseFilter, decoded ? entry.cursorFilter(decoded) : undefined, args.filters);
 
@@ -349,194 +199,143 @@ export async function gameKeysetPage(args: {
   const hasMore = rows.length > args.limit;
   const items = hasMore ? rows.slice(0, args.limit) : rows;
   const last = items.at(-1);
-
   if (!hasMore || !last) return { items, nextCursor: null };
   return { items, nextCursor: gameCursor.encode(args.sort, entry.keyOf(last), last.igdbId) };
 }
 
+export async function getGameBySlug(
+  db: GameReader,
+  args: { slug: string; locale: LocalePreference; viewerId: string | null },
+) {
+  // Postgres refuses a NUL in any text value (22021). A visitor typed it; the
+  // answer is the same as for an unknown slug, never a 500.
+  if (containsNullCharacter(args.slug)) return null;
+
+  const [row] = await db
+    .select(gamePageSelection(args.viewerId, args.locale))
+    .from(game)
+    .where(eq(game.slug, args.slug))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function listGames(
+  db: GameReader,
+  args: {
+    sort: GameSort;
+    q?: string;
+    cursor?: string;
+    limit: number;
+  },
+): Promise<{ items: GameCardRow[]; nextCursor: string | null }> {
+  if (args.q && (containsNullCharacter(args.q) || args.q.length > SEARCH_QUERY_MAX_LENGTH)) {
+    return { items: [], nextCursor: null };
+  }
+  return gameKeysetPage({
+    db,
+    sort: args.sort,
+    cursor: args.cursor,
+    limit: args.limit,
+    filters: args.q ? matchesGameQuery(args.q) : undefined,
+  });
+}
+
 /**
- * The `game` procedure group: the public directory's two reads.
+ * Favourite/unfavourite, the same composite-PK idempotent pair as D1. The
+ * count is moved by the pg trigger in the same transaction; a repeated action
+ * affects no row and therefore moves nothing.
  */
-export const gameRouter = {
-  /**
-   * One game's public page data, resolved by URL slug. NOT_FOUND for an
-   * unknown slug — indistinguishable from a delisted one, because the
-   * catalog never delists (Q29): a slug that once resolved always resolves.
-   */
-  bySlug: publicReadProcedure
-    .use(publicRateLimit(RATE_LIMITS.read))
-    .input(
-      z.object({
-        slug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH),
-        locale: z.enum(LOCALE_PREFERENCES).default("en"),
-      }),
+export async function setGameFavorite(
+  db: GameWriter,
+  slug: string,
+  userId: string,
+  favorited: boolean,
+) {
+  if (containsNullCharacter(slug)) {
+    throw new ORPCError("NOT_FOUND", { message: "No such game." });
+  }
+
+  // Two trips, deliberately. The count is maintained by a trigger that runs
+  // after the mutation statement, and a CTE's SELECT cannot see a trigger's
+  // update. Returning the pre-trigger count would make the second click of a
+  // double-click report the old number. The mutation is one statement; the
+  // read is the second and sees the committed trigger result.
+  if (favorited) {
+    await db.execute(sql`
+      insert into game_favorite (game_id, user_id)
+      select igdb_id, ${userId} from game where slug = ${slug}
+      on conflict (game_id, user_id) do nothing`);
+  } else {
+    await db.execute(sql`
+      delete from game_favorite
+      where user_id = ${userId}
+        and game_id = (select igdb_id from game where slug = ${slug})`);
+  }
+
+  const [row] = await db
+    .select({ favoriteCount: game.favoriteCount })
+    .from(game)
+    .where(eq(game.slug, slug))
+    .limit(1);
+  if (!row) throw new ORPCError("NOT_FOUND", { message: "No such game." });
+  return { slug, favoriteCount: row.favoriteCount, viewerHasFavoritedGame: favorited };
+}
+
+export async function listGameFavorites(
+  db: GameReader,
+  args: { username: string; cursor?: string; viewerId: string },
+) {
+  const [owner] = await db
+    .select({ id: user.id, isPrivate: user.isPrivate })
+    .from(user)
+    .where(and(eq(user.username, normalizeUsername(args.username)), visibleUser(args.viewerId)))
+    .limit(1);
+  if (!owner) throw new ORPCError("NOT_FOUND", { message: "No such user." });
+
+  if (owner.isPrivate && owner.id !== args.viewerId) {
+    const [edge] = await db
+      .select({ followerId: follow.followerId })
+      .from(follow)
+      .where(and(eq(follow.followerId, args.viewerId), eq(follow.followingId, owner.id)))
+      .limit(1);
+    if (!edge) return { items: [], nextCursor: null };
+  }
+
+  const cursor = args.cursor ? favoriteCursor.decode(args.cursor) : undefined;
+  const rows = await db
+    .select({
+      createdAt: gameFavorite.createdAt,
+      gameId: gameFavorite.gameId,
+      slug: game.slug,
+      name: game.name,
+      coverMediaPath: game.coverMediaPath,
+      firstReleaseYear: game.firstReleaseYear,
+    })
+    .from(gameFavorite)
+    .innerJoin(game, eq(game.igdbId, gameFavorite.gameId))
+    .where(
+      and(
+        eq(gameFavorite.userId, owner.id),
+        cursor
+          ? sql`(${gameFavorite.createdAt}, ${gameFavorite.gameId}) < (${sql.param(cursor.createdAt, gameFavorite.createdAt)}, ${Number(cursor.id)})`
+          : undefined,
+      ),
     )
-    .handler(async ({ input, context }) => {
-      const [row] = await context.db
-        .select(gamePageSelection(context.user?.id ?? null, input.locale))
-        .from(game)
-        .where(sql`${game.slug} = ${input.slug}`)
-        .limit(1);
+    .orderBy(desc(gameFavorite.createdAt), desc(gameFavorite.gameId))
+    .limit(GAME_FAVORITES_PAGE_SIZE + 1);
 
-      if (!row) throw new ORPCError("NOT_FOUND", { message: "No such game." });
-      return row;
-    }),
-
-  /**
-   * The public `/games` index: every game the catalog has ever tracked
-   * (Q29 — dropouts included, by last-known rank), 20 per page (Q23),
-   * keyset-paginated per sort through the walker above. An optional `q`
-   * narrows it with the same matcher the typeahead uses — the page's search
-   * bar and the `/search` results' Games section are this one procedure,
-   * which is why it stays public rather than riding the session-gated
-   * search group: an anonymous visitor's directory search must work (Q6).
-   * The `upcoming` sort lists unreleased games only (TBA or future release),
-   * most-wanted first by IGDB hypes.
-   */
-  list: publicReadProcedure
-    .use(publicRateLimit(RATE_LIMITS.read))
-    .input(
-      z.object({
-        sort: z.enum(["popularity", "name", "year", "favorites", "upcoming"]).default("popularity"),
-        q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH).optional(),
-        cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
-        limit: z.number().int().min(1).max(GAMES_PAGE_SIZE_MAX).default(GAMES_PAGE_SIZE),
-      }),
-    )
-    .handler(({ input, context }) => {
-      // A NUL query matches nothing and must never reach SQL: Postgres cannot
-      // bind the character, and the answer a visitor gets is an empty list.
-      if (input.q && containsNullCharacter(input.q)) {
-        return Promise.resolve({ items: [], nextCursor: null });
-      }
-      return gameKeysetPage({
-        db: context.db,
-        sort: input.sort,
-        cursor: input.cursor,
-        limit: input.limit,
-        filters: input.q ? matchesGameQuery(input.q) : undefined,
-      });
-    }),
-
-  /**
-   * Favorites a game — the `post.bookmark` pair's mirror with one public
-   * consequence: the denormalized `favorite_count` moves in the SAME
-   * transaction, and only when the insert actually inserted. Idempotent by
-   * the composite primary key (`onConflictDoNothing`), so a double-click can
-   * neither double the count nor error; a re-favorite after unfavorite
-   * re-inserts a fresh row, moving the game back to the top of the rail.
-   *
-   * No notification, no relationship lock — a favorite stamps a game, not a
-   * person (Q17).
-   */
-  favorite: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.favoriteGame))
-    .input(z.object({ slug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH) }))
-    .handler(({ input, context }) =>
-      setGameFavorite(context.db, input.slug, context.user.id, true),
-    ),
-
-  /**
-   * Unfavorites a game. Idempotent; the count decrements only when a row
-   * was actually deleted, in the same transaction. Like `post.unbookmark`,
-   * deliberately no visibility check on the target: the only row this can
-   * delete is the caller's own, and a favorite must never become stuck.
-   * The catalog never delists (Q29), so a slug lookup that fails means
-   * there is nothing to unfavorite — NOT_FOUND is honest, not a leak.
-   */
-  unfavorite: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.favoriteGame))
-    .input(z.object({ slug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH) }))
-    .handler(({ input, context }) =>
-      setGameFavorite(context.db, input.slug, context.user.id, false),
-    ),
-
-  /**
-   * One profile's favorites rail (Q11/Q25): the games a user has favorited,
-   * newest first, with bounded keyset pages. Session-gated
-   * like every profile surface, and read through `visibleUser` so a banned
-   * owner (or a blocked pair) answers NOT_FOUND exactly like their profile
-   * does — the rail never outlives the page that carries it. A private
-   * owner's rail reads as EMPTY for viewers who are neither the owner nor an
-   * approved follower — the same redaction the follow graphs apply, so the
-   * rail cannot disagree with the locked profile carrying it.
-   */
-  favorites: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.read))
-    .input(
-      z.object({
-        username: z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MAX_LENGTH),
-        cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
-      }),
-    )
-    .handler(async ({ input, context }) => {
-      // The owner resolves first, through the same predicate their profile
-      // reads — a missing or hidden owner is NOT_FOUND, never an empty rail
-      // that would outlive the page carrying it. An owner with no favorites
-      // IS an empty rail; the two must stay distinguishable.
-      const [owner] = await context.db
-        .select({ id: user.id, isPrivate: user.isPrivate })
-        .from(user)
-        .where(
-          and(
-            // `normalizeUsername` — the same one-definition matching every
-            // profile lookup applies.
-            eq(user.username, normalizeUsername(input.username)),
-            visibleUser(context.user.id),
-          ),
-        )
-        .limit(1);
-      if (!owner) throw new ORPCError("NOT_FOUND", { message: "No such user." });
-
-      // A private showcase hides like a private graph: the profile itself
-      // still resolves (so the client renders the locked notice), but the
-      // member list — here the favorited games — redacts to empty. Null
-      // `isPrivate` (pre-privacy rows) reads as public.
-      if (owner.isPrivate && owner.id !== context.user.id) {
-        const [edge] = await context.db
-          .select({ followerId: follow.followerId })
-          .from(follow)
-          .where(and(eq(follow.followerId, context.user.id), eq(follow.followingId, owner.id)))
-          .limit(1);
-        if (!edge) return { items: [], nextCursor: null };
-      }
-
-      const cursor = input.cursor ? favoriteCursor.decode(input.cursor) : undefined;
-      const rows = await context.db
-        .select({
-          createdAt: gameFavorite.createdAt,
-          gameId: gameFavorite.gameId,
-          slug: game.slug,
-          name: game.name,
-          coverMediaPath: game.coverMediaPath,
-          firstReleaseYear: game.firstReleaseYear,
-        })
-        .from(gameFavorite)
-        .innerJoin(game, eq(game.igdbId, gameFavorite.gameId))
-        .where(
-          and(
-            eq(gameFavorite.userId, owner.id),
-            cursor
-              ? sql`(${gameFavorite.createdAt}, ${gameFavorite.gameId}) < (${sql.param(cursor.createdAt, gameFavorite.createdAt)}, ${Number(cursor.id)})`
-              : undefined,
-          ),
-        )
-        .orderBy(desc(gameFavorite.createdAt), desc(gameFavorite.gameId))
-        .limit(GAME_FAVORITES_PAGE_SIZE + 1);
-
-      const page = rows.slice(0, GAME_FAVORITES_PAGE_SIZE);
-      const last = page.at(-1);
-      return {
-        items: page.map(({ slug, name, coverMediaPath, firstReleaseYear }) => ({
-          slug,
-          name,
-          coverMediaPath,
-          firstReleaseYear,
-        })),
-        nextCursor:
-          rows.length > GAME_FAVORITES_PAGE_SIZE && last
-            ? favoriteCursor.encode(last.createdAt, String(last.gameId))
-            : null,
-      };
-    }),
-};
+  const page = rows.slice(0, GAME_FAVORITES_PAGE_SIZE);
+  const last = page.at(-1);
+  return {
+    items: page.map(({ slug, name, coverMediaPath, firstReleaseYear }) => ({
+      slug,
+      name,
+      coverMediaPath,
+      firstReleaseYear,
+    })),
+    nextCursor:
+      rows.length > GAME_FAVORITES_PAGE_SIZE && last
+        ? favoriteCursor.encode(last.createdAt, String(last.gameId))
+        : null,
+  };
+}

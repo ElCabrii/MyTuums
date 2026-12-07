@@ -1,9 +1,10 @@
 import { and, asc, gt, sql } from "drizzle-orm";
-import type { Database } from "@my-tuums/db";
+import type { PgDatabase } from "@my-tuums/db";
 import { game, gameSummaryTranslation } from "@my-tuums/db/schema";
 import type { LocalePreference } from "@my-tuums/auth/rules";
 import { z } from "zod";
 import { GAME_SUMMARY_MAX_LENGTH } from "./constants.js";
+import { stripNul } from "./sql.js";
 
 /** Both the read and the pending scan require an exact match to the English source. */
 function currentTranslation(locale: LocalePreference) {
@@ -26,13 +27,17 @@ const translatedSummary = z
   .max(GAME_SUMMARY_MAX_LENGTH * 4);
 const BATCH_SIZE = 25;
 
-/** One bounded, restartable pass. Provider failures stay pending for the next sync. */
+/**
+ * The pg port of `../game-translations.ts`. The provider call stays outside
+ * any transaction; the guarded insert re-checks the English source so a late
+ * result cannot replace a newer translation.
+ */
 export async function translateGameSummaries({
   db,
   translate,
   afterGameId,
 }: {
-  db: Database;
+  db: PgDatabase;
   translate: (text: string) => Promise<string>;
   afterGameId: number;
 }) {
@@ -48,6 +53,7 @@ export async function translateGameSummaries({
     )
     .orderBy(asc(game.igdbId))
     .limit(BATCH_SIZE + 1);
+
   const page = candidates.slice(0, BATCH_SIZE);
   let translated = 0;
   let failed = 0;
@@ -55,26 +61,24 @@ export async function translateGameSummaries({
     if (candidate.summary === null) continue;
     let summary: string;
     try {
-      summary = translatedSummary.parse(await translate(candidate.summary));
+      summary = stripNul(translatedSummary.parse(await translate(candidate.summary)));
     } catch {
       failed += 1;
       continue;
     }
-    // The provider call can outlive a catalog refresh. Compare again inside
-    // the write so a late result cannot replace a newer source's translation.
-    const saved = await db
-      .insert(gameSummaryTranslation)
-      .select(
-        sql`select ${game.igdbId}, 'fr', ${candidate.summary}, ${summary}
-        from ${game} where ${game.igdbId} = ${candidate.id} and ${game.summary} = ${candidate.summary}`,
-      )
-      .onConflictDoUpdate({
-        target: [gameSummaryTranslation.gameId, gameSummaryTranslation.locale],
-        set: { sourceSummary: candidate.summary, summary },
-      })
-      .returning({ id: gameSummaryTranslation.gameId });
-    translated += saved.length;
+
+    // The provider call can outlive a catalog refresh, so the write re-checks
+    // the English source in its own statement.
+    const saved = await db.execute(sql`
+      insert into game_summary_translation (game_id, locale, source_summary, summary)
+      select ${candidate.id}, 'fr', ${candidate.summary}, ${summary}
+      from game where igdb_id = ${candidate.id} and summary = ${candidate.summary}
+      on conflict (game_id, locale) do update
+        set source_summary = excluded.source_summary, summary = excluded.summary
+      returning game_id`);
+    translated += saved.rows.length;
   }
+
   return {
     translated,
     failed,

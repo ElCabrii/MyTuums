@@ -18,8 +18,7 @@ beforeEach(async () => {
     igdbId: 1,
     slug: "favorite-contract",
     hashtagKey: "favoritecontract",
-    name: "Favorite contract",
-    lastSyncedAt: new Date(),
+    name: "Seed",
   });
 });
 afterAll(closeDb);

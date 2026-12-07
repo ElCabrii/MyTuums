@@ -12,7 +12,7 @@ and we will acknowledge a report as soon as we have read it.
 ## Supported versions
 
 `main` is the only supported branch. Production runs from it on Cloudflare
-(Workers, D1 and R2 in the EU, plus a private link-fetcher Container).
+(Workers, PlanetScale Postgres and R2 in the EU, plus a private link-fetcher Container).
 
 ## Scope
 

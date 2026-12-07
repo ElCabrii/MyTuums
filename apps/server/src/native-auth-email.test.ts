@@ -1,39 +1,49 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { build } from "tsup";
 import { Miniflare, type WorkerdStructuredLog } from "miniflare";
 import { expect, it } from "vitest";
 import { z } from "zod";
-import { createDatabase } from "@my-tuums/db";
-import { runMigrations } from "@my-tuums/db/migrate";
+import { createPgAppRole, createPgTestDatabase } from "@my-tuums/db/testing";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 
 const emailSchema = z.object({ subject: z.string(), html: z.string(), text: z.string() });
-it("renders emails in workerd, verifies D1 accounts, and keeps provider/database failures private", async () => {
-  const path = await mkdtemp(join(tmpdir(), "mytuums-auth-email-test-"));
+const run = promisify(execFile);
+
+it("renders emails in workerd, verifies Postgres accounts, and keeps provider/database failures private", async () => {
+  const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+  const output = await mkdtemp(join(tmpdir(), "mytuums-auth-email-pg-test-"));
+  const database = await createPgTestDatabase();
+  const appRole = await createPgAppRole(database);
   let runtime: Miniflare | undefined;
   const logs: WorkerdStructuredLog[] = [];
   try {
-    await build({
-      config: false,
-      entry: {
-        index: fileURLToPath(new URL("../worker/tests/auth-email-entry.ts", import.meta.url)),
+    // Postgres entries bundle with Wrangler, which resolves pg's Node built-ins for workerd.
+    const bundleDir = join(output, "bundle");
+    await mkdir(bundleDir, { recursive: true });
+    const config = join(bundleDir, "wrangler.jsonc");
+    await writeFile(
+      config,
+      JSON.stringify({
+        name: "auth-email-pg-test",
+        main: fileURLToPath(new URL("../worker/tests/auth-email-entry.ts", import.meta.url)),
+        compatibility_date: "2026-09-11",
+        compatibility_flags: ["nodejs_compat"],
+      }),
+    );
+    await run(
+      "pnpm",
+      ["exec", "wrangler", "deploy", "--dry-run", "--outdir", bundleDir, "--config", config],
+      {
+        cwd: repoRoot,
+        env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+        timeout: 120_000,
       },
-      platform: "neutral",
-      target: "es2022",
-      format: ["esm"],
-      bundle: true,
-      splitting: false,
-      noExternal: [/.*/],
-      external: [/^node:/],
-      esbuildOptions(options) {
-        options.conditions = ["workerd", "worker", "browser"];
-      },
-      outDir: path,
-      silent: true,
-    });
+    );
+    const contents = await readFile(join(bundleDir, "auth-email-entry.js"), "utf8");
     runtime = new Miniflare({
       handleStructuredLogs: (log) => {
         logs.push(log);
@@ -48,23 +58,25 @@ it("renders emails in workerd, verifies D1 accounts, and keeps provider/database
             manifest: {
               mainModule: "index.js",
               modules: {
-                "index.js": {
-                  type: "esm",
-                  contents: await readFile(join(path, "index.js"), "utf8"),
-                },
+                "index.js": { type: "esm", contents },
               },
             },
-            env: { DB: { type: "d1", id: "auth_email_test" } },
+            exports: {
+              AuthRateLimitCounter: { type: "durable-object", storage: "sqlite" },
+            },
+            env: {
+              DATABASE_URL: { type: "json", value: appRole.url },
+              AUTH_COUNTERS: {
+                type: "durable-object",
+                worker: "auth-email-test",
+                exportName: "AuthRateLimitCounter",
+              },
+            },
           },
         },
       ],
     });
-    const binding = await runtime.getD1Database("DB", "auth-email-test");
-    const db = createDatabase(binding);
-    await runMigrations(
-      db,
-      fileURLToPath(new URL("../../../packages/db/drizzle-d1", import.meta.url)),
-    );
+    await runtime.ready;
     // HTTP ingress preserves the browser Origin header without using the local RPC proxy.
     const dispatch = runtime.dispatchFetch;
     const origin = "https://auth-private.example.test";
@@ -162,9 +174,9 @@ it("renders emails in workerd, verifies D1 accounts, and keeps provider/database
       .poll(() => logs.filter((log) => log.level === "error").length)
       .toBeGreaterThan(errorsBeforeDelivery);
 
-    // A real D1 failure exercises the router's separate API-error handler.
+    // A real database failure exercises the router's separate API-error handler.
     const errorsBeforeDatabase = logs.filter((log) => log.level === "error").length;
-    await binding.prepare('DROP TABLE "verification"').run();
+    await database.pool.query('drop table public."verification"');
     const unavailable = await dispatch(`${origin}/api/auth/request-password-reset`, {
       method: "POST",
       headers,
@@ -191,6 +203,8 @@ it("renders emails in workerd, verifies D1 accounts, and keeps provider/database
     }
   } finally {
     await runtime?.dispose();
-    await rm(path, { recursive: true, force: true });
+    await database.drop();
+    await appRole.drop();
+    await rm(output, { recursive: true, force: true });
   }
-}, 30_000);
+}, 120_000);

@@ -1,6 +1,6 @@
-import type { Database } from "@my-tuums/db";
-import { messageAttachment, video, videoSubmission } from "@my-tuums/db/schema";
 import { and, eq, sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db";
+import { messageAttachment, video, videoSubmission } from "@my-tuums/db/schema";
 import { VIDEO_MAX_DURATION_SECONDS } from "./constants.js";
 import { failStreamVideo } from "./stream-processing.js";
 import {
@@ -22,7 +22,7 @@ export interface StreamProcessor {
  * Every retry reloads current state; provider success is never publication consent.
  */
 export async function advanceStreamVideo(
-  db: Database,
+  db: PgDatabase,
   stream: StreamProcessor,
   id: string,
 ): Promise<"waiting" | "done"> {
@@ -102,7 +102,7 @@ export async function advanceStreamVideo(
           eq(video.streamUid, work.uid),
           eq(video.authorId, videoSubmission.authorId),
           sql`${video.state} in ('queued', 'processing')`,
-          sql`${video.expiresAt} > cast(unixepoch('subsec') * 1000 as integer)`,
+          sql`${video.expiresAt} > date_trunc('milliseconds', clock_timestamp())`,
         ),
       );
     if (!current) {

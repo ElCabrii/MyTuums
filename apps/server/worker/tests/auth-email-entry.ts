@@ -1,18 +1,30 @@
-import { createAuth, type OutgoingEmail } from "@my-tuums/auth";
-import { createDatabase } from "@my-tuums/db";
+import type { OutgoingEmail } from "@my-tuums/auth";
+import { createAuth } from "@my-tuums/auth";
+import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
+import { createRequestScope } from "@my-tuums/db/request-database";
 import {
   moderationRemovalEmail,
   passwordResetEmail,
   verificationEmail,
   otpEmail,
 } from "../../../../packages/auth/src/email.js";
+import { AuthRateLimitCounter } from "../auth-rate-limit-counter.js";
 
-// Real auth and templates, isolated D1 and a captured delivery transport.
+export { AuthRateLimitCounter };
+
+// Real auth and templates, isolated Postgres and a captured delivery transport.
 // This fixture is never deployed or connected to an email provider.
 const emails: OutgoingEmail[] = [];
+
+interface Env {
+  DATABASE_URL: string;
+  AUTH_COUNTERS: DurableObjectNamespace<AuthRateLimitCounter>;
+}
+
+let scope: ReturnType<typeof createRequestScope> | undefined;
 let auth: ReturnType<typeof createAuth> | undefined;
 export default {
-  async fetch(request: Request, env: { DB: D1Database }): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const origin = "https://auth-private.example.test";
     const path = new URL(request.url).pathname;
     if (path === "/captured-emails") return Response.json(emails);
@@ -40,8 +52,10 @@ export default {
         ),
       );
     }
+    // One connection per request, exactly as the application Worker runs it.
+    scope ??= createRequestScope(env.DATABASE_URL, { applicationName: "mytuums-app" });
     auth ??= createAuth({
-      db: createDatabase(env.DB),
+      db: scope.db,
       origin,
       secret: "native-auth-email-test-secret-at-least-32-chars",
       sendEmail: (email) => {
@@ -51,7 +65,8 @@ export default {
         emails.push(email);
         return Promise.resolve();
       },
+      rateLimitStorage: createAuthRateLimitStorage(env.AUTH_COUNTERS),
     });
-    return auth.handler(request);
+    return scope.run(() => auth!.handler(request));
   },
 };

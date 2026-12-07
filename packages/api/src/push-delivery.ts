@@ -1,4 +1,6 @@
-import type { Database } from "@my-tuums/db";
+import { and, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import type { PgDatabase } from "@my-tuums/db";
 import {
   notification,
   notificationLastSeen,
@@ -8,27 +10,43 @@ import {
   session,
   user,
 } from "@my-tuums/db/schema";
-import { and, eq, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
-import { visibleNotification } from "./notification-visibility.js";
 import type { PushSender } from "./web-push.js";
+import { visibleNotification } from "./notification-visibility.js";
 
-const now = sql`cast(unixepoch('subsec') * 1000 as integer)`;
+/**
+ * The Postgres port of `../push-delivery.ts`. Delivery obligations are minted
+ * by the notification trigger; this worker removes expired subscriptions,
+ * claims due rows in bounded batches, rechecks every gate at delivery time and
+ * only sends after the claim. A crash after provider acceptance may repeat a
+ * generic alert — a payload carries no content.
+ *
+ * The lease is the at-most-once claim: only one worker's conditional update
+ * can move `next_attempt_at` out of the due set, and every later write is
+ * conditioned on that same lease id.
+ */
 
-/** Bounded, leased delivery. A crash after provider acceptance may repeat a generic alert. */
-export async function deliverPushNotifications(db: Database, sender: PushSender) {
-  // Expired sessions may remain stored; stop their subscriptions even before auth prunes them.
-  await db.delete(pushSubscription).where(sql`${pushSubscription.id} in (
-    select s.id from push_subscription s join session on session.id = s.session_id
-    where session.expires_at <= ${now} limit 100
-  )`);
+const by = sql`date_trunc('milliseconds', clock_timestamp())`;
+
+export async function deliverPushNotifications(db: PgDatabase, sender: PushSender) {
+  // Expired sessions may remain stored; stop their subscriptions even before
+  // auth prunes them.
+  await db.execute(sql`
+    delete from push_subscription
+    where id in (
+      select subscription.id from push_subscription subscription
+      join session on session.id = subscription.session_id
+      where session.expires_at <= clock_timestamp()
+      limit 100
+    )`);
+
   const due = await db
     .select({ delivery: pushDelivery, userId: pushSubscription.userId })
     .from(pushDelivery)
     .innerJoin(pushSubscription, eq(pushSubscription.id, pushDelivery.subscriptionId))
-    .where(sql`${pushDelivery.nextAttemptAt} <= ${now}`)
+    .where(sql`${pushDelivery.nextAttemptAt} <= clock_timestamp()`)
     .orderBy(pushDelivery.nextAttemptAt)
     .limit(25);
+
   let sent = 0;
   for (const { delivery, userId } of due) {
     const identity = and(
@@ -41,15 +59,19 @@ export async function deliverPushNotifications(db: Database, sender: PushSender)
       .set({
         lease,
         attempts: sql`${pushDelivery.attempts} + 1`,
-        nextAttemptAt: sql`${now} + 60000`,
+        nextAttemptAt: sql`${by} + interval '60 seconds'`,
       })
-      .where(and(identity, sql`${pushDelivery.nextAttemptAt} <= ${now}`))
+      .where(and(identity, sql`${pushDelivery.nextAttemptAt} <= clock_timestamp()`))
       .returning();
     if (!claimed) continue;
+
     const owned = and(identity, eq(pushDelivery.lease, lease));
     const recipient = alias(user, "push_recipient");
     const [target] = await db
-      .select({ endpoint: pushSubscription.endpoint, key: pushSubscription.applicationServerKey })
+      .select({
+        endpoint: pushSubscription.endpoint,
+        key: pushSubscription.applicationServerKey,
+      })
       .from(pushSubscription)
       .innerJoin(session, eq(session.id, pushSubscription.sessionId))
       .innerJoin(recipient, eq(recipient.id, pushSubscription.userId))
@@ -66,35 +88,40 @@ export async function deliverPushNotifications(db: Database, sender: PushSender)
       .where(
         and(
           eq(pushSubscription.id, delivery.subscriptionId),
-          sql`${session.expiresAt} > ${now}`,
-          sql`(${recipient.banned} is not true or (${recipient.banExpires} is not null and ${recipient.banExpires} <= ${now}))`,
-          sql`${notification.createdAt} > ${now} - 86400000`,
+          sql`${session.expiresAt} > clock_timestamp()`,
+          sql`(not coalesce(${recipient.banned}, false)
+            or (${recipient.banExpires} is not null and ${recipient.banExpires} <= clock_timestamp()))`,
+          sql`${notification.createdAt} > clock_timestamp() - interval '1 day'`,
           sql`(${notificationLastSeen.seenAt} is null or ${notification.createdAt} > ${notificationLastSeen.seenAt})`,
           visibleNotification(userId),
         ),
       );
+
     if (!target || target.key !== sender.publicKey) {
       await db.delete(pushDelivery).where(owned);
       continue;
     }
+
     let result: "sent" | "gone" | "retry";
     try {
       result = await sender.send(target.endpoint);
     } catch {
       result = "retry";
     }
+
     if (result === "gone") {
       await db.delete(pushSubscription).where(eq(pushSubscription.id, delivery.subscriptionId));
     } else if (result === "sent" || claimed.attempts >= 6) {
       await db.delete(pushDelivery).where(owned);
       if (result === "sent") sent += 1;
     } else {
-      const delay = Math.min(3600000, 60000 * 2 ** claimed.attempts);
+      const delay = Math.min(3_600_000, 60_000 * 2 ** claimed.attempts);
       await db
         .update(pushDelivery)
-        .set({ lease: null, nextAttemptAt: sql`${now} + ${delay}` })
+        .set({ lease: null, nextAttemptAt: sql`${by} + ${delay} * interval '1 millisecond'` })
         .where(owned);
     }
   }
+
   return { processed: due.length, sent };
 }

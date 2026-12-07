@@ -152,18 +152,18 @@ const REMOVED_DOCS = ["PRODUCT.md"];
 /**
  * Generated artefacts. They are absent from a fresh clone (so link checking must
  * tolerate them) and no document may tell an agent to edit one by hand.
- * `packages/db/drizzle` is the frozen PostgreSQL history and `drizzle-d1` the
- * live migrations: both are protected, one because nothing may change it and the
- * other because `pnpm db:generate` owns it (its hand-written files are new
- * migrations, never edits to an applied one).
+ * `drizzle-pg` is the live migrations (`pnpm db:generate` owns it; its
+ * hand-written files are new migrations, never edits to an applied one);
+ * `drizzle-d1` is frozen — only the copy tool still reads it, so nothing may
+ * change it either.
  */
 const GENERATED_PATHS = [
   "apps/web/src/routeTree.gen.ts",
   "apps/web/src/paraglide",
   "apps/branding/src/paraglide",
   "packages/db/src/schema/auth.ts",
-  "packages/db/drizzle",
   "packages/db/drizzle-d1",
+  "packages/db/drizzle-pg",
   "pnpm-lock.yaml",
 ];
 
@@ -172,7 +172,6 @@ const ABSENT_PATH_ALLOWLIST = new Set([
   ...GENERATED_PATHS,
   "apps/web/dist",
   "apps/web/node_modules",
-  "packages/db/drizzle/meta/_journal.json",
   "e2e/.auth",
   "e2e/playwright-report",
   "lighthouse-reports",
@@ -214,7 +213,6 @@ const SKIP_DIRS = new Set([
   ".turbo",
   "paraglide",
   "project.inlang",
-  "drizzle",
   "test-results",
   "playwright-report",
   ".auth",
@@ -712,7 +710,7 @@ for (const doc of markdownFiles) {
   const lines = read(doc).split("\n");
   lines.forEach((line, index) => {
     for (const generated of GENERATED_PATHS) {
-      // `drizzle` must not match `drizzle-d1`: a path ends at a non-path character.
+      // A path mention ends at a non-path character, so `drizzle-d1` never matches `drizzle`.
       if (!pathMention(generated).test(line)) continue;
       if (!EDIT_VERB.test(line)) continue;
       const beforeVerb = line.slice(0, line.search(EDIT_VERB));

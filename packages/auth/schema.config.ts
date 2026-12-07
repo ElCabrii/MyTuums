@@ -8,7 +8,7 @@ const database = drizzle(() =>
   Promise.reject(new Error("Schema generation cannot query a database")),
 );
 export const auth = configureAuth({
-  database: drizzleAdapter(database, { provider: "sqlite" }),
+  database: drizzleAdapter(database, { provider: "pg" }),
   origin: "http://localhost:8787",
   secret: "schema-generation-only-not-a-deployment-secret",
   sendEmail: () => Promise.reject(new Error("Schema generation cannot send email")),

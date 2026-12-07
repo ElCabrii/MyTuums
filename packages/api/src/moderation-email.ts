@@ -1,11 +1,13 @@
-import { and, asc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { EmailDeliveryError, type EmailLocale } from "@my-tuums/auth/email";
-import type { Database } from "@my-tuums/db";
+import type { PgDatabase } from "@my-tuums/db";
 import { moderationEmail, user } from "@my-tuums/db/schema";
-import type { Context } from "./context.js";
+import type { AppealTokenSigner } from "./appeal-token.js";
+import type { EmailSender } from "./context.js";
 import { moderationEmailContent, renderModerationEmail } from "./moderation-email-content.js";
+import type { PgTx } from "./transactions.js";
 
-const clock = sql`cast(unixepoch('subsec') * 1000 as integer)`;
+const clock = sql`date_trunc('milliseconds', clock_timestamp())`;
 const leaseExpired = or(
   isNull(moderationEmail.leaseUntil),
   sql`${moderationEmail.leaseUntil} <= ${clock}`,
@@ -16,41 +18,44 @@ const due = and(
   sql`${moderationEmail.expiresAt} > ${clock}`,
   sql`${moderationEmail.attempts} < 6`,
   leaseExpired,
-  // Earlier unfinished notices for this recipient retain their place even
-  // while backing off or held by another sender. Other recipients are independent.
   sql`not exists (select 1 from moderation_email earlier
     where earlier.user_id = moderation_email.user_id
       and earlier.sequence < moderation_email.sequence
       and earlier.failed_at is null and earlier.expires_at > ${clock})`,
 );
 
-/** Insert with the action's statements, using the same committed eligibility guard. */
-export function moderationEmailInsert(
-  db: Database,
+/** Insert one durable notice per recipient inside the action's transaction. */
+export async function moderationEmailInsert(
+  tx: Pick<PgTx, "execute">,
   notice: {
     sourceId: string;
-    recipients: SQL;
-    content: SQL;
+    recipientIds: string[];
+    content: object;
     fallbackLocale: EmailLocale;
   },
-  when: SQL,
 ) {
-  // INSERT SELECT follows the schema order. Each recipient is selected once,
-  // including case resolutions that collect recipients from multiple reports.
-  return db.insert(moderationEmail).select(sql`select null, lower(hex(randomblob(16))),
-    ${notice.sourceId}, ${user.id},
-    case when ${user.localePreference} in ('en','fr') then ${user.localePreference}
-      else ${notice.fallbackLocale} end,
-    ${notice.content}, 0, ${clock}, null, null, null, ${clock}, ${clock} + 86400000
-    from ${user} where ${user.id} in (${notice.recipients}) and ${when}`);
+  if (notice.recipientIds.length === 0) return;
+  await tx.execute(sql`
+    insert into moderation_email
+      (id, source_id, user_id, locale, content, attempts, next_attempt_at,
+       lease_id, lease_until, failed_at, created_at, expires_at)
+    select gen_random_uuid()::text, ${notice.sourceId}, u.id,
+      case when u.locale_preference in ('en', 'fr') then u.locale_preference
+        else ${notice.fallbackLocale} end,
+      ${JSON.stringify(notice.content)}::jsonb, 0, ${clock}, null, null, null,
+      ${clock}, ${clock} + interval '1 day'
+    from "user" u where u.id = any(${sql.param(notice.recipientIds)})`);
 }
 
-type DeliveryContext = Pick<
-  Context,
-  "db" | "emailSender" | "webOrigin" | "appealToken" | "requestId"
->;
+type DeliveryContext = {
+  db: PgDatabase;
+  emailSender: EmailSender;
+  webOrigin: string;
+  appealToken: AppealTokenSigner;
+  requestId: string;
+};
 
-/** A new invocation can recover committed notices after the original request disappears. */
+/** Claim due notices, send outside any transaction, and acknowledge once. */
 export async function deliverModerationEmails(context: DeliveryContext, sourceId?: string) {
   const { db } = context;
   const result = { sent: 0, retry: 0, failed: 0 };
@@ -67,7 +72,7 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
         .update(moderationEmail)
         .set({
           leaseId,
-          leaseUntil: sql`${clock} + 120000`,
+          leaseUntil: sql`${clock} + interval '2 minutes'`,
           attempts: sql`${moderationEmail.attempts} + 1`,
         })
         .where(and(eq(moderationEmail.id, candidate.id), due))
@@ -78,7 +83,6 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
         .select({ email: user.email })
         .from(user)
         .where(eq(user.id, notice.userId));
-      // The recipient FK removes pending private content with a deleted account.
       if (!recipient) continue;
       let sent = false;
       let retry = false;
@@ -104,7 +108,6 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
         retry = error instanceof EmailDeliveryError && error.retryable && notice.attempts < 6;
       }
       if (sent) {
-        // Fencing also covers a slow sender completing after another lease began.
         await db.delete(moderationEmail).where(owned);
         result.sent += 1;
       } else {
@@ -113,8 +116,8 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
           .set({
             leaseId: null,
             leaseUntil: null,
-            nextAttemptAt: sql`${clock} + ${60_000 * 2 ** (notice.attempts - 1)}`,
-            failedAt: retry ? null : sql`${clock}`,
+            nextAttemptAt: sql`${clock} + ${60_000 * 2 ** (notice.attempts - 1)} * interval '1 millisecond'`,
+            failedAt: retry ? null : clock,
           })
           .where(owned);
         if (retry) result.retry += 1;
@@ -123,35 +126,37 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
       }
     }
   } catch {
-    // A failed queue read/acknowledgement cannot undo an already committed action.
-    // Unacknowledged claims remain recoverable after their lease expires.
     console.error({ event: "moderation_email_failed", requestId: context.requestId });
   }
   return result;
 }
 
-/** Bound retention and retire repeated interrupted attempts without sending stale notices. */
-export async function cleanupModerationEmails(db: Database) {
-  const expired = db
-    .select({ id: moderationEmail.id })
-    .from(moderationEmail)
-    .where(sql`${moderationEmail.expiresAt} <= ${clock}`)
-    .limit(100);
+/** Bound retention and retire repeated interrupted attempts. */
+export async function cleanupModerationEmails(db: PgDatabase) {
   const removed = await db
     .delete(moderationEmail)
-    .where(sql`${moderationEmail.id} in (${expired})`)
-    .returning({ id: moderationEmail.id });
-  const exhausted = db
-    .select({ id: moderationEmail.id })
-    .from(moderationEmail)
     .where(
-      and(isNull(moderationEmail.failedAt), sql`${moderationEmail.attempts} >= 6`, leaseExpired),
+      sql`${moderationEmail.id} in (
+        select id from moderation_email
+        where ${moderationEmail.expiresAt} <= ${clock}
+        limit 100)`,
     )
-    .limit(100);
+    .returning({ id: moderationEmail.id });
   const failed = await db
     .update(moderationEmail)
-    .set({ failedAt: sql`${clock}`, leaseId: null, leaseUntil: null })
-    .where(sql`${moderationEmail.id} in (${exhausted})`)
+    .set({ failedAt: clock, leaseId: null, leaseUntil: null })
+    .where(
+      and(
+        isNull(moderationEmail.failedAt),
+        sql`${moderationEmail.attempts} >= 6`,
+        leaseExpired,
+        sql`${moderationEmail.id} in (
+          select id from moderation_email
+          where ${moderationEmail.attempts} >= 6 and ${moderationEmail.failedAt} is null
+            and ${leaseExpired}
+          limit 100)`,
+      ),
+    )
     .returning({ id: moderationEmail.id });
   return { removed: removed.length, failed: failed.length };
 }

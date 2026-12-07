@@ -1,303 +1,303 @@
 import { ORPCError } from "@orpc/server";
-import { and, eq, not, sql, type SQLWrapper } from "drizzle-orm";
-import { z } from "zod";
-import { conversation, conversationParticipant, user, userBlock } from "@my-tuums/db/schema";
-import type { Database } from "@my-tuums/db";
-import type { Context } from "./context.js";
-import { protectedProcedure, rateLimit } from "./procedures.js";
-import { RATE_LIMITS } from "./rate-limit.js";
-import { effectivelyBanned } from "./visibility.js";
-import { publishMessageEvent, type MessagePushEvent } from "./message-events.js";
-import { jsonDecoder } from "./sql.js";
-import { textInput } from "./text-input.js";
-import { GROUP_MEMBER_LIMIT, GROUP_NAME_MAX_LENGTH } from "./constants.js";
+import { and, eq, sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db";
+import { conversation, conversationParticipant } from "@my-tuums/db/schema";
+import { GROUP_MEMBER_LIMIT } from "./constants.js";
+import { blockedMember, eligibleAccount, invitationBudget } from "./message-shared.js";
+import { lockGroup, lockUsers, withTransactionRetry, type PgTx } from "./transactions.js";
 
-const now = sql`cast(unixepoch('subsec') * 1000 as integer)`;
-const day = 86_400_000;
-const groupInput = z.object({ conversationId: z.uuid() });
-const groupName = textInput(z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH));
+/**
+ * The Postgres port of `../message-groups.ts`: create, invite, join, rename,
+ * leave and remove. Every decision locks the inviter/actor users by ID, then
+ * the conversation row, and checks once under those locks — so the tenth
+ * member is the tenth, an invite cannot outlive its inviter's membership, and
+ * two accepts count once.
+ */
 
-/** Membership is independent of hiding a conversation from one's inbox. */
-export function joinedGroup(conversationId: string | SQLWrapper, viewerId: string) {
-  return sql`exists (select 1 from conversation_participant gp
-    inner join conversation gc on gc.id = gp.conversation_id
-    where gc.id = ${conversationId} and gc.kind = 'group'
-      and gp.user_id = ${viewerId} and gp.membership = 'joined')`;
+const statementNow = sql`date_trunc('milliseconds', clock_timestamp())`;
+
+export interface CreateGroupArgs {
+  creatorId: string;
+  name: string;
+  recipientIds: string[];
+  conversationId?: string;
 }
 
-function eligibleMember(conversationId: string, viewerId: string) {
-  return sql`${joinedGroup(conversationId, viewerId)} and ${eligibleAccount(viewerId)}`;
-}
-
-function eligibleAccount(viewerId: string) {
-  return sql`exists (select 1 from ${user} where ${user.id} = ${viewerId} and ${not(effectivelyBanned)})`;
-}
-
-/** Counts recipients, not requests, across all groups and all recipient states. */
-function invitationBudget(viewerId: string, count: number) {
-  return sql`(select count(*) from conversation_participant
-      where invited_by = ${viewerId} and invited_at > ${now} - 3600000) + ${count} <= 10
-    and (select count(*) from conversation_participant
-      where invited_by = ${viewerId} and invited_at > ${now} - ${day}) + ${count} <= 30`;
-}
-
-export async function notifyConversation(
-  context: Pick<Context, "db" | "messageNotifier">,
-  conversationId: string,
-  kind: "message" | "conversation",
-) {
-  try {
-    const participants = await context.db
-      .select({ userId: conversationParticipant.userId })
-      .from(conversationParticipant)
-      .where(
-        and(
-          eq(conversationParticipant.conversationId, conversationId),
-          eq(conversationParticipant.membership, "joined"),
-        ),
-      );
-    await Promise.all(
-      participants.map(({ userId }) =>
-        publishMessageEvent(context.messageNotifier, userId, { kind, conversationId }),
-      ),
-    );
-  } catch {
-    // The mutation already committed. A failed audience read or push must not
-    // turn it into a failed send; reconnect/focus recovers from D1.
+export async function createGroup(db: PgDatabase, args: CreateGroupArgs) {
+  const ids = [...new Set(args.recipientIds)];
+  if (ids.includes(args.creatorId)) throw new ORPCError("BAD_REQUEST");
+  if (ids.length === 0 || ids.length > GROUP_MEMBER_LIMIT - 1) {
+    throw new ORPCError("BAD_REQUEST");
   }
-}
+  const id = args.conversationId ?? crypto.randomUUID();
 
-const memberSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-});
-
-export function groupMembersSelection() {
-  return sql`(select json_group_array(json_object('id', u.id, 'name', u.name,
-    'username', u.username, 'displayUsername', u.display_username, 'image', u.image))
-    from conversation_participant gp inner join user u on u.id = gp.user_id
-    where gp.conversation_id = ${conversation.id} and gp.membership = 'joined')`.mapWith(
-    jsonDecoder(z.array(memberSchema)),
-  );
-}
-
-function blockedMember(conversationId: string, viewerId: string) {
-  return sql`exists (select 1 from conversation_participant gp
-    inner join ${userBlock} on
-      ((${userBlock.blockerId} = ${viewerId} and ${userBlock.blockedId} = gp.user_id)
-      or (${userBlock.blockedId} = ${viewerId} and ${userBlock.blockerId} = gp.user_id))
-    where gp.conversation_id = ${conversationId} and gp.membership = 'joined')`;
-}
-
-async function requireGroup(db: Database, conversationId: string, viewerId: string) {
-  const [row] = await db
-    .select({ id: conversation.id })
-    .from(conversation)
-    .where(and(eq(conversation.id, conversationId), eligibleMember(conversationId, viewerId)));
-  if (!row) throw new ORPCError("NOT_FOUND");
-}
-
-export const messageGroupRouter = {
-  createGroup: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.follow))
-    .input(
-      z.object({
-        name: groupName,
-        recipientIds: z
-          .array(z.string().min(1))
-          .min(1)
-          .max(GROUP_MEMBER_LIMIT - 1),
-      }),
-    )
-    .handler(async ({ input, context }) => {
-      const me = context.user.id;
-      const ids = [...new Set(input.recipientIds)];
-      if (ids.includes(me)) throw new ORPCError("BAD_REQUEST");
-      const id = crypto.randomUUID();
-      const recipients = JSON.stringify(ids);
-      const eligible = sql`${eligibleAccount(me)} and ${invitationBudget(me, ids.length)}
-        and (select count(*) from ${user} where ${user.id} in (select value from json_each(${recipients}))) = ${ids.length}`;
-      const [created] = await context.db.batch([
-        context.db
-          .insert(conversation)
-          .select(
-            sql`select ${id}, null, null, 'group', ${input.name}, ${now}, ${now} where ${eligible}`,
-          )
-          .returning({ id: conversation.id }),
-        context.db.insert(conversationParticipant).select(sql`select c.id, u.id,
-          case when u.id = ${me} then 'active' else 'pending' end,
-          case when u.id = ${me} then 'joined' else 'invited' end,
-          case when u.id = ${me} then null else ${me} end,
-          case when u.id = ${me} then null else ${now} end, null, null, ${now}
-          from conversation c, user u where c.id = ${id}
-          and (u.id = ${me} or u.id in (select value from json_each(${recipients})))`),
-      ]);
-      if (!created[0])
+  return withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      await lockUsers(tx, [args.creatorId, ...ids]);
+      const checked = await tx.execute<{
+        creator_eligible: boolean;
+        budget_ok: boolean;
+        recipients: number;
+      }>(sql`
+        select
+          ${eligibleAccount(args.creatorId)} as creator_eligible,
+          ${invitationBudget(args.creatorId, ids.length)} as budget_ok,
+          (select count(*) from "user" where id = any(${sql.param(ids)})) as recipients`);
+      const row = checked.rows[0];
+      if (!row?.creator_eligible || row.recipients !== ids.length || !row.budget_ok) {
         throw new ORPCError("BAD_REQUEST", {
           message: "Cannot create this group. Check the recipients or try again later.",
         });
-      await Promise.all(
-        [me, ...ids].map((userId) =>
-          publishMessageEvent(context.messageNotifier, userId, {
-            kind: "conversation",
-            conversationId: id,
-          }),
-        ),
-      );
+      }
+
+      await tx.insert(conversation).values({
+        id,
+        kind: "group",
+        name: args.name,
+        createdAt: statementNow,
+        lastMessageAt: statementNow,
+      });
+      await tx.insert(conversationParticipant).values([
+        {
+          conversationId: id,
+          userId: args.creatorId,
+          status: "active",
+          membership: "joined",
+          createdAt: statementNow,
+        },
+        ...ids.map((userId) => ({
+          conversationId: id,
+          userId,
+          status: "pending" as const,
+          membership: "invited" as const,
+          invitedBy: args.creatorId,
+          invitedAt: statementNow,
+          createdAt: statementNow,
+        })),
+      ]);
       return { conversationId: id };
     }),
+  );
+}
 
-  invite: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.follow))
-    .input(groupInput.extend({ userId: z.string().min(1) }))
-    .handler(async ({ input, context }) => {
-      const me = context.user.id;
-      await requireGroup(context.db, input.conversationId, me);
-      const target = and(
-        eq(conversationParticipant.conversationId, input.conversationId),
-        eq(conversationParticipant.userId, input.userId),
-      );
-      const [existing] = await context.db
+/** Lock the group row and prove the actor is still a joined member. */
+async function lockGroupConversation(
+  tx: PgTx,
+  conversationId: string,
+  actorId: string,
+): Promise<boolean> {
+  await lockGroup(tx, conversationId);
+  const result = await tx.execute<{ id: string }>(sql`
+    select c.id from conversation c
+    inner join conversation_participant p
+      on p.conversation_id = c.id and p.user_id = ${actorId} and p.membership = 'joined'
+    where c.id = ${conversationId} and c.kind = 'group'
+      and ${eligibleAccount(actorId)}`);
+  return result.rows.length > 0;
+}
+
+export async function inviteToGroup(
+  db: PgDatabase,
+  args: { conversationId: string; actorId: string; userId: string },
+) {
+  return withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      await lockUsers(tx, [args.actorId, args.userId]);
+      if (!(await lockGroupConversation(tx, args.conversationId, args.actorId))) {
+        throw new ORPCError("NOT_FOUND");
+      }
+
+      const [existing] = await tx
         .select({ membership: conversationParticipant.membership })
         .from(conversationParticipant)
-        .where(target);
-      if (existing?.membership === "invited" || existing?.membership === "joined")
-        return { conversationId: input.conversationId };
-      const eligible = sql`${eligibleMember(input.conversationId, me)} and ${invitationBudget(me, 1)}
-        and exists (select 1 from user where id = ${input.userId})
-        and (select count(*) from conversation_participant where conversation_id = ${input.conversationId} and membership = 'joined') < ${GROUP_MEMBER_LIMIT}
-        and not exists (select 1 from conversation_participant where conversation_id = ${input.conversationId}
-          and user_id = ${input.userId} and (membership in ('joined', 'invited') or departed_at > ${now} - ${day}))`;
-      const rows = await context.db
+        .where(
+          and(
+            eq(conversationParticipant.conversationId, args.conversationId),
+            eq(conversationParticipant.userId, args.userId),
+          ),
+        );
+      if (existing?.membership === "invited" || existing?.membership === "joined") {
+        return { conversationId: args.conversationId, changed: false };
+      }
+
+      const checked = await tx.execute<{
+        target_exists: boolean;
+        budget_ok: boolean;
+        room: boolean;
+        clear: boolean;
+      }>(sql`
+        select
+          exists (select 1 from "user" where "user".id = ${args.userId}) as target_exists,
+          ${invitationBudget(args.actorId, 1)} as budget_ok,
+          (select count(*) from conversation_participant
+            where conversation_id = ${args.conversationId} and membership = 'joined')
+            < ${GROUP_MEMBER_LIMIT} as room,
+          not exists (select 1 from conversation_participant
+            where conversation_id = ${args.conversationId} and user_id = ${args.userId}
+              and (membership in ('joined', 'invited')
+                or departed_at > clock_timestamp() - interval '1 day')) as clear`);
+      const row = checked.rows[0];
+      if (!row?.target_exists || !row.budget_ok || !row.room || !row.clear) {
+        throw new ORPCError("TOO_MANY_REQUESTS", {
+          message:
+            "This invitation is unavailable. The group may be full; otherwise try again later.",
+        });
+      }
+
+      await tx
         .insert(conversationParticipant)
-        .select(
-          sql`select ${input.conversationId}, ${input.userId}, 'pending', 'invited', ${me}, ${now}, null, null, ${now} where ${eligible}`,
-        )
+        .values({
+          conversationId: args.conversationId,
+          userId: args.userId,
+          status: "pending",
+          membership: "invited",
+          invitedBy: args.actorId,
+          invitedAt: statementNow,
+          createdAt: statementNow,
+        })
         .onConflictDoUpdate({
           target: [conversationParticipant.conversationId, conversationParticipant.userId],
           set: {
             status: "pending",
             membership: "invited",
-            invitedBy: me,
-            invitedAt: now,
+            invitedBy: args.actorId,
+            invitedAt: statementNow,
             departedAt: null,
           },
-        })
-        .returning({ userId: conversationParticipant.userId });
-      if (!rows[0])
-        throw new ORPCError("TOO_MANY_REQUESTS", {
-          message:
-            "This invitation is unavailable. The group may be full; otherwise try again later.",
         });
-      await publishMessageEvent(context.messageNotifier, input.userId, {
-        kind: "conversation",
-        conversationId: input.conversationId,
-      });
-      return { conversationId: input.conversationId };
+      return { conversationId: args.conversationId, changed: true };
     }),
+  );
+}
 
-  join: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.follow))
-    .input(groupInput.extend({ confirmBlocked: z.boolean().default(false) }))
-    .handler(async ({ input, context }) => {
-      const me = context.user.id;
-      const invitation = and(
-        eq(conversationParticipant.conversationId, input.conversationId),
-        eq(conversationParticipant.userId, me),
-        eq(conversationParticipant.membership, "invited"),
-      );
-      const blocked = blockedMember(input.conversationId, me);
-      const [joined, pending] = await context.db.batch([
-        context.db
+export async function joinGroup(
+  db: PgDatabase,
+  args: { conversationId: string; userId: string; confirmBlocked?: boolean },
+) {
+  const confirmBlocked = args.confirmBlocked ?? false;
+  return withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      await lockUsers(tx, [args.userId]);
+      const locked = await tx.execute<{ id: string }>(sql`
+        select id from conversation
+        where id = ${args.conversationId} and kind = 'group'
+        for no key update`);
+      if (!locked.rows[0]) {
+        throw new ORPCError("CONFLICT", {
+          message: "This invitation is no longer available or the group is full.",
+        });
+      }
+
+      const checked = await tx.execute<{
+        membership: string | null;
+        blocked: boolean;
+        eligible: boolean;
+        room: boolean;
+      }>(sql`
+        select
+          (select membership from conversation_participant
+            where conversation_id = ${args.conversationId} and user_id = ${args.userId}
+            limit 1) as membership,
+          ${blockedMember(args.conversationId, args.userId)} as blocked,
+          ${eligibleAccount(args.userId)} as eligible,
+          (select count(*) from conversation_participant
+            where conversation_id = ${args.conversationId} and membership = 'joined')
+            between 1 and ${GROUP_MEMBER_LIMIT - 1} as room`);
+      const row = checked.rows[0];
+
+      const canJoin =
+        row?.membership === "invited" &&
+        row.eligible === true &&
+        row.room === true &&
+        (confirmBlocked || row.blocked !== true);
+      if (canJoin) {
+        const joined = await tx
           .update(conversationParticipant)
           .set({
             membership: "joined",
             status: "active",
             departedAt: null,
-            lastReadAt: sql`(select last_message_at from conversation where id = ${input.conversationId})`,
+            lastReadAt: sql`(select last_message_at from conversation where id = ${args.conversationId})`,
           })
           .where(
             and(
-              invitation,
-              eligibleAccount(me),
-              sql`exists (select 1 from conversation where id = ${input.conversationId} and kind = 'group')`,
-              sql`(select count(*) from conversation_participant where conversation_id = ${input.conversationId} and membership = 'joined') between 1 and ${GROUP_MEMBER_LIMIT - 1}`,
-              sql`(${input.confirmBlocked} or not ${blocked})`,
+              eq(conversationParticipant.conversationId, args.conversationId),
+              eq(conversationParticipant.userId, args.userId),
+              eq(conversationParticipant.membership, "invited"),
             ),
           )
-          .returning({ id: conversationParticipant.userId }),
-        context.db
-          .select({ blocked: blocked.mapWith(Boolean) })
-          .from(conversationParticipant)
-          .where(invitation),
-      ]);
-      if (joined[0]) {
-        await notifyConversation(context, input.conversationId, "conversation");
-        return { conversationId: input.conversationId, requiresConfirmation: false };
+          .returning({ id: conversationParticipant.userId });
+        if (joined[0]) {
+          return { conversationId: args.conversationId, requiresConfirmation: false };
+        }
       }
-      if (pending[0]?.blocked && !input.confirmBlocked)
-        return { conversationId: input.conversationId, requiresConfirmation: true };
+      if (row?.membership === "invited" && row.blocked === true && !confirmBlocked) {
+        return { conversationId: args.conversationId, requiresConfirmation: true };
+      }
       throw new ORPCError("CONFLICT", {
         message: "This invitation is no longer available or the group is full.",
       });
     }),
+  );
+}
 
-  renameGroup: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.follow))
-    .input(groupInput.extend({ name: groupName }))
-    .handler(async ({ input, context }) => {
-      const rows = await context.db
+export async function renameGroup(
+  db: PgDatabase,
+  args: { conversationId: string; actorId: string; name: string },
+) {
+  return withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      await lockUsers(tx, [args.actorId]);
+      if (!(await lockGroupConversation(tx, args.conversationId, args.actorId))) {
+        throw new ORPCError("NOT_FOUND");
+      }
+      await tx
         .update(conversation)
-        .set({ name: input.name })
+        .set({ name: args.name })
+        .where(eq(conversation.id, args.conversationId));
+      return { conversationId: args.conversationId };
+    }),
+  );
+}
+
+async function depart(db: PgDatabase, conversationId: string, actorId: string, targetId: string) {
+  return withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      await lockUsers(tx, actorId === targetId ? [actorId] : [actorId, targetId]);
+      if (!(await lockGroupConversation(tx, conversationId, actorId))) {
+        throw new ORPCError("NOT_FOUND");
+      }
+
+      const rows = await tx
+        .update(conversationParticipant)
+        .set({
+          membership: actorId === targetId ? "left" : "removed",
+          status: "hidden",
+          departedAt: statementNow,
+        })
         .where(
           and(
-            eq(conversation.id, input.conversationId),
-            eligibleMember(input.conversationId, context.user.id),
+            eq(conversationParticipant.conversationId, conversationId),
+            eq(conversationParticipant.userId, targetId),
+            eq(conversationParticipant.membership, "joined"),
           ),
         )
-        .returning({ id: conversation.id });
+        .returning({ userId: conversationParticipant.userId });
       if (!rows[0]) throw new ORPCError("NOT_FOUND");
-      await notifyConversation(context, input.conversationId, "conversation");
-      return { conversationId: input.conversationId };
+      return { conversationId };
     }),
+  );
+}
 
-  leaveGroup: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.follow))
-    .input(groupInput)
-    .handler(async ({ input, context }) =>
-      depart(context, input.conversationId, context.user.id, context.user.id),
-    ),
-  removeMember: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.follow))
-    .input(groupInput.extend({ userId: z.string().min(1) }))
-    .handler(async ({ input, context }) =>
-      depart(context, input.conversationId, context.user.id, input.userId),
-    ),
-};
+export function leaveGroup(db: PgDatabase, conversationId: string, actorId: string) {
+  return depart(db, conversationId, actorId, actorId);
+}
 
-async function depart(context: Context, conversationId: string, actorId: string, targetId: string) {
-  const rows = await context.db
-    .update(conversationParticipant)
-    .set({
-      membership: actorId === targetId ? "left" : "removed",
-      status: "hidden",
-      departedAt: now,
-    })
-    .where(
-      and(
-        eq(conversationParticipant.conversationId, conversationId),
-        eq(conversationParticipant.userId, targetId),
-        eq(conversationParticipant.membership, "joined"),
-        eligibleMember(conversationId, actorId),
-      ),
-    )
-    .returning({ userId: conversationParticipant.userId });
-  if (!rows[0]) throw new ORPCError("NOT_FOUND");
-  const event: MessagePushEvent = { kind: "revoked", conversationId };
-  await publishMessageEvent(context.messageNotifier, targetId, event);
-  await notifyConversation(context, conversationId, "conversation");
-  return { conversationId };
+export function removeGroupMember(
+  db: PgDatabase,
+  conversationId: string,
+  actorId: string,
+  targetId: string,
+) {
+  return depart(db, conversationId, actorId, targetId);
 }

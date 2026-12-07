@@ -20,14 +20,7 @@
     "html_handling": "none",
     "not_found_handling": "none",
   },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "mytuums-production",
-      "database_id": "e80d3f42-4fe5-41fb-90b7-32de79d25e0b",
-      "migrations_dir": "../../packages/db/drizzle-d1",
-    },
-  ],
+  "placement": { "region": "aws:eu-central-1" },
   "r2_buckets": [
     {
       "binding": "MEDIA",

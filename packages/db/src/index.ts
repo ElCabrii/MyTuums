@@ -1,18 +1,32 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
+import pg from "pg";
+import { sql } from "drizzle-orm";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "./schema/index.js";
 
-// D1 cannot execute Drizzle's interactive transaction callbacks. Exclude that
-// method so callers must express atomic changes as a batch or guarded SQL.
-export type Database = Omit<DrizzleD1Database<typeof schema>, "transaction"> & {
-  $client: D1Database;
-};
+/**
+ * Postgres `count(*)` is bigint, and node-postgres hands bigint back as a
+ * string. Parse int8 as a JavaScript number in this one place so no caller has
+ * to remember (docs/postgres-design.md: "Turn counts into numbers in one
+ * place"). Counts are far below 2^53, so nothing is lost.
+ */
+pg.types.setTypeParser(pg.types.builtins.INT8, (value) => Number(value));
 
-/** A request's configured database; importing this module never opens a connection. */
-export function createDatabase(binding: D1Database): Database {
-  return drizzle(binding, { schema });
+export type PgDatabase = NodePgDatabase<typeof schema>;
+export type PgPoolClient = pg.PoolClient;
+
+/** A database handle over an explicit pool; importing this module opens nothing. */
+export function createPgDatabase(pool: pg.Pool): PgDatabase {
+  return drizzle(pool, { schema });
 }
 
-export async function pingDb(db: Database): Promise<void> {
-  await db.$client.prepare("select 1").first();
+export function createPgPool(connectionString: string): pg.Pool {
+  const pool = new pg.Pool({ connectionString });
+  // An idle connection that drops emits "error" on the pool; queries still reject.
+  pool.on("error", () => {});
+  return pool;
+}
+
+/** One round trip for the health probe; a failed query is the failure answer. */
+export async function pingDb(db: PgDatabase): Promise<void> {
+  await db.execute(sql`select 1`);
 }

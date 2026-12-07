@@ -9,7 +9,7 @@ operations, and security.
 MyTuums — a Twitter-style social app (posts, replies, likes, bookmarks,
 follows, profiles, messages, moderation) with real authentication. pnpm 12 +
 Turborepo on Node 24, TypeScript strict everywhere. It runs on Cloudflare
-(Workers, D1, R2, Durable Objects, Workflows, Stream, one Container). The
+(Workers, PlanetScale Postgres, R2, Durable Objects, Workflows, Stream, one Container). The
 environments are `local`, `preview` and `production`; deploys and resource
 identities are in [docs/operations.md](docs/operations.md).
 
@@ -80,7 +80,7 @@ to the owning context.
   `packages/auth`'s database hooks enforce their user-field rules; an oRPC
   procedure writing them bypasses validation. The duplicated handle columns
   have one additional database invariant: the triggers in
-  `packages/db/drizzle-d1/0001_database_invariants.sql` derive both lowercase
+  `packages/db/drizzle-pg/0001_triggers.sql` derive both lowercase
   values from `username` on every write, so a direct writer or a Worker version
   still running during a rollout cannot split them.
 - **The client's provider list and the server's credentials must agree.**
@@ -94,7 +94,7 @@ to the owning context.
 - **Destructive database helpers refuse any database not ending in `_test`.**
 - **Migrations run before the Workers are replaced, never at Worker startup.**
   The deployment command applies them once per release.
-- **A D1 database owns its whole R2 bucket namespace.** Image reconciliation
+- **A Postgres database owns its whole R2 bucket namespace.** Image reconciliation
   deletes every listed object the database does not reference, so a database/bucket
   pair mismatch destroys media. Keep database, bucket and Stream namespace
   isolated by environment; maintenance CLIs validate the tuple.
@@ -120,7 +120,7 @@ These artifacts are generator-owned. Run the generator and commit its output
 | `packages/db/src/schema/auth.ts`                     | `pnpm --filter @my-tuums/db db:generate:auth`                             |
 | `packages/api/src/unicode-case-folding.generated.ts` | `pnpm --filter @my-tuums/api generate:case-folding`, then `pnpm format`   |
 | `packages/api/src/search-folding.generated.ts`       | `pnpm --filter @my-tuums/api generate:search-folding`, then `pnpm format` |
-| `packages/db/drizzle-d1`                             | `pnpm db:generate` (committed, applied before Worker deployment)          |
+| `packages/db/drizzle-pg`                             | `pnpm db:generate` (committed, applied before Worker deployment)          |
 | `apps/link-fetcher/worker/worker-configuration.d.ts` | `pnpm --filter @my-tuums/link-fetcher types`, then `pnpm format`          |
 | `apps/jobs/worker-configuration.d.ts`                | `pnpm --filter @my-tuums/jobs types`, then `pnpm format`                  |
 | `apps/branding/worker/worker-configuration.d.ts`     | `pnpm --filter @my-tuums/branding types`, then `pnpm format`              |

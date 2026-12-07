@@ -193,7 +193,7 @@ code on Postgres since the rehearsal.
    with `load-sqlite.mjs` (foreign keys off) and compare the table count with
    `wrangler d1 info`. Note the D1 Time Travel bookmark from
    `wrangler d1 time-travel info mytuums-production`.
-7. **Copy:** `db:copy:pg --environment=production <sqlite>` with the migration login.
+7. **Copy:** `db:copy --environment=production <sqlite>` with the migration login.
    Stop if any table differs.
 8. **Switch:** `MIGRATION_DATABASE_URL=… deploy:preview --target=production --database=pg
 --maintenance=writes-blocked`. The deploy refuses a database with no accounts, a wrong

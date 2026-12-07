@@ -27,8 +27,8 @@ e2e ──▶ packages/api, packages/auth, packages/db
 `packages/api`, `packages/auth` and `packages/db` export TypeScript source.
 Wrangler bundles them for Workers; local maintenance and test tools use tsx or
 fixture bundling. The browser may import only the dependency-free subpaths listed
-in [root context](../CONTEXT.md#cross-cutting-invariants). It never imports a D1
-client or constructs an auth instance.
+in [root context](../CONTEXT.md#cross-cutting-invariants). It never imports a
+database client or constructs an auth instance.
 
 ## Development topology
 
@@ -36,16 +36,15 @@ client or constructs an auth instance.
 `e2e/playwright.config.ts`
 
 Native E2E runs Vite on `:5273` with its Worker gateway on `:3101`. The gateway
-composes real app, D1, R2, Durable Objects and video Workflow code with synthetic
+composes real app, Postgres, R2, Durable Objects and video Workflow code with synthetic
 Access, email and Stream transport. Each test database/bucket is isolated and
 ends in `_test`; no production selectors or credentials enter this stack.
 
 Interactive `pnpm dev` starts Vite on `:5173`, its loopback Worker on `:3001`
 and branding on `:5174`. `apps/server/src/development-platform.ts` composes the
-real app/jobs bundles with isolated persistent D1/R2 and captured email when
-`DEV_DATABASE=d1`; otherwise `apps/server/src/development-platform-pg.ts` builds
-the Postgres entries beside them, backed by the `mytuums_development` database in
-the `packages/db/compose.dev.yml` container on `127.0.0.1:55434`.
+real app/jobs bundles with isolated persistent R2 and captured email, backed by
+the `mytuums_development` database in the `packages/db/compose.dev.yml` container
+on `127.0.0.1:55434`.
 `pnpm jobs:dev` starts a maintenance Workflow in that same local stack.
 OAuth, Stream and IGDB remain hosted-preview checks; local development loads no
 provider secrets. See [operations](operations.md#local-development).
@@ -63,7 +62,7 @@ Production and preview run this topology with isolated resources (identities in
 flowchart LR
   Browser --> App[App Worker and SPA assets]
   Browser --> Branding[Branding Worker and assets]
-  App --> D1[EU D1]
+  App --> PG[EU PlanetScale Postgres]
   App --> R2[Private EU R2]
   App --> Images[Images transformations]
   App --> Stream[Private Stream video]
@@ -74,7 +73,7 @@ flowchart LR
   Links --> Container[Cloudflare Container with guarded HTTP]
   Container --> Targets[External link targets]
   Cron[Cron recovery and schedules] --> Jobs[Jobs Worker and Workflows]
-  Jobs --> D1
+  Jobs --> PG
   Jobs --> R2
   Jobs --> Stream
   Jobs --> Email
@@ -93,9 +92,9 @@ The private link-fetcher Container receives bounded URL requests through its
 service binding, with no app cookies, database bindings or provider secrets.
 Its Node transport retains connect-time DNS/IP checks and hostname TLS verification.
 
-Jobs dispatch durable D1 intents and coordinate Stream processing, staged game
-catalog publication and pruning. Provider requests happen outside atomic D1
-batches. No queue, database migration or video encoding runs inside an HTTP
+Jobs dispatch durable database intents and coordinate Stream processing, staged game
+catalog publication and pruning. Provider requests happen outside database
+transactions. No queue, database migration or video encoding runs inside an HTTP
 request. Video source/encoding is owned by Stream; images and game covers use R2.
 
 ## HTTP route order and access gates
@@ -118,7 +117,7 @@ errors, 404s, redirects and HEAD get them too).
 | Order | Match                          | Gate                                                                                              |
 | ----- | ------------------------------ | ------------------------------------------------------------------------------------------------- |
 | 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                   |
-| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings D1                           |
+| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings Postgres                     |
 | 2     | normalized `/api/auth/admin/*` | always 404                                                                                        |
 | 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                             |
 | 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency |
@@ -140,8 +139,8 @@ authorizes the app session itself (like `/media`), then proxies the user's
 `MessageHub` Durable Object — one instance per user id, holding that user's
 live SSE connections (bounded, keep-alive pings, lifetime-bounded so a revoked
 session reauthorizes on reconnect). Events are thin invalidation notices;
-every payload comes back from D1-backed procedures, and D1 remains the single
-source of truth (issue #408).
+every payload comes back from Postgres-backed procedures, and Postgres remains the
+single source of truth (issue #408).
 
 ## oRPC context
 
@@ -331,7 +330,7 @@ refuses to start without all three credential pairs. See [operations.md](operati
   procedures over `packages/api/src/profile-media.ts`, which owns the whole
   avatar/banner lifecycle: register the immutable pair in a 30-minute upload
   intent, write both objects, then publish their references and consume the
-  live intent in one D1 batch. Database triggers record the actual superseded
+  live intent in one Postgres transaction. Database triggers record the actual superseded
   pair in the same transaction, including concurrent replacements and account
   deletion. Cleanup follows commit; failures retain durable debt for retry.
   An expired upload cannot publish. An ambiguous database acknowledgement must
@@ -365,7 +364,7 @@ refuses to start without all three credential pairs. See [operations.md](operati
   variant is referenced exactly while its base is: the pairing rule adds
   every derivable variant key of each referenced base, so on-demand
   generation never orphans a survivor and a dead base's variants are reaped
-  with it. `reconcile:media` binds the selected D1 database and matching R2
+  with it. `reconcile:media` binds the selected Postgres database and matching R2
   bucket; the jobs Worker also runs inventory reconciliation daily.
 
 ### Video lifecycle and playback
@@ -380,7 +379,7 @@ publication and scheduled recovery. Local integration and browser tests cover
 the contracts; hosted codecs and playback remain deployment checks. The
 [video doc](videos.md) has the operational side.
 
-1. A D1 owner/creator record precedes Stream creation. Only its author can obtain
+1. A database owner/creator record precedes Stream creation. Only its author can obtain
    the tus upload capability, which expires after 24 hours. The browser resumes
    sequential 8 MiB PATCH requests from Stream's HEAD-confirmed byte offset.
    Local preview remains independent of upload completion and publication consent.
@@ -392,8 +391,8 @@ the contracts; hosted codecs and playback remain deployment checks. The
    before `recordStreamReady`. Captions, when present, must finish their provider
    upload before that transition. Stream owns encoding and source retention: the
    schema keeps no derivative inventory or source-deletion flag.
-4. Publication latches author/target/deadline eligibility in the first D1 batch
-   statement. That same transaction inserts the ordinary post, attachment and
+4. Publication latches author/target/deadline eligibility in the first statement of the
+   Postgres transaction. That same transaction inserts the ordinary post, attachment and
    notifications, attaches the post ID and removes the private submission.
    No clock is rechecked between those effects; duplicate delivery cannot publish
    twice. The attachment size is the accepted upload size, not encoded storage.
@@ -440,13 +439,13 @@ need the Access-protected deployed checks.
    instead), role changes, the team view and audit log are `staffProcedure`.
    Inside the suspension batch a moderator's new expiry
    must not fall short of a live one (staff may shorten). The wrappers in
-   `packages/api/src/moderation-actions.ts` call guarded D1 batches owned by
+   `packages/api/src/moderation-actions.ts` call guarded database transactions owned by
    `moderation-post.ts` and `moderation-user.ts`. Each batch owns state checks,
    report stamps, session revocation where applicable, the audit and in-app
    notice. Wrappers send the owed email only after the batch commits.
 4. **Audit.** `moderation_action` is append-only. Conditional audit inserts
    record the actual state being changed, and their new IDs gate dependent
-   writes. D1 serializes the whole batch: a losing concurrent restore cannot
+   writes. One transaction serializes the whole batch: a losing concurrent restore cannot
    create another audit or notice. A role restore checks both the contested
    grant and the reviewer's ability to manage the held and restored roles.
    Any failed statement rolls back all preceding effects; no email is sent
@@ -456,7 +455,7 @@ need the Access-protected deployed checks.
    `packages/api/src/appeal-intake.ts`. The HMAC email link works signed out;
    the removed-post stub requires the author's session. Each adapter proves
    its capability and spends its own budget before normalizing to an action,
-   appellant and nonce. One D1 batch conditionally inserts and reads the
+   appellant and nonce. One Postgres transaction conditionally inserts and reads the
    refusal if no row was created. The insert checks appealability, ownership,
    current/latest state and prior appeals. Nonce reuse takes precedence over
    an action match; a final review prevents fresh-link retries too. Shared
@@ -474,7 +473,7 @@ need the Access-protected deployed checks.
    `superseded` within their own batch.
 7. **Manual reversal.** Restoring a post, lifting a sanction or changing a
    contested role stamps that family's open appeals `reversed` in the same
-   D1 batch. Review fields stay empty and no `appeal_resolved` row is invented.
+   transaction. Review fields stay empty and no `appeal_resolved` row is invented.
    Author-deleted legacy posts instead have open appeals withdrawn before a
    moderation refusal, so they cannot leave an unresolvable queue item.
 
@@ -483,10 +482,10 @@ need the Access-protected deployed checks.
 **Source of truth:** `packages/api/src/game-catalog.ts`,
 `packages/api/src/games-sync.ts`, `packages/api/src/game-media.ts`
 
-The sync acquires a 30-minute D1 lease before reading the current catalog or
+The sync acquires a 30-minute database lease before reading the current catalog or
 fetching Twitch/IGDB. It stages a complete validated catalog in invisible version
 rows. Publication checks the lease, expected row count, permanent hashtag keys,
-retained game IDs and any new cover's upload intent. A single D1 batch stamps
+retained game IDs and any new cover's upload intent. A single Postgres transaction stamps
 the version, updates the indexed live game table, switches the active-version
 pointer and consumes published upload intents. A failure rolls back that whole
 transition; concurrent requests see a complete catalog. Favorites reference the
@@ -503,7 +502,7 @@ storage writes before publication, and triggers record replaced cover paths in
 the publication transaction. Failed storage deletions remain retryable. The
 shared image reconciler reads game covers and pending intents alongside other
 image references, after listing the bucket. The jobs Worker runs the daily
-game-sync Workflow and bounded catalog cleanup against the matching D1/R2 pair.
+game-sync Workflow and bounded catalog cleanup against the matching Postgres/R2 pair.
 
 ## Text search
 
@@ -511,15 +510,16 @@ game-sync Workflow and bounded catalog cleanup against the matching D1/R2 pair.
 `packages/api/scripts/generate-search-folding.ts`
 
 `packages/api/src/search-text.ts` owns literal substring matching shared by
-users, posts and games. ASCII text uses SQLite `lower()`; other text is folded
-one code point at a time using the generated, checksum-pinned unaccent and Unicode
-17 simple-case dictionaries, then matched with `INSTR`. Accents and case are folded
+users, posts and games. One immutable SQL function, `mytuums_search_fold`
+(installed by `packages/db/drizzle-pg/0003_search_fold.sql` from the `unaccent`
+extension plus `casefold`), folds both the column and the bound query, and the
+only search predicate is `position(fold(query) in fold(column)) > 0` — never
+build a `LIKE` pattern from visitor text. Accents and case are folded
 (including ß to ss), while wildcard characters remain literal. Matching stays
 in SQL before visibility, ordering and keyset limits. Canonical ASCII handles
-use an indexable prefix range; display-name alternatives and substring searches
-can still scan candidates. The dictionary is generated from pinned upstream
-rules and committed with its checksum and licenses; no normalized shadow column
-or asynchronous search index needs synchronization.
+use an indexable prefix range (`>= prefix`, `< prefix + `\uffff`); display-name
+alternatives and substring searches can still scan candidates. No normalized
+shadow column or asynchronous search index needs synchronization.
 
 ## Ranked feeds
 
@@ -548,9 +548,9 @@ for paging.
    hidden content lends no affinity and no topics, and bookmarks are never
    read. The hashtag scan mirrors the client's linkifier charset and
    boundaries, and the game filter's SQL prefilter is a superset re-checked
-   exactly in JS. A SQLite row-number partition selects each original's latest
+   exactly in JS. A `row_number()` partition selects each original's latest
    visible repost before limiting, so viral activity cannot consume the whole
-   candidate budget. ID sets use JSON parameters within D1's binding limit.
+   candidate budget. ID sets bind as one array parameter (`textIn`, `= any($1)`).
    Scoring is pure JS over these candidates, never a duplicated
    SQL formula: one `scorePost` owns the weights.
 2. **Scoring (one pure function).** `scorePost` weights capped categories in
@@ -606,14 +606,14 @@ for paging.
    is opportunistic and request-time only. Each build sweeps at most 100
    globally-expired rows and trims the viewer past
    `FEED_RANK_MAX_SNAPSHOTS_PER_VIEWER` (10). Insert, global sweep, viewer
-   expiry cleanup and one-row overflow trim commit in one D1 batch, preserving
+   expiry cleanup and one-row overflow trim commit in one Postgres transaction, preserving
    the cap across concurrent builds. The new ID is protected from the trim;
    expiry uses the database clock. Resume paths only read and validate the snapshot. There
    is no impressions table, no Redis, no background job.
 
 ## Schemas and migrations
 
-**Source of truth:** `packages/db/src/schema`, `packages/db/drizzle.d1.config.ts`,
+**Source of truth:** `packages/db/src/schema`, `packages/db/drizzle.config.ts`,
 `packages/db/scripts/migrate.ts`
 
 The schema is split in two and joined by a barrel:
@@ -628,20 +628,22 @@ The schema is split in two and joined by a barrel:
   wipe them.
 
 Lifecycle: edit the schema → `pnpm db:generate` writes SQL and a snapshot into
-`packages/db/drizzle-d1` → commit both → apply with
-`pnpm --filter @my-tuums/db db:migrate` locally, adding `--remote` explicitly
-and the exact `--environment=preview|production` selector for hosted releases. `pnpm --filter @my-tuums/db db:check`
+`packages/db/drizzle-pg` → commit both → apply them with `pnpm db:migrate`,
+pointing `DATABASE_URL` at the loopback development database locally or at the
+environment's direct address with `MIGRATION_DATABASE_URL` and
+`--environment=preview|production` for hosted releases. `pnpm --filter @my-tuums/db db:check`
 catches a schema edit that never had a migration generated.
 
 Migrations run before the Workers are replaced, never at Worker startup. The
-command validates the selected environment's fixed account/database, opens
-a D1-only binding, and applies the committed SQL through Drizzle's migration
-ledger. Its nonzero exit must prevent deployment; Wrangler's separate migration
-ledger must not be mixed with this command. Hosted releases apply these migrations
-through the CI-gated deployment command. `db:test:setup` instead validates an ephemeral local D1 database.
+command validates the selected environment's recorded host and branch id
+(`packages/db/pg-environments.json`), opens a direct connection, and applies
+the committed SQL through Drizzle's migration ledger. Its nonzero exit must
+prevent deployment. Hosted releases apply these migrations through the
+CI-gated deployment command. `db:test:setup` instead starts the local Docker
+Postgres and drops stale `*_test` databases.
 
 Handle canonicalisation is also enforced by the triggers in
-`packages/db/drizzle-d1/0001_database_invariants.sql`: `username` is lowercased and
+`packages/db/drizzle-pg/0001_triggers.sql`: `username` is lowercased and
 `display_username` is derived from it on every handle write, so direct database
 writers and Worker versions overlapping during a rollout cannot split the two
 representations.
@@ -651,13 +653,13 @@ representations.
 **Source of truth:** workspace Vitest configs, `e2e/playwright.config.ts`,
 `.github/workflows/ci.yml`
 
-| Layer                   | Execution                                            | Resources                                     |
-| ----------------------- | ---------------------------------------------------- | --------------------------------------------- |
-| Unit                    | pure logic, atoms, components and boundary contracts | no hosted resources                           |
-| Native runtime/artifact | actual Worker bundles and Workflow classes           | disposable workerd/D1/R2, synthetic providers |
-| Integration             | API and Better Auth with committed D1 migrations     | ephemeral local D1 per suite                  |
-| HTTP contract           | Playwright `api` project                             | local native E2E stack                        |
-| Browser                 | Playwright setup and browser journeys                | same stack plus Chromium                      |
+| Layer                   | Execution                                              | Resources                                                            |
+| ----------------------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
+| Unit                    | pure logic, atoms, components and boundary contracts   | no hosted resources                                                  |
+| Native runtime/artifact | actual Worker bundles and Workflow classes             | disposable workerd state, local Postgres and R2, synthetic providers |
+| Integration             | API and Better Auth with committed Postgres migrations | ephemeral local Postgres database per suite                          |
+| HTTP contract           | Playwright `api` project                               | local native E2E stack                                               |
+| Browser                 | Playwright setup and browser journeys                  | same stack plus Chromium                                             |
 
 `pnpm verify` includes native artifact tests; CI's `Docker image builds` job builds
 and smoke-checks only the link-fetcher Container image.

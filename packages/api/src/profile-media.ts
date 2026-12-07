@@ -1,13 +1,23 @@
-/** Profile image uploads publish through D1; durable intents protect storage and cleanup. */
 import { ORPCError } from "@orpc/server";
-import type { Database } from "@my-tuums/db";
-import { and, eq, sql } from "drizzle-orm";
-import { mediaIntent, user } from "@my-tuums/db/schema";
+import { eq, sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db";
+import { user } from "@my-tuums/db/schema";
 import type { AllowedImageType, ImageKind } from "./constants.js";
 import { imageObjectKey, mediaPathFor } from "./image.js";
-import { beginMediaUpload, cleanupMediaIntents, mediaUploadIsLive } from "./media-intents.js";
 import type { ObjectStorage } from "./object-storage.js";
+import { beginMediaUpload, cleanupMediaIntents } from "./media-intents.js";
+import type { PgTx } from "./transactions.js";
+import { withTransactionRetry } from "./transactions.js";
 
+/**
+ * The Postgres port of `../profile-media.ts`. Fresh immutable paths, recorded
+ * in an upload intent before any PUT; the publication transaction claims that
+ * intent with `DELETE ... RETURNING` before touching the row, exactly as the
+ * catalog publisher claims its covers. Storage I/O stays outside every
+ * transaction.
+ */
+
+/** The upload procedures' refusal when this environment has no bucket, as D1. */
 export function requireStorage(context: { storage: ObjectStorage | null }): ObjectStorage {
   if (!context.storage) {
     throw new ORPCError("NOT_IMPLEMENTED", {
@@ -31,14 +41,22 @@ export interface ReplaceResult {
   originalUrl: string;
 }
 
-/**
- * Every upload uses fresh immutable paths. Record them before PUT, then publish
- * both columns and consume the live intent in one batch. Cleanup triggers record
- * the superseded paths in that same commit, including concurrent replacements.
- * Never delete newly uploaded objects on an ambiguous database acknowledgement.
- */
+export interface RemoveResult {
+  kind: ImageKind;
+  url: null;
+}
+
+/** Claim a live upload intent; the row disappears in the same statement. */
+async function claimUpload(tx: PgTx, uploadId: string): Promise<boolean> {
+  const claimed = await tx.execute<{ id: string }>(sql`
+    delete from media_intent
+    where id = ${uploadId} and kind = 'upload' and ready_at > clock_timestamp()
+    returning id`);
+  return claimed.rows.length > 0;
+}
+
 export async function replaceProfileMedia(
-  db: Database,
+  db: PgDatabase,
   storage: ObjectStorage,
   userId: string,
   input: ReplaceInput,
@@ -49,49 +67,47 @@ export async function replaceProfileMedia(
   const originalKey = imageObjectKey(input.kind, userId, input.originalType, "original", id);
   const url = mediaPathFor(displayKey);
   const originalUrl = mediaPathFor(originalKey);
+
   const uploadId = await beginMediaUpload(db, scope, [url, originalUrl]);
   await storage.put(displayKey, input.displayBytes, input.displayType);
   await storage.put(originalKey, input.originalBytes, input.originalType);
 
-  const display = input.kind === "avatar" ? user.image : user.bannerImage;
-  const original = input.kind === "avatar" ? user.imageOriginal : user.bannerImageOriginal;
-  const [updated] = await db.batch([
-    db
-      .update(user)
-      .set(
-        input.kind === "avatar"
-          ? { image: url, imageOriginal: originalUrl }
-          : { bannerImage: url, bannerImageOriginal: originalUrl },
-      )
-      .where(and(eq(user.id, userId), mediaUploadIsLive(uploadId)))
-      .returning({ id: user.id }),
-    db.delete(mediaIntent).where(
-      and(
-        eq(mediaIntent.id, uploadId),
-        sql`exists (select 1 from ${user} where ${user.id} = ${userId}
-        and ${display} = ${url} and ${original} = ${originalUrl})`,
-      ),
-    ),
-  ]);
-  if (updated.length === 0) {
-    throw new ORPCError("CONFLICT", {
-      message: "The image upload expired or the account no longer exists.",
-    });
-  }
+  await withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      // Throwing INSIDE the transaction is what rolls the claim back. Returning
+      // an empty result would commit the intent's deletion with no row written,
+      // leaving two stored files with no record to reap them (D1 keeps the
+      // record).
+      if (!(await claimUpload(tx, uploadId))) {
+        throw new ORPCError("CONFLICT", {
+          message: "The image upload expired or the account no longer exists.",
+        });
+      }
+      const rows = await tx
+        .update(user)
+        .set(
+          input.kind === "avatar"
+            ? { image: url, imageOriginal: originalUrl }
+            : { bannerImage: url, bannerImageOriginal: originalUrl },
+        )
+        .where(eq(user.id, userId))
+        .returning({ id: user.id });
+      if (rows.length === 0) {
+        throw new ORPCError("CONFLICT", {
+          message: "The image upload expired or the account no longer exists.",
+        });
+      }
+      return rows[0];
+    }),
+  );
   await cleanupMediaIntents(db, storage, scope).catch(() => {
     console.error({ event: "profile_media_cleanup_deferred" });
   });
   return { kind: input.kind, url, originalUrl };
 }
 
-export interface RemoveResult {
-  kind: ImageKind;
-  url: null;
-}
-
-/** Clearing a slot also records cleanup through the database trigger. */
 export async function removeProfileMedia(
-  db: Database,
+  db: PgDatabase,
   storage: ObjectStorage,
   userId: string,
   kind: ImageKind,

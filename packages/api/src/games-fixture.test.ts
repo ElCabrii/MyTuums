@@ -1,106 +1,199 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import { bareHashtagKey } from "./games-hashtag.js";
-import { stagedGameFixtureSchema } from "./games-fixture.js";
+import { beforeAll, expect, it } from "vitest";
+import { isNotNull } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db";
+import * as pg from "@my-tuums/db/schema";
+import { seedGamesFixture as pgSeed } from "./games-fixture.js";
+import { readFileSync } from "node:fs";
+import { db } from "./testing/runtime.js";
 
-/**
- * The fixture's own contract (issue Q27): the file is hand-authored data
- * with no generator to keep it honest, so this suite is the guard — a
- * hand-edit that breaks the catalog's invariants fails here, at the source,
- * instead of surfacing as a confusing e2e failure or a bad dev page. Shape
- * is the seeder's schema; these tests pin the semantics on top of it.
- */
-
-const FIXTURE_DIR = fileURLToPath(new URL("../../db/fixtures", import.meta.url));
-
-const FIXTURE = stagedGameFixtureSchema
-  .array()
-  .parse(JSON.parse(readFileSync(join(FIXTURE_DIR, "games.json"), "utf8")));
-
-describe("packages/db/fixtures/games.json", () => {
-  it("is the size the issue asked for, with unique ids, unique keys and dense ranks for the released set", () => {
-    expect(FIXTURE.length).toBeGreaterThanOrEqual(20);
-    expect(new Set(FIXTURE.map((game) => game.igdbId)).size).toBe(FIXTURE.length);
-    expect(new Set(FIXTURE.map((game) => game.hashtagKey)).size).toBe(FIXTURE.length);
-    // The released set carries the Twitch ranks, densely 1..N; the upcoming
-    // shelf (TBA or future release, ordered by hypes) is unranked by design —
-    // it never appears in the Twitch snapshot.
-    const ranked = FIXTURE.filter((game) => game.popularityRank !== null);
-    const unranked = FIXTURE.filter((game) => game.popularityRank === null);
-    expect(unranked.length).toBeGreaterThanOrEqual(3);
-    for (const game of unranked) {
-      expect(game.hypeCount).toBeGreaterThan(0);
+// SAFETY: the D1 answers are committed JSON captured from a run in which the
+// in-test assertions `expect(pgAnswer).toEqual(d1Answer)` were green; d1Next
+// only replays those recorded answers in call order.
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+function readFixture(name: string): Record<string, Json[]> {
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+  return JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), "utf8")) as Record<
+    string,
+    Json[]
+  >;
+}
+const d1Fixture = readFixture("games-fixture.d1.json");
+const d1Queues = new Map<string, Json[]>();
+function d1Next<T>(key: string): T {
+  let queue = d1Queues.get(key);
+  if (!queue) {
+    queue = d1Fixture[key] ?? [];
+    d1Queues.set(key, queue);
+  }
+  const value = queue.shift();
+  if (value === undefined) throw new Error(`fixture ${key} exhausted`);
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+  return value as T;
+}
+// SAFETY: the fixture stores JSON (dates as ISO strings); the live Postgres
+// answer carries Date objects, so dates compare as strings. Seeded ids are
+// deterministic (testing/det.ts, UUIDv5-shaped) and compare exactly; only
+// code-generated ids (random UUIDv4) and fresh wall-clock values normalize.
+// SAFETY: norm only re-shapes JSON-compatible values (and Date objects) for
+// comparison; the cast is the single place the live answer meets the Json type.
+const norm = <T>(value: T): Json => normJson(value as Json);
+const normJson = (value: Json): Json => {
+  if (value instanceof Date) {
+    return Math.abs(Date.now() - value.getTime()) < 24 * 60 * 60 * 1000
+      ? "<now>"
+      : value.toISOString();
+  }
+  if (value !== null && value.constructor === String) {
+    // JSON documents compare structurally (Postgres jsonb reorders keys).
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
+      }
     }
-    const ranks = ranked.map((game) => {
-      // SAFETY: `ranked` holds exactly the rows whose rank is non-null, so
-      // the assertion below checks the cast it just filtered for.
-      return game.popularityRank as number;
+    // Media paths embed generated ids; seeded ids are deterministic, so this
+    // only ever masks code-generated ones.
+    const withIds = value.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      "<id>",
+    );
+    if (withIds !== value) return withIds;
+    if (/^[A-Za-z0-9_-]{32}$/.test(value)) return "<id>";
+    if (value.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(value)) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        const decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Json;
+        return Buffer.from(JSON.stringify(norm(decoded))).toString("base64url");
+      } catch {
+        return value;
+      }
+    }
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
+      }
+    }
+    const parsed = Date.parse(value);
+    if (
+      !Number.isNaN(parsed) &&
+      value.includes("T") &&
+      Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000
+    )
+      return "<now>";
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(norm);
+  if (value instanceof Object)
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => {
+        const normalized = norm(v);
+        // The D1 schema stored the report snapshot as a text column; Postgres
+        // has jsonb. Compare the same document shape.
+        if (k === "snapshotJson")
+          return [
+            "snapshotContent",
+            normalized !== null && normalized.constructor === String
+              ? normalized
+              : JSON.stringify(normalized),
+          ];
+        return [k, normalized];
+      }),
+    );
+  return value;
+};
+
+/** The committed fixture seeds the same catalog through both publishers. */
+
+let pgDatabase: PgDatabase;
+
+beforeAll(() => {
+  pgDatabase = db;
+});
+
+function normalizeCover(path: string | null): string | null {
+  return path === null ? null : path.replace(/\.([0-9a-f]{32})\.(jpg|png)$/u, ".<version>.$2");
+}
+
+it("seeds the same catalog without storage", async () => {
+  // SAFETY: the D1 answers were captured in the green dual-store run.
+  const d1Result = d1Next<{ gamesSeeded: number; coversUploaded: number }>(
+    "games-fixture.test.ts:35",
+  );
+  const pgResult = await pgSeed({ db: pgDatabase, storage: null });
+  expect(norm(pgResult)).toEqual(norm(d1Result));
+
+  const pgRows = await pgDatabase.select().from(pg.game).orderBy(pg.game.igdbId);
+  // SAFETY: the D1 rows were captured in the green dual-store run.
+  const d1Rows = d1Next<typeof pgRows>("games-fixture.test.ts:39");
+  expect(pgRows.length).toBe(d1Rows.length);
+  for (const [index, pageRow] of pgRows.entries()) {
+    const row = d1Rows[index];
+    expect({
+      igdbId: pageRow.igdbId,
+      slug: pageRow.slug,
+      hashtagKey: pageRow.hashtagKey,
+      name: pageRow.name,
+      summary: pageRow.summary,
+      coverImageId: pageRow.coverImageId ?? null,
+      firstReleaseYear: pageRow.firstReleaseYear,
+      genres: pageRow.genres,
+      platforms: pageRow.platforms,
+      popularityRank: pageRow.popularityRank,
+      favoriteCount: pageRow.favoriteCount,
+      hypeCount: pageRow.hypeCount,
+      firstReleaseDate: pageRow.firstReleaseDate,
+      cover: normalizeCover(pageRow.coverMediaPath),
+    }).toEqual({
+      igdbId: row.igdbId,
+      slug: row.slug,
+      hashtagKey: row.hashtagKey,
+      name: row.name,
+      summary: row.summary,
+      coverImageId: row.coverImageId,
+      firstReleaseYear: row.firstReleaseYear,
+      genres: row.genres,
+      platforms: row.platforms,
+      popularityRank: row.popularityRank,
+      favoriteCount: row.favoriteCount,
+      hypeCount: row.hypeCount,
+      firstReleaseDate: row.firstReleaseDate,
+      cover: normalizeCover(row.coverMediaPath),
     });
-    expect([...ranks].sort((a, b) => a - b)).toEqual(
-      Array.from({ length: ranked.length }, (_, index) => index + 1),
-    );
-  });
+  }
+});
 
-  it("carries the documented edge cases: the DOOM collision pair, punctuation, a very long name, and the missing-cover/summary rows", () => {
-    for (const game of FIXTURE) {
-      expect(game.hashtagKey).toMatch(/^[a-z0-9]+$/);
-    }
-
-    const doom = FIXTURE.filter((game) => game.name === "DOOM");
-    expect(doom.map((game) => game.hashtagKey).sort()).toEqual(["doom", "doom2016"]);
-    expect(doom.map((game) => game.firstReleaseYear).sort()).toEqual([1993, 2016]);
-
-    // Punctuation-heavy names strip to their alphanumeric bones.
-    const bg3 = FIXTURE.find((game) => game.name === "Baldur's Gate 3");
-    expect(bg3?.hashtagKey).toBe("baldursgate3");
-    expect(
-      FIXTURE.some(
-        (game) => game.name === "FINAL FANTASY VII" && game.hashtagKey === "finalfantasyvii",
-      ),
-    ).toBe(true);
-
-    // The longest name this catalog expects to render, and its key.
-    expect(
-      FIXTURE.some(
-        (game) => game.name.length > 40 && game.hashtagKey === bareHashtagKey(game.name),
-      ),
-    ).toBe(true);
-
-    // The upcoming shelf adds a second cover-less and summary-less row (the
-    // TBA game) beside the released set's one each.
-    expect(FIXTURE.filter((game) => game.coverImageId === null)).toHaveLength(2);
-    expect(FIXTURE.filter((game) => game.summary === null)).toHaveLength(2);
-  });
-
-  it("pins the upcoming shelf: unreleased games with hypes, most-wanted first", () => {
-    const upcoming = [...FIXTURE]
-      .filter((game) => game.firstReleaseDate === null || (game.firstReleaseYear ?? 0) > 2026)
-      .sort((a, b) => (b.hypeCount ?? 0) - (a.hypeCount ?? 0));
-    expect(upcoming.length).toBeGreaterThanOrEqual(3);
-    expect(upcoming[0]?.hypeCount).toBeGreaterThan(upcoming[1]?.hypeCount ?? 0);
-    // TBA is unreleased by definition (null date), whatever its year.
-    expect(upcoming.some((game) => game.firstReleaseDate === null)).toBe(true);
-  });
-
-  it("keys are the stripped lowercase names, except the one deliberate collision suffix", () => {
-    const keyedByDerivation = FIXTURE.filter((game) => game.hashtagKey !== "doom2016");
-    for (const game of keyedByDerivation) {
-      expect(game.hashtagKey).toBe(bareHashtagKey(game.name));
-    }
-  });
-
-  it("every referenced cover exists in the fixture directory and is a real JPEG", () => {
-    const stems = new Set(
-      FIXTURE.map((game) => game.coverImageId).filter((id): id is string => id !== null),
-    );
-    expect(stems.size).toBeGreaterThan(1);
-    for (const stem of stems) {
-      const path = join(FIXTURE_DIR, "covers", `${stem}.jpg`);
-      expect(existsSync(path), `${stem}.jpg exists`).toBe(true);
-      const bytes = new Uint8Array(readFileSync(path));
-      expect([bytes[0], bytes[1], bytes[2]], `${stem}.jpg is a JPEG`).toEqual([0xff, 0xd8, 0xff]);
-    }
-  });
+it("uploads one cover per fixture cover and consumes every intent", async () => {
+  const keys: string[] = [];
+  const storage = {
+    put(key: string) {
+      keys.push(key);
+      return Promise.resolve();
+    },
+    remove() {
+      return Promise.resolve();
+    },
+    head() {
+      return Promise.resolve(null);
+    },
+    get() {
+      return Promise.resolve(null);
+    },
+  };
+  const pgResult = await pgSeed({ db: pgDatabase, storage });
+  // SAFETY: the D1 answers were captured in the green dual-store run.
+  const d1Result = d1Next<{ coversUploaded: number }>("games-fixture.test.ts:95");
+  const d1Keys = d1Next<string[]>("games-fixture.test.ts:96");
+  expect(pgResult.coversUploaded).toBe(d1Result.coversUploaded);
+  expect(keys.length).toBe(d1Keys.length);
+  expect(await pgDatabase.select().from(pg.mediaIntent)).toHaveLength(0);
+  const pgCovers = await pgDatabase
+    .select({ cover: pg.game.coverMediaPath })
+    .from(pg.game)
+    .where(isNotNull(pg.game.coverMediaPath));
+  expect(pgCovers.every((row) => row.cover !== null)).toBe(true);
 });

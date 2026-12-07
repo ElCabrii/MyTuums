@@ -1,65 +1,95 @@
 import { parseArgs } from "node:util";
-import { FounderGrantError, grantFounderBadge } from "../src/grant-founder-badge.js";
-import { PromotionError, promoteUser } from "../src/promote.js";
+import { createPgDatabase, createPgPool } from "../src/index.js";
+import { grantFounderBadgePg } from "../src/grant-founder-badge.js";
+import { promoteUserPg } from "../src/promote.js";
+import { FounderGrantError } from "../src/grant-founder-badge.js";
+import { PromotionError } from "../src/promote.js";
+import { ask } from "./confirm.js";
 import {
-  maintenanceResourceNames,
-  openMaintenanceDatabase,
-  resolveMaintenanceEnvironment,
-} from "./maintenance-environment.js";
+  assertToolTarget,
+  confirmTargetWrite,
+  isPgToolEnvironment,
+  readPgEnvironments,
+  resolvePgTarget,
+  targetConfirmation,
+  targetLabel,
+  PgTargetError,
+  type PgToolEnvironment,
+} from "./target.js";
 
 const usage =
-  "Usage: pnpm db:promote <username> <moderator|staff|admin> [--remote --environment=preview|production]\n       pnpm db:grant:founder <username> [--remote --environment=preview|production]";
+  "Usage: pnpm db:promote <username> <moderator|staff|admin> --environment=preview|production|development|test\n" +
+  "       pnpm db:grant:founder:pg <username> --environment=preview|production|development|test";
 
-function options() {
+/** The command body, injectable so tests can confirm a local target and stub the prompt. */
+export async function runAdminCommand(args: {
+  command: string;
+  username: string;
+  role?: string;
+  environment: PgToolEnvironment;
+  target?: ReturnType<typeof resolvePgTarget>;
+  confirm?: (question: string) => Promise<string>;
+}): Promise<string> {
+  const target = args.target ?? resolvePgTarget();
+  const record = assertToolTarget(args.environment, target, readPgEnvironments());
+  await confirmTargetWrite(
+    target,
+    args.confirm ?? ask,
+    targetConfirmation(args.environment, target, record),
+  );
+  const pool = createPgPool(target.url);
+  const db = createPgDatabase(pool);
   try {
-    return parseArgs({
-      options: {
-        remote: { type: "boolean", default: false },
-        environment: { type: "string", default: "local" },
-      },
-      allowPositionals: true,
-    });
-  } catch {
-    throw new PromotionError(usage);
+    return args.command === "promote" && args.role
+      ? await promoteUserPg(db, args.username, args.role)
+      : await grantFounderBadgePg(db, args.username);
+  } finally {
+    await pool.end();
   }
 }
 
-async function run() {
-  const args = options();
-  const [command, username, role] = args.positionals;
+async function main() {
+  const parsed = parseArgs({
+    options: { environment: { type: "string" } },
+    allowPositionals: true,
+  });
+  const [command, username, role] = parsed.positionals;
   if (
     !username ||
     !(
-      (command === "promote" && args.positionals.length === 3 && role) ||
-      (command === "founder" && args.positionals.length === 2)
+      (command === "promote" && parsed.positionals.length === 3 && role) ||
+      (command === "founder" && parsed.positionals.length === 2)
     )
   )
-    throw new PromotionError(usage);
-
-  const remote = args.values.remote === true;
-  const environment = resolveMaintenanceEnvironment(args.values.environment, remote);
-  console.log(
-    `Database: ${maintenanceResourceNames(environment).database} (${remote ? "remote" : "local"})`,
-  );
-  const database = await openMaintenanceDatabase(environment, remote);
-  try {
-    const message =
-      command === "promote" && role
-        ? await promoteUser(database.db, username, role)
-        : await grantFounderBadge(database.db, username);
-    console.log(`✓ ${message}`);
-  } finally {
-    await database.dispose();
+    throw new PgTargetError(usage);
+  const environment = parsed.values.environment;
+  if (!isPgToolEnvironment(environment)) {
+    throw new PgTargetError(usage);
   }
+  const target = resolvePgTarget();
+  console.log(`Database: ${targetLabel(target)}`);
+  console.log(
+    `✓ ${await runAdminCommand({
+      command,
+      username,
+      role,
+      environment,
+      target,
+    })}`,
+  );
 }
 
-try {
-  await run();
-} catch (error) {
-  console.error(
-    error instanceof FounderGrantError || error instanceof PromotionError
-      ? error.message
-      : "Database command failed. Check Wrangler authentication, the selected environment and applied D1 migrations.",
-  );
-  process.exitCode = 1;
+if (import.meta.url === `file://${process.argv[1]}`) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(
+      error instanceof FounderGrantError ||
+        error instanceof PromotionError ||
+        error instanceof PgTargetError
+        ? error.message
+        : "Postgres admin command failed. Check DATABASE_URL, the selected database and applied migrations.",
+    );
+    process.exitCode = 1;
+  }
 }

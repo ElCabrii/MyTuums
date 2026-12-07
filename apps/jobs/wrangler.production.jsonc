@@ -16,14 +16,7 @@
     "cpu_ms": 300000,
     "subrequests": 50000,
   },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "mytuums-production",
-      "database_id": "e80d3f42-4fe5-41fb-90b7-32de79d25e0b",
-      "migrations_dir": "../../packages/db/drizzle-d1",
-    },
-  ],
+  "placement": { "region": "aws:eu-central-1" },
   "stream": {
     "binding": "STREAM",
     "remote": false,

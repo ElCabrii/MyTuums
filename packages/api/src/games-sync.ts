@@ -1,23 +1,21 @@
 /**
- * Fetch and validate a complete IGDB/Twitch catalog under a fenced D1 lease.
- * game-catalog.ts stages invisible rows and atomically publishes their live
- * projection with an active-version pointer. Existing IDs, hashtag assignments,
- * creation times and favorites survive every refresh, including IGDB dropouts.
+ * The Postgres port of `../games-sync.ts`. Fetch and validate a complete
+ * IGDB/Twitch catalog under the one-row lease, then publish every row in one
+ * transaction (see ./game-catalog.ts). Existing IDs, hashtag assignments,
+ * creation times and favorites survive every refresh, including dropouts.
  *
- * Cover uploads have version-specific immutable paths protected by media intents.
- * Publication consumes live intents and records superseded-object cleanup in
- * the same transaction. Failed runs keep the previous public catalog intact.
+ * Network work (IGDB, covers, storage) happens before the transaction; a failed
+ * run leaves the previous catalog untouched.
  */
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import type { Database } from "@my-tuums/db";
+import type { PgDatabase } from "@my-tuums/db";
 import { game } from "@my-tuums/db/schema";
 import {
   beginGameCatalog,
-  cleanupGameCatalogVersions,
+  cleanupGameCatalogLease,
   publishGameCatalog,
   releaseGameCatalog,
-  stageGameCatalog,
 } from "./game-catalog.js";
 import {
   GAME_GENRES_MAX,
@@ -50,6 +48,7 @@ export { createIgdbTransport };
 import { IMAGE_EXTENSION, mediaPathFor } from "./image.js";
 import type { ObjectStorage } from "./object-storage.js";
 import { beginMediaUpload, cleanupMediaIntents } from "./media-intents.js";
+import { stripNul } from "./sql.js";
 
 /** A validated catalog row, ready to upsert. The fixture's exact shape. */
 export interface StagedGameRow {
@@ -136,7 +135,7 @@ function parsePage<Row>(schema: z.ZodType<Row>, endpoint: string, rows: readonly
 }
 
 /** Direct row insertion is reserved for integration fixtures. */
-type GameWriter = Pick<Database, "insert">;
+type GameWriter = Pick<PgDatabase, "insert">;
 
 function chunk<T>(items: readonly T[], size: number): T[][] {
   const batches: T[][] = [];
@@ -181,18 +180,21 @@ function releaseYear(firstReleaseDate: number | null | undefined): number | null
 export async function upsertGames(
   writer: GameWriter,
   rows: readonly StagedGameRow[],
-  now: Date,
+  _now: Date,
 ): Promise<void> {
-  // Each row has 14 bound values; five rows leave room below D1's 100-parameter limit.
-  for (const batch of chunk(rows, 5)) {
+  void _now;
+  // Postgres binds far more parameters than D1; 100 rows keeps each statement
+  // comfortably below its 65,535 limit without a round trip per row.
+  for (const batch of chunk(rows, 100)) {
     await writer
       .insert(game)
       .values(
         batch.map((row) => ({
           ...row,
+          name: stripNul(row.name),
+          summary: stripNul(row.summary),
           genres: [...row.genres],
           platforms: [...row.platforms],
-          lastSyncedAt: now,
         })),
       )
       .onConflictDoUpdate({
@@ -209,7 +211,6 @@ export async function upsertGames(
           genres: sql`excluded.genres`,
           platforms: sql`excluded.platforms`,
           popularityRank: sql`excluded.popularity_rank`,
-          lastSyncedAt: sql`excluded.last_synced_at`,
         },
       });
   }
@@ -281,7 +282,7 @@ async function hydrateGames(client: IgdbClient, ids: readonly number[]): Promise
 }
 
 interface SyncGamesDeps {
-  db: Database;
+  db: PgDatabase;
   storage: Pick<ObjectStorage, "put" | "remove"> | null;
   transport: IgdbTransport;
   clientId: string;
@@ -293,20 +294,20 @@ interface SyncGamesDeps {
 
 export async function syncGamesCatalog(deps: SyncGamesDeps): Promise<SyncGamesResult> {
   const now = deps.now?.() ?? new Date();
-  const version = await beginGameCatalog(deps.db, now, deps.skipIfCurrent);
+  const runningId = await beginGameCatalog(deps.db, now, deps.skipIfCurrent);
   try {
-    return await buildGamesCatalog(deps, version, now);
+    return await buildGamesCatalog(deps, runningId, now);
   } finally {
-    await releaseGameCatalog(deps.db, version);
-    await cleanupGameCatalogVersions(deps.db).catch(() => {
-      console.error({ event: "catalog_version_cleanup_deferred" });
+    await releaseGameCatalog(deps.db, runningId);
+    await cleanupGameCatalogLease(deps.db).catch(() => {
+      console.error({ event: "catalog_lease_cleanup_deferred" });
     });
   }
 }
 
 async function buildGamesCatalog(
   deps: SyncGamesDeps,
-  version: string,
+  runningId: string,
   now: Date,
 ): Promise<SyncGamesResult> {
   const client = createIgdbClient({
@@ -468,10 +469,10 @@ async function buildGamesCatalog(
       slug: (source.slug || existing?.slug || "").trim(),
       // Placeholder for rows that already hold a key; filled for new ids below.
       hashtagKey: existing?.hashtagKey ?? "",
-      name: source.name.trim(),
+      name: stripNul(source.name.trim()),
       summary:
         source.summary != null && source.summary.trim() !== ""
-          ? truncate(source.summary.trim(), GAME_SUMMARY_MAX_LENGTH)
+          ? stripNul(truncate(source.summary.trim(), GAME_SUMMARY_MAX_LENGTH))
           : null,
       // The cover decision comes after validation — see step 8.
       coverMediaPath: existing?.coverMediaPath ?? null,
@@ -549,9 +550,9 @@ async function buildGamesCatalog(
               row.igdbId,
               desiredImageId,
               IMAGE_EXTENSION[cover.contentType],
-              version,
+              runningId,
             );
-            await beginMediaUpload(deps.db, `catalog:${version}`, [mediaPathFor(key)]);
+            await beginMediaUpload(deps.db, `catalog:${runningId}`, [mediaPathFor(key)]);
             await storage.put(key, cover.bytes, cover.contentType);
             row.coverMediaPath = mediaPathFor(key);
             row.coverImageId = desiredImageId;
@@ -579,10 +580,9 @@ async function buildGamesCatalog(
   }
 
   // 8. Stage invisibly, then publish the complete projection and pointer atomically.
-  await stageGameCatalog(deps.db, version, staged);
-  await publishGameCatalog(deps.db, version, staged.length);
+  await publishGameCatalog(deps.db, runningId, staged, now, staged.length);
 
-  // The publication trigger records obsolete immutable paths. Failed removals retry.
+  // Failed removals retry; the catalog itself already committed.
   if (deps.storage) {
     await cleanupMediaIntents(deps.db, deps.storage, "catalog").catch(() => {
       console.error({ event: "catalog_cleanup_deferred" });
@@ -605,7 +605,7 @@ export type AddGameResult =
   | { status: "already-present"; name: string };
 
 interface AddGameDeps {
-  db: Database;
+  db: PgDatabase;
   storage: Pick<ObjectStorage, "put" | "remove"> | null;
   transport: IgdbTransport;
   clientId: string;
@@ -624,20 +624,20 @@ interface AddGameDeps {
  */
 export async function addGameToCatalog(deps: AddGameDeps): Promise<AddGameResult> {
   const now = deps.now?.() ?? new Date();
-  const version = await beginGameCatalog(deps.db, now);
+  const runningId = await beginGameCatalog(deps.db, now);
   try {
-    return await appendGameToCatalog(deps, version, now);
+    return await appendGameToCatalog(deps, runningId, now);
   } finally {
-    await releaseGameCatalog(deps.db, version);
-    await cleanupGameCatalogVersions(deps.db).catch(() => {
-      console.error({ event: "catalog_version_cleanup_deferred" });
+    await releaseGameCatalog(deps.db, runningId);
+    await cleanupGameCatalogLease(deps.db).catch(() => {
+      console.error({ event: "catalog_lease_cleanup_deferred" });
     });
   }
 }
 
 async function appendGameToCatalog(
   deps: AddGameDeps,
-  version: string,
+  runningId: string,
   now: Date,
 ): Promise<AddGameResult> {
   const incumbents = await deps.db.select().from(game);
@@ -692,9 +692,9 @@ async function appendGameToCatalog(
       deps.igdbId,
       desiredImageId,
       IMAGE_EXTENSION[cover.contentType],
-      version,
+      runningId,
     );
-    await beginMediaUpload(deps.db, `catalog:${version}`, [mediaPathFor(key)]);
+    await beginMediaUpload(deps.db, `catalog:${runningId}`, [mediaPathFor(key)]);
     await deps.storage.put(key, cover.bytes, cover.contentType);
     coverMediaPath = mediaPathFor(key);
     coverImageId = desiredImageId;
@@ -706,10 +706,10 @@ async function appendGameToCatalog(
     slug: source.slug.trim(),
     // Placeholder, like the sync's newcomer rows; replaced right below.
     hashtagKey: "",
-    name: source.name.trim(),
+    name: stripNul(source.name.trim()),
     summary:
       source.summary != null && source.summary.trim() !== ""
-        ? truncate(source.summary.trim(), GAME_SUMMARY_MAX_LENGTH)
+        ? stripNul(truncate(source.summary.trim(), GAME_SUMMARY_MAX_LENGTH))
         : null,
     coverMediaPath,
     coverImageId,
@@ -738,8 +738,7 @@ async function appendGameToCatalog(
   // The same fail-closed gate as the sync: every incumbent re-staged verbatim,
   // the newcomer complete, or nothing publishes.
   validateStaged(staged, now.getUTCFullYear() + 5);
-  await stageGameCatalog(deps.db, version, staged);
-  await publishGameCatalog(deps.db, version, staged.length);
+  await publishGameCatalog(deps.db, runningId, staged, now, staged.length);
 
   return { status: "added", name: added.name, hashtagKey: added.hashtagKey, coverUploaded };
 }

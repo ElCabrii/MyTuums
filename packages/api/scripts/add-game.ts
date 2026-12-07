@@ -1,18 +1,21 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { createPgDatabase, createPgPool } from "@my-tuums/db";
 import {
-  maintenanceResourceNames,
-  openMaintenanceMedia,
   resolveMaintenanceEnvironment,
+  type MaintenanceEnvironment,
 } from "@my-tuums/db/maintenance-environment";
+import { ask } from "@my-tuums/db/confirm";
+import { resolvePgTarget, targetLabel, PgTargetError, type PgTarget } from "@my-tuums/db/target";
+import type { ObjectStorageMaintenance } from "../src/object-storage.js";
+import { confirmMediaTarget, openMediaStorage } from "./media.js";
 import { parseIgdbEnvCredentials } from "../src/igdb-credentials.js";
 import { addGameToCatalog, createIgdbTransport, UnknownIgdbGameError } from "../src/games-sync.js";
-import { createR2Storage } from "../src/r2-storage.js";
+import type { IgdbTransport } from "../src/igdb.js";
 
-const usage = "Usage: pnpm games:add <igdb-id> [--remote --environment=preview|production]";
-class AddUsageError extends Error {}
+const usage =
+  "Usage: IGDB_CLIENT_ID=... IGDB_CLIENT_SECRET=... pnpm --filter @my-tuums/api games:add <igdb-id> [--remote --environment=preview|production]";
 
-/** The repository root's `.env`, or empty text when the file does not exist. */
 function readRootEnvFile(): string {
   try {
     return readFileSync(new URL("../../../.env", import.meta.url), "utf8");
@@ -21,77 +24,79 @@ function readRootEnvFile(): string {
   }
 }
 
-function options() {
-  let parsed;
+export async function runAddGamePg(options: {
+  target?: PgTarget;
+  environment?: MaintenanceEnvironment;
+  remote?: boolean;
+  storage?: ObjectStorageMaintenance;
+  igdbId: number;
+  clientId: string;
+  clientSecret: string;
+  transport?: IgdbTransport;
+  confirm?: (question: string) => Promise<string>;
+  log?: (line: string) => void;
+}): Promise<{ status: string; name: string }> {
+  const target = options.target ?? resolvePgTarget();
+  const environment = options.environment ?? "local";
+  const log = options.log ?? console.log;
+  const opened =
+    options.storage === undefined
+      ? await openMediaStorage(environment, options.remote ?? false)
+      : undefined;
+  const storage = options.storage ?? opened!.storage;
+  log(`Resources: ${targetLabel(target)} / ${environment}`);
+  await confirmMediaTarget(target, environment, options.confirm ?? ask);
+  const pool = createPgPool(target.url);
+  const db = createPgDatabase(pool);
   try {
-    parsed = parseArgs({
+    const result = await addGameToCatalog({
+      db,
+      storage,
+      transport: options.transport ?? createIgdbTransport(),
+      clientId: options.clientId,
+      clientSecret: options.clientSecret,
+      igdbId: options.igdbId,
+    });
+    return { status: result.status, name: result.name };
+  } finally {
+    await pool.end();
+    await opened?.dispose();
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  try {
+    const parsed = parseArgs({
       options: {
         environment: { type: "string", default: "local" },
         remote: { type: "boolean", default: false },
       },
       allowPositionals: true,
     });
-  } catch {
-    throw new AddUsageError(usage);
-  }
-  const id = Number(parsed.positionals[0]);
-  if (parsed.positionals.length !== 1 || !/^\d+$/.test(parsed.positionals[0] ?? "")) {
-    throw new AddUsageError(usage);
-  }
-  if (!Number.isSafeInteger(id) || id <= 0) throw new AddUsageError(usage);
-  return { id, remote: parsed.values.remote === true, environment: parsed.values.environment };
-}
-
-async function run() {
-  const args = options();
-  // Real environment first; otherwise exactly the two IGDB keys of the root
-  // `.env` — never the whole file, whose DATABASE_URL/POSTGRES_* must not
-  // reach a maintenance process. See src/igdb-credentials.ts.
-  const fromFile = parseIgdbEnvCredentials(readRootEnvFile());
-  const clientId = process.env.IGDB_CLIENT_ID ?? fromFile.clientId;
-  const clientSecret = process.env.IGDB_CLIENT_SECRET ?? fromFile.clientSecret;
-  if (!clientId || !clientSecret) {
-    throw new AddUsageError(
-      "IGDB_CLIENT_ID and IGDB_CLIENT_SECRET must be set in the environment or the root .env.",
-    );
-  }
-
-  const environment = resolveMaintenanceEnvironment(args.environment, args.remote);
-  const resources = maintenanceResourceNames(environment);
-  console.log(
-    `Resources: ${resources.database} / ${resources.bucket} (${args.remote ? "remote" : "local"})`,
-  );
-  const platform = await openMaintenanceMedia(environment, args.remote);
-  try {
-    const result = await addGameToCatalog({
-      db: platform.db,
-      storage: createR2Storage(platform.bucket),
-      transport: createIgdbTransport(),
+    const id = Number(parsed.positionals[0]);
+    if (parsed.positionals.length !== 1 || !/^\d+$/.test(parsed.positionals[0] ?? ""))
+      throw new PgTargetError(usage);
+    const fromFile = parseIgdbEnvCredentials(readRootEnvFile());
+    const clientId = process.env.IGDB_CLIENT_ID ?? fromFile.clientId;
+    const clientSecret = process.env.IGDB_CLIENT_SECRET ?? fromFile.clientSecret;
+    if (!clientId || !clientSecret) throw new PgTargetError(usage);
+    const remote = parsed.values.remote === true;
+    const result = await runAddGamePg({
+      environment: resolveMaintenanceEnvironment(parsed.values.environment, remote),
+      remote,
+      igdbId: id,
       clientId,
       clientSecret,
-      igdbId: args.id,
     });
-    if (result.status === "already-present") {
-      console.log(`igdb ${String(args.id)} (${result.name}) is already in the catalog.`);
-      return;
-    }
-    console.log(
-      `Added ${result.name} (#${result.hashtagKey})${result.coverUploaded ? " with cover" : " without a cover (the next daily sync uploads it)"}.`,
-    );
-  } finally {
-    await platform.dispose();
-  }
-}
-
-try {
-  await run();
-} catch (error) {
-  console.error(
-    error instanceof AddUsageError
-      ? error.message
-      : error instanceof UnknownIgdbGameError
+    console.log(`Added ${result.name}.`);
+  } catch (error) {
+    console.error(
+      error instanceof PgTargetError
         ? error.message
-        : "Game add failed. Check Wrangler authentication, the selected environment, IGDB credentials and applied D1 migrations.",
-  );
-  process.exitCode = 1;
+        : error instanceof UnknownIgdbGameError
+          ? error.message
+          : "Game add failed. Check DATABASE_URL, PG_MEDIA_DIR, IGDB credentials and applied migrations.",
+    );
+    process.exitCode = 1;
+  }
 }

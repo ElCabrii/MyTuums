@@ -401,7 +401,13 @@ it("markRead patches the inbox row's unread count from the mutation's answer", a
     lastMessageAt: new Date(),
     lastReadAt: null,
     unreadCount: 2,
-    lastMessage: { senderId: OTHER, body: "hello?", mediaKind: null, createdAt: new Date() },
+    lastMessage: {
+      conversationId: "c-1",
+      senderId: OTHER,
+      body: "hello?",
+      mediaKind: null,
+      createdAt: new Date(),
+    },
     user: { id: OTHER, name: "Other", username: "other", displayUsername: "Other", image: null },
   };
   singletonQueryClient.setQueryData(orpc.message.conversations.key(), {
@@ -433,6 +439,7 @@ it.each(["markRead", "hide"] as const)(
       lastReadAt: null,
       unreadCount: 2,
       lastMessage: {
+        conversationId: "c-shared",
         senderId: OTHER,
         body: "hello",
         mediaKind: null,

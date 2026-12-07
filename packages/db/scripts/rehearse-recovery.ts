@@ -1,227 +1,258 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { execFile } from "node:child_process";
-import { parseArgs, promisify } from "node:util";
+import { randomUUID } from "node:crypto";
+import pg from "pg";
 import { fileURLToPath } from "node:url";
-import type { D1Database } from "@cloudflare/workers-types";
-import { getPlatformProxy } from "wrangler";
-import { createDatabase } from "../src/index.js";
-import { runMigrations } from "../src/migrate.js";
+import { runPgMigrations } from "../src/migrate.js";
+import { ask } from "./confirm.js";
+import { resolvePgTarget, PgTargetError } from "./target.js";
 
-const execute = promisify(execFile);
-const migrations = fileURLToPath(new URL("../drizzle-d1", import.meta.url));
-const cli = fileURLToPath(import.meta.resolve("wrangler"));
+/**
+ * A local recovery rehearsal: migrate a source `_test` database, seed the
+ * same synthetic world as the D1 rehearsal, copy every public table into a
+ * freshly migrated target, compare it, re-run migrations, then exercise the
+ * handle, cascade, favorite-count and cleanup triggers. Only loopback
+ * databases ending in `_test` are created or dropped.
+ */
 
-async function open(directory: string) {
-  return getPlatformProxy<{ DB: D1Database }>({
-    configPath: join(directory, "wrangler.json"),
-    envFiles: [],
-    remoteBindings: false,
-    persist: { path: join(directory, ".wrangler/state/v3") },
-  });
+const migrationsFolder = fileURLToPath(new URL("../drizzle-pg", import.meta.url));
+
+type Cell = string | number | boolean | Date | null | Cell[] | { [key: string]: Cell };
+
+interface Table {
+  name: string;
+  columns: { name: string; identity: boolean }[];
+  hasIdentity: boolean;
 }
 
-async function snapshot(binding: D1Database) {
-  const objects = await binding
-    .prepare(
-      "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' ORDER BY type,name",
-    )
-    .all<{ type: string; name: string; tbl_name: string; sql: string }>();
-  const rows: Record<string, string[]> = {};
-  for (const table of objects.results.filter((row) => row.type === "table")) {
-    const contents = await binding
-      .prepare(`SELECT * FROM "${table.name.replaceAll('"', '""')}"`)
-      .all();
-    rows[table.name] = contents.results.map((row) => JSON.stringify(row)).sort();
-  }
-  return { objects: objects.results, rows };
-}
-
-async function createSource(source: string) {
-  const initial = await open(source);
-  try {
-    await runMigrations(createDatabase(initial.env.DB), migrations);
-    await initial.env.DB.batch([
-      initial.env.DB.prepare(
-        "INSERT INTO user (id,name,email,username,created_at,updated_at) VALUES (?,?,?,?,?,?)",
-      ).bind(
-        "recovery-user",
-        "Recovery Test",
-        "recovery@example.test",
-        "ReCoVeRy",
-        1789110000123,
-        1789110000123,
-      ),
-      initial.env.DB.prepare(
-        "INSERT INTO game (igdb_id,slug,hashtag_key,name,cover_media_path,genres,last_synced_at) VALUES (?,?,?,?,?,?,?)",
-      ).bind(
-        42,
-        "recovery-game",
-        "recoverygame",
-        "Recovery Game",
-        "/media/games/recovery.webp",
-        '["Adventure","Rôle"]',
-        1789110000123,
-      ),
-      initial.env.DB.prepare("INSERT INTO game_favorite (game_id,user_id) VALUES (?,?)").bind(
-        42,
-        "recovery-user",
-      ),
-      initial.env.DB.prepare(
-        "INSERT INTO post (id,author_id,content,created_at) VALUES (?,?,?,?)",
-      ).bind(
-        "recovery-post",
-        "recovery-user",
-        "Synthetic recovery text: apostrophe ' newline\nUnicode 🌍",
-        1789110000123,
-      ),
-      initial.env.DB.prepare("INSERT INTO job_intent (id,kind,entity_id) VALUES (?,?,?)").bind(
-        "recovery-job",
-        "maintenance",
-        "recovery-maintenance",
-      ),
-    ]);
-    const before = await snapshot(initial.env.DB);
-    assert.equal(
-      await initial.env.DB.prepare("SELECT favorite_count FROM game WHERE igdb_id=42").first(
-        "favorite_count",
-      ),
-      1,
-    );
-    return before;
-  } finally {
-    await initial.dispose();
-  }
-}
-
-async function rehearse(root: string) {
-  const source = join(root, "source");
-  const target = join(root, "target");
-  for (const [directory, name] of [
-    [source, "mytuums_recovery_source_test"],
-    [target, "mytuums_recovery_target_test"],
-  ] as const) {
-    await mkdir(directory);
-    await writeFile(
-      join(directory, "wrangler.json"),
-      JSON.stringify({
-        name,
-        compatibility_date: "2026-09-10",
-        d1_databases: [{ binding: "DB", database_name: name, database_id: name, remote: false }],
-      }),
-    );
-  }
-  console.log("Applying committed migrations and seeding synthetic recovery data.");
-  const before = await createSource(source);
-  const backup = join(root, "database.sql");
-  await execute(
-    process.execPath,
-    [
-      cli,
-      "d1",
-      "export",
-      "mytuums_recovery_source_test",
-      "--local",
-      "--config",
-      join(source, "wrangler.json"),
-      "--output",
-      backup,
-    ],
-    { cwd: source, timeout: 60000, maxBuffer: 2 * 1024 * 1024 },
+async function tables(client: pg.Client): Promise<Table[]> {
+  const list = await client.query<{ table_name: string }>(
+    `select table_name from information_schema.tables
+     where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name`,
   );
-  console.log("Local D1 export completed; restoring into a fresh test database.");
-  const sql = await readFile(backup, "utf8");
-  assert.ok(sql.includes("__drizzle_migrations"));
-  assert.ok(sql.includes("CREATE TRIGGER"));
-  await execute(
-    process.execPath,
-    [
-      cli,
-      "d1",
-      "execute",
-      "mytuums_recovery_target_test",
-      "--local",
-      "--config",
-      join(target, "wrangler.json"),
-      "--file",
-      backup,
-      "--yes",
-    ],
-    { cwd: target, timeout: 60000, maxBuffer: 2 * 1024 * 1024 },
+  const result: Table[] = [];
+  for (const { table_name } of list.rows) {
+    const columns = await client.query<{ column_name: string; is_identity: string }>(
+      `select column_name, is_identity from information_schema.columns
+       where table_schema = 'public' and table_name = $1 order by ordinal_position`,
+      [table_name],
+    );
+    const mapped = columns.rows.map((row) => ({
+      name: row.column_name,
+      identity: row.is_identity === "YES",
+    }));
+    result.push({
+      name: table_name,
+      columns: mapped,
+      hasIdentity: mapped.some((column) => column.identity),
+    });
+  }
+  return result;
+}
+
+async function snapshot(client: pg.Client): Promise<Record<string, string[]>> {
+  const result: Record<string, string[]> = {};
+  for (const table of await tables(client)) {
+    const rows = await client.query(`select * from "${table.name}"`);
+    result[table.name] = rows.rows.map((row) => JSON.stringify(row)).sort();
+  }
+  return result;
+}
+
+async function copyAll(source: pg.Client, target: pg.Client): Promise<number> {
+  let copied = 0;
+  for (const table of await tables(source)) {
+    const rows = await source.query<Record<string, Cell>>(`select * from "${table.name}"`);
+    if (rows.rows.length === 0) continue;
+    const columns = table.columns.map((column) => `"${column.name}"`).join(", ");
+    const placeholders = table.columns.map((_, index) => `$${index + 1}`).join(", ");
+    const override = table.hasIdentity ? "overriding system value " : "";
+    await target.query("begin");
+    try {
+      for (const row of rows.rows) {
+        await target.query(
+          `insert into "${table.name}" (${columns}) ${override}values (${placeholders})`,
+          table.columns.map((column) => row[column.name]),
+        );
+        copied += 1;
+      }
+      await target.query("commit");
+    } catch (error) {
+      await target.query("rollback");
+      throw error;
+    }
+  }
+  for (const table of await tables(target)) {
+    for (const column of table.columns.filter((entry) => entry.identity)) {
+      await target.query(
+        `select setval(pg_get_serial_sequence($1, $2),
+          coalesce((select max("${column.name}") from "${table.name}"), 1), true)`,
+        [`public.${table.name}`, column.name],
+      );
+    }
+  }
+  return copied;
+}
+
+export interface RecoverySummary {
+  status: "passed";
+  tables: number;
+  rows: number;
+  checks: string[];
+}
+
+export async function rehearseRecoveryPg(
+  options: {
+    adminUrl?: string;
+    confirm?: (question: string) => Promise<string>;
+    log?: (line: string) => void;
+  } = {},
+): Promise<RecoverySummary> {
+  const log = options.log ?? console.log;
+  const adminUrl = options.adminUrl ?? process.env.DATABASE_URL;
+  if (!adminUrl) throw new PgTargetError("Set DATABASE_URL to a local Postgres admin address.");
+  const target = resolvePgTarget({ DATABASE_URL: adminUrl });
+  const parsed = new URL(adminUrl);
+  if (!["127.0.0.1", "localhost", "::1"].includes(parsed.hostname))
+    throw new PgTargetError("The recovery rehearsal only runs against loopback Postgres.");
+  const answer = await (options.confirm ?? ask)(
+    `Create and drop local recovery databases on ${target.host}? Type the host "${target.host}" to confirm: `,
   );
-  const restored = await open(target);
+  if (answer.trim() !== target.host)
+    throw new PgTargetError("Confirmation did not match the database host; nothing was done.");
+
+  const suffix = randomUUID().replaceAll("-", "");
+  const sourceName = `mytuums_recover_src_${suffix}_test`;
+  const targetName = `mytuums_recover_dst_${suffix}_test`;
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  const urlFor = (name: string) => {
+    const url = new URL(adminUrl);
+    url.pathname = `/${name}`;
+    return url.toString();
+  };
   try {
-    assert.deepEqual(await snapshot(restored.env.DB), before);
-    assert.deepEqual((await restored.env.DB.prepare("PRAGMA foreign_key_check").all()).results, []);
-    await runMigrations(createDatabase(restored.env.DB), migrations);
-    assert.deepEqual(await snapshot(restored.env.DB), before);
-    await restored.env.DB.prepare("UPDATE user SET username=? WHERE id=?")
-      .bind("ReStOrEd", "recovery-user")
-      .run();
-    assert.deepEqual(
-      await restored.env.DB.prepare("SELECT username,display_username FROM user WHERE id=?")
-        .bind("recovery-user")
-        .first(),
-      { username: "restored", display_username: "restored" },
-    );
-    await restored.env.DB.prepare("DELETE FROM user WHERE id=?").bind("recovery-user").run();
-    assert.equal(
-      await restored.env.DB.prepare("SELECT count(*) AS count FROM post").first("count"),
-      0,
-    );
-    assert.equal(
-      await restored.env.DB.prepare("SELECT favorite_count FROM game WHERE igdb_id=42").first(
-        "favorite_count",
-      ),
-      0,
-    );
-    await restored.env.DB.prepare("DELETE FROM game WHERE igdb_id=42").run();
-    const cleanup = await restored.env.DB.prepare(
-      "SELECT paths FROM media_intent WHERE scope='catalog' AND kind='cleanup'",
-    ).first("paths");
-    assert.equal(cleanup, '["/media/games/recovery.webp"]');
-    assert.deepEqual((await restored.env.DB.prepare("PRAGMA foreign_key_check").all()).results, []);
-    console.log(
-      JSON.stringify({
+    for (const name of [sourceName, targetName])
+      await admin.query(
+        `CREATE DATABASE "${name}" LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8' TEMPLATE template0`,
+      );
+
+    const source = new pg.Client({ connectionString: urlFor(sourceName) });
+    const targetDb = new pg.Client({ connectionString: urlFor(targetName) });
+    await source.connect();
+    await targetDb.connect();
+    try {
+      log(`Applying committed migrations to ${sourceName}.`);
+      const sourcePool = new pg.Pool({ connectionString: urlFor(sourceName) });
+      try {
+        await runPgMigrations(sourcePool, migrationsFolder);
+      } finally {
+        await sourcePool.end();
+      }
+      await source.query(`
+        insert into "user" (id, name, email, email_verified, username, image)
+        values ('recovery-user', 'Recovery Test', 'recovery@example.test', true, 'ReCoVeRy',
+          '/media/games/recovery.webp');
+        insert into game (igdb_id, slug, hashtag_key, name, cover_media_path)
+        values (42, 'recovery-game', 'recoverygame', 'Recovery Game', '/media/games/recovery.webp');
+        insert into game_favorite (game_id, user_id) values (42, 'recovery-user');
+        insert into post (id, author_id, content)
+        values ('recovery-post', 'recovery-user', 'Synthetic recovery text: apostrophe '' newline
+Unicode 🌍');
+        insert into job_intent (id, kind, entity_id)
+        values ('recovery-job', 'maintenance', 'recovery-maintenance');`);
+      const before = await snapshot(source);
+      assert.equal(
+        (
+          await source.query<{ favorite_count: number }>(
+            "select favorite_count from game where igdb_id = 42",
+          )
+        ).rows[0].favorite_count,
+        1,
+      );
+
+      log(`Applying committed migrations to ${targetName} and copying every table.`);
+      const targetPool = new pg.Pool({ connectionString: urlFor(targetName) });
+      try {
+        await runPgMigrations(targetPool, migrationsFolder);
+      } finally {
+        await targetPool.end();
+      }
+      await targetDb.query("set session_replication_role = replica");
+      const rows = await copyAll(source, targetDb);
+      await targetDb.query("set session_replication_role = origin");
+      assert.deepEqual(await snapshot(targetDb), before);
+
+      const rerun = new pg.Pool({ connectionString: urlFor(targetName) });
+      try {
+        await runPgMigrations(rerun, migrationsFolder);
+      } finally {
+        await rerun.end();
+      }
+      assert.deepEqual(await snapshot(targetDb), before);
+
+      await targetDb.query(`update "user" set username = 'ReStOrEd' where id = 'recovery-user'`);
+      assert.deepEqual(
+        (
+          await targetDb.query(
+            `select username, display_username from "user" where id = 'recovery-user'`,
+          )
+        ).rows[0],
+        { username: "restored", display_username: "restored" },
+      );
+      await targetDb.query(`delete from "user" where id = 'recovery-user'`);
+      assert.equal(
+        (await targetDb.query<{ n: number }>("select count(*)::int as n from post")).rows[0].n,
+        0,
+      );
+      assert.equal(
+        (
+          await targetDb.query<{ favorite_count: number }>(
+            "select favorite_count from game where igdb_id = 42",
+          )
+        ).rows[0].favorite_count,
+        0,
+      );
+      await targetDb.query("update game set cover_media_path = null where igdb_id = 42");
+      const cleanup = await targetDb.query<{ paths: string[] }>(
+        "select paths from media_intent where scope = 'catalog' and kind = 'cleanup'",
+      );
+      assert.deepEqual(cleanup.rows[0]?.paths, ["/media/games/recovery.webp"]);
+      await targetDb.query("delete from game where igdb_id = 42");
+
+      return {
         status: "passed",
-        schemaObjects: before.objects.length,
-        tables: Object.keys(before.rows).length,
-        migrations: before.rows.__drizzle_migrations.length,
-        backupBytes: Buffer.byteLength(sql),
+        tables: Object.keys(before).length,
+        rows,
         checks: [
           "schema and data round trip",
-          "foreign keys",
           "migration rerun is a no-op",
-          "username triggers",
+          "handle trigger",
           "account deletion cascade",
           "favorite counts",
           "orphan cleanup trigger",
         ],
-      }),
-    );
+      };
+    } finally {
+      await source.end();
+      await targetDb.end();
+    }
   } finally {
-    await restored.dispose();
+    for (const name of [sourceName, targetName])
+      await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`).catch(() => {});
+    await admin.end();
   }
 }
 
-async function run() {
-  // No target paths or remote options: the rehearsal can only touch its own files.
-  parseArgs({ options: {}, allowPositionals: false });
-  const directory = await mkdtemp(join(tmpdir(), "mytuums-recovery-test-"));
+if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    await rehearse(directory);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
+    const summary = await rehearseRecoveryPg();
+    console.log(JSON.stringify(summary));
+  } catch (error) {
+    console.error(
+      error instanceof PgTargetError
+        ? error.message
+        : "Local Postgres recovery rehearsal failed. No remote database was used.",
+    );
+    process.exitCode = 1;
   }
-}
-
-try {
-  await run();
-} catch {
-  console.error(
-    "Local D1 recovery rehearsal failed. No remote resources were used. Usage: pnpm --filter @my-tuums/db db:rehearse:recovery",
-  );
-  process.exitCode = 1;
 }

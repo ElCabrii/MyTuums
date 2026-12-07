@@ -44,7 +44,13 @@ function conversationRow(overrides: Partial<ConversationItem> = {}): Conversatio
     lastMessageAt: new Date(),
     lastReadAt: null,
     unreadCount: 0,
-    lastMessage: { senderId: OTHER, body: "hi", mediaKind: null, createdAt: new Date() },
+    lastMessage: {
+      conversationId: "c-1",
+      senderId: OTHER,
+      body: "hi",
+      mediaKind: null,
+      createdAt: new Date(),
+    },
     user: { id: OTHER, name: "Other", username: "other", displayUsername: "Other", image: null },
     ...overrides,
   };
@@ -70,6 +76,7 @@ it("each conversation row shows its own unread count, capped past ninety-nine", 
         conversationId: "c-2",
         unreadCount: 0,
         lastMessage: {
+          conversationId: "c-1",
           senderId: "viewer-1",
           body: "my own",
           mediaKind: null,

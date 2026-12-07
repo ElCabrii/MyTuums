@@ -1,11 +1,15 @@
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
-import type { Context } from "./context.js";
 import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES, VIDEO_MAX_UNFINISHED_UPLOADS } from "./constants.js";
-import { protectedProcedure, rateLimit } from "./procedures.js";
 import { RATE_LIMITS } from "./rate-limit.js";
+import type { Context } from "./context.js";
+import { guardedProtectedProcedure, rateLimit } from "./procedures.js";
 import { VideoLifecycleError } from "./video-lifecycle.js";
 
+/**
+ * The Postgres twin of `../videos.ts`: the same refusals and procedure shapes,
+ * over the Postgres video lifecycle.
+ */
 export function requireVideoUploads(context: Pick<Context, "videoUploads">) {
   if (!context.videoUploads)
     throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Video uploads are unavailable." });
@@ -37,8 +41,8 @@ export async function videoAction<T>(action: () => Promise<T>): Promise<T> {
 }
 
 const uploadId = z.object({ videoId: z.uuid() });
-const read = protectedProcedure.use(rateLimit(RATE_LIMITS.read));
-const write = protectedProcedure.use(rateLimit(RATE_LIMITS.write));
+const read = guardedProtectedProcedure.use(rateLimit(RATE_LIMITS.read));
+const write = guardedProtectedProcedure.use(rateLimit(RATE_LIMITS.write));
 export const videoRouter = {
   begin: write
     .input(

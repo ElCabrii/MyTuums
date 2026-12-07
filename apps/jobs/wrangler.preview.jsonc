@@ -10,14 +10,7 @@
   "upload_source_maps": true,
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "limits": { "cpu_ms": 300000, "subrequests": 50000 },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "mytuums-preview",
-      "database_id": "c8ce4268-2a4c-4175-b574-93c1c45aac92",
-      "migrations_dir": "../../packages/db/drizzle-d1",
-    },
-  ],
+  "placement": { "region": "aws:eu-central-1" },
   "stream": { "binding": "STREAM", "remote": false },
   "ai": { "binding": "AI", "remote": false },
   "send_email": [

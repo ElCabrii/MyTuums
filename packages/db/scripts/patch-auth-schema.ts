@@ -1,6 +1,8 @@
 // Keep the generated-file marker and refuse an accidental return to the
-// PostgreSQL or second-resolution auth schema. The CLI's SQLite generator
-// already emits timestamp_ms columns and millisecond SQL defaults.
+// SQLite schema or a second-resolution timestamp. The CLI's Postgres
+// generator emits timestamptz columns; the design pins millisecond precision
+// (timestamptz(3)), and `rate_limit` must not exist (rate limiting lives in
+// Durable Objects).
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -24,8 +26,11 @@ const original = readFileSync(schemaPath, "utf8");
 // Drop whatever header is currently there, so re-running doesn't stack them.
 const body = original.slice(original.indexOf("import "));
 
-if (!body.includes('"drizzle-orm/sqlite-core"') || /mode:\s*"timestamp"/.test(body)) {
-  throw new Error("Auth schema must use SQLite with millisecond timestamps");
+if (!body.includes('"drizzle-orm/pg-core"') || /mode:\s*"timestamp"/.test(body)) {
+  throw new Error("Auth schema must use the Postgres adapter with timestamptz timestamps");
+}
+if (body.includes('pgTable("rate_limit"')) {
+  throw new Error("Auth schema must not carry the database rate_limit table");
 }
 const patched = HEADER + body;
 
@@ -33,5 +38,5 @@ if (patched === original) {
   console.log("auth.ts already patched; nothing to do.");
 } else {
   writeFileSync(schemaPath, patched);
-  console.log("Marked generated D1 auth schema.");
+  console.log("Marked generated Postgres auth schema.");
 }

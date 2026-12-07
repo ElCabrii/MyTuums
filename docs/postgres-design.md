@@ -1,7 +1,9 @@
 # Postgres table design
 
-The table design for [plan 002](../plans/002-postgres-code.md). Nothing here is built yet.
-When it is built, move what is still useful to `packages/db/CONTEXT.md` and delete this page.
+The table design for [plan 002](../plans/002-postgres-code.md), now built and live
+since 2026-12-06 (plan 003). This page stays as the design record — the measured
+connection numbers in [Connections](#connections) are why Hyperdrive is not used.
+The current how-to lives in `packages/db/CONTEXT.md`.
 
 **Tested** means tried on a local Postgres 18.7. Everything else comes from reading the code.
 
@@ -139,7 +141,7 @@ set running_id = $1, lease_until = clock_timestamp() + interval '30 minutes'
 
 **JSON.** `jsonb` for real documents (`feed_rank_snapshot.items`); `text[]` for a list read as a whole (`game.genres`). Do not parse a JSON string: the driver already returns an object.
 
-**Counts.** `count(*)` is bigint and arrives as text. One parser in `packages/db/src/pg/client.ts` turns every int8 into a number, so no caller writes `Number(...)`.
+**Counts.** `count(*)` is bigint and arrives as text. One parser in `packages/db/src/index.ts` turns every int8 into a number, so no caller writes `Number(...)`.
 
 **Conditional writes.** Let one statement decide. Favourites insert with `onConflictDoNothing()`; the catalog skips an unchanged row with a `setWhere`:
 
@@ -212,8 +214,8 @@ Fold the bound query through the same function too — never in JavaScript again
 - **Feed ranking in SQL:** more risk, little gain.
 - **Hashtag column and new badge key:** useful, but easy to add later.
 
-## Still to check
+## Checked since
 
-- PlanetScale accepts `C.UTF-8` and `unaccent`.
-- The `pg` driver can send several queries in one trip to PgBouncer.
-- Speed on real data.
+- PlanetScale accepts `C.UTF-8` and `unaccent` (migrations `0000`–`0002` apply on both branches).
+- The `pg` driver can send several queries in one trip to PgBouncer; in Workers that trip needed the cork that `packages/db/src/socket-cork.ts` adds (measured 2026-12-06).
+- Speed on real data: the ranked feed's database time fell from about 330 ms to about 100 ms per request.

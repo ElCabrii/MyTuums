@@ -57,10 +57,11 @@ async function seedBookmarks(
 
 /** Walks the caller's bookmarks feed at the given limit, starting at `cursor` if given. */
 async function walkAllBookmarks(viewer: TestUser, limit: number, cursor?: string) {
-  const items: Awaited<ReturnType<typeof callList>>["items"] = [];
+  const items: unknown[] = [];
   for (;;) {
     const page = await callList(viewer, limit, cursor);
-    items.push(...page.items);
+    // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
+    items.push(...(page.items as unknown[]));
     if (!page.nextCursor) return items;
     cursor = page.nextCursor;
   }
@@ -307,7 +308,8 @@ describe("post.list feed: 'bookmarks' pagination", () => {
     const items = await walkAllBookmarks(saver, 2);
 
     const expected = [...saveOrder].reverse().map((post) => post.id);
-    expect(items.map((item) => item.id)).toEqual(expected);
+    // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
+    expect(items.map((item) => (item as { id: string }).id)).toEqual(expected);
   });
 
   it("a bookmark saved mid-walk, inside the not-yet-visited range, is picked up without disturbing the walk", async () => {
@@ -332,7 +334,8 @@ describe("post.list feed: 'bookmarks' pagination", () => {
     ]);
 
     const rest = await walkAllBookmarks(saver, 2, firstPage.nextCursor ?? undefined);
-    const ids = [...firstPage.items, ...rest].map((item) => item.id);
+    // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
+    const ids = [...firstPage.items, ...rest].map((item) => (item as { id: string }).id);
 
     // Six bookmarks, each exactly once, newest first. The mid-walk save
     // appears at its position in save order — not twice, not never.

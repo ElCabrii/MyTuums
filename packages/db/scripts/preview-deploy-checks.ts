@@ -45,7 +45,7 @@ export function requirePreviewChecks(
   let pendingCheck: string | undefined;
   const requiredChecks =
     target === "preview"
-      ? ["Fast checks", "Integration tests", "Postgres suites"]
+      ? ["Fast checks", "Postgres suites"]
       : ["Verify", "E2E tests", "Docker image builds", "Postgres suites"];
   for (const name of requiredChecks) {
     const latest = checks.check_runs

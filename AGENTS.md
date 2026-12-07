@@ -35,12 +35,13 @@ routing live in [CONTEXT.md](CONTEXT.md).
 - Regenerate generated artifacts with the commands listed in
   [CONTEXT.md](CONTEXT.md#generated-files).
 - Keep non-production tooling on non-production databases and buckets. Test and
-  E2E cleanup touches only local D1/R2 named `*_test`
+  E2E cleanup touches only local Postgres/R2 named `*_test`
   (`e2e/support/platform.ts`); hosted maintenance needs an explicit
   `--remote --environment=preview|production`.
-- Apply schema changes through committed D1 migrations (`pnpm db:generate`). The
-  deployment command, `packages/db/scripts/deploy-preview.ts`, applies them
-  before replacing the Workers.
+- Apply schema changes through committed Postgres migrations (`pnpm db:generate`,
+  output in `packages/db/drizzle-pg/`). The deployment command,
+  `packages/db/scripts/deploy-preview.ts`, applies them before replacing the
+  Workers.
 - Keep credentials and `.env` contents out of source, logs, and reports.
 
 ## Browser inspection

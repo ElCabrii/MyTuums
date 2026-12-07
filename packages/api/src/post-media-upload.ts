@@ -1,54 +1,87 @@
-import { eq, lte, sql } from "drizzle-orm";
-import type { Database } from "@my-tuums/db";
-import { postAttachment, postMediaUpload } from "@my-tuums/db/schema";
+import { sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db";
+import { mediaIntent } from "@my-tuums/db/schema";
+import { mediaPathFor, objectKeyFromMediaPath } from "./image.js";
 import { mediaVariantKeys } from "./constants.js";
 import type { ObjectStorage } from "./object-storage.js";
+import type { PgTx } from "./transactions.js";
 
-const UPLOAD_LIFETIME_MS = 30 * 60 * 1000;
+/**
+ * Post uploads are `media_intent` rows now (the design merged
+ * `post_media_upload` into it), scoped `post:<id>`. The partial unique index
+ * keeps one upload row per post.
+ */
 
 /** Record every immutable key before the first storage write. */
-export async function beginPostMediaUpload(db: Database, postId: string, keys: string[]) {
-  await db.insert(postMediaUpload).values({
-    postId,
-    keys,
-    expiresAt: new Date(Date.now() + UPLOAD_LIFETIME_MS),
+export async function beginPostMediaUpload(db: PgDatabase, postId: string, keys: string[]) {
+  await db.insert(mediaIntent).values({
+    id: crypto.randomUUID(),
+    scope: `post:${postId}`,
+    kind: "upload",
+    // `media_intent.paths` holds `/media/` paths: cleanup turns each back into
+    // an object key through `objectKeyFromMediaPath`.
+    paths: keys.map(mediaPathFor),
+    readyAt: sql`date_trunc('milliseconds', clock_timestamp()) + interval '30 minutes'`,
   });
 }
 
 /**
- * One database snapshot covers both sides of publication. Reading attachments
- * and then intents separately could miss a publication between those reads.
- * Keep expired intents protected until cleanup has actually claimed them.
+ * Claim the live intent inside the publication transaction. The delete is the
+ * claim: cleanup only takes due rows, so a claimed row cannot also be cleaned,
+ * and a failed publication rolls the delete back. No row means the intent
+ * expired or cleanup took it, and publication must not proceed. Returns the
+ * uploaded paths, the only images the post may attach.
  */
-export function readPostMediaReferences(db: Database): Promise<{ mediaPath: string }[]> {
-  return db.all<{ mediaPath: string }>(sql`
-    select ${postAttachment.mediaPath} as "mediaPath" from ${postAttachment}
-    union all
-    select '/media/' || upload_key.value as "mediaPath"
-    from ${postMediaUpload}, json_each(${postMediaUpload.keys}) as upload_key
-  `);
+export async function claimPostMediaUpload(tx: PgTx, postId: string): Promise<string[]> {
+  const claimed = await tx.execute<{ paths: string[] }>(sql`
+    delete from ${mediaIntent}
+    where ${mediaIntent.scope} = ${`post:${postId}`}
+      and ${mediaIntent.kind} = 'upload'
+      and ${mediaIntent.readyAt} > clock_timestamp()
+    returning paths`);
+  return claimed.rows[0]?.paths ?? [];
 }
 
 /**
- * A bounded recovery pass. Expiry prevents any subsequent publication, while
- * failed deletes retain the intent for retry. If a PUT finishes after cleanup,
- * inventory reconciliation still finds that unreferenced immutable key.
+ * D1's pending-upload reader, over `media_intent`: the post attachments plus
+ * every live post upload path, in one snapshot.
+ */
+export async function readPostMediaReferences(
+  db: Pick<PgDatabase, "execute">,
+): Promise<{ mediaPath: string }[]> {
+  const result = await db.execute<{ mediaPath: string | null }>(sql`
+    select media_path as "mediaPath" from post_attachment
+    union all
+    select unnest(paths) as "mediaPath" from media_intent
+      where kind = 'upload' and scope like 'post:%'`);
+  return result.rows
+    .filter((row): row is { mediaPath: string } => row.mediaPath !== null)
+    .map((row) => ({ mediaPath: row.mediaPath }));
+}
+
+/**
+ * D1's bounded expired-upload cleanup over `media_intent`: removes the stored
+ * objects and their intent rows, and answers how many it took.
  */
 export async function cleanupExpiredPostMediaUploads(
-  db: Database,
+  db: PgDatabase,
   storage: Pick<ObjectStorage, "remove">,
-) {
-  const expired = await db
-    .select()
-    .from(postMediaUpload)
-    .where(lte(postMediaUpload.expiresAt, sql`cast(unixepoch('subsec') * 1000 as integer)`))
-    .orderBy(postMediaUpload.expiresAt, postMediaUpload.postId)
-    .limit(50);
-  for (const upload of expired) {
-    for (const key of upload.keys) {
+): Promise<number> {
+  // D1's helper: removes and throws on a storage failure, leaving the intent.
+  const expired = await db.execute<{ id: string; paths: (string | null)[] }>(sql`
+    select id, paths from media_intent
+    where kind = 'upload' and scope like 'post:%' and ready_at <= clock_timestamp()
+    order by ready_at, id limit 50`);
+  let removed = 0;
+  for (const intent of expired.rows) {
+    for (const path of intent.paths) {
+      if (path === null) continue;
+      const key = objectKeyFromMediaPath(path);
+      if (!key) continue;
       for (const objectKey of [key, ...mediaVariantKeys(key)]) await storage.remove(objectKey);
     }
-    await db.delete(postMediaUpload).where(eq(postMediaUpload.postId, upload.postId));
+    await db.execute(sql`delete from media_intent where id = ${intent.id}`);
+    removed += 1;
   }
-  return expired.length;
+  return removed;
 }

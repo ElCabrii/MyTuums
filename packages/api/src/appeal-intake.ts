@@ -1,226 +1,88 @@
-/**
- * Appeal intake: turning "this action was wrong" into an open `appeal` row, or
- * into the exact refusal that claim earns.
- *
- * Everything a caller has to know to safely open an appeal — which capability
- * identifies the contested action, what budget that capability spends, whether
- * the action is still contestable, whether this attempt is a replay, and how a
- * concurrent attempt reads back to the appellant — lives here.
- * `moderation.appealOpen` expresses *what* it wants (`openAppeal`) and this
- * module owns *how*.
- *
- * The deletion test: delete this module and the branch ordering (verify before
- * any database work, budget at the exact point the key exists), the
- * appealable/current/latest gates, the nonce-versus-action replay precedence
- * and atomic persistence would all have to move back into the
- * one anonymous procedure — plus into any future surface that opens an appeal.
- *
- * ## Two sources, one target
- *
- * An appeal arrives from one of two capabilities, and they are genuinely
- * different things: the signed-out email link is an HMAC token the appellant
- * holds, and the signed-in stub is a session plus a post the appellant wrote.
- * Each source is its own adapter — it authenticates its own claim and spends
- * its own budget — and each normalises to the same {@link AppealTarget}: the
- * contested action, the appellant it belongs to, and the nonce that makes this
- * attempt replayable exactly once. Everything after the adapters is source-blind.
- *
- * ## What stays outside
- *
- * Signing and verifying links is `./appeal-token.ts`; whether an action is
- * still in force or still the latest of its kind is `./moderation-action-state.ts`;
- * budget accounting is `./procedures.ts`. None of it is duplicated here.
- * Appeal *review* — the uphold/overturn decision and the moderation reversal
- * it applies — is deliberately not intake's business and stays in
- * `./moderation-appeals.ts`.
- */
-
-import { and, desc, eq, sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
+import { desc, eq, sql } from "drizzle-orm";
+import type { PgDatabase } from "@my-tuums/db";
 import { appeal, moderationAction, post } from "@my-tuums/db/schema";
+import type { AppealTokenSigner } from "./appeal-token.js";
 import { APPEALABLE_ACTIONS } from "./constants.js";
-import type { Context } from "./context.js";
-import type { ActionRow, DbLike } from "./moderation-actions.js";
-import { moderationActionState } from "./moderation-action-state.js";
-import { rateLimitCapability } from "./procedures.js";
+import { moderationActionState } from "./moderation-state.js";
 import { RATE_LIMITS } from "./rate-limit.js";
+import { rateLimitCapability } from "./procedures.js";
+import { lockUserState, withTransactionRetry } from "./transactions.js";
 
-/**
- * What intake reads from the request context.
- *
- * Narrower than `Context` on purpose: intake touches the database, the
- * caller's session and the rate limiter, and nothing else. It never sends a
- * notice, so it needs neither `headers` nor `storage` — the naming of what it
- * cannot reach is half of what keeps review's concerns out of intake.
- */
-export type AppealIntakeContext = Pick<Context, "db" | "session" | "rateLimiter" | "appealToken">;
-
-/** What a caller presents: exactly one capability, plus the appellant's own words. */
 export interface AppealRequest {
-  /** The signed link from the notification email — the signed-out capability. */
   token?: string;
-  /** The removed post a signed-in author is appealing from its stub. */
   postId?: string;
-  /** The appellant's stated case, already bounded by the procedure's schema. */
   reason: string;
 }
 
-/** What a successful intake produces. */
-export interface OpenedAppeal {
-  appealId: string;
-  status: "open";
+export interface OpenAppealArgs extends AppealRequest {
+  sessionUserId?: string;
+  appealToken: AppealTokenSigner;
+  /** Charge the capability's budget at the point its key exists, as D1 does. */
+  charge?: (key: string) => Promise<void>;
 }
 
-/**
- * One authenticated claim, normalised — what both sources produce and
- * everything downstream consumes.
- *
- * `nonce` is the replay key. The email link carries its own (minted when the
- * notice was sent, stored on the row it opens, so the same link can never open
- * a second appeal); the stub path mints a fresh one per attempt, because a
- * session is not a one-time capability and the stub's replay protection is the
- * one-open-appeal-per-action rule instead.
- */
 interface AppealTarget {
   actionId: string;
   appellantId: string;
   nonce: string;
 }
 
-/**
- * The user an action happened to — its target user, or the author for post
- * actions.
- *
- * Exported because it is the same question `moderation.appealPreview` has to
- * answer before it will show anyone a removed post: "is this action yours?".
- * One definition, so the read surface and the write surface cannot disagree
- * about who an action belongs to.
- */
-export async function actionTargetUser(db: DbLike, action: ActionRow): Promise<string | null> {
-  if (action.targetType === "user") return action.targetUserId;
-  if (!action.targetPostId) return null;
-  const [target] = await db
-    .select({ authorId: post.authorId })
-    .from(post)
-    .where(eq(post.id, action.targetPostId))
-    .limit(1);
-  return target?.authorId ?? null;
-}
-
-/**
- * The email-link source: an HMAC capability, verified before anything costs
- * anything.
- *
- * The signature check is deliberately unthrottled — it is a cheap comparison
- * performed before any database work, and only the link's holder can get past
- * it to consume budget. The budget then lands on the link's own nonce, which
- * is unguessable to anyone who does not hold the email, so one link's replays
- * can never exhaust another appellant's.
- */
-async function fromEmailToken(context: AppealIntakeContext, token: string): Promise<AppealTarget> {
-  const payload = await context.appealToken.verify(token);
+async function fromEmailToken(args: OpenAppealArgs, token: string): Promise<AppealTarget> {
+  const payload = await args.appealToken.verify(token);
   if (!payload) {
     throw new ORPCError("BAD_REQUEST", {
       message: "This appeal link is invalid or has expired.",
     });
   }
-  await rateLimitCapability(context, RATE_LIMITS.report, `appeal:${payload.nonce}`);
+  await args.charge?.(`appeal:${payload.nonce}`);
   return { actionId: payload.actionId, appellantId: payload.userId, nonce: payload.nonce };
 }
 
-/**
- * The removed-post-stub source: a session plus authorship of the removed post.
- *
- * There is no token to verify, so the capability is proven by two reads — the
- * latest removal against the post (what an appeal contests) and the post's
- * author (who is allowed to contest it). The budget lands between them, at the
- * exact point its key exists: after the one query that finds the action (its
- * id is the key, unknowable before this) and before the ownership check plus
- * the common tail. A flood of postIds that never resolve to a removal pays one
- * lookup each and stops at NOT_FOUND; a stranger probing a known-removed post
- * can spend that action's 20/min, but the email-link source keys on its own
- * nonce, so a legitimate appellant is at worst delayed a minute here.
- *
- * The session is read off the context rather than through `context.user`:
- * intake serves the app's one anonymous procedure, which has no session
- * guarantee for `protectedProcedure` to have added one.
- */
 async function fromRemovedPostStub(
-  context: AppealIntakeContext,
+  db: PgDatabase,
+  args: OpenAppealArgs,
   postId: string,
 ): Promise<AppealTarget> {
-  const sessionUser = context.session?.user;
-  if (!sessionUser) throw new ORPCError("UNAUTHORIZED");
-
-  const [removal] = await context.db
+  if (!args.sessionUserId) throw new ORPCError("UNAUTHORIZED");
+  const [removal] = await db
     .select({ id: moderationAction.id })
     .from(moderationAction)
     .where(
-      and(
-        // Redundant — the `moderation_action_target_match` check constraint
-        // guarantees a post target has target_type = 'post' — but it is what
-        // lets the planner use `moderation_action_target_idx`, whose leading
-        // column is target_type (issue #55).
-        eq(moderationAction.targetType, "post"),
-        eq(moderationAction.action, "post_removed"),
-        eq(moderationAction.targetPostId, postId),
-      ),
+      sql`${moderationAction.targetType} = 'post'
+        and ${moderationAction.action} = 'post_removed'
+        and ${moderationAction.targetId} = ${postId}`,
     )
     .orderBy(desc(moderationAction.createdAt), desc(moderationAction.id))
     .limit(1);
-  if (!removal) {
+  if (!removal)
     throw new ORPCError("NOT_FOUND", { message: "This post has no removal to appeal." });
-  }
 
-  await rateLimitCapability(context, RATE_LIMITS.report, `appeal:${removal.id}`);
+  await args.charge?.(`appeal:${removal.id}`);
 
-  const [target] = await context.db
+  const [target] = await db
     .select({ authorId: post.authorId })
     .from(post)
     .where(eq(post.id, postId))
     .limit(1);
   if (!target) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
-  if (target.authorId !== sessionUser.id) {
+  if (target.authorId !== args.sessionUserId) {
     throw new ORPCError("FORBIDDEN", { message: "You can only appeal your own posts." });
   }
-
-  // A session is not a one-time capability, so this attempt gets a fresh nonce
-  // and the "one open appeal per action" rule is what stops the second try.
-  return { actionId: removal.id, appellantId: sessionUser.id, nonce: crypto.randomUUID() };
+  return {
+    actionId: removal.id,
+    appellantId: args.sessionUserId,
+    nonce: crypto.randomUUID(),
+  };
 }
 
-/**
- * Picks the source and authenticates the claim through it.
- *
- * Exactly one capability, never both and never neither: the two are different
- * proofs of the same right, and accepting both would leave it ambiguous which
- * one was actually checked.
- */
-async function resolveTarget(
-  context: AppealIntakeContext,
-  request: AppealRequest,
-): Promise<AppealTarget> {
-  if ((request.token ? 1 : 0) + (request.postId ? 1 : 0) !== 1) {
-    throw new ORPCError("BAD_REQUEST", {
-      message: "Provide either an appeal link or the removed post.",
-    });
-  }
-  if (request.token) return fromEmailToken(context, request.token);
-  return await fromRemovedPostStub(context, request.postId!);
-}
-
-/**
- * A single ordered refusal expression guards the insert and explains a rejected
- * attempt. D1 serializes the batch, so neither a competing intake nor a manual
- * reversal can pass between validation and persistence. Nonce reuse wins over
- * an existing appeal for the action, even when those matches are different rows.
- */
-function intakeRefusal(target: AppealTarget) {
+function refusalExpression(target: AppealTarget) {
   return sql<string | null>`case
-    when moderation_action.action not in
-      (select value from json_each(${JSON.stringify(APPEALABLE_ACTIONS)}))
-      then 'This action can''t be appealed.'
-    when ${moderationActionState.recipientId} is not ${target.appellantId}
+    when ${moderationAction.action} not in (${sql.join(
+      APPEALABLE_ACTIONS.map((action) => sql`${action}`),
+      sql`, `,
+    )}) then 'This action can''t be appealed.'
+    when ${moderationActionState.recipientId} is distinct from ${target.appellantId}
       then 'This appeal link is no longer valid.'
     when not (${moderationActionState.current})
       then 'There''s nothing to appeal anymore — this action was already undone.'
@@ -236,37 +98,116 @@ function intakeRefusal(target: AppealTarget) {
     else null end`;
 }
 
+/** Open one appeal from either capability, with D1's exact refusals. */
+/** The D1 call shape: the whole request context instead of a bare handle. */
+interface AppealContext {
+  db: PgDatabase;
+  session: { user?: { id: string } } | null;
+  appealToken: AppealTokenSigner;
+  rateLimiter: Parameters<typeof rateLimitCapability>[0]["rateLimiter"];
+}
+
 /**
- * Authenticate and budget the capability before any common database work,
- * then atomically check eligibility and insert. The second statement explains
- * a refused insert from the same serialized batch; successful inserts ignore
- * that read because their own newly persisted nonce is now spent.
+ * Accept both call shapes: D1's `(context, input)` and the router's
+ * `(db, args)`. A context supplies its session, signer and rate limiter.
  */
+export function openAppeal(
+  source: AppealContext,
+  args: Omit<OpenAppealArgs, "appealToken" | "charge" | "sessionUserId">,
+): ReturnType<typeof openAppealBody>;
+export function openAppeal(
+  source: PgDatabase,
+  args: OpenAppealArgs,
+): ReturnType<typeof openAppealBody>;
 export async function openAppeal(
-  context: AppealIntakeContext,
-  request: AppealRequest,
-): Promise<OpenedAppeal> {
-  const target = await resolveTarget(context, request);
-  const refusal = intakeRefusal(target);
-  const id = crypto.randomUUID();
-  const [inserted, reasons] = await context.db.batch([
-    context.db
-      .insert(appeal)
-      .select(
-        sql`select ${id}, ${target.actionId},
-      ${target.appellantId}, ${target.nonce}, ${request.reason}, 'open', null, null,
-      cast(unixepoch('subsec') * 1000 as integer), null
-      from ${moderationAction}
-      where ${moderationAction.id} = ${target.actionId} and (${refusal}) is null`,
-      )
-      .returning({ id: appeal.id }),
-    context.db
-      .select({ refusal })
-      .from(moderationAction)
-      .where(eq(moderationAction.id, target.actionId)),
-  ]);
-  if (inserted[0]) return { appealId: inserted[0].id, status: "open" };
-  throw new ORPCError("BAD_REQUEST", {
-    message: reasons[0]?.refusal ?? "This appeal link is no longer valid.",
-  });
+  source: PgDatabase | AppealContext,
+  args: OpenAppealArgs | Omit<OpenAppealArgs, "appealToken" | "charge" | "sessionUserId">,
+) {
+  if ("db" in source) {
+    const body: OpenAppealArgs = {
+      ...args,
+      sessionUserId:
+        source.session?.user?.id ?? ("sessionUserId" in args ? args.sessionUserId : undefined),
+      appealToken: source.appealToken,
+      charge: (key) => rateLimitCapability(source, RATE_LIMITS.report, key),
+    };
+    return openAppealBody(source.db, body);
+  }
+  // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
+  return openAppealBody(source, args as OpenAppealArgs);
+}
+
+async function openAppealBody(db: PgDatabase, args: OpenAppealArgs) {
+  if ((args.token ? 1 : 0) + (args.postId ? 1 : 0) !== 1) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: "Provide either an appeal link or the removed post.",
+    });
+  }
+  const target = args.token
+    ? await fromEmailToken(args, args.token)
+    : await fromRemovedPostStub(db, args, args.postId!);
+
+  return withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      // Target first: the action names a user or a post, and the state that
+      // decides contestability lives on that row. Locking it here serializes
+      // intake against the lift/role change/author delete it races.
+      const [actionTarget] = await tx
+        .select({
+          targetType: moderationAction.targetType,
+          targetId: moderationAction.targetId,
+        })
+        .from(moderationAction)
+        .where(eq(moderationAction.id, target.actionId))
+        .limit(1);
+      if (!actionTarget) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "This appeal link is no longer valid.",
+        });
+      }
+      const locked = await lockUserState(
+        tx,
+        actionTarget.targetType === "user"
+          ? [target.appellantId, actionTarget.targetId]
+          : [target.appellantId],
+      );
+      if (!locked.byId.has(target.appellantId)) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "This appeal link is no longer valid.",
+        });
+      }
+      if (actionTarget.targetType === "post") {
+        const postLock = await tx.execute<{ id: string }>(sql`
+          select id from post where id = ${actionTarget.targetId}
+          for no key update`);
+        if (!postLock.rows[0]) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "This appeal link is no longer valid.",
+          });
+        }
+      }
+      const id = crypto.randomUUID();
+      const refusal = refusalExpression({ ...target, actionId: target.actionId });
+      const [inserted] = await tx
+        .insert(appeal)
+        .select(
+          sql`select ${id}, ${target.actionId}, ${target.appellantId},
+          ${target.nonce}, ${args.reason}, 'open', null, null,
+          date_trunc('milliseconds', clock_timestamp()), null
+          from ${moderationAction}
+          where ${moderationAction.id} = ${target.actionId} and (${refusal}) is null`,
+        )
+        .onConflictDoNothing()
+        .returning({ id: appeal.id });
+      if (inserted) return { appealId: inserted.id, status: "open" as const };
+      const [explained] = await tx
+        .select({ refusal })
+        .from(moderationAction)
+        .where(eq(moderationAction.id, target.actionId))
+        .limit(1);
+      throw new ORPCError("BAD_REQUEST", {
+        message: explained?.refusal ?? "This appeal link is no longer valid.",
+      });
+    }),
+  );
 }

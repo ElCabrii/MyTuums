@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
-import { z } from "zod";
+import { alias } from "drizzle-orm/pg-core";
+import type { PgDatabase } from "@my-tuums/db";
 import {
   moderationAction,
   notification,
@@ -9,47 +9,48 @@ import {
   post,
   user,
 } from "@my-tuums/db/schema";
+import { z } from "zod";
 import {
-  CURSOR_MAX_ENCODED_LENGTH,
   NOTIFICATION_PAGE_SIZE,
   NOTIFICATION_PAGE_SIZE_MAX,
+  CURSOR_MAX_ENCODED_LENGTH,
 } from "./constants.js";
 import { createCursorCodec } from "./cursor.js";
 import { keysetPage } from "./pagination.js";
-import {
-  postAttachmentsSelection,
-  postAttachmentSchema,
-  type PostAttachment,
-} from "./post-media.js";
-import { jsonDecoder } from "./sql.js";
+import { postAttachmentsSelection, type PostAttachment } from "./post-media.js";
 import { withinNotificationRetention } from "./notification-retention.js";
-import { protectedProcedure, rateLimit } from "./procedures.js";
-import { RATE_LIMITS } from "./rate-limit.js";
-import { privatePostHidden } from "./visibility.js";
 import { visibleNotification } from "./notification-visibility.js";
+import { privatePostHidden } from "./visibility.js";
 import { userCardColumns } from "./users.js";
 
 /**
- * The notification surface (issue #259): the one place a like, reply,
- * repost, quote, follow or moderation action leaves an in-app trace for its
- * recipient, and the procedures that read it back.
- *
- * Writes never happen here — they ride the cause's own transaction at each
- * call site (`post.like`, `post.repost`, `post.create`, `user.follow`,
- * the moderation statement builders), through `notificationInsert`. This module owns the read side: the
- * newest-first keyset list, the damped unread count, and the mark-read
- * cursor stamp.
+ * The Postgres port of the read half of `../notifications.ts`: the newest-first
+ * keyset list, the damped badge, the mark-read cursor, and the recipient's own
+ * deletes. Writes that mint notifications ride their cause's transaction and
+ * are not this module's.
  */
 
+const notificationCursor = createCursorCodec(z.uuid());
+
 /**
- * The eight notification type codes — the `notification.type` check
- * constraint's list (packages/db/src/schema/app.ts).
- *
- * Server-side only, unlike the moderation action codes in `./constants.ts`:
- * the web app receives `type` as a string in the response payload and its
- * type flows from the inferred router contract, so the browser never needs
- * the list at runtime.
+ * One tick per actor, type and clock minute for user-caused rows; actionable
+ * and system rows (follow requests, moderation, video failures) each tick.
+ * `jsonb_build_array` keeps tuple boundaries and nulls apart exactly as D1's
+ * `json_array` did.
  */
+const badgeTickKey = sql`jsonb_build_array(
+  case when ${notification.type} in ('moderation', 'follow_request', 'video_failed')
+    then ${notification.id} end,
+  ${notification.actorId},
+  ${notification.type},
+  floor(extract(epoch from ${notification.createdAt}) / 60)
+)`;
+
+const listInput = z.object({
+  cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
+  limit: z.number().int().min(1).max(NOTIFICATION_PAGE_SIZE_MAX).default(NOTIFICATION_PAGE_SIZE),
+});
+
 export const NOTIFICATION_TYPES = [
   "like",
   "reply",
@@ -64,307 +65,147 @@ export const NOTIFICATION_TYPES = [
 /** One of the eight notification type codes. */
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
-/**
- * How long a same-type burst from one actor stays badge-silent, in seconds.
- * `unreadCount` collapses user-caused rows to one tick per actor, type and
- * minute bucket, so like → unlike → like cycling cannot pump the badge faster
- * than one tick per actor-minute. Different types from one actor are different
- * signals and each ticks — a like, a reply and a follow are three things, not
- * one. Moderation rows are never damped: null-actor system notices, each
- * individually meaningful, arriving rarely enough that throttling them would
- * only ever hide real news.
- *
- * The damper counts ticks; it never rewrites read state. Every row lands
- * unread and renders unread on the page — the page is the truth of what the
- * recipient has seen, the badge is a summary. Bucketing by clock minute (not
- * a trailing window from each row) is the same best-effort deal: two same-type
- * likes straddling a bucket boundary can tick twice.
- */
-const BURST_WINDOW_SECONDS = 60;
+export type NotificationListInput = z.input<typeof listInput>;
 
-/**
- * Feeds are keyset-paginated on `(notification.created_at, notification.id)`
- * DESC; see ./cursor.ts for the encoding. A uuid id, so a cursor minted here
- * validates nowhere else.
- */
-const notificationCursor = createCursorCodec(z.uuid());
+/** List the recipient's visible, retained notifications, newest first. */
+export async function listNotifications(
+  db: Pick<PgDatabase, "select">,
+  args: { viewerId: string } & NotificationListInput,
+) {
+  const parsed = listInput.parse({ cursor: args.cursor, limit: args.limit });
+  const targetPost = alias(post, "target_post");
+  const selection = {
+    id: notification.id,
+    type: notification.type,
+    read: sql<boolean>`${notificationLastSeen.seenAt} is not null and ${notification.createdAt} <= ${notificationLastSeen.seenAt}`.mapWith(
+      Boolean,
+    ),
+    createdAt: notification.createdAt,
+    postId: notification.postId,
+    postContent: sql<string | null>`case
+      when ${post.removedAt} is not null or ${post.deletedAt} is not null then null
+      when ${privatePostHidden(args.viewerId)} then null
+      else ${post.content}
+    end`,
+    postAttachments: sql<PostAttachment[]>`case
+      when ${privatePostHidden(args.viewerId)} then '[]'::jsonb
+      else ${postAttachmentsSelection()}
+    end`,
+    actor: userCardColumns(),
+    action: {
+      code: moderationAction.action,
+      reason: moderationAction.reason,
+      targetType: moderationAction.targetType,
+      // The pg audit row collapsed D1's two target columns into one; the
+      // wire shape still names the target by its type.
+      targetPostId: sql<
+        string | null
+      >`case when ${moderationAction.targetType} = 'post' then ${moderationAction.targetId} end`,
+      targetUserId: sql<
+        string | null
+      >`case when ${moderationAction.targetType} = 'user' then ${moderationAction.targetId} end`,
+    },
+    targetPostDeletedAt: targetPost.deletedAt,
+  };
 
-/**
- * The rows the badge counts: the visible, retained, unread ones — collapsed
- * to one tick per user-caused `(actor, type, minute-bucket)` by the
- * `count(distinct (...))` below. Swapping the first composite slot to the row
- * id for moderation and follow-request rows makes each of them distinct,
- * which is the "never damped" rule expressed in the same expression: a
- * follow request is actionable (issue #328) and must tick even in a burst,
- * like a moderation notice. The distinct row comparison treats nulls as
- * equal, so like/reply/follow rows from one actor collapse exactly as
- * intended.
- */
-const BURST_BUCKET_SECONDS = sql`floor(1.0 * ${notification.createdAt} / ${BURST_WINDOW_SECONDS * 1000})`;
-// JSON preserves tuple boundaries and nulls without delimiter collisions.
-const badgeTickKey = sql`json_array(
-  case when ${notification.type} in ('moderation', 'follow_request', 'video_failed') then ${notification.id} end,
-  ${notification.actorId},
-  ${notification.type},
-  ${BURST_BUCKET_SECONDS}
-)`;
-
-/** The `notification` procedure group: list, unreadCount, markRead, delete, clearAll. */
-export const notificationRouter = {
-  /**
-   * Pages the caller's notifications, newest first. Requires a session.
-   *
-   * No grouping, ranking or "while you were away" — newest first is the whole
-   * order, keyset-paginated on the same skeleton as the feeds. Each row
-   * carries its actor's public summary (null for moderation), the post it is
-   * about when it is a like or reply — content and attachments included, so
-   * the page can preview it — and the mirrored moderation action when it is
-   * one, so the page renders without a second round trip per row.
-   */
-  list: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.read))
-    .input(
-      z.object({
-        cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(NOTIFICATION_PAGE_SIZE_MAX)
-          .default(NOTIFICATION_PAGE_SIZE),
-      }),
-    )
-    .handler(async ({ input, context }) => {
-      // The moderation action's target post, aliased away from the row's own
-      // `post_id` join: a `post_removed` notice links to the removed post
-      // only while that post still exists for the recipient to look at.
-      const targetPost = alias(post, "target_post");
-      const selection = {
-        id: notification.id,
-        type: notification.type,
-        read: sql<boolean>`${notificationLastSeen.seenAt} is not null and ${notification.createdAt} <= ${notificationLastSeen.seenAt}`.mapWith(
-          Boolean,
-        ),
-        createdAt: notification.createdAt,
-        postId: notification.postId,
-        // The post's own words and images, previewed under the row's sentence
-        // (issue #281). `postId` already points at the right row per type —
-        // the reply itself for a reply, the liked post for a like — so the
-        // existing join is all the preview needs. Content follows
-        // `postSelection`'s tombstone rule: a moderator-removed post previews
-        // nothing (and its attachments fall away with it), while an
-        // author-deleted post never reaches the page at all — the visibility
-        // predicate above tombstones the row. Null/empty on follow and
-        // moderation rows, whose `post_id` is null.
-        //
-        // A private post (issue #328) previews nothing either: its row still
-        // surfaces — the recipient should know someone replied — but the text
-        // and images redact. Here `user` is the actor and `post` the
-        // notified-about post, and for reply/quote rows the actor IS the post
-        // author, so `privatePostHidden` evaluates correctly; like/repost rows
-        // name the recipient's own post and correctly do not redact.
-        postContent: sql<string | null>`case
-          when ${post.removedAt} is not null or ${post.deletedAt} is not null then null
-          when ${privatePostHidden(context.user.id)} then null
-          else ${post.content}
-        end`,
-        postAttachments: sql<PostAttachment[]>`case
-          when ${privatePostHidden(context.user.id)} then '[]'
-          else ${postAttachmentsSelection()}
-        end`.mapWith(jsonDecoder(z.array(postAttachmentSchema))),
-        actor: userCardColumns(),
-        action: {
-          code: moderationAction.action,
-          reason: moderationAction.reason,
-          targetType: moderationAction.targetType,
-          targetPostId: moderationAction.targetPostId,
-          targetUserId: moderationAction.targetUserId,
-        },
-        // The moderation action's target post, joined separately from the
-        // row's own `post_id`: it stays null on like/reply rows and tells
-        // the page whether a `post_removed` notice still has a post to
-        // link to. Top-level on purpose — nesting the aliased column inside
-        // `action` breaks drizzle's "the joined object is nullable"
-        // inference, and a moderation-shaped object that TypeScript cannot
-        // deny on a like row is a lie the page would pay for.
-        targetPostDeletedAt: targetPost.deletedAt,
-      };
-      return keysetPage({
-        codec: notificationCursor,
-        cursor: input.cursor,
-        limit: input.limit,
-        selection,
-        createdAt: notification.createdAt,
-        createdAtField: "createdAt",
-        id: notification.id,
-        idField: "id",
-        fetchPage: (cursorFilter) =>
-          context.db
-            .select(selection)
-            .from(notification)
-            // Left joins on purpose: the actor is null on moderation rows,
-            // the action null on like/reply/follow rows. A visibility
-            // predicate written against the actor columns then excludes
-            // exactly the null-actor user-caused rows (see
-            // `visibleNotification`) without a separate branch.
-            .leftJoin(user, eq(user.id, notification.actorId))
-            .leftJoin(moderationAction, eq(moderationAction.id, notification.actionId))
-            .leftJoin(post, eq(post.id, notification.postId))
-            .leftJoin(targetPost, eq(targetPost.id, moderationAction.targetPostId))
-            // The recipient's read cursor: absent means never opened the
-            // page, everything unread.
-            .leftJoin(
-              notificationLastSeen,
-              eq(notificationLastSeen.recipientId, notification.recipientId),
-            )
-            .where(
-              and(
-                eq(notification.recipientId, context.user.id),
-                visibleNotification(context.user.id),
-                withinNotificationRetention(),
-                cursorFilter,
-              ),
-            )
-            .orderBy(desc(notification.createdAt), desc(notification.id))
-            .limit(input.limit + 1),
-      });
-    }),
-
-  /**
-   * How many badge ticks the caller owes — the header bell.
-   *
-   * Counts through the same visibility predicate and retention horizon as
-   * `list`, deliberately: a badge number the page behind it cannot reconcile
-   * (an actor the recipient blocked after the event, a post the author
-   * deleted, a row aged past retention) would click through to a list that
-   * never clears it. Within that set the count collapses same-type bursts
-   * from one actor to one tick per minute (see `BURST_WINDOW_SECONDS`), so it
-   * can read *lower* than the page's unread rows — never higher, and zero
-   * exactly when there is nothing unread to show.
-   */
-  unreadCount: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.read))
-    .input(z.object({}))
-    .handler(async ({ context }) => {
-      const [row] = await context.db
-        .select({
-          count: sql<number>`count(distinct ${badgeTickKey})`,
-        })
+  return keysetPage({
+    codec: notificationCursor,
+    cursor: parsed.cursor,
+    limit: parsed.limit,
+    selection,
+    createdAt: notification.createdAt,
+    createdAtField: "createdAt",
+    id: notification.id,
+    idField: "id",
+    fetchPage: (cursorFilter) =>
+      db
+        .select(selection)
         .from(notification)
         .leftJoin(user, eq(user.id, notification.actorId))
+        .leftJoin(moderationAction, eq(moderationAction.id, notification.actionId))
         .leftJoin(post, eq(post.id, notification.postId))
+        .leftJoin(
+          targetPost,
+          sql`${moderationAction.targetType} = 'post' and ${targetPost.id} = ${moderationAction.targetId}`,
+        )
         .leftJoin(
           notificationLastSeen,
           eq(notificationLastSeen.recipientId, notification.recipientId),
         )
         .where(
           and(
-            eq(notification.recipientId, context.user.id),
-            // Unread against the recipient's cursor: no cursor yet means
-            // nothing has been seen.
-            sql`(${notificationLastSeen.seenAt} is null or ${notification.createdAt} > ${notificationLastSeen.seenAt})`,
-            visibleNotification(context.user.id),
+            eq(notification.recipientId, args.viewerId),
+            visibleNotification(args.viewerId),
             withinNotificationRetention(),
+            cursorFilter,
           ),
-        );
+        )
+        .orderBy(desc(notification.createdAt), desc(notification.id))
+        .limit(parsed.limit + 1),
+  });
+}
 
-      return { unreadCount: row?.count ?? 0 };
-    }),
+/** The badge's tick count, over the same visible, retained, unread set. */
+export async function unreadNotificationCount(db: Pick<PgDatabase, "select">, viewerId: string) {
+  const [row] = await db
+    .select({ count: sql<number>`count(distinct ${badgeTickKey})` })
+    .from(notification)
+    .leftJoin(user, eq(user.id, notification.actorId))
+    .leftJoin(post, eq(post.id, notification.postId))
+    .leftJoin(notificationLastSeen, eq(notificationLastSeen.recipientId, notification.recipientId))
+    .where(
+      and(
+        eq(notification.recipientId, viewerId),
+        sql`(${notificationLastSeen.seenAt} is null or ${notification.createdAt} > ${notificationLastSeen.seenAt})`,
+        visibleNotification(viewerId),
+        withinNotificationRetention(),
+      ),
+    );
+  return { unreadCount: row?.count ?? 0 };
+}
 
-  /**
-   * Advances the caller's read cursor to now — "opening the page is what
-   * read means". Requires a session; idempotent, with one upsert on
-   * `notification_last_seen` rather than a stamp per unread row, so a
-   * recipient with thousands of unread notifications still writes one row.
-   * The returned count requires scanning unread entries; the cursor only
-   * ever moves forward — see the stamp below.
-   *
-   * Rows that arrive after the stamp are unread by definition — the cursor
-   * comparison, not a row rewrite, decides. The returned count is the number
-   * of rows the stamp made read (read against the *previous* cursor), all of
-   * them, including any the visibility predicate hides: like the old
-   * stamp-everything behaviour, read state is bookkeeping, not display.
-   */
-  markRead: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.markRead))
-    .input(z.object({}))
-    .handler(async ({ context }) => {
-      const countUnread = () =>
-        context.db
-          .select({ count: sql<number>`count(*)` })
-          .from(notification)
-          .leftJoin(
-            notificationLastSeen,
-            eq(notificationLastSeen.recipientId, notification.recipientId),
-          )
-          .where(
-            and(
-              eq(notification.recipientId, context.user.id),
-              sql`(${notificationLastSeen.seenAt} is null or ${notification.createdAt} > ${notificationLastSeen.seenAt})`,
-            ),
-          );
-      // The two counts and monotonic database-clock stamp share one atomic
-      // batch. Concurrent events cannot inflate the response after commit;
-      // even a future-dated row is counted only when the stamp reaches it.
-      const [before, , after] = await context.db.batch([
-        countUnread(),
-        context.db
-          .insert(notificationLastSeen)
-          .values({
-            recipientId: context.user.id,
-            seenAt: sql`cast(unixepoch('subsec') * 1000 as integer)`,
-          })
-          .onConflictDoUpdate({
-            target: notificationLastSeen.recipientId,
-            set: {
-              seenAt: sql`max(${notificationLastSeen.seenAt}, cast(unixepoch('subsec') * 1000 as integer))`,
-            },
-          }),
-        countUnread(),
-      ]);
+/**
+ * Advance the recipient's cursor to now and report how many rows that made
+ * read. One statement: the previous cursor is read from the statement's
+ * snapshot, the upsert advances it monotonically, and the count covers rows
+ * that were unread before and are read after. A future-dated cursor is never
+ * moved backwards.
+ */
+export async function markNotificationsRead(db: Pick<PgDatabase, "execute">, viewerId: string) {
+  const result = await db.execute<{ read: number }>(sql`
+    with stamp as (
+      insert into notification_last_seen (recipient_id, seen_at)
+      values (${viewerId}, date_trunc('milliseconds', statement_timestamp()))
+      on conflict (recipient_id) do update
+        set seen_at = greatest(notification_last_seen.seen_at, excluded.seen_at)
+      returning old.seen_at as previous, new.seen_at as seen_at
+    )
+    select count(*) as read from notification
+    where recipient_id = ${viewerId}
+      and created_at > coalesce((select previous from stamp), '-infinity'::timestamptz)
+      and created_at <= (select seen_at from stamp)`);
+  return { read: result.rows[0]?.read ?? 0 };
+}
 
-      return { read: (before[0]?.count ?? 0) - (after[0]?.count ?? 0) };
-    }),
+/** Delete one of the caller's own notifications; a foreign row reads as missing. */
+export async function deleteNotification(
+  db: Pick<PgDatabase, "delete">,
+  viewerId: string,
+  id: string,
+) {
+  const deleted = await db
+    .delete(notification)
+    .where(and(eq(notification.id, id), eq(notification.recipientId, viewerId)))
+    .returning({ id: notification.id });
+  if (deleted.length === 0) throw new ORPCError("NOT_FOUND");
+  return { success: true as const, id };
+}
 
-  /**
-   * Deletes one of the caller's own notifications (issue #330).
-   *
-   * The row is the recipient's private inbox entry — deleting it affects no
-   * other user and no audit trail, unlike a moderation action row. The
-   * `and(id, recipientId)` predicate is the authorization: a row belonging
-   * to someone else reads as missing, so no existence oracle leaks across
-   * accounts. Deleting an unread row shrinks the badge through the same
-   * `unreadCount` query the header already reads — no cursor rewrite needed,
-   * the row is simply gone from the counted set.
-   */
-  delete: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.markRead))
-    .input(z.object({ id: z.uuid() }))
-    .handler(async ({ input, context }) => {
-      const deleted = await context.db
-        .delete(notification)
-        .where(and(eq(notification.id, input.id), eq(notification.recipientId, context.user.id)))
-        .returning({ id: notification.id });
-
-      if (deleted.length === 0) throw new ORPCError("NOT_FOUND");
-      return { success: true as const, id: input.id };
-    }),
-
-  /**
-   * Deletes every notification the caller owns (issue #330) — the inbox's
-   * "Clear all". One statement, no cursor involved: the read cursor
-   * (`notification_last_seen`) is left untouched, since a row that no longer
-   * exists needs no read state and a future row must still land unread.
-   */
-  clearAll: protectedProcedure
-    .use(rateLimit(RATE_LIMITS.markRead))
-    .input(z.object({}))
-    .handler(async ({ context }) => {
-      const deleted = await context.db
-        .delete(notification)
-        .where(eq(notification.recipientId, context.user.id))
-        .returning({ id: notification.id });
-
-      return { deletedCount: deleted.length };
-    }),
-};
+/** Delete every notification the caller owns; the read cursor is untouched. */
+export async function clearNotifications(db: Pick<PgDatabase, "delete">, viewerId: string) {
+  const deleted = await db
+    .delete(notification)
+    .where(eq(notification.recipientId, viewerId))
+    .returning({ id: notification.id });
+  return { deletedCount: deleted.length };
+}

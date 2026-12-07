@@ -3,10 +3,10 @@
 ## Responsibility
 
 Two verification workflows and one deployment path. `workflows/ci-fast.yml`
-(`Fast checks` and `Integration tests`, `pnpm verify:fast` and the D1 integration
-suite) runs on `release/**` pushes and PRs targeting non-`main` branches;
-`workflows/ci.yml` (`Verify`, `E2E tests`, `Docker image builds`) runs on PRs
-targeting `main` and pushes to `main`. After the target's checks pass, a
+(`Fast checks` and `Postgres suites`, `pnpm verify:fast` and the Postgres suites)
+runs on `release/**` pushes and PRs targeting non-`main` branches;
+`workflows/ci.yml` (`Verify`, `E2E tests`, `Docker image builds`, `Postgres suites`)
+runs on PRs targeting `main` and pushes to `main`. After the target's checks pass, a
 `release/**` push deploys preview and a `main` push deploys production, both
 through `packages/db/scripts/deploy-preview.ts`. Pull requests only verify. Which
 job covers which test level is in
@@ -44,16 +44,14 @@ gates and the operator fallback are in
 - Branch filters select the two workflows. Do not replace these filters with
   skipped jobs sharing the required check names: a newer skipped result on the
   same commit would supersede a successful deployment check.
-- `E2E tests` builds the SPA before starting its disposable Worker/D1/R2 stack.
+- `E2E tests` builds the SPA before starting its disposable Worker/Postgres/R2 stack.
   It uses synthetic Access/mail/Stream providers and never loads bucket secrets.
 - All verification jobs use the self-hosted runner, Node 24 and the frozen pnpm
   lockfile; the deploy jobs use GitHub-hosted `ubuntu-latest`. Browser system
   libraries must already be installed on the self-hosted runner, and its Actions
   runner must be 2.327.1 or newer for the Node 24 action majors.
 - `Fast checks` has a five-minute timeout, including checkout and dependency
-  setup. `Verify` has a 60-minute timeout; the other full jobs have 30. `Integration tests`
-  runs `pnpm db:test:setup && pnpm test:integration` with a 45-minute timeout
-  (the suite took 22 minutes on the runner, 11 on a fast machine). Runner queue time and
+  setup. `Verify` has a 60-minute timeout; the other full jobs have 30. Runner queue time and
   deployment are outside the fast-check budget; a timeout fails the check and
   blocks preview deployment. Confirm successful timings on the actual runner.
   Workflow concurrency is scoped by
@@ -62,7 +60,7 @@ gates and the operator fallback are in
   during migrations or a multi-Worker deployment could leave an environment on
   mixed versions; newer pushes to the same branch wait for the active run.
   The self-hosted runner executes one job at a time, so `Fast checks` and
-  `Integration tests` queue behind each other. The deploy gate's thirty-minute
+  `Postgres suites` queue behind each other. The deploy gate's thirty-minute
   wait still covers one newer branch run of that commit; a second queued run is
   outside it and fails the deployment instead of proceeding.
   `TMPDIR` uses the runner-owned temporary directory, avoiding the host

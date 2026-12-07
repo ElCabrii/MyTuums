@@ -5,5 +5,5 @@
     "rootDir": ".",
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "scripts", "drizzle.d1.config.ts", "drizzle.pg.config.ts"]
+  "include": ["src", "scripts", "drizzle.config.ts"]
 }

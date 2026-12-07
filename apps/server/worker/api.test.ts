@@ -1,24 +1,37 @@
 import { expect, it } from "vitest";
-import type { ApiServices } from "@my-tuums/api/cloudflare-app";
-import type { Auth } from "@my-tuums/auth";
+import type { ApiServices, Context } from "@my-tuums/api/cloudflare-app";
+import type { PgDatabase } from "@my-tuums/db";
 import { ORPCError } from "@orpc/server";
-import { createWorkerApi, type ApiFailureEvent } from "./api.js";
+import { createWorkerApiPg, type ApiFailureEvent } from "./api.js";
 
 const webOrigin = "https://preview.example.test";
-type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
-type RateLimitResult = Awaited<ReturnType<ApiServices["rateLimiter"]["consume"]>>;
-const getSession = (): Promise<Session | null> => Promise.resolve(null);
-// SAFETY: createContext reads only `auth.api.getSession`; the rest of the Auth API is unused.
-const auth = { api: { getSession } } as Pick<Auth, "api">;
+const getSession = (): Promise<Context["session"]> => Promise.resolve(null);
 
 /** `moderation.appealOpen` is the one procedure that needs no session. */
 function api(
   verify: ApiServices["appealToken"]["verify"],
   observe: (event: ApiFailureEvent) => void,
 ) {
-  // SAFETY: appealOpen reads only `appealToken` on the paths these tests take.
-  const services = { webOrigin, appealToken: { verify } } as ApiServices;
-  return createWorkerApi(auth, services, observe);
+  const services: ApiServices = {
+    // SAFETY: appealOpen never queries on the paths these tests take — `verify`
+    // rejects or the input is refused before any database call.
+    db: {} as PgDatabase,
+    rateLimiter: {
+      consume: () => Promise.resolve({ allowed: true, remaining: 1, retryAfterSeconds: 0 }),
+    },
+    storage: null,
+    videoUploads: null,
+    videoJobs: null,
+    linkTransport: {
+      lookup: () => Promise.reject(new Error("External requests are outside this fixture.")),
+      fetch: () => Promise.reject(new Error("External requests are outside this fixture.")),
+    },
+    emailSender: { send: () => Promise.resolve() },
+    messageNotifier: null,
+    webOrigin,
+    appealToken: { sign: () => Promise.reject(new Error("unused")), verify },
+  };
+  return createWorkerApiPg(getSession, services, observe);
 }
 
 function request(input: { token?: string } = { token: "synthetic-token" }) {
@@ -72,7 +85,7 @@ it("does not log an expected error", async () => {
 });
 
 /** A deliberate non-Error rejection; the boundary must survive it. */
-function thrownString(): Error & RateLimitResult {
+function thrownString(): Error {
   // SAFETY: the string is the runtime value under test.
   return "secret-string" as never;
 }

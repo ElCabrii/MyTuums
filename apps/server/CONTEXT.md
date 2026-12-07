@@ -10,26 +10,26 @@ tests and the maintenance CLIs.
 
 ## Start here
 
-| File                                | Owns                                                                                                                                                                                    |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `worker/index.ts`                   | binding/config validation, application initialization, DO exports                                                                                                                       |
-| `worker/application.ts`             | native auth/API/media composition                                                                                                                                                       |
-| `worker/api.ts`                     | the oRPC fetch adapter and per-request auth context                                                                                                                                     |
-| `worker/media.ts`                   | private R2 delivery and Images variants                                                                                                                                                 |
-| `worker/message-hub.ts`             | the per-user SSE hub Durable Object (issue #408)                                                                                                                                        |
-| `worker/rate-limit-counter.ts`      | the API rate-limit Durable Object (`RateLimitCounter`)                                                                                                                                  |
-| `worker/auth-rate-limit-counter.ts` | Better Auth's separate counter (`AuthRateLimitCounter`)                                                                                                                                 |
-| `worker/link-transport.ts`          | outbound link fetches through the private `LINK_FETCHER` service                                                                                                                        |
-| `src/worker-request-handler.ts`     | the Hono app: route order, admission middleware, body admission, response headers                                                                                                       |
-| `src/worker-response-headers.ts`    | native CSP, cache and response headers                                                                                                                                                  |
-| `src/worker-document.ts`            | bounded HTML transformation and metadata                                                                                                                                                |
-| `src/public-heads.ts`               | per-route crawler heads for the SPA document                                                                                                                                            |
-| `src/access.ts`                     | fixed issuer/audience Access JWT verification                                                                                                                                           |
-| `wrangler*.jsonc`                   | build, preview and production bindings and observability                                                                                                                                |
-| `src/development-server.ts`         | `pnpm dev`: the loopback app/jobs stack (`worker/development.ts`, `src/development-platform.ts`, or the Postgres twins `worker/development-pg.ts` and `src/development-platform-pg.ts`) |
-| `src/development-maintenance.ts`    | `pnpm jobs:dev`: queues one local maintenance run                                                                                                                                       |
-| `src/e2e-server.ts`                 | disposable local native E2E composition                                                                                                                                                 |
-| `src/games-sync.ts`                 | guarded D1 CLI that queues GameSyncWorkflow intent                                                                                                                                      |
+| File                                | Owns                                                                                             |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `worker/index.ts`                   | binding/config validation, application initialization, DO exports                                |
+| `worker/application.ts`             | native auth/API/media composition                                                                |
+| `worker/api.ts`                     | the oRPC fetch adapter and per-request auth context                                              |
+| `worker/media.ts`                   | private R2 delivery and Images variants                                                          |
+| `worker/message-hub.ts`             | the per-user SSE hub Durable Object (issue #408)                                                 |
+| `worker/rate-limit-counter.ts`      | the API rate-limit Durable Object (`RateLimitCounter`)                                           |
+| `worker/auth-rate-limit-counter.ts` | Better Auth's separate counter (`AuthRateLimitCounter`)                                          |
+| `worker/link-transport.ts`          | outbound link fetches through the private `LINK_FETCHER` service                                 |
+| `src/worker-request-handler.ts`     | the Hono app: route order, admission middleware, body admission, response headers                |
+| `src/worker-response-headers.ts`    | native CSP, cache and response headers                                                           |
+| `src/worker-document.ts`            | bounded HTML transformation and metadata                                                         |
+| `src/public-heads.ts`               | per-route crawler heads for the SPA document                                                     |
+| `src/access.ts`                     | fixed issuer/audience Access JWT verification                                                    |
+| `wrangler*.jsonc`                   | build, preview and production bindings and observability                                         |
+| `src/development-server.ts`         | `pnpm dev`: the loopback app/jobs stack (`worker/development.ts`, `src/development-platform.ts`) |
+| `src/development-maintenance.ts`    | `pnpm jobs:dev`: queues one local maintenance run                                                |
+| `src/e2e-server.ts`                 | disposable local native E2E composition                                                          |
+| `src/games-sync.ts`                 | guarded Postgres CLI that queues GameSyncWorkflow intent                                         |
 
 ## Change map
 
@@ -80,7 +80,7 @@ tests and the maintenance CLIs.
   Eligible immutable R2 image bytes additionally serve from the Workers Cache
   API behind those same two authorizations (issue #405); see
   [worker/CONTEXT.md](worker/CONTEXT.md) for the cache-key and fallback rules.
-- No runtime migration or data import. Each environment fixes its own D1/R2 pair.
+- No runtime migration or data import. Each environment fixes its own Postgres/R2 pair.
 - Requests carry generated IDs. Logs must exclude capabilities, user content and
   provider errors; dependency logging still requires its deployment audit.
 
@@ -93,16 +93,15 @@ repository gate. Artifact tests need completed app and branding builds; never
 rebuild their assets during a test run.
 
 `pnpm dev` runs `src/development-server.ts` through
-`src/development-platform-pg.ts` and `worker/development-pg.ts` (or the D1
-`development-platform.ts`/`worker/development.ts` pair when `DEV_DATABASE=d1`):
-a separate loopback-only app/jobs composition. The Postgres path starts the
+`src/development-platform.ts` and `worker/development.ts`:
+a separate loopback-only app/jobs composition. It starts the
 `packages/db/compose.dev.yml` container, migrates and seeds `mytuums_development`
 on its first run, and keeps R2 and captured mail under `.wrangler/development`;
 E2E state and hosted configuration are never loaded.
-`src/development-platform.test.ts` checks the D1 admission, account/mail
-persistence and maintenance cleanup across app/jobs storage;
-`src/development-pg.test.ts` covers the Postgres create/migrate/seed-once
-lifecycle, its guards, and the same entry answers. Provider limits and reset
+`src/development-platform.test.ts` checks the loopback admission, account/mail
+persistence and maintenance cleanup across app/jobs storage, and covers the
+Postgres create/migrate/seed-once lifecycle, its guards, and the same entry
+answers. Provider limits and reset
 instructions are in [operations](../../docs/operations.md#local-development).
 
 `worker/index.ts` validates native bindings; `.env.example` contains public

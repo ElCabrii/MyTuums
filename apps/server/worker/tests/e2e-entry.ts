@@ -1,16 +1,16 @@
-import { createAuth, type OutgoingEmail } from "@my-tuums/auth";
-import { createDatabase } from "@my-tuums/db";
+import type { OutgoingEmail } from "@my-tuums/auth";
+import { createAuth } from "@my-tuums/auth";
+import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import {
   createAppealTokenSigner,
   createR2Storage,
   createStreamService,
-  createVideoUploads,
-  createJobDispatcher,
 } from "@my-tuums/api/cloudflare-app";
 import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-limit";
 import { createMessageNotifier } from "@my-tuums/api/message-events";
-import { createWorkerApplication } from "../application.js";
+import { createWorkerApplicationPg } from "../application.js";
 import { RateLimitCounter } from "../rate-limit-counter.js";
+import { AuthRateLimitCounter } from "../auth-rate-limit-counter.js";
 import { MessageHub } from "../message-hub.js";
 import {
   E2E_ACCESS_AUDIENCE,
@@ -24,13 +24,14 @@ import {
   E2E_STREAM_TOKEN,
   E2E_STREAM_ORIGIN,
 } from "../../../../e2e/stream-fixture.js";
-export { RateLimitCounter, MessageHub };
+export { RateLimitCounter, AuthRateLimitCounter, MessageHub };
 
 interface Env {
-  DB: D1Database;
+  DATABASE_URL: string;
   MEDIA: R2Bucket;
   IMAGES: ImagesBinding;
   API_COUNTERS: DurableObjectNamespace<RateLimitCounter>;
+  AUTH_COUNTERS: DurableObjectNamespace<AuthRateLimitCounter>;
   MESSAGE_HUB: DurableObjectNamespace<MessageHub>;
   ASSETS: Fetcher;
   ACCESS_TOKEN: string;
@@ -43,7 +44,6 @@ let budgetGeneration = 0;
 
 async function application(env: Env) {
   const limiter = createDistributedRateLimiter(env.API_COUNTERS);
-  const db = createDatabase(env.DB);
   const sendEmail = async (email: OutgoingEmail) => {
     await env.MEDIA.put(`__e2e_emails/${crypto.randomUUID()}.json`, JSON.stringify(email));
   };
@@ -53,45 +53,39 @@ async function application(env: Env) {
     apiToken: E2E_STREAM_TOKEN,
     namespace: E2E_STREAM_NAMESPACE,
   });
-  const auth = createAuth({
-    db,
-    origin: E2E_WEB_ORIGIN,
-    secret: E2E_AUTH_SECRET,
-    sendEmail,
-    // One browser client drives every account. Native counter enforcement is
-    // covered separately; this preserves the existing E2E harness policy.
-    rateLimitEnabled: false,
-    providers: {
-      google: { clientId: "synthetic-google", clientSecret: "synthetic-google" },
-      discord: { clientId: "synthetic-discord", clientSecret: "synthetic-discord" },
-      twitch: { clientId: "synthetic-twitch", clientSecret: "synthetic-twitch" },
+  return createWorkerApplicationPg({
+    connectionString: env.DATABASE_URL,
+    createAuth: (db) =>
+      createAuth({
+        db,
+        origin: E2E_WEB_ORIGIN,
+        secret: E2E_AUTH_SECRET,
+        sendEmail,
+        // One browser client drives every account; the native counter tests cover enforcement.
+        rateLimitEnabled: false,
+        rateLimitStorage: createAuthRateLimitStorage(env.AUTH_COUNTERS),
+        providers: {
+          google: { clientId: "synthetic-google", clientSecret: "synthetic-google" },
+          discord: { clientId: "synthetic-discord", clientSecret: "synthetic-discord" },
+          twitch: { clientId: "synthetic-twitch", clientSecret: "synthetic-twitch" },
+        },
+      }),
+    webOrigin: E2E_WEB_ORIGIN,
+    storage: createR2Storage(env.MEDIA),
+    rateLimiter: {
+      consume: (key, policy) => limiter.consume(`${budgetGeneration}:${key}`, policy),
     },
-  });
-  const videoJobs = createJobDispatcher(db, { video: env.VIDEO_WORKFLOW });
-  return createWorkerApplication({
-    auth,
-    services: {
-      db,
-      webOrigin: E2E_WEB_ORIGIN,
-      storage: createR2Storage(env.MEDIA),
-      rateLimiter: {
-        consume: (key, policy) => limiter.consume(`${budgetGeneration}:${key}`, policy),
-      },
-      appealToken: createAppealTokenSigner(E2E_AUTH_SECRET),
-      emailSender: { send: sendEmail },
-      messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
-      videoJobs: videoJobs,
-      videoUploads: createVideoUploads(db, stream, videoJobs),
-      linkTransport: {
-        lookup: () =>
-          Promise.reject(new Error("External previews are unavailable in this fixture.")),
-        fetch: () =>
-          Promise.reject(new Error("External previews are unavailable in this fixture.")),
-      },
+    appealToken: createAppealTokenSigner(E2E_AUTH_SECRET),
+    emailSender: { send: sendEmail },
+    messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
+    videoWorkflow: env.VIDEO_WORKFLOW,
+    stream,
+    linkTransport: {
+      lookup: () => Promise.reject(new Error("External previews are unavailable in this fixture.")),
+      fetch: () => Promise.reject(new Error("External previews are unavailable in this fixture.")),
     },
     bucket: env.MEDIA,
     images: env.IMAGES,
-    stream,
     assets: env.ASSETS,
     access: { teamDomain: E2E_ACCESS_ISSUER, audience: E2E_ACCESS_AUDIENCE },
     streamOrigins: [E2E_STREAM_ORIGIN],
@@ -110,9 +104,6 @@ export default {
       budgetGeneration += 1;
       return new Response(null, { status: 204 });
     }
-    // This loopback-only fixture stands in for an authenticated Access edge.
-    // The real application's signature verification still runs. Production
-    // entrypoint tests separately prove missing/invalid assertions are denied.
     const headers = new Headers(request.headers);
     headers.set("cf-access-jwt-assertion", env.ACCESS_TOKEN);
     headers.set("cf-connecting-ip", "127.0.0.1");

@@ -15,7 +15,7 @@ permanent or ambiguous failure without retaining provider diagnostics.
 Every email builder receives this deployment's explicit origin as its first
 argument, including OTP messages with no action URL. There is no fallback logo
 origin or module-load environment access. `src/env.ts` now only defines the
-OAuth credential type. `schema.config.ts` shares the actual auth configuration with the SQLite generator.
+OAuth credential type. `schema.config.ts` shares the actual auth configuration with the `db:generate:auth` (pg) generator.
 `createTestAuth` supplies isolated fixtures.
 
 The server-only `./client-ip` export owns the internal HTTP identity header,
@@ -46,7 +46,7 @@ Known API errors retain their status; framework warnings/errors emit
 
 Better Call 1.3.7 logs non-API failures after Better Auth's callback returns.
 Converting those failures to a sanitized APIError prevents that second leak;
-configuring Better Auth's logger alone is insufficient. The actual workerd/D1
+configuring Better Auth's logger alone is insufficient. The actual workerd/Postgres
 regression in `apps/server/src/native-auth-email.test.ts` captures runtime logs,
 forces a synthetic mail failure and a missing-table error, and checks both the
 retained failure signals and absence of private data. Better Auth still catches
@@ -135,7 +135,7 @@ Each of these is a deliberate, non-default setting. The inline comment in
   username into the display column because Better Auth otherwise leaves the
   previous display value in place, and rejects an independent display-only
   change. The database form of the same invariant is the trigger pair in
-  `packages/db/drizzle-d1/0001_database_invariants.sql`, covering direct and
+  `packages/db/drizzle-pg/0001_triggers.sql`, covering direct and
   rolling-deploy writes.
 - **Legal acceptance is required only on `/sign-up/email`, and only on
   create.** The consent timestamp and version are nullable so existing
@@ -274,8 +274,8 @@ dependency its modules do not have. Nothing in the unit project may read the roo
 deployments do not share rendering configuration; malformed origins reject instead
 of falling back to localhost. The native `apps/server/src/native-auth-email.test.ts`
 fixture bundles the real auth factory and renderer with the `workerd` export
-condition, then exercises signup, verification and sign-in against isolated local
-D1. Its delivery transport only captures synthetic messages; it is not evidence of
+condition, then exercises signup, verification and sign-in against an isolated local
+Postgres database. Its delivery transport only captures synthetic messages; it is not evidence of
 hosted email delivery.
 
 ## Further reading
