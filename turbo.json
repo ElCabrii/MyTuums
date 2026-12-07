@@ -31,7 +31,7 @@
       "cache": false
     },
     // The Postgres twins bundle the same Worker, so they need the same builds.
-    "@my-tuums/server#test:pg": {
+    "@my-tuums/server#test:integration": {
       "dependsOn": ["build", "@my-tuums/branding#build"],
       "passThroughEnv": ["PG_TEST_ADMIN_URL", "PG_TEST_PORT"],
       "cache": false

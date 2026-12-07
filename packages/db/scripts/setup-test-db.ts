@@ -1,7 +1,7 @@
 /**
  * Start the local Postgres 18 container (compose.postgres.yml) and drop every
  * leftover `mytuums_*_test` database. Run before `pnpm --filter @my-tuums/db
- * test:pg`; CI needs the same two commands after its existing steps. The
+ * test:integration`; CI needs the same two commands after its existing steps. The
  * default `pnpm verify` does not need Docker.
  */
 import { execFileSync } from "node:child_process";
