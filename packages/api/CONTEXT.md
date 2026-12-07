@@ -20,25 +20,27 @@ browser-safe subpaths plus the type-only `AppRouter`.
 
 ## Runtime model
 
-- **D1 has no interactive transactions.** An atomic change is one `db.batch`
-  whose first statement latches the guard (state, rank, visibility, deadline) and
-  whose later statements are conditioned on it. A decision made in a pre-read is
-  advisory; the batch is the authority. No procedure uses row locks, advisory
-  locks or transaction callbacks.
-- **Provider I/O never sits inside a batch.** Object storage, Stream, Email and
-  Workflow dispatch follow the commit. A lost acknowledgement must never delete
-  freshly written objects: the batch may have committed.
-- **Scheduling and cleanup are D1 state.** `src/jobs.ts` records IDs-only intents
+- **Atomic changes are explicit transactions.** An atomic change is one
+  `db.transaction` whose first statement latches the guard (state, rank,
+  visibility, deadline) and whose later statements are conditioned on it. A
+  decision made in a pre-read is advisory; the transaction is the authority.
+  Lock the deciding row (`FOR NO KEY UPDATE`) in its own statement and retry the
+  whole transaction on `40P01`/`40001`; never rely on session state (PgBouncer
+  runs in transaction mode).
+- **Provider I/O never sits inside a transaction.** Object storage, Stream,
+  Email and Workflow dispatch follow the commit. A lost acknowledgement must
+  never delete freshly written objects: the transaction may have committed.
+- **Scheduling and cleanup are database state.** `src/jobs.ts` records IDs-only intents
   in the source transition's batch; dispatch proves instance creation, not
   completion; `monitorDispatchedJobs` restarts errored instances with backoff and
   retires an errored `recover-*` minute-recovery intent after three restarts.
   Cleanup debt (images, covers, Stream videos) is written by triggers in the
   transition that creates it and survives account deletion.
-- **Bound parameters.** D1 allows 100 bound values per statement. `textIn`
-  (`src/sql.ts`) binds one JSON array for ID sets; JSON projections come back as
-  text and are decoded through the caller's Zod schema (`src/sql.ts`). Timestamps
-  are epoch milliseconds; use the database clock (`unixepoch('subsec')`) for
-  anything a deadline or expiry compares against.
+- **Bound parameters.** `textIn` (`src/sql.ts`) binds an ID set as one array
+  parameter (`= any($1)`); `jsonb` columns come back as objects, never text.
+  Timestamps are `Date` (`timestamptz(3)`); use the database clock
+  (`clock_timestamp()` after a lock — `now()` is transaction start) for anything
+  a deadline or expiry compares against.
 - **Services arrive on `Context`, never as module globals** (`ApiServices` in
   `src/context.ts`): database, rate limiter, object storage, video uploads, job
   dispatcher, link transport, email sender, message notifier, push public key,
@@ -135,7 +137,7 @@ browser-safe subpaths plus the type-only `AppRouter`.
   link and the removed-post stub are two source adapters; each authenticates its own
   claim and spends its own budget, then both normalize to one target. The order
   is load-bearing: verify the HMAC, then charge the budget at the point its key
-  exists, then read. The common tail checks eligibility inside its conditional D1
+  exists, then read. The common tail checks eligibility inside its conditional
   insert; the unique `token_nonce` and open-per-action indexes are the backstop.
   Nonce reuse beats an action match, and a reviewed appeal is final for fresh links.
 
@@ -153,7 +155,7 @@ browser-safe subpaths plus the type-only `AppRouter`.
   and ban are one family; role changes are independent). Restore, unban and role
   change stamp theirs `reversed` and invent no review. Author-deleted legacy posts
   withdraw open appeals before refusal (`refuseIfAuthorDeleted`).
-- **D1 owns suspension expiry.** `suspendUser` returns `banExpires` from the
+- **The database owns suspension expiry.** `suspendUser` returns `banExpires` from the
   update; use that value for the response and the notice.
 - **A moderator may extend a suspension, never shorten it directly.**
   Overturning an appeal does lift it, and nobody may review an appeal against
@@ -171,9 +173,9 @@ browser-safe subpaths plus the type-only `AppRouter`.
   `postSelection` nulls content for either — author included, hence
   `moderation.appealPreview`. `search.posts` and `post.list` exclude author-deleted
   rows; `post.thread` keeps stubs. Hard account deletion removes the reply-descendant
-  set through the D1 trigger.
+  set through the account cascade.
 - **`post.edit` rewrites text only.** It reuses `postContentInput`, records each
-  superseded text in `post_edit` in the same batch (so concurrent editors lose no
+  superseded text in `post_edit` in the same transaction (so concurrent editors lose no
   version), is idempotent for equal text, never moves `created_at`, and is refused
   for removed or deleted posts. Reports snapshot the text they were filed against.
 - **Reposts are events, quotes are references.** `post_repost` follows the
@@ -332,22 +334,22 @@ browser-safe subpaths plus the type-only `AppRouter`.
   the REST API) and the R2 storage (`src/r2-storage.ts`, listing cursors and bounded
   deletes).
 - `src/message-events.ts` is the seam to the per-user `MessageHub` Durable Object:
-  thin ID-only notices, best-effort, D1 stays the source of truth. This package owns
+  thin ID-only notices, best-effort, the database stays the source of truth. This package owns
   no Durable Object binding.
 
 ## Verification
 
-| Command                                                                       | Covers                                                           |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `pnpm --filter @my-tuums/api test:unit`                                       | pure logic; must pass with no database                           |
-| `pnpm db:test:setup` then `pnpm --filter @my-tuums/api test:integration`      | real procedures and auth over ephemeral local D1                 |
-| `pnpm --filter @my-tuums/api lint` / `typecheck`                              | this package alone                                               |
-| `pnpm --filter @my-tuums/api reconcile:media`                                 | reap objects no row points at (local by default)                 |
-| `pnpm --filter @my-tuums/api prune:notifications --apply --retention-days=90` | delete notifications past the shared horizon (moderation exempt) |
+| Command                                                                       | Covers                                                             |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `pnpm --filter @my-tuums/api test:unit`                                       | pure logic; must pass with no database                             |
+| `pnpm db:test:setup` then `pnpm --filter @my-tuums/api test:integration`      | real procedures and auth over an ephemeral local Postgres database |
+| `pnpm --filter @my-tuums/api lint` / `typecheck`                              | this package alone                                                 |
+| `pnpm --filter @my-tuums/api reconcile:media`                                 | reap objects no row points at (local by default)                   |
+| `pnpm --filter @my-tuums/api prune:notifications --apply --retention-days=90` | delete notifications past the shared horizon (moderation exempt)   |
 
 Suites split by filename: `*.test.ts` is unit (no I/O), `*.int.test.ts` is
-integration. Each integration file gets its own ephemeral workerd D1
-(`src/testing/runtime.ts`, `src/testing/harness.ts`), with
+integration. Each integration file gets its own ephemeral `_test` Postgres
+database (via `@my-tuums/db/testing` and `src/testing/harness.ts`), with
 `fileParallelism: false` to bound startup. No unit test may import a database
 harness; reviewers reject one. The hosted CLIs (`reconcile:media`,
 `prune:notifications`, `games:seed`, `games:add`) take

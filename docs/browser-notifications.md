@@ -85,7 +85,7 @@ Preview's Cloudflare Access gate still applies when clicking an alert.
 
 ## Verification
 
-`packages/api/src/push.int.test.ts` exercises actual D1 transactions, ownership,
+`packages/api/src/push.int.test.ts` exercises actual Postgres transactions, ownership,
 session cleanup, visibility/read-state filtering, leases and retry recovery.
 `web-push.test.ts` verifies the VAPID signature and HTTP delivery boundary with a
 synthetic transport. Web tests cover explicit permission, enabling/disabling,

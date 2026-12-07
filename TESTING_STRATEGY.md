@@ -12,7 +12,7 @@ one they skip.
 | ------------- | ------------------ | ------------------------------------------------------------ | --------------------------------------------------------- |
 | **fast**      | `pnpm test:unit`   | local workerd for the native fixtures                        | while editing                                             |
 | **branch CI** | `pnpm verify:fast` | Node, build tools and Docker (`pnpm build` builds the image) | release-branch pushes and PRs targeting non-main branches |
-| **PR**        | `pnpm verify`      | Docker, local workerd/D1/R2                                  | before you call the work done                             |
+| **PR**        | `pnpm verify`      | Docker, local workerd/Postgres/R2                            | before you call the work done                             |
 | **full**      | `pnpm verify:full` | `verify`'s needs plus Chromium                               | before a release, or when a change crosses the browser    |
 
 `pnpm verify` is byte-for-byte what CI's `Verify` job runs. Narrower still
@@ -22,7 +22,7 @@ while iterating: `pnpm --filter @my-tuums/web exec vitest run src/atoms/like.tes
 `pnpm test:fast`: the API/auth/db/link-fetcher unit suites, the server pure
 project (no workerd) and web's Node project. DOM, native Worker/Workflow,
 browser and Container checks run on PRs targeting `main` and pushes
-to `main`. The D1 API integration suite cannot fit the five-minute fast budget,
+to `main`. The Postgres API integration suite cannot fit the five-minute fast budget,
 so branch CI runs it as its own `Integration tests` job, and it stays part of
 the full suite too. This changes when tests run, not which tests exist; local
 completion still requires `pnpm verify`. Job names, timeouts and deploy gates:
@@ -38,7 +38,7 @@ it probably should not exist.
    their own rank; nobody acts on themselves; `/api/auth/admin/*` stays 404'd
    so `/rpc` is the only path to a moderation action.
 2. **The audit log is append-only and truthful.** Every effect latches its guard
-   in the same atomic D1 batch; concurrent inverse actions log exactly one row and send
+   in the same atomic transaction; concurrent inverse actions log exactly one row and send
    exactly one email; a rollback leaves no row, no state change and no mail.
 3. **Appeals cannot be replayed or aimed at a superseded action.**
 4. **Media authorization.** A viewer can resolve a display object they are
@@ -86,7 +86,7 @@ its wiring (see `paginated-state.test.tsx` vs its consumers).
 
 Must pass with **no database reachable**. The `*.int.test.ts` file name is what
 moves a test into the integration project, and no unit test may import a
-database harness (`@my-tuums/db/testing/d1`, `"./testing/runtime.js"`,
+database harness (`@my-tuums/db/testing`, `"./testing/harness.js"`,
 `"./testing/harness.js"`) — reviewers reject one.
 
 `apps/server`'s tests belong here too: they drive the Worker request handler
@@ -95,15 +95,15 @@ page gate and the security headers are pinned.
 
 ### Integration — `*.int.test.ts` in `packages/api`
 
-**Where the boundary lives.** Real local D1, the real Better Auth instance,
+**Where the boundary lives.** A real local Postgres database, the real Better Auth instance,
 the real oRPC procedures. Reach for it when the property _is_ the boundary:
-atomic batches, latched guards, keyset pagination, visibility predicates,
+atomic transactions, latched guards, keyset pagination, visibility predicates,
 cascades, rate-limit tiers, the auth database hooks.
 
 Do not re-enumerate domain edge cases here that a unit test already owns.
 
 Object storage is the one boundary deliberately faked (`testStorage` in the
-harness): the D1 domain suite owns no provider resources, and
+harness): the Postgres domain suite owns no provider resources, and
 "the row points at the object we wrote" needs no bucket.
 
 ### Contract — `e2e/tests/api/*`
@@ -146,7 +146,7 @@ What is currently there and why it is there:
 ### Native runtime and artifact tests
 
 The actual Wrangler application/branding bundles and Vite assets execute in
-workerd; the jobs suite executes real compiled Workflows with D1/R2. This is the
+workerd; the jobs suite executes real compiled Workflows with Postgres/R2. This is the
 deployment-boundary coverage; CI's `Docker image builds` job only builds and
 smoke-checks the link-fetcher Container image. Email builders also run with React
 Email's workerd export to catch bundling regressions.
@@ -155,7 +155,7 @@ hosted Stream codec fidelity or Email Service delivery. They run through the
 existing `test:unit` orchestration despite being runtime integration checks.
 
 `pnpm test:unit` runs one workspace task at a time (`--concurrency=1`): the
-native workerd/D1/R2 suites and the web suite contend, and an R2 pagination test
+native workerd/Postgres/R2 suites and the web suite contend, and an R2 pagination test
 timed out when they ran together.
 
 ## When does a test deserve to exist?

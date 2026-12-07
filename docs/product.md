@@ -592,8 +592,8 @@ isolated persistent bucket; preview and production each bind their own bucket.
   same accessible dialog profile pictures use — rather than navigating to its
   storage URL.
 - Replacing or removing a profile image is atomic at the database boundary:
-  the new objects are written first, the profile's references swap in one D1
-  batch, and only then is the superseded pair cleaned up. Failed cleanup is
+  the new objects are written first, the profile's references swap in one database
+  transaction, and only then is the superseded pair cleaned up. Failed cleanup is
   retained for retry.
 - Images are stored as relative `/media/<key>` paths and served through the
   application Worker after a per-viewer authorization check. Public-post media

@@ -8,7 +8,7 @@ and preview. The deployment entrypoint is `index.ts`; resource identities are in
 `createWorkerRequestHandler`: exact-origin and environment admission first, trusted
 edge identity, `/live` and `/health` probes, normalized admin endpoint denial, auth,
 RPC, media, the message event stream and gated static assets, registered in that
-order. `/live` answers without D1; `/health` pings it. Hono matches routes on the
+order. `/live` answers without the database; `/health` pings Postgres. Hono matches routes on the
 canonical path; the media key is read from the raw URL instead, so Hono never
 normalizes it.
 Preview requires a verified Access assertion; public mode is restricted to
@@ -64,7 +64,7 @@ for `GET /events/messages` and nothing else. Export it from the HTTP
 entrypoint, bind `MESSAGE_HUB` with its own `new_sqlite_classes` migration
 (tag `v2`), and inject it into API context through `createMessageNotifier`
 from `@my-tuums/api/message-events`. Unlike the counters, the hub holds no
-durable state at all: D1 is the single source of truth, events carry ids
+durable state at all: Postgres is the single source of truth, events carry ids
 only, and a failed or missed push loses nothing — clients refetch on
 reconnect and focus. Connections are bounded (twenty per user, oldest
 evicted), keep-alive runs every 25 seconds, and each stream is closed by the
@@ -104,7 +104,7 @@ delivery. Only shared allowlisted widths are derivable. Responses are always
 shared caching or bypass Access. The application composition and entrypoint use this resolver.
 
 Eligible immutable image bytes and generated variants carry a Workers Cache API
-layer (issue #405). The per-request D1 authorization runs before the cache
+layer (issue #405). The per-request Postgres authorization runs before the cache
 lookup and again before cached bytes are delivered, so the cache can never
 substitute for the database. The cache key is a synthetic canonical GET under
 the deployment's own origin built from the object key alone — cookies, session
@@ -133,7 +133,7 @@ current R2 reads or authorization.
 `../src/native-media.test.ts` bundles this resolver into workerd with private local
 R2 and Miniflare's Images binding. It verifies resize/no-enlargement, persistence,
 GIF preservation, failure fallback, HEAD, MIME restrictions and authorization
-changes. Admission decisions are synthetic; the D1 authorizers have separate
+changes. Admission decisions are synthetic; the database authorizers have separate
 integration tests. Miniflare emulates Images with Sharp locally: this proves the
 binding contract, not hosted codec fidelity, orientation or metadata stripping.
 
@@ -150,7 +150,7 @@ is removed after each run. No fixture entrypoint is a deployment target.
 
 `../src/native-auth-rate-limit.test.ts` executes the actual auth counter in workerd,
 including concurrent admission, inactivity-window behavior and Better Auth's
-sign-in policy across a runtime restart. Better Auth runs with disposable D1
+sign-in policy across a runtime restart. Better Auth runs with a disposable local Postgres database
 and never sends email or uses production credentials in this suite.
 
 `tests/appeal-token-entry.ts` executes the real API capability signer with a
@@ -214,7 +214,7 @@ It exports the three Durable Object classes: `RateLimitCounter`,
 owned by the separate jobs Worker; this Worker runs no Cron and applies no
 migrations.
 
-The Wrangler configurations declare D1, private EU R2, Images, Stream,
+The Wrangler configurations declare the `DATABASE_URL` secret, private EU R2, Images, Stream,
 restricted-sender Email Service, the three Durable Objects, the private
 `LINK_FETCHER` service and the external video Workflow. Hosted configurations
 declare their exact route and Access mode; the unqualified build configuration is
@@ -227,11 +227,11 @@ Run `pnpm --filter @my-tuums/server types` after configuration changes. The
 binding types are generated into `worker-configuration.d.ts`. Build the web
 workspace before `pnpm --filter @my-tuums/server build:worker`; root Turbo builds
 enforce that order. The server's normal build is the native Worker dry run. Native
-E2E uses disposable D1/R2 and interactive development uses separate persistent
+E2E uses disposable Postgres/R2 and interactive development uses separate persistent
 local resources.
 
 `../src/native-application.test.ts` runs the actual Wrangler bundle and Vite
-assets in Miniflare with committed D1 migrations and real counter namespaces.
+assets in Miniflare with committed Postgres migrations and real counter namespaces.
 It proves asset/route Access gates, exact-host checks, configured private metadata,
 auth signup/sign-in/session, secret-safe initialization failure and email
 links. Provider mail/Stream/Workflow delivery is synthetic in this test; the
@@ -260,7 +260,7 @@ No actual codec processing, hosted playback or external provider request occurs.
 
 The entrypoint permits the fixed preview origin paired with the
 `mytuums-preview` Stream namespace. `../wrangler.preview.jsonc` binds only the
-isolated EU preview D1/R2 pair and preview Access audience. Origin, route,
+isolated EU preview Postgres/R2 pair and preview Access audience. Origin, route,
 audience and resource tuple must change together.
 
 Preview and production set `GOOGLE_ANALYTICS=enabled`. The deployment command

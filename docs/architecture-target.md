@@ -1,9 +1,9 @@
 # Target architecture
 
-Where the backend is going. Only the Hono HTTP layer (plan 001) is built;
-the rest is not. Today's system is in [architecture.md](architecture.md), and
-the work is in [the plans](../plans/README.md). Delete this page when the last
-plan is done.
+Where the backend is going. The Hono HTTP layer (plan 001) and the Postgres
+move (plans 002 and 003) are done; the REST move is not. Today's system is in
+[architecture.md](architecture.md), and the work is in [the plans](../plans/README.md).
+Delete this page when the last plan is done.
 
 ## Goal
 
@@ -13,13 +13,13 @@ features.
 
 ## What changes
 
-| Part            | Today                                                        | Target                                                              |
-| --------------- | ------------------------------------------------------------ | ------------------------------------------------------------------- |
-| API             | oRPC at `/rpc`                                               | REST at `/api/v1`, described by an OpenAPI file                     |
-| Web API client  | oRPC client                                                  | client generated from the OpenAPI file                              |
-| Database        | D1 (SQLite)                                                  | Postgres on PlanetScale through its PgBouncer pool (port 6432, TLS) |
-| Local database  | local D1                                                     | Postgres in Docker                                                  |
-| Everything else | Workers, R2, Stream, Workflows, Durable Objects, Better Auth | same                                                                |
+| Part            | Today                                                        | Target                                                                     |
+| --------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| API             | oRPC at `/rpc`                                               | REST at `/api/v1`, described by an OpenAPI file                            |
+| Web API client  | oRPC client                                                  | client generated from the OpenAPI file                                     |
+| Database        | ~~D1 (SQLite)~~ **done**                                     | Postgres on PlanetScale through its PgBouncer pool (port 6432, TLS) — done |
+| Local database  | ~~local D1~~ **done**                                        | Postgres in Docker — done                                                  |
+| Everything else | Workers, R2, Stream, Workflows, Durable Objects, Better Auth | same                                                                       |
 
 ## Decisions
 

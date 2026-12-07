@@ -29,7 +29,7 @@ tests and the maintenance CLIs.
 | `src/development-server.ts`         | `pnpm dev`: the loopback app/jobs stack (`worker/development.ts`, `src/development-platform.ts`) |
 | `src/development-maintenance.ts`    | `pnpm jobs:dev`: queues one local maintenance run                                                |
 | `src/e2e-server.ts`                 | disposable local native E2E composition                                                          |
-| `src/games-sync.ts`                 | guarded D1 CLI that queues GameSyncWorkflow intent                                               |
+| `src/games-sync.ts`                 | guarded Postgres CLI that queues GameSyncWorkflow intent                                         |
 
 ## Change map
 
@@ -80,7 +80,7 @@ tests and the maintenance CLIs.
   Eligible immutable R2 image bytes additionally serve from the Workers Cache
   API behind those same two authorizations (issue #405); see
   [worker/CONTEXT.md](worker/CONTEXT.md) for the cache-key and fallback rules.
-- No runtime migration or data import. Each environment fixes its own D1/R2 pair.
+- No runtime migration or data import. Each environment fixes its own Postgres/R2 pair.
 - Requests carry generated IDs. Logs must exclude capabilities, user content and
   provider errors; dependency logging still requires its deployment audit.
 

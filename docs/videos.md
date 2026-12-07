@@ -11,12 +11,12 @@ adapter and lifecycle rules, and
 
 The jobs Worker handles video processing, game sync and maintenance. It has no
 HTTP handler; workers.dev and preview URLs are disabled in its configuration.
-Each hosted environment has an isolated EU D1 database, private EU R2 bucket,
+Each hosted environment has an isolated EU PlanetScale Postgres branch, private EU R2 bucket,
 Stream creator namespace and required secret bindings. The minute Cron trigger is
 in committed configuration for both environments; keep it there.
 
 Each submitted video commits a stable Workflow intent with its private pending
-post. A Workflow polls Stream and publishes only while D1 still permits it.
+post. A Workflow polls Stream and publishes only while the database still permits it.
 Selection and upload completion are not author consent to publish. Processing
 expires after thirty minutes; abandoned uploads expire after twenty-four hours.
 An account may hold three unfinished uploads (`uploading` and not expired); the
@@ -43,17 +43,17 @@ Playback requires current application authorization before a signed Stream
 capability is issued; preview also requires Access before token issuance. A
 holder can use an issued playback capability directly until its one-hour expiry.
 
-D1 records durable Stream cleanup obligations before owning rows disappear.
+Postgres records durable Stream cleanup obligations before owning rows disappear.
 Retries survive post/account deletion, cancellation and ambiguous provider calls.
 R2 stores images and covers privately. Minute maintenance drains cleanup intents;
-a daily inventory lists objects before reading a consistent D1 reference snapshot.
+a daily inventory lists objects before reading a consistent Postgres reference snapshot.
 Keep the database, R2 bucket and Stream namespace isolated by environment. Do not
-clear debt by deleting lifecycle or outbox rows. After a D1 restore, pause cleanup
+clear debt by deleting lifecycle or outbox rows. After a database restore, pause cleanup
 until the restored database and provider inventories are reconciled.
 
 ## Migrations
 
-Use committed migrations in `packages/db/drizzle-d1`. Builds and Worker startup
+Use committed migrations in `packages/db/drizzle-pg`. Builds and Worker startup
 must not apply migrations; the deployment command applies the selected
 environment's migrations before replacing its Workers
 ([operations](operations.md#migrations)).
@@ -73,11 +73,11 @@ pnpm --filter @my-tuums/jobs lint
 ```
 
 The test script first builds through Wrangler, then runs the real local
-Workflows/D1/R2 engine with synthetic Stream and catalog responses. It covers
+Workflows/Postgres/R2 engine with synthetic Stream and catalog responses. It covers
 video publication/captions, replay, cancellation/deadlines, cleanup, multi-batch
 pruning, a 5,000-game catalog and absence of HTTP access. A separate
 `pnpm --filter @my-tuums/jobs build` performs a deployment dry run only: it
-creates no resources, applies no migrations and deploys nothing. API D1
+creates no resources, applies no migrations and deploys nothing. API
 lifecycle tests stay in `packages/api`. Local fixture responses do not prove
 hosted Stream behavior; that needs a deployed check.
 

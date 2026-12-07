@@ -9,7 +9,7 @@ Follow the order below. The table design is in
 | 1     | [001](001-hono-shell.md)      | Hono handles requests; users see no change | no                       | DONE (4d9a0c1)                                      |
 | 2     | [007](007-fix-today.md)       | Known problems are fixed                   | no                       | DONE (7c43c8c, 7e07221)                             |
 | 3     | [008](008-safer-base.md)      | Packages, tests and deploys are ready      | no                       | DONE except Better Auth (waits for upstream #12183) |
-| 4     | [002](002-postgres-code.md)   | The code and tests run on Postgres         | no                       | IN PROGRESS (final swap)                            |
+| 4     | [002](002-postgres-code.md)   | The code and tests run on Postgres         | no                       | DONE (refactor/remove-d1)                           |
 | 5     | [003](003-postgres-switch.md) | Preview, then production, use Postgres     | **yes, at each step**    | DONE (d3d84a0)                                      |
 | 6     | [004](004-rest-foundation.md) | REST works end to end for games            | no                       | TODO                                                |
 | 7     | [005](005-rest-areas.md)      | All areas use REST; oRPC is gone           | no                       | TODO                                                |

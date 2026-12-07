@@ -1,8 +1,8 @@
 # Cloudflare jobs Worker
 
 This workspace owns the isolated preview and production jobs Workers plus a
-non-routable build configuration. Each hosted environment has its own D1
-database, private media bucket, Stream namespace and Workflow names; identities
+non-routable build configuration. Each hosted environment has its own PlanetScale
+branch, private media bucket, Stream namespace and Workflow names; identities
 are in [docs/operations.md](../../docs/operations.md#resource-identities).
 
 ## Entry points and ownership
@@ -14,7 +14,7 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
 - `packages/api/src/cloudflare-jobs.ts` is the runtime's import boundary. It
   excludes the router and the auth instance.
 - `packages/api/src/stream-job.ts` owns one restartable video poll, caption
-  handoff and publication. D1 state transitions and cleanup remain API-owned.
+  handoff and publication. Database state transitions and cleanup remain API-owned.
 - `packages/api/src/jobs.ts` owns transactional dispatch intent and monitoring.
   A Worker recovers only the job kinds for which it has bindings; this one binds
   all three (video, game sync, maintenance).
@@ -25,13 +25,13 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   Private post text and captions are loaded inside a step. Errors are sanitized
   inside `step.do` before Workflows can persist them; database errors may contain
   bound private values and must not be attached as causes to persisted errors.
-- Video polls reload current D1 state. Only an author-confirmed submission can
+- Video polls reload current database state. Only an author-confirmed submission can
   publish. Cancellation, ownership and the database-clock deadline win over late
   provider replies. Captions use a native readable stream, replace the same
   language track on retry and never enter Workflow parameters or step results.
 - The Workflow retries transient operations three times, sleeps durably for
-  twenty seconds between pending responses and has at most ninety polls. D1
-  enforces the original thirty-minute deadline, including time spent queued.
+  twenty seconds between pending responses and has at most ninety polls. The
+  database row enforces the original thirty-minute deadline, including time spent queued.
   Retry exhaustion fails the submission atomically. Minute recovery expires
   overdue work even if its Workflow is absent or terminated. Minute duties run
   independently: a failing duty is logged by step name only, the remaining duties
@@ -50,8 +50,8 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
 - Stream expiry and cleanup use bounded API passes. A provider deletion failure
   remains durable debt, including after account/post deletion. Minute maintenance
   also expires image uploads and cleans media intents and obsolete catalog rows.
-  Daily 03:00 UTC inventory lists R2 objects before reading one D1 reference snapshot.
-- Daily 00:00 UTC game sync stages the catalog in D1 and publishes atomically.
+  Daily 03:00 UTC inventory lists R2 objects before reading one Postgres reference snapshot.
+- Daily 00:00 UTC game sync stages the catalog in the database and publishes atomically.
   Its scheduled timestamp prevents replay from replacing an identical or newer
   snapshot. The thirty-minute database lease fences stale attempts; each Workflow
   step returns only status and counts. Cold cover-download performance still
@@ -64,7 +64,7 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   the game-ID cursor enter Workflow results. `GAME_TRANSLATION_ENABLED` is true
   in hosted configurations and false locally; tests use a synthetic AI binding.
 - Minute maintenance cleans expired moderation notices and delivers at most 25
-  due notices through native Email Service. D1 leases fence acknowledgement and
+  due notices through native Email Service. Database leases fence acknowledgement and
   preserve recipient ordering. Workflow results contain counts only; private
   notice text and signed links are never step parameters or results.
 - The `deliver-browser-push` duty sends at most 25 leased browser-push deliveries
@@ -90,7 +90,7 @@ Local tests use no production data, account credentials or remote provider.
   from Wrangler configuration. Runtime types come from the pinned Workers types.
 - `pnpm --filter @my-tuums/jobs build` performs a Wrangler deployment dry run.
 - `pnpm --filter @my-tuums/jobs test:unit` builds and runs the real local Workflows
-  engine in Miniflare/workerd with D1 migrations and a Stream protocol fixture.
+  engine in Miniflare/workerd with committed Postgres migrations and a Stream protocol fixture.
   It covers native caption streams, publication, multi-batch pruning, the
   scheduled handler, deadline recovery and absence of HTTP access. It also runs
   a 5,000-game catalog plus upcoming rows with synthetic provider responses,
@@ -102,11 +102,11 @@ Local tests use no production data, account credentials or remote provider.
 
 The manual `pnpm games:sync [--remote --environment=preview|production]`
 administration command writes the same
-D1 game-sync intent shape as Cron. It takes its timestamp from D1 and relies on
+Postgres game-sync intent shape as Cron. It takes its timestamp from the database and relies on
 scheduled recovery for dispatch. It never invokes IGDB outside this Worker and
 its success means queued, not completed. Stable Workflow IDs and staged catalog
 fencing are unchanged. Local administrative requests need recovery connected to
-the same local D1 persistence. A remote request must select preview or
+the same local Postgres persistence. A remote request must select preview or
 production explicitly; each has its own scheduled recovery.
 
 ## Preview

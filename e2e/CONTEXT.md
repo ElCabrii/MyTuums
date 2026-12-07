@@ -33,7 +33,7 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
 | ------------------------------------------------ | --------------------- | ------------------------------------------------- |
 | Ports, synthetic identity or test resource names | `constants.ts`        | `playwright.config.ts`, Worker fixture            |
 | Local storage sharing or disposal                | `support/platform.ts` | backend startup, setup and worker fixture cleanup |
-| Fixture writes or reset                          | `support/db.ts`       | committed D1 schema, `global-setup.ts`            |
+| Fixture writes or reset                          | `support/db.ts`       | committed Postgres migrations, `global-setup.ts`  |
 | HTTP behavior                                    | `tests/api`           | native application boundary and runtime tests     |
 | Browser journey                                  | `tests/specs`         | `support/fixtures.ts` and the owning web feature  |
 
@@ -83,9 +83,8 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   Global setup resets once; each spec seeds unique content and owns its cleanup.
 - Use real HTTP signup when password acceptance matters. `setUserRole` is a
   fixture-only direct update; production role changes remain audited RPC calls.
-- Seed posts in batches of twenty: Drizzle binds five values per row, including
-  defaults, within D1's 100-parameter ceiling. Raw times
-  are epoch milliseconds, including notification backdating.
+- Seed posts in batches of twenty. Raw times are `Date` objects
+  (`timestamptz(3)`), including notification backdating.
 - Locators use roles, labels and structure; no `data-testid` attributes.
 - For optimistic controls, a persistence check waits for the final write response
   before reloading. Optimistic UI state alone does not mean the mutation queue

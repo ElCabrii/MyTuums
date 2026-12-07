@@ -1,7 +1,7 @@
 # Operations
 
-Production and preview run entirely on Cloudflare. The only environments are
-local, preview and production.
+Production and preview run on Cloudflare Workers with PlanetScale Postgres as
+the database. The only environments are local, preview and production.
 
 ## Resource identities
 
@@ -10,16 +10,16 @@ The checked-in Wrangler files are the source of truth (`wrangler.preview.jsonc`,
 (Ops), zone `mytuums.com` `e596b15a6c397986f91c737c156b7100`, Access team
 `https://mytuums.cloudflareaccess.com`.
 
-| Resource             | Preview                                                                                                                                                   | Production                                                  |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Public host          | `preview.mytuums.com` (behind Access)                                                                                                                     | `mytuums.com`, branding at `about.mytuums.com`              |
-| Workers              | `mytuums-preview-{app,jobs,link-fetcher}`                                                                                                                 | `mytuums-production-{app,jobs,link-fetcher,branding}`       |
-| Workflows (jobs)     | `mytuums-preview-{video,maintenance,game-sync}`                                                                                                           | `mytuums-production-{video,maintenance,game-sync}`          |
-| D1 (EU)              | `mytuums-preview` `c8ce4268-2a4c-4175-b574-93c1c45aac92`                                                                                                  | `mytuums-production` `e80d3f42-4fe5-41fb-90b7-32de79d25e0b` |
-| Runtime R2 (EU)      | `mytuums-preview-media`                                                                                                                                   | `mytuums-production-media`                                  |
-| Archive R2 (EU)      | `mytuums-preview-archive`                                                                                                                                 | `mytuums-production-archive`                                |
-| Stream namespace     | `mytuums-preview`                                                                                                                                         | `mytuums-production`                                        |
-| Access (application) | `32aef62f-57e1-4940-9def-c11c2a58e878`, policy `00c33257-20eb-4937-9869-62e52c7c695b`, audience `ACCESS_AUDIENCE` in `apps/server/wrangler.preview.jsonc` | none: `ACCESS_MODE=public` for the two fixed hosts          |
+| Resource             | Preview                                                                                                                                                   | Production                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Public host          | `preview.mytuums.com` (behind Access)                                                                                                                     | `mytuums.com`, branding at `about.mytuums.com`        |
+| Workers              | `mytuums-preview-{app,jobs,link-fetcher}`                                                                                                                 | `mytuums-production-{app,jobs,link-fetcher,branding}` |
+| Workflows (jobs)     | `mytuums-preview-{video,maintenance,game-sync}`                                                                                                           | `mytuums-production-{video,maintenance,game-sync}`    |
+| PlanetScale Postgres | branch `5cvdpl88im3b` on `aws-eu-central-1-2.pg.psdb.cloud`                                                                                               | branch `eab22b4uq5d1` on the same host                |
+| Runtime R2 (EU)      | `mytuums-preview-media`                                                                                                                                   | `mytuums-production-media`                            |
+| Archive R2 (EU)      | `mytuums-preview-archive`                                                                                                                                 | `mytuums-production-archive`                          |
+| Stream namespace     | `mytuums-preview`                                                                                                                                         | `mytuums-production`                                  |
+| Access (application) | `32aef62f-57e1-4940-9def-c11c2a58e878`, policy `00c33257-20eb-4937-9869-62e52c7c695b`, audience `ACCESS_AUDIENCE` in `apps/server/wrangler.preview.jsonc` | none: `ACCESS_MODE=public` for the two fixed hosts    |
 
 The archive buckets hold pre-Cloudflare data snapshots (they can contain sessions
 and verification capabilities). No Worker binds them and no cleanup job may. Mail
@@ -27,6 +27,11 @@ is sent by Cloudflare Email Service from `noreply@mytuums.com`. R2 API calls
 outside Wrangler must send `cf-r2-jurisdiction: eu`; a location hint is not enough.
 The archive buckets and Access ids are recorded from the retired migration
 records, not from code: re-verify them in the dashboard before relying on them.
+
+**History.** Preview and production ran on D1 until 2026-12-06. The production
+D1 export (`production-d1-2026-12-06.sql`, 58.6 MB) is kept outside the
+repository, and both D1 databases stay untouched until 2027-01-05; see
+[plan 003](../plans/003-postgres-switch.md#production-switch-2026-12-06-main-at-d3d84a0).
 
 ## Configuration
 
@@ -90,8 +95,8 @@ providers, so local development and CI cannot mutate preview or production.
 
 Production serves `mytuums.com` and `about.mytuums.com`. Preview serves
 `preview.mytuums.com` behind Cloudflare Access. Workers.dev and version preview
-URLs remain disabled. Each environment owns separate app/jobs Workers, D1,
-private EU R2, Stream namespace, Workflows, Durable Objects, and a private
+URLs remain disabled. Each environment owns separate app/jobs Workers, PlanetScale
+branch, private EU R2, Stream namespace, Workflows, Durable Objects, and a private
 rich-link Container. Cloudflare Email Service sends application mail.
 
 Hosted deployments normally run from GitHub Actions after an eligible push.
@@ -106,6 +111,8 @@ public Vite inputs (`VITE_GOOGLE_CLIENT_ID` and
 pnpm --filter @my-tuums/db deploy:preview --target=preview
 pnpm --filter @my-tuums/db deploy:preview --target=production
 ```
+
+Both targets deploy on Postgres; the command refuses a `--database` flag.
 
 The command derives the target origin and analytics build flag, builds the
 repository, deploys and verifies the link fetcher, applies the committed
@@ -150,20 +157,16 @@ pass for the exact pushed commit. `main` targets production and
 `release/**` targets preview. Deployments for each environment are serialized,
 and an in-progress push deployment is never cancelled halfway through. The
 repository Actions configuration requires a `CLOUDFLARE_API_TOKEN` secret with
-access to deploy the account's Workers, Container, Workflows, routes and D1
-migrations, plus a public `VITE_GOOGLE_CLIENT_ID` repository variable. Runtime
+access to deploy the account's Workers, Container, Workflows and routes, plus
+a public `VITE_GOOGLE_CLIENT_ID` repository variable. Runtime
 application secrets remain on their Workers in Cloudflare.
 
-Workers connect directly to PlanetScale's PgBouncer pool on port 6432 with TLS;
-Hyperdrive is not used. Measured from the placed preview Worker in Frankfurt
-against the same database, the Hyperdrive binding answered a connect in about
-5 ms then about 18-20 ms per query, even inside a transaction. A direct TLS
-connection to PgBouncer took 40-55 ms for connect plus the first query, then
-about 3 ms per query, for about 15 ms more CPU per request (TLS). Requests run
-3-17 queries (the ranked feed runs 17), so its database time fell from about
-330 ms to about 100 ms. Every connection used to send a `SET statement_timeout`
-too; that round trip is gone because a transaction pool cannot safely hold a
-session setting.
+Workers connect directly to PlanetScale's PgBouncer pool on port 6432 with TLS.
+Hyperdrive is not used: measured from the placed preview Worker, the direct
+pooled connection answered each query in about 3 ms where the Hyperdrive binding
+took 18-20 ms (full numbers in [postgres-design](postgres-design.md#connections)).
+Because pg-cloudflare's socket has no `cork`, `packages/db/src/socket-cork.ts`
+adds it, joining each query's protocol messages into one write.
 
 The app and jobs Workers read one secret, `DATABASE_URL`: the app login's
 PgBouncer URL, never the migration login. Set it on both Workers, piping the
@@ -195,11 +198,6 @@ pscale branch resize mytuums <branch> --parameters pgbouncer.query_timeout=30 \
 
 Both branches (`preview`, `main`) have it since 2026-12-05. The client keeps its
 own query timer (10 s app, 30 s jobs).
-
-After production runs on the direct pool, the two old Hyperdrive configurations
-(`mytuums-preview-db` and `mytuums-db`) can be deleted with
-`wrangler hyperdrive delete` or from the Cloudflare dashboard. Nothing reads
-them any more.
 
 Releases apply incremental committed migrations only; see
 [Migrations](#migrations).
@@ -260,7 +258,7 @@ integration after deployment.
 
 ## Migrations
 
-Schema changes use generated and committed D1 migrations:
+Schema changes use generated and committed Postgres migrations:
 
 ```bash
 pnpm db:generate
@@ -268,21 +266,9 @@ pnpm --filter @my-tuums/db db:check
 pnpm db:test:setup
 ```
 
-Apply migrations locally by default, or select one hosted environment
-explicitly:
-
-```bash
-pnpm db:migrate
-pnpm db:migrate --remote --environment=preview
-pnpm db:migrate --remote --environment=production
-```
-
-The maintenance adapter refuses `--remote` for local and refuses preview or
-production without `--remote`. It validates the exact app/D1/R2 tuple before
-opening bindings and never loads `.env`. Migrations use Drizzle's committed
-ledger and run before deployment, never at Worker startup.
-
-Postgres maintenance uses the migration login's direct address in
+Migrations use Drizzle's committed ledger and run before deployment, never at
+Worker startup. Locally, point `DATABASE_URL` at the loopback development
+database; hosted environments use the migration login's direct address in
 `MIGRATION_DATABASE_URL` (never printed). Apply the committed Postgres
 migrations, then grant the app login and record the environment marker:
 
@@ -310,9 +296,7 @@ Every database change must also work with the previous application version:
 add tables, columns, indexes and triggers first and remove them in a later
 release, so a mixed rollout during the deploy keeps both versions working. If a
 deploy fails after migrations were applied, fix the cause and rerun the
-deployment; never undo a schema change by hand. D1 applies all waiting migrations
-together or none. A failed run reports only a SQLite error code, never the file or
-SQL.
+deployment; never undo a schema change by hand.
 
 ## Observability
 
@@ -325,11 +309,11 @@ request IDs. Unexpected oRPC procedure failures add one `api_failed` event with
 the matched procedure path and the error class name; messages, SQL and caller
 values stay out.
 
-`/live` answers process liveness without touching D1; `/health` checks the
-environment's D1 connection. Production serves both publicly; preview serves both
-behind the same Access policy as the application. Use Cloudflare Workers logs,
-Workflow instance state, D1 metrics, R2 metrics and Stream status for hosted
-diagnosis.
+`/live` answers process liveness without touching the database; `/health` checks
+the environment's Postgres connection. Production serves both publicly; preview
+serves both behind the same Access policy as the application. Use Cloudflare
+Workers logs, Workflow instance state, PlanetScale branch insights, R2 metrics and
+Stream status for hosted diagnosis.
 
 ## CI checks
 
@@ -419,9 +403,9 @@ present. Promotion remains bootstrap-only after the first admin exists, and
 founder grants enforce the three-holder cap atomically.
 
 Retain exports and recovery artifacts outside the repository because they can
-contain sessions and verification capabilities. D1 recovery does not restore
-R2 objects, Stream videos, Workflow history or Durable Object state; coordinate
-those systems before allowing writes to a restored database.
+contain sessions and verification capabilities. A database restore does not
+bring back R2 objects, Stream videos, Workflow history or Durable Object state;
+coordinate those systems before allowing writes to a restored database.
 
 ### Write maintenance mode
 
@@ -438,7 +422,7 @@ reopen writes by falling back to the committed default (`off`), and a secret
 cannot silently keep the site read-only afterwards.
 
 ```bash
-# On, during the D1-to-Postgres copy.
+# On, while writes must stay blocked (copy, incident).
 pnpm --filter @my-tuums/db deploy:preview --target=preview --maintenance=writes-blocked
 
 # Off, when the copy and its checks pass (the default).
@@ -450,6 +434,6 @@ Use `--target=production` for production.
 ## Browser push delivery
 
 Browser notifications use the existing minute maintenance Workflow and session-bound
-D1 subscriptions. Configure the environment's VAPID secrets before enabling the
+subscriptions stored in Postgres. Configure the environment's VAPID secrets before enabling the
 feature; see [browser notification operations](browser-notifications.md#configuration-and-rollout)
 for generation, rollout order, retries and hosted-device verification.
