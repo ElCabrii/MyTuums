@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
+import type { Workflow } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { createPgPool } from "@my-tuums/db/pg";
 import {
@@ -127,6 +128,47 @@ describe.skipIf(!reachable)("Postgres development stack", () => {
         body: JSON.stringify({ json: {} }),
       });
       expect(rpc.status).toBe(200);
+
+      // One loopback maintenance run cleans media debt across the app/jobs stack.
+      const bucket = await platform.runtime.getR2Bucket("MEDIA", "development-app");
+      const key = `posts/localdev/${crypto.randomUUID()}/${crypto.randomUUID()}.webp`;
+      await bucket.put(key, "local disposable image");
+      const intentPool = createPgPool(developmentDatabaseUrl(adminUrl));
+      try {
+        await intentPool.query(
+          `insert into media_intent (id, scope, kind, paths, ready_at)
+           values ($1, 'local-test', 'cleanup', $2::text[], to_timestamp(0))`,
+          [crypto.randomUUID(), [`/media/${key}`]],
+        );
+        expect(
+          Number(
+            (await intentPool.query<{ n: number }>("select count(*)::int as n from media_intent"))
+              .rows[0]?.n,
+          ),
+        ).toBe(1);
+      } finally {
+        await intentPool.end();
+      }
+      const cleanup = await platform.runtime.dispatchFetch(
+        "http://localhost:3001/__dev/maintenance",
+        { method: "POST", headers: { "x-mytuums-local-dev": "1" } },
+      );
+      expect(cleanup.status).toBe(202);
+      const { id } = z.object({ id: z.string() }).parse(await cleanup.json());
+      const bindings = await platform.runtime.getBindings<{
+        MAINTENANCE_WORKFLOW: Workflow<{ entityId: string }>;
+      }>("development-app");
+      const instance = await bindings.MAINTENANCE_WORKFLOW.get(id);
+      await expect
+        .poll(async () => (await instance.status()).status, { timeout: 20_000 })
+        .toBe("complete");
+      expect(Boolean(await bucket.head(key))).toBe(false);
+      const checkPool = createPgPool(developmentDatabaseUrl(adminUrl));
+      try {
+        expect((await checkPool.query("select * from media_intent")).rows).toEqual([]);
+      } finally {
+        await checkPool.end();
+      }
 
       const pool = createPgPool(developmentDatabaseUrl(adminUrl));
       let games = 0;

@@ -43,6 +43,14 @@ export async function createPgWorker(
     },
   );
   const contents = await readFile(join(output, "index.js"), "utf8");
+  // The shipped module inputs, from Wrangler's own sourcemap — the Postgres
+  // equivalent of the D1 suite's esbuild metafile check.
+  // SAFETY: Wrangler's own sourcemap output carries a `sources` array of the
+  // bundled module paths; anything else is ignored by the Array.isArray check.
+  const map = JSON.parse(await readFile(join(output, "index.js.map"), "utf8")) as {
+    sources?: unknown;
+  };
+  const bundleInputs = (Array.isArray(map.sources) ? map.sources : []).map(String);
   const variables = {
     WEB_ORIGIN: "https://mytuums.com",
     ACCESS_TEAM_DOMAIN: "https://mytuums.cloudflareaccess.com",
@@ -143,6 +151,7 @@ export async function createPgWorker(
   await media.put("environment.json", JSON.stringify({ environment: "production" }));
   return {
     database,
+    bundleInputs,
     async fetch(path: string, init?: Parameters<typeof runtime.dispatchFetch>[1]) {
       return runtime.dispatchFetch(`https://mytuums.com${path}`, init);
     },

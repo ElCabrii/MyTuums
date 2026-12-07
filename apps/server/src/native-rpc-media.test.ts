@@ -91,6 +91,11 @@ function client(cookie: string) {
 }
 
 it("runs real multipart RPC uploads, Postgres visibility, R2 delivery and cleanup in workerd", async () => {
+  // The D1 suite's esbuild-metafile check, ported to Wrangler's sourcemap: no
+  // provider SDK or image/HTTP library may ship inside the Worker bundle.
+  expect(
+    worker.bundleInputs.filter((name) => /node_modules\/(?:@aws-sdk|sharp|undici)\//.test(name)),
+  ).toEqual([]);
   expect((await worker.fetchOrigin("https://alternate.workers.dev/login")).status).toBe(404);
   const shell = await worker.fetch("/login");
   expect(shell.status).toBe(200);
@@ -164,7 +169,9 @@ it("runs real multipart RPC uploads, Postgres visibility, R2 delivery and cleanu
       display: file(),
     }),
   ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-  // Only the bucket's environment marker remains, as in the D1 run's empty bucket.
+  // The empty-bucket expectation, unchanged: the harness writes exactly one
+  // identity marker object, so filter that key out and require everything
+  // else to be gone — any other unexpected object still fails.
   expect(Object.keys(await worker.listMedia()).filter((key) => key !== "environment.json")).toEqual(
     [],
   );

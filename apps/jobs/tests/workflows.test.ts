@@ -6,15 +6,23 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Miniflare, Response as LocalResponse } from "miniflare";
-import { describe, expect, it } from "vitest";
-import type { Workflow } from "@cloudflare/workers-types";
-
-import { createPgAppRole, createPgTestDatabase } from "@my-tuums/db/pg/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { R2Bucket, Workflow, WorkflowInstance } from "@cloudflare/workers-types";
+import { createR2Storage } from "@my-tuums/api/r2-storage";
+import { createAppealTokenSigner } from "@my-tuums/api/cloudflare-jobs-pg";
+import {
+  createPgAppRole,
+  createPgTestDatabase,
+  type PgAppRole,
+  type PgTestDatabase,
+} from "@my-tuums/db/pg/testing";
 
 /**
- * The Postgres Workflow classes, run in workerd exactly like the D1 suite:
- * the real bundle, the real Workflow engine and a real local Postgres through
- * nodejs_compat. The test skips only when nothing is listening on 55432.
+ * The Postgres port of the former D1 Workflow suite: the real bundle, the real
+ * Workflow engine and a real local Postgres through nodejs_compat, one shared
+ * runtime and database for the whole file exactly like the D1 original. Only
+ * setup and seeding use SQL; every expected value is unchanged. The suite
+ * skips when nothing is listening on the Postgres admin port.
  */
 
 const appsJobs = fileURLToPath(new URL("..", import.meta.url));
@@ -35,235 +43,542 @@ function listening(): Promise<boolean> {
 
 const reachable = await listening();
 
-const streamFixture = `
-import { WorkerEntrypoint, RpcTarget } from "cloudflare:workers";
-class Video extends RpcTarget {
-  constructor(uid, creator) { super(); this.uid = uid; this.creator = creator; }
-  async details() {
-    return { id: this.uid, creator: this.creator, requireSignedURLs: true,
-      uploaded: "2026-09-10T00:00:00Z", readyToStream: true,
-      status: { state: "ready" }, duration: 6, input: { width: 640, height: 360 } };
+// Wrangler needs a config file on disk; write a minimal one per entry.
+async function buildEntry(name: string, entry: string): Promise<string> {
+  const outDir = join(tmpdir(), `mytuums-pg-jobs-${name}-${randomUUID()}`);
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  await mkdir(outDir, { recursive: true });
+  const config = join(outDir, "wrangler.jsonc");
+  await writeFile(
+    config,
+    JSON.stringify({
+      name: `pg-jobs-${name}-test`,
+      main: entry,
+      compatibility_date: "2026-09-10",
+      compatibility_flags: ["nodejs_compat"],
+    }),
+  );
+  execFileSync(
+    "pnpm",
+    ["exec", "wrangler", "deploy", "--dry-run", "--outdir", outDir, "--config", config],
+    { cwd: appsJobs, stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
+  );
+  return readFile(join(outDir, `${name}.js`), "utf8");
+}
+
+const bundle = reachable
+  ? await buildEntry("index", fileURLToPath(new URL("../src/index.ts", import.meta.url)))
+  : "";
+const streamFixture = reachable
+  ? await buildEntry(
+      "pg-stream-fixture",
+      fileURLToPath(new URL("./pg-stream-fixture.ts", import.meta.url)),
+    )
+  : "";
+
+// Failing duties must surface immediately instead of waiting out production
+// retry delays; only the retry policy changes. The translation model cannot
+// cross RPC with an AbortSignal at this compatibility date, so it is adapted
+// in process — the real Workflow is preserved.
+const jobsFixture = `
+import { GameSyncWorkflow as CatalogWorkflow, MaintenanceWorkflow as BaseMaintenance } from "./jobs.js";
+export { default, VideoWorkflow } from "./jobs.js";
+export class MaintenanceWorkflow extends BaseMaintenance {
+  run(event, step) {
+    const immediate = {
+      do: (name, ...rest) => {
+        const callback = rest.pop();
+        return step.do(name, { ...rest[0], retries: { limit: 0, delay: 0 } }, callback);
+      },
+    };
+    return super.run(event, immediate);
   }
 }
-export default class StreamFixture extends WorkerEntrypoint {
-  video(uid) { return new Video(uid, this.env.CREATOR); }
-  async send(message) { return { messageId: "synthetic" }; }
-  async run() { return { translated_text: "Traduit" }; }
+export class GameSyncWorkflow extends CatalogWorkflow {
+  constructor(ctx, env) {
+    super(ctx, { ...env, AI: { run: (model, input) => env.AI.run(model, input) } });
+  }
 }
 `;
 
-describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
-  it("runs the video and maintenance Workflows against local Postgres", async () => {
-    const outDir = join(tmpdir(), `mytuums-pg-jobs-${randomUUID()}`);
-    execFileSync(
-      "pnpm",
-      ["exec", "wrangler", "deploy", "--dry-run", "--outdir", outDir, "--config", "wrangler.jsonc"],
-      { cwd: appsJobs, stdio: "pipe" },
-    );
-    const bundle = await readFile(join(outDir, "index.js"), "utf8");
+const appealSecret = "synthetic-appeal-secret-at-least-32-characters";
 
-    const database = await createPgTestDatabase();
-    const appRole = await createPgAppRole(database);
-    const mediaBucket = `mytuums_${randomUUID()}_test`;
-    const author = randomUUID();
-    const videoId = randomUUID();
-    const postId = randomUUID();
-    await database.pool.query(
-      `insert into "user" (id, name, email, email_verified, username)
-       values ($1, $1, $1 || '@example.test', true, $1)`,
-      [author],
-    );
-    await database.pool.query(
-      `insert into video (id, author_id, state, byte_size, stream_creator_id, stream_uid, expires_at)
-       values ($1, $2, 'queued', 10, $3, $4, now() + interval '30 minutes')`,
-      [videoId, author, `mytuums-test:${videoId}`, videoId.replaceAll("-", "")],
-    );
-    await database.pool.query(
-      `insert into video_submission (video_id, author_id, post_id, content, is_private)
-       values ($1, $2, $3, 'From a Postgres Workflow', false)`,
-      [videoId, author, postId],
-    );
-    const runtime = new Miniflare({
-      workers: [
-        {
-          config: {
-            type: "worker",
-            name: "pg-jobs",
-            compatibilityDate: "2026-09-10",
-            compatibilityFlags: ["nodejs_compat"],
-            manifest: {
-              mainModule: "index.js",
-              modules: { "index.js": { type: "esm", contents: bundle } },
-            },
-            env: {
-              DATABASE_URL: { type: "json", value: appRole.url },
-              MEDIA: { type: "r2", name: mediaBucket, jurisdiction: "eu" },
-              STREAM: { type: "worker", worker: "stream-fixture" },
-              EMAIL: { type: "worker", worker: "stream-fixture" },
-              AI: { type: "worker", worker: "stream-fixture" },
-              GAME_TRANSLATION_ENABLED: { type: "json", value: "false" },
-              WEB_ORIGIN: { type: "json", value: "https://preview.mytuums.com" },
-              EMAIL_FROM: { type: "json", value: "noreply@mytuums.com" },
-              APPEAL_TOKEN_SECRET: {
-                type: "json",
-                value: "synthetic-appeal-secret-at-least-32-chars",
-              },
-              STREAM_NAMESPACE: { type: "json", value: "mytuums-test" },
-              CLOUDFLARE_ACCOUNT_ID: { type: "json", value: "a".repeat(32) },
-              STREAM_API_TOKEN: { type: "json", value: "synthetic-test-token" },
-              IGDB_CLIENT_ID: { type: "json", value: "synthetic-client" },
-              IGDB_CLIENT_SECRET: { type: "json", value: "synthetic-secret" },
-              VIDEO_WORKFLOW: {
-                type: "workflow",
-                name: "video-pg-test",
-                worker: "pg-jobs",
-                exportName: "VideoWorkflow",
-              },
-              MAINTENANCE_WORKFLOW: {
-                type: "workflow",
-                name: "maintenance-pg-test",
-                worker: "pg-jobs",
-                exportName: "MaintenanceWorkflow",
-              },
-              GAME_SYNC_WORKFLOW: {
-                type: "workflow",
-                name: "games-pg-test",
-                worker: "pg-jobs",
-                exportName: "GameSyncWorkflow",
-              },
+let runtime: Miniflare | undefined;
+let database: PgTestDatabase | undefined;
+let appRole: PgAppRole | undefined;
+let workflows: {
+  MEDIA: R2Bucket;
+  VIDEO_WORKFLOW: Workflow<{ entityId: string }>;
+  MAINTENANCE_WORKFLOW: Workflow<{ entityId: string }>;
+  GAME_SYNC_WORKFLOW: Workflow<{ entityId: string }>;
+};
+
+if (reachable) {
+  database = await createPgTestDatabase();
+  // The fixture's caption/mail tables, created before the app role so its
+  // grants cover them.
+  await database.pool.query(
+    "create table test_caption (uid text primary key, language text, body text)",
+  );
+  await database.pool.query("create table test_email (recipient text, subject text, body text)");
+  appRole = await createPgAppRole(database);
+  const mediaBucket = `mytuums_${randomUUID()}_test`;
+  runtime = new Miniflare({
+    unsafeTriggerHandlers: true,
+    workers: [
+      {
+        config: {
+          type: "worker",
+          name: "jobs",
+          compatibilityDate: "2026-09-10",
+          compatibilityFlags: ["nodejs_compat"],
+          manifest: {
+            mainModule: "index.js",
+            modules: {
+              "index.js": { type: "esm", contents: jobsFixture },
+              "jobs.js": { type: "esm", contents: bundle },
             },
           },
-          dev: {
-            outboundService: {
-              type: "fetcher",
-              async handler(request) {
-                const url = new URL(request.url);
-                if (url.hostname === "id.twitch.tv")
-                  return LocalResponse.json({ access_token: "synthetic-token", expires_in: 3600 });
-                if (url.hostname === "api.twitch.tv") {
-                  const offset = Number(url.searchParams.get("after") ?? 0);
-                  return LocalResponse.json({
-                    data: Array.from({ length: 100 }, (_, index) => ({
-                      id: String(offset + index + 1),
-                      name: `Game ${offset + index + 1}`,
-                      box_art_url: "",
-                      igdb_id: String(offset + index + 1),
-                    })),
-                    pagination: offset < 900 ? { cursor: String(offset + 100) } : {},
-                  });
-                }
-                if (url.hostname === "images.igdb.com")
-                  return new LocalResponse(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), {
-                    headers: { "content-type": "image/jpeg" },
-                  });
-                if (url.hostname === "api.igdb.com") {
-                  const query = await request.text();
-                  if (url.pathname === "/v4/popularity_primitives") {
-                    const offset = Number(/offset (\d+)/.exec(query)?.[1] ?? 0);
-                    return LocalResponse.json(
-                      Array.from({ length: 500 }, (_, index) => ({
-                        game_id: 1001 + offset + index,
-                      })),
-                    );
-                  }
-                  const ids = /where id = \(([^)]+)\)/.exec(query)?.[1];
+          env: {
+            DATABASE_URL: { type: "json", value: appRole.url },
+            MEDIA: { type: "r2", name: mediaBucket, jurisdiction: "eu" },
+            STREAM: { type: "worker", worker: "stream-fixture" },
+            EMAIL: { type: "worker", worker: "stream-fixture" },
+            AI: { type: "worker", worker: "stream-fixture" },
+            GAME_TRANSLATION_ENABLED: { type: "json", value: "true" },
+            WEB_ORIGIN: { type: "json", value: "https://preview.mytuums.com" },
+            EMAIL_FROM: { type: "json", value: "noreply@mytuums.com" },
+            APPEAL_TOKEN_SECRET: { type: "json", value: appealSecret },
+            STREAM_NAMESPACE: { type: "json", value: "mytuums-test" },
+            CLOUDFLARE_ACCOUNT_ID: { type: "json", value: "a".repeat(32) },
+            STREAM_API_TOKEN: { type: "json", value: "synthetic-test-token" },
+            IGDB_CLIENT_ID: { type: "json", value: "synthetic-client" },
+            IGDB_CLIENT_SECRET: { type: "json", value: "synthetic-secret" },
+            VIDEO_WORKFLOW: {
+              type: "workflow",
+              name: "video-test",
+              worker: "jobs",
+              exportName: "VideoWorkflow",
+            },
+            MAINTENANCE_WORKFLOW: {
+              type: "workflow",
+              name: "maintenance-test",
+              worker: "jobs",
+              exportName: "MaintenanceWorkflow",
+            },
+            GAME_SYNC_WORKFLOW: {
+              type: "workflow",
+              name: "games-test",
+              worker: "jobs",
+              exportName: "GameSyncWorkflow",
+            },
+          },
+        },
+        dev: {
+          outboundService: {
+            type: "fetcher",
+            async handler(request) {
+              const url = new URL(request.url);
+              if (url.hostname === "id.twitch.tv")
+                return LocalResponse.json({ access_token: "synthetic-token", expires_in: 3600 });
+              if (url.hostname === "api.twitch.tv") {
+                const offset = Number(url.searchParams.get("after") ?? 0);
+                return LocalResponse.json({
+                  data: Array.from({ length: 100 }, (_, index) => ({
+                    id: String(offset + index + 1),
+                    name: `Game ${offset + index + 1}`,
+                    box_art_url: "",
+                    igdb_id: String(offset + index + 1),
+                  })),
+                  pagination: offset < 900 ? { cursor: String(offset + 100) } : {},
+                });
+              }
+              if (url.hostname === "images.igdb.com")
+                return new LocalResponse(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0, 16]), {
+                  headers: { "content-type": "image/jpeg" },
+                });
+              if (url.hostname === "api.igdb.com") {
+                const query = await request.text();
+                if (url.pathname === "/v4/popularity_primitives") {
+                  const offset = Number(/offset (\d+)/.exec(query)?.[1] ?? 0);
                   return LocalResponse.json(
-                    ids
-                      ? ids
-                          .split(",")
-                          .map(Number)
-                          .map((id) => ({
-                            id,
-                            name: `Game ${id}`,
-                            slug: `game-${id}`,
-                            summary: null,
-                            genres: [],
-                            platforms: [],
-                            cover: null,
-                          }))
-                      : Array.from({ length: 100 }, (_, index) => ({ id: 5001 + index })),
+                    Array.from({ length: 500 }, (_, index) => ({ game_id: 1001 + offset + index })),
                   );
                 }
-                return new LocalResponse(null, { status: 502 });
-              },
+                const ids = /where id = \(([^)]+)\)/.exec(query)?.[1];
+                return LocalResponse.json(
+                  ids
+                    ? ids
+                        .split(",")
+                        .map(Number)
+                        .map((id) => ({
+                          id,
+                          name: `Game ${id}`,
+                          slug: `game-${id}`,
+                          summary:
+                            id === 1
+                              ? "Explore a fantasy world."
+                              : id === 2
+                                ? "A failed description."
+                                : null,
+                          genres: [],
+                          platforms: [],
+                          cover: id === 1 ? { image_id: "cover1" } : null,
+                        }))
+                    : Array.from({ length: 100 }, (_, index) => ({ id: 5001 + index })),
+                );
+              }
+              // Fail closed: the test has no route to the external network.
+              return new LocalResponse(null, { status: 502 });
             },
           },
         },
-        {
-          config: {
-            type: "worker",
-            name: "stream-fixture",
-            compatibilityDate: "2026-09-10",
-            manifest: {
-              mainModule: "index.js",
-              modules: { "index.js": { type: "esm", contents: streamFixture } },
-            },
-            env: { CREATOR: { type: "json", value: `mytuums-test:${videoId}` } },
+      },
+      {
+        config: {
+          type: "worker",
+          name: "stream-fixture",
+          compatibilityDate: "2026-09-10",
+          compatibilityFlags: ["nodejs_compat"],
+          manifest: {
+            mainModule: "index.js",
+            modules: { "index.js": { type: "esm", contents: streamFixture } },
           },
+          env: { DATABASE_URL: { type: "json", value: appRole.url } },
         },
+      },
+    ],
+  });
+}
+
+afterAll(async () => {
+  await runtime?.dispose();
+  if (database) await database.drop();
+  if (appRole) await appRole.drop();
+});
+
+beforeAll(async () => {
+  if (!reachable || !runtime || !database) return;
+  await runtime.ready;
+  // The hosted-entry identity check: the database and bucket must both say preview.
+  await database.pool.query(
+    `insert into environment_identity (id, environment) values (true, 'preview')
+     on conflict (id) do update set environment = excluded.environment`,
+  );
+  const media = await runtime.getR2Bucket("MEDIA", "jobs");
+  await media.put("environment.json", JSON.stringify({ environment: "preview" }));
+  workflows = await runtime.getBindings<{
+    MEDIA: R2Bucket;
+    VIDEO_WORKFLOW: Workflow<{ entityId: string }>;
+    MAINTENANCE_WORKFLOW: Workflow<{ entityId: string }>;
+    GAME_SYNC_WORKFLOW: Workflow<{ entityId: string }>;
+  }>("jobs");
+});
+
+const pool = () => database!.pool;
+async function rows<T>(text: string, values?: unknown[]): Promise<T[]> {
+  // SAFETY: every caller passes the concrete row shape of its own query; pg's
+  // generic is bypassed so the anti-slop rules keep a concrete value type.
+  return (await pool().query(text, values)).rows as T[];
+}
+
+async function completed(instance: WorkflowInstance) {
+  await expect
+    .poll(async () => (await instance.status()).status, { timeout: 20_000 })
+    .toBe("complete");
+  return instance.status();
+}
+
+describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
+  it("recovers a committed moderation notice through the maintenance Workflow", async () => {
+    const userId = randomUUID();
+    const sourceId = randomUUID();
+    const recipient = `${userId}@example.test`;
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, $3, true)`,
+      [userId, recipient, "Synthetic mail recipient"],
+    );
+    await pool().query(
+      `insert into moderation_email (id, source_id, user_id, locale, content)
+       values ($1, $2, $3, 'fr', $4::jsonb)`,
+      [
+        randomUUID(),
+        sourceId,
+        userId,
+        JSON.stringify({
+          kind: "post_removed",
+          postText: "Synthetic committed post",
+          attachmentCount: 0,
+          reason: "spam",
+        }),
       ],
+    );
+    const id = `recover-${Date.now()}`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    expect((await completed(instance)).output).toEqual({ jobId: id });
+    const messages = await rows<{ subject: string; body: string }>(
+      "select subject, body from test_email where recipient = $1",
+      [recipient],
+    );
+    expect(messages).toHaveLength(1);
+    expect(messages[0].body).toContain("Synthetic committed post");
+    expect(messages[0].body).toContain("Votre publication");
+    expect(messages[0].body).toContain("https://preview.mytuums.com/appeal?token=");
+    const capability = /\/appeal\?token=([A-Za-z0-9_.-]+)/.exec(messages[0].body)?.[1];
+    expect(capability).toBeDefined();
+    expect(await createAppealTokenSigner(appealSecret).verify(capability!)).toMatchObject({
+      actionId: sourceId,
+      userId,
+      purpose: "appeal",
     });
-    try {
-      await runtime.ready;
-      await database.pool.query(
-        `insert into environment_identity (id, environment) values (true, 'preview')
-         on conflict (id) do update set environment = excluded.environment`,
-      );
-      const media = await runtime.getR2Bucket("MEDIA", "pg-jobs");
-      await media.put("environment.json", JSON.stringify({ environment: "preview" }));
-      const workflows = await runtime.getBindings<{
-        VIDEO_WORKFLOW: Workflow<{ entityId: string }>;
-        MAINTENANCE_WORKFLOW: Workflow<{ entityId: string }>;
-        GAME_SYNC_WORKFLOW: Workflow<{ entityId: string }>;
-      }>("pg-jobs");
+    expect(await rows("select * from moderation_email where user_id = $1", [userId])).toEqual([]);
+    await instance.restart();
+    await completed(instance);
+    expect(
+      (
+        await rows<{ count: number }>(
+          "select count(*)::int as count from test_email where recipient = $1",
+          [recipient],
+        )
+      )[0]?.count,
+    ).toBe(1);
+  }, 30_000);
 
-      const video = await workflows.VIDEO_WORKFLOW.create({
-        id: `video-${videoId}`,
-        params: { entityId: videoId },
-      });
-      await expect
-        .poll(async () => (await video.status()).status, { timeout: 30_000 })
-        .toBe("complete");
-      expect(
-        await database.pool
-          .query<{ state: string; post_id: string | null }>(
-            "select state, post_id from video where id = $1",
-            [videoId],
-          )
-          .then((result) => result.rows[0]),
-      ).toMatchObject({ state: "published", post_id: postId });
-      expect(
-        await database.pool
-          .query<{ content: string }>("select content from post where id = $1", [postId])
-          .then((result) => result.rows[0]),
-      ).toMatchObject({ content: "From a Postgres Workflow" });
+  it("executes the bundled video Workflow against Postgres and a native stream through RPC", async () => {
+    const authorId = randomUUID();
+    const id = randomUUID();
+    const postId = randomUUID();
+    const caption = "WEBVTT\n\n00:00.000 --> 00:01.000\nPrivate caption body";
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, $3, true)`,
+      [authorId, `${authorId}@example.test`, "Synthetic author"],
+    );
+    await pool().query(
+      `insert into video (id, author_id, state, byte_size, stream_creator_id, stream_uid, expires_at)
+       values ($1, $2, 'queued', 10, $3, $4, $5)`,
+      [
+        id,
+        authorId,
+        `mytuums-test:${id}`,
+        id.replaceAll("-", ""),
+        new Date(Date.now() + 1_800_000),
+      ],
+    );
+    await pool().query(
+      `insert into video_submission (video_id, author_id, post_id, content, is_private, caption, caption_language)
+       values ($1, $2, $3, $4, true, $5, 'en')`,
+      [id, authorId, postId, "Private workflow post", caption],
+    );
+    const instance = await workflows.VIDEO_WORKFLOW.create({
+      id: `video-${id}`,
+      params: { entityId: id },
+    });
+    expect((await completed(instance)).output).toEqual({ videoId: id });
+    expect(
+      await rows<{ content: string; is_private: boolean }>("select content, is_private from post"),
+    ).toMatchObject([{ content: "Private workflow post", is_private: true }]);
+    const videoRow = (
+      await rows<{ state: string; post_id: string | null }>(
+        "select state, post_id from video where id = $1",
+        [id],
+      )
+    )[0];
+    expect(videoRow).toMatchObject({ state: "published", post_id: postId });
+    expect(await rows<{ id: string }>("select id from post where id = $1", [postId])).toMatchObject(
+      [{ id: postId }],
+    );
+    expect(await rows("select * from video_submission")).toHaveLength(0);
+    // The caption rows the D1 suite read through D1 bindings, read the Postgres way.
+    expect(
+      await rows<{ language: string; body: string }>("select language, body from test_caption"),
+    ).toMatchObject([{ language: "en", body: caption }]);
+  }, 30_000);
 
-      const maintenanceId = `recover-${Date.now()}`;
-      const maintenance = await workflows.MAINTENANCE_WORKFLOW.create({
-        id: maintenanceId,
-        params: { entityId: maintenanceId },
-      });
-      await expect
-        .poll(async () => (await maintenance.status()).status, { timeout: 60_000 })
-        .toBe("complete");
+  it("executes bounded pruning without deleting moderation notices", async () => {
+    const authorId = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, $3, true)`,
+      [authorId, `${authorId}@example.test`, "Synthetic recipient"],
+    );
+    await pool().query(
+      `insert into notification (id, recipient_id, type, video_id, created_at)
+       select value, $1, 'video_failed', value, to_timestamp(0) from json_array_elements_text($2::json)`,
+      [authorId, JSON.stringify(Array.from({ length: 251 }, () => randomUUID()))],
+    );
+    const [action] = await rows<{ id: string }>(
+      `insert into moderation_action (id, action, actor_id, target_type, target_id, reason, details)
+       values ($1, 'user_banned', $2, 'user', $3, 'Synthetic moderation', '{}'::jsonb) returning id`,
+      [randomUUID(), authorId, authorId],
+    );
+    await pool().query(
+      `insert into notification (id, recipient_id, type, action_id, created_at)
+       values ($1, $2, 'moderation', $3, to_timestamp(0))`,
+      [randomUUID(), authorId, action.id],
+    );
+    const id = `prune-${Date.now()}-0`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    expect((await completed(instance)).output).toEqual({ jobId: id });
+    expect(await rows<{ type: string }>("select type from notification")).toMatchObject([
+      { type: "moderation" },
+    ]);
+  }, 30_000);
 
-      const gamesId = `games-${Date.now()}`;
-      const games = await workflows.GAME_SYNC_WORKFLOW.create({
-        id: gamesId,
-        params: { entityId: gamesId },
-      });
-      await expect
-        .poll(async () => (await games.status()).status, { timeout: 240_000 })
-        .toBe("complete");
-      expect(
-        await database.pool
-          .query<{ n: number }>("select count(*)::int as n from game")
-          .then((result) => result.rows[0].n),
-      ).toBeGreaterThan(0);
-    } finally {
-      await runtime.dispose();
-      await database.drop();
-      await appRole.drop();
-    }
+  it("does not expose an HTTP handler", async () => {
+    const worker = await runtime!.getWorker("jobs");
+    await expect(worker.fetch("https://jobs.test/")).rejects.toThrow("does not export a fetch()");
+  });
+
+  it("runs Cron dispatch, deadline recovery and Monday pruning through the scheduled entrypoint", async () => {
+    const authorId = randomUUID();
+    const id = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, $3, true)`,
+      [authorId, `${authorId}@example.test`, "Synthetic overdue author"],
+    );
+    await pool().query(
+      `insert into video (id, author_id, state, byte_size, stream_creator_id, stream_uid, expires_at)
+       values ($1, $2, 'queued', 10, $3, $4, $5)`,
+      [id, authorId, `mytuums-test:${id}`, id.replaceAll("-", ""), new Date(0)],
+    );
+    await pool().query(
+      `insert into video_submission (video_id, author_id, post_id, content, is_private)
+       values ($1, $2, $3, 'Overdue private submission', true)`,
+      [id, authorId, randomUUID()],
+    );
+    await pool().query(`insert into job_intent (id, kind, entity_id) values ($1, 'video', $2)`, [
+      `video-${id}`,
+      id,
+    ]);
+    const monday = new Date("2026-09-14T04:00:00.000Z");
+    const worker = await runtime!.getWorker("jobs");
+    expect(await worker.scheduled({ scheduledTime: monday, cron: "* * * * *" })).toMatchObject({
+      outcome: "ok",
+    });
+    await completed(await workflows.VIDEO_WORKFLOW.get(`video-${id}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${monday.getTime()}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`prune-${monday.getTime()}-0`));
+    expect(
+      await rows<{ state: string }>("select state from video where id = $1", [id]),
+    ).toMatchObject([{ state: "failed" }]);
+    expect(await rows("select * from notification where video_id = $1", [id])).toHaveLength(1);
+    expect(await rows("select * from job_intent")).toHaveLength(3);
+    expect(await worker.scheduled({ scheduledTime: monday, cron: "* * * * *" })).toMatchObject({
+      outcome: "ok",
+    });
+    expect(await rows("select * from job_intent")).toHaveLength(0);
+  }, 30_000);
+
+  it("runs the daily 5,000-game catalog Workflow with private R2 covers and skips replay", async () => {
+    const midnight = new Date("2026-09-15T00:00:00.000Z");
+    const id = `games-${midnight.getTime()}`;
+    const worker = await runtime!.getWorker("jobs");
+    expect(await worker.scheduled({ scheduledTime: midnight, cron: "* * * * *" })).toMatchObject({
+      outcome: "ok",
+    });
+    const instance = await workflows.GAME_SYNC_WORKFLOW.get(id);
+    expect((await completed(instance)).output).toMatchObject({
+      status: "published",
+      selected: 5000,
+      newGames: 5100,
+      coversUploaded: 1,
+      translations: { translated: 1, failed: 1, hasMore: false },
+    });
+    const [cover] = await rows<{ path: string | null }>(
+      "select cover_media_path as path from game where igdb_id = 1",
+    );
+    expect(cover.path).not.toBeNull();
+    const stored = await createR2Storage(workflows.MEDIA).get(cover.path!.slice("/media/".length));
+    expect(stored).toMatchObject({
+      contentType: "image/jpeg",
+      bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0, 16]),
+    });
+    const [snapshot] = await rows("select * from game_catalog_lease");
+    expect(
+      await rows("select game_id, locale, source_summary, summary from game_summary_translation"),
+    ).toEqual([
+      {
+        game_id: 1,
+        locale: "fr",
+        source_summary: "Explore a fantasy world.",
+        summary: "Explorez un monde fantastique.",
+      },
+    ]);
+    await instance.restart();
+    expect((await completed(instance)).output).toEqual({
+      status: "current",
+      translations: { translated: 0, failed: 1, hasMore: false },
+    });
+    expect(await rows("select * from game_catalog_lease")).toEqual([snapshot]);
   }, 300_000);
+
+  it("cleans R2 debt and reconciles orphans while retaining the live game cover", async () => {
+    const storage = createR2Storage(workflows.MEDIA);
+    await storage.put("games/90001-obsolete.jpg", new Uint8Array([1]), "image/jpeg");
+    await storage.put("games/90002-orphan.jpg", new Uint8Array([2]), "image/jpeg");
+    await pool().query(
+      `insert into media_intent (id, scope, kind, paths, ready_at)
+       values ($1, 'catalog', 'cleanup', $2::text[], to_timestamp(0))`,
+      [randomUUID(), ["/media/games/90001-obsolete.jpg"]],
+    );
+    const id = `recover-${Date.now()}`;
+    await completed(await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } }));
+    expect(await storage.head("games/90001-obsolete.jpg")).toBeNull();
+    expect(await storage.head("games/90002-orphan.jpg")).not.toBeNull();
+    const inventory = `inventory-${Date.now()}`;
+    await completed(
+      await workflows.MAINTENANCE_WORKFLOW.create({
+        id: inventory,
+        params: { entityId: inventory },
+      }),
+    );
+    expect(await storage.listByPrefix("games/")).toHaveLength(1);
+  }, 30_000);
+
+  it("paginates R2 listings and deletes more than one provider batch", async () => {
+    const storage = createR2Storage(workflows.MEDIA);
+    for (let offset = 0; offset < 1001; offset += 50)
+      await Promise.all(
+        Array.from({ length: Math.min(50, 1001 - offset) }, (_, index) =>
+          storage.put(`pagination/${offset + index}`, new Uint8Array([1]), "image/png"),
+        ),
+      );
+    expect(await storage.listByPrefix("pagination/")).toHaveLength(1001);
+    expect(await storage.removeByPrefix("pagination/")).toBe(1001);
+    expect(await storage.listByPrefix("pagination/")).toEqual([]);
+  }, 30_000);
+
+  it("keeps running later minute duties when an early duty fails, then ends the instance errored", async () => {
+    const authorId = randomUUID();
+    const videoId = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, $3, true)`,
+      [authorId, `${authorId}@example.test`, "Synthetic overdue author"],
+    );
+    await pool().query(
+      `insert into video (id, author_id, state, byte_size, stream_creator_id, stream_uid, expires_at)
+       values ($1, $2, 'queued', 10, $3, $4, $5)`,
+      [videoId, authorId, `mytuums-test:${videoId}`, videoId.replaceAll("-", ""), new Date(0)],
+    );
+    await pool().query(
+      `insert into video_submission (video_id, author_id, post_id, content, is_private)
+       values ($1, $2, $3, 'Overdue private submission', true)`,
+      [videoId, authorId, randomUUID()],
+    );
+    // The first two duties read this table; renaming it makes them fail.
+    await pool().query("alter table moderation_email rename to moderation_email_offline");
+    const id = `recover-${Date.now()}`;
+    let instance: WorkflowInstance;
+    try {
+      instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+      await expect
+        .poll(async () => (await instance.status()).status, { timeout: 20_000 })
+        .toBe("errored");
+    } finally {
+      await pool().query("alter table moderation_email_offline rename to moderation_email");
+    }
+    expect(
+      await rows<{ state: string }>("select state from video where id = $1", [videoId]),
+    ).toMatchObject([{ state: "failed" }]);
+    expect(await rows("select * from notification where video_id = $1", [videoId])).toHaveLength(1);
+  }, 30_000);
 });

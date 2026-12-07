@@ -24,6 +24,7 @@ const pure = [
   "src/worker-document.test.ts",
   "src/worker-request-handler.test.ts",
   "src/worker-response-headers.test.ts",
+  "worker/api.test.ts",
 ];
 
 export default defineConfig({

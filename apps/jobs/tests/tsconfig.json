@@ -1,4 +1,5 @@
 {
   "extends": "@my-tuums/tsconfig/node.json",
-  "include": ["*.ts"]
+  "include": ["*.ts"],
+  "exclude": ["node_modules", "dist", "pg-stream-fixture.ts"]
 }
