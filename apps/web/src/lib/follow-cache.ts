@@ -170,34 +170,33 @@ function setFollowFlagInRankedSuggestions(
   viewerIsFollowing: boolean,
   hasRequested?: boolean,
 ): void {
-  // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
-  queryClient.setQueriesData<InfiniteData<PostListPage>>({ queryKey: orpc.post.list.key() }, ((
-    cached: any,
-  ) =>
-    cached
-      ? {
-          ...cached,
-          pages: cached.pages.map((page: any) => {
-            const ranking = getPageRanking(page);
-            if (!ranking || !ranking.suggestions.some((item) => item.id === userId)) {
-              return page;
-            }
-            return {
-              ...page,
-              ranking: {
-                ...ranking,
-                suggestions: ranking.suggestions.map((item) => {
-                  if (item.id !== userId) return item;
-                  const next = { ...item, viewerIsFollowing };
-                  if (hasRequested !== undefined) next.hasRequested = hasRequested;
-                  return next;
-                }),
-              },
-            };
-          }),
-        }
-      : // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
-        cached) as never);
+  queryClient.setQueriesData<InfiniteData<PostListPage>>(
+    { queryKey: orpc.post.list.key() },
+    (cached) =>
+      cached
+        ? {
+            ...cached,
+            pages: cached.pages.map((page) => {
+              const ranking = getPageRanking(page);
+              if (!ranking || !ranking.suggestions.some((item) => item.id === userId)) {
+                return page;
+              }
+              return {
+                ...page,
+                ranking: {
+                  ...ranking,
+                  suggestions: ranking.suggestions.map((item) => {
+                    if (item.id !== userId) return item;
+                    const next = { ...item, viewerIsFollowing };
+                    if (hasRequested !== undefined) next.hasRequested = hasRequested;
+                    return next;
+                  }),
+                },
+              };
+            }),
+          }
+        : cached,
+  );
 }
 
 /**
@@ -327,12 +326,11 @@ function restoreSuggestionRows(
   for (const snapshot of snapshots) {
     queryClient.setQueriesData<InfiniteData<PostListPage>>(
       { queryKey: snapshot.queryKey, exact: true },
-      // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
-      ((cached: any) =>
+      (cached) =>
         cached
           ? {
               ...cached,
-              pages: cached.pages.map((page: any) => {
+              pages: cached.pages.map((page) => {
                 const ranking = getPageRanking(page);
                 if (!ranking || !ranking.suggestions.some((item) => item.id === userId)) {
                   return page;
@@ -354,8 +352,7 @@ function restoreSuggestionRows(
                 };
               }),
             }
-          : // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
-            cached) as never,
+          : cached,
     );
   }
 }

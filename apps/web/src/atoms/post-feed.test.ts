@@ -83,7 +83,6 @@ function establishSession(store: ReturnType<typeof createStore>, session: TestSe
   // SAFETY: seeds the store with the exact session object the fake session
   // store holds (see above) — the readiness atoms read only the documented
   // session shape, and no other value is ever written here.
-  // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
   store.set(sessionAtom, session as never);
 }
 
@@ -197,8 +196,7 @@ describe("ranked snapshot continuity (issue #305)", () => {
       if (input.snapshotId === "snapshot-1") {
         return Promise.resolve(
           makePostListPage({
-            // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
-            items: [makePost({ content: "same order" }) as never],
+            items: [makePost({ content: "same order" })],
             nextCursor: null,
             ranking: makeRanking({ snapshotId: "snapshot-1", suggestions: [] }),
           }),
@@ -206,8 +204,7 @@ describe("ranked snapshot continuity (issue #305)", () => {
       }
       return Promise.resolve(
         makePostListPage({
-          // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
-          items: [makePost({ content: "first order" }) as never],
+          items: [makePost({ content: "first order" })],
           nextCursor: null,
           ranking: makeRanking({ snapshotId: "snapshot-1", suggestions: [] }),
         }),
@@ -263,8 +260,7 @@ describe("ranked snapshot continuity (issue #305)", () => {
       const content = input.snapshotId ? "resumed" : mintedSnapshots === 1 ? "s1a" : "s2a";
       return Promise.resolve(
         makePostListPage({
-          // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
-          items: [makePost({ content }) as never],
+          items: [makePost({ content })],
           nextCursor: mintedSnapshots === 1 && !input.snapshotId ? "c1" : null,
           ranking: makeRanking({ snapshotId, suggestions: [] }),
         }),
@@ -310,8 +306,7 @@ describe("ranked snapshot continuity (issue #305)", () => {
     // never appended or mixed in.
     resolveStalePage2(
       makePostListPage({
-        // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
-        items: [makePost({ content: "s1b" }) as never],
+        items: [makePost({ content: "s1b" })],
         nextCursor: null,
         ranking: makeRanking({ snapshotId: "snapshot-1", suggestions: [] }),
       }),
@@ -374,7 +369,6 @@ describe("homeFeedScopeAtom", () => {
     store.set(sessionAtom, {
       data: { user: { id: "viewer-1" } },
       isPending: false,
-      // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
     } as never);
 
     store.set(feedScopeAtom, "following");

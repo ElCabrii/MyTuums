@@ -746,7 +746,10 @@ async function hydrateRankedSlice(args: {
     return true;
   };
 
-  const items = [];
+  // Typed as D1 typed it: one item shape with a nullable `repostedBy`.
+  const items: Array<
+    Omit<(typeof rows)[number], "authorId" | "rawContent" | "removedAt" | "deletedAt">
+  > = [];
   for (const entry of args.slice) {
     const row = rowById.get(entry.postId);
     if (!row) continue;
