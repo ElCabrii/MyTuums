@@ -10,6 +10,8 @@ import {
   gamesPageSchema,
   listGamesRoute,
   meFavoriteGamesRoute,
+  restErrorBodySchema,
+  restErrorCodeSchema,
   restErrorSchema,
   setFavoriteRoute,
   unsetFavoriteRoute,
@@ -42,27 +44,26 @@ describe("REST contract", () => {
 
   it("keeps the oRPC input limits on every input", () => {
     const query = gameListQuerySchema;
-    expect(query.shape.sort.parse(undefined)).toBe("popularity");
-    expect(query.shape.limit.parse(undefined)).toBe(20);
-    expect(query.shape.limit.safeParse(0).success).toBe(false);
-    expect(query.shape.limit.safeParse(51).success).toBe(false);
-    expect(query.shape.limit.safeParse(50).success).toBe(true);
-    expect(query.shape.q.safeParse("x".repeat(101)).success).toBe(false);
-    expect(query.shape.q.safeParse("x".repeat(100)).success).toBe(true);
-    expect(query.shape.cursor.safeParse("c".repeat(513)).success).toBe(false);
+    expect(query.parse({})).toMatchObject({ sort: "popularity", limit: 20 });
+    expect(query.safeParse({ limit: 0 }).success).toBe(false);
+    expect(query.safeParse({ limit: 51 }).success).toBe(false);
+    expect(query.safeParse({ limit: 50 }).success).toBe(true);
+    expect(query.safeParse({ q: "x".repeat(101) }).success).toBe(false);
+    expect(query.safeParse({ q: "x".repeat(100) }).success).toBe(true);
+    expect(query.safeParse({ cursor: "c".repeat(513) }).success).toBe(false);
 
     const params = gameBySlugRoute.request.params;
-    expect(params.shape.slug.safeParse("s".repeat(120)).success).toBe(true);
-    expect(params.shape.slug.safeParse("s".repeat(121)).success).toBe(false);
-    expect(params.shape.slug.safeParse("").success).toBe(false);
-    expect(gameBySlugRoute.request.query.shape.locale.parse(undefined)).toBe("en");
+    expect(params.safeParse({ slug: "s".repeat(120) }).success).toBe(true);
+    expect(params.safeParse({ slug: "s".repeat(121) }).success).toBe(false);
+    expect(params.safeParse({ slug: "" }).success).toBe(false);
+    expect(gameBySlugRoute.request.query.parse({}).locale).toBe("en");
 
     const favorites = meFavoriteGamesRoute.request.query;
-    expect(favorites.shape.cursor.safeParse("c".repeat(513)).success).toBe(false);
+    expect(favorites.safeParse({ cursor: "c".repeat(513) }).success).toBe(false);
   });
 
   it("names every field of every games response", () => {
-    expect(Object.keys(gameCardSchema.shape).sort()).toEqual(
+    expect([...gameCardSchema.keyof().options].sort()).toEqual(
       [
         "coverMediaPath",
         "favoriteCount",
@@ -75,7 +76,7 @@ describe("REST contract", () => {
         "slug",
       ].sort(),
     );
-    expect(Object.keys(gamePageSchema.shape).sort()).toEqual(
+    expect([...gamePageSchema.keyof().options].sort()).toEqual(
       [
         "coverMediaPath",
         "favoriteCount",
@@ -90,20 +91,20 @@ describe("REST contract", () => {
         "viewerHasFavoritedGame",
       ].sort(),
     );
-    expect(Object.keys(favoriteResultSchema.shape).sort()).toEqual(
+    expect([...favoriteResultSchema.keyof().options].sort()).toEqual(
       ["favoriteCount", "slug", "viewerHasFavoritedGame"].sort(),
     );
-    expect(Object.keys(favoriteGameItemSchema.shape).sort()).toEqual(
+    expect([...favoriteGameItemSchema.keyof().options].sort()).toEqual(
       ["coverMediaPath", "firstReleaseYear", "name", "slug"].sort(),
     );
-    expect(Object.keys(gamesPageSchema.shape).sort()).toEqual(["items", "nextCursor"]);
-    expect(Object.keys(favoriteGamesPageSchema.shape).sort()).toEqual(["items", "nextCursor"]);
+    expect([...gamesPageSchema.keyof().options].sort()).toEqual(["items", "nextCursor"]);
+    expect([...favoriteGamesPageSchema.keyof().options].sort()).toEqual(["items", "nextCursor"]);
   });
 
   it("shapes every error as { error: { code, message, details } } with a fixed code list", () => {
-    const body = restErrorSchema.shape.error;
-    expect(Object.keys(body.shape).sort()).toEqual(["code", "details", "message"]);
-    expect(body.shape.code.options).toEqual([...APP_ERROR_CODES]);
+    expect([...restErrorSchema.keyof().options]).toEqual(["error"]);
+    expect([...restErrorBodySchema.keyof().options].sort()).toEqual(["code", "details", "message"]);
+    expect([...restErrorCodeSchema.options]).toEqual([...APP_ERROR_CODES]);
     for (const route of [
       listGamesRoute,
       gameBySlugRoute,

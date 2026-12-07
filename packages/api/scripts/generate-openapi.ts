@@ -15,6 +15,8 @@ const output = fileURLToPath(new URL("../openapi.json", import.meta.url));
 const app = new OpenAPIHono();
 for (const route of restRoutes) {
   // The handlers are never called: registration is what feeds the document.
+  // SAFETY: the placeholder body/status only satisfy the route's handler
+  // type; nothing reads the response.
   app.openapi(route, (c) => c.json({} as never, 200 as never));
 }
 

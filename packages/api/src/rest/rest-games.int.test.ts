@@ -2,6 +2,7 @@ import { call } from "@orpc/server";
 import { user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { auth, closeDb, db, webOrigin, appealToken } from "../testing/runtime.js";
 import {
@@ -110,18 +111,18 @@ async function rest(path: string, init: RequestInit = {}, testUser?: TestUser): 
 }
 
 /** oRPC's answer with Date objects rendered as the ISO text REST sends. */
-function dateToIso(value: unknown): unknown {
-  if (value instanceof Date) return value.toISOString();
-  if (Array.isArray(value)) return value.map(dateToIso);
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, dateToIso(entry)]));
-  }
-  return value;
+function dateToIso<T>(value: T): T {
+  // SAFETY: the JSON round-trip renders Date as its ISO string (the REST wire
+  // form) and leaves every other JSON value untouched, so the result has the
+  // same shape as the input.
+  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 async function restJson(path: string, init: RequestInit = {}, testUser?: TestUser) {
   const response = await rest(path, init, testUser);
-  return { response, body: (await response.json()) as Record<string, unknown> };
+  // The response body is JSON by construction; the schemas below parse it.
+  const body = await response.json();
+  return { response, body };
 }
 
 beforeAll(async () => {
@@ -355,8 +356,8 @@ describe("gates", () => {
     expect(response.status).toBe(429);
     const parsed = restErrorSchema.parse(body);
     expect(parsed.error.code).toBe("TOO_MANY_REQUESTS");
-    const details = parsed.error.details as { retryAfterSeconds?: unknown };
-    expect(typeof details.retryAfterSeconds).toBe("number");
+    const details = z.object({ retryAfterSeconds: z.number() }).parse(parsed.error.details);
+    expect(details.retryAfterSeconds).toBeGreaterThan(0);
   });
 
   it("answers 503 with the maintenance message on writes during maintenance, reads still work", async () => {

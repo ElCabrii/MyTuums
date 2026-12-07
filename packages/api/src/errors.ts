@@ -40,13 +40,13 @@ export class AppError<TCode extends AppErrorCode = AppErrorCode, TData = unknown
 }
 
 /** The REST wire body of one `AppError`. `details` is omitted when absent. */
-export function restErrorBody(error: AppError) {
+export function restErrorBody(error: { code: string; message: string; data?: unknown }) {
+  const details = error.data;
   return {
-    error: {
-      code: error.code,
-      message: error.message,
-      ...(error.data === undefined ? {} : { details: error.data }),
-    },
+    error:
+      details === undefined
+        ? { code: error.code, message: error.message }
+        : { code: error.code, message: error.message, details },
   };
 }
 

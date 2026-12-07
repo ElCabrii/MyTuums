@@ -7,10 +7,11 @@ import {
   ONBOARDING_REQUIRED_MESSAGE,
 } from "@my-tuums/auth/rules";
 import type { MiddlewareHandler } from "hono";
+import { z } from "zod";
 import type { ApiServices, Context, SessionUser } from "../context.js";
 import { AppError } from "../errors.js";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "../maintenance.js";
-import { containsNul, type InputTree } from "../procedures.js";
+import { containsNul } from "../procedures.js";
 import type { RateLimitPolicy } from "../rate-limit.js";
 import { roleAtLeast, type UserRole } from "../roles.js";
 
@@ -220,20 +221,16 @@ export function noNulInput(): MiddlewareHandler<RestEnv> {
     // Route middleware runs before the validator stores its results, so this
     // reads the raw decoded query, path params and JSON body — a NUL survives
     // trimming, so this sees every string the validated input would hold.
-    const input: Record<string, unknown> = { ...c.req.query(), ...c.req.param() };
+    const input = { ...c.req.query(), ...c.req.param() };
     if ((c.req.header("content-type") ?? "").startsWith("application/json")) {
       try {
-        const body: unknown = await c.req.json();
-        if (body !== null && typeof body === "object") {
-          Object.assign(input, body);
-        }
+        const body = z.record(z.string(), z.unknown()).safeParse(await c.req.json());
+        if (body.success) Object.assign(input, body.data);
       } catch {
         // Not JSON — the route's validator refuses it with 400 anyway.
       }
     }
-    // SAFETY: `input` is built above only from string maps and a JSON object,
-    // which is exactly the InputTree shape containsNul walks.
-    if (containsNul(input as InputTree)) {
+    if (containsNul(input)) {
       throw new AppError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
     }
     return next();

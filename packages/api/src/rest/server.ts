@@ -1,4 +1,5 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { z } from "zod";
 import type { ApiServices, Context } from "../context.js";
 import { ONBOARDING_REQUIRED_MESSAGE } from "@my-tuums/auth/rules";
 import { AppError, failureDetails, restErrorBody, type ApiFailureEvent } from "../errors.js";
@@ -37,6 +38,12 @@ import {
  * scope and headers as `/rpc` (apps/server/src/worker-request-handler.ts).
  */
 
+/** The maintenance-mode details the 503 carries, parsed not asserted. */
+const maintenanceDetails = z.object({
+  reason: z.literal("writes-blocked"),
+  retryAfterSeconds: z.number().int().positive(),
+});
+
 export function createRestApp() {
   const app = new OpenAPIHono<RestEnv>({
     defaultHook: (result) => {
@@ -52,17 +59,13 @@ export function createRestApp() {
   app.onError((error, c) => {
     if (error instanceof AppError) {
       const headers: Record<string, string> = {};
-      if (
-        error.code === "SERVICE_UNAVAILABLE" &&
-        typeof error.data === "object" &&
-        error.data !== null &&
-        (error.data as { reason?: string }).reason === "writes-blocked"
-      ) {
-        headers["retry-after"] = String(
-          (error.data as { retryAfterSeconds?: number }).retryAfterSeconds ?? 60,
-        );
+      const maintenance = maintenanceDetails.safeParse(error.data);
+      if (error.code === "SERVICE_UNAVAILABLE" && maintenance.success) {
+        headers["retry-after"] = String(maintenance.data.retryAfterSeconds);
       }
-      return c.json(restErrorBody(error as AppError), error.status as never, headers);
+      // SAFETY: AppError's status is oRPC's own code-to-status mapping, so it
+      // is always a status Hono's c.json accepts.
+      return c.json(restErrorBody(error), error.status as never, headers);
     }
     // Unexpected: 500 with no details, logged content-free exactly like the
     // oRPC layer's api_failed event.

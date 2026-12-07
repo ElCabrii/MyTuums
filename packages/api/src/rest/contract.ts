@@ -74,14 +74,18 @@ export const favoriteGameItemSchema = z.object({
 export const gamesPageSchema = pageOf(gameCardSchema);
 export const favoriteGamesPageSchema = pageOf(favoriteGameItemSchema);
 
-/** The one error shape: `{ error: { code, message, details } }` (clients read `code`). */
-export const restErrorSchema = z.object({
-  error: z.object({
-    code: z.enum(APP_ERROR_CODES),
-    message: z.string(),
-    details: z.unknown().optional(),
-  }),
+/** The one error code list, as a schema, so clients and tests read the same options. */
+export const restErrorCodeSchema = z.enum(APP_ERROR_CODES);
+
+/** The one error body: `{ code, message, details }` (clients read `code`). */
+export const restErrorBodySchema = z.object({
+  code: restErrorCodeSchema,
+  message: z.string(),
+  details: z.unknown().optional(),
 });
+
+/** The one error shape: `{ error: { code, message, details } }`. */
+export const restErrorSchema = z.object({ error: restErrorBodySchema });
 
 function jsonResponse<Schema extends z.ZodType>(schema: Schema, description: string) {
   return { content: { "application/json": { schema } }, description };
