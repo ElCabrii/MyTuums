@@ -99,8 +99,10 @@ function updatePostListPage(
   update: (post: Post) => Post,
 ): PostListPage {
   const items = page.items.map((post) => (post.id === postId ? update(post) : post));
-  // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
-  if (!("continuations" in page)) return { ...page, items } as PostListPage;
+  if (!("continuations" in page)) {
+    // SAFETY: the pg feed-item union carries `repostedBy` nullable on the authored branch; the rebuild keeps each item's own branch.
+    return { ...page, items } as PostListPage;
+  }
 
   // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
   return {

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
-import { post as d1Post, user as d1User } from "@my-tuums/db/schema";
+import { user as d1User } from "@my-tuums/db/schema";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
 import * as pgSchema from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";

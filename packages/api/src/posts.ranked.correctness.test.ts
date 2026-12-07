@@ -3,7 +3,6 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   follow as d1Follow,
-  game as d1Game,
   post as d1Post,
   postRepost as d1Repost,
   user as d1User,

@@ -1,13 +1,7 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { eq } from "drizzle-orm";
-import {
-  follow as d1Follow,
-  post as d1Post,
-  postLike as d1Like,
-  postRepost as d1Repost,
-  user as d1User,
-} from "@my-tuums/db/schema";
+import { user as d1User } from "@my-tuums/db/schema";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
 import * as pg from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
@@ -67,24 +61,12 @@ beforeAll(async () => {
     postIds.push(id);
     if (index < 30) {
       const at = new Date(NOW.getTime() - index * 30_000);
-      await db
-        .insert(d1Like)
-        .values({ postId: id, userId: viewer.id, createdAt: at })
-        .onConflictDoNothing();
       await pgDatabase
         .insert(pg.postLike)
         .values({ postId: id, userId: viewer.id, createdAt: at })
         .onConflictDoNothing();
     }
     if (index < 20) {
-      await db
-        .insert(d1Repost)
-        .values({
-          postId: id,
-          userId: viewer.id,
-          createdAt: new Date(NOW.getTime() - index * 1000),
-        })
-        .onConflictDoNothing();
       await pgDatabase
         .insert(pg.postRepost)
         .values({
@@ -97,10 +79,6 @@ beforeAll(async () => {
   }
   const followedAuthor = others[0];
   if (!followedAuthor) throw new Error("no followed author");
-  await db
-    .insert(d1Follow)
-    .values({ followerId: viewer.id, followingId: followedAuthor.id })
-    .onConflictDoNothing();
   await pgDatabase
     .insert(pg.follow)
     .values({ followerId: viewer.id, followingId: followedAuthor.id })

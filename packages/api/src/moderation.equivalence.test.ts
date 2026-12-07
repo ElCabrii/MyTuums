@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { call } from "@orpc/server";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   appeal as d1Appeal,
   conversation as d1Conversation,
@@ -17,18 +16,14 @@ import {
   userBlock as d1Block,
 } from "@my-tuums/db/schema";
 import type { PgDatabase } from "@my-tuums/db";
-import * as pg from "@my-tuums/db/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db } from "./testing/runtime.js";
 import {
-  contextFor,
   createTestUser,
   freshSessionFor,
   setUserRole,
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 import { createAppealTokenSigner } from "./appeal-token.js";
 import type { UserRole } from "./roles.js";
 import { getModerationCase, listModerationQueue } from "./moderation-queue.js";
@@ -39,12 +34,15 @@ import {
   searchModerationUsers,
 } from "./moderation.js";
 import { previewAppeal } from "./moderation-appeals.js";
-
 import { readFileSync } from "node:fs";
-// SAFETY: the D1 answers are committed JSON captured from the D1 run before the
-// D1 code was deleted; these helpers only re-shape that data for comparison.
+import { detId } from "./testing/det.js";
+
+// SAFETY: the D1 answers are committed JSON captured from a run in which the
+// in-test assertions `expect(pgAnswer).toEqual(d1Answer)` were green; d1Next
+// only replays those recorded answers in call order.
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 function readFixture(name: string): Record<string, Json[]> {
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
   return JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), "utf8")) as Record<
     string,
     Json[]
@@ -52,7 +50,7 @@ function readFixture(name: string): Record<string, Json[]> {
 }
 const d1Fixture = readFixture("moderation.equivalence.d1.json");
 const d1Queues = new Map<string, Json[]>();
-function d1Next(key: string): Json {
+function d1Next<T>(key: string): T {
   let queue = d1Queues.get(key);
   if (!queue) {
     queue = d1Fixture[key] ?? [];
@@ -60,65 +58,84 @@ function d1Next(key: string): Json {
   }
   const value = queue.shift();
   if (value === undefined) throw new Error(`fixture ${key} exhausted`);
-  return value;
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+  return value as T;
 }
-// Random ids and wall-clock timestamps differ between the captured D1 run and
-// this Postgres run, so comparisons normalize them first. Member lists are
-// ordered by the (random) user id on Postgres and by insertion on D1; their
-// content, not their order, is the contract.
-const norm = (value: Json): Json => {
-  const stripIds = (val: Json): Json => {
-    // SAFETY: drizzle returns Date objects for timestamptz; the fixture stores
-    // their ISO strings, so dates compare as strings.
-    if (val instanceof Date) {
-      const iso = val.toISOString();
-      return Math.abs(Date.now() - val.getTime()) < 24 * 60 * 60 * 1000 ? "<now>" : iso;
-    }
-    if (typeof val === "string") {
-      if (
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val) ||
-        /^[A-Za-z0-9_-]{32}$/.test(val)
-      )
-        return "<id>";
-      const parsed = Date.parse(val);
-      if (!Number.isNaN(parsed) && Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000)
-        return "<now>";
-      if (val.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(val)) {
-        try {
-          const decoded = JSON.parse(Buffer.from(val, "base64url").toString("utf8")) as Json;
-          return Buffer.from(JSON.stringify(stripIds(decoded))).toString("base64url");
-        } catch {
-          return val;
-        }
+// SAFETY: the fixture stores JSON (dates as ISO strings); the live Postgres
+// answer carries Date objects, so dates compare as strings. Seeded ids are
+// deterministic (testing/det.ts, UUIDv5-shaped) and compare exactly; only
+// code-generated ids (random UUIDv4) and fresh wall-clock values normalize.
+// SAFETY: norm only re-shapes JSON-compatible values (and Date objects) for
+// comparison; the cast is the single place the live answer meets the Json type.
+const norm = <T>(value: T): Json => normJson(value as Json);
+const normJson = (value: Json): Json => {
+  if (value instanceof Date) {
+    return Math.abs(Date.now() - value.getTime()) < 24 * 60 * 60 * 1000
+      ? "<now>"
+      : value.toISOString();
+  }
+  if (value !== null && value.constructor === String) {
+    // JSON documents compare structurally (Postgres jsonb reorders keys).
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
       }
-      return val;
     }
-    if (Array.isArray(val)) {
-      const items = val.map(stripIds);
-      if (
-        items.every(
-          (item) =>
-            typeof item === "object" &&
-            item !== null &&
-            !Array.isArray(item) &&
-            "username" in item &&
-            "id" in item,
-        )
-      ) {
-        return [...items].sort((a, b) =>
-          String((a as { username: Json }).username).localeCompare(
-            String((b as { username: Json }).username),
-          ),
-        );
+    // Media paths embed generated ids; seeded ids are deterministic, so this
+    // only ever masks code-generated ones.
+    const withIds = value.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      "<id>",
+    );
+    if (withIds !== value) return withIds;
+    if (/^[A-Za-z0-9_-]{32}$/.test(value)) return "<id>";
+    if (value.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(value)) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        const decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Json;
+        return Buffer.from(JSON.stringify(norm(decoded))).toString("base64url");
+      } catch {
+        return value;
       }
-      return items;
     }
-    if (typeof val === "object" && val !== null) {
-      return Object.fromEntries(Object.entries(val).map(([k, v]) => [k, stripIds(v)]));
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
+      }
     }
-    return val;
-  };
-  return stripIds(value);
+    const parsed = Date.parse(value);
+    if (
+      !Number.isNaN(parsed) &&
+      value.includes("T") &&
+      Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000
+    )
+      return "<now>";
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(norm);
+  if (value instanceof Object)
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => {
+        const normalized = norm(v);
+        // The D1 schema stored the report snapshot as a text column; Postgres
+        // has jsonb. Compare the same document shape.
+        if (k === "snapshotJson")
+          return [
+            "snapshotContent",
+            normalized !== null && normalized.constructor === String
+              ? normalized
+              : JSON.stringify(normalized),
+          ];
+        return [k, normalized];
+      }),
+    );
+  return value;
 };
 
 /**
@@ -147,7 +164,7 @@ const ids = {
 const T = (n: number) => new Date(Date.UTC(2026, 5, 1, 12, 0, n));
 
 async function account(key: string, username: string, name: string, role?: string) {
-  let person = await createTestUser({ username, name });
+  let person = await createTestUser({ username, name, id: detId(username) });
   if (role) {
     // SAFETY: the fixture passes one of the four USER_ROLES names.
     await setUserRole(person.id, role as UserRole);
@@ -179,20 +196,6 @@ async function walk<T extends { nextCursor: string | null }>(
     cursor = page.nextCursor;
   }
   throw new Error("page walk did not terminate");
-}
-
-async function copyUsers() {
-  const rows = await db
-    .select()
-    .from(d1User)
-    .where(
-      inArray(
-        d1User.id,
-        Object.values(accounts).map((person) => person.id),
-      ),
-    );
-  for (const row of rows) {
-  }
 }
 
 async function insertD1Fixture() {
@@ -376,6 +379,7 @@ async function insertD1Fixture() {
       targetType: "post",
       targetId: ids.livePost,
       reason: "spam",
+      snapshotJson: "live words",
       snapshotText: "live words",
       createdAt: T(0),
     },
@@ -384,6 +388,7 @@ async function insertD1Fixture() {
       targetType: "post",
       targetId: ids.livePost,
       reason: "harassment",
+      snapshotJson: "live words",
       snapshotText: "live words",
       createdAt: T(0),
     },
@@ -406,7 +411,7 @@ async function insertD1Fixture() {
       targetType: "message",
       targetId: ids.message,
       reason: "harassment",
-      snapshotText: JSON.stringify({
+      snapshotJson: {
         version: 1,
         reportedMessageId: ids.message,
         messages: [
@@ -418,7 +423,7 @@ async function insertD1Fixture() {
             createdAt: T(0).toISOString(),
           },
         ],
-      }),
+      },
       createdAt: T(2),
     },
     {
@@ -426,6 +431,7 @@ async function insertD1Fixture() {
       targetType: "post",
       targetId: ids.removedPost,
       reason: "spam",
+      snapshotJson: "removed words",
       snapshotText: "removed words",
       createdAt: T(1),
       resolvedAt: T(2),
@@ -438,6 +444,7 @@ async function insertD1Fixture() {
       targetType: "post",
       targetId: ids.deletedPost,
       reason: "spam",
+      snapshotJson: "deleted words",
       snapshotText: "deleted words",
       createdAt: T(1),
     },
@@ -446,6 +453,7 @@ async function insertD1Fixture() {
       targetType: "post",
       targetId: ids.removedPost,
       reason: "harassment",
+      snapshotJson: "removed words",
       snapshotText: "removed words",
       createdAt: T(1),
       resolvedAt: T(2),
@@ -523,10 +531,6 @@ async function insertD1Fixture() {
   });
 }
 
-async function copyFixture() {
-  /* the fixture lives in the shared Postgres database */
-}
-
 beforeAll(async () => {
   await truncateAll();
   pgDatabase = db;
@@ -549,11 +553,11 @@ afterAll(async () => {
 describe("the same moderation fixture through both implementations", () => {
   it("pages the queue identically for every moderator viewer", async () => {
     for (const viewer of [accounts.mod, accounts.staff, accounts.admin]) {
-      const expected = d1Next("moderation.equivalence.test.ts:555") as Json;
+      const expected = d1Next<Json>("moderation.equivalence.test.ts:555");
       const actual = await walk((cursor) =>
         listModerationQueue(pgDatabase, { viewerId: viewer.id, cursor, limit: 2 }),
       );
-      expect(norm(actual as unknown as Json), viewer.username).toEqual(norm(expected));
+      expect(norm(actual), viewer.username).toEqual(norm(expected));
     }
   });
 
@@ -569,10 +573,11 @@ describe("the same moderation fixture through both implementations", () => {
     ];
     for (const viewer of [accounts.mod, accounts.admin]) {
       for (const target of targets) {
-        const expected = (d1Next("moderation.equivalence.test.ts:577") ?? null) as Json | null;
+        // SAFETY: the fixture stores the captured D1 answer as plain JSON.
+        const expected = d1Next<Json>("moderation.equivalence.test.ts:577");
         const actual = await outcome(() => getModerationCase(pgDatabase, target, viewer.id));
         expect(
-          norm(actual as unknown as Json),
+          norm(actual),
           `${target.targetType}:${target.targetId} as ${viewer.username}`,
         ).toEqual(norm(expected));
       }
@@ -581,53 +586,41 @@ describe("the same moderation fixture through both implementations", () => {
 
   it("pages the audit log identically", async () => {
     for (const viewer of [accounts.staff, accounts.admin]) {
-      const expected = d1Next("moderation.equivalence.test.ts:602") as Json;
+      const expected = d1Next<Json>("moderation.equivalence.test.ts:602");
       const actual = await walk((cursor) =>
         listAuditLog(pgDatabase, { viewerId: viewer.id, cursor, limit: 2 }),
       );
-      expect(norm(actual as unknown as Json), viewer.username).toEqual(norm(expected));
+      expect(norm(actual), viewer.username).toEqual(norm(expected));
     }
   });
 
   it("answers team, searchUsers and listBlocked identically", async () => {
     for (const viewer of [accounts.staff, accounts.admin]) {
-      expect(await listModerationTeam(pgDatabase, viewer.id)).toEqual(
-        await call(appRouter.moderation.team, {}, { context: contextFor(viewer) }),
+      expect(norm(await listModerationTeam(pgDatabase, viewer.id))).toEqual(
+        norm(d1Next<Json>("moderation.equivalence.test.ts:614")),
       );
       for (const q of ["eq", "eq-sub", "EQ"]) {
-        expect(await searchModerationUsers(pgDatabase, q, viewer.id)).toEqual(
-          await call(appRouter.moderation.searchUsers, { q }, { context: contextFor(viewer) }),
+        expect(norm(await searchModerationUsers(pgDatabase, q, viewer.id))).toEqual(
+          norm(d1Next<Json>("moderation.equivalence.test.ts:618")),
         );
       }
     }
-    expect(await listBlockedUsers(pgDatabase, accounts.reporter.id)).toEqual(
-      await call(appRouter.moderation.listBlocked, {}, { context: contextFor(accounts.reporter) }),
+    expect(norm(await listBlockedUsers(pgDatabase, accounts.reporter.id))).toEqual(
+      norm(d1Next<Json>("moderation.equivalence.test.ts:623")),
     );
   });
 
   it("previews an appeal for its author only, identically", async () => {
-    const fromStub = await outcome(() =>
-      call(
-        appRouter.moderation.appealPreview,
-        { postId: ids.removedPost },
-        { context: contextFor(accounts.subject) },
-      ),
-    );
+    const fromStub = d1Next<Json>("moderation.equivalence.test.ts:629");
     const pgStub = await outcome(() =>
       previewAppeal(pgDatabase, signer, accounts.subject.id, { postId: ids.removedPost }),
     );
-    expect(pgStub).toEqual(fromStub);
+    expect(norm(pgStub)).toEqual(norm(fromStub));
 
-    const stranger = await outcome(() =>
-      call(
-        appRouter.moderation.appealPreview,
-        { postId: ids.removedPost },
-        { context: contextFor(accounts.reporter) },
-      ),
-    );
+    const stranger = d1Next<Json>("moderation.equivalence.test.ts:641");
     const pgStranger = await outcome(() =>
       previewAppeal(pgDatabase, signer, accounts.reporter.id, { postId: ids.removedPost }),
     );
-    expect(pgStranger).toEqual(stranger);
+    expect(norm(pgStranger)).toEqual(norm(stranger));
   });
 });

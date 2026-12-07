@@ -62,15 +62,15 @@ jobs:
           cache: true
           require-lockfile: true
       - name: Start pinned Postgres
-        run: pnpm --filter @my-tuums/db db:test:pg:setup
+        run: pnpm --filter @my-tuums/db db:test:setup
         timeout-minutes: 5
       - name: Database Postgres suite
-        run: pnpm --filter @my-tuums/db test:pg
+        run: pnpm --filter @my-tuums/db test:integration
         timeout-minutes: 15
         env:
           TMPDIR: ${{ runner.temp }}
       - name: API Postgres suite
-        run: pnpm --filter @my-tuums/api test:pg
+        run: pnpm --filter @my-tuums/api test:integration
         timeout-minutes: 60
         env:
           TMPDIR: ${{ runner.temp }}
@@ -86,7 +86,7 @@ jobs:
           TMPDIR: ${{ runner.temp }}
       - name: Stop Postgres
         if: always()
-        run: pnpm --filter @my-tuums/db db:test:pg:down
+        run: pnpm --filter @my-tuums/db db:test:down
 
   e2e:
     name: E2E tests
@@ -117,7 +117,7 @@ jobs:
       - name: Install Chromium
         run: pnpm --filter @my-tuums/e2e exec playwright install chromium
       - name: Start pinned Postgres
-        run: pnpm --filter @my-tuums/db db:test:pg:setup
+        run: pnpm --filter @my-tuums/db db:test:setup
         timeout-minutes: 5
       - name: Browser suite on Postgres
         run: pnpm test:e2e
@@ -125,7 +125,7 @@ jobs:
           TMPDIR: ${{ runner.temp }}
       - name: Stop Postgres
         if: always()
-        run: pnpm --filter @my-tuums/db db:test:pg:down
+        run: pnpm --filter @my-tuums/db db:test:down
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: ${{ !cancelled() }}
         with:

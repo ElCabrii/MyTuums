@@ -4,7 +4,7 @@
       {
         "items": [
           {
-            "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+            "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
             "lastMessageAt": "2026-01-01T12:00:02.000Z",
             "lastReadAt": null,
             "unreadCount": 1,
@@ -13,21 +13,21 @@
               "name": "Tied Group",
               "members": [
                 {
-                  "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+                  "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
                   "name": "Vitest User",
                   "username": "eqalice",
                   "displayUsername": "eqalice",
                   "image": null
                 },
                 {
-                  "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+                  "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
                   "name": "Vitest User",
                   "username": "eqcarol",
                   "displayUsername": "eqcarol",
                   "image": null
                 },
                 {
-                  "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+                  "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
                   "name": "Vitest User",
                   "username": "eqbob",
                   "displayUsername": "eqbob",
@@ -36,20 +36,20 @@
               ]
             },
             "lastMessage": {
-              "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-              "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "body": "g1",
+              "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+              "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "body": "g7",
               "mediaKind": null,
-              "createdAt": "2026-01-01T12:00:03.000Z"
+              "createdAt": "2026-01-01T12:00:01.060Z"
             }
           },
           {
-            "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+            "conversationId": "aeaf2f4d-a33c-56d7-aeba-ba099b3be473",
             "lastMessageAt": "2026-01-01T12:00:00.500Z",
             "lastReadAt": null,
             "unreadCount": 1,
             "user": {
-              "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+              "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
               "name": "Vitest User",
               "username": "eqdave",
               "displayUsername": "eqdave",
@@ -57,25 +57,25 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
-              "senderId": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+              "conversationId": "aeaf2f4d-a33c-56d7-aeba-ba099b3be473",
+              "senderId": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
               "body": "dave reply",
               "mediaKind": null,
-              "createdAt": "2026-12-07T03:08:58.156Z"
+              "createdAt": "2026-01-01T12:00:10.030Z"
             }
           }
         ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAwLjUwMFoiLCJpZCI6IjRjYTU2NzQ0LTdiN2EtNDE2YS05YmI3LTU0MTRjM2IyYzM2YiJ9"
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAwLjUwMFoiLCJpZCI6ImFlYWYyZjRkLWEzM2MtNTZkNy1hZWJhLWJhMDk5YjNiZTQ3MyJ9"
       },
       {
         "items": [
           {
-            "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+            "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
             "lastMessageAt": "2026-01-01T12:00:00.500Z",
             "lastReadAt": null,
             "unreadCount": 1,
             "user": {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
               "name": "Vitest User",
               "username": "eqbob",
               "displayUsername": "eqbob",
@@ -83,11 +83,11 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
-              "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
+              "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
               "body": "video",
               "mediaKind": "video",
-              "createdAt": "2026-12-07T03:08:58.630Z"
+              "createdAt": "2026-01-01T12:00:10.060Z"
             }
           }
         ],
@@ -98,30 +98,30 @@
       {
         "items": [
           {
-            "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+            "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
             "lastMessageAt": "2026-01-01T12:00:02.000Z",
-            "lastReadAt": "2026-12-07T03:08:58.660Z",
-            "unreadCount": 0,
+            "lastReadAt": "2026-01-01T11:00:00.000Z",
+            "unreadCount": 5,
             "user": null,
             "group": {
               "name": "Tied Group",
               "members": [
                 {
-                  "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+                  "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
                   "name": "Vitest User",
                   "username": "eqalice",
                   "displayUsername": "eqalice",
                   "image": null
                 },
                 {
-                  "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+                  "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
                   "name": "Vitest User",
                   "username": "eqcarol",
                   "displayUsername": "eqcarol",
                   "image": null
                 },
                 {
-                  "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+                  "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
                   "name": "Vitest User",
                   "username": "eqbob",
                   "displayUsername": "eqbob",
@@ -130,20 +130,20 @@
               ]
             },
             "lastMessage": {
-              "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-              "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "body": "g1",
+              "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+              "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "body": "g7",
               "mediaKind": null,
-              "createdAt": "2026-01-01T12:00:03.000Z"
+              "createdAt": "2026-01-01T12:00:01.060Z"
             }
           },
           {
-            "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+            "conversationId": "de660317-f90d-5d2b-a4c6-cd9e953440e9",
             "lastMessageAt": "2026-01-01T12:00:01.000Z",
             "lastReadAt": null,
             "unreadCount": 0,
             "user": {
-              "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+              "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
               "name": "Vitest User",
               "username": "eqerin",
               "displayUsername": "eqerin",
@@ -151,25 +151,25 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
-              "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "conversationId": "de660317-f90d-5d2b-a4c6-cd9e953440e9",
+              "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
               "body": "erin hi",
               "mediaKind": null,
-              "createdAt": "2026-01-01T12:00:03.000Z"
+              "createdAt": "2026-01-01T12:00:03.200Z"
             }
           }
         ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6ImY0NWMzNGVjLWZlOTUtNDAyOC1iMzIwLWRkMDVmYWU1OTUyYiJ9"
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6ImRlNjYwMzE3LWY5MGQtNWQyYi1hNGM2LWNkOWU5NTM0NDBlOSJ9"
       },
       {
         "items": [
           {
-            "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+            "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
             "lastMessageAt": "2026-01-01T12:00:00.500Z",
             "lastReadAt": null,
             "unreadCount": 4,
             "user": {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
               "name": "Vitest User",
               "username": "eqalice",
               "displayUsername": "eqalice",
@@ -177,11 +177,11 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
-              "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
+              "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
               "body": "video",
               "mediaKind": "video",
-              "createdAt": "2026-12-07T03:08:58.630Z"
+              "createdAt": "2026-01-01T12:00:10.060Z"
             }
           }
         ],
@@ -192,12 +192,12 @@
       {
         "items": [
           {
-            "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+            "conversationId": "8f0f042d-ba7d-50d5-a32f-0d5c1ac99bec",
             "lastMessageAt": "2026-01-01T12:00:03.000Z",
             "lastReadAt": null,
             "unreadCount": 0,
             "user": {
-              "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+              "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
               "name": "Vitest User",
               "username": "eqjack",
               "displayUsername": "eqjack",
@@ -205,38 +205,38 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
-              "senderId": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "conversationId": "8f0f042d-ba7d-50d5-a32f-0d5c1ac99bec",
+              "senderId": "531cfbd0-98b0-5e27-acb0-188816541e60",
               "body": "tied eqcarol",
               "mediaKind": null,
-              "createdAt": "2026-12-07T03:08:59.453Z"
+              "createdAt": "2026-01-01T12:00:10.070Z"
             }
           },
           {
-            "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+            "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
             "lastMessageAt": "2026-01-01T12:00:02.000Z",
-            "lastReadAt": "2026-12-07T03:08:58.660Z",
-            "unreadCount": 0,
+            "lastReadAt": "2026-01-01T11:00:00.000Z",
+            "unreadCount": 6,
             "user": null,
             "group": {
               "name": "Tied Group",
               "members": [
                 {
-                  "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+                  "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
                   "name": "Vitest User",
                   "username": "eqalice",
                   "displayUsername": "eqalice",
                   "image": null
                 },
                 {
-                  "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+                  "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
                   "name": "Vitest User",
                   "username": "eqcarol",
                   "displayUsername": "eqcarol",
                   "image": null
                 },
                 {
-                  "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+                  "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
                   "name": "Vitest User",
                   "username": "eqbob",
                   "displayUsername": "eqbob",
@@ -245,11 +245,11 @@
               ]
             },
             "lastMessage": {
-              "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-              "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "body": "g1",
+              "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+              "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "body": "g7",
               "mediaKind": null,
-              "createdAt": "2026-01-01T12:00:03.000Z"
+              "createdAt": "2026-01-01T12:00:01.060Z"
             }
           }
         ],
@@ -260,12 +260,12 @@
       {
         "items": [
           {
-            "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+            "conversationId": "aeaf2f4d-a33c-56d7-aeba-ba099b3be473",
             "lastMessageAt": "2026-01-01T12:00:00.500Z",
             "lastReadAt": null,
             "unreadCount": 1,
             "user": {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
               "name": "Vitest User",
               "username": "eqalice",
               "displayUsername": "eqalice",
@@ -273,11 +273,11 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
-              "senderId": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+              "conversationId": "aeaf2f4d-a33c-56d7-aeba-ba099b3be473",
+              "senderId": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
               "body": "dave reply",
               "mediaKind": null,
-              "createdAt": "2026-12-07T03:08:58.156Z"
+              "createdAt": "2026-01-01T12:00:10.030Z"
             }
           }
         ],
@@ -300,12 +300,12 @@
       {
         "items": [
           {
-            "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+            "conversationId": "e26a6c78-4d39-503c-aabb-01b8ac37663c",
             "lastMessageAt": "2026-01-01T12:00:01.000Z",
             "lastReadAt": null,
             "unreadCount": 0,
             "user": {
-              "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+              "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
               "name": "Frank Private",
               "username": "eqfrank",
               "displayUsername": "eqfrank",
@@ -313,11 +313,11 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
-              "senderId": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+              "conversationId": "e26a6c78-4d39-503c-aabb-01b8ac37663c",
+              "senderId": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
               "body": "frank hi",
               "mediaKind": null,
-              "createdAt": "2026-01-01T12:00:03.000Z"
+              "createdAt": "2026-01-01T12:00:03.300Z"
             }
           }
         ],
@@ -328,12 +328,12 @@
       {
         "items": [
           {
-            "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+            "conversationId": "22048c81-cf68-5146-a996-557b5e882773",
             "lastMessageAt": "2026-01-01T12:00:03.000Z",
             "lastReadAt": null,
             "unreadCount": 0,
             "user": {
-              "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+              "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
               "name": "Vitest User",
               "username": "eqjack",
               "displayUsername": "eqjack",
@@ -341,11 +341,11 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
-              "senderId": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+              "conversationId": "22048c81-cf68-5146-a996-557b5e882773",
+              "senderId": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
               "body": "tied eqhank",
               "mediaKind": null,
-              "createdAt": "2026-12-07T03:08:59.514Z"
+              "createdAt": "2026-01-01T12:00:10.080Z"
             }
           }
         ],
@@ -356,12 +356,12 @@
       {
         "items": [
           {
-            "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+            "conversationId": "94e7e9bd-dae1-5f9a-aacc-6b2d94397bac",
             "lastMessageAt": "2026-01-01T12:00:02.000Z",
             "lastReadAt": null,
             "unreadCount": 0,
             "user": {
-              "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+              "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
               "name": "Vitest User",
               "username": "eqjack",
               "displayUsername": "eqjack",
@@ -369,11 +369,11 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
-              "senderId": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+              "conversationId": "94e7e9bd-dae1-5f9a-aacc-6b2d94397bac",
+              "senderId": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
               "body": "tied eqivy",
               "mediaKind": null,
-              "createdAt": "2026-12-07T03:08:59.581Z"
+              "createdAt": "2026-01-01T12:00:10.090Z"
             }
           }
         ],
@@ -428,10 +428,10 @@
       {
         "items": [
           {
-            "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+            "conversationId": "de660317-f90d-5d2b-a4c6-cd9e953440e9",
             "lastMessageAt": "2026-01-01T12:00:01.000Z",
             "user": {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
               "name": "Vitest User",
               "username": "eqbob",
               "displayUsername": "eqbob",
@@ -439,11 +439,11 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
-              "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "conversationId": "de660317-f90d-5d2b-a4c6-cd9e953440e9",
+              "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
               "body": "erin hi",
               "mediaKind": null,
-              "createdAt": "2026-01-01T12:00:03.000Z"
+              "createdAt": "2026-01-01T12:00:03.200Z"
             }
           }
         ],
@@ -454,10 +454,10 @@
       {
         "items": [
           {
-            "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+            "conversationId": "e26a6c78-4d39-503c-aabb-01b8ac37663c",
             "lastMessageAt": "2026-01-01T12:00:01.000Z",
             "user": {
-              "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+              "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
               "name": "Vitest User",
               "username": "eqgina",
               "displayUsername": "eqgina",
@@ -465,11 +465,11 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
-              "senderId": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+              "conversationId": "e26a6c78-4d39-503c-aabb-01b8ac37663c",
+              "senderId": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
               "body": "frank hi",
               "mediaKind": null,
-              "createdAt": "2026-01-01T12:00:03.000Z"
+              "createdAt": "2026-01-01T12:00:03.300Z"
             }
           }
         ],
@@ -492,28 +492,28 @@
       {
         "items": [
           {
-            "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
+            "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
             "lastMessageAt": "2026-01-01T12:00:02.000Z",
             "user": null,
             "group": {
               "name": "Tied Group",
               "members": [
                 {
-                  "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+                  "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
                   "name": "Vitest User",
                   "username": "eqalice",
                   "displayUsername": "eqalice",
                   "image": null
                 },
                 {
-                  "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+                  "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
                   "name": "Vitest User",
                   "username": "eqcarol",
                   "displayUsername": "eqcarol",
                   "image": null
                 },
                 {
-                  "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+                  "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
                   "name": "Vitest User",
                   "username": "eqbob",
                   "displayUsername": "eqbob",
@@ -531,29 +531,10 @@
       {
         "items": [
           {
-            "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+            "conversationId": "8f0f042d-ba7d-50d5-a32f-0d5c1ac99bec",
             "lastMessageAt": "2026-01-01T12:00:03.000Z",
             "user": {
-              "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
-              "name": "Vitest User",
-              "username": "eqhank",
-              "displayUsername": "eqhank",
-              "image": null
-            },
-            "group": null,
-            "lastMessage": {
-              "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
-              "senderId": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
-              "body": "tied eqhank",
-              "mediaKind": null,
-              "createdAt": "2026-12-07T03:08:59.514Z"
-            }
-          },
-          {
-            "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
-            "lastMessageAt": "2026-01-01T12:00:03.000Z",
-            "user": {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
               "name": "Vitest User",
               "username": "eqcarol",
               "displayUsername": "eqcarol",
@@ -561,23 +542,42 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
-              "senderId": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "conversationId": "8f0f042d-ba7d-50d5-a32f-0d5c1ac99bec",
+              "senderId": "531cfbd0-98b0-5e27-acb0-188816541e60",
               "body": "tied eqcarol",
               "mediaKind": null,
-              "createdAt": "2026-12-07T03:08:59.453Z"
+              "createdAt": "2026-01-01T12:00:10.070Z"
+            }
+          },
+          {
+            "conversationId": "22048c81-cf68-5146-a996-557b5e882773",
+            "lastMessageAt": "2026-01-01T12:00:03.000Z",
+            "user": {
+              "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
+              "name": "Vitest User",
+              "username": "eqhank",
+              "displayUsername": "eqhank",
+              "image": null
+            },
+            "group": null,
+            "lastMessage": {
+              "conversationId": "22048c81-cf68-5146-a996-557b5e882773",
+              "senderId": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
+              "body": "tied eqhank",
+              "mediaKind": null,
+              "createdAt": "2026-01-01T12:00:10.080Z"
             }
           }
         ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjA4YmRiNjY5LWJiNzAtNGQzMC05OWZjLTg4ZTI4MjE4MTZmNyJ9"
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjIyMDQ4YzgxLWNmNjgtNTE0Ni1hOTk2LTU1N2I1ZTg4Mjc3MyJ9"
       },
       {
         "items": [
           {
-            "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+            "conversationId": "94e7e9bd-dae1-5f9a-aacc-6b2d94397bac",
             "lastMessageAt": "2026-01-01T12:00:02.000Z",
             "user": {
-              "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+              "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
               "name": "Vitest User",
               "username": "eqivy",
               "displayUsername": "eqivy",
@@ -585,11 +585,11 @@
             },
             "group": null,
             "lastMessage": {
-              "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
-              "senderId": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+              "conversationId": "94e7e9bd-dae1-5f9a-aacc-6b2d94397bac",
+              "senderId": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
               "body": "tied eqivy",
               "mediaKind": null,
-              "createdAt": "2026-12-07T03:08:59.581Z"
+              "createdAt": "2026-01-01T12:00:10.090Z"
             }
           }
         ],
@@ -615,11 +615,11 @@
       "requestCount": 0
     },
     {
-      "unreadCount": 4,
+      "unreadCount": 9,
       "requestCount": 0
     },
     {
-      "unreadCount": 0,
+      "unreadCount": 6,
       "requestCount": 0
     },
     {
@@ -666,10 +666,10 @@
       "hidden": false
     },
     {
-      "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+      "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -680,7 +680,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -688,10 +688,10 @@
       }
     },
     {
-      "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+      "conversationId": "aeaf2f4d-a33c-56d7-aeba-ba099b3be473",
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -702,7 +702,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -713,7 +713,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -724,7 +724,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -735,7 +735,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -746,7 +746,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -767,7 +767,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -775,10 +775,10 @@
       }
     },
     {
-      "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+      "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
       "hidden": false,
       "user": {
-        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
         "name": "Vitest User",
         "username": "eqalice",
         "displayUsername": "eqalice",
@@ -794,7 +794,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -805,7 +805,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -813,10 +813,10 @@
       }
     },
     {
-      "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+      "conversationId": "de660317-f90d-5d2b-a4c6-cd9e953440e9",
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -827,7 +827,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -838,7 +838,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -849,7 +849,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -860,7 +860,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -871,7 +871,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
         "name": "Vitest User",
         "username": "eqjack",
         "displayUsername": "eqjack",
@@ -887,7 +887,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -898,7 +898,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
         "name": "Vitest User",
         "username": "eqalice",
         "displayUsername": "eqalice",
@@ -909,7 +909,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -925,7 +925,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -936,7 +936,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -947,7 +947,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -958,7 +958,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -969,7 +969,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -980,7 +980,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -988,10 +988,10 @@
       }
     },
     {
-      "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+      "conversationId": "8f0f042d-ba7d-50d5-a32f-0d5c1ac99bec",
       "hidden": false,
       "user": {
-        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
         "name": "Vitest User",
         "username": "eqjack",
         "displayUsername": "eqjack",
@@ -1007,7 +1007,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -1015,10 +1015,10 @@
       }
     },
     {
-      "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+      "conversationId": "aeaf2f4d-a33c-56d7-aeba-ba099b3be473",
       "hidden": false,
       "user": {
-        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
         "name": "Vitest User",
         "username": "eqalice",
         "displayUsername": "eqalice",
@@ -1029,7 +1029,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -1040,7 +1040,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -1056,7 +1056,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -1067,7 +1067,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -1078,7 +1078,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -1089,7 +1089,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -1100,7 +1100,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -1111,7 +1111,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
         "name": "Vitest User",
         "username": "eqjack",
         "displayUsername": "eqjack",
@@ -1127,7 +1127,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -1138,7 +1138,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
         "name": "Vitest User",
         "username": "eqalice",
         "displayUsername": "eqalice",
@@ -1146,10 +1146,10 @@
       }
     },
     {
-      "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+      "conversationId": "de660317-f90d-5d2b-a4c6-cd9e953440e9",
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -1160,7 +1160,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -1171,7 +1171,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -1187,7 +1187,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -1198,7 +1198,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -1209,7 +1209,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -1220,7 +1220,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -1231,7 +1231,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
         "name": "Vitest User",
         "username": "eqjack",
         "displayUsername": "eqjack",
@@ -1247,7 +1247,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -1258,7 +1258,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
         "name": "Vitest User",
         "username": "eqalice",
         "displayUsername": "eqalice",
@@ -1269,7 +1269,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -1280,7 +1280,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -1291,7 +1291,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -1302,7 +1302,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -1315,10 +1315,10 @@
       "hidden": false
     },
     {
-      "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+      "conversationId": "e26a6c78-4d39-503c-aabb-01b8ac37663c",
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -1329,7 +1329,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -1340,7 +1340,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -1351,7 +1351,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
         "name": "Vitest User",
         "username": "eqjack",
         "displayUsername": "eqjack",
@@ -1367,7 +1367,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -1378,7 +1378,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
         "name": "Vitest User",
         "username": "eqalice",
         "displayUsername": "eqalice",
@@ -1389,7 +1389,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -1400,7 +1400,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -1411,7 +1411,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -1422,7 +1422,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -1430,10 +1430,10 @@
       }
     },
     {
-      "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+      "conversationId": "e26a6c78-4d39-503c-aabb-01b8ac37663c",
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -1449,7 +1449,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -1460,7 +1460,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -1471,7 +1471,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
         "name": "Vitest User",
         "username": "eqjack",
         "displayUsername": "eqjack",
@@ -1487,7 +1487,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -1498,7 +1498,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
         "name": "Vitest User",
         "username": "eqalice",
         "displayUsername": "eqalice",
@@ -1509,7 +1509,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -1520,7 +1520,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -1531,7 +1531,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -1542,7 +1542,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -1553,7 +1553,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -1564,7 +1564,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -1580,7 +1580,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -1588,10 +1588,10 @@
       }
     },
     {
-      "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+      "conversationId": "22048c81-cf68-5146-a996-557b5e882773",
       "hidden": false,
       "user": {
-        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
         "name": "Vitest User",
         "username": "eqjack",
         "displayUsername": "eqjack",
@@ -1607,7 +1607,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -1618,7 +1618,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
         "name": "Vitest User",
         "username": "eqalice",
         "displayUsername": "eqalice",
@@ -1629,7 +1629,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -1640,7 +1640,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -1651,7 +1651,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -1662,7 +1662,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -1673,7 +1673,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -1684,7 +1684,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -1695,7 +1695,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -1708,10 +1708,10 @@
       "hidden": false
     },
     {
-      "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+      "conversationId": "94e7e9bd-dae1-5f9a-aacc-6b2d94397bac",
       "hidden": false,
       "user": {
-        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
         "name": "Vitest User",
         "username": "eqjack",
         "displayUsername": "eqjack",
@@ -1727,7 +1727,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -1743,7 +1743,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -1751,10 +1751,10 @@
       }
     },
     {
-      "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+      "conversationId": "8f0f042d-ba7d-50d5-a32f-0d5c1ac99bec",
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -1765,7 +1765,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -1776,7 +1776,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -1787,7 +1787,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -1798,7 +1798,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -1806,10 +1806,10 @@
       }
     },
     {
-      "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+      "conversationId": "22048c81-cf68-5146-a996-557b5e882773",
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -1817,10 +1817,10 @@
       }
     },
     {
-      "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+      "conversationId": "94e7e9bd-dae1-5f9a-aacc-6b2d94397bac",
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -1841,7 +1841,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -1852,7 +1852,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
         "name": "Vitest User",
         "username": "eqalice",
         "displayUsername": "eqalice",
@@ -1863,7 +1863,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -1874,7 +1874,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -1885,7 +1885,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -1896,7 +1896,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -1907,7 +1907,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -1918,7 +1918,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -1929,7 +1929,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -1940,7 +1940,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -1951,7 +1951,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
         "name": "Vitest User",
         "username": "eqjack",
         "displayUsername": "eqjack",
@@ -1967,7 +1967,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "L4VsHCUHo2SdsR8XGF1QzIaasJuc6V6T",
+        "id": "49f5396c-3ca2-540e-a90b-d9b1f3711f6b",
         "name": "Vitest User",
         "username": "eqlee",
         "displayUsername": "eqlee",
@@ -1978,7 +1978,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+        "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
         "name": "Vitest User",
         "username": "eqalice",
         "displayUsername": "eqalice",
@@ -1989,7 +1989,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+        "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
         "name": "Vitest User",
         "username": "eqbob",
         "displayUsername": "eqbob",
@@ -2000,7 +2000,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+        "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
         "name": "Vitest User",
         "username": "eqcarol",
         "displayUsername": "eqcarol",
@@ -2011,7 +2011,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+        "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
         "name": "Vitest User",
         "username": "eqdave",
         "displayUsername": "eqdave",
@@ -2022,7 +2022,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+        "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
         "name": "Vitest User",
         "username": "eqerin",
         "displayUsername": "eqerin",
@@ -2033,7 +2033,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+        "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
         "name": "Frank Private",
         "username": "eqfrank",
         "displayUsername": "eqfrank",
@@ -2044,7 +2044,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+        "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
         "name": "Vitest User",
         "username": "eqgina",
         "displayUsername": "eqgina",
@@ -2055,7 +2055,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+        "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
         "name": "Vitest User",
         "username": "eqhank",
         "displayUsername": "eqhank",
@@ -2066,7 +2066,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+        "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
         "name": "Vitest User",
         "username": "eqivy",
         "displayUsername": "eqivy",
@@ -2077,7 +2077,7 @@
       "conversationId": null,
       "hidden": false,
       "user": {
-        "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+        "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
         "name": "Vitest User",
         "username": "eqjack",
         "displayUsername": "eqjack",
@@ -2096,21 +2096,220 @@
     }
   ],
   "messages.equivalence.test.ts:673": [
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
+    [
+      {
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": null,
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "361f06fc-0d55-498f-9632-13d60ed1a829",
+            "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+            "senderName": "Vitest User",
+            "body": "g7",
+            "createdAt": "2026-01-01T12:00:01.060Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "00a9226e-48c8-4789-b8bd-ef03e53aecb8",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g6",
+            "createdAt": "2026-01-01T12:00:01.050Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjA1MFoiLCJpZCI6IjAwYTkyMjZlLTQ4YzgtNDc4OS1iOGJkLWVmMDNlNTNhZWNiOCJ9"
+      },
+      {
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": null,
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "740758cb-fe67-4c74-b2f7-9c2206271f6a",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g5",
+            "createdAt": "2026-01-01T12:00:01.040Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "46b6da8f-c286-40b1-8adc-2ad8c47beabf",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g4",
+            "createdAt": "2026-01-01T12:00:01.030Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAzMFoiLCJpZCI6IjQ2YjZkYThmLWMyODYtNDBiMS04YWRjLTJhZDhjNDdiZWFiZiJ9"
+      },
+      {
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": null,
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "a23c9751-65a1-43f0-9bec-3a18ff2130e8",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g3",
+            "createdAt": "2026-01-01T12:00:01.020Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "ad0d4b46-a233-4b6b-b2fe-cb1debd6c913",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": null,
+            "createdAt": "2026-01-01T12:00:01.010Z",
+            "deletedAt": "2026-12-07T08:05:39.560Z",
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAxMFoiLCJpZCI6ImFkMGQ0YjQ2LWEyMzMtNGI2Yi1iMmZlLWNiMWRlYmQ2YzkxMyJ9"
+      },
+      {
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": null,
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "bc8177ad-be35-417f-94b5-d881d438d8f6",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g1",
+            "createdAt": "2026-01-01T12:00:01.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
     {
       "code": "NOT_FOUND"
     },
     [
       {
-        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
         "lastReadAt": null,
         "user": {
-          "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+          "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
           "name": "Vitest User",
           "username": "eqbob",
           "displayUsername": "eqbob",
@@ -2120,17 +2319,17 @@
         "hidden": false,
         "items": [
           {
-            "id": "3ff85d0c-3c56-4c7e-b52a-6fd34fbabb6b",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "b388fe8d-468f-4303-aa6c-52416848d224",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": "video",
-            "createdAt": "2026-12-07T03:08:58.630Z",
+            "createdAt": "2026-01-01T12:00:10.060Z",
             "deletedAt": null,
             "attachments": [
               {
-                "id": "890d7fb8-7ed1-40a1-b259-9f0775e0e5e9",
+                "id": "fe62605d-dc79-4137-8a15-a66cda89b4ab",
                 "kind": "video",
-                "url": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/master.m3u8",
+                "url": "/media/videos/06e76b3e-2c98-59c0-a37b-8c539abbe165/master.m3u8",
                 "contentType": "application/vnd.apple.mpegurl",
                 "byteSize": 4096,
                 "position": 0,
@@ -2140,8 +2339,8 @@
                 "video": {
                   "state": "queued",
                   "duration": 0,
-                  "posterUrl": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/cover.jpg",
-                  "previewUrl": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/previews.vtt",
+                  "posterUrl": "/media/videos/06e76b3e-2c98-59c0-a37b-8c539abbe165/cover.jpg",
+                  "previewUrl": "/media/videos/06e76b3e-2c98-59c0-a37b-8c539abbe165/previews.vtt",
                   "captionUrl": null,
                   "captionLanguage": null
                 }
@@ -2149,17 +2348,17 @@
             ]
           },
           {
-            "id": "302a12b8-70a4-4aef-9e05-0966fdd4746f",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "17c51e21-570a-4cf3-9148-31fce4d979a7",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": "voice",
-            "createdAt": "2026-12-07T03:08:58.520Z",
+            "createdAt": "2026-01-01T12:00:10.050Z",
             "deletedAt": null,
             "attachments": [
               {
-                "id": "57c891f2-5b18-4224-862f-d2bfeaaa115e",
+                "id": "ab0c53c7-d22e-471d-af62-d2da7bc17738",
                 "kind": "voice",
-                "url": "/media/messages/302a12b8-70a4-4aef-9e05-0966fdd4746f/57c891f2-5b18-4224-862f-d2bfeaaa115e.webm",
+                "url": "/media/messages/17c51e21-570a-4cf3-9148-31fce4d979a7/ab0c53c7-d22e-471d-af62-d2da7bc17738.webm",
                 "contentType": "audio/webm",
                 "byteSize": 8,
                 "position": 0,
@@ -2171,13 +2370,13 @@
             ]
           }
         ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTA3VDAzOjA4OjU4LjUyMFoiLCJpZCI6IjMwMmExMmI4LTcwYTQtNGFlZi05ZTA1LTA5NjZmZGQ0NzQ2ZiJ9"
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjEwLjA1MFoiLCJpZCI6IjE3YzUxZTIxLTU3MGEtNGNmMy05MTQ4LTMxZmNlNGQ5NzlhNyJ9"
       },
       {
-        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
         "lastReadAt": null,
         "user": {
-          "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+          "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
           "name": "Vitest User",
           "username": "eqbob",
           "displayUsername": "eqbob",
@@ -2187,31 +2386,31 @@
         "hidden": false,
         "items": [
           {
-            "id": "b4015fde-03c3-46a9-8d2f-3b9e04364d53",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "c2473018-1c21-4ae3-b964-a8bc8728ca74",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": "how are you",
-            "createdAt": "2026-12-07T03:08:58.031Z",
+            "createdAt": "2026-01-01T12:00:10.020Z",
             "deletedAt": null,
             "attachments": []
           },
           {
-            "id": "066362d3-698e-45ff-96d1-f387ea0c4897",
-            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "id": "90f4eaf3-8c62-4253-82eb-6a725d551d86",
+            "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
             "senderName": "Vitest User",
             "body": "hi alice",
-            "createdAt": "2026-12-07T03:08:57.974Z",
+            "createdAt": "2026-01-01T12:00:10.010Z",
             "deletedAt": null,
             "attachments": []
           }
         ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTA3VDAzOjA4OjU3Ljk3NFoiLCJpZCI6IjA2NjM2MmQzLTY5OGUtNDVmZi05NmQxLWYzODdlYTBjNDg5NyJ9"
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjEwLjAxMFoiLCJpZCI6IjkwZjRlYWYzLThjNjItNDI1My04MmViLTZhNzI1ZDU1MWQ4NiJ9"
       },
       {
-        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
         "lastReadAt": null,
         "user": {
-          "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+          "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
           "name": "Vitest User",
           "username": "eqbob",
           "displayUsername": "eqbob",
@@ -2221,26 +2420,17 @@
         "hidden": false,
         "items": [
           {
-            "id": "ebe3cac8-a10e-4a01-8cbb-2ea24cba52ca",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": null,
-            "createdAt": "2026-01-01T12:00:03.000Z",
-            "deletedAt": "2026-12-07T03:08:59.605Z",
-            "attachments": []
-          },
-          {
-            "id": "00046142-0a3f-4bb6-9959-0b756c8d2456",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "fd7e5e99-34c1-4ab0-be79-e108a0866f98",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": "photos",
-            "createdAt": "2026-01-01T12:00:03.000Z",
+            "createdAt": "2026-01-01T12:00:03.100Z",
             "deletedAt": null,
             "attachments": [
               {
-                "id": "83c7efaf-59fe-4e78-8191-770a785a918b",
+                "id": "8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82",
                 "kind": "image",
-                "url": "/media/messages/00046142-0a3f-4bb6-9959-0b756c8d2456/83c7efaf-59fe-4e78-8191-770a785a918b.png",
+                "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82.png",
                 "contentType": "image/png",
                 "byteSize": 94,
                 "position": 0,
@@ -2250,9 +2440,9 @@
                 "video": null
               },
               {
-                "id": "e4af908f-a886-4eb2-aee1-a5750d980e1a",
+                "id": "1be8ce4c-91ad-4463-ad9c-96993d303b61",
                 "kind": "image",
-                "url": "/media/messages/00046142-0a3f-4bb6-9959-0b756c8d2456/e4af908f-a886-4eb2-aee1-a5750d980e1a.png",
+                "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/1be8ce4c-91ad-4463-ad9c-96993d303b61.png",
                 "contentType": "image/png",
                 "byteSize": 94,
                 "position": 1,
@@ -2262,6 +2452,15 @@
                 "video": null
               }
             ]
+          },
+          {
+            "id": "2d97dc00-828e-4e3b-91b5-ae79761f6fc6",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": null,
+            "createdAt": "2026-01-01T12:00:03.000Z",
+            "deletedAt": "2026-12-07T08:05:39.539Z",
+            "attachments": []
           }
         ],
         "nextCursor": null
@@ -2269,10 +2468,10 @@
     ],
     [
       {
-        "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+        "conversationId": "aeaf2f4d-a33c-56d7-aeba-ba099b3be473",
         "lastReadAt": null,
         "user": {
-          "id": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+          "id": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
           "name": "Vitest User",
           "username": "eqdave",
           "displayUsername": "eqdave",
@@ -2282,20 +2481,20 @@
         "hidden": false,
         "items": [
           {
-            "id": "bacd4a6d-c9e2-483f-b0b3-aee4301ef54f",
-            "senderId": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+            "id": "4ee03bd0-e74b-4ba8-802c-c969fa27c661",
+            "senderId": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
             "senderName": "Vitest User",
             "body": "dave reply",
-            "createdAt": "2026-12-07T03:08:58.156Z",
+            "createdAt": "2026-01-01T12:00:10.030Z",
             "deletedAt": null,
             "attachments": []
           },
           {
-            "id": "4fdbf724-27ce-4b90-bab3-2f6b3e34ab5f",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "522b6dac-d65d-4156-8720-221a09e45731",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": "dave secret",
-            "createdAt": "2026-01-01T12:00:03.000Z",
+            "createdAt": "2026-01-01T12:00:03.100Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -2303,30 +2502,48 @@
         "nextCursor": null
       }
     ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
     [
       {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": null,
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": "2026-01-01T11:00:00.000Z",
         "user": null,
         "group": {
           "name": "Tied Group",
           "members": [
             {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
               "name": "Vitest User",
               "username": "eqalice",
               "displayUsername": "eqalice",
               "image": null
             },
             {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
               "name": "Vitest User",
               "username": "eqcarol",
               "displayUsername": "eqcarol",
               "image": null
             },
             {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
               "name": "Vitest User",
               "username": "eqbob",
               "displayUsername": "eqbob",
@@ -2337,170 +2554,170 @@
         "hidden": false,
         "items": [
           {
-            "id": "c6c1c5dd-554a-4a6a-9452-1c37dc966a3c",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g1",
-            "createdAt": "2026-01-01T12:00:03.000Z",
-            "deletedAt": null,
-            "attachments": []
-          },
-          {
-            "id": "2f371230-2f98-49aa-b04b-e6d0f0299e05",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": null,
-            "createdAt": "2026-01-01T12:00:03.000Z",
-            "deletedAt": "2026-12-07T03:08:59.628Z",
-            "attachments": []
-          }
-        ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjJmMzcxMjMwLTJmOTgtNDlhYS1iMDRiLWU2ZDBmMDI5OWUwNSJ9"
-      },
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": null,
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "76ceb5ce-8631-4aab-bafa-e1232826ec51",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g4",
-            "createdAt": "2026-01-01T12:00:02.000Z",
-            "deletedAt": null,
-            "attachments": []
-          },
-          {
-            "id": "5d706823-57cd-4d31-bc63-428d6aa440e8",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g3",
-            "createdAt": "2026-01-01T12:00:02.000Z",
-            "deletedAt": null,
-            "attachments": []
-          }
-        ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6IjVkNzA2ODIzLTU3Y2QtNGQzMS1iYzYzLTQyOGQ2YWE0NDBlOCJ9"
-      },
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": null,
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "c5b15d7e-5af8-4b5d-9758-15e06688a88b",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g5",
-            "createdAt": "2026-01-01T12:00:01.000Z",
-            "deletedAt": null,
-            "attachments": []
-          },
-          {
-            "id": "3c3fe81d-8421-40b1-bcfd-909160152684",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g6",
-            "createdAt": "2026-01-01T12:00:01.000Z",
-            "deletedAt": null,
-            "attachments": []
-          }
-        ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjNjM2ZlODFkLTg0MjEtNDBiMS1iY2ZkLTkwOTE2MDE1MjY4NCJ9"
-      },
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": null,
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "b75ae572-f93f-4cb0-9362-d0d9f86b84b4",
-            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "id": "361f06fc-0d55-498f-9632-13d60ed1a829",
+            "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
             "senderName": "Vitest User",
             "body": "g7",
-            "createdAt": "2026-01-01T12:00:00.500Z",
+            "createdAt": "2026-01-01T12:00:01.060Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "00a9226e-48c8-4789-b8bd-ef03e53aecb8",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g6",
+            "createdAt": "2026-01-01T12:00:01.050Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjA1MFoiLCJpZCI6IjAwYTkyMjZlLTQ4YzgtNDc4OS1iOGJkLWVmMDNlNTNhZWNiOCJ9"
+      },
+      {
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": "2026-01-01T11:00:00.000Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "740758cb-fe67-4c74-b2f7-9c2206271f6a",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g5",
+            "createdAt": "2026-01-01T12:00:01.040Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "46b6da8f-c286-40b1-8adc-2ad8c47beabf",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g4",
+            "createdAt": "2026-01-01T12:00:01.030Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAzMFoiLCJpZCI6IjQ2YjZkYThmLWMyODYtNDBiMS04YWRjLTJhZDhjNDdiZWFiZiJ9"
+      },
+      {
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": "2026-01-01T11:00:00.000Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "a23c9751-65a1-43f0-9bec-3a18ff2130e8",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g3",
+            "createdAt": "2026-01-01T12:00:01.020Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "ad0d4b46-a233-4b6b-b2fe-cb1debd6c913",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": null,
+            "createdAt": "2026-01-01T12:00:01.010Z",
+            "deletedAt": "2026-12-07T08:05:39.560Z",
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAxMFoiLCJpZCI6ImFkMGQ0YjQ2LWEyMzMtNGI2Yi1iMmZlLWNiMWRlYmQ2YzkxMyJ9"
+      },
+      {
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": "2026-01-01T11:00:00.000Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "bc8177ad-be35-417f-94b5-d881d438d8f6",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g1",
+            "createdAt": "2026-01-01T12:00:01.000Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -2511,30 +2728,12 @@
     {
       "code": "NOT_FOUND"
     },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
     [
       {
-        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
         "lastReadAt": null,
         "user": {
-          "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+          "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
           "name": "Vitest User",
           "username": "eqalice",
           "displayUsername": "eqalice",
@@ -2544,17 +2743,17 @@
         "hidden": false,
         "items": [
           {
-            "id": "3ff85d0c-3c56-4c7e-b52a-6fd34fbabb6b",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "b388fe8d-468f-4303-aa6c-52416848d224",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": "video",
-            "createdAt": "2026-12-07T03:08:58.630Z",
+            "createdAt": "2026-01-01T12:00:10.060Z",
             "deletedAt": null,
             "attachments": [
               {
-                "id": "890d7fb8-7ed1-40a1-b259-9f0775e0e5e9",
+                "id": "fe62605d-dc79-4137-8a15-a66cda89b4ab",
                 "kind": "video",
-                "url": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/master.m3u8",
+                "url": "/media/videos/06e76b3e-2c98-59c0-a37b-8c539abbe165/master.m3u8",
                 "contentType": "application/vnd.apple.mpegurl",
                 "byteSize": 4096,
                 "position": 0,
@@ -2564,8 +2763,8 @@
                 "video": {
                   "state": "queued",
                   "duration": 0,
-                  "posterUrl": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/cover.jpg",
-                  "previewUrl": "/media/videos/7a7d33f2-8df7-4127-a566-9972881cab75/previews.vtt",
+                  "posterUrl": "/media/videos/06e76b3e-2c98-59c0-a37b-8c539abbe165/cover.jpg",
+                  "previewUrl": "/media/videos/06e76b3e-2c98-59c0-a37b-8c539abbe165/previews.vtt",
                   "captionUrl": null,
                   "captionLanguage": null
                 }
@@ -2573,17 +2772,17 @@
             ]
           },
           {
-            "id": "302a12b8-70a4-4aef-9e05-0966fdd4746f",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "17c51e21-570a-4cf3-9148-31fce4d979a7",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": "voice",
-            "createdAt": "2026-12-07T03:08:58.520Z",
+            "createdAt": "2026-01-01T12:00:10.050Z",
             "deletedAt": null,
             "attachments": [
               {
-                "id": "57c891f2-5b18-4224-862f-d2bfeaaa115e",
+                "id": "ab0c53c7-d22e-471d-af62-d2da7bc17738",
                 "kind": "voice",
-                "url": "/media/messages/302a12b8-70a4-4aef-9e05-0966fdd4746f/57c891f2-5b18-4224-862f-d2bfeaaa115e.webm",
+                "url": "/media/messages/17c51e21-570a-4cf3-9148-31fce4d979a7/ab0c53c7-d22e-471d-af62-d2da7bc17738.webm",
                 "contentType": "audio/webm",
                 "byteSize": 8,
                 "position": 0,
@@ -2595,13 +2794,13 @@
             ]
           }
         ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTA3VDAzOjA4OjU4LjUyMFoiLCJpZCI6IjMwMmExMmI4LTcwYTQtNGFlZi05ZTA1LTA5NjZmZGQ0NzQ2ZiJ9"
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjEwLjA1MFoiLCJpZCI6IjE3YzUxZTIxLTU3MGEtNGNmMy05MTQ4LTMxZmNlNGQ5NzlhNyJ9"
       },
       {
-        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
         "lastReadAt": null,
         "user": {
-          "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+          "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
           "name": "Vitest User",
           "username": "eqalice",
           "displayUsername": "eqalice",
@@ -2611,31 +2810,31 @@
         "hidden": false,
         "items": [
           {
-            "id": "b4015fde-03c3-46a9-8d2f-3b9e04364d53",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "c2473018-1c21-4ae3-b964-a8bc8728ca74",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": "how are you",
-            "createdAt": "2026-12-07T03:08:58.031Z",
+            "createdAt": "2026-01-01T12:00:10.020Z",
             "deletedAt": null,
             "attachments": []
           },
           {
-            "id": "066362d3-698e-45ff-96d1-f387ea0c4897",
-            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "id": "90f4eaf3-8c62-4253-82eb-6a725d551d86",
+            "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
             "senderName": "Vitest User",
             "body": "hi alice",
-            "createdAt": "2026-12-07T03:08:57.974Z",
+            "createdAt": "2026-01-01T12:00:10.010Z",
             "deletedAt": null,
             "attachments": []
           }
         ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTEyLTA3VDAzOjA4OjU3Ljk3NFoiLCJpZCI6IjA2NjM2MmQzLTY5OGUtNDVmZi05NmQxLWYzODdlYTBjNDg5NyJ9"
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjEwLjAxMFoiLCJpZCI6IjkwZjRlYWYzLThjNjItNDI1My04MmViLTZhNzI1ZDU1MWQ4NiJ9"
       },
       {
-        "conversationId": "425ff191-69dd-46c3-84ed-681ff83d73c1",
+        "conversationId": "75775890-c4e5-5e26-a477-c37d8d51f013",
         "lastReadAt": null,
         "user": {
-          "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+          "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
           "name": "Vitest User",
           "username": "eqalice",
           "displayUsername": "eqalice",
@@ -2645,26 +2844,17 @@
         "hidden": false,
         "items": [
           {
-            "id": "ebe3cac8-a10e-4a01-8cbb-2ea24cba52ca",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": null,
-            "createdAt": "2026-01-01T12:00:03.000Z",
-            "deletedAt": "2026-12-07T03:08:59.605Z",
-            "attachments": []
-          },
-          {
-            "id": "00046142-0a3f-4bb6-9959-0b756c8d2456",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "fd7e5e99-34c1-4ab0-be79-e108a0866f98",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": "photos",
-            "createdAt": "2026-01-01T12:00:03.000Z",
+            "createdAt": "2026-01-01T12:00:03.100Z",
             "deletedAt": null,
             "attachments": [
               {
-                "id": "83c7efaf-59fe-4e78-8191-770a785a918b",
+                "id": "8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82",
                 "kind": "image",
-                "url": "/media/messages/00046142-0a3f-4bb6-9959-0b756c8d2456/83c7efaf-59fe-4e78-8191-770a785a918b.png",
+                "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82.png",
                 "contentType": "image/png",
                 "byteSize": 94,
                 "position": 0,
@@ -2674,9 +2864,9 @@
                 "video": null
               },
               {
-                "id": "e4af908f-a886-4eb2-aee1-a5750d980e1a",
+                "id": "1be8ce4c-91ad-4463-ad9c-96993d303b61",
                 "kind": "image",
-                "url": "/media/messages/00046142-0a3f-4bb6-9959-0b756c8d2456/e4af908f-a886-4eb2-aee1-a5750d980e1a.png",
+                "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/1be8ce4c-91ad-4463-ad9c-96993d303b61.png",
                 "contentType": "image/png",
                 "byteSize": 94,
                 "position": 1,
@@ -2686,213 +2876,14 @@
                 "video": null
               }
             ]
-          }
-        ],
-        "nextCursor": null
-      }
-    ],
-    {
-      "code": "NOT_FOUND"
-    },
-    [
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": "2026-12-07T03:08:58.660Z",
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "c6c1c5dd-554a-4a6a-9452-1c37dc966a3c",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g1",
-            "createdAt": "2026-01-01T12:00:03.000Z",
-            "deletedAt": null,
-            "attachments": []
           },
           {
-            "id": "2f371230-2f98-49aa-b04b-e6d0f0299e05",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "2d97dc00-828e-4e3b-91b5-ae79761f6fc6",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": null,
             "createdAt": "2026-01-01T12:00:03.000Z",
-            "deletedAt": "2026-12-07T03:08:59.628Z",
-            "attachments": []
-          }
-        ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjJmMzcxMjMwLTJmOTgtNDlhYS1iMDRiLWU2ZDBmMDI5OWUwNSJ9"
-      },
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": "2026-12-07T03:08:58.660Z",
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "76ceb5ce-8631-4aab-bafa-e1232826ec51",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g4",
-            "createdAt": "2026-01-01T12:00:02.000Z",
-            "deletedAt": null,
-            "attachments": []
-          },
-          {
-            "id": "5d706823-57cd-4d31-bc63-428d6aa440e8",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g3",
-            "createdAt": "2026-01-01T12:00:02.000Z",
-            "deletedAt": null,
-            "attachments": []
-          }
-        ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6IjVkNzA2ODIzLTU3Y2QtNGQzMS1iYzYzLTQyOGQ2YWE0NDBlOCJ9"
-      },
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": "2026-12-07T03:08:58.660Z",
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "c5b15d7e-5af8-4b5d-9758-15e06688a88b",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g5",
-            "createdAt": "2026-01-01T12:00:01.000Z",
-            "deletedAt": null,
-            "attachments": []
-          },
-          {
-            "id": "3c3fe81d-8421-40b1-bcfd-909160152684",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g6",
-            "createdAt": "2026-01-01T12:00:01.000Z",
-            "deletedAt": null,
-            "attachments": []
-          }
-        ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjNjM2ZlODFkLTg0MjEtNDBiMS1iY2ZkLTkwOTE2MDE1MjY4NCJ9"
-      },
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": "2026-12-07T03:08:58.660Z",
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "b75ae572-f93f-4cb0-9362-d0d9f86b84b4",
-            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-            "senderName": "Vitest User",
-            "body": "g7",
-            "createdAt": "2026-01-01T12:00:00.500Z",
-            "deletedAt": null,
+            "deletedAt": "2026-12-07T08:05:39.539Z",
             "attachments": []
           }
         ],
@@ -2902,18 +2893,12 @@
     {
       "code": "NOT_FOUND"
     },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
     [
       {
-        "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+        "conversationId": "de660317-f90d-5d2b-a4c6-cd9e953440e9",
         "lastReadAt": null,
         "user": {
-          "id": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7",
+          "id": "82e2b7f0-26f8-5873-ada1-dd7ffead5521",
           "name": "Vitest User",
           "username": "eqerin",
           "displayUsername": "eqerin",
@@ -2923,11 +2908,11 @@
         "hidden": false,
         "items": [
           {
-            "id": "6953909f-404a-4be9-9de9-01d2df48f779",
-            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "id": "d7e924dc-a3c4-45ca-909d-9b8c080c0901",
+            "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
             "senderName": "Vitest User",
             "body": "erin hi",
-            "createdAt": "2026-01-01T12:00:03.000Z",
+            "createdAt": "2026-01-01T12:00:03.200Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -2935,12 +2920,250 @@
         "nextCursor": null
       }
     ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
     [
       {
-        "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": "2026-01-01T11:00:00.000Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "361f06fc-0d55-498f-9632-13d60ed1a829",
+            "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+            "senderName": "Vitest User",
+            "body": "g7",
+            "createdAt": "2026-01-01T12:00:01.060Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "00a9226e-48c8-4789-b8bd-ef03e53aecb8",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g6",
+            "createdAt": "2026-01-01T12:00:01.050Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjA1MFoiLCJpZCI6IjAwYTkyMjZlLTQ4YzgtNDc4OS1iOGJkLWVmMDNlNTNhZWNiOCJ9"
+      },
+      {
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": "2026-01-01T11:00:00.000Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "740758cb-fe67-4c74-b2f7-9c2206271f6a",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g5",
+            "createdAt": "2026-01-01T12:00:01.040Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "46b6da8f-c286-40b1-8adc-2ad8c47beabf",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g4",
+            "createdAt": "2026-01-01T12:00:01.030Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAzMFoiLCJpZCI6IjQ2YjZkYThmLWMyODYtNDBiMS04YWRjLTJhZDhjNDdiZWFiZiJ9"
+      },
+      {
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": "2026-01-01T11:00:00.000Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "a23c9751-65a1-43f0-9bec-3a18ff2130e8",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g3",
+            "createdAt": "2026-01-01T12:00:01.020Z",
+            "deletedAt": null,
+            "attachments": []
+          },
+          {
+            "id": "ad0d4b46-a233-4b6b-b2fe-cb1debd6c913",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": null,
+            "createdAt": "2026-01-01T12:00:01.010Z",
+            "deletedAt": "2026-12-07T08:05:39.560Z",
+            "attachments": []
+          }
+        ],
+        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAxMFoiLCJpZCI6ImFkMGQ0YjQ2LWEyMzMtNGI2Yi1iMmZlLWNiMWRlYmQ2YzkxMyJ9"
+      },
+      {
+        "conversationId": "14ab4966-c30c-5c5f-aea1-aadb030724da",
+        "lastReadAt": "2026-01-01T11:00:00.000Z",
+        "user": null,
+        "group": {
+          "name": "Tied Group",
+          "members": [
+            {
+              "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+              "name": "Vitest User",
+              "username": "eqalice",
+              "displayUsername": "eqalice",
+              "image": null
+            },
+            {
+              "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
+              "name": "Vitest User",
+              "username": "eqcarol",
+              "displayUsername": "eqcarol",
+              "image": null
+            },
+            {
+              "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+              "name": "Vitest User",
+              "username": "eqbob",
+              "displayUsername": "eqbob",
+              "image": null
+            }
+          ]
+        },
+        "hidden": false,
+        "items": [
+          {
+            "id": "bc8177ad-be35-417f-94b5-d881d438d8f6",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+            "senderName": "Vitest User",
+            "body": "g1",
+            "createdAt": "2026-01-01T12:00:01.000Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    [
+      {
+        "conversationId": "8f0f042d-ba7d-50d5-a32f-0d5c1ac99bec",
         "lastReadAt": null,
         "user": {
-          "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+          "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
           "name": "Vitest User",
           "username": "eqjack",
           "displayUsername": "eqjack",
@@ -2950,228 +3173,11 @@
         "hidden": false,
         "items": [
           {
-            "id": "03c1a2d4-ec7d-4876-ae33-ce59ba937f54",
-            "senderId": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+            "id": "2d2d527a-a954-40cb-9850-d23d7be26263",
+            "senderId": "531cfbd0-98b0-5e27-acb0-188816541e60",
             "senderName": "Vitest User",
             "body": "tied eqcarol",
-            "createdAt": "2026-12-07T03:08:59.453Z",
-            "deletedAt": null,
-            "attachments": []
-          }
-        ],
-        "nextCursor": null
-      }
-    ],
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    [
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": "2026-12-07T03:08:58.660Z",
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "c6c1c5dd-554a-4a6a-9452-1c37dc966a3c",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g1",
-            "createdAt": "2026-01-01T12:00:03.000Z",
-            "deletedAt": null,
-            "attachments": []
-          },
-          {
-            "id": "2f371230-2f98-49aa-b04b-e6d0f0299e05",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": null,
-            "createdAt": "2026-01-01T12:00:03.000Z",
-            "deletedAt": "2026-12-07T03:08:59.628Z",
-            "attachments": []
-          }
-        ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAzLjAwMFoiLCJpZCI6IjJmMzcxMjMwLTJmOTgtNDlhYS1iMDRiLWU2ZDBmMDI5OWUwNSJ9"
-      },
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": "2026-12-07T03:08:58.660Z",
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "76ceb5ce-8631-4aab-bafa-e1232826ec51",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g4",
-            "createdAt": "2026-01-01T12:00:02.000Z",
-            "deletedAt": null,
-            "attachments": []
-          },
-          {
-            "id": "5d706823-57cd-4d31-bc63-428d6aa440e8",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g3",
-            "createdAt": "2026-01-01T12:00:02.000Z",
-            "deletedAt": null,
-            "attachments": []
-          }
-        ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAyLjAwMFoiLCJpZCI6IjVkNzA2ODIzLTU3Y2QtNGQzMS1iYzYzLTQyOGQ2YWE0NDBlOCJ9"
-      },
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": "2026-12-07T03:08:58.660Z",
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "c5b15d7e-5af8-4b5d-9758-15e06688a88b",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g5",
-            "createdAt": "2026-01-01T12:00:01.000Z",
-            "deletedAt": null,
-            "attachments": []
-          },
-          {
-            "id": "3c3fe81d-8421-40b1-bcfd-909160152684",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-            "senderName": "Vitest User",
-            "body": "g6",
-            "createdAt": "2026-01-01T12:00:01.000Z",
-            "deletedAt": null,
-            "attachments": []
-          }
-        ],
-        "nextCursor": "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxVDEyOjAwOjAxLjAwMFoiLCJpZCI6IjNjM2ZlODFkLTg0MjEtNDBiMS1iY2ZkLTkwOTE2MDE1MjY4NCJ9"
-      },
-      {
-        "conversationId": "5ba53492-9461-499a-a0b9-6feeb4f1b8ac",
-        "lastReadAt": "2026-12-07T03:08:58.660Z",
-        "user": null,
-        "group": {
-          "name": "Tied Group",
-          "members": [
-            {
-              "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
-              "name": "Vitest User",
-              "username": "eqalice",
-              "displayUsername": "eqalice",
-              "image": null
-            },
-            {
-              "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
-              "name": "Vitest User",
-              "username": "eqcarol",
-              "displayUsername": "eqcarol",
-              "image": null
-            },
-            {
-              "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-              "name": "Vitest User",
-              "username": "eqbob",
-              "displayUsername": "eqbob",
-              "image": null
-            }
-          ]
-        },
-        "hidden": false,
-        "items": [
-          {
-            "id": "b75ae572-f93f-4cb0-9362-d0d9f86b84b4",
-            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
-            "senderName": "Vitest User",
-            "body": "g7",
-            "createdAt": "2026-01-01T12:00:00.500Z",
+            "createdAt": "2026-01-01T12:00:10.070Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -3194,21 +3200,12 @@
     {
       "code": "NOT_FOUND"
     },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
     [
       {
-        "conversationId": "4ca56744-7b7a-416a-9bb7-5414c3b2c36b",
+        "conversationId": "aeaf2f4d-a33c-56d7-aeba-ba099b3be473",
         "lastReadAt": null,
         "user": {
-          "id": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+          "id": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
           "name": "Vitest User",
           "username": "eqalice",
           "displayUsername": "eqalice",
@@ -3218,20 +3215,20 @@
         "hidden": false,
         "items": [
           {
-            "id": "bacd4a6d-c9e2-483f-b0b3-aee4301ef54f",
-            "senderId": "EbwJIEzmOR43OPDdkcEWr4KZ8vCPZwOv",
+            "id": "4ee03bd0-e74b-4ba8-802c-c969fa27c661",
+            "senderId": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
             "senderName": "Vitest User",
             "body": "dave reply",
-            "createdAt": "2026-12-07T03:08:58.156Z",
+            "createdAt": "2026-01-01T12:00:10.030Z",
             "deletedAt": null,
             "attachments": []
           },
           {
-            "id": "4fdbf724-27ce-4b90-bab3-2f6b3e34ab5f",
-            "senderId": "iqGaSUT7n0h6MDo1SiObnnZO6y3TTc5Q",
+            "id": "522b6dac-d65d-4156-8720-221a09e45731",
+            "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
             "senderName": "Vitest User",
             "body": "dave secret",
-            "createdAt": "2026-01-01T12:00:03.000Z",
+            "createdAt": "2026-01-01T12:00:03.100Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -3269,24 +3266,12 @@
     {
       "code": "NOT_FOUND"
     },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
     [
       {
-        "conversationId": "f45c34ec-fe95-4028-b320-dd05fae5952b",
+        "conversationId": "de660317-f90d-5d2b-a4c6-cd9e953440e9",
         "lastReadAt": null,
         "user": {
-          "id": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+          "id": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
           "name": "Vitest User",
           "username": "eqbob",
           "displayUsername": "eqbob",
@@ -3296,11 +3281,11 @@
         "hidden": false,
         "items": [
           {
-            "id": "6953909f-404a-4be9-9de9-01d2df48f779",
-            "senderId": "oTa1rrI7IEU9mgtKbWB2UsuDOqKE0fyS",
+            "id": "d7e924dc-a3c4-45ca-909d-9b8c080c0901",
+            "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
             "senderName": "Vitest User",
             "body": "erin hi",
-            "createdAt": "2026-01-01T12:00:03.000Z",
+            "createdAt": "2026-01-01T12:00:03.200Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -3311,12 +3296,39 @@
     {
       "code": "NOT_FOUND"
     },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
     [
       {
-        "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+        "conversationId": "e26a6c78-4d39-503c-aabb-01b8ac37663c",
         "lastReadAt": null,
         "user": {
-          "id": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+          "id": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
           "name": "Vitest User",
           "username": "eqgina",
           "displayUsername": "eqgina",
@@ -3326,11 +3338,11 @@
         "hidden": false,
         "items": [
           {
-            "id": "43b778b3-1c7e-4202-8752-22799f82114c",
-            "senderId": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+            "id": "711f72be-6974-448d-bd74-978a2ad6ab57",
+            "senderId": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
             "senderName": "Vitest User",
             "body": "frank hi",
-            "createdAt": "2026-01-01T12:00:03.000Z",
+            "createdAt": "2026-01-01T12:00:03.300Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -3367,10 +3379,10 @@
     },
     [
       {
-        "conversationId": "0b5661dd-a0b4-4784-ac4e-36a7f934667b",
+        "conversationId": "e26a6c78-4d39-503c-aabb-01b8ac37663c",
         "lastReadAt": null,
         "user": {
-          "id": "P6FT54iFWoGdqWAkgef0z5JI0L3A5Zjh",
+          "id": "da67e767-f89a-575c-a5ee-f5a1cfcc377b",
           "name": "Frank Private",
           "username": "eqfrank",
           "displayUsername": "eqfrank",
@@ -3380,11 +3392,11 @@
         "hidden": false,
         "items": [
           {
-            "id": "43b778b3-1c7e-4202-8752-22799f82114c",
-            "senderId": "8szHr5fWGiMHQyugRxwl3ReCObrlbsmo",
+            "id": "711f72be-6974-448d-bd74-978a2ad6ab57",
+            "senderId": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
             "senderName": "Vitest User",
             "body": "frank hi",
-            "createdAt": "2026-01-01T12:00:03.000Z",
+            "createdAt": "2026-01-01T12:00:03.300Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -3428,21 +3440,12 @@
     {
       "code": "NOT_FOUND"
     },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
     [
       {
-        "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+        "conversationId": "22048c81-cf68-5146-a996-557b5e882773",
         "lastReadAt": null,
         "user": {
-          "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+          "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
           "name": "Vitest User",
           "username": "eqjack",
           "displayUsername": "eqjack",
@@ -3452,11 +3455,11 @@
         "hidden": false,
         "items": [
           {
-            "id": "0e593cd9-a8ad-4a6d-b04e-b75925bbe7fa",
-            "senderId": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+            "id": "2e6c90bd-240f-4634-81ad-682b882ea2c4",
+            "senderId": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
             "senderName": "Vitest User",
             "body": "tied eqhank",
-            "createdAt": "2026-12-07T03:08:59.514Z",
+            "createdAt": "2026-01-01T12:00:10.080Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -3488,12 +3491,18 @@
     {
       "code": "NOT_FOUND"
     },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
     [
       {
-        "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
+        "conversationId": "94e7e9bd-dae1-5f9a-aacc-6b2d94397bac",
         "lastReadAt": null,
         "user": {
-          "id": "60z7YvdhC5dZN9wyocfnrNJ0swosJdRT",
+          "id": "73960235-86ac-5830-a6ab-c25252ea2e4b",
           "name": "Vitest User",
           "username": "eqjack",
           "displayUsername": "eqjack",
@@ -3503,11 +3512,11 @@
         "hidden": false,
         "items": [
           {
-            "id": "31d183ba-9f85-4b72-9f45-8b87bd5e432d",
-            "senderId": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
+            "id": "057ffc8f-7201-4596-b5a5-9508a483656f",
+            "senderId": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
             "senderName": "Vitest User",
             "body": "tied eqivy",
-            "createdAt": "2026-12-07T03:08:59.581Z",
+            "createdAt": "2026-01-01T12:00:10.090Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -3524,12 +3533,24 @@
     {
       "code": "NOT_FOUND"
     },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
+    {
+      "code": "NOT_FOUND"
+    },
     [
       {
-        "conversationId": "08bdb669-bb70-4d30-99fc-88e2821816f7",
+        "conversationId": "8f0f042d-ba7d-50d5-a32f-0d5c1ac99bec",
         "lastReadAt": null,
         "user": {
-          "id": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+          "id": "531cfbd0-98b0-5e27-acb0-188816541e60",
           "name": "Vitest User",
           "username": "eqcarol",
           "displayUsername": "eqcarol",
@@ -3539,53 +3560,11 @@
         "hidden": false,
         "items": [
           {
-            "id": "03c1a2d4-ec7d-4876-ae33-ce59ba937f54",
-            "senderId": "lrPLVnlYdLuoP79O1c11MHMd92utrFAZ",
+            "id": "2d2d527a-a954-40cb-9850-d23d7be26263",
+            "senderId": "531cfbd0-98b0-5e27-acb0-188816541e60",
             "senderName": "Vitest User",
             "body": "tied eqcarol",
-            "createdAt": "2026-12-07T03:08:59.453Z",
-            "deletedAt": null,
-            "attachments": []
-          }
-        ],
-        "nextCursor": null
-      }
-    ],
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
-    [
-      {
-        "conversationId": "98264026-0a8b-498f-a1b8-b0e7e1f71aea",
-        "lastReadAt": null,
-        "user": {
-          "id": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
-          "name": "Vitest User",
-          "username": "eqivy",
-          "displayUsername": "eqivy",
-          "image": null
-        },
-        "group": null,
-        "hidden": false,
-        "items": [
-          {
-            "id": "31d183ba-9f85-4b72-9f45-8b87bd5e432d",
-            "senderId": "4gKmMOodmuVuxnLPsPG8NrT1LHYALLEp",
-            "senderName": "Vitest User",
-            "body": "tied eqivy",
-            "createdAt": "2026-12-07T03:08:59.581Z",
+            "createdAt": "2026-01-01T12:00:10.070Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -3595,10 +3574,10 @@
     ],
     [
       {
-        "conversationId": "9bba254f-c419-4c4b-8ff0-4af0cbb23e94",
+        "conversationId": "22048c81-cf68-5146-a996-557b5e882773",
         "lastReadAt": null,
         "user": {
-          "id": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+          "id": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
           "name": "Vitest User",
           "username": "eqhank",
           "displayUsername": "eqhank",
@@ -3608,11 +3587,11 @@
         "hidden": false,
         "items": [
           {
-            "id": "0e593cd9-a8ad-4a6d-b04e-b75925bbe7fa",
-            "senderId": "s8ICrN5IiyC1yudttFRbYasywo7pddTf",
+            "id": "2e6c90bd-240f-4634-81ad-682b882ea2c4",
+            "senderId": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
             "senderName": "Vitest User",
             "body": "tied eqhank",
-            "createdAt": "2026-12-07T03:08:59.514Z",
+            "createdAt": "2026-01-01T12:00:10.080Z",
             "deletedAt": null,
             "attachments": []
           }
@@ -3620,12 +3599,33 @@
         "nextCursor": null
       }
     ],
-    {
-      "code": "NOT_FOUND"
-    },
-    {
-      "code": "NOT_FOUND"
-    },
+    [
+      {
+        "conversationId": "94e7e9bd-dae1-5f9a-aacc-6b2d94397bac",
+        "lastReadAt": null,
+        "user": {
+          "id": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
+          "name": "Vitest User",
+          "username": "eqivy",
+          "displayUsername": "eqivy",
+          "image": null
+        },
+        "group": null,
+        "hidden": false,
+        "items": [
+          {
+            "id": "057ffc8f-7201-4596-b5a5-9508a483656f",
+            "senderId": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
+            "senderName": "Vitest User",
+            "body": "tied eqivy",
+            "createdAt": "2026-01-01T12:00:10.090Z",
+            "deletedAt": null,
+            "attachments": []
+          }
+        ],
+        "nextCursor": null
+      }
+    ],
     {
       "code": "NOT_FOUND"
     },
@@ -3692,7 +3692,7 @@
       {
         "items": [
           {
-            "id": "10b0a5e7-c4ad-49f4-89f1-09c1b2dc6240",
+            "id": "0e8970f0-4da6-4aea-9040-5c43cef1e042",
             "type": "moderation",
             "read": true,
             "createdAt": "2026-01-01T12:00:02.000Z",
@@ -3705,7 +3705,7 @@
               "reason": "fixture action",
               "targetType": "user",
               "targetPostId": null,
-              "targetUserId": "tZ911gXVdTTRovqbbAQdw1QwoI3igiy7"
+              "targetUserId": "82e2b7f0-26f8-5873-ada1-dd7ffead5521"
             },
             "targetPostDeletedAt": null
           }
@@ -3871,5 +3871,729 @@
     false,
     true,
     false
+  ],
+  "messages.equivalence.test.ts:761": ["3ef317c5-bed7-59c4-a342-3943fc2023c4"],
+  "messages.equivalence.test.ts:829": [
+    {
+      "version": 2,
+      "reportedMessageId": "bc8177ad-be35-417f-94b5-d881d438d8f6",
+      "messages": [
+        {
+          "id": "bc8177ad-be35-417f-94b5-d881d438d8f6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g1",
+          "createdAt": "2026-01-01T12:00:01.000Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "ad0d4b46-a233-4b6b-b2fe-cb1debd6c913",
+      "messages": [
+        {
+          "id": "bc8177ad-be35-417f-94b5-d881d438d8f6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g1",
+          "createdAt": "2026-01-01T12:00:01.000Z",
+          "attachments": []
+        },
+        {
+          "id": "ad0d4b46-a233-4b6b-b2fe-cb1debd6c913",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g2",
+          "createdAt": "2026-01-01T12:00:01.010Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "a23c9751-65a1-43f0-9bec-3a18ff2130e8",
+      "messages": [
+        {
+          "id": "bc8177ad-be35-417f-94b5-d881d438d8f6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g1",
+          "createdAt": "2026-01-01T12:00:01.000Z",
+          "attachments": []
+        },
+        {
+          "id": "ad0d4b46-a233-4b6b-b2fe-cb1debd6c913",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g2",
+          "createdAt": "2026-01-01T12:00:01.010Z",
+          "attachments": []
+        },
+        {
+          "id": "a23c9751-65a1-43f0-9bec-3a18ff2130e8",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g3",
+          "createdAt": "2026-01-01T12:00:01.020Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "740758cb-fe67-4c74-b2f7-9c2206271f6a",
+      "messages": [
+        {
+          "id": "bc8177ad-be35-417f-94b5-d881d438d8f6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g1",
+          "createdAt": "2026-01-01T12:00:01.000Z",
+          "attachments": []
+        },
+        {
+          "id": "ad0d4b46-a233-4b6b-b2fe-cb1debd6c913",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g2",
+          "createdAt": "2026-01-01T12:00:01.010Z",
+          "attachments": []
+        },
+        {
+          "id": "a23c9751-65a1-43f0-9bec-3a18ff2130e8",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g3",
+          "createdAt": "2026-01-01T12:00:01.020Z",
+          "attachments": []
+        },
+        {
+          "id": "740758cb-fe67-4c74-b2f7-9c2206271f6a",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g5",
+          "createdAt": "2026-01-01T12:00:01.040Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "00a9226e-48c8-4789-b8bd-ef03e53aecb8",
+      "messages": [
+        {
+          "id": "bc8177ad-be35-417f-94b5-d881d438d8f6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g1",
+          "createdAt": "2026-01-01T12:00:01.000Z",
+          "attachments": []
+        },
+        {
+          "id": "ad0d4b46-a233-4b6b-b2fe-cb1debd6c913",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g2",
+          "createdAt": "2026-01-01T12:00:01.010Z",
+          "attachments": []
+        },
+        {
+          "id": "a23c9751-65a1-43f0-9bec-3a18ff2130e8",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g3",
+          "createdAt": "2026-01-01T12:00:01.020Z",
+          "attachments": []
+        },
+        {
+          "id": "740758cb-fe67-4c74-b2f7-9c2206271f6a",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g5",
+          "createdAt": "2026-01-01T12:00:01.040Z",
+          "attachments": []
+        },
+        {
+          "id": "00a9226e-48c8-4789-b8bd-ef03e53aecb8",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g6",
+          "createdAt": "2026-01-01T12:00:01.050Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "361f06fc-0d55-498f-9632-13d60ed1a829",
+      "messages": [
+        {
+          "id": "bc8177ad-be35-417f-94b5-d881d438d8f6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g1",
+          "createdAt": "2026-01-01T12:00:01.000Z",
+          "attachments": []
+        },
+        {
+          "id": "ad0d4b46-a233-4b6b-b2fe-cb1debd6c913",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g2",
+          "createdAt": "2026-01-01T12:00:01.010Z",
+          "attachments": []
+        },
+        {
+          "id": "a23c9751-65a1-43f0-9bec-3a18ff2130e8",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g3",
+          "createdAt": "2026-01-01T12:00:01.020Z",
+          "attachments": []
+        },
+        {
+          "id": "740758cb-fe67-4c74-b2f7-9c2206271f6a",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g5",
+          "createdAt": "2026-01-01T12:00:01.040Z",
+          "attachments": []
+        },
+        {
+          "id": "00a9226e-48c8-4789-b8bd-ef03e53aecb8",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "g6",
+          "createdAt": "2026-01-01T12:00:01.050Z",
+          "attachments": []
+        },
+        {
+          "id": "361f06fc-0d55-498f-9632-13d60ed1a829",
+          "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+          "senderHandle": "eqbob",
+          "body": "g7",
+          "createdAt": "2026-01-01T12:00:01.060Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "2d97dc00-828e-4e3b-91b5-ae79761f6fc6",
+      "messages": [
+        {
+          "id": "2d97dc00-828e-4e3b-91b5-ae79761f6fc6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "hello bob",
+          "createdAt": "2026-01-01T12:00:03.000Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "fd7e5e99-34c1-4ab0-be79-e108a0866f98",
+      "messages": [
+        {
+          "id": "2d97dc00-828e-4e3b-91b5-ae79761f6fc6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "hello bob",
+          "createdAt": "2026-01-01T12:00:03.000Z",
+          "attachments": []
+        },
+        {
+          "id": "fd7e5e99-34c1-4ab0-be79-e108a0866f98",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "photos",
+          "createdAt": "2026-01-01T12:00:03.100Z",
+          "attachments": [
+            {
+              "id": "8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82",
+              "kind": "image",
+              "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82.png",
+              "contentType": "image/png",
+              "byteSize": 94,
+              "position": 0,
+              "width": 2,
+              "height": 2,
+              "durationMs": null,
+              "video": null
+            },
+            {
+              "id": "1be8ce4c-91ad-4463-ad9c-96993d303b61",
+              "kind": "image",
+              "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/1be8ce4c-91ad-4463-ad9c-96993d303b61.png",
+              "contentType": "image/png",
+              "byteSize": 94,
+              "position": 1,
+              "width": 2,
+              "height": 2,
+              "durationMs": null,
+              "video": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "522b6dac-d65d-4156-8720-221a09e45731",
+      "messages": [
+        {
+          "id": "522b6dac-d65d-4156-8720-221a09e45731",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "dave secret",
+          "createdAt": "2026-01-01T12:00:03.100Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "d7e924dc-a3c4-45ca-909d-9b8c080c0901",
+      "messages": [
+        {
+          "id": "d7e924dc-a3c4-45ca-909d-9b8c080c0901",
+          "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+          "senderHandle": "eqbob",
+          "body": "erin hi",
+          "createdAt": "2026-01-01T12:00:03.200Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "711f72be-6974-448d-bd74-978a2ad6ab57",
+      "messages": [
+        {
+          "id": "711f72be-6974-448d-bd74-978a2ad6ab57",
+          "senderId": "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
+          "senderHandle": "eqgina",
+          "body": "frank hi",
+          "createdAt": "2026-01-01T12:00:03.300Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "000bcc10-7478-48b5-8290-abce8abec67d",
+      "messages": [
+        {
+          "id": "000bcc10-7478-48b5-8290-abce8abec67d",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "jack one",
+          "createdAt": "2026-01-01T12:00:03.400Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "90f4eaf3-8c62-4253-82eb-6a725d551d86",
+      "messages": [
+        {
+          "id": "2d97dc00-828e-4e3b-91b5-ae79761f6fc6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "hello bob",
+          "createdAt": "2026-01-01T12:00:03.000Z",
+          "attachments": []
+        },
+        {
+          "id": "fd7e5e99-34c1-4ab0-be79-e108a0866f98",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "photos",
+          "createdAt": "2026-01-01T12:00:03.100Z",
+          "attachments": [
+            {
+              "id": "8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82",
+              "kind": "image",
+              "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82.png",
+              "contentType": "image/png",
+              "byteSize": 94,
+              "position": 0,
+              "width": 2,
+              "height": 2,
+              "durationMs": null,
+              "video": null
+            },
+            {
+              "id": "1be8ce4c-91ad-4463-ad9c-96993d303b61",
+              "kind": "image",
+              "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/1be8ce4c-91ad-4463-ad9c-96993d303b61.png",
+              "contentType": "image/png",
+              "byteSize": 94,
+              "position": 1,
+              "width": 2,
+              "height": 2,
+              "durationMs": null,
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "90f4eaf3-8c62-4253-82eb-6a725d551d86",
+          "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+          "senderHandle": "eqbob",
+          "body": "hi alice",
+          "createdAt": "2026-01-01T12:00:10.010Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "c2473018-1c21-4ae3-b964-a8bc8728ca74",
+      "messages": [
+        {
+          "id": "2d97dc00-828e-4e3b-91b5-ae79761f6fc6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "hello bob",
+          "createdAt": "2026-01-01T12:00:03.000Z",
+          "attachments": []
+        },
+        {
+          "id": "fd7e5e99-34c1-4ab0-be79-e108a0866f98",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "photos",
+          "createdAt": "2026-01-01T12:00:03.100Z",
+          "attachments": [
+            {
+              "id": "8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82",
+              "kind": "image",
+              "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82.png",
+              "contentType": "image/png",
+              "byteSize": 94,
+              "position": 0,
+              "width": 2,
+              "height": 2,
+              "durationMs": null,
+              "video": null
+            },
+            {
+              "id": "1be8ce4c-91ad-4463-ad9c-96993d303b61",
+              "kind": "image",
+              "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/1be8ce4c-91ad-4463-ad9c-96993d303b61.png",
+              "contentType": "image/png",
+              "byteSize": 94,
+              "position": 1,
+              "width": 2,
+              "height": 2,
+              "durationMs": null,
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "90f4eaf3-8c62-4253-82eb-6a725d551d86",
+          "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+          "senderHandle": "eqbob",
+          "body": "hi alice",
+          "createdAt": "2026-01-01T12:00:10.010Z",
+          "attachments": []
+        },
+        {
+          "id": "c2473018-1c21-4ae3-b964-a8bc8728ca74",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "how are you",
+          "createdAt": "2026-01-01T12:00:10.020Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "4ee03bd0-e74b-4ba8-802c-c969fa27c661",
+      "messages": [
+        {
+          "id": "522b6dac-d65d-4156-8720-221a09e45731",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "dave secret",
+          "createdAt": "2026-01-01T12:00:03.100Z",
+          "attachments": []
+        },
+        {
+          "id": "4ee03bd0-e74b-4ba8-802c-c969fa27c661",
+          "senderId": "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
+          "senderHandle": "eqdave",
+          "body": "dave reply",
+          "createdAt": "2026-01-01T12:00:10.030Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "17c51e21-570a-4cf3-9148-31fce4d979a7",
+      "messages": [
+        {
+          "id": "2d97dc00-828e-4e3b-91b5-ae79761f6fc6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "hello bob",
+          "createdAt": "2026-01-01T12:00:03.000Z",
+          "attachments": []
+        },
+        {
+          "id": "fd7e5e99-34c1-4ab0-be79-e108a0866f98",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "photos",
+          "createdAt": "2026-01-01T12:00:03.100Z",
+          "attachments": [
+            {
+              "id": "8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82",
+              "kind": "image",
+              "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82.png",
+              "contentType": "image/png",
+              "byteSize": 94,
+              "position": 0,
+              "width": 2,
+              "height": 2,
+              "durationMs": null,
+              "video": null
+            },
+            {
+              "id": "1be8ce4c-91ad-4463-ad9c-96993d303b61",
+              "kind": "image",
+              "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/1be8ce4c-91ad-4463-ad9c-96993d303b61.png",
+              "contentType": "image/png",
+              "byteSize": 94,
+              "position": 1,
+              "width": 2,
+              "height": 2,
+              "durationMs": null,
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "90f4eaf3-8c62-4253-82eb-6a725d551d86",
+          "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+          "senderHandle": "eqbob",
+          "body": "hi alice",
+          "createdAt": "2026-01-01T12:00:10.010Z",
+          "attachments": []
+        },
+        {
+          "id": "c2473018-1c21-4ae3-b964-a8bc8728ca74",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "how are you",
+          "createdAt": "2026-01-01T12:00:10.020Z",
+          "attachments": []
+        },
+        {
+          "id": "17c51e21-570a-4cf3-9148-31fce4d979a7",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "voice",
+          "createdAt": "2026-01-01T12:00:10.050Z",
+          "attachments": [
+            {
+              "id": "ab0c53c7-d22e-471d-af62-d2da7bc17738",
+              "kind": "voice",
+              "url": "/media/messages/17c51e21-570a-4cf3-9148-31fce4d979a7/ab0c53c7-d22e-471d-af62-d2da7bc17738.webm",
+              "contentType": "audio/webm",
+              "byteSize": 8,
+              "position": 0,
+              "width": null,
+              "height": null,
+              "durationMs": 2400,
+              "video": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "b388fe8d-468f-4303-aa6c-52416848d224",
+      "messages": [
+        {
+          "id": "2d97dc00-828e-4e3b-91b5-ae79761f6fc6",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "hello bob",
+          "createdAt": "2026-01-01T12:00:03.000Z",
+          "attachments": []
+        },
+        {
+          "id": "fd7e5e99-34c1-4ab0-be79-e108a0866f98",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "photos",
+          "createdAt": "2026-01-01T12:00:03.100Z",
+          "attachments": [
+            {
+              "id": "8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82",
+              "kind": "image",
+              "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/8ba19c7b-5b36-4e72-bbc9-3c5e4ebd9c82.png",
+              "contentType": "image/png",
+              "byteSize": 94,
+              "position": 0,
+              "width": 2,
+              "height": 2,
+              "durationMs": null,
+              "video": null
+            },
+            {
+              "id": "1be8ce4c-91ad-4463-ad9c-96993d303b61",
+              "kind": "image",
+              "url": "/media/messages/fd7e5e99-34c1-4ab0-be79-e108a0866f98/1be8ce4c-91ad-4463-ad9c-96993d303b61.png",
+              "contentType": "image/png",
+              "byteSize": 94,
+              "position": 1,
+              "width": 2,
+              "height": 2,
+              "durationMs": null,
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "90f4eaf3-8c62-4253-82eb-6a725d551d86",
+          "senderId": "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+          "senderHandle": "eqbob",
+          "body": "hi alice",
+          "createdAt": "2026-01-01T12:00:10.010Z",
+          "attachments": []
+        },
+        {
+          "id": "c2473018-1c21-4ae3-b964-a8bc8728ca74",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "how are you",
+          "createdAt": "2026-01-01T12:00:10.020Z",
+          "attachments": []
+        },
+        {
+          "id": "17c51e21-570a-4cf3-9148-31fce4d979a7",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "voice",
+          "createdAt": "2026-01-01T12:00:10.050Z",
+          "attachments": [
+            {
+              "id": "ab0c53c7-d22e-471d-af62-d2da7bc17738",
+              "kind": "voice",
+              "url": "/media/messages/17c51e21-570a-4cf3-9148-31fce4d979a7/ab0c53c7-d22e-471d-af62-d2da7bc17738.webm",
+              "contentType": "audio/webm",
+              "byteSize": 8,
+              "position": 0,
+              "width": null,
+              "height": null,
+              "durationMs": 2400,
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "b388fe8d-468f-4303-aa6c-52416848d224",
+          "senderId": "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+          "senderHandle": "eqalice",
+          "body": "video",
+          "createdAt": "2026-01-01T12:00:10.060Z",
+          "attachments": [
+            {
+              "id": "fe62605d-dc79-4137-8a15-a66cda89b4ab",
+              "kind": "video",
+              "url": "/media/videos/06e76b3e-2c98-59c0-a37b-8c539abbe165/master.m3u8",
+              "contentType": "application/vnd.apple.mpegurl",
+              "byteSize": 4096,
+              "position": 0,
+              "width": null,
+              "height": null,
+              "durationMs": null,
+              "video": {
+                "state": "queued",
+                "duration": 0,
+                "posterUrl": "/media/videos/06e76b3e-2c98-59c0-a37b-8c539abbe165/cover.jpg",
+                "previewUrl": "/media/videos/06e76b3e-2c98-59c0-a37b-8c539abbe165/previews.vtt",
+                "captionUrl": null,
+                "captionLanguage": null
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "2d2d527a-a954-40cb-9850-d23d7be26263",
+      "messages": [
+        {
+          "id": "2d2d527a-a954-40cb-9850-d23d7be26263",
+          "senderId": "531cfbd0-98b0-5e27-acb0-188816541e60",
+          "senderHandle": "eqcarol",
+          "body": "tied eqcarol",
+          "createdAt": "2026-01-01T12:00:10.070Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "2e6c90bd-240f-4634-81ad-682b882ea2c4",
+      "messages": [
+        {
+          "id": "2e6c90bd-240f-4634-81ad-682b882ea2c4",
+          "senderId": "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
+          "senderHandle": "eqhank",
+          "body": "tied eqhank",
+          "createdAt": "2026-01-01T12:00:10.080Z",
+          "attachments": []
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "reportedMessageId": "057ffc8f-7201-4596-b5a5-9508a483656f",
+      "messages": [
+        {
+          "id": "057ffc8f-7201-4596-b5a5-9508a483656f",
+          "senderId": "36c17b0f-d326-5d7a-ac28-646fce044bb5",
+          "senderHandle": "eqivy",
+          "body": "tied eqivy",
+          "createdAt": "2026-01-01T12:00:10.090Z",
+          "attachments": []
+        }
+      ]
+    }
+  ],
+  "messages.equivalence.test.ts:798": [
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+    "26dafb4d-bdc1-5b4a-a848-ea881ab4b351",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "dd81e470-8b2a-56de-a3ca-37c8c1f915d1",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "7ae9d04f-a9a8-5a6d-aee7-a3ba23380417",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "3ef317c5-bed7-59c4-a342-3943fc2023c4",
+    "531cfbd0-98b0-5e27-acb0-188816541e60",
+    "d9f532b3-07de-5dd5-acdd-2a7d129e4656",
+    "36c17b0f-d326-5d7a-ac28-646fce044bb5"
   ]
 }

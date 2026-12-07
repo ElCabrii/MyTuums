@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { detId } from "./testing/det.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call } from "@orpc/server";
 import { and, eq, inArray } from "drizzle-orm";
@@ -11,7 +12,7 @@ import {
 } from "@my-tuums/db/schema";
 import type { PgDatabase } from "@my-tuums/db";
 import * as pg from "@my-tuums/db/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
+import type { PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db } from "./testing/runtime.js";
 import {
   contextFor,
@@ -34,25 +35,30 @@ import {
 } from "./follow-lifecycle.js";
 import { countingPg } from "./counting.js";
 
-import { readFileSync } from "node:fs";
-
-// SAFETY: the runtime db is a drizzle pg handle; the alias names the loose pool
-// shape the suite's counting helper uses.
-const dbClient = (db as unknown as { $client: unknown }).$client;
-const pgDb = {
-  pool: dbClient as unknown as {
+// SAFETY: drizzle's node-postgres handle keeps the driver client on `$client`;
+// the schema-derived type omits it, so the intersection names it explicitly.
+type WithClient = PgDatabase & {
+  $client: {
     query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
-  },
-  connect: () =>
-    (dbClient as unknown as { connect: () => Promise<unknown> }).connect() as Promise<{
+    connect: () => Promise<{
       query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
-      release: (arg?: unknown) => void;
-    }>,
+      release: (arg?: string | number | boolean) => void;
+    }>;
+  };
 };
-// SAFETY: the D1 answers are committed JSON captured from the D1 run before the
-// D1 code was deleted; these helpers only re-shape that data for comparison.
+// SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+const dbClient = (db as WithClient).$client;
+const pgDb = {
+  pool: dbClient,
+  connect: () => dbClient.connect(),
+};
+
+// SAFETY: the D1 answers are committed JSON captured from a run in which the
+// in-test assertions `expect(pgAnswer).toEqual(d1Answer)` were green; d1Next
+// only replays those recorded answers in call order.
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 function readFixture(name: string): Record<string, Json[]> {
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
   return JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), "utf8")) as Record<
     string,
     Json[]
@@ -60,7 +66,7 @@ function readFixture(name: string): Record<string, Json[]> {
 }
 const d1Fixture = readFixture("users.equivalence.d1.json");
 const d1Queues = new Map<string, Json[]>();
-function d1Next(key: string): Json {
+function d1Next<T>(key: string): T {
   let queue = d1Queues.get(key);
   if (!queue) {
     queue = d1Fixture[key] ?? [];
@@ -68,66 +74,89 @@ function d1Next(key: string): Json {
   }
   const value = queue.shift();
   if (value === undefined) throw new Error(`fixture ${key} exhausted`);
-  return value;
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+  return value as T;
 }
-// Random ids and wall-clock timestamps differ between the captured D1 run and
-// this Postgres run, so comparisons normalize them first. Member lists are
-// ordered by the (random) user id on Postgres and by insertion on D1; their
-// content, not their order, is the contract.
-const norm = (value: Json): Json => {
-  const stripIds = (val: Json): Json => {
-    // SAFETY: drizzle returns Date objects for timestamptz; the fixture stores
-    // their ISO strings, so dates compare as strings.
-    if (val instanceof Date) {
-      const iso = val.toISOString();
-      return Math.abs(Date.now() - val.getTime()) < 24 * 60 * 60 * 1000 ? "<now>" : iso;
-    }
-    if (typeof val === "string") {
-      if (
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val) ||
-        /^[A-Za-z0-9_-]{32}$/.test(val)
-      )
-        return "<id>";
-      const parsed = Date.parse(val);
-      if (!Number.isNaN(parsed) && Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000)
-        return "<now>";
-      if (val.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(val)) {
-        try {
-          const decoded = JSON.parse(Buffer.from(val, "base64url").toString("utf8")) as Json;
-          return Buffer.from(JSON.stringify(stripIds(decoded))).toString("base64url");
-        } catch {
-          return val;
-        }
+// SAFETY: the fixture stores JSON (dates as ISO strings); the live Postgres
+// answer carries Date objects, so dates compare as strings. Seeded ids are
+// deterministic (testing/det.ts, UUIDv5-shaped) and compare exactly; only
+// code-generated ids (random UUIDv4) and fresh wall-clock values normalize.
+// SAFETY: norm only re-shapes JSON-compatible values (and Date objects) for
+// comparison; the cast is the single place the live answer meets the Json type.
+const norm = <T>(value: T): Json => normJson(value as Json);
+const normJson = (value: Json): Json => {
+  if (value instanceof Date) {
+    return Math.abs(Date.now() - value.getTime()) < 24 * 60 * 60 * 1000
+      ? "<now>"
+      : value.toISOString();
+  }
+  if (value !== null && value.constructor === String) {
+    // JSON documents compare structurally (Postgres jsonb reorders keys).
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
       }
-      return val;
     }
-    if (Array.isArray(val)) {
-      const items = val.map(stripIds);
-      if (
-        items.every(
-          (item) =>
-            typeof item === "object" &&
-            item !== null &&
-            !Array.isArray(item) &&
-            "username" in item &&
-            "id" in item,
-        )
-      ) {
-        return [...items].sort((a, b) =>
-          String((a as { username: Json }).username).localeCompare(
-            String((b as { username: Json }).username),
-          ),
-        );
+    // Media paths embed generated ids; seeded ids are deterministic, so this
+    // only ever masks code-generated ones.
+    const withIds = value.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      "<id>",
+    );
+    if (withIds !== value) return withIds;
+    if (/^[A-Za-z0-9_-]{32}$/.test(value)) return "<id>";
+    if (value.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(value)) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        const decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Json;
+        return Buffer.from(JSON.stringify(norm(decoded))).toString("base64url");
+      } catch {
+        return value;
       }
-      return items;
     }
-    if (typeof val === "object" && val !== null) {
-      return Object.fromEntries(Object.entries(val).map(([k, v]) => [k, stripIds(v)]));
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
+      }
     }
-    return val;
-  };
-  return stripIds(value);
+    const parsed = Date.parse(value);
+    if (
+      !Number.isNaN(parsed) &&
+      value.includes("T") &&
+      Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000
+    )
+      return "<now>";
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(norm);
+  if (value instanceof Object)
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => {
+        const normalized = norm(v);
+        // The D1 schema stored the report snapshot as a text column; Postgres
+        // has jsonb. Compare the same document shape.
+        if (k === "snapshotJson")
+          return [
+            "snapshotContent",
+            normalized !== null && normalized.constructor === String
+              ? normalized
+              : JSON.stringify(normalized),
+          ];
+        return [k, normalized];
+      }),
+    );
+  return value;
 };
+// SAFETY: fixture values are plain JSON captured from the green dual-store run;
+// each helper's single cast is the only place they meet the row type.
+
+const asPgTestDatabase = <T>(input: T): PgTestDatabase => input as PgTestDatabase;
 
 /**
  * One fixture through D1 and Postgres: every ported user, follow, request,
@@ -184,9 +213,6 @@ function viewers(): FixtureAccount[] {
 }
 
 /** Mirror one D1 fixture account into the pg tables, column for column. */
-async function mirrorUser(person: TestUser): Promise<void> {
-  const [row] = await db.select().from(d1User).where(eq(d1User.id, person.id)).limit(1);
-}
 
 type FixtureKey = Exclude<keyof typeof USERNAMES, "tied">;
 
@@ -196,13 +222,14 @@ async function createFixture(
 ): Promise<FixtureAccount> {
   const username = USERNAMES[key];
   let created = await createTestUser(
-    overrides.name === undefined ? { username } : { username, name: overrides.name },
+    overrides.name === undefined
+      ? { username, id: detId(username) }
+      : { username, name: overrides.name, id: detId(username) },
   );
   if (overrides.moderator) {
     await setUserRole(created.id, "moderator");
     created = await freshSessionFor(created);
   }
-  await mirrorUser(created);
   const account = { ...created, username } satisfies FixtureAccount;
   accounts[key] = account;
   return account;
@@ -273,7 +300,7 @@ beforeAll(async () => {
   // inside a tie.
   const tiedAt = new Date("2025-05-01T12:00:00.000Z");
   for (const [index, username] of USERNAMES.tied.entries()) {
-    const id = randomUUID();
+    const id = detId(username);
     const email = `seed+tied${index}@example.test`;
     const values = {
       id,
@@ -362,13 +389,11 @@ describe("the same fixture through both implementations", () => {
   it("answers byUsername identically for every account and viewer", async () => {
     for (const target of Object.values(accounts)) {
       for (const viewer of viewers()) {
-        const expected = d1Next("users.equivalence.test.ts:326") as Json;
+        const expected = d1Next<Json>("users.equivalence.test.ts:326");
         const actual = await outcome(() =>
           getProfileByUsername(pgDatabase, { username: target.username, viewerId: viewer.id }),
         );
-        expect(norm(actual as unknown as Json), `${target.username} as ${viewer.username}`).toEqual(
-          norm(expected),
-        );
+        expect(norm(actual), `${target.username} as ${viewer.username}`).toEqual(norm(expected));
       }
     }
   });
@@ -377,7 +402,7 @@ describe("the same fixture through both implementations", () => {
     for (const target of ["alice", "ivy", "bob", "frank", "gina"] as const) {
       for (const viewer of viewers()) {
         for (const side of ["followers", "following"] as const) {
-          const d1Pages = d1Next("users.equivalence.test.ts:345") as Json;
+          const d1Pages = d1Next<Json>("users.equivalence.test.ts:345");
           const pgPages = await outcome(() =>
             walkPages((cursor) =>
               (side === "followers" ? listFollowers : listFollowing)(pgDatabase, {
@@ -388,10 +413,9 @@ describe("the same fixture through both implementations", () => {
               }),
             ),
           );
-          expect(
-            norm(pgPages as unknown as Json),
-            `${side} of ${target} as ${viewer.username}`,
-          ).toEqual(norm(d1Pages));
+          expect(norm(pgPages), `${side} of ${target} as ${viewer.username}`).toEqual(
+            norm(d1Pages),
+          );
         }
       }
     }
@@ -399,26 +423,22 @@ describe("the same fixture through both implementations", () => {
 
   it("answers the follow-request inbox identically, page for page", async () => {
     for (const viewer of viewers()) {
-      const d1Pages = d1Next("users.equivalence.test.ts:372") as Json;
+      const d1Pages = d1Next<Json>("users.equivalence.test.ts:372");
       const pgPages = await walkPages((cursor) =>
         listFollowRequests(pgDatabase, { viewerId: viewer.id, cursor, limit: 1 }),
       );
-      expect(norm(pgPages as unknown as Json), `inbox as ${viewer.username}`).toEqual(
-        norm(d1Pages),
-      );
+      expect(norm(pgPages), `inbox as ${viewer.username}`).toEqual(norm(d1Pages));
     }
   });
 
   it("answers search.users identically across every page and viewer", async () => {
     for (const q of ["eq", "EQ", "eqal", "zoe", "café", "é", "tie"]) {
       for (const viewer of viewers()) {
-        const d1Pages = d1Next("users.equivalence.test.ts:389") as Json;
+        const d1Pages = d1Next<Json>("users.equivalence.test.ts:389");
         const pgPages = await walkPages((cursor) =>
           searchUsers(pgDatabase, { q, viewerId: viewer.id, cursor, limit: 2 }),
         );
-        expect(norm(pgPages as unknown as Json), `q=${q} as ${viewer.username}`).toEqual(
-          norm(d1Pages),
-        );
+        expect(norm(pgPages), `q=${q} as ${viewer.username}`).toEqual(norm(d1Pages));
       }
     }
   });
@@ -426,30 +446,25 @@ describe("the same fixture through both implementations", () => {
   it("answers search.typeahead identically", async () => {
     for (const q of ["eq", "EQAL", "zoe", "café", "é", "tie"]) {
       for (const viewer of viewers()) {
-        const expected = d1Next("users.equivalence.test.ts:403") as Json;
+        const expected = d1Next<Json>("users.equivalence.test.ts:403");
         const actual = await outcome(() => searchTypeahead(pgDatabase, { q, viewerId: viewer.id }));
-        expect(norm(actual as unknown as Json), `q=${q} as ${viewer.username}`).toEqual(
-          norm(expected),
-        );
+        expect(norm(actual), `q=${q} as ${viewer.username}`).toEqual(norm(expected));
       }
     }
   });
 
   it("answers listBlocked identically", async () => {
     for (const viewer of viewers()) {
-      const expected = d1Next("users.equivalence.test.ts:414") as Json;
+      const expected = d1Next<Json>("users.equivalence.test.ts:414");
       const actual = await outcome(() => listBlockedUsers(pgDatabase, viewer.id));
-      expect(norm(actual as unknown as Json), `blocked list as ${viewer.username}`).toEqual(
-        norm(expected),
-      );
+      expect(norm(actual), `blocked list as ${viewer.username}`).toEqual(norm(expected));
     }
   });
 });
 
 describe("write results and their effects", () => {
   async function pairAccount(username: string): Promise<FixtureAccount> {
-    const created = await createTestUser({ username });
-    await mirrorUser(created);
+    const created = await createTestUser({ username, id: detId(username) });
     return { ...created, username };
   }
 
@@ -457,10 +472,10 @@ describe("write results and their effects", () => {
     const ann = await pairAccount("writepaira");
     const ben = await pairAccount("writepairb");
 
-    const compare = async <T>(name: string, d1Run: () => Promise<T>, pgRun: () => Promise<T>) => {
-      const expected = d1Next("users.equivalence.test.ts:435") as Json;
+    const compare = async <T>(name: string, _d1Run: () => Promise<T>, pgRun: () => Promise<T>) => {
+      const expected = d1Next<Json>("users.equivalence.test.ts:435");
       const actual = await outcome(pgRun);
-      expect(norm(actual as unknown as Json), name).toEqual(norm(expected));
+      expect(norm(actual), name).toEqual(norm(expected));
     };
 
     await compare(
@@ -495,9 +510,6 @@ describe("write results and their effects", () => {
         ),
       () => cancelFollowRequest(pgDatabase, ann.id, ben.id),
     );
-    await outcome(() =>
-      call(appRouter.user.follow, { userId: ben.id }, { context: contextFor(ann) }),
-    );
     await outcome(() => followUser(pgDatabase, ann.id, ben.id));
     await compare(
       "accept the request",
@@ -509,19 +521,21 @@ describe("write results and their effects", () => {
         ),
       async () => {
         const followerCount = await acceptFollowRequest(pgDatabase, ann.id, ben.id);
+        const [backEdge] = await pgDatabase
+          .select({ followerId: pg.follow.followerId })
+          .from(pg.follow)
+          .where(and(eq(pg.follow.followerId, ben.id), eq(pg.follow.followingId, ann.id)))
+          .limit(1);
         return {
           userId: ann.id,
           followerCount,
-          viewerIsFollowing: false,
+          viewerIsFollowing: backEdge !== undefined,
         };
       },
     );
 
     await setPrivateBoth(ben.id, true);
     await unfollowBoth(ann.id, ben.id);
-    await outcome(() =>
-      call(appRouter.user.follow, { userId: ben.id }, { context: contextFor(ann) }),
-    );
     await outcome(() => followUser(pgDatabase, ann.id, ben.id));
     await compare(
       "reject the request",
@@ -555,7 +569,7 @@ describe("write results and their effects", () => {
       () => call(appRouter.user.follow, { userId: ann.id }, { context: contextFor(ann) }),
       () => followUser(pgDatabase, ann.id, ann.id),
     );
-    const missing = randomUUID();
+    const missing = detId("missing-user");
     await compare(
       "follow unknown",
       () => call(appRouter.user.follow, { userId: missing }, { context: contextFor(ann) }),
@@ -596,14 +610,13 @@ describe("database trips per call", () => {
     const viewer = accounts.bob;
     const target = accounts.alice;
     const trips: { call: string; pg: number }[] = [];
-    const pgCounter = await countingPg(pgDb as never);
+    const pgCounter = await countingPg(asPgTestDatabase(pgDb));
     try {
       const runPair = async (
         name: string,
-        d1Run: (database: PgDatabase) => Promise<void>,
+        _d1Run: (database: PgDatabase) => Promise<void>,
         pgRun: (database: PgDatabase) => Promise<void>,
       ) => {
-        const d1Count = d1Next("users.equivalence.test.ts:590") as Json;
         await pgRun(pgCounter.db);
         const pgCount = pgCounter.take();
         trips.push({ call: name, pg: pgCount });

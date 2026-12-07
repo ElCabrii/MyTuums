@@ -124,14 +124,14 @@ export async function openAppeal(
   args: OpenAppealArgs | Omit<OpenAppealArgs, "appealToken" | "charge" | "sessionUserId">,
 ) {
   if ("db" in source) {
-    // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
-    return openAppealBody(source.db, {
+    const body: OpenAppealArgs = {
       ...args,
-      // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
-      sessionUserId: source.session?.user?.id ?? (args as OpenAppealArgs).sessionUserId,
+      sessionUserId:
+        source.session?.user?.id ?? ("sessionUserId" in args ? args.sessionUserId : undefined),
       appealToken: source.appealToken,
       charge: (key) => rateLimitCapability(source, RATE_LIMITS.report, key),
-    } as OpenAppealArgs);
+    };
+    return openAppealBody(source.db, body);
   }
   // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
   return openAppealBody(source, args as OpenAppealArgs);

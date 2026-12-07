@@ -3,14 +3,7 @@ import { afterAll, beforeAll, it } from "vitest";
 import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { createAuth } from "@my-tuums/auth";
-import {
-  conversation as d1Conversation,
-  conversationParticipant as d1Participant,
-  follow as d1Follow,
-  post as d1Post,
-  postAttachment as d1Attachment,
-  user as d1User,
-} from "@my-tuums/db/schema";
+import { user as d1User } from "@my-tuums/db/schema";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
 import * as pgSchema from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";

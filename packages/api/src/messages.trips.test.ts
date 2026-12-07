@@ -6,7 +6,6 @@ import {
   conversationParticipant as d1Participant,
   follow as d1Follow,
   message as d1Message,
-  messageAttachment as d1MessageAttachment,
   notification as d1Notification,
   user as d1User,
 } from "@my-tuums/db/schema";

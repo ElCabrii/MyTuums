@@ -5,7 +5,6 @@ import { eq, getTableName, sql } from "drizzle-orm";
 import { ORPCError } from "@orpc/server";
 import {
   follow as d1Follow,
-  game as d1Game,
   notification as d1Notification,
   post as d1Post,
   postAttachment as d1Attachment,

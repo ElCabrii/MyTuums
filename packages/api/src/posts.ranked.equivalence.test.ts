@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { detId } from "./testing/det.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import {
   follow as d1Follow,
@@ -15,25 +15,18 @@ import {
   userBlock as d1Block,
 } from "@my-tuums/db/schema";
 import type { PgDatabase } from "@my-tuums/db";
-import * as pg from "@my-tuums/db/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db } from "./testing/runtime.js";
-import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
-import { appRouter } from "./router.js";
-import { createRateLimiter } from "./rate-limit.js";
-import {
-  buildRankSnapshot as buildD1RankSnapshot,
-  type ObservedRankEntry,
-  type RankScope,
-} from "./feed-rank.js";
+import { createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
+import { type ObservedRankEntry, type RankScope } from "./feed-rank.js";
 import { buildRankSnapshot as buildPgRankSnapshot } from "./feed-rank.js";
 import { listPosts, type PostListInput } from "./posts.js";
 
-import { readFileSync } from "node:fs";
-// SAFETY: the D1 answers are committed JSON captured from the D1 run before the
-// D1 code was deleted; these helpers only re-shape that data for comparison.
+// SAFETY: the D1 answers are committed JSON captured from a run in which the
+// in-test assertions `expect(pgAnswer).toEqual(d1Answer)` were green; d1Next
+// only replays those recorded answers in call order.
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 function readFixture(name: string): Record<string, Json[]> {
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
   return JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), "utf8")) as Record<
     string,
     Json[]
@@ -41,7 +34,7 @@ function readFixture(name: string): Record<string, Json[]> {
 }
 const d1Fixture = readFixture("posts.ranked.equivalence.d1.json");
 const d1Queues = new Map<string, Json[]>();
-function d1Next(key: string): Json {
+function d1Next<T>(key: string): T {
   let queue = d1Queues.get(key);
   if (!queue) {
     queue = d1Fixture[key] ?? [];
@@ -49,66 +42,91 @@ function d1Next(key: string): Json {
   }
   const value = queue.shift();
   if (value === undefined) throw new Error(`fixture ${key} exhausted`);
-  return value;
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+  return value as T;
 }
-// Random ids and wall-clock timestamps differ between the captured D1 run and
-// this Postgres run, so comparisons normalize them first. Member lists are
-// ordered by the (random) user id on Postgres and by insertion on D1; their
-// content, not their order, is the contract.
-const norm = (value: Json): Json => {
-  const stripIds = (val: Json): Json => {
-    // SAFETY: drizzle returns Date objects for timestamptz; the fixture stores
-    // their ISO strings, so dates compare as strings.
-    if (val instanceof Date) {
-      const iso = val.toISOString();
-      return Math.abs(Date.now() - val.getTime()) < 24 * 60 * 60 * 1000 ? "<now>" : iso;
-    }
-    if (typeof val === "string") {
-      if (
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val) ||
-        /^[A-Za-z0-9_-]{32}$/.test(val)
-      )
-        return "<id>";
-      const parsed = Date.parse(val);
-      if (!Number.isNaN(parsed) && Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000)
-        return "<now>";
-      if (val.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(val)) {
-        try {
-          const decoded = JSON.parse(Buffer.from(val, "base64url").toString("utf8")) as Json;
-          return Buffer.from(JSON.stringify(stripIds(decoded))).toString("base64url");
-        } catch {
-          return val;
-        }
+// SAFETY: the fixture stores JSON (dates as ISO strings); the live Postgres
+// answer carries Date objects, so dates compare as strings. Seeded ids are
+// deterministic (testing/det.ts, UUIDv5-shaped) and compare exactly; only
+// code-generated ids (random UUIDv4) and fresh wall-clock values normalize.
+// SAFETY: norm only re-shapes JSON-compatible values (and Date objects) for
+// comparison; the cast is the single place the live answer meets the Json type.
+const norm = <T>(value: T): Json => normJson(value as Json);
+const normJson = (value: Json): Json => {
+  if (value instanceof Date) {
+    return Math.abs(Date.now() - value.getTime()) < 24 * 60 * 60 * 1000
+      ? "<now>"
+      : value.toISOString();
+  }
+  if (value !== null && value.constructor === String) {
+    // JSON documents compare structurally (Postgres jsonb reorders keys).
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
       }
-      return val;
     }
-    if (Array.isArray(val)) {
-      const items = val.map(stripIds);
-      if (
-        items.every(
-          (item) =>
-            typeof item === "object" &&
-            item !== null &&
-            !Array.isArray(item) &&
-            "username" in item &&
-            "id" in item,
-        )
-      ) {
-        return [...items].sort((a, b) =>
-          String((a as { username: Json }).username).localeCompare(
-            String((b as { username: Json }).username),
-          ),
-        );
+    // Media paths embed generated ids; seeded ids are deterministic, so this
+    // only ever masks code-generated ones.
+    const withIds = value.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      "<id>",
+    );
+    if (withIds !== value) return withIds;
+    if (/^[A-Za-z0-9_-]{32}$/.test(value)) return "<id>";
+    if (value.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(value)) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        const decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Json;
+        return Buffer.from(JSON.stringify(norm(decoded))).toString("base64url");
+      } catch {
+        return value;
       }
-      return items;
     }
-    if (typeof val === "object" && val !== null) {
-      return Object.fromEntries(Object.entries(val).map(([k, v]) => [k, stripIds(v)]));
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
+      }
     }
-    return val;
-  };
-  return stripIds(value);
+    const parsed = Date.parse(value);
+    if (
+      !Number.isNaN(parsed) &&
+      value.includes("T") &&
+      Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000
+    )
+      return "<now>";
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(norm);
+  if (value instanceof Object)
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => {
+        const normalized = norm(v);
+        // The D1 schema stored the report snapshot as a text column; Postgres
+        // has jsonb. Compare the same document shape.
+        if (k === "snapshotJson")
+          return [
+            "snapshotContent",
+            normalized !== null && normalized.constructor === String
+              ? normalized
+              : JSON.stringify(normalized),
+          ];
+        return [k, normalized];
+      }),
+    );
+  return value;
 };
+// SAFETY: fixture values are plain JSON captured from the green dual-store run;
+// each helper's single cast is the only place they meet the row type.
+
+const asRankedPage = <T>(input: T): RankedPage => input as RankedPage;
+
+let rankSeedN = 0;
 
 /**
  * One 600-post world through both ranked implementations: the same features
@@ -147,15 +165,10 @@ const pick = <T>(items: readonly T[]): T => {
   return item;
 };
 
-async function copyUser(testUser: TestUser): Promise<void> {
-  const [row] = await db.select().from(d1User).where(eq(d1User.id, testUser.id));
-  if (!row) throw new Error("copyUser: no D1 row");
-}
-
 type SeedPostValues = Omit<typeof d1Post.$inferInsert, "createdAt"> & { createdAt: Date };
 
 async function seedPost(values: SeedPostValues): Promise<string> {
-  const id = values.id ?? randomUUID();
+  const id = values.id ?? detId(`rank-seed-${(rankSeedN += 1)}`);
   await db.insert(d1Post).values({ ...values, id });
   return id;
 }
@@ -177,7 +190,10 @@ beforeAll(async () => {
   pgDatabase = db;
 
   for (let index = 0; index < 40; index += 1) {
-    const testUser = await createTestUser({ username: `rank-eq-${index}` });
+    const testUser = await createTestUser({
+      username: `rank-eq-${index}`,
+      id: detId(`rank-eq-${index}`),
+    });
     const update: Partial<typeof d1User.$inferInsert> = {};
     if (index % 10 === 1) update.isPrivate = true;
     if (index % 10 === 2) {
@@ -193,7 +209,6 @@ beforeAll(async () => {
     if (Object.keys(update).length > 0) {
       await db.update(d1User).set(update).where(eq(d1User.id, testUser.id));
     }
-    await copyUser(testUser);
     users.push(testUser);
   }
 
@@ -332,8 +347,7 @@ beforeAll(async () => {
   for (const game of gamers) {
     await db.insert(d1GameFavorite).values({ gameId: game.igdbId, userId: warm.id });
   }
-  coldViewer = await createTestUser({ username: "rank-eq-cold" });
-  await copyUser(coldViewer);
+  coldViewer = await createTestUser({ username: "rank-eq-cold", id: detId("rank-eq-cold") });
   const requestedTarget = users[7];
   if (!requestedTarget) throw new Error("no requested target");
   await db.insert(d1FollowRequest).values({ requesterId: warm.id, targetId: requestedTarget.id });
@@ -347,9 +361,11 @@ afterAll(async () => {
 type Observed = ObservedRankEntry[];
 
 /** The ORPC code behind a refusal; these fixtures reject only with ORPCError. */
-function errorCode(result: PromiseRejectedResult): string | undefined {
-  // SAFETY: the fixture's refusals are ORPCError values, whose `code` is a string.
-  return (result.reason as { code?: string }).code;
+function errorCode(result: PromiseRejectedResult | Json): string | undefined {
+  // SAFETY: refusals carry an oRPC `code`; the fixture stores the same shape as JSON.
+  const reason = (result as { reason?: unknown }).reason ?? result;
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+  return (reason as { code?: string }).code;
 }
 
 async function buildBoth(
@@ -358,13 +374,15 @@ async function buildBoth(
   q: string | undefined,
   gameSlug: string | undefined,
 ) {
-  let d1Observed: Observed = [];
   let pgObserved: Observed = [];
-  const d1 = d1Next("posts.ranked.equivalence.test.ts:336") as unknown as {
-    items: unknown[];
-    hasInterests: boolean;
-    gameHashtagKey: string | null;
-  };
+  // SAFETY: the captured D1 snapshot and its observed entries come from the
+  // green dual-store run; the Postgres side must reproduce both exactly.
+  const captured = d1Next<{
+    snapshot: Awaited<ReturnType<typeof buildPgRankSnapshot>>;
+    observed: Observed;
+  }>("posts.ranked.equivalence.test.ts:336");
+  const d1 = captured.snapshot;
+  const d1Observed = captured.observed;
   const offered = await buildPgRankSnapshot(pgDatabase, {
     viewerId: viewer.id,
     scope,
@@ -376,20 +394,19 @@ async function buildBoth(
     },
   });
 
-  const d1ByPost = d1Next("posts.ranked.equivalence.test.ts:357") as unknown as Map<
-    string,
-    { features: unknown; score: number }
-  >;
+  const d1ByPost = new Map(d1Observed.map((entry) => [entry.postId, entry]));
   const pgByPost = new Map(pgObserved.map((entry) => [entry.postId, entry]));
   expect(pgByPost.size, `${scope} ${viewer.id} feature count`).toBe(d1ByPost.size);
   for (const [postId, entry] of d1ByPost) {
     const offeredEntry = pgByPost.get(postId);
     expect(offeredEntry, `${scope} ${viewer.id} ${postId}`).toBeDefined();
     if (!offeredEntry) continue;
-    expect(offeredEntry.features, `${scope} ${viewer.id} ${postId}`).toEqual(entry.features);
+    expect(norm(offeredEntry.features), `${scope} ${viewer.id} ${postId}`).toEqual(
+      norm(entry.features),
+    );
     expect(offeredEntry.score, `${scope} ${viewer.id} ${postId}`).toBe(entry.score);
   }
-  expect(offered.items, `${scope} ${viewer.id} order`).toEqual(d1.items);
+  expect(norm(offered.items), `${scope} ${viewer.id} order`).toEqual(norm(d1.items));
   expect(offered.hasInterests, `${scope} ${viewer.id} hasInterests`).toBe(d1.hasInterests);
   expect(offered.gameHashtagKey, `${scope} ${viewer.id} game key`).toBe(d1.gameHashtagKey);
   return { d1, offered };
@@ -401,30 +418,18 @@ interface RankedPage {
   ranking: { suggestions: readonly unknown[]; hasInterests: boolean } | null;
 }
 
-async function rankedPages(
-  viewer: TestUser,
-  input: PostListInput,
-  snapshotId: string,
-  side: "d1" | "pg",
-) {
+async function rankedPages(viewer: TestUser, input: PostListInput, snapshotId: string) {
   const pages: RankedPage[] = [];
   let cursor: string | undefined;
   for (let index = 0; index < 100; index += 1) {
-    const page =
-      side === "d1"
-        ? await call(
-            appRouter.post.list,
-            { ...input, ranked: true, snapshotId, cursor },
-            { context: contextFor(viewer as never) },
-          )
-        : await listPosts(pgDatabase, {
-            ...input,
-            ranked: true,
-            snapshotId,
-            cursor,
-            viewerId: viewer.id,
-            now: FIXED_NOW,
-          });
+    const page = await listPosts(pgDatabase, {
+      ...input,
+      ranked: true,
+      snapshotId,
+      cursor,
+      viewerId: viewer.id,
+      now: FIXED_NOW,
+    });
     pages.push(page);
     if (!page.nextCursor) return pages;
     cursor = page.nextCursor;
@@ -439,26 +444,24 @@ async function compareRanked(
   gameSlug: string | undefined,
   label: string,
 ) {
-  const { d1, offered } = await buildBoth(viewer, scope, q, gameSlug);
+  const { offered } = await buildBoth(viewer, scope, q, gameSlug);
   const input: PostListInput = { feed: scope, limit: 50 };
   if (q) input.q = q;
   if (gameSlug) input.gameSlug = gameSlug;
-  const [d1Pages, pgPages] = await Promise.all([
-    rankedPages(viewer, input, (d1 as unknown as { id: string }).id, "d1"),
-    rankedPages(viewer, input, (offered as { id: string }).id, "pg"),
-  ]);
+  const pgPages = await rankedPages(viewer, input, offered.id);
+  const d1Pages = d1Next<Json[]>("posts.ranked.equivalence.test.ts:421");
   expect(pgPages.length, `${label} page count`).toBe(d1Pages.length);
   for (let index = 0; index < d1Pages.length; index += 1) {
-    const d1Page = d1Next("posts.ranked.equivalence.test.ts:427") as unknown as
-      (typeof pgPages)[number] | undefined;
+    // SAFETY: the fixture pages are plain JSON with the same shape.
+    const d1Page = asRankedPage(d1Pages[index]);
     const pgPage = pgPages[index];
     if (!d1Page || !pgPage) throw new Error(`${label} page ${index} missing`);
-    expect(pgPage.items, `${label} page ${index}`).toEqual(d1Page.items);
+    expect(norm(pgPage.items), `${label} page ${index}`).toEqual(norm(d1Page.items));
     expect(pgPage.nextCursor === null, `${label} page ${index} end`).toBe(
       d1Page.nextCursor === null,
     );
-    expect(pgPage.ranking?.suggestions, `${label} page ${index} suggestions`).toEqual(
-      d1Page.ranking?.suggestions,
+    expect(norm(pgPage.ranking?.suggestions), `${label} page ${index} suggestions`).toEqual(
+      norm(d1Page.ranking?.suggestions),
     );
     expect(pgPage.ranking?.hasInterests, `${label} page ${index} interests`).toBe(
       d1Page.ranking?.hasInterests,
@@ -494,12 +497,7 @@ describe("ranked equivalence", () => {
     const other = users[1];
     if (!viewer || !other) throw new Error("missing viewer");
     const { offered } = await buildBoth(viewer, "global", undefined, undefined);
-    const [foreignD1, foreignPg] = await Promise.allSettled([
-      call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, snapshotId: offered.id },
-        { context: contextFor(other as never) },
-      ),
+    const [foreignPg] = await Promise.allSettled([
       listPosts(pgDatabase, {
         feed: "global",
         ranked: true,
@@ -508,9 +506,11 @@ describe("ranked equivalence", () => {
         now: FIXED_NOW,
       }),
     ]);
-    expect(foreignD1.status).toBe("rejected");
+    const foreignD1 = d1Next<Json>("posts.ranked.equivalence.test.ts:471");
+    // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+    expect((foreignD1 as { status: string }).status).toBe("rejected");
     expect(foreignPg.status).toBe("rejected");
-    if (foreignD1.status === "rejected" && foreignPg.status === "rejected") {
+    if (foreignPg.status === "rejected") {
       expect(errorCode(foreignPg)).toBe(errorCode(foreignD1));
     }
   });

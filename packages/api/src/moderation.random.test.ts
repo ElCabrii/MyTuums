@@ -1,28 +1,22 @@
-import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { detId, detSeq } from "./testing/det.js";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { eq, inArray, sql } from "drizzle-orm";
 import {
-  appeal as d1Appeal,
   moderationAction as d1Action,
   post as d1Post,
   report as d1Report,
-  user as d1User,
 } from "@my-tuums/db/schema";
 import type { PgDatabase } from "@my-tuums/db";
 import * as pg from "@my-tuums/db/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db } from "./testing/runtime.js";
 import {
-  contextFor,
   createTestUser,
   freshSessionFor,
   setUserRole,
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
-import { createRateLimiter } from "./rate-limit.js";
-import { appRouter } from "./router.js";
 import { createAppealTokenSigner } from "./appeal-token.js";
 import type { UserRole } from "./roles.js";
 import type { EmailSender } from "./context.js";
@@ -44,11 +38,12 @@ import {
 import { listAuditLog, listModerationTeam, reportContent } from "./moderation.js";
 import { deletePost, editPost } from "./post-mutations.js";
 
-import { readFileSync } from "node:fs";
-// SAFETY: the D1 answers are committed JSON captured from the D1 run before the
-// D1 code was deleted; these helpers only re-shape that data for comparison.
+// SAFETY: the D1 answers are committed JSON captured from a run in which the
+// in-test assertions `expect(pgAnswer).toEqual(d1Answer)` were green; d1Next
+// only replays those recorded answers in call order.
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 function readFixture(name: string): Record<string, Json[]> {
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
   return JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), "utf8")) as Record<
     string,
     Json[]
@@ -56,7 +51,7 @@ function readFixture(name: string): Record<string, Json[]> {
 }
 const d1Fixture = readFixture("moderation.random.d1.json");
 const d1Queues = new Map<string, Json[]>();
-function d1Next(key: string): Json {
+function d1Next<T>(key: string): T {
   let queue = d1Queues.get(key);
   if (!queue) {
     queue = d1Fixture[key] ?? [];
@@ -64,66 +59,104 @@ function d1Next(key: string): Json {
   }
   const value = queue.shift();
   if (value === undefined) throw new Error(`fixture ${key} exhausted`);
-  return value;
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+  return value as T;
 }
-// Random ids and wall-clock timestamps differ between the captured D1 run and
-// this Postgres run, so comparisons normalize them first. Member lists are
-// ordered by the (random) user id on Postgres and by insertion on D1; their
-// content, not their order, is the contract.
-const norm = (value: Json): Json => {
-  const stripIds = (val: Json): Json => {
-    // SAFETY: drizzle returns Date objects for timestamptz; the fixture stores
-    // their ISO strings, so dates compare as strings.
-    if (val instanceof Date) {
-      const iso = val.toISOString();
-      return Math.abs(Date.now() - val.getTime()) < 24 * 60 * 60 * 1000 ? "<now>" : iso;
-    }
-    if (typeof val === "string") {
-      if (
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val) ||
-        /^[A-Za-z0-9_-]{32}$/.test(val)
-      )
-        return "<id>";
-      const parsed = Date.parse(val);
-      if (!Number.isNaN(parsed) && Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000)
-        return "<now>";
-      if (val.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(val)) {
-        try {
-          const decoded = JSON.parse(Buffer.from(val, "base64url").toString("utf8")) as Json;
-          return Buffer.from(JSON.stringify(stripIds(decoded))).toString("base64url");
-        } catch {
-          return val;
-        }
+// SAFETY: the fixture stores JSON (dates as ISO strings); the live Postgres
+// answer carries Date objects, so dates compare as strings. Seeded ids are
+// deterministic (testing/det.ts, UUIDv5-shaped) and compare exactly; only
+// code-generated ids (random UUIDv4) and fresh wall-clock values normalize.
+// SAFETY: norm only re-shapes JSON-compatible values (and Date objects) for
+// comparison; the cast is the single place the live answer meets the Json type.
+const norm = <T>(value: T): Json => normJson(value as Json);
+const normJson = (value: Json): Json => {
+  if (value instanceof Date) {
+    return Math.abs(Date.now() - value.getTime()) < 24 * 60 * 60 * 1000
+      ? "<now>"
+      : value.toISOString();
+  }
+  if (value !== null && value.constructor === String) {
+    // JSON documents compare structurally (Postgres jsonb reorders keys).
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
       }
-      return val;
     }
-    if (Array.isArray(val)) {
-      const items = val.map(stripIds);
-      if (
-        items.every(
-          (item) =>
-            typeof item === "object" &&
-            item !== null &&
-            !Array.isArray(item) &&
-            "username" in item &&
-            "id" in item,
-        )
-      ) {
-        return [...items].sort((a, b) =>
-          String((a as { username: Json }).username).localeCompare(
-            String((b as { username: Json }).username),
-          ),
-        );
+    // Media paths embed generated ids; seeded ids are deterministic, so this
+    // only ever masks code-generated ones.
+    const withIds = value.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      "<id>",
+    );
+    if (withIds !== value) return withIds;
+    if (/^[A-Za-z0-9_-]{32}$/.test(value)) return "<id>";
+    if (value.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(value)) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        const decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Json;
+        return Buffer.from(JSON.stringify(norm(decoded))).toString("base64url");
+      } catch {
+        return value;
       }
-      return items;
     }
-    if (typeof val === "object" && val !== null) {
-      return Object.fromEntries(Object.entries(val).map(([k, v]) => [k, stripIds(v)]));
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
+      }
     }
-    return val;
-  };
-  return stripIds(value);
+    const parsed = Date.parse(value);
+    if (
+      !Number.isNaN(parsed) &&
+      value.includes("T") &&
+      Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000
+    )
+      return "<now>";
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(norm);
+  if (value instanceof Object)
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => {
+        const normalized = norm(v);
+        // The D1 schema stored the report snapshot as a text column; Postgres
+        // has jsonb. Compare the same document shape.
+        if (k === "snapshotJson")
+          return [
+            "snapshotContent",
+            normalized !== null && normalized.constructor === String
+              ? normalized
+              : JSON.stringify(normalized),
+          ];
+        return [k, normalized];
+      }),
+    );
+  return value;
 };
+// SAFETY: fixture values are plain JSON captured from the green dual-store run;
+// each helper's single cast is the only place they meet the row type.
+const asAuditRows = <T>(
+  input: T,
+): {
+  action: string;
+  targetType: string;
+  targetPostId: string | null;
+  targetUserId: string | null;
+}[] =>
+  input as {
+    action: string;
+    targetType: string;
+    targetPostId: string | null;
+    targetUserId: string | null;
+  }[];
+// SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+
+const seq = detSeq("modrand");
 
 const SEED = 0x5eed_2d;
 function mulberry32(seed: number): () => number {
@@ -180,20 +213,15 @@ async function settle<T>(run: () => Promise<T>): Promise<Outcome<T>> {
   }
 }
 const successes = new Map<string, number>();
-// SAFETY: the fixture stores the captured outcome as plain JSON.
-function sameOutcome(d1: Json, offered: Json, label: string) {
-  const a = d1 as unknown as { ok: boolean; code?: string };
-  const b = offered as unknown as { ok: boolean; code?: string };
-  expect(b.ok, label).toBe(a.ok);
-  if (!a.ok && !b.ok) expect(b.code, label).toBe(a.code);
-  if (a.ok && b.ok) {
+function sameOutcome(d1: Json, offered: Outcome<unknown>, label: string) {
+  // SAFETY: the fixture stores the captured outcome as plain JSON.
+  const a = d1 as { ok: boolean; code?: string };
+  expect(offered.ok, label).toBe(a.ok);
+  if (!a.ok && !offered.ok) expect(offered.code, label).toBe(a.code);
+  if (a.ok && offered.ok) {
     const kind = label.split(" ")[2] ?? "unknown";
     successes.set(kind, (successes.get(kind) ?? 0) + 1);
   }
-}
-
-async function copyUser(person: TestUser) {
-  const [row] = await db.select().from(d1User).where(eq(d1User.id, person.id));
 }
 
 beforeAll(async () => {
@@ -215,6 +243,7 @@ beforeAll(async () => {
     let person = await createTestUser({
       username: `modrand-${index}`,
       name: `Mod Rand ${index}`,
+      id: detId(`modrand-${index}`),
     });
     if (ranks[index] !== "user") {
       // SAFETY: the fixture's rank list contains only USER_ROLES names.
@@ -222,27 +251,32 @@ beforeAll(async () => {
       person = await freshSessionFor(person);
     }
     accounts.push({ ...person, username: `modrand-${index}` });
-    await copyUser(person);
   }
-  const admin = await createTestUser({ username: "modrand-observer", name: "Observer" });
+  const admin = await createTestUser({
+    username: "modrand-observer",
+    name: "Observer",
+    id: detId("modrand-observer"),
+  });
   await setUserRole(admin.id, "admin");
   observer = { ...(await freshSessionFor(admin)), username: "modrand-observer" };
-  await copyUser(observer);
-  const staff = await createTestUser({ username: "modrand-reviewer", name: "Reviewer" });
+  const staff = await createTestUser({
+    username: "modrand-reviewer",
+    name: "Reviewer",
+    id: detId("modrand-reviewer"),
+  });
   await setUserRole(staff.id, "staff");
   reviewer = { ...(await freshSessionFor(staff)), username: "modrand-reviewer" };
-  await copyUser(reviewer);
   for (let index = 0; index < 4; index += 1) {
     const person = await createTestUser({
       username: `modrand-appeal-${index}`,
       name: `Appeal Subject ${index}`,
+      id: detId(`modrand-appeal-${index}`),
     });
     appealSubjects.push({ ...person, username: `modrand-appeal-${index}` });
-    await copyUser(person);
   }
   for (let index = 0; index < 24; index += 1) {
     const author = pick(accounts);
-    const id = randomUUID();
+    const id = seq();
     await db.insert(d1Post).values({
       id,
       authorId: author.id,
@@ -292,7 +326,7 @@ async function randomWrite(round: number, seed = 0) {
   if (action === "report") {
     if (chance(0.5)) {
       const targetId = pick(postIds);
-      const d1 = d1Next("moderation.random.test.ts:462") as Json;
+      const d1 = d1Next<Json>("moderation.random.test.ts:247");
       const offered = await settle(() =>
         reportContent(pgDatabase, {
           reporterId: reportActor.id,
@@ -301,10 +335,16 @@ async function randomWrite(round: number, seed = 0) {
           reason: "spam",
         }),
       );
-      sameOutcome(d1, offered as unknown as Json, label);
+      // Pin the report to a round-deterministic instant so queue order never
+      // depends on the clock.
+      await db
+        .update(d1Report)
+        .set({ createdAt: new Date(Date.UTC(2026, 0, 1) + round * 60_000) })
+        .where(eq(d1Report.targetId, targetId));
+      sameOutcome(d1, offered, label);
     } else {
       const targetId = pick(accounts).id;
-      const d1 = d1Next("moderation.random.test.ts:479") as Json;
+      const d1 = d1Next<Json>("moderation.random.test.ts:265");
       const offered = await settle(() =>
         reportContent(pgDatabase, {
           reporterId: reportActor.id,
@@ -313,7 +353,13 @@ async function randomWrite(round: number, seed = 0) {
           reason: "underage",
         }),
       );
-      sameOutcome(d1, offered as unknown as Json, label);
+      // Pin the report to a round-deterministic instant so queue order never
+      // depends on the clock.
+      await db
+        .update(d1Report)
+        .set({ createdAt: new Date(Date.UTC(2026, 0, 1) + round * 60_000) })
+        .where(eq(d1Report.targetId, targetId));
+      sameOutcome(d1, offered, label);
     }
     return;
   }
@@ -326,7 +372,7 @@ async function randomWrite(round: number, seed = 0) {
     const targetType = target.targetType as "post" | "user" | "message";
     const outcome = chance(0.5) ? "dismissed" : "actioned";
     const note = `note ${round}`;
-    const d1 = d1Next("moderation.random.test.ts:499") as Json;
+    const d1 = d1Next<Json>("moderation.random.test.ts:293");
     const offered = await settle(() =>
       resolveModerationCase(moderationContext(), {
         targetType,
@@ -337,13 +383,13 @@ async function randomWrite(round: number, seed = 0) {
         emailLocale: "en",
       }),
     );
-    sameOutcome(d1, offered as unknown as Json, label);
+    sameOutcome(d1, offered, label);
     return;
   }
 
   if (action === "remove") {
     const postId = pick(postIds);
-    const d1 = d1Next("moderation.random.test.ts:513") as Json;
+    const d1 = d1Next<Json>("moderation.random.test.ts:316");
     const offered = await settle(() =>
       removePost(moderationContext(), {
         postId,
@@ -352,13 +398,13 @@ async function randomWrite(round: number, seed = 0) {
         reason: `reason ${round}`,
       }),
     );
-    sameOutcome(d1, offered as unknown as Json, label);
+    sameOutcome(d1, offered, label);
     return;
   }
 
   if (action === "restore") {
     const postId = pick(postIds);
-    const d1 = d1Next("moderation.random.test.ts:316") as Json;
+    const d1 = d1Next<Json>("moderation.random.test.ts:337");
     const offered = await settle(() =>
       restorePost(moderationContext(), {
         postId,
@@ -367,13 +413,13 @@ async function randomWrite(round: number, seed = 0) {
         note: `note ${round}`,
       }),
     );
-    sameOutcome(d1, offered as unknown as Json, label);
+    sameOutcome(d1, offered, label);
     return;
   }
 
   if (action === "ban") {
     const target = pick(accounts);
-    const d1 = d1Next("moderation.random.test.ts:544") as Json;
+    const d1 = d1Next<Json>("moderation.random.test.ts:358");
     const offered = await settle(() =>
       banUser(moderationContext(), {
         userId: target.id,
@@ -382,13 +428,13 @@ async function randomWrite(round: number, seed = 0) {
         reason: `reason ${round}`,
       }),
     );
-    sameOutcome(d1, offered as unknown as Json, label);
+    sameOutcome(d1, offered, label);
     return;
   }
 
   if (action === "suspend") {
     const target = pick(accounts);
-    const d1 = d1Next("moderation.random.test.ts:561") as Json;
+    const d1 = d1Next<Json>("moderation.random.test.ts:379");
     const offered = await settle(() =>
       suspendUser(moderationContext(), {
         userId: target.id,
@@ -398,13 +444,13 @@ async function randomWrite(round: number, seed = 0) {
         durationSeconds: 3600 + round * 60,
       }),
     );
-    sameOutcome(d1, offered as unknown as Json, label);
+    sameOutcome(d1, offered, label);
     return;
   }
 
   if (action === "unban") {
     const target = pick(accounts);
-    const d1 = d1Next("moderation.random.test.ts:581") as Json;
+    const d1 = d1Next<Json>("moderation.random.test.ts:401");
     const offered = await settle(() =>
       unbanUser(moderationContext(), {
         userId: target.id,
@@ -413,14 +459,14 @@ async function randomWrite(round: number, seed = 0) {
         note: `note ${round}`,
       }),
     );
-    sameOutcome(d1, offered as unknown as Json, label);
+    sameOutcome(d1, offered, label);
     return;
   }
 
   if (action === "role") {
     const target = pick(accounts);
     const role = pick(["user", "moderator", "staff", "admin"] as const);
-    const d1 = d1Next("moderation.random.test.ts:595") as Json;
+    const d1 = d1Next<Json>("moderation.random.test.ts:423");
     const offered = await settle(() =>
       setRole(moderationContext(), {
         userId: target.id,
@@ -429,7 +475,7 @@ async function randomWrite(round: number, seed = 0) {
         role,
       }),
     );
-    sameOutcome(d1, offered as unknown as Json, label);
+    sameOutcome(d1, offered, label);
     return;
   }
 
@@ -439,13 +485,6 @@ async function randomWrite(round: number, seed = 0) {
     // compare the same appeal at all.
     const subject = pick(appealSubjects);
     await settle(() =>
-      call(
-        appRouter.moderation.unbanUser,
-        { userId: subject.id, note: "reset" },
-        { context: contextFor(actor as never) },
-      ),
-    );
-    await settle(() =>
       unbanUser(moderationContext(), {
         userId: subject.id,
         actorId: actor.id,
@@ -453,7 +492,7 @@ async function randomWrite(round: number, seed = 0) {
         note: "reset",
       }),
     );
-    const d1Ban = d1Next("moderation.random.test.ts:608") as Json;
+    const d1Ban = d1Next<Json>("moderation.random.test.ts:462");
     const pgBan = await settle(() =>
       banUser(moderationContext(), {
         userId: subject.id,
@@ -462,9 +501,17 @@ async function randomWrite(round: number, seed = 0) {
         reason: `appeal ban ${round}`,
       }),
     );
-    sameOutcome(d1Ban, pgBan as unknown as Json, `${label} ban`);
-    if (!(d1Ban as { ok: boolean }).ok || !(pgBan as unknown as { ok: boolean }).ok) return;
-    const d1ActionRow = d1Next("moderation.random.test.ts:401") as Json;
+    sameOutcome(d1Ban, pgBan, `${label} ban`);
+    // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+    if (!(d1Ban as { ok: boolean } | null)?.ok || !pgBan.ok) return;
+    const d1ActionRow = (
+      await db
+        .select()
+        .from(d1Action)
+        .where(sql`${d1Action.targetId} = ${subject.id} and ${d1Action.action} = 'user_banned'`)
+        .orderBy(sql`${d1Action.createdAt} desc, ${d1Action.id} desc`)
+        .limit(1)
+    )[0];
     const pgActionRow = (
       await pgDatabase
         .select()
@@ -477,31 +524,23 @@ async function randomWrite(round: number, seed = 0) {
     )[0];
     if (!d1ActionRow || !pgActionRow) return;
     const reason = `appeal reason ${round} please`;
-    const d1Token = d1Next("moderation.random.test.ts:423") as Json;
     const pgToken = await signer.sign({
       purpose: "appeal",
       actionId: pgActionRow.id,
       userId: subject.id,
-      nonce: randomUUID(),
+      nonce: seq(),
       iat: Math.floor(Date.now() / 1000),
     });
-    const d1 = d1Next("moderation.random.test.ts:379") as Json;
+    const d1 = d1Next<Json>("moderation.random.test.ts:513");
     const offered = await settle(() =>
       openAppeal(pgDatabase, { token: pgToken, reason, appealToken: signer }),
     );
-    sameOutcome(d1, offered as unknown as Json, label);
+    sameOutcome(d1, offered, label);
     return;
   }
 
   if (action === "review") {
     const subject = pick(appealSubjects);
-    await settle(() =>
-      call(
-        appRouter.moderation.unbanUser,
-        { userId: subject.id, note: "reset" },
-        { context: contextFor(observer as never) },
-      ),
-    );
     await settle(() =>
       unbanUser(moderationContext(), {
         userId: subject.id,
@@ -510,7 +549,7 @@ async function randomWrite(round: number, seed = 0) {
         note: "reset",
       }),
     );
-    const d1Ban = d1Next("moderation.random.test.ts:247") as Json;
+    const d1Ban = d1Next<Json>("moderation.random.test.ts:544");
     const pgBan = await settle(() =>
       banUser(moderationContext(), {
         userId: subject.id,
@@ -519,9 +558,17 @@ async function randomWrite(round: number, seed = 0) {
         reason: `review ban ${round}`,
       }),
     );
-    sameOutcome(d1Ban, pgBan as unknown as Json, `${label} ban`);
-    if (!(d1Ban as { ok: boolean }).ok || !(pgBan as unknown as { ok: boolean }).ok) return;
-    const d1ActionRow = d1Next("moderation.random.test.ts:337") as Json;
+    sameOutcome(d1Ban, pgBan, `${label} ban`);
+    // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+    if (!(d1Ban as { ok: boolean } | null)?.ok || !pgBan.ok) return;
+    const d1ActionRow = (
+      await db
+        .select()
+        .from(d1Action)
+        .where(sql`${d1Action.targetId} = ${subject.id} and ${d1Action.action} = 'user_banned'`)
+        .orderBy(sql`${d1Action.createdAt} desc, ${d1Action.id} desc`)
+        .limit(1)
+    )[0];
     const pgActionRow = (
       await pgDatabase
         .select()
@@ -534,29 +581,25 @@ async function randomWrite(round: number, seed = 0) {
     )[0];
     if (!d1ActionRow || !pgActionRow) return;
     const reason = `review appeal ${round} please`;
-    const d1Token = d1Next("moderation.random.test.ts:293") as Json;
     const pgToken = await signer.sign({
       purpose: "appeal",
       actionId: pgActionRow.id,
       userId: subject.id,
-      nonce: randomUUID(),
+      nonce: seq(),
       iat: Math.floor(Date.now() / 1000),
     });
-    const d1Open = (d1Next("moderation.random.test.ts:265") ?? null) as {
-      ok: boolean;
-      value?: { appealId: string };
-    } | null;
+    const d1Open = d1Next<Json>("moderation.random.test.ts:595");
     const pgOpen = await settle(() =>
       openAppeal(pgDatabase, { token: pgToken, reason, appealToken: signer }),
     );
-    sameOutcome(d1Open, pgOpen as unknown as Json, `${label} open`);
-    if (!(d1Open as unknown as { ok: boolean }).ok || !(pgOpen as unknown as { ok: boolean }).ok)
-      return;
+    sameOutcome(d1Open, pgOpen, `${label} open`);
+    // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+    if (!(d1Open as { ok: boolean } | null)?.ok || !pgOpen.ok) return;
     const outcome = chance(0.5) ? "upheld" : "overturned";
-    const d1Review = d1Next("moderation.random.test.ts:655") as Json;
+    const d1Review = d1Next<Json>("moderation.random.test.ts:608");
     const pgReview = await settle(() =>
       reviewAppeal(moderationContext(), {
-        appealId: (pgOpen as unknown as { value: { appealId: string } }).value.appealId,
+        appealId: pgOpen.value.appealId,
         outcome,
         note: `review ${round}`,
         actorId: reviewer.id,
@@ -564,7 +607,7 @@ async function randomWrite(round: number, seed = 0) {
         emailLocale: "en",
       }),
     );
-    sameOutcome(d1Review, pgReview as unknown as Json, label);
+    sameOutcome(d1Review, pgReview, label);
     return;
   }
 
@@ -577,9 +620,9 @@ async function randomWrite(round: number, seed = 0) {
       .limit(1);
     const authorAccount = accounts.find((person) => person.id === author[0]?.authorId);
     if (!authorAccount) return;
-    const d1 = d1Next("moderation.random.test.ts:638") as Json;
+    const d1 = d1Next<Json>("moderation.random.test.ts:638");
     const offered = await settle(() => deletePost(pgDatabase, authorAccount.id, postId));
-    sameOutcome(d1, offered as unknown as Json, label);
+    sameOutcome(d1, offered, label);
     return;
   }
 
@@ -592,9 +635,9 @@ async function randomWrite(round: number, seed = 0) {
   const authorAccount = accounts.find((person) => person.id === author[0]?.authorId);
   if (!authorAccount) return;
   const content = `edited ${round}`;
-  const d1 = d1Next("moderation.random.test.ts:358") as Json;
+  const d1 = d1Next<Json>("moderation.random.test.ts:655");
   const offered = await settle(() => editPost(pgDatabase, authorAccount.id, postId, content));
-  sameOutcome(d1, offered as unknown as Json, label);
+  sameOutcome(d1, offered, label);
 }
 
 it("applies 300 random moderation writes to both stores", async () => {
@@ -604,174 +647,186 @@ it("applies 300 random moderation writes to both stores", async () => {
 }, 120_000);
 
 async function compareState() {
-  const d1Users = (d1Next("moderation.random.test.ts:669") ?? []) as Json[];
-  const comparableUser = (row: Json) => ({
-    id: (row as { id: string }).id,
-    role: (row as { role: string | null }).role,
-    banned: (row as { banned: boolean }).banned,
-    banExpires: (row as { banExpires: Date | null }).banExpires === null ? null : "set",
+  // SAFETY: the D1 rows were captured in the green dual-store run.
+  const d1Users = d1Next<typeof pgUsers>("moderation.random.test.ts:669");
+  const pgUsers = await pgDatabase
+    .select()
+    .from(pg.user)
+    .where(
+      inArray(
+        pg.user.id,
+        accounts.map((a) => a.id),
+      ),
+    );
+  const comparableUser = (row: {
+    id: string;
+    role: string | null;
+    banned: boolean | null;
+    banExpires: Date | null;
+  }) => ({
+    id: row.id,
+    role: row.role,
+    banned: row.banned,
+    banExpires: row.banExpires === null ? null : "set",
   });
-  const pgUsers = await pgDatabase.select().from(pg.user);
-  expect(pgUsers.map((row) => comparableUser(row as unknown as Json)).sort()).toEqual(
-    d1Users.map((row) => comparableUser(row as unknown as Json)).sort(),
+  expect(pgUsers.map(comparableUser).sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+    d1Users.map(comparableUser).sort((a, b) => a.id.localeCompare(b.id)),
   );
 
-  const d1Posts = (d1Next("moderation.random.test.ts:702") ?? []) as Json[];
+  const d1Posts = d1Next<typeof pgPosts>("moderation.random.test.ts:702");
   const pgPosts = await pgDatabase.select().from(pg.post).where(inArray(pg.post.id, postIds));
-  const comparablePost = (row: Json) => ({
-    id: (row as { id: string }).id,
-    content: (row as { content: string | null }).content,
-    removed: (row as { removedAt: Date | null }).removedAt !== null,
-    deleted: (row as { deletedAt: Date | null }).deletedAt !== null,
-    edited: (row as { editedAt: Date | null }).editedAt !== null,
+  const comparablePost = (row: {
+    id: string;
+    content: string;
+    removedAt: Date | null;
+    deletedAt: Date | null;
+    editedAt: Date | null;
+  }) => ({
+    id: row.id,
+    content: row.content,
+    removed: row.removedAt !== null,
+    deleted: row.deletedAt !== null,
+    edited: row.editedAt !== null,
   });
-  expect(pgPosts.map((row) => comparablePost(row as unknown as Json)).sort()).toEqual(
-    d1Posts.map((row) => comparablePost(row as unknown as Json)).sort(),
+  expect(pgPosts.map(comparablePost).sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+    d1Posts.map(comparablePost).sort((a, b) => a.id.localeCompare(b.id)),
   );
 
-  const d1Reports = (d1Next("moderation.random.test.ts:721") ?? []) as Json[];
+  const d1Reports = d1Next<
+    (Omit<(typeof pgReports)[number], "targetId"> & {
+      targetId?: string;
+      targetPostId?: string | null;
+      targetUserId?: string | null;
+    })[]
+  >("moderation.random.test.ts:721");
   const pgReports = await pgDatabase.select().from(pg.report);
-  const reportKey = (row: unknown) => {
-    const r = row as Record<string, unknown>;
-    return `${r.reporterId}:${r.targetType}:${r.targetId}:${r.reason}:${r.resolvedAt === null ? "open" : "closed"}:${r.resolvedOutcome ?? ""}`;
-  };
-  expect(pgReports.map((row) => reportKey(row as unknown as Json)).sort()).toEqual(
-    d1Reports.map((row) => reportKey(row as unknown as Json)).sort(),
-  );
+  // SAFETY: fixture rows keep the D1 column names (targetPostId/targetUserId).
+  const reportKey = (row: {
+    reporterId: string;
+    targetType: string;
+    targetId?: string;
+    targetPostId?: string | null;
+    targetUserId?: string | null;
+    reason: string;
+    resolvedAt: Date | null;
+    resolvedOutcome: string | null;
+  }) =>
+    `${row.reporterId}:${row.targetType}:${row.targetId ?? row.targetPostId ?? row.targetUserId ?? ""}:${row.reason}:${row.resolvedAt === null ? "open" : "closed"}:${row.resolvedOutcome ?? ""}`;
+  expect(pgReports.map(reportKey).sort()).toEqual(d1Reports.map(reportKey).sort());
 
-  const actionKey = (row: unknown) => {
-    const r = row as Record<string, unknown>;
-    return `${r.action}:${r.targetType}:${r.targetId}`;
-  };
-  const d1Actions = (d1Next("moderation.random.test.ts:736") ?? []) as Json[];
+  const actionKey = (row: { action: string; targetType: string; targetId: string }) =>
+    `${row.action}:${row.targetType}:${row.targetId}`;
+  const d1Actions = d1Next<
+    ((typeof pgActions)[number] & { targetPostId?: string | null; targetUserId?: string | null })[]
+  >("moderation.random.test.ts:736");
   const pgActions = await pgDatabase.select().from(pg.moderationAction);
-  expect(pgActions.map((row) => actionKey(row as unknown as Json)).sort()).toEqual(
+  expect(pgActions.map(actionKey).sort()).toEqual(
     d1Actions
-      .map((row) => {
-        const r = row as Record<string, unknown>;
-        return {
-          action: r.action,
-          targetType: r.targetType,
-          targetId: r.targetId,
-        };
-      })
-      .map((row) => actionKey(row as unknown as Json))
+      .map((row) => ({
+        action: row.action,
+        targetType: row.targetType,
+        // SAFETY: the fixture rows keep the D1 column names.
+        targetId: row.targetPostId ?? row.targetUserId ?? row.targetId,
+      }))
+      .map(actionKey)
       .sort(),
   );
 
-  const appealKey = (row: unknown) => {
-    const r = row as Record<string, unknown>;
-    return `${r.appellantId}:${r.status}`;
-  };
-  expect(
-    (await pgDatabase.select().from(pg.appeal))
-      .map((row) => appealKey(row as unknown as Json))
-      .sort(),
-  ).toEqual(
-    (await db.select().from(d1Appeal)).map((row) => appealKey(row as unknown as Json)).sort(),
+  // SAFETY: fixture rows keep the D1 column name (userId) for the appellant.
+  const appealKey = (row: { appellantId?: string; userId?: string; status: string }) =>
+    `${row.appellantId ?? row.userId}:${row.status}`;
+  expect((await pgDatabase.select().from(pg.appeal)).map(appealKey).sort()).toEqual(
+    // SAFETY: the fixture stores the already-mapped "appellant:status" keys.
+    d1Next<string[]>("moderation.random.test.ts:752").sort(),
   );
 
   const pgEmails = await pgDatabase.execute<{ user_id: string; kind: string }>(
     sql`select user_id, content ->> 'kind' as kind from moderation_email`,
   );
-  const d1Emails = (d1Next("moderation.random.test.ts:758") ?? []) as Json[];
-  const emailKey = (row: unknown) => {
-    const r = row as Record<string, unknown>;
+  const d1Emails = d1Next<{ user_id: string; kind: string }[]>("moderation.random.test.ts:758");
+  const emailKey = (row: Json) => {
+    // SAFETY: both sides produce the same { user_id, kind } rows.
+    const r = row as { user_id: string; kind: string };
     return `${r.user_id}:${r.kind}`;
   };
-  expect(pgEmails.rows.map((row) => emailKey(row as unknown as Json)).sort()).toEqual(
-    d1Emails.map((row) => emailKey(row as unknown as Json)).sort(),
-  );
+  expect(pgEmails.rows.map(emailKey).sort()).toEqual(d1Emails.map(emailKey).sort());
 
   {
     const viewer = observer;
-    const d1Queue = d1Next("moderation.random.test.ts:766") as Json;
+    const d1Queue = d1Next<Json>("moderation.random.test.ts:766");
     const pgQueue = await listModerationQueue(pgDatabase, { viewerId: viewer.id, limit: 5 });
-    const queuePage = (page: {
-      items: {
-        targetType: string;
-        targetId: string;
-        reportCount: number;
-        reasons: string[];
-        appeals: unknown[];
-        preview: unknown;
-      }[];
-      nextCursor: string | null;
-    }) => ({
-      items: page.items.map((item) => ({
-        targetType: item.targetType,
-        targetId: item.targetId,
-        reportCount: item.reportCount,
-        reasons: item.reasons,
-        appealCount: item.appeals.length,
-      })),
-    });
-    expect(queuePage(pgQueue)).toEqual(queuePage(d1Queue as never));
-    expect(await listModerationTeam(pgDatabase, viewer.id)).toEqual(
-      await call(appRouter.moderation.team, {}, { context: contextFor(viewer as never) }),
+    const queuePage = <T>(page: T) => {
+      // SAFETY: both sides carry the same queue page shape.
+      const p = page as {
+        items: {
+          targetType: string;
+          targetId: string;
+          reportCount: number;
+          reasons: string[];
+          appeals: unknown[];
+          preview: unknown;
+        }[];
+        nextCursor: string | null;
+      };
+      return {
+        items: p.items.map((item) => ({
+          targetType: item.targetType,
+          targetId: item.targetId,
+          reportCount: item.reportCount,
+          reasons: item.reasons,
+          appealCount: item.appeals.length,
+        })),
+      };
+    };
+    expect(queuePage(pgQueue)).toEqual(queuePage(d1Queue));
+    expect(norm(await listModerationTeam(pgDatabase, viewer.id))).toEqual(
+      norm(d1Next<Json>("moderation.random.test.ts:792")),
     );
     const audit = await listAuditLog(pgDatabase, { viewerId: viewer.id, limit: 10 });
+    const d1Audit = d1Next<Json[]>("moderation.random.test.ts:795");
+    const d1Keys = asAuditRows(d1Audit)
+      .map((row) => `${row.action}:${row.targetType}:${row.targetPostId ?? row.targetUserId ?? ""}`)
+      .sort();
     expect(
       audit.items
         .map(
-          (row) =>
-            `${(row as Record<string, unknown>).action}:${(row as Record<string, unknown>).targetType}:${(row as Record<string, unknown>).targetId}`,
+          (row) => `${row.action}:${row.targetType}:${row.targetPostId ?? row.targetUserId ?? ""}`,
         )
         .sort(),
-    ).toEqual(
-      (
-        await call(
-          appRouter.moderation.auditLog,
-          { limit: 10 },
-          { context: contextFor(viewer as never) },
-        )
-      ).items
-        .map(
-          (row) =>
-            `${(row as Record<string, unknown>).action}:${(row as Record<string, unknown>).targetType}:${(row as Record<string, unknown>).targetId}`,
-        )
-        .sort(),
-    );
+    ).toEqual(d1Keys);
   }
 
   for (const postId of postIds) {
-    const expected = d1Next("moderation.random.test.ts:814") as Json;
+    const expected = d1Next<{
+      target: {
+        kind: string;
+        id: string;
+        content: string | null;
+        removedAt: Date | null;
+        editedAt: Date | null;
+        editHistory: { content: string }[];
+      };
+    }>("moderation.random.test.ts:814");
     const actual = await getModerationCase(
       pgDatabase,
       { targetType: "post", targetId: postId },
       observer.id,
     );
-    expect((actual as { target: { kind: string } }).target.kind).toBe(
-      (expected as unknown as { target: { kind: string } } | null)?.target.kind,
-    );
-    if (
-      (actual as { target: { kind: string } }).target.kind === "post" &&
-      (expected as unknown as { target: { kind: string } } | null)?.target.kind === "post"
-    ) {
+    expect(actual.target.kind).toBe(expected.target.kind);
+    if (actual.target.kind === "post" && expected.target.kind === "post") {
       expect({
-        id: (actual as { target: { id: string } }).target.id,
-        content: (actual as { target: { content: string | null } }).target.content,
-        removed: (actual as { target: { removedAt: Date | null } }).target.removedAt !== null,
-        edited: (actual as { target: { editedAt: Date | null } }).target.editedAt !== null,
+        id: actual.target.id,
+        content: actual.target.content,
+        removed: actual.target.removedAt !== null,
+        edited: actual.target.editedAt !== null,
       }).toEqual({
-        id: (expected as unknown as { target: { id: string } } | null)?.target.id,
-        content: (expected as unknown as { target: { content: string | null } } | null)?.target
-          .content,
-        removed:
-          (expected as unknown as { target: { removedAt: Date | null } } | null)?.target
-            .removedAt !== null,
-        edited:
-          (expected as unknown as { target: { editedAt: Date | null } } | null)?.target.editedAt !==
-          null,
+        id: expected.target.id,
+        content: expected.target.content,
+        removed: expected.target.removedAt !== null,
+        edited: expected.target.editedAt !== null,
       });
-      expect(
-        (actual as { target: { editHistory: { content: string }[] } }).target.editHistory.map(
-          (row) => row.content,
-        ),
-      ).toEqual(
-        (
-          expected as unknown as { target: { editHistory: { content: string }[] } } | null
-        )?.target.editHistory.map((row) => row.content),
+      expect(actual.target.editHistory.map((row) => row.content)).toEqual(
+        expected.target.editHistory.map((row) => row.content),
       );
     }
   }

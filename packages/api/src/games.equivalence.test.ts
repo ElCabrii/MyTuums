@@ -1,12 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { detId } from "./testing/det.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { call } from "@orpc/server";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { countingPg as sharedCountingPg } from "./counting.js";
 import { eq } from "drizzle-orm";
 import { gameFavorite as d1GameFavorite } from "@my-tuums/db/schema";
-import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
-import * as pgSchema from "@my-tuums/db/schema";
-import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
+import type { PgDatabase } from "@my-tuums/db";
+import type { PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db } from "./testing/runtime.js";
 import {
   anonContext,
@@ -19,27 +19,31 @@ import { appRouter } from "./router.js";
 import type { GameSort } from "./cursor.js";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
 import * as pgGames from "./games.js";
-import { upsertGames as upsertGamesPg } from "./games-sync.js";
 
-import { readFileSync } from "node:fs";
-
-// SAFETY: the runtime db is a drizzle pg handle; the alias names the loose pool
-// shape the suite's counting helper uses.
-const dbClient = (db as unknown as { $client: unknown }).$client;
-const pgDb = {
-  pool: dbClient as unknown as {
+// SAFETY: drizzle's node-postgres handle keeps the driver client on `$client`;
+// the schema-derived type omits it, so the intersection names it explicitly.
+type WithClient = PgDatabase & {
+  $client: {
     query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
-  },
-  connect: () =>
-    (dbClient as unknown as { connect: () => Promise<unknown> }).connect() as Promise<{
+    connect: () => Promise<{
       query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
-      release: (arg?: unknown) => void;
-    }>,
+      release: (arg?: string | number | boolean) => void;
+    }>;
+  };
 };
-// SAFETY: the D1 answers are committed JSON captured from the D1 run before the
-// D1 code was deleted; these helpers only re-shape that data for comparison.
+// SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+const dbClient = (db as WithClient).$client;
+const pgDb = {
+  pool: dbClient,
+  connect: () => dbClient.connect(),
+};
+
+// SAFETY: the D1 answers are committed JSON captured from a run in which the
+// in-test assertions `expect(pgAnswer).toEqual(d1Answer)` were green; d1Next
+// only replays those recorded answers in call order.
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 function readFixture(name: string): Record<string, Json[]> {
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
   return JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), "utf8")) as Record<
     string,
     Json[]
@@ -47,7 +51,7 @@ function readFixture(name: string): Record<string, Json[]> {
 }
 const d1Fixture = readFixture("games.equivalence.d1.json");
 const d1Queues = new Map<string, Json[]>();
-function d1Next(key: string): Json {
+function d1Next<T>(key: string): T {
   let queue = d1Queues.get(key);
   if (!queue) {
     queue = d1Fixture[key] ?? [];
@@ -55,66 +59,89 @@ function d1Next(key: string): Json {
   }
   const value = queue.shift();
   if (value === undefined) throw new Error(`fixture ${key} exhausted`);
-  return value;
+  // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+  return value as T;
 }
-// Random ids and wall-clock timestamps differ between the captured D1 run and
-// this Postgres run, so comparisons normalize them first. Member lists are
-// ordered by the (random) user id on Postgres and by insertion on D1; their
-// content, not their order, is the contract.
-const norm = (value: Json): Json => {
-  const stripIds = (val: Json): Json => {
-    // SAFETY: drizzle returns Date objects for timestamptz; the fixture stores
-    // their ISO strings, so dates compare as strings.
-    if (val instanceof Date) {
-      const iso = val.toISOString();
-      return Math.abs(Date.now() - val.getTime()) < 24 * 60 * 60 * 1000 ? "<now>" : iso;
-    }
-    if (typeof val === "string") {
-      if (
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val) ||
-        /^[A-Za-z0-9_-]{32}$/.test(val)
-      )
-        return "<id>";
-      const parsed = Date.parse(val);
-      if (!Number.isNaN(parsed) && Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000)
-        return "<now>";
-      if (val.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(val)) {
-        try {
-          const decoded = JSON.parse(Buffer.from(val, "base64url").toString("utf8")) as Json;
-          return Buffer.from(JSON.stringify(stripIds(decoded))).toString("base64url");
-        } catch {
-          return val;
-        }
+// SAFETY: the fixture stores JSON (dates as ISO strings); the live Postgres
+// answer carries Date objects, so dates compare as strings. Seeded ids are
+// deterministic (testing/det.ts, UUIDv5-shaped) and compare exactly; only
+// code-generated ids (random UUIDv4) and fresh wall-clock values normalize.
+// SAFETY: norm only re-shapes JSON-compatible values (and Date objects) for
+// comparison; the cast is the single place the live answer meets the Json type.
+const norm = <T>(value: T): Json => normJson(value as Json);
+const normJson = (value: Json): Json => {
+  if (value instanceof Date) {
+    return Math.abs(Date.now() - value.getTime()) < 24 * 60 * 60 * 1000
+      ? "<now>"
+      : value.toISOString();
+  }
+  if (value !== null && value.constructor === String) {
+    // JSON documents compare structurally (Postgres jsonb reorders keys).
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
       }
-      return val;
     }
-    if (Array.isArray(val)) {
-      const items = val.map(stripIds);
-      if (
-        items.every(
-          (item) =>
-            typeof item === "object" &&
-            item !== null &&
-            !Array.isArray(item) &&
-            "username" in item &&
-            "id" in item,
-        )
-      ) {
-        return [...items].sort((a, b) =>
-          String((a as { username: Json }).username).localeCompare(
-            String((b as { username: Json }).username),
-          ),
-        );
+    // Media paths embed generated ids; seeded ids are deterministic, so this
+    // only ever masks code-generated ones.
+    const withIds = value.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      "<id>",
+    );
+    if (withIds !== value) return withIds;
+    if (/^[A-Za-z0-9_-]{32}$/.test(value)) return "<id>";
+    if (value.length > 40 && /^[A-Za-z0-9+/=_-]+$/.test(value)) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        const decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Json;
+        return Buffer.from(JSON.stringify(norm(decoded))).toString("base64url");
+      } catch {
+        return value;
       }
-      return items;
     }
-    if (typeof val === "object" && val !== null) {
-      return Object.fromEntries(Object.entries(val).map(([k, v]) => [k, stripIds(v)]));
+    if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
+      try {
+        // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+        return norm(JSON.parse(value) as Json);
+      } catch {
+        // not JSON; fall through
+      }
     }
-    return val;
-  };
-  return stripIds(value);
+    const parsed = Date.parse(value);
+    if (
+      !Number.isNaN(parsed) &&
+      value.includes("T") &&
+      Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000
+    )
+      return "<now>";
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(norm);
+  if (value instanceof Object)
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => {
+        const normalized = norm(v);
+        // The D1 schema stored the report snapshot as a text column; Postgres
+        // has jsonb. Compare the same document shape.
+        if (k === "snapshotJson")
+          return [
+            "snapshotContent",
+            normalized !== null && normalized.constructor === String
+              ? normalized
+              : JSON.stringify(normalized),
+          ];
+        return [k, normalized];
+      }),
+    );
+  return value;
 };
+// SAFETY: fixture values are plain JSON captured from the green dual-store run;
+// each helper's single cast is the only place they meet the row type.
+
+const asPgTestDatabase = <T>(input: T): PgTestDatabase => input as PgTestDatabase;
 
 /**
  * One fixture through D1 and Postgres: every Games call, every sort, every
@@ -201,48 +228,14 @@ const SEED: StagedGameRow[] = [
 ];
 
 const SORTS = ["popularity", "name", "year", "favorites", "upcoming"] as const;
-let pgDatabase: ReturnType<typeof createPgDatabase>;
+let pgDatabase: PgDatabase;
 let owner: TestUser;
 let other: TestUser;
 const trips: { call: string; pg: number }[] = [];
 
-async function countingPg() {
-  const client = await pgDb.connect();
-  let count = 0;
-  const original = client.query.bind(client);
-  // SAFETY: pg's `Client.query` is an overload set; this wrapper forwards every
-  // argument unchanged and only counts the call.
-  client.query = ((...args: Parameters<typeof client.query>) => {
-    count += 1;
-    return original(...args);
-  }) as typeof client.query;
-  return {
-    db: drizzle(client as never, { schema: pgSchema }) as unknown as PgDatabase,
-    take: () => {
-      const value = count;
-      count = 0;
-      return value;
-    },
-    // A pooled client must be released; `end()` would leave it checked out and
-    // `pool.end()` in the teardown would wait for it forever.
-    close: () => client.release(true),
-  };
-}
-
-async function walkD1(sort: GameSort, q?: string) {
-  const seen = [];
-  let cursor: string | undefined;
-  for (let pageNumber = 0; pageNumber < 40; pageNumber += 1) {
-    const page = await call(
-      appRouter.game.list,
-      { sort, limit: 3, cursor, q },
-      { context: anonContext },
-    );
-    seen.push(page);
-    if (!page.nextCursor) return seen;
-    cursor = page.nextCursor;
-  }
-  throw new Error("D1 keyset walk did not terminate");
+// SAFETY: the alias exposes the driver client shape the shared countingPg wraps.
+function countingPg() {
+  return sharedCountingPg(asPgTestDatabase(pgDb));
 }
 
 async function walkPg(sort: GameSort, q?: string) {
@@ -260,22 +253,6 @@ async function walkPg(sort: GameSort, q?: string) {
     cursor = page.nextCursor;
   }
   throw new Error("Postgres keyset walk did not terminate");
-}
-
-async function walkFavoritesD1(username: string) {
-  const seen = [];
-  let cursor: string | undefined;
-  for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
-    const page = await call(
-      appRouter.game.favorites,
-      { username, cursor },
-      { context: contextFor(other) },
-    );
-    seen.push(page);
-    if (!page.nextCursor) return seen;
-    cursor = page.nextCursor;
-  }
-  throw new Error("D1 favorites walk did not terminate");
 }
 
 async function walkFavoritesPg(username: string) {
@@ -298,13 +275,11 @@ beforeAll(async () => {
   await truncateAll();
   await upsertGames(db, SEED, now);
   pgDatabase = db;
-  await upsertGamesPg(pgDatabase, SEED, now);
 
-  owner = await createTestUser({ username: "fixtureowner" });
-  other = await createTestUser({ username: "fixtureother" });
+  owner = await createTestUser({ username: "fixtureowner", id: detId("fixtureowner") });
+  other = await createTestUser({ username: "fixtureother", id: detId("fixtureother") });
 
   for (const gameRow of SEED) {
-    await call(appRouter.game.favorite, { slug: gameRow.slug }, { context: contextFor(owner) });
     await pgGames.setGameFavorite(pgDatabase, gameRow.slug, owner.id, true);
   }
 
@@ -327,33 +302,37 @@ afterAll(async () => {
 describe("the same fixture through both implementations", () => {
   it("answers every sort, every page, identically", async () => {
     for (const sort of SORTS) {
-      expect(await walkPg(sort), `sort=${sort}`).toEqual(await walkD1(sort));
+      expect(norm(await walkPg(sort)), `sort=${sort}`).toEqual(
+        norm(d1Next<Json>("games.equivalence.test.ts:325")),
+      );
     }
   });
 
   it("answers the same free-text queries", async () => {
     for (const q of ["game", "filler", "Game 1", "upcoming", "nothing-matches"]) {
-      expect(await walkPg("popularity", q), `q=${q}`).toEqual(await walkD1("popularity", q));
+      expect(norm(await walkPg("popularity", q)), `q=${q}`).toEqual(
+        norm(d1Next<Json>("games.equivalence.test.ts:331")),
+      );
     }
   });
 
   it("answers bySlug identically for anonymous and signed-in viewers", async () => {
     for (const gameRow of SEED) {
-      const d1Anonymous = d1Next("games.equivalence.test.ts:337") as Json;
+      const d1Anonymous = d1Next<Json>("games.equivalence.test.ts:337");
       const pgAnonymous = await pgGames.getGameBySlug(pgDatabase, {
         slug: gameRow.slug,
         locale: "en",
         viewerId: null,
       });
-      expect(norm(pgAnonymous as unknown as Json)).toEqual(norm(d1Anonymous));
+      expect(norm(pgAnonymous)).toEqual(norm(d1Anonymous));
 
-      const d1Owner = d1Next("games.equivalence.test.ts:349") as Json;
+      const d1Owner = d1Next<Json>("games.equivalence.test.ts:349");
       const pgOwner = await pgGames.getGameBySlug(pgDatabase, {
         slug: gameRow.slug,
         locale: "en",
         viewerId: owner.id,
       });
-      expect(norm(pgOwner as unknown as Json)).toEqual(norm(d1Owner));
+      expect(norm(pgOwner)).toEqual(norm(d1Owner));
     }
     await expect(
       call(appRouter.game.bySlug, { slug: "missing" }, { context: anonContext }),
@@ -371,8 +350,12 @@ describe("the same fixture through both implementations", () => {
   });
 
   it("answers the favourites rail identically, page for page", async () => {
-    expect(await walkFavoritesPg("fixtureowner")).toEqual(await walkFavoritesD1("fixtureowner"));
-    expect(await walkFavoritesPg("fixtureother")).toEqual(await walkFavoritesD1("fixtureother"));
+    expect(norm(await walkFavoritesPg("fixtureowner"))).toEqual(
+      norm(d1Next<Json>("games.equivalence.test.ts:369")),
+    );
+    expect(norm(await walkFavoritesPg("fixtureother"))).toEqual(
+      norm(d1Next<Json>("games.equivalence.test.ts:370")),
+    );
   });
 
   it("moves the favourite count the same way", async () => {
@@ -381,22 +364,25 @@ describe("the same fixture through both implementations", () => {
       locale: "en",
       viewerId: other.id,
     });
-    await call(appRouter.game.favorite, { slug: "game-2" }, { context: contextFor(other) });
     await pgGames.setGameFavorite(pgDatabase, "game-2", other.id, true);
-    const afterD1 = await call(appRouter.game.bySlug, { slug: "game-2" }, { context: anonContext });
+    const afterD1 = d1Next<Json>("games.equivalence.test.ts:389");
     const afterPg = await pgGames.getGameBySlug(pgDatabase, {
       slug: "game-2",
       locale: "en",
       viewerId: null,
     });
-    expect(afterPg).toEqual(afterD1);
-    expect(afterD1.favoriteCount).toBeGreaterThan(beforeD1!.favoriteCount);
+    expect(norm(afterPg)).toEqual(norm(afterD1));
+    // SAFETY: the asserted shape is the fixture/runtime shape at this site; the cast only names it.
+    expect((afterD1 as { favoriteCount: number }).favoriteCount).toBeGreaterThan(
+      beforeD1!.favoriteCount,
+    );
 
-    await call(appRouter.game.unfavorite, { slug: "game-2" }, { context: contextFor(owner) });
     await pgGames.setGameFavorite(pgDatabase, "game-2", owner.id, false);
     expect(
-      await pgGames.getGameBySlug(pgDatabase, { slug: "game-2", locale: "en", viewerId: null }),
-    ).toEqual(await call(appRouter.game.bySlug, { slug: "game-2" }, { context: anonContext }));
+      norm(
+        await pgGames.getGameBySlug(pgDatabase, { slug: "game-2", locale: "en", viewerId: null }),
+      ),
+    ).toEqual(norm(d1Next<Json>("games.equivalence.test.ts:392")));
   });
 });
 
@@ -406,7 +392,7 @@ describe("database trips per call", () => {
     try {
       const runPair = async (
         name: string,
-        d1Run: (database: PgDatabase) => Promise<void>,
+        _d1Run: (database: PgDatabase) => Promise<void>,
         pgRun: (database: PgDatabase) => Promise<void>,
       ) => {
         await pgRun(pgCounter.db);

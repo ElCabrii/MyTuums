@@ -28,6 +28,10 @@ import type { Context } from "./context.js";
 import { RATE_LIMITS } from "./rate-limit.js";
 import { appRouter } from "./router.js";
 import { runSql } from "./sql.js";
+
+// SAFETY: the selected row already has the action shape; the cast only names it.
+const asActionRow = <T>(input: T): typeof moderationAction.$inferSelect =>
+  input as typeof moderationAction.$inferSelect;
 import {
   actionPostTarget,
   anonContext,
@@ -2442,7 +2446,7 @@ describe("setRole, team, auditLog", () => {
     expect(first.targetUser?.id).toBe(bob.id);
     expect(first.targetUser?.username).toBe(bob.session.user.username);
     // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
-    expect(actionPostTarget(first as unknown as typeof moderationAction.$inferSelect)).toBeNull();
+    expect(actionPostTarget(asActionRow(first))).toBeNull();
   });
 });
 

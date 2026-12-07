@@ -255,12 +255,14 @@ beforeEach(() => {
 export async function createTestUser(overrides?: {
   username?: string;
   name?: string;
+  /** Fixed id for comparison fixtures (see testing/det.ts); random when omitted. */
+  id?: string;
 }): Promise<TestUser> {
   const uuid = randomUUID();
   const test = await testHelpers();
 
   const created = test.createUser({
-    email: `vitest+${uuid}@example.com`,
+    email: `vitest+${overrides?.id ?? uuid}@example.com`,
     name: overrides?.name ?? "Vitest User",
     emailVerified: true,
     username: overrides?.username ?? `vitest${uuid.replace(/-/g, "").slice(0, 8)}`,
@@ -279,6 +281,7 @@ export async function createTestUser(overrides?: {
     legalAcceptedAt: new Date(),
     legalVersion: LEGAL_VERSION,
   });
+  if (overrides?.id !== undefined) created.id = overrides.id;
   await test.saveUser(created);
 
   const { cookies } = await test.login({ userId: created.id });
