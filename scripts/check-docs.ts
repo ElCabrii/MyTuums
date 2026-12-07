@@ -152,10 +152,10 @@ const REMOVED_DOCS = ["PRODUCT.md"];
 /**
  * Generated artefacts. They are absent from a fresh clone (so link checking must
  * tolerate them) and no document may tell an agent to edit one by hand.
- * `drizzle-d1` is the
- * live migrations: both are protected, one because nothing may change it and the
- * other because `pnpm db:generate` owns it (its hand-written files are new
- * migrations, never edits to an applied one).
+ * `drizzle-pg` is the live migrations (`pnpm db:generate` owns it; its
+ * hand-written files are new migrations, never edits to an applied one);
+ * `drizzle-d1` is frozen — only the copy tool still reads it, so nothing may
+ * change it either.
  */
 const GENERATED_PATHS = [
   "apps/web/src/routeTree.gen.ts",
@@ -163,6 +163,7 @@ const GENERATED_PATHS = [
   "apps/branding/src/paraglide",
   "packages/db/src/schema/auth.ts",
   "packages/db/drizzle-d1",
+  "packages/db/drizzle-pg",
   "pnpm-lock.yaml",
 ];
 

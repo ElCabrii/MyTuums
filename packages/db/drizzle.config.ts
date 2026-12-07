@@ -1,8 +1,8 @@
 import { defineConfig } from "drizzle-kit";
 
 // The Postgres migration history. It starts fresh (the design says not to
-// restore the old, incomplete `drizzle/` history) and lives beside the frozen
-// D1 folder until plan 003 swaps the app over.
+// restore the old `drizzle-d1/` history) and lives beside that frozen folder,
+// which only the D1-to-Postgres copy tool still reads.
 export default defineConfig({
   schema: "./src/schema/index.ts",
   out: "./drizzle-pg",
