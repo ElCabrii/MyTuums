@@ -47,7 +47,7 @@ export const MODERATION_PAGE_SIZE = 20;
 export const MODERATION_PAGE_SIZE_MAX = 50;
 
 /**
- * Default and maximum page sizes for `game.list` and `search.games`
+ * Default and maximum page sizes for `GET /api/v1/games`
  * (issue Q23: 20 games per page on the public index).
  */
 export const GAMES_PAGE_SIZE = 20;
@@ -739,7 +739,7 @@ export const SIGNED_OUT_PATHS = new Set<string>([
  *
  * `/games/` is the game pages' half of the public game directory (issue
  * #314, Q6): a game page renders for a signed-out visitor — strictly game
- * data through the public `game.bySlug`/`game.list` reads — with the
+ * data through the public `/api/v1/games` reads — with the
  * favorite button hidden until they sign in.
  *
  * Reads through the same `isSignedOutPath` predicate as `SIGNED_OUT_PATHS`

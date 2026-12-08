@@ -16,10 +16,10 @@ import { localizedGameSummary } from "./game-translations.js";
 import { visibleUser } from "./visibility.js";
 
 /**
- * The Postgres port of `../games.ts`: the same reads and the same favourite
- * pair over the pg tables. Nothing here is wired to an oRPC procedure yet;
- * plan 002's switch-over step will do that, and the equivalence suite
- * (`games.equivalence.test.ts`) runs both implementations against one fixture.
+ * The Postgres games service: the public reads and the favourite pair over
+ * the pg tables. The `/api/v1` handlers call these directly, and the
+ * equivalence suite (`games.equivalence.test.ts`) runs them against the D1
+ * golden fixture.
  */
 
 const favoriteCursor = createCursorCodec(

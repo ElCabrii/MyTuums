@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { call } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
-import { closeDb } from "./testing/runtime.js";
+import { closeDb, db } from "./testing/runtime.js";
+import { listGames } from "./games.js";
 import { appRouter } from "./router.js";
 import {
   anonContext,
@@ -126,9 +127,10 @@ describe("the NUL character in free text", () => {
     await expect(
       call(appRouter.post.list, { q: query }, { context: contextFor(viewer) }),
     ).resolves.toMatchObject({ items: [], nextCursor: null });
-    await expect(
-      call(appRouter.game.list, { q: query }, { context: contextFor(viewer) }),
-    ).resolves.toEqual({ items: [], nextCursor: null });
+    await expect(listGames(db, { sort: "popularity", q: query, limit: 20 })).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
 
     const moderatorAccount = await createTestUser();
     await setUserRole(moderatorAccount.id, "staff");

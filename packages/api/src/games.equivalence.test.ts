@@ -1,21 +1,13 @@
 import { readFileSync } from "node:fs";
 import { detId } from "./testing/det.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { countingPg as sharedCountingPg } from "./counting.js";
 import { eq } from "drizzle-orm";
 import { gameFavorite as d1GameFavorite } from "@my-tuums/db/schema";
 import type { PgDatabase } from "@my-tuums/db";
 import type { PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db } from "./testing/runtime.js";
-import {
-  anonContext,
-  contextFor,
-  createTestUser,
-  truncateAll,
-  type TestUser,
-} from "./testing/harness.js";
-import { appRouter } from "./router.js";
+import { createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 import type { GameSort } from "./cursor.js";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
 import * as pgGames from "./games.js";
@@ -334,9 +326,6 @@ describe("the same fixture through both implementations", () => {
       });
       expect(norm(pgOwner)).toEqual(norm(d1Owner));
     }
-    await expect(
-      call(appRouter.game.bySlug, { slug: "missing" }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(
       await pgGames.getGameBySlug(pgDatabase, { slug: "missing", locale: "en", viewerId: null }),
     ).toBeNull();
@@ -390,71 +379,27 @@ describe("database trips per call", () => {
   it("counts one execution of each call on each implementation", async () => {
     const pgCounter = await countingPg();
     try {
-      const runPair = async (
-        name: string,
-        _d1Run: (database: PgDatabase) => Promise<void>,
-        pgRun: (database: PgDatabase) => Promise<void>,
-      ) => {
+      const runPair = async (name: string, pgRun: (database: PgDatabase) => Promise<void>) => {
         await pgRun(pgCounter.db);
         const pgCount = pgCounter.take();
         trips.push({ call: name, pg: pgCount });
       };
 
-      await runPair(
-        "game.bySlug",
-        async (database) => {
-          await call(
-            appRouter.game.bySlug,
-            { slug: "game-2" },
-            { context: { ...anonContext, db: database } },
-          );
-        },
-        async (database) => {
-          await pgGames.getGameBySlug(database, { slug: "game-2", locale: "en", viewerId: null });
-        },
-      );
-      await runPair(
-        "game.list",
-        async (database) => {
-          await call(
-            appRouter.game.list,
-            { limit: 5 },
-            { context: { ...anonContext, db: database } },
-          );
-        },
-        async (database) => {
-          await pgGames.listGames(database, { sort: "popularity", limit: 5 });
-        },
-      );
-      await runPair(
-        "game.favorite",
-        async (database) => {
-          await call(
-            appRouter.game.favorite,
-            { slug: "game-3" },
-            { context: { ...contextFor(other), db: database } },
-          );
-        },
-        async (database) => {
-          await pgGames.setGameFavorite(database, "game-3", other.id, true);
-        },
-      );
-      await runPair(
-        "game.favorites",
-        async (database) => {
-          await call(
-            appRouter.game.favorites,
-            { username: "fixtureowner" },
-            { context: { ...contextFor(other), db: database } },
-          );
-        },
-        async (database) => {
-          await pgGames.listGameFavorites(database, {
-            username: "fixtureowner",
-            viewerId: other.id,
-          });
-        },
-      );
+      await runPair("getGameBySlug", async (database) => {
+        await pgGames.getGameBySlug(database, { slug: "game-2", locale: "en", viewerId: null });
+      });
+      await runPair("listGames", async (database) => {
+        await pgGames.listGames(database, { sort: "popularity", limit: 5 });
+      });
+      await runPair("setGameFavorite", async (database) => {
+        await pgGames.setGameFavorite(database, "game-3", other.id, true);
+      });
+      await runPair("listGameFavorites", async (database) => {
+        await pgGames.listGameFavorites(database, {
+          username: "fixtureowner",
+          viewerId: other.id,
+        });
+      });
 
       console.log("database trips (D1 vs Postgres):", trips);
       expect(trips).toHaveLength(4);

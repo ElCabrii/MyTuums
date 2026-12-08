@@ -85,7 +85,6 @@ export const NUL_QUERY_PROCEDURES = [
   "search.users",
   "search.posts",
   "post.list",
-  "game.list",
   "moderation.searchUsers",
 ] as const;
 

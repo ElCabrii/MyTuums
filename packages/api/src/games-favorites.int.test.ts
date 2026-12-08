@@ -5,6 +5,7 @@ import { gameFavorite, user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "./games.js";
 import { appRouter } from "./router.js";
 import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
 
@@ -59,19 +60,15 @@ async function favoriteRows(): Promise<number> {
   return rows.length;
 }
 
-describe("game.favorite / game.unfavorite", () => {
+function pageFor(slug: string, viewerId: string | null) {
+  return getGameBySlug(db, { slug, locale: "en", viewerId });
+}
+
+describe("the favorite / unfavorite pair", () => {
   it("is idempotent — a double favorite neither duplicates the row nor double-counts", async () => {
     const viewer = await createTestUser();
-    const first = await call(
-      appRouter.game.favorite,
-      { slug: "game-31" },
-      { context: contextFor(viewer) },
-    );
-    const second = await call(
-      appRouter.game.favorite,
-      { slug: "game-31" },
-      { context: contextFor(viewer) },
-    );
+    const first = await setGameFavorite(db, "game-31", viewer.id, true);
+    const second = await setGameFavorite(db, "game-31", viewer.id, true);
 
     expect(first).toMatchObject({
       slug: "game-31",
@@ -84,11 +81,7 @@ describe("game.favorite / game.unfavorite", () => {
 
   it("unfavorite is a no-op when nothing was favorited, and the count never drops below its rows", async () => {
     const viewer = await createTestUser();
-    const result = await call(
-      appRouter.game.unfavorite,
-      { slug: "game-32" },
-      { context: contextFor(viewer) },
-    );
+    const result = await setGameFavorite(db, "game-32", viewer.id, false);
     expect(result).toMatchObject({
       slug: "game-32",
       favoriteCount: 0,
@@ -96,88 +89,72 @@ describe("game.favorite / game.unfavorite", () => {
     });
 
     // Idempotent on the way out too: a second unfavorite stays at zero.
-    const again = await call(
-      appRouter.game.unfavorite,
-      { slug: "game-32" },
-      { context: contextFor(viewer) },
-    );
+    const again = await setGameFavorite(db, "game-32", viewer.id, false);
     expect(again.favoriteCount).toBe(0);
   });
 
   it("maintains the public count across users and directions — the showcase divergence", async () => {
     const [alice, bob] = await Promise.all([createTestUser(), createTestUser()]);
-    await call(appRouter.game.favorite, { slug: "game-33" }, { context: contextFor(alice) });
-    const both = await call(
-      appRouter.game.favorite,
-      { slug: "game-33" },
-      { context: contextFor(bob) },
-    );
+    await setGameFavorite(db, "game-33", alice.id, true);
+    const both = await setGameFavorite(db, "game-33", bob.id, true);
     expect(both.favoriteCount).toBe(2);
 
     // Any viewer reads the same public count — alice's own state does not
     // shade it (Q26).
-    const asBob = await call(
-      appRouter.game.bySlug,
-      { slug: "game-33" },
-      { context: contextFor(bob) },
-    );
+    const asBob = await pageFor("game-33", bob.id);
+    if (!asBob) throw new Error("seeded game missing");
     expect(asBob.favoriteCount).toBe(2);
     expect(asBob.viewerHasFavoritedGame).toBe(true);
 
-    await call(appRouter.game.unfavorite, { slug: "game-33" }, { context: contextFor(alice) });
-    const after = await call(
-      appRouter.game.bySlug,
-      { slug: "game-33" },
-      { context: contextFor(bob) },
-    );
+    await setGameFavorite(db, "game-33", alice.id, false);
+    const after = await pageFor("game-33", bob.id);
+    if (!after) throw new Error("seeded game missing");
     expect(after.favoriteCount).toBe(1);
     expect(after.viewerHasFavoritedGame).toBe(true);
   });
 
   it("refuses an unknown slug with NOT_FOUND on both halves of the pair", async () => {
     const viewer = await createTestUser();
-    await expect(
-      call(appRouter.game.favorite, { slug: "no-such-game" }, { context: contextFor(viewer) }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(
-      call(appRouter.game.unfavorite, { slug: "no-such-game" }, { context: contextFor(viewer) }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(setGameFavorite(db, "no-such-game", viewer.id, true)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await expect(setGameFavorite(db, "no-such-game", viewer.id, false)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 
   it("a re-favorite after unfavorite inserts a fresh row — rail order is last-touched, not remembered", async () => {
     const viewer = await createTestUser();
-    await call(appRouter.game.favorite, { slug: "game-31" }, { context: contextFor(viewer) });
-    await call(appRouter.game.favorite, { slug: "game-32" }, { context: contextFor(viewer) });
-    await call(appRouter.game.unfavorite, { slug: "game-31" }, { context: contextFor(viewer) });
+    await setGameFavorite(db, "game-31", viewer.id, true);
+    await setGameFavorite(db, "game-32", viewer.id, true);
+    await setGameFavorite(db, "game-31", viewer.id, false);
 
     // Direct timestamp control for the re-favorite: the harness's clock is
     // the database's, so re-favoriting after the unfavorite above must land
     // strictly later than game-32's row.
-    await call(appRouter.game.favorite, { slug: "game-31" }, { context: contextFor(viewer) });
+    await setGameFavorite(db, "game-31", viewer.id, true);
 
-    const rail = await call(
-      appRouter.game.favorites,
-      { username: viewer.session.user.username! },
-      { context: contextFor(viewer) },
-    );
+    const rail = await listGameFavorites(db, {
+      username: viewer.session.user.username!,
+      viewerId: viewer.id,
+    });
     expect(rail.items.map((item) => item.slug)).toEqual(["game-31", "game-32"]);
   });
 });
 
-describe("game.favorites (the profile rail)", () => {
+describe("the profile rail", () => {
   it("shows one user's showcase to another viewer, newest first, exactly the rail's fields", async () => {
     const owner = await createTestUser();
     const visitor = await createTestUser();
-    await call(appRouter.game.favorite, { slug: "game-31" }, { context: contextFor(owner) });
-    await call(appRouter.game.favorite, { slug: "game-32" }, { context: contextFor(owner) });
+    await setGameFavorite(db, "game-31", owner.id, true);
+    await setGameFavorite(db, "game-32", owner.id, true);
     // Someone else's favorites never join the owner's rail.
-    await call(appRouter.game.favorite, { slug: "game-33" }, { context: contextFor(visitor) });
+    await setGameFavorite(db, "game-33", visitor.id, true);
 
-    const rail = await call(
-      appRouter.game.favorites,
-      { username: owner.session.user.username! },
-      { context: contextFor(visitor) },
-    );
+    const rail = await listGameFavorites(db, {
+      username: owner.session.user.username!,
+      viewerId: visitor.id,
+    });
 
     expect(rail.items.map((item) => item.slug)).toEqual(["game-32", "game-31"]);
     expect(Object.keys(rail.items[0]).sort()).toEqual([
@@ -191,11 +168,7 @@ describe("game.favorites (the profile rail)", () => {
   it("answers NOT_FOUND for a username that is not there — the rail never outlives its profile", async () => {
     const viewer = await createTestUser();
     await expect(
-      call(
-        appRouter.game.favorites,
-        { username: "nobody-such-user" },
-        { context: contextFor(viewer) },
-      ),
+      listGameFavorites(db, { username: "nobody-such-user", viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -206,34 +179,33 @@ describe("game.favorites (the profile rail)", () => {
     );
     await upsertGames(db, games, now);
     for (const game of games) {
-      await call(appRouter.game.favorite, { slug: game.slug }, { context: contextFor(owner) });
+      await setGameFavorite(db, game.slug, owner.id, true);
     }
 
-    const rail = await call(
-      appRouter.game.favorites,
-      { username: owner.session.user.username! },
-      { context: contextFor(owner) },
-    );
+    const rail = await listGameFavorites(db, {
+      username: owner.session.user.username!,
+      viewerId: owner.id,
+    });
     expect(rail.items).toHaveLength(12);
     // Newest first: the last-favorited game leads.
     expect(rail.items[0].slug).toBe(games.at(-1)?.slug);
     expect(rail.nextCursor).toEqual(expect.any(String));
-    const rest = await call(
-      appRouter.game.favorites,
-      { username: owner.session.user.username!, cursor: rail.nextCursor! },
-      { context: contextFor(owner) },
-    );
+    const rest = await listGameFavorites(db, {
+      username: owner.session.user.username!,
+      cursor: rail.nextCursor!,
+      viewerId: owner.id,
+    });
     expect([...rail.items, ...rest.items].map((item) => item.slug)).toEqual(
       [...games].reverse().map((game) => game.slug),
     );
     expect(rest.nextCursor).toBeNull();
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, owner.id));
     const visitor = await createTestUser();
-    const hidden = await call(
-      appRouter.game.favorites,
-      { username: owner.session.user.username!, cursor: rail.nextCursor! },
-      { context: contextFor(visitor) },
-    );
+    const hidden = await listGameFavorites(db, {
+      username: owner.session.user.username!,
+      cursor: rail.nextCursor!,
+      viewerId: visitor.id,
+    });
     expect(hidden).toEqual({ items: [], nextCursor: null });
   });
 
@@ -242,16 +214,15 @@ describe("game.favorites (the profile rail)", () => {
     const follower = await createTestUser();
     const stranger = await createTestUser();
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, owner.id));
-    await call(appRouter.game.favorite, { slug: "game-31" }, { context: contextFor(owner) });
+    await setGameFavorite(db, "game-31", owner.id, true);
 
     // A stranger gets the locked-graph treatment: the profile still resolves,
     // the showcase redacts to empty — never NOT_FOUND, which would disagree
     // with the page carrying it.
-    const forStranger = await call(
-      appRouter.game.favorites,
-      { username: owner.session.user.username! },
-      { context: contextFor(stranger) },
-    );
+    const forStranger = await listGameFavorites(db, {
+      username: owner.session.user.username!,
+      viewerId: stranger.id,
+    });
     expect(forStranger.items).toEqual([]);
 
     // An approved follower walks the same rail as a public profile's.
@@ -261,24 +232,22 @@ describe("game.favorites (the profile rail)", () => {
       { requesterId: follower.id },
       { context: contextFor(owner) },
     );
-    const forFollower = await call(
-      appRouter.game.favorites,
-      { username: owner.session.user.username! },
-      { context: contextFor(follower) },
-    );
+    const forFollower = await listGameFavorites(db, {
+      username: owner.session.user.username!,
+      viewerId: follower.id,
+    });
     expect(forFollower.items.map((item) => item.slug)).toEqual(["game-31"]);
 
     // The owner always sees their own showcase.
-    const forOwner = await call(
-      appRouter.game.favorites,
-      { username: owner.session.user.username! },
-      { context: contextFor(owner) },
-    );
+    const forOwner = await listGameFavorites(db, {
+      username: owner.session.user.username!,
+      viewerId: owner.id,
+    });
     expect(forOwner.items.map((item) => item.slug)).toEqual(["game-31"]);
   });
 });
 
-describe("game.list sort=favorites", () => {
+describe("the favorites sort", () => {
   it("orders by the live count, descending, exactly-once through the keyset", async () => {
     // Fresh games with a deliberate count spread: Trio 2, Duo 1, Solo 0.
     // Earlier tests in this file have favorited other games, so the
@@ -292,18 +261,15 @@ describe("game.list sort=favorites", () => {
     await upsertGames(db, games, now);
     const [fanOne, fanTwo] = await Promise.all([createTestUser(), createTestUser()]);
     for (const slug of ["game-202", "game-203"]) {
-      await call(appRouter.game.favorite, { slug }, { context: contextFor(fanOne) });
+      await setGameFavorite(db, slug, fanOne.id, true);
     }
-    await call(appRouter.game.favorite, { slug: "game-203" }, { context: contextFor(fanTwo) });
+    await setGameFavorite(db, "game-203", fanTwo.id, true);
 
     const counts = new Map(
       await Promise.all(
         games.map(async (game) => {
-          const page = await call(
-            appRouter.game.bySlug,
-            { slug: game.slug },
-            { context: contextFor(fanOne) },
-          );
+          const page = await pageFor(game.slug, fanOne.id);
+          if (!page) throw new Error("seeded game missing");
           return [game.igdbId, page.favoriteCount] as const;
         }),
       ),
@@ -317,11 +283,7 @@ describe("game.list sort=favorites", () => {
     let cursor: string | undefined;
     let pages = 0;
     do {
-      const page = await call(
-        appRouter.game.list,
-        { sort: "favorites", limit: 3, cursor },
-        { context: contextFor(fanOne) },
-      );
+      const page = await listGames(db, { sort: "favorites", limit: 3, cursor });
       seen.push(...page.items.map((item) => item.igdbId));
       cursor = page.nextCursor ?? undefined;
       pages += 1;
@@ -338,19 +300,11 @@ describe("game.list sort=favorites", () => {
   });
 
   it("refuses a favorites cursor in another sort's list — the codec's fourth arm", async () => {
-    const firstPage = await call(
-      appRouter.game.list,
-      { sort: "favorites", limit: 2 },
-      { context: contextFor(await createTestUser()) },
-    );
+    const firstPage = await listGames(db, { sort: "favorites", limit: 2 });
     expect(firstPage.nextCursor).toBeTruthy();
 
     await expect(
-      call(
-        appRouter.game.list,
-        { sort: "popularity", limit: 2, cursor: firstPage.nextCursor ?? undefined },
-        { context: contextFor(await createTestUser()) },
-      ),
+      listGames(db, { sort: "popularity", limit: 2, cursor: firstPage.nextCursor ?? undefined }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });

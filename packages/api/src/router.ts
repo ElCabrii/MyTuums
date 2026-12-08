@@ -1,6 +1,5 @@
 import { RATE_LIMITS } from "./rate-limit.js";
 import { protectedProcedure, rateLimit } from "./procedures.js";
-import { gameRouter } from "./routers/games.js";
 import { messageRouter } from "./routers/messages.js";
 import { moderationRouter } from "./routers/moderation.js";
 import { notificationRouter } from "./routers/notifications.js";
@@ -18,7 +17,6 @@ export const appRouter = {
   }),
   post: postRouter,
   user: userRouter,
-  game: gameRouter,
   search: searchRouter,
   message: messageRouter,
   notification: notificationRouter,

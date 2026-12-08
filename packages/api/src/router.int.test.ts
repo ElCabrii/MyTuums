@@ -71,17 +71,16 @@ describe("the session gate", () => {
     // session-gated (a banned user cannot sign in to appeal), and the
     // public-read leaves serve the two anonymous page families: `post.thread`
     // and the reply modes of `post.list` render the public post permalink
-    // (0.4.0), `post.linkCard` renders the cards that thread's posts carry,
-    // and `game.bySlug` / `game.list` render the public game directory
-    // (issue #314, Q6). Each has its own anonymous-behavior tests; if a new
-    // session-less procedure ever appears, this set is where to notice it.
+    // (0.4.0), and `post.linkCard` renders the cards that thread's posts
+    // carry. The public game directory (issue #314, Q6) and its favorites
+    // write live on REST, outside this router. Each has its own
+    // anonymous-behavior tests; if a new session-less procedure ever appears,
+    // this set is where to notice it.
     const sessionless = new Set([
       "moderation.appealOpen",
       "post.thread",
       "post.list",
       "post.linkCard",
-      "game.bySlug",
-      "game.list",
     ]);
 
     for (const { path, procedure } of leaves) {
@@ -97,8 +96,8 @@ describe("the session gate", () => {
 describe("the consent and onboarding gates", () => {
   // `moderation.appealOpen` is the one leaf that must stay reachable without
   // them: a banned account cannot sign in, so its appeal carries no session.
-  // `post.thread`, `post.list`, `post.linkCard`, `game.bySlug` and `game.list`
-  // are session-optional, and a signed-in caller gets the same gates.
+  // `post.thread`, `post.list` and `post.linkCard` are session-optional, and a
+  // signed-in caller gets the same gates.
   it("every procedure refuses a session whose account has no current legal consent", async () => {
     const account = await createTestUser();
     await anonContext.db

@@ -171,7 +171,6 @@ The router's top-level groups:
 - `post` — `create`, `edit`, `delete`, `list` (feeds, replies, profile and bookmark modes), `thread`, `linkCard`, and the idempotent `like`/`unlike`, `repost`/`unrepost`, `bookmark`/`unbookmark` pairs
 - `video` — native Stream begin/status/finish/cancel and author-only pending submissions
 - `user` — `byUsername`, `uploadImage`, `removeImage`, `follow`, `unfollow`, `followers`, `following`, `followRequest`
-- `game` — `bySlug`, `list` (public: the `/games` directory, issue #314), `favorite`, `unfavorite`, `favorites`
 - `search` — `typeahead`, `users`, `posts`
 - `push` — session-bound browser notification status, subscribe and unsubscribe
 - `notification` — `list`, `unreadCount`, `markRead`, `delete`, `clearAll`

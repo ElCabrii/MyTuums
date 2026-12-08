@@ -145,7 +145,7 @@ export function createEventCursorCodec(firstSchema: z.ZodType<string>) {
   };
 }
 
-/** The sort keys `game.list` orders its catalog by (see ./games.ts). */
+/** The sort keys the public game list orders its catalog by (see ./games.ts). */
 export type GameSort = "popularity" | "name" | "year" | "favorites" | "upcoming";
 
 /**
@@ -191,7 +191,7 @@ export function createRankCursorCodec() {
 }
 
 /**
- * A decoded `game.list` cursor: the sort it was minted under, that sort's key
+ * A decoded game-list cursor: the sort it was minted under, that sort's key
  * value, and the `igdb_id` tie-breaker.
  *
  * The games list is the first in this package whose keyset is not
@@ -237,8 +237,8 @@ const gameCursorPayload = z.discriminatedUnion("sort", [
 ]);
 
 /**
- * The cursor codec for `game.list` — see `DecodedGameCursor` for why this
- * one departs from the `(createdAt, id)` shape every other codec shares.
+ * The cursor codec for the public game list — see `DecodedGameCursor` for why
+ * this one departs from the `(createdAt, id)` shape every other codec shares.
  */
 export function createGameCursorCodec() {
   return {

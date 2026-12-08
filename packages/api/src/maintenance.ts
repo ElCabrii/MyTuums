@@ -29,9 +29,6 @@ export const MAINTENANCE_RETRY_AFTER_SECONDS = 60;
  */
 export const READ_PROCEDURES = [
   "me",
-  "game.bySlug",
-  "game.favorites",
-  "game.list",
   "message.conversationWith",
   "message.conversations",
   "message.requests",
@@ -63,8 +60,6 @@ export const READ_PROCEDURES = [
 
 /** The procedures that can write a row or an object. */
 export const WRITE_PROCEDURES = [
-  "game.favorite",
-  "game.unfavorite",
   "message.accept",
   "message.createGroup",
   "message.decline",

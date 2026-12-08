@@ -1,4 +1,3 @@
-import { call } from "@orpc/server";
 import { user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -8,8 +7,6 @@ import { z } from "zod";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { auth, closeDb, db, webOrigin, appealToken } from "../testing/runtime.js";
 import {
-  anonContext,
-  contextFor,
   createTestUser,
   freshSessionFor,
   setUserBan,
@@ -21,7 +18,6 @@ import {
 } from "../testing/harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
 import { upsertGames, type StagedGameRow } from "../games-sync.js";
-import { appRouter } from "../router.js";
 import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
 import type { ApiServices, Context } from "../context.js";
 import type { ApiFailureEvent } from "../errors.js";
@@ -40,9 +36,8 @@ import {
  * The REST games surface end to end at the api boundary (plan 004 steps
  * 2/4/5/7): contract + shared middleware + handlers over the real `_test`
  * database and the real Better Auth instance. Every response is parsed
- * against its route schema, signed in and signed out; every gate is driven
- * to its refusal; and each REST games response is proven equal to the oRPC
- * response for the same call after the date-to-string conversion.
+ * against its route schema, signed in and signed out, and every gate is
+ * driven to its refusal.
  */
 
 const now = new Date("2026-09-04T00:00:00.000Z");
@@ -113,14 +108,7 @@ async function rest(path: string, init: RequestInit = {}, testUser?: TestUser): 
   });
 }
 
-/** oRPC's answer with Date objects rendered as the ISO text REST sends. */
-function dateToIso<T>(value: T): T {
-  // SAFETY: the JSON round-trip renders Date as its ISO string (the REST wire
-  // form) and leaves every other JSON value untouched, so the result has the
-  // same shape as the input.
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
+/** One request through the REST app, parsed as its JSON body. */
 async function restJson(path: string, init: RequestInit = {}, testUser?: TestUser) {
   const response = await rest(path, init, testUser);
   // The response body is JSON by construction; the schemas below parse it.
@@ -185,7 +173,7 @@ describe("GET /api/v1/games", () => {
     expect(restErrorSchema.safeParse(await tooBig.json()).success).toBe(true);
   });
 
-  it("answers a NUL in q with an empty list, exactly like oRPC game.list", async () => {
+  it("answers a NUL in q with an empty list", async () => {
     const { response, body } = await restJson("/api/v1/games?q=alpha%00");
     expect(response.status).toBe(200);
     expect(gamesPageSchema.parse(body)).toEqual({ items: [], nextCursor: null });
@@ -217,7 +205,7 @@ describe("GET /api/v1/games/{slug}", () => {
     expect(parsed.error.code).toBe("NOT_FOUND");
   });
 
-  it("refuses a NUL in the slug with 400, like the guarded oRPC procedure", async () => {
+  it("refuses a NUL in the slug with 400", async () => {
     const { response, body } = await restJson("/api/v1/games/game-2%00");
     expect(response.status).toBe(400);
     const parsed = restErrorSchema.parse(body);
@@ -317,18 +305,13 @@ describe("GET /api/v1/me/favorite-games", () => {
 });
 
 describe("GET /api/v1/users/{username}/favorite-games", () => {
-  it("serves another user's public favorites rail, matching game.favorites", async () => {
+  it("serves another user's public favorites rail", async () => {
     const owner = await createTestUser();
     const viewer = await createTestUser();
     await rest("/api/v1/me/favorite-games/game-3", { method: "PUT" }, owner);
     await rest("/api/v1/me/favorite-games/game-1", { method: "PUT" }, owner);
 
     const username = owner.session.user.username ?? "";
-    const orpc = await call(
-      appRouter.game.favorites,
-      { username },
-      { context: contextFor(viewer) },
-    );
     const { response, body } = await restJson(
       `/api/v1/users/${encodeURIComponent(username)}/favorite-games`,
       {},
@@ -336,7 +319,6 @@ describe("GET /api/v1/users/{username}/favorite-games", () => {
     );
     expect(response.status).toBe(200);
     expect(favoriteGamesPageSchema.safeParse(body).success).toBe(true);
-    expect(body).toEqual(dateToIso(orpc));
     expect(favoriteGamesPageSchema.parse(body).items.map((item) => item.slug)).toEqual([
       "game-1",
       "game-3",
@@ -600,76 +582,6 @@ describe("CSRF: cookie-authenticated writes must come from our own origin", () =
     );
     expect(response.status).toBe(403);
     expect(restErrorSchema.parse(await response.json()).error.code).toBe("FORBIDDEN");
-  });
-});
-
-describe("REST equals oRPC for the same calls", () => {
-  it("list: every page of every sort matches game.list after the date-to-string conversion", async () => {
-    for (const sort of ["popularity", "name", "year", "favorites", "upcoming"] as const) {
-      let cursor: string | undefined;
-      do {
-        const orpc = await call(
-          appRouter.game.list,
-          { sort, limit: 2, cursor },
-          { context: anonContext },
-        );
-        const query = new URLSearchParams({ sort, limit: "2" });
-        if (cursor) query.set("cursor", cursor);
-        const { response, body } = await restJson(`/api/v1/games?${query.toString()}`);
-        expect(response.status).toBe(200);
-        expect(body).toEqual(dateToIso(orpc));
-        cursor = orpc.nextCursor ?? undefined;
-      } while (cursor);
-    }
-  });
-
-  it("bySlug: signed out and signed in match game.bySlug", async () => {
-    const member = await createTestUser();
-    for (const testUser of [undefined, member] as const) {
-      const orpc = await call(
-        appRouter.game.bySlug,
-        { slug: "game-7", locale: "en" },
-        { context: testUser ? contextFor(testUser) : anonContext },
-      );
-      const { response, body } = await restJson("/api/v1/games/game-7", {}, testUser);
-      expect(response.status).toBe(200);
-      expect(body).toEqual(dateToIso(orpc));
-    }
-  });
-
-  it("favorite/unfavorite and the favorites rail match game.favorite / game.unfavorite / game.favorites", async () => {
-    const member = await createTestUser();
-
-    const orpcFav = await call(
-      appRouter.game.favorite,
-      { slug: "game-5" },
-      { context: contextFor(member) },
-    );
-    const restFav = await restJson("/api/v1/me/favorite-games/game-5", { method: "PUT" }, member);
-    expect(restFav.response.status).toBe(200);
-    expect(restFav.body).toEqual(dateToIso(orpcFav));
-
-    const orpcRail = await call(
-      appRouter.game.favorites,
-      { username: member.session.user.username ?? "" },
-      { context: contextFor(member) },
-    );
-    const restRail = await restJson("/api/v1/me/favorite-games", {}, member);
-    expect(restRail.response.status).toBe(200);
-    expect(restRail.body).toEqual(dateToIso(orpcRail));
-
-    const orpcUnfav = await call(
-      appRouter.game.unfavorite,
-      { slug: "game-5" },
-      { context: contextFor(member) },
-    );
-    const restUnfav = await restJson(
-      "/api/v1/me/favorite-games/game-5",
-      { method: "DELETE" },
-      member,
-    );
-    expect(restUnfav.response.status).toBe(200);
-    expect(restUnfav.body).toEqual(dateToIso(orpcUnfav));
   });
 });
 

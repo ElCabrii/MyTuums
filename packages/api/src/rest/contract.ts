@@ -17,10 +17,10 @@ import { APP_ERROR_CODES } from "./codes.js";
  * is generated from it (scripts/generate-openapi.ts).
  *
  * Paths carry the `/api/v1` prefix the Worker mounts them under. Input limits
- * are identical to the oRPC game procedures they mirror; response schemas
+ * are identical to the retired oRPC game procedures; response schemas
  * name every field. Dates are ISO 8601 text — the games surface carries no
  * date columns, only unix-second integers, which stay integers here exactly
- * as oRPC serves them.
+ * as oRPC served them.
  */
 
 const slugParam = z.object({
@@ -114,7 +114,7 @@ const localeQuerySchema = z.object({
   locale: z.enum(LOCALE_PREFERENCES).default("en"),
 });
 
-/** `GET /api/v1/games` — the public directory index (oRPC `game.list`). */
+/** `GET /api/v1/games` — the public directory index. */
 export const listGamesRoute = createRoute({
   method: "get",
   path: "/api/v1/games",
@@ -128,7 +128,7 @@ export const listGamesRoute = createRoute({
   },
 });
 
-/** `GET /api/v1/games/{slug}` — one game's public page (oRPC `game.bySlug`). */
+/** `GET /api/v1/games/{slug}` — one game's public page. */
 export const gameBySlugRoute = createRoute({
   method: "get",
   path: "/api/v1/games/{slug}",
@@ -159,7 +159,7 @@ export const meFavoriteGamesRoute = createRoute({
   },
 });
 
-/** `GET /api/v1/users/{username}/favorite-games` — a profile's favorites rail (oRPC `game.favorites`). */
+/** `GET /api/v1/users/{username}/favorite-games` — a profile's favorites rail. */
 export const userFavoriteGamesRoute = createRoute({
   method: "get",
   path: "/api/v1/users/{username}/favorite-games",
@@ -176,7 +176,7 @@ export const userFavoriteGamesRoute = createRoute({
   },
 });
 
-/** `PUT /api/v1/me/favorite-games/{slug}` — favorite, idempotent (oRPC `game.favorite`). */
+/** `PUT /api/v1/me/favorite-games/{slug}` — favorite, idempotent. */
 export const setFavoriteRoute = createRoute({
   method: "put",
   path: "/api/v1/me/favorite-games/{slug}",
@@ -194,7 +194,7 @@ export const setFavoriteRoute = createRoute({
   },
 });
 
-/** `DELETE /api/v1/me/favorite-games/{slug}` — unfavorite, idempotent (oRPC `game.unfavorite`). */
+/** `DELETE /api/v1/me/favorite-games/{slug}` — unfavorite, idempotent. */
 export const unsetFavoriteRoute = createRoute({
   method: "delete",
   path: "/api/v1/me/favorite-games/{slug}",

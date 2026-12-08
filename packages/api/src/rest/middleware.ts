@@ -20,7 +20,7 @@ import { roleAtLeast, type UserRole } from "../roles.js";
  * the same predicate the oRPC procedures use — nothing here reimplements a
  * rule — and refuses with `AppError`, which the REST app answers in the one
  * error format. Applied per route in ./server.ts with the same policies and
- * order the oRPC game procedures carry.
+ * order the retired oRPC game procedures carried.
  */
 
 /** What the app factory passes per request; see ./server.ts. */

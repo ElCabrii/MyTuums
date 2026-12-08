@@ -336,7 +336,7 @@ it("moderation.report: the report lands, and a later ban of its target resolves 
   }
 });
 
-it("game.favorite: the favorite lands and the ban hides the owner's rail", async () => {
+it("favorite game: the favorite lands and the ban hides the owner's rail", async () => {
   for (let round = 0; round < ROUNDS; round += 1) {
     const actor = randomUUID();
     const stranger = randomUUID();

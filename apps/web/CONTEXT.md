@@ -258,8 +258,8 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   mutator `src/api/rest-client.ts`: same-origin cookies, and every failure as
   the typed `RestApiError` that `retryUnlessClientError` reads. Never edit the
   generated tree; run `pnpm --filter @my-tuums/web api:generate` after
-  `pnpm openapi:generate`. The oRPC router still carries the game procedures
-  until their removal, so no web code may reach them.
+  `pnpm openapi:generate`. The oRPC game procedures are gone; this client is
+  the only path to the games surface.
 - **A link preview card belongs to its URL, not to the viewer (issue #260).**
   `PostCard` asks `firstLinkUrl` (exported by `linked-text.tsx`, the same
   scanner that renders the inline links) for the first URL only, and
