@@ -838,3 +838,577 @@ export type DeleteApiV1MeFavoriteGamesSlug503 = {
   error: DeleteApiV1MeFavoriteGamesSlug503Error;
 };
 
+export type GetApiV1SearchTypeaheadParams = {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  q: string;
+};
+
+export type GetApiV1SearchTypeahead200UsersItem = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+  /** @nullable */
+  bio: string | null;
+  /** @nullable */
+  bannerImage: string | null;
+  createdAt: string;
+  /** @nullable */
+  isPrivate: boolean | null;
+  viewerIsFollowing: boolean;
+  hasRequested: boolean;
+};
+
+export type GetApiV1SearchTypeahead200GamesItem = {
+  slug: string;
+  hashtagKey: string;
+  name: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+  /** @nullable */
+  firstReleaseYear: number | null;
+};
+
+export type GetApiV1SearchTypeahead200 = {
+  users: GetApiV1SearchTypeahead200UsersItem[];
+  games: GetApiV1SearchTypeahead200GamesItem[];
+  /** @maxItems 0 */
+  posts: unknown[];
+};
+
+export type GetApiV1SearchTypeahead400ErrorCode = typeof GetApiV1SearchTypeahead400ErrorCode[keyof typeof GetApiV1SearchTypeahead400ErrorCode];
+
+
+export const GetApiV1SearchTypeahead400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchTypeahead400Error = {
+  code: GetApiV1SearchTypeahead400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchTypeahead400 = {
+  error: GetApiV1SearchTypeahead400Error;
+};
+
+export type GetApiV1SearchTypeahead401ErrorCode = typeof GetApiV1SearchTypeahead401ErrorCode[keyof typeof GetApiV1SearchTypeahead401ErrorCode];
+
+
+export const GetApiV1SearchTypeahead401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchTypeahead401Error = {
+  code: GetApiV1SearchTypeahead401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchTypeahead401 = {
+  error: GetApiV1SearchTypeahead401Error;
+};
+
+export type GetApiV1SearchTypeahead403ErrorCode = typeof GetApiV1SearchTypeahead403ErrorCode[keyof typeof GetApiV1SearchTypeahead403ErrorCode];
+
+
+export const GetApiV1SearchTypeahead403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchTypeahead403Error = {
+  code: GetApiV1SearchTypeahead403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchTypeahead403 = {
+  error: GetApiV1SearchTypeahead403Error;
+};
+
+export type GetApiV1SearchTypeahead429ErrorCode = typeof GetApiV1SearchTypeahead429ErrorCode[keyof typeof GetApiV1SearchTypeahead429ErrorCode];
+
+
+export const GetApiV1SearchTypeahead429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchTypeahead429Error = {
+  code: GetApiV1SearchTypeahead429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchTypeahead429 = {
+  error: GetApiV1SearchTypeahead429Error;
+};
+
+export type GetApiV1SearchUsersParams = {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  q: string;
+  /** @maxLength 512 */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type GetApiV1SearchUsers200ItemsItem = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+  /** @nullable */
+  bio: string | null;
+  /** @nullable */
+  bannerImage: string | null;
+  createdAt: string;
+  /** @nullable */
+  isPrivate: boolean | null;
+  viewerIsFollowing: boolean;
+  hasRequested: boolean;
+};
+
+export type GetApiV1SearchUsers200 = {
+  items: GetApiV1SearchUsers200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+};
+
+export type GetApiV1SearchUsers400ErrorCode = typeof GetApiV1SearchUsers400ErrorCode[keyof typeof GetApiV1SearchUsers400ErrorCode];
+
+
+export const GetApiV1SearchUsers400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchUsers400Error = {
+  code: GetApiV1SearchUsers400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchUsers400 = {
+  error: GetApiV1SearchUsers400Error;
+};
+
+export type GetApiV1SearchUsers401ErrorCode = typeof GetApiV1SearchUsers401ErrorCode[keyof typeof GetApiV1SearchUsers401ErrorCode];
+
+
+export const GetApiV1SearchUsers401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchUsers401Error = {
+  code: GetApiV1SearchUsers401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchUsers401 = {
+  error: GetApiV1SearchUsers401Error;
+};
+
+export type GetApiV1SearchUsers403ErrorCode = typeof GetApiV1SearchUsers403ErrorCode[keyof typeof GetApiV1SearchUsers403ErrorCode];
+
+
+export const GetApiV1SearchUsers403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchUsers403Error = {
+  code: GetApiV1SearchUsers403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchUsers403 = {
+  error: GetApiV1SearchUsers403Error;
+};
+
+export type GetApiV1SearchUsers429ErrorCode = typeof GetApiV1SearchUsers429ErrorCode[keyof typeof GetApiV1SearchUsers429ErrorCode];
+
+
+export const GetApiV1SearchUsers429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchUsers429Error = {
+  code: GetApiV1SearchUsers429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchUsers429 = {
+  error: GetApiV1SearchUsers429Error;
+};
+
+export type GetApiV1SearchPostsParams = {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  q: string;
+  /** @maxLength 512 */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type GetApiV1SearchPosts200ItemsItemParentAuthor = {
+  id: string;
+  /** @nullable */
+  name: string | null;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+};
+
+/**
+ * @nullable
+ */
+export type GetApiV1SearchPosts200ItemsItemParent = {
+  id: string;
+  /** @nullable */
+  excerpt: string | null;
+  truncated: boolean;
+  removed: boolean;
+  author: GetApiV1SearchPosts200ItemsItemParentAuthor;
+} | null;
+
+export type GetApiV1SearchPosts200ItemsItemQuotedAttachmentsItemVideo = {
+  /** @nullable */
+  duration: number | null;
+  posterUrl: string;
+  previewUrl: string;
+  /** @nullable */
+  captionUrl: string | null;
+  /** @nullable */
+  captionLanguage: string | null;
+};
+
+export type GetApiV1SearchPosts200ItemsItemQuotedAttachmentsItem = {
+  id: string;
+  url: string;
+  position: number;
+  contentType: string;
+  byteSize: number;
+  width: number;
+  height: number;
+  video?: GetApiV1SearchPosts200ItemsItemQuotedAttachmentsItemVideo;
+};
+
+export type GetApiV1SearchPosts200ItemsItemQuotedAuthor = {
+  id: string;
+  /** @nullable */
+  name: string | null;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+};
+
+/**
+ * @nullable
+ */
+export type GetApiV1SearchPosts200ItemsItemQuoted = {
+  id: string;
+  /** @nullable */
+  content: string | null;
+  removed: boolean;
+  deleted: boolean;
+  /** @nullable */
+  removedReason: string | null;
+  attachments: GetApiV1SearchPosts200ItemsItemQuotedAttachmentsItem[];
+  author: GetApiV1SearchPosts200ItemsItemQuotedAuthor;
+} | null;
+
+export type GetApiV1SearchPosts200ItemsItemAttachmentsItemVideo = {
+  /** @nullable */
+  duration: number | null;
+  posterUrl: string;
+  previewUrl: string;
+  /** @nullable */
+  captionUrl: string | null;
+  /** @nullable */
+  captionLanguage: string | null;
+};
+
+export type GetApiV1SearchPosts200ItemsItemAttachmentsItem = {
+  id: string;
+  url: string;
+  position: number;
+  contentType: string;
+  byteSize: number;
+  width: number;
+  height: number;
+  video?: GetApiV1SearchPosts200ItemsItemAttachmentsItemVideo;
+};
+
+export type GetApiV1SearchPosts200ItemsItemAuthor = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+};
+
+export type GetApiV1SearchPosts200ItemsItem = {
+  id: string;
+  /** @nullable */
+  content: string | null;
+  removed: boolean;
+  deleted: boolean;
+  /** @nullable */
+  removedReason: string | null;
+  unavailable: boolean;
+  private: boolean;
+  createdAt: string;
+  /** @nullable */
+  editedAt: string | null;
+  /** @nullable */
+  parentId: string | null;
+  /** @nullable */
+  parent: GetApiV1SearchPosts200ItemsItemParent;
+  parentPrivate: boolean;
+  /** @nullable */
+  quotedPostId: string | null;
+  /** @nullable */
+  quoted: GetApiV1SearchPosts200ItemsItemQuoted;
+  quotedPrivate: boolean;
+  attachments: GetApiV1SearchPosts200ItemsItemAttachmentsItem[];
+  author: GetApiV1SearchPosts200ItemsItemAuthor;
+  likeCount: number;
+  replyCount: number;
+  repostCount: number;
+  viewerHasLiked: boolean;
+  viewerHasReposted: boolean;
+  viewerHasBookmarked: boolean;
+  repostedBy: unknown;
+};
+
+export type GetApiV1SearchPosts200GameMentions = {[key: string]: string};
+
+export type GetApiV1SearchPosts200 = {
+  items: GetApiV1SearchPosts200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  gameMentions: GetApiV1SearchPosts200GameMentions;
+};
+
+export type GetApiV1SearchPosts400ErrorCode = typeof GetApiV1SearchPosts400ErrorCode[keyof typeof GetApiV1SearchPosts400ErrorCode];
+
+
+export const GetApiV1SearchPosts400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchPosts400Error = {
+  code: GetApiV1SearchPosts400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchPosts400 = {
+  error: GetApiV1SearchPosts400Error;
+};
+
+export type GetApiV1SearchPosts401ErrorCode = typeof GetApiV1SearchPosts401ErrorCode[keyof typeof GetApiV1SearchPosts401ErrorCode];
+
+
+export const GetApiV1SearchPosts401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchPosts401Error = {
+  code: GetApiV1SearchPosts401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchPosts401 = {
+  error: GetApiV1SearchPosts401Error;
+};
+
+export type GetApiV1SearchPosts403ErrorCode = typeof GetApiV1SearchPosts403ErrorCode[keyof typeof GetApiV1SearchPosts403ErrorCode];
+
+
+export const GetApiV1SearchPosts403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchPosts403Error = {
+  code: GetApiV1SearchPosts403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchPosts403 = {
+  error: GetApiV1SearchPosts403Error;
+};
+
+export type GetApiV1SearchPosts429ErrorCode = typeof GetApiV1SearchPosts429ErrorCode[keyof typeof GetApiV1SearchPosts429ErrorCode];
+
+
+export const GetApiV1SearchPosts429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1SearchPosts429Error = {
+  code: GetApiV1SearchPosts429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1SearchPosts429 = {
+  error: GetApiV1SearchPosts429Error;
+};
+

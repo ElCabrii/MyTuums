@@ -10,6 +10,7 @@ import type {
   GetApiV1GamesSlug200,
   GetApiV1UsersUsernameFavoriteGames200,
 } from "@/api/generated/model";
+import type { SearchPostsPage, SearchTypeahead, SearchUsersPage } from "@/api/rest-dates";
 
 // In dev, Vite proxies /rpc -> http://localhost:3001/rpc; in prod the server
 // serves the built SPA from the same origin, so `window.location.origin` is
@@ -75,16 +76,14 @@ export type UserSummary = UserListPage["items"][number];
 export type Profile = Awaited<ReturnType<typeof client.user.byUsername>>;
 
 /**
- * The `search.typeahead` payload: up to five matching profiles, plus a legacy
- * always-empty `posts` field kept for rolling-deploy compatibility.
+ * The `search.typeahead` payload, now REST (`GET /api/v1/search/typeahead`)
+ * with its dates hydrated by `src/api/rest-dates.ts`: up to five matching
+ * profiles, plus a legacy always-empty `posts` field kept for rolling-deploy
+ * compatibility.
  */
-export type SearchTypeahead = Awaited<ReturnType<typeof client.search.typeahead>>;
+export type { SearchPostsPage, SearchTypeahead, SearchUsersPage };
 /** One page of `search.users` — a keyset-paginated slice of user matches. */
-export type SearchUsersPage = Awaited<ReturnType<typeof client.search.users>>;
-/** A person as served in search results, with viewer-relative follow state. */
 export type SearchUser = SearchUsersPage["items"][number];
-/** One page of `search.posts` — a keyset-paginated slice of post matches. */
-export type SearchPostsPage = Awaited<ReturnType<typeof client.search.posts>>;
 
 /**
  * One game's public page — `GET /api/v1/games/{slug}`'s payload. Games are

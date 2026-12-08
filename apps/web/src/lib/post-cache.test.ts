@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 import { orpc, type Post, type PostListPage, type SearchPostsPage, type Thread } from "@/lib/orpc";
-import { postListQueryOptions } from "@/lib/query-definitions";
+import { postListQueryOptions, searchPostsQueryOptions } from "@/lib/query-definitions";
 import {
   readCachedPost,
   removePostFromBookmarksFeed,
@@ -165,7 +165,7 @@ describe("post-cache", () => {
     it("patches a post cached under a search.posts result too", () => {
       const queryClient = new QueryClient();
       const target = makePost({ id: "search-1", likeCount: 3, viewerHasLiked: false });
-      const searchKey = orpc.search.posts.key({ input: { q: "hello", limit: 20 } });
+      const searchKey = searchPostsQueryOptions("hello").queryKey;
       queryClient.setQueryData(searchKey, searchPage([target]));
 
       updatePostEverywhere(queryClient, "search-1", (post) => ({
@@ -309,10 +309,7 @@ describe("post-cache", () => {
     it("finds a post that exists only in a search.posts result", () => {
       const queryClient = new QueryClient();
       const post = makePost({ id: "search-only-1", viewerHasLiked: true, likeCount: 9 });
-      queryClient.setQueryData(
-        orpc.search.posts.key({ input: { q: "hello", limit: 20 } }),
-        searchPage([post]),
-      );
+      queryClient.setQueryData(searchPostsQueryOptions("hello").queryKey, searchPage([post]));
 
       expect(readCachedPost(queryClient, "search-only-1")).toEqual(post);
     });
@@ -520,7 +517,7 @@ describe("post-cache", () => {
     it("restorePosts undoes an edit to a post cached only under search.posts", () => {
       const queryClient = new QueryClient();
       const post = makePost({ id: "round-trip-search-1", likeCount: 5, viewerHasLiked: false });
-      const searchKey = orpc.search.posts.key({ input: { q: "hello", limit: 20 } });
+      const searchKey = searchPostsQueryOptions("hello").queryKey;
       queryClient.setQueryData(searchKey, searchPage([post]));
 
       const snapshot = snapshotPosts(queryClient, "round-trip-search-1", "like");
@@ -687,7 +684,7 @@ describe("post-cache", () => {
         input: { limit: 20, authorId: "author-1", includeReplies: true },
       });
       const followingKey = orpc.post.list.key({ input: { limit: 20, feed: "following" } });
-      const searchKey = orpc.search.posts.key({ input: { q: "hello", limit: 20 } });
+      const searchKey = searchPostsQueryOptions("hello").queryKey;
 
       queryClient.setQueryData(bookmarksKey, {
         pages: [{ items: [target, neighbour], nextCursor: null, gameMentions: {}, ranking: null }],

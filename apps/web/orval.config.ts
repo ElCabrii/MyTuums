@@ -7,11 +7,11 @@ import { defineConfig } from "orval";
  * the output is committed and excluded from lint/format (generator-owned).
  */
 export default defineConfig({
-  games: {
+  api: {
     input: "../../packages/api/openapi.json",
     output: {
       mode: "split",
-      target: "./src/api/generated/games.ts",
+      target: "./src/api/generated/api.ts",
       schemas: { path: "./src/api/generated/model", mode: "single" },
       client: "react-query",
       httpClient: "fetch",

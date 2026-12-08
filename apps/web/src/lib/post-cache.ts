@@ -1,6 +1,6 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { orpc, type Post, type PostListPage, type SearchPostsPage, type Thread } from "@/lib/orpc";
-import { postListQueryOptions } from "@/lib/query-definitions";
+import { postListQueryOptions, searchPostsQueryKeyPrefix } from "@/lib/query-definitions";
 
 /**
  * The caches this module writes, listed once so the pre-patch cancel has a
@@ -18,7 +18,7 @@ import { postListQueryOptions } from "@/lib/query-definitions";
 export const POST_CACHE_KEYS = [
   orpc.post.list.key(),
   orpc.post.thread.key(),
-  orpc.search.posts.key(),
+  searchPostsQueryKeyPrefix,
 ];
 
 /** Every cached `post.list` entry as [queryKey, data] — the read unit for {@link readCachedPost}. */
@@ -83,7 +83,7 @@ function threadQueries(queryClient: QueryClient): CachedThreads {
 
 function searchPostsQueries(queryClient: QueryClient): CachedSearchPosts {
   return queryClient.getQueriesData<InfiniteData<SearchPostsPage>>({
-    queryKey: orpc.search.posts.key(),
+    queryKey: searchPostsQueryKeyPrefix,
   });
 }
 
@@ -200,7 +200,7 @@ export function updatePostEverywhere(
   // same `Post` rows, so a like on one must patch it here too or the button
   // would sit stale until the results were refetched.
   queryClient.setQueriesData<InfiniteData<SearchPostsPage>>(
-    { queryKey: orpc.search.posts.key() },
+    { queryKey: searchPostsQueryKeyPrefix },
     (cached) =>
       cached
         ? {

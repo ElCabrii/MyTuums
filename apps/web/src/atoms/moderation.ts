@@ -18,6 +18,7 @@ import {
   type CaseRef,
   moderationCaseQueryOptions,
   moderationQueueQueryOptions,
+  searchTypeaheadQueryKeyPrefix,
   teamQueryOptions,
   teamSearchQueryOptions,
 } from "@/lib/query-definitions";
@@ -293,7 +294,7 @@ function invalidateModerationQueries(queryClient: QueryClient): void {
 const VISIBILITY_CACHE_KEYS = [
   ...POST_CACHE_KEYS,
   ...FOLLOW_CACHE_KEYS,
-  orpc.search.typeahead.key(),
+  searchTypeaheadQueryKeyPrefix,
   orpc.moderation.listBlocked.key(),
 ];
 
