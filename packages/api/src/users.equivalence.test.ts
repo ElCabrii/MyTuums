@@ -672,24 +672,18 @@ describe("database trips per call", () => {
       );
       await runPair(
         "search.users",
-        (database) =>
-          call(
-            appRouter.search.users,
-            { q: "eq", limit: 2 },
-            { context: { ...contextFor(viewer), db: database } },
-          ).then(() => undefined),
+        async (database) => {
+          await searchUsers(database, { q: "eq", viewerId: viewer.id, limit: 2 });
+        },
         async (database) => {
           await searchUsers(database, { q: "eq", viewerId: viewer.id, limit: 2 });
         },
       );
       await runPair(
         "search.typeahead",
-        (database) =>
-          call(
-            appRouter.search.typeahead,
-            { q: "eq" },
-            { context: { ...contextFor(viewer), db: database } },
-          ).then(() => undefined),
+        async (database) => {
+          await searchTypeahead(database, { q: "eq", viewerId: viewer.id });
+        },
         async (database) => {
           await searchTypeahead(database, { q: "eq", viewerId: viewer.id });
         },

@@ -273,15 +273,11 @@ beforeAll(async () => {
   add("game.list cursor malformed", () => restAnswer("/api/v1/games?cursor=!!!"));
   add("game.favorites random", () => restAnswer("/api/v1/users/no_such_handle_9x/favorite-games"));
 
-  add("search.users cursor malformed", () =>
-    call(appRouter.search.users, { q: "x", cursor: "!!!" }, { context: ctx(viewer) }),
-  );
-  add("search.posts cursor malformed", () =>
-    call(appRouter.search.posts, { q: "x", cursor: "!!!" }, { context: ctx(viewer) }),
-  );
-  add("search.users q nul", () =>
-    call(appRouter.search.users, { q: "a\u0000b" }, { context: ctx(viewer) }),
-  );
+  // Search moved to REST (plan 005); the same cursors and NUL query answer
+  // through `/api/v1` with the same codes.
+  add("search.users cursor malformed", () => restAnswer("/api/v1/search/users?q=x&cursor=!!!"));
+  add("search.posts cursor malformed", () => restAnswer("/api/v1/search/posts?q=x&cursor=!!!"));
+  add("search.users q nul", () => restAnswer("/api/v1/search/users?q=a%00b"));
 
   add("message.conversations cursor malformed", () =>
     call(appRouter.message.conversations, { cursor: "!!!" }, { context: ctx(viewer) }),

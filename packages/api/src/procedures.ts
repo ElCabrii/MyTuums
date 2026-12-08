@@ -76,17 +76,12 @@ export function containsNul(input: InputTree | undefined, depth = 0): boolean {
 
 /**
  * The procedures whose D1 answer to a NUL inside `q` is "no matches" rather
- * than a refusal: the search surfaces, the two `q`-filtered feeds. They keep
- * that D1 answer and therefore use the unguarded bases; every other procedure
- * carries `noNulInput`.
+ * than a refusal: the two `q`-filtered feeds. They keep that D1 answer and
+ * therefore use the unguarded bases; every other procedure carries
+ * `noNulInput`. The search surfaces are REST, outside this router, and handle
+ * a NUL query in their own handlers.
  */
-export const NUL_QUERY_PROCEDURES = [
-  "search.typeahead",
-  "search.users",
-  "search.posts",
-  "post.list",
-  "moderation.searchUsers",
-] as const;
+export const NUL_QUERY_PROCEDURES = ["post.list", "moderation.searchUsers"] as const;
 
 export const noNulInput = os.$context<Context>().middleware((options) => {
   // SAFETY: oRPC stores the schema-validated input on the middleware options;

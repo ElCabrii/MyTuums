@@ -5,6 +5,7 @@ import { listGames } from "./games.js";
 import { db } from "./testing/runtime.js";
 import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
 import { appRouter } from "./router.js";
+import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import { SEARCH_QUERY_MAX_LENGTH } from "./constants.js";
 
 beforeEach(truncateAll);
@@ -13,7 +14,6 @@ afterAll(truncateAll);
 it("Unicode matching reaches user, post and game callers, including one-character queries", async () => {
   const author = await createTestUser({ name: "ÉLÈNE" });
   const viewer = await createTestUser({ name: "Bob", username: "bob" });
-  const context = contextFor(viewer);
   const [written] = await db
     .insert(post)
     .values({ id: crypto.randomUUID(), authorId: author.id, content: "ÉTOILE 東京" })
@@ -24,11 +24,11 @@ it("Unicode matching reaches user, post and game callers, including one-characte
     slug: "etoile-tokyo",
     hashtagKey: "etoiletokyo",
   });
-  const profiles = await call(appRouter.search.users, { q: "él" }, { context });
+  const profiles = await searchUsers(db, { q: "él", viewerId: viewer.id });
   expect(profiles.items.map((item) => item.id)).toEqual([author.id]);
-  const posts = await call(appRouter.search.posts, { q: "é" }, { context });
+  const posts = await searchPosts(db, { q: "é", viewerId: viewer.id });
   expect(posts.items.map((item) => item.id)).toEqual([written.id]);
-  const suggestions = await call(appRouter.search.typeahead, { q: "é" }, { context });
+  const suggestions = await searchTypeahead(db, { q: "é", viewerId: viewer.id });
   expect(suggestions.users.map((item) => item.id)).toEqual([author.id]);
   expect(suggestions.games.map((item) => item.slug)).toEqual(["etoile-tokyo"]);
   const games = await listGames(db, { sort: "popularity", q: "京", limit: 20 });
@@ -39,9 +39,9 @@ it("Unicode matching reaches user, post and game callers, including one-characte
     { postId: written.id, content: "ДМИТРИЙ" },
     { context: contextFor(author) },
   );
-  expect((await call(appRouter.search.posts, { q: "é" }, { context })).items).toEqual([]);
+  expect((await searchPosts(db, { q: "é", viewerId: author.id })).items).toEqual([]);
   expect(
-    (await call(appRouter.search.posts, { q: "дм" }, { context })).items.map((item) => item.id),
+    (await searchPosts(db, { q: "дм", viewerId: author.id })).items.map((item) => item.id),
   ).toEqual([written.id]);
 });
 
@@ -59,15 +59,14 @@ it("accepts a full-length Unicode query without losing contiguity or exceeding D
     authorId: author.id,
     content: `${content.slice(0, 50)}:${content.slice(50)}`,
   });
-  const context = contextFor(author);
-  const result = await call(appRouter.search.posts, { q: query }, { context });
+  const result = await searchPosts(db, { q: query, viewerId: author.id });
   expect(result.items.map((item) => item.id)).toEqual([target.id]);
-  expect((await call(appRouter.search.typeahead, { q: query }, { context })).users).toEqual([]);
-  expect((await call(appRouter.search.users, { q: query }, { context })).items).toEqual([]);
+  expect((await searchTypeahead(db, { q: query, viewerId: author.id })).users).toEqual([]);
+  expect((await searchUsers(db, { q: query, viewerId: author.id })).items).toEqual([]);
 
   // Exercise the direct-replacement boundary through the full post projection,
   // whose viewer-relative fields also consume bound parameters.
   expect(
-    (await call(appRouter.search.posts, { q: alphabet.slice(0, 7) }, { context })).items,
+    (await searchPosts(db, { q: alphabet.slice(0, 7), viewerId: author.id })).items,
   ).toHaveLength(2);
 });

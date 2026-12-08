@@ -17,6 +17,7 @@ import {
 } from "../testing/harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
 import { appRouter } from "../router.js";
+import { searchPosts, searchTypeahead, searchUsers } from "../search.js";
 import { upsertGames, type StagedGameRow } from "../games-sync.js";
 import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
 import type { ApiServices, Context } from "../context.js";
@@ -32,8 +33,8 @@ import {
  * The REST search surface end to end at the api boundary (plan 005, search
  * area): contract + shared middleware + handlers over the real `_test`
  * database and the real Better Auth instance. Every response is parsed
- * against its route schema and compared field for field with the oRPC
- * procedure it mirrors, so a dropped, added or mistyped field fails here.
+ * against its route schema and compared field for field with the search
+ * service it wraps, so a dropped, added or mistyped field fails here.
  */
 
 const app = createRestApp();
@@ -197,7 +198,7 @@ describe("auth and gates", () => {
   });
 });
 
-describe("REST equals oRPC", () => {
+describe("REST equals the search service", () => {
   it("typeahead: same users, games and empty posts, schema-valid", async () => {
     const viewer = await createTestUser();
     const tag = uniqueTag();
@@ -221,9 +222,7 @@ describe("REST equals oRPC", () => {
     const { response, body } = await restJson(`/api/v1/search/typeahead?q=${tag}`, viewer);
     expect(response.status).toBe(200);
     expect(searchTypeaheadSchema.safeParse(body).success).toBe(true);
-    expect(body).toEqual(
-      wire(await call(appRouter.search.typeahead, { q: tag }, { context: contextFor(viewer) })),
-    );
+    expect(body).toEqual(wire(await searchTypeahead(db, { q: tag, viewerId: viewer.id })));
   });
 
   it("users: same page bodies across a cursor walk, schema-valid", async () => {
@@ -247,13 +246,7 @@ describe("REST equals oRPC", () => {
       expect(searchUsersPageSchema.safeParse(body).success).toBe(true);
       const parsed = searchUsersPageSchema.parse(body);
       expect(parsed).toEqual(
-        wire(
-          await call(
-            appRouter.search.users,
-            { q: tag, limit: 2, cursor },
-            { context: contextFor(viewer) },
-          ),
-        ),
+        wire(await searchUsers(db, { q: tag, limit: 2, cursor, viewerId: viewer.id })),
       );
       seen.push(...parsed.items.map((item) => item.id));
       cursor = parsed.nextCursor ?? undefined;
@@ -293,13 +286,7 @@ describe("REST equals oRPC", () => {
       expect(searchPostsPageSchema.safeParse(body).success).toBe(true);
       const parsed = searchPostsPageSchema.parse(body);
       expect(parsed).toEqual(
-        wire(
-          await call(
-            appRouter.search.posts,
-            { q: tag, limit: 2, cursor },
-            { context: contextFor(author) },
-          ),
-        ),
+        wire(await searchPosts(db, { q: tag, limit: 2, cursor, viewerId: author.id })),
       );
       expect(parsed.gameMentions).toEqual({ [`${tag}game`]: `${tag}-game` });
       expect(parsed.items.every((item) => item.createdAt.endsWith("Z"))).toBe(true);
@@ -400,5 +387,14 @@ describe("NUL input and rate limiting", () => {
     expect(parsed.error.code).toBe("TOO_MANY_REQUESTS");
     const details = z.object({ retryAfterSeconds: z.number() }).parse(parsed.error.details);
     expect(details.retryAfterSeconds).toBeGreaterThan(0);
+
+    // All three search routes share the one search namespace.
+    const typeahead = await rest("/api/v1/search/typeahead?q=budget", member);
+    expect(typeahead.status).toBe(429);
+
+    // The read tier is a different namespace: a search abuser must not be
+    // able to take the feeds down with them.
+    const list = await call(appRouter.post.list, {}, { context: contextFor(member, rateLimiter) });
+    expect(list.items).toBeDefined();
   });
 });

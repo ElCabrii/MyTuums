@@ -1,4 +1,4 @@
-import { closeDb } from "./testing/runtime.js";
+import { closeDb, db } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 import { call } from "@orpc/server";
 import { and, desc, eq, isNull } from "drizzle-orm";
@@ -17,6 +17,7 @@ import type { Context } from "./context.js";
 import { readMediaReferences } from "./media-intents.js";
 import { reconcileMedia } from "./reconcile-media.js";
 import { appRouter } from "./router.js";
+import { searchPosts } from "./search.js";
 import {
   anonContext,
   contextFor,
@@ -823,11 +824,7 @@ describe("post.edit", () => {
 
     // Search matches the raw `content` column, so the edited text is what it
     // finds; the thread carries the same row.
-    const search = await call(
-      appRouter.search.posts,
-      { q: "zebra" },
-      { context: contextFor(viewer) },
-    );
+    const search = await searchPosts(db, { q: "zebra", viewerId: viewer.id });
     expect(search.items.some((p) => p.id === older.id)).toBe(true);
     const thread = await call(
       appRouter.post.thread,

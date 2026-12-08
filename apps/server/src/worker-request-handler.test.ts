@@ -1357,7 +1357,7 @@ describe("maintenance mode", () => {
     for (const path of [
       "/rpc/me",
       "/rpc/post/list",
-      "/rpc/search/typeahead",
+      "/rpc/user/byUsername",
       "/api/auth/get-session",
       "/media/posts/1.jpg",
       "/login",

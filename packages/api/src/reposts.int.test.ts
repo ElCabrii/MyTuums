@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { post, postRepost, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./router.js";
+import { searchPosts } from "./search.js";
 import {
   contextFor,
   createTestUser,
@@ -486,7 +487,7 @@ describe("quote posts", () => {
     const [feed, thread, search, profile] = await Promise.all([
       call(appRouter.post.list, {}, { context: contextFor(viewer) }),
       call(appRouter.post.thread, { postId: created.id }, { context: contextFor(viewer) }),
-      call(appRouter.search.posts, { q: "look at this" }, { context: contextFor(viewer) }),
+      searchPosts(db, { q: "look at this", viewerId: viewer.id }),
       call(appRouter.post.list, { authorId: quoter.id }, { context: contextFor(viewer) }),
     ]);
 

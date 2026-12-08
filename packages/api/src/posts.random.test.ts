@@ -704,7 +704,7 @@ describe("random post comparison", () => {
     for (const viewer of users) {
       for (const q of [MARKER, "secret", "#doom", "percent", "Pokémon"]) {
         const d1Pages = await walk((cursor) =>
-          call(appRouter.search.posts, { q, cursor, limit: 5 }, { context: d1Context(viewer) }),
+          searchPosts(db, { q, cursor, limit: 5, viewerId: viewer.id }),
         );
         const pgPages = await walk((cursor) =>
           searchPosts(pgDatabase, { q, viewerId: viewer.id, cursor, limit: 5 }),
