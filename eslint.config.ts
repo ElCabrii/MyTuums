@@ -21,6 +21,8 @@ export default tseslint.config(
       "**/.wrangler/**",
       "apps/web/src/paraglide/**",
       "apps/branding/src/paraglide/**",
+      // Orval output (pnpm --filter @my-tuums/web api:generate) — generator-owned.
+      "apps/web/src/api/generated/**",
       "packages/db/drizzle/**",
       // openapi-generator output for the native clients (scripts/generate-native-clients.sh)
       "clients/**",
@@ -114,15 +116,12 @@ export default tseslint.config(
           ],
           patterns: [
             {
-              group: [
-                "@my-tuums/api/*",
-                "!@my-tuums/api/constants",
-                "!@my-tuums/api/badges",
-                "!@my-tuums/api/dimensions",
-                "!@my-tuums/api/post-image",
-                "!@my-tuums/api/roles",
-                "!@my-tuums/api/rest/contract",
-              ],
+              // A regex, not a glob: `no-restricted-imports` matches globs with
+              // gitignore semantics, and `@my-tuums/api/*` also matches the
+              // `rest` directory, so `!@my-tuums/api/rest/contract` could never
+              // re-include it. The lookahead names the same allowlist.
+              regex:
+                "^@my-tuums/api/(?!constants$|badges$|dimensions$|post-image$|roles$|rest/contract$).*",
               message: "apps/web may import only the browser-safe API subpaths.",
             },
             {

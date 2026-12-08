@@ -1,0 +1,71 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RestApiError, restFetch } from "@/api/rest-client";
+import { retryUnlessClientError } from "@/lib/orpc";
+
+/** The bodies these tests answer with: one success payload and the two error shapes. */
+type JsonBody = string | { slug: string } | { error: { code: string; message: string } };
+
+function respondWith(status: number, body: JsonBody): ReturnType<typeof vi.fn> {
+  const fetchMock = vi.fn(() =>
+    Promise.resolve(
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const failure = () =>
+  restFetch("/api/v1/games/hades", { method: "GET" }).catch((error: Error) => error);
+
+describe("restFetch", () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends cookies and resolves against the current origin", async () => {
+    const fetchMock = respondWith(200, { slug: "hades" });
+
+    await restFetch("/api/v1/games/hades", { method: "GET" });
+
+    // SAFETY: the fake is called exactly once, with restFetch's own two arguments.
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${window.location.origin}/api/v1/games/hades`);
+    expect(init.credentials).toBe("include");
+  });
+
+  it("parses the contract's error body, and a 4xx is a client error", async () => {
+    respondWith(404, { error: { code: "NOT_FOUND", message: "No such game" } });
+
+    const error = await failure();
+
+    expect(error).toBeInstanceOf(RestApiError);
+    expect(error).toMatchObject({ status: 404, code: "NOT_FOUND", message: "No such game" });
+    // A 404 is deterministic: the same slug will not start existing.
+    if (error instanceof RestApiError) expect(retryUnlessClientError(0, error)).toBe(false);
+  });
+
+  it("keeps bounded retries for a 5xx", async () => {
+    const body = { error: { code: "INTERNAL_SERVER_ERROR", message: "Boom" } };
+    respondWith(500, body);
+
+    const error = await failure();
+
+    expect(error).toMatchObject({ status: 500, code: "INTERNAL_SERVER_ERROR" });
+    if (!(error instanceof RestApiError)) return;
+    expect(retryUnlessClientError(0, error)).toBe(true);
+    expect(retryUnlessClientError(2, error)).toBe(false);
+  });
+
+  it("treats a body without the contract's shape as a server failure", async () => {
+    respondWith(502, "bad gateway");
+
+    const error = await failure();
+
+    expect(error).toMatchObject({ status: 502, code: "INTERNAL_SERVER_ERROR" });
+    if (error instanceof RestApiError) expect(retryUnlessClientError(0, error)).toBe(true);
+  });
+});
