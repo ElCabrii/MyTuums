@@ -32,6 +32,10 @@
       "types": "./src/distributed-rate-limit.ts",
       "default": "./src/distributed-rate-limit.ts"
     },
+    "./errors": {
+      "types": "./src/errors.ts",
+      "default": "./src/errors.ts"
+    },
     "./games-fixture": {
       "types": "./src/games-fixture.ts",
       "default": "./src/games-fixture.ts"

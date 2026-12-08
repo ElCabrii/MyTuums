@@ -1,6 +1,8 @@
 import { call } from "@orpc/server";
 import { user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
@@ -24,7 +26,8 @@ import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.
 import type { ApiServices, Context } from "../context.js";
 import type { ApiFailureEvent } from "../errors.js";
 import { MAINTENANCE_MESSAGE } from "../maintenance.js";
-import { createRestApp } from "./server.js";
+import { createRestApp, restOnError } from "./server.js";
+import type { RestEnv } from "./middleware.js";
 import {
   favoriteGamesPageSchema,
   favoriteResultSchema,
@@ -222,6 +225,12 @@ describe("GET /api/v1/games/{slug}", () => {
     expect(parsed.error.message).toBe(NULL_CHARACTER_MESSAGE);
   });
 
+  it("refuses a NUL in any duplicate query value with 400, not just the first", async () => {
+    const { response, body } = await restJson("/api/v1/games/game-2?locale=en&locale=en%00");
+    expect(response.status).toBe(400);
+    expect(restErrorSchema.parse(body).error.code).toBe("BAD_REQUEST");
+  });
+
   it("honours the locale query", async () => {
     const { response, body } = await restJson("/api/v1/games/game-2?locale=fr");
     expect(response.status).toBe(200);
@@ -385,7 +394,9 @@ describe("gates", () => {
       consume: () => Promise.reject(new TypeError("boom")),
     };
     try {
-      const { response, body } = await restJson("/api/v1/games");
+      // A parameterised route: the log line must carry its template, not the
+      // caller-supplied slug.
+      const { response, body } = await restJson("/api/v1/games/game-2");
       expect(response.status).toBe(500);
       expect(body).toEqual({
         error: { code: "INTERNAL_SERVER_ERROR", message: "Internal server error." },
@@ -394,13 +405,35 @@ describe("gates", () => {
         {
           event: "api_failed",
           requestId: "rest-test-request-id",
-          procedure: "GET /api/v1/games",
+          procedure: "GET /api/v1/games/:slug",
           error: "TypeError",
         },
       ]);
     } finally {
       rateLimiter = createRateLimiter();
     }
+  });
+
+  it("answers a framework HTTPException below 500 in the error format, without an api_failed log", async () => {
+    failures = [];
+    // A bare app with the REST error handler: the shared app's catch-all would
+    // swallow a test route, and this is the handler's own contract.
+    const probe = new Hono<RestEnv>();
+    probe.onError(restOnError);
+    probe.get("/api/v1/__probe", () => {
+      throw new HTTPException(429, { message: "Slow down." });
+    });
+    const response = await probe.fetch(new Request("https://mytuums.test/api/v1/__probe"), {
+      services: services(),
+      getSession,
+      observe: (event) => failures.push(event),
+      requestId: "rest-test-request-id",
+    });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({
+      error: { code: "TOO_MANY_REQUESTS", message: "Slow down." },
+    });
+    expect(failures).toEqual([]);
   });
 });
 
@@ -472,6 +505,17 @@ describe("CSRF: cookie-authenticated writes must come from our own origin", () =
     });
     expect(response.status).toBe(401);
     expect(restErrorSchema.parse(await response.json()).error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("refuses a cookie-authenticated write whose Sec-Fetch-Site is cross-site", async () => {
+    const member = await createTestUser();
+    const response = await rest(
+      "/api/v1/me/favorite-games/game-7",
+      { method: "PUT", headers: { "sec-fetch-site": "cross-site" } },
+      member,
+    );
+    expect(response.status).toBe(403);
+    expect(restErrorSchema.parse(await response.json()).error.code).toBe("FORBIDDEN");
   });
 });
 

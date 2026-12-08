@@ -98,6 +98,12 @@ export function csrfProtection(): MiddlewareHandler<RestEnv> {
     if (origin !== undefined && origin !== c.get("services").webOrigin) {
       throw new AppError("FORBIDDEN", { message: "Cross-origin writes are not allowed." });
     }
+    // Browsers send this even when `Origin` is withheld; a non-browser client
+    // sends neither, so it keeps working.
+    const fetchSite = c.req.header("sec-fetch-site")?.toLowerCase();
+    if (fetchSite === "cross-site" || fetchSite === "same-site") {
+      throw new AppError("FORBIDDEN", { message: "Cross-origin writes are not allowed." });
+    }
     return next();
   };
 }
@@ -116,8 +122,9 @@ export function requireSignedIn(): MiddlewareHandler<RestEnv> {
 export function refuseBanned(): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
     const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
     if (
-      user?.banned &&
+      user.banned &&
       (user.banExpires == null || new Date(user.banExpires).getTime() > Date.now())
     ) {
       throw new AppError("FORBIDDEN", { message: "Your account is banned." });
@@ -130,7 +137,8 @@ export function refuseBanned(): MiddlewareHandler<RestEnv> {
 export function requireLegalConsent(): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
     const user = c.get("user");
-    if (user && !hasCurrentLegalConsent(user)) {
+    if (!user) throw new AppError("UNAUTHORIZED");
+    if (!hasCurrentLegalConsent(user)) {
       throw new AppError("FORBIDDEN", { message: LEGAL_CONSENT_REQUIRED_MESSAGE });
     }
     return next();
@@ -141,7 +149,8 @@ export function requireLegalConsent(): MiddlewareHandler<RestEnv> {
 export function requireOnboarding(): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
     const user = c.get("user");
-    if (user && !hasCompletedOnboarding(user)) {
+    if (!user) throw new AppError("UNAUTHORIZED");
+    if (!hasCompletedOnboarding(user)) {
       throw new AppError("FORBIDDEN", { message: ONBOARDING_REQUIRED_MESSAGE });
     }
     return next();
@@ -221,8 +230,12 @@ export function noNulInput(): MiddlewareHandler<RestEnv> {
     // Route middleware runs before the validator stores its results, so this
     // reads the raw decoded query, path params and JSON body — a NUL survives
     // trimming, so this sees every string the validated input would hold.
-    const input = { ...c.req.query(), ...c.req.param() };
-    if ((c.req.header("content-type") ?? "").startsWith("application/json")) {
+    // `queries()` keeps every value per key; `query()` would see only the first.
+    const input = { ...c.req.queries(), ...c.req.param() };
+    if (
+      !SAFE_METHODS.has(c.req.method) &&
+      /^application\/(?:[a-z0-9.+-]+\+)?json(?:;|$)/i.test(c.req.header("content-type") ?? "")
+    ) {
       try {
         const body = z.record(z.string(), z.unknown()).safeParse(await c.req.json());
         if (body.success) Object.assign(input, body.data);

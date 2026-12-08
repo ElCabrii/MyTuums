@@ -1,8 +1,16 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
+import type { Context as HonoContext } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { ApiServices, Context } from "../context.js";
 import { ONBOARDING_REQUIRED_MESSAGE } from "@my-tuums/auth/rules";
-import { AppError, failureDetails, restErrorBody, type ApiFailureEvent } from "../errors.js";
+import {
+  AppError,
+  failureDetails,
+  restErrorBody,
+  type ApiFailureEvent,
+  type AppErrorCode,
+} from "../errors.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "../games.js";
 import { RATE_LIMITS } from "../rate-limit.js";
 import {
@@ -44,6 +52,73 @@ const maintenanceDetails = z.object({
   retryAfterSeconds: z.number().int().positive(),
 });
 
+/** Hono's own refusal (usually from the framework) mapped onto our error codes. */
+function clientErrorCode(status: number): AppErrorCode {
+  switch (status) {
+    case 401:
+      return "UNAUTHORIZED";
+    case 403:
+      return "FORBIDDEN";
+    case 404:
+      return "NOT_FOUND";
+    case 409:
+      return "CONFLICT";
+    case 413:
+      return "PAYLOAD_TOO_LARGE";
+    case 429:
+      return "TOO_MANY_REQUESTS";
+    default:
+      // 400, 415 and anything else below 500 the framework calls a client error.
+      return "BAD_REQUEST";
+  }
+}
+
+/** The REST app's one error handler; exported so tests can prove its branches. */
+export function restOnError(error: Error, c: HonoContext<RestEnv>) {
+  if (error instanceof AppError) {
+    const headers: Record<string, string> = {};
+    const maintenance = maintenanceDetails.safeParse(error.data);
+    if (error.code === "SERVICE_UNAVAILABLE" && maintenance.success) {
+      headers["retry-after"] = String(maintenance.data.retryAfterSeconds);
+    }
+    // SAFETY: AppError's status is oRPC's own code-to-status mapping, so it
+    // is always a status Hono's c.json accepts.
+    return c.json(restErrorBody(error), error.status as never, headers);
+  }
+  // The framework refuses some requests with a client-status HTTPException;
+  // answer in our error format and do not log it as an API failure.
+  if (error instanceof HTTPException && error.status < 500) {
+    return c.json(
+      restErrorBody(
+        new AppError(clientErrorCode(error.status), {
+          message: error.message || "Invalid request.",
+        }),
+      ),
+      error.status,
+    );
+  }
+  // Unexpected: 500 with no details, logged content-free exactly like the
+  // oRPC layer's api_failed event.
+  try {
+    const details = failureDetails(error);
+    const event: ApiFailureEvent = {
+      event: "api_failed",
+      requestId: c.get("requestId") || "unknown",
+      // The matched route template, never the caller's path or params.
+      procedure: `${c.req.method} ${c.req.routePath}`,
+      error: details.error,
+    };
+    if (details.code) event.code = details.code;
+    c.env.observe(event);
+  } catch {
+    /* Logging cannot replace the response. */
+  }
+  return c.json(
+    { error: { code: "INTERNAL_SERVER_ERROR" as const, message: "Internal server error." } },
+    500,
+  );
+}
+
 export function createRestApp() {
   const app = new OpenAPIHono<RestEnv>({
     defaultHook: (result) => {
@@ -56,37 +131,7 @@ export function createRestApp() {
     },
   });
 
-  app.onError((error, c) => {
-    if (error instanceof AppError) {
-      const headers: Record<string, string> = {};
-      const maintenance = maintenanceDetails.safeParse(error.data);
-      if (error.code === "SERVICE_UNAVAILABLE" && maintenance.success) {
-        headers["retry-after"] = String(maintenance.data.retryAfterSeconds);
-      }
-      // SAFETY: AppError's status is oRPC's own code-to-status mapping, so it
-      // is always a status Hono's c.json accepts.
-      return c.json(restErrorBody(error), error.status as never, headers);
-    }
-    // Unexpected: 500 with no details, logged content-free exactly like the
-    // oRPC layer's api_failed event.
-    try {
-      const details = failureDetails(error);
-      const event: ApiFailureEvent = {
-        event: "api_failed",
-        requestId: c.get("requestId") || "unknown",
-        procedure: `${c.req.method} ${c.req.path}`,
-        error: details.error,
-      };
-      if (details.code) event.code = details.code;
-      c.env.observe(event);
-    } catch {
-      /* Logging cannot replace the response. */
-    }
-    return c.json(
-      { error: { code: "INTERNAL_SERVER_ERROR" as const, message: "Internal server error." } },
-      500,
-    );
-  });
+  app.onError(restOnError);
 
   app.use("*", requestContext(), maintenanceWrites(), csrfProtection());
 
@@ -119,7 +164,7 @@ export function createRestApp() {
   app.openapi(
     {
       ...gameBySlugRoute,
-      middleware: [publicReadGates(), noNulInput(), publicRateLimit(RATE_LIMITS.read)],
+      middleware: [publicReadGates(), publicRateLimit(RATE_LIMITS.read), noNulInput()],
     },
     async (c) => {
       const { slug } = c.req.valid("param");
@@ -154,8 +199,8 @@ export function createRestApp() {
     refuseBanned(),
     requireLegalConsent(),
     requireOnboarding(),
-    noNulInput(),
     rateLimit(RATE_LIMITS.read),
+    noNulInput(),
   ];
 
   app.openapi({ ...meFavoriteGamesRoute, middleware: protectedRead }, async (c) => {
@@ -187,8 +232,8 @@ export function createRestApp() {
     refuseBanned(),
     requireLegalConsent(),
     requireOnboarding(),
-    noNulInput(),
     rateLimit(RATE_LIMITS.favoriteGame),
+    noNulInput(),
   ];
 
   app.openapi({ ...setFavoriteRoute, middleware: protectedWrites }, async (c) => {

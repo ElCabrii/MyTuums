@@ -1028,6 +1028,48 @@ it("routes /api/v1 to the REST handler behind Access, with the request id and re
   expect(denied.status).toBe(404);
 });
 
+it("bounds /api/v1 bodies with the small-request cap in the REST error format", async () => {
+  let calls = 0;
+  const handle = await fixture({
+    handleRest() {
+      calls += 1;
+      return Promise.resolve(Response.json({ route: "rest" }));
+    },
+  });
+  const envelope = {
+    error: { code: "PAYLOAD_TOO_LARGE", message: "Payload too large." },
+  };
+
+  // A declared length over the cap is refused before any read.
+  const declared = await handle(
+    request("/api/v1/me/favorite-games/game-2", {
+      method: "PUT",
+      body: "x",
+      headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
+    }),
+  );
+  expect(declared.status).toBe(413);
+  expect(await declared.json()).toEqual(envelope);
+
+  // A streamed body with no declared length is capped while reading.
+  const streamed = await handle(
+    new Request(new URL("/api/v1/me/favorite-games/game-2", origin), {
+      method: "PUT",
+      headers: accessHeaders,
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(RPC_SMALL_BODY_BYTES + 1));
+          controller.close();
+        },
+      }),
+      duplex: "half",
+    }),
+  );
+  expect(streamed.status).toBe(413);
+  expect(await streamed.json()).toEqual(envelope);
+  expect(calls).toBe(0);
+});
+
 it("hands media its key decoded once and otherwise exactly as sent", async () => {
   const seen: string[] = [];
   const ranges: (string | null)[] = [];
