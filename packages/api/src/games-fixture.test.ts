@@ -4,6 +4,7 @@ import type { PgDatabase } from "@my-tuums/db";
 import * as pg from "@my-tuums/db/schema";
 import { seedGamesFixture as pgSeed } from "./games-fixture.js";
 import { readFileSync } from "node:fs";
+import { isFixtureNow } from "./testing/fixture-clock.js";
 import { db } from "./testing/runtime.js";
 
 // SAFETY: the D1 answers are committed JSON captured from a run in which the
@@ -38,11 +39,7 @@ function d1Next<T>(key: string): T {
 // comparison; the cast is the single place the live answer meets the Json type.
 const norm = <T>(value: T): Json => normJson(value as Json);
 const normJson = (value: Json): Json => {
-  if (value instanceof Date) {
-    return Math.abs(Date.now() - value.getTime()) < 24 * 60 * 60 * 1000
-      ? "<now>"
-      : value.toISOString();
-  }
+  if (value instanceof Date) return isFixtureNow(value.getTime()) ? "<now>" : value.toISOString();
   if (value !== null && value.constructor === String) {
     // JSON documents compare structurally (Postgres jsonb reorders keys).
     if (value.length > 2 && (value.startsWith("{") || value.startsWith("["))) {
@@ -79,12 +76,7 @@ const normJson = (value: Json): Json => {
       }
     }
     const parsed = Date.parse(value);
-    if (
-      !Number.isNaN(parsed) &&
-      value.includes("T") &&
-      Math.abs(Date.now() - parsed) < 24 * 60 * 60 * 1000
-    )
-      return "<now>";
+    if (!Number.isNaN(parsed) && value.includes("T") && isFixtureNow(parsed)) return "<now>";
     return value;
   }
   if (Array.isArray(value)) return value.map(norm);
