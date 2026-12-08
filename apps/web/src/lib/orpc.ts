@@ -4,6 +4,12 @@ import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import type { RouterClient } from "@orpc/server";
 import type { AppRouter } from "@my-tuums/api";
+import { RestApiError } from "@/api/rest-client";
+import type {
+  GetApiV1Games200,
+  GetApiV1GamesSlug200,
+  GetApiV1UsersUsernameFavoriteGames200,
+} from "@/api/generated/model";
 
 // In dev, Vite proxies /rpc -> http://localhost:3001/rpc; in prod the server
 // serves the built SPA from the same origin, so `window.location.origin` is
@@ -80,12 +86,17 @@ export type SearchUser = SearchUsersPage["items"][number];
 /** One page of `search.posts` — a keyset-paginated slice of post matches. */
 export type SearchPostsPage = Awaited<ReturnType<typeof client.search.posts>>;
 
-/** One game's public page — `game.bySlug`'s payload. */
-export type GamePageData = Awaited<ReturnType<typeof client.game.bySlug>>;
-/** One cover card in the game directory — `game.list`'s row. */
-export type GameCard = Awaited<ReturnType<typeof client.game.list>>["items"][number];
-/** One game in a profile's favorites rail — `game.favorites`'s row. */
-export type FavoriteRailItem = Awaited<ReturnType<typeof client.game.favorites>>["items"][number];
+/**
+ * One game's public page — `GET /api/v1/games/{slug}`'s payload. Games are
+ * REST since plan 004 step 7; these three aliases keep the games components'
+ * imports on one module while the data itself comes from the generated
+ * client (`src/api/generated`).
+ */
+export type GamePageData = GetApiV1GamesSlug200;
+/** One cover card in the game directory — `GET /api/v1/games`'s row. */
+export type GameCard = GetApiV1Games200["items"][number];
+/** One game in a profile's favorites rail — `GET /api/v1/users/{username}/favorite-games`'s row. */
+export type FavoriteRailItem = GetApiV1UsersUsernameFavoriteGames200["items"][number];
 /** A game as the search dropdown suggests it. */
 export type TypeaheadGame = SearchTypeahead["games"][number];
 
@@ -136,10 +147,14 @@ export type SentMessage = Awaited<ReturnType<typeof client.message.send>>;
  * that might actually be transient.
  *
  * Lives here rather than inline now that the profile route and both follower
- * list routes need the same rule.
+ * list routes need the same rule. Both transports answer 4xx the same way:
+ * oRPC as `ORPCError.status`, REST as `RestApiError.status`, so one status
+ * range stops retries for every query in the app.
  */
 export function retryUnlessClientError(failureCount: number, error: Error): boolean {
-  return (
-    !(error instanceof ORPCError && error.status >= 400 && error.status < 500) && failureCount < 2
-  );
+  const isClientError =
+    (error instanceof ORPCError || error instanceof RestApiError) &&
+    error.status >= 400 &&
+    error.status < 500;
+  return !isClientError && failureCount < 2;
 }

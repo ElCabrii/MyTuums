@@ -11,6 +11,7 @@ import { ProfileLayout } from "@/components/profile-layout";
 import { m } from "@/paraglide/messages.js";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { installTestOrpc } from "@/lib/orpc";
+import { installTestRestFetch } from "@/api/rest-client";
 
 const fakeClient = {
   user: {
@@ -19,10 +20,13 @@ const fakeClient = {
     unfollow: vi.fn(),
   },
   moderation: { unbanUser: vi.fn() },
-  game: { favorites: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+
+// The favorites rail is REST since plan 004 step 7: an empty page is what a
+// profile with no favorites receives.
+installTestRestFetch(() => Promise.resolve({ items: [], nextCursor: null }));
 
 beforeEach(() => {
   vi.clearAllMocks();
