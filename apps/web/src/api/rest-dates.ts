@@ -35,16 +35,16 @@ function hydrateUser(user: GetApiV1SearchUsers200ItemsItem): SearchUser {
 }
 
 function hydratePost(item: GetApiV1SearchPosts200ItemsItem): Post {
+  // SAFETY: search serves `postSelection`'s rows, the same projection every
+  // feed does; the contract's nullable `video.duration` is that projection's
+  // `number` at runtime. Search never attributes a repost: the contract widens
+  // `repostedBy` to `unknown`, while the cached `Post` row types it
+  // `RepostAttribution | null`.
   return {
     ...item,
     createdAt: toDate(item.createdAt),
     editedAt: item.editedAt === null ? null : toDate(item.editedAt),
-    // Search never attributes a repost; the contract widens the null to
-    // `unknown`, while the cached `Post` row types it `RepostAttribution | null`.
     repostedBy: null,
-    // SAFETY: search serves `postSelection`'s rows, the same projection every
-    // feed does; the contract's nullable `video.duration` is that projection's
-    // `number` at runtime.
   } as Post;
 }
 

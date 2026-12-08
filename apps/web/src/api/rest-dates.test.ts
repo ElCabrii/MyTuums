@@ -11,15 +11,14 @@ import {
 } from "@/api/rest-dates";
 import { makePost, makeUserSummary } from "@/test/factories";
 
-/** The JSON round trip every REST response makes: dates arrive as ISO text. */
-function wire<T>(value: unknown): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
 describe("search date hydration", () => {
   it("revives the typeahead users' createdAt", () => {
     const user = makeUserSummary({ createdAt: new Date("2026-01-02T03:04:05.000Z") });
-    const page = wire<GetApiV1SearchTypeahead200>({ users: [user], games: [], posts: [] });
+    // SAFETY: the JSON round trip every REST response makes writes `createdAt`
+    // as ISO text, which is exactly what the wire type declares.
+    const page = JSON.parse(
+      JSON.stringify({ users: [user], games: [], posts: [] }),
+    ) as GetApiV1SearchTypeahead200;
 
     expect(page.users[0]?.createdAt).toBe("2026-01-02T03:04:05.000Z");
     const hydrated = hydrateSearchTypeahead(page);
@@ -28,10 +27,11 @@ describe("search date hydration", () => {
   });
 
   it("revives user page rows and keeps the cursor", () => {
-    const page = wire<GetApiV1SearchUsers200>({
-      items: [makeUserSummary()],
-      nextCursor: "cursor-1",
-    });
+    // SAFETY: the JSON round trip writes `createdAt` as ISO text, matching the
+    // wire type.
+    const page = JSON.parse(
+      JSON.stringify({ items: [makeUserSummary()], nextCursor: "cursor-1" }),
+    ) as GetApiV1SearchUsers200;
 
     const hydrated = hydrateSearchUsersPage(page);
     expect(hydrated.items[0]?.createdAt).toBeInstanceOf(Date);
@@ -39,14 +39,18 @@ describe("search date hydration", () => {
   });
 
   it("revives post dates, keeps a missing editedAt null, and keeps gameMentions", () => {
-    const page = wire<GetApiV1SearchPosts200>({
-      items: [
-        makePost({ editedAt: new Date("2026-02-03T04:05:06.000Z") }),
-        makePost({ editedAt: null }),
-      ],
-      nextCursor: null,
-      gameMentions: { doom: "doom" },
-    });
+    // SAFETY: the JSON round trip writes post dates as ISO text, matching the
+    // wire type.
+    const page = JSON.parse(
+      JSON.stringify({
+        items: [
+          makePost({ editedAt: new Date("2026-02-03T04:05:06.000Z") }),
+          makePost({ editedAt: null }),
+        ],
+        nextCursor: null,
+        gameMentions: { doom: "doom" },
+      }),
+    ) as GetApiV1SearchPosts200;
 
     const hydrated = hydrateSearchPostsPage(page);
     expect(hydrated.items[0]?.createdAt).toBeInstanceOf(Date);
