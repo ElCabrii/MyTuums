@@ -19,6 +19,7 @@ import {
   meFavoriteGamesRoute,
   setFavoriteRoute,
   unsetFavoriteRoute,
+  userFavoriteGamesRoute,
 } from "./contract.js";
 import {
   csrfProtection,
@@ -210,6 +211,30 @@ export function createRestApp() {
     const { cursor } = c.req.valid("query");
     const page = await listGameFavorites(c.get("services").db, {
       username: user.username,
+      cursor,
+      viewerId: user.id,
+    });
+    return c.json(
+      {
+        items: page.items.map((item) => ({
+          slug: item.slug,
+          name: item.name,
+          coverMediaPath: item.coverMediaPath,
+          firstReleaseYear: item.firstReleaseYear,
+        })),
+        nextCursor: page.nextCursor,
+      },
+      200,
+    );
+  });
+
+  app.openapi({ ...userFavoriteGamesRoute, middleware: protectedRead }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { username } = c.req.valid("param");
+    const { cursor } = c.req.valid("query");
+    const page = await listGameFavorites(c.get("services").db, {
+      username,
       cursor,
       viewerId: user.id,
     });

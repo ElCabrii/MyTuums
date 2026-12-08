@@ -15,21 +15,23 @@ import {
   restErrorSchema,
   setFavoriteRoute,
   unsetFavoriteRoute,
+  userFavoriteGamesRoute,
 } from "./contract.js";
 import { APP_ERROR_CODES } from "./codes.js";
 
 /**
  * The REST contract (plan 004 step 1): route definitions and zod schemas
- * only, no server code. These pin the five games routes, the oRPC-identical
+ * only, no server code. These pin the six games routes, the oRPC-identical
  * input limits and the named response fields, so the web app and the OpenAPI
  * file are generated from exactly what is asserted here.
  */
 describe("REST contract", () => {
-  it("defines exactly the five games routes at /api/v1 paths", () => {
+  it("defines exactly the six games routes at /api/v1 paths", () => {
     const routes = [
       listGamesRoute,
       gameBySlugRoute,
       meFavoriteGamesRoute,
+      userFavoriteGamesRoute,
       setFavoriteRoute,
       unsetFavoriteRoute,
     ];
@@ -37,6 +39,7 @@ describe("REST contract", () => {
       "get /api/v1/games",
       "get /api/v1/games/{slug}",
       "get /api/v1/me/favorite-games",
+      "get /api/v1/users/{username}/favorite-games",
       "put /api/v1/me/favorite-games/{slug}",
       "delete /api/v1/me/favorite-games/{slug}",
     ]);
@@ -109,6 +112,7 @@ describe("REST contract", () => {
       listGamesRoute,
       gameBySlugRoute,
       meFavoriteGamesRoute,
+      userFavoriteGamesRoute,
       setFavoriteRoute,
       unsetFavoriteRoute,
     ]) {

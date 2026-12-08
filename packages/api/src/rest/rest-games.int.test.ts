@@ -316,6 +316,90 @@ describe("GET /api/v1/me/favorite-games", () => {
   });
 });
 
+describe("GET /api/v1/users/{username}/favorite-games", () => {
+  it("serves another user's public favorites rail, matching game.favorites", async () => {
+    const owner = await createTestUser();
+    const viewer = await createTestUser();
+    await rest("/api/v1/me/favorite-games/game-3", { method: "PUT" }, owner);
+    await rest("/api/v1/me/favorite-games/game-1", { method: "PUT" }, owner);
+
+    const username = owner.session.user.username ?? "";
+    const orpc = await call(
+      appRouter.game.favorites,
+      { username },
+      { context: contextFor(viewer) },
+    );
+    const { response, body } = await restJson(
+      `/api/v1/users/${encodeURIComponent(username)}/favorite-games`,
+      {},
+      viewer,
+    );
+    expect(response.status).toBe(200);
+    expect(favoriteGamesPageSchema.safeParse(body).success).toBe(true);
+    expect(body).toEqual(dateToIso(orpc));
+    expect(favoriteGamesPageSchema.parse(body).items.map((item) => item.slug)).toEqual([
+      "game-1",
+      "game-3",
+    ]);
+  });
+
+  it("answers 401 when signed out", async () => {
+    const owner = await createTestUser();
+    const { response, body } = await restJson(
+      `/api/v1/users/${owner.session.user.username}/favorite-games`,
+    );
+    expect(response.status).toBe(401);
+    expect(restErrorSchema.parse(body).error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("answers 404 NOT_FOUND for an unknown or banned user", async () => {
+    const viewer = await createTestUser();
+    const missing = await restJson("/api/v1/users/no-such-user/favorite-games", {}, viewer);
+    expect(missing.response.status).toBe(404);
+    expect(restErrorSchema.parse(missing.body).error.code).toBe("NOT_FOUND");
+
+    const banned = await createTestUser();
+    await setUserBan(banned.id, { reason: "test", expiresAt: new Date(Date.now() + 60_000) });
+    const hidden = await restJson(
+      `/api/v1/users/${banned.session.user.username}/favorite-games`,
+      {},
+      viewer,
+    );
+    expect(hidden.response.status).toBe(404);
+    expect(restErrorSchema.parse(hidden.body).error.code).toBe("NOT_FOUND");
+  });
+
+  it("redacts a private user's rail to an empty page for a non-follower", async () => {
+    const owner = await createTestUser();
+    const viewer = await createTestUser();
+    await rest("/api/v1/me/favorite-games/game-2", { method: "PUT" }, owner);
+    await db.update(user).set({ isPrivate: true }).where(eq(user.id, owner.id));
+
+    const { response, body } = await restJson(
+      `/api/v1/users/${owner.session.user.username}/favorite-games`,
+      {},
+      viewer,
+    );
+    expect(response.status).toBe(200);
+    expect(favoriteGamesPageSchema.parse(body)).toEqual({ items: [], nextCursor: null });
+  });
+
+  it("refuses a NUL in the username or cursor with 400 BAD_REQUEST", async () => {
+    const viewer = await createTestUser();
+    const nulUser = await restJson("/api/v1/users/vitest%00/favorite-games", {}, viewer);
+    expect(nulUser.response.status).toBe(400);
+    expect(restErrorSchema.parse(nulUser.body).error.code).toBe("BAD_REQUEST");
+
+    const nulCursor = await restJson(
+      `/api/v1/users/${viewer.session.user.username}/favorite-games?cursor=%00`,
+      {},
+      viewer,
+    );
+    expect(nulCursor.response.status).toBe(400);
+    expect(restErrorSchema.parse(nulCursor.body).error.code).toBe("BAD_REQUEST");
+  });
+});
+
 describe("gates", () => {
   it("refuses a session without current legal consent with 403", async () => {
     const member = await createTestUser();

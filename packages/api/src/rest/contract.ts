@@ -1,5 +1,5 @@
 import { createRoute } from "@hono/zod-openapi";
-import { LOCALE_PREFERENCES } from "@my-tuums/auth/rules";
+import { LOCALE_PREFERENCES, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@my-tuums/auth/rules";
 import { z } from "zod";
 import {
   CURSOR_MAX_ENCODED_LENGTH,
@@ -25,6 +25,10 @@ import { APP_ERROR_CODES } from "./codes.js";
 
 const slugParam = z.object({
   slug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH),
+});
+
+const usernameParam = z.object({
+  username: z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MAX_LENGTH),
 });
 
 /** Every list is `{ items, nextCursor }`; `nextCursor` is null on the last page. */
@@ -155,6 +159,23 @@ export const meFavoriteGamesRoute = createRoute({
   },
 });
 
+/** `GET /api/v1/users/{username}/favorite-games` — a profile's favorites rail (oRPC `game.favorites`). */
+export const userFavoriteGamesRoute = createRoute({
+  method: "get",
+  path: "/api/v1/users/{username}/favorite-games",
+  summary: "A profile's favorite games, newest first",
+  tags: ["games"],
+  request: { params: usernameParam, query: favoriteGamesQuerySchema },
+  responses: {
+    200: jsonResponse(favoriteGamesPageSchema, "One page of favorited games"),
+    400: errorResponse("Malformed input (including a NUL character)"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Legal consent, onboarding or a ban is outstanding"),
+    404: errorResponse("No such user, or hidden"),
+    429: errorResponse("Rate limited"),
+  },
+});
+
 /** `PUT /api/v1/me/favorite-games/{slug}` — favorite, idempotent (oRPC `game.favorite`). */
 export const setFavoriteRoute = createRoute({
   method: "put",
@@ -196,6 +217,7 @@ export const restRoutes = [
   listGamesRoute,
   gameBySlugRoute,
   meFavoriteGamesRoute,
+  userFavoriteGamesRoute,
   setFavoriteRoute,
   unsetFavoriteRoute,
 ] as const;
