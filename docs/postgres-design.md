@@ -102,7 +102,7 @@ account row lock it `FOR NO KEY UPDATE` — the acting user for every write, plu
 a reply or quote's target author — and the ban (`lockUserState`) takes the same
 lock on the target, so the two serialize: if the ban commits first the write
 sees it, and if the write holds the lock the ban waits and applies afterwards.
-`game.favorite` and the profile-image write take no account lock, but they
+The favorite write and the profile-image write take no account lock, but they
 either write one own row or update only the image columns, so a ban that
 commits beside them is never undone; the banned owner's rail still reads
 `NOT_FOUND`, matching D1. A `messages.send` whose sender is banned is

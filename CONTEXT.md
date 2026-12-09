@@ -69,11 +69,14 @@ to the owning context.
 - **The browser-safe subpaths stay dependency-free.**
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
-  `@my-tuums/api/roles` and `@my-tuums/auth/rules` must never import
+  `@my-tuums/api/roles`, `@my-tuums/api/rest/contract` and
+  `@my-tuums/auth/rules` must never import
   `@my-tuums/db`; the web app imports them, and `eslint.config.ts` enforces
   both halves: apps/web may import only these subpaths (plus types from the
   API root), and these modules may not import server, database or runtime
-  packages.
+  packages. `rest/contract` is the one that also imports
+  `@my-tuums/auth/rules`, so the locale list keeps its single definition; the
+  server half of `packages/api/src/rest` is not web-importable.
   Those subpaths are the only imports `apps/web` may take from the API/auth
   packages.
 - **Auth-owned user fields are written through the auth client only.**
@@ -116,6 +119,7 @@ These artifacts are generator-owned. Run the generator and commit its output
 | ---------------------------------------------------- | ------------------------------------------------------------------------- |
 | `apps/web/src/routeTree.gen.ts`                      | the TanStack Router Vite plugin (git-ignored)                             |
 | `apps/web/src/paraglide`                             | `pnpm --filter @my-tuums/web paraglide` (git-ignored)                     |
+| `apps/web/src/api/generated`                         | `pnpm --filter @my-tuums/web api:generate` (Orval, committed)             |
 | `apps/branding/src/paraglide`                        | `pnpm --filter @my-tuums/branding paraglide` (git-ignored)                |
 | `packages/db/src/schema/auth.ts`                     | `pnpm --filter @my-tuums/db db:generate:auth`                             |
 | `packages/api/src/unicode-case-folding.generated.ts` | `pnpm --filter @my-tuums/api generate:case-folding`, then `pnpm format`   |

@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "../errors.js";
 import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@my-tuums/auth/rules";
 import { z } from "zod";
 import {
@@ -75,7 +75,7 @@ export const userRouter = {
         "original",
       );
       if (!originalVerdict.ok || !originalVerdict.type) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: IMAGE_REJECTIONS[originalVerdict.reason ?? "type"],
         });
       }
@@ -83,7 +83,7 @@ export const userRouter = {
       const displayBytes = new Uint8Array(await input.display.arrayBuffer());
       const displayVerdict = acceptImage(displayBytes, input.display.type, input.kind, "display");
       if (!displayVerdict.ok || !displayVerdict.type) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: IMAGE_REJECTIONS[displayVerdict.reason ?? "type"],
         });
       }

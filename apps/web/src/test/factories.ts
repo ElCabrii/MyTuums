@@ -429,7 +429,7 @@ export function makePostListPage(overrides: Partial<PostListPage> = {}): PostLis
   return page;
 }
 
-/** One game directory card — `game.list`'s row. */
+/** One game directory card — `GET /api/v1/games`'s row. */
 export function makeGameCard(overrides: Partial<GameCard> = {}): GameCard {
   return {
     igdbId: 1,
@@ -445,7 +445,7 @@ export function makeGameCard(overrides: Partial<GameCard> = {}): GameCard {
   };
 }
 
-/** One game's public page payload — `game.bySlug`'s shape. */
+/** One game's public page payload — `GET /api/v1/games/{slug}`'s shape. */
 export function makeGamePageData(overrides: Partial<GamePageData> = {}): GamePageData {
   return {
     slug: "hades",

@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { user } from "@my-tuums/db/schema";
@@ -20,7 +20,7 @@ import { withTransactionRetry } from "./transactions.js";
 /** The upload procedures' refusal when this environment has no bucket, as D1. */
 export function requireStorage(context: { storage: ObjectStorage | null }): ObjectStorage {
   if (!context.storage) {
-    throw new ORPCError("NOT_IMPLEMENTED", {
+    throw new AppError("NOT_IMPLEMENTED", {
       message: "Image uploads aren't configured on this server.",
     });
   }
@@ -79,7 +79,7 @@ export async function replaceProfileMedia(
       // leaving two stored files with no record to reap them (D1 keeps the
       // record).
       if (!(await claimUpload(tx, uploadId))) {
-        throw new ORPCError("CONFLICT", {
+        throw new AppError("CONFLICT", {
           message: "The image upload expired or the account no longer exists.",
         });
       }
@@ -93,7 +93,7 @@ export async function replaceProfileMedia(
         .where(eq(user.id, userId))
         .returning({ id: user.id });
       if (rows.length === 0) {
-        throw new ORPCError("CONFLICT", {
+        throw new AppError("CONFLICT", {
           message: "The image upload expired or the account no longer exists.",
         });
       }

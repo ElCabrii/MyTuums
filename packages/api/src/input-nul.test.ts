@@ -59,7 +59,6 @@ describe("the central NUL input check", () => {
       "search.users",
       "search.posts",
       "post.list",
-      "game.list",
       "moderation.searchUsers",
     ]);
   });
@@ -72,7 +71,7 @@ describe("the central NUL input check", () => {
     const cases = [
       [appRouter.moderation.appealOpen, { token: "a".repeat(40), reason: NUL }, anonContext],
       [appRouter.user.follow, { userId: NUL }, contextFor(member)],
-      [appRouter.game.bySlug, { slug: NUL }, anonContext],
+      [appRouter.post.thread, { postId: NUL }, anonContext],
       [
         appRouter.moderation.removePost,
         { postId: crypto.randomUUID(), reason: NUL },

@@ -1,6 +1,14 @@
 /** Application Worker surface on Postgres: the twins of `./cloudflare-app.ts`. */
 export { appRouter, type AppRouter } from "./router.js";
 export { createContext, type ApiServices, type Context, type SessionUser } from "./context.js";
+export {
+  AppError,
+  APP_ERROR_CODES,
+  failureDetails,
+  restErrorBody,
+  type ApiFailureEvent,
+  type AppErrorCode,
+} from "./errors.js";
 export { createAppealTokenSigner } from "./appeal-token.js";
 export { createR2Storage } from "./r2-storage.js";
 export { createVideoUploads } from "./video-uploads.js";

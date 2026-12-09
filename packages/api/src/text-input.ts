@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { z } from "zod";
 import { containsNullCharacter, NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 
@@ -25,7 +25,7 @@ export function textInput<T extends z.ZodString>(schema: T) {
       .refine((value) => value.length <= maximum)
       .transform((value) => {
         if (containsNullCharacter(value)) {
-          throw new ORPCError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
+          throw new AppError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
         }
         return value;
       })

@@ -47,6 +47,7 @@ async function fixture(overrides: Partial<WorkerRequestDependencies> = {}) {
         ip: request.headers.get("x-mytuums-client-ip"),
       });
     },
+    handleRest: () => Promise.resolve(null),
     resolveMedia: (key, viewer) => Promise.resolve(new Response(`${key}:${viewer}`)),
     streamMessageEvents: () =>
       Promise.resolve(
@@ -1000,6 +1001,73 @@ it("never serves the web page for an unknown /api or /rpc path, signed in or not
       expect(await response.text(), path).toBe("Not found");
     }
   }
+});
+
+it("routes /api/v1 to the REST handler behind Access, with the request id and response headers", async () => {
+  const seen: { requestId: string; method: string; path: string }[] = [];
+  const handle = await fixture({
+    handleRest(request, requestId) {
+      seen.push({ requestId, method: request.method, path: new URL(request.url).pathname });
+      return Promise.resolve(Response.json({ route: "rest" }));
+    },
+  });
+  for (const path of ["/api/v1", "/api/v1/games", "/api/v1/me/favorite-games/game-2"]) {
+    const response = await handle(
+      request(path, { method: path.endsWith("game-2") ? "PUT" : "GET" }),
+    );
+    expect(response.status, path).toBe(200);
+    expect(await response.json(), path).toEqual({ route: "rest" });
+    expect(response.headers.get("x-request-id"), path).toBeTruthy();
+    expect(seen.at(-1)?.path, path).toBe(path);
+    expect(seen.at(-1)?.requestId, path).toBe(response.headers.get("x-request-id"));
+  }
+  // No Access token: the REST surface is behind the same admission as /rpc.
+  const denied = await handle(
+    request("/api/v1/games", { headers: { "cf-access-jwt-assertion": "" } }),
+  );
+  expect(denied.status).toBe(404);
+});
+
+it("bounds /api/v1 bodies with the small-request cap in the REST error format", async () => {
+  let calls = 0;
+  const handle = await fixture({
+    handleRest() {
+      calls += 1;
+      return Promise.resolve(Response.json({ route: "rest" }));
+    },
+  });
+  const envelope = {
+    error: { code: "PAYLOAD_TOO_LARGE", message: "Payload too large." },
+  };
+
+  // A declared length over the cap is refused before any read.
+  const declared = await handle(
+    request("/api/v1/me/favorite-games/game-2", {
+      method: "PUT",
+      body: "x",
+      headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
+    }),
+  );
+  expect(declared.status).toBe(413);
+  expect(await declared.json()).toEqual(envelope);
+
+  // A streamed body with no declared length is capped while reading.
+  const streamed = await handle(
+    new Request(new URL("/api/v1/me/favorite-games/game-2", origin), {
+      method: "PUT",
+      headers: accessHeaders,
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(RPC_SMALL_BODY_BYTES + 1));
+          controller.close();
+        },
+      }),
+      duplex: "half",
+    }),
+  );
+  expect(streamed.status).toBe(413);
+  expect(await streamed.json()).toEqual(envelope);
+  expect(calls).toBe(0);
 });
 
 it("hands media its key decoded once and otherwise exactly as sent", async () => {

@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { follow, followRequest } from "@my-tuums/db/schema";
@@ -52,7 +53,7 @@ async function relationshipChecks(
  * the driver's SQL, values and SQLSTATE.
  */
 function deletedActor(): ORPCError<"INTERNAL_SERVER_ERROR", undefined> {
-  return new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+  return new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
 }
 
 /** The target's follower count, as one expression the effects statement returns. */
@@ -94,17 +95,17 @@ async function finish(tx: PgTx, effects: SQL[], targetId: string): Promise<numbe
 /** Follow a public account or request approval from a private account. */
 export async function followUser(db: PgDatabase, requesterId: string, targetId: string) {
   if (requesterId === targetId) {
-    throw new ORPCError("BAD_REQUEST", { message: "You can't follow yourself." });
+    throw new AppError("BAD_REQUEST", { message: "You can't follow yourself." });
   }
 
   return relationshipTransaction(db, requesterId, targetId, async (tx, users) => {
     const target = users.get(targetId);
-    if (!target) throw new ORPCError("NOT_FOUND", { message: "No such user." });
+    if (!target) throw new AppError("NOT_FOUND", { message: "No such user." });
     if (!users.has(requesterId)) throw deletedActor();
 
     const { blocked, edge, requested } = await relationshipChecks(tx, requesterId, targetId);
     if (blocked) {
-      throw new ORPCError("BAD_REQUEST", { message: "You can't follow this user." });
+      throw new AppError("BAD_REQUEST", { message: "You can't follow this user." });
     }
 
     const isPrivate = target.isPrivate === true;
@@ -160,12 +161,12 @@ export async function acceptFollowRequest(
     // D1 answers NOT_FOUND when either account is gone: the request row
     // cascades with its requester, and the target is the acceptor.
     if (!users.has(targetId) || !users.has(requesterId)) {
-      throw new ORPCError("NOT_FOUND", { message: "No such follow request." });
+      throw new AppError("NOT_FOUND", { message: "No such follow request." });
     }
 
     const { blocked, edge, requested } = await relationshipChecks(tx, requesterId, targetId);
     if (blocked || (!edge && !requested)) {
-      throw new ORPCError("NOT_FOUND", { message: "No such follow request." });
+      throw new AppError("NOT_FOUND", { message: "No such follow request." });
     }
 
     const effects: SQL[] = [];
@@ -195,7 +196,7 @@ export async function acceptFollowRequest(
 /** Unfollow: the edge and any pending request go together, and the count is four trips. */
 export async function unfollowUser(db: PgDatabase, requesterId: string, targetId: string) {
   return relationshipTransaction(db, requesterId, targetId, async (tx, users) => {
-    if (!users.has(targetId)) throw new ORPCError("NOT_FOUND", { message: "No such user." });
+    if (!users.has(targetId)) throw new AppError("NOT_FOUND", { message: "No such user." });
 
     const result = await tx.execute<{ follower_count: number }>(sql`
       with edge as (

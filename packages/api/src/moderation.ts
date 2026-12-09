@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
@@ -52,20 +52,20 @@ export async function requireRole(
   minimum: UserRole,
 ) {
   const [row] = await db.select({ role: user.role }).from(user).where(eq(user.id, userId)).limit(1);
-  if (!row || !roleAtLeast(row.role ?? "user", minimum)) throw new ORPCError("FORBIDDEN");
+  if (!row || !roleAtLeast(row.role ?? "user", minimum)) throw new AppError("FORBIDDEN");
 }
 
 /** Blocks a user: severs both relationship directions and both block writers serialize. */
 export async function blockUser(db: PgDatabase, blockerId: string, blockedId: string) {
   if (blockerId === blockedId) {
-    throw new ORPCError("BAD_REQUEST", { message: "You can't block yourself." });
+    throw new AppError("BAD_REQUEST", { message: "You can't block yourself." });
   }
   return relationshipTransaction(db, blockerId, blockedId, async (tx, users) => {
     if (!users.has(blockedId)) {
-      throw new ORPCError("NOT_FOUND", { message: "This account doesn't exist." });
+      throw new AppError("NOT_FOUND", { message: "This account doesn't exist." });
     }
     if (!users.has(blockerId)) {
-      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+      throw new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
     }
     await tx.delete(follow).where(
       sql`(${follow.followerId} = ${blockerId} and ${follow.followingId} = ${blockedId})
@@ -84,7 +84,7 @@ export async function blockUser(db: PgDatabase, blockerId: string, blockedId: st
 export async function unblockUser(db: PgDatabase, blockerId: string, blockedId: string) {
   return relationshipTransaction(db, blockerId, blockedId, async (tx, users) => {
     if (!users.has(blockedId)) {
-      throw new ORPCError("NOT_FOUND", { message: "This account doesn't exist." });
+      throw new AppError("NOT_FOUND", { message: "This account doesn't exist." });
     }
     await tx
       .delete(userBlock)
@@ -115,7 +115,7 @@ export async function reportContent(
   },
 ) {
   if (args.targetType === "user" && args.targetId === args.reporterId) {
-    throw new ORPCError("BAD_REQUEST", { message: "You can't report yourself." });
+    throw new AppError("BAD_REQUEST", { message: "You can't report yourself." });
   }
   return withTransactionRetry(() =>
     db.transaction(async (tx) => {
@@ -126,9 +126,9 @@ export async function reportContent(
         tx,
         args.targetType === "user" ? [args.reporterId, args.targetId] : [args.reporterId],
       );
-      if (!locked.byId.has(args.reporterId)) throw new ORPCError("UNAUTHORIZED");
+      if (!locked.byId.has(args.reporterId)) throw new AppError("UNAUTHORIZED");
       if (args.targetType === "user" && !locked.byId.has(args.targetId)) {
-        throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
+        throw new AppError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
       }
 
       let snapshotText: string | null = null;
@@ -140,11 +140,11 @@ export async function reportContent(
           .where(and(eq(message.id, args.targetId), messageParticipationExists(args.reporterId)))
           .limit(1);
         if (!mine) {
-          throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
+          throw new AppError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
         }
         const snapshot = await buildMessageReportSnapshot(tx, args.targetId);
         if (!snapshot) {
-          throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
+          throw new AppError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
         }
         snapshotJson = snapshot;
       } else if (args.targetType === "post") {
@@ -154,7 +154,7 @@ export async function reportContent(
           .where(eq(post.id, args.targetId))
           .limit(1);
         if (!target) {
-          throw new ORPCError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
+          throw new AppError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
         }
         snapshotText = target.content;
       } else {
@@ -164,7 +164,7 @@ export async function reportContent(
           .where(eq(user.id, args.reporterId))
           .limit(1);
         if (blocked?.blocked) {
-          throw new ORPCError("BAD_REQUEST", { message: "You can't report this user." });
+          throw new AppError("BAD_REQUEST", { message: "You can't report this user." });
         }
       }
       await tx
@@ -288,7 +288,7 @@ export async function purgeLinkCard(
   await requireRole(db, args.actorId, "moderator");
   const url = normalizeCardUrl(args.url);
   if (url === null) {
-    throw new ORPCError("BAD_REQUEST", { message: "This URL can't have a preview card." });
+    throw new AppError("BAD_REQUEST", { message: "This URL can't have a preview card." });
   }
   await withTransactionRetry(() =>
     db.transaction(async (tx) => {
@@ -296,10 +296,10 @@ export async function purgeLinkCard(
       // committed before this check or waits and loses its update.
       const [before] = await tx.select().from(linkCard).where(eq(linkCard.url, url)).for("update");
       if (!before || before.title === null) {
-        throw new ORPCError("NOT_FOUND", { message: "This URL has no preview card." });
+        throw new AppError("NOT_FOUND", { message: "This URL has no preview card." });
       }
       if (before.purgedAt) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: "This URL's preview card is already purged.",
         });
       }

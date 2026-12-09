@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, eq, not, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/schema";
@@ -37,7 +38,7 @@ async function lockReactionUsers(tx: PgTx, actorId: string, postId: string) {
     order by id
     for no key update`);
   if (!locked.rows.some((row) => row.id === actorId)) {
-    throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+    throw new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
   }
 }
 
@@ -62,7 +63,7 @@ export async function addPostReaction(
     db.transaction(async (tx) => {
       await lockReactionUsers(tx, args.actorId, args.postId);
       const authorId = await lockVisiblePost(tx, args.actorId, args.postId);
-      if (!authorId) throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+      if (!authorId) throw new AppError("NOT_FOUND", { message: "Post not found." });
 
       const effects: SQL[] = [
         sql`reaction as (
@@ -133,7 +134,7 @@ export async function removePostReaction(
 
 /** The deleted-actor answer, matching `addPostReaction`'s lock check. */
 function deletedActor(): ORPCError<"INTERNAL_SERVER_ERROR", undefined> {
-  return new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+  return new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
 }
 
 /** Save a post to the caller's private bookmarks; refuses an invisible target. */
@@ -158,7 +159,7 @@ export async function addPostBookmark(
   if (!target) {
     const [actor] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId)).limit(1);
     if (!actor) throw deletedActor();
-    throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+    throw new AppError("NOT_FOUND", { message: "Post not found." });
   }
   if (!target.actorExists) throw deletedActor();
 
@@ -173,7 +174,7 @@ export async function addPostBookmark(
       .from(post)
       .where(eq(post.id, postId))
       .limit(1);
-    if (!stillThere) throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+    if (!stillThere) throw new AppError("NOT_FOUND", { message: "Post not found." });
     throw error;
   }
   return { postId, viewerHasBookmarked: true };

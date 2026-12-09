@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "../errors.js";
 import { z } from "zod";
 import {
   LINK_CARD_URL_MAX_LENGTH,
@@ -214,7 +214,7 @@ export const moderationRouter = {
         roleRank(input.role) >= roleRank("staff") &&
         !roleAtLeast(context.user.role ?? "user", "admin")
       ) {
-        throw new ORPCError("FORBIDDEN");
+        throw new AppError("FORBIDDEN");
       }
       await setRole(context, {
         userId: input.userId,

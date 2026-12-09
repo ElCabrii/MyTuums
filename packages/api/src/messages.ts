@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, desc, eq, isNull, ne, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { conversation, conversationParticipant, message, user } from "@my-tuums/db/schema";
@@ -143,17 +143,17 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
   const isGroup = !args.recipientId;
   const recipientId = args.recipientId ?? "";
   if (recipientId === senderId) {
-    throw new ORPCError("BAD_REQUEST", { message: "You can't message yourself." });
+    throw new AppError("BAD_REQUEST", { message: "You can't message yourself." });
   }
   const [userAId, userBId] = pairOf(senderId, recipientId);
   const groupId = isGroup ? (args.conversationId ?? "") : null;
   const uploads = args.attachments ?? [];
   // A video attachment is built below from the sender's own locked video row.
   if (uploads.some((attachment) => attachment.kind === "video")) {
-    throw new ORPCError("BAD_REQUEST", { message: "Send a video by its video ID." });
+    throw new AppError("BAD_REQUEST", { message: "Send a video by its video ID." });
   }
   if (uploads.length > 0 && !args.uploadId) {
-    throw new ORPCError("BAD_REQUEST", {
+    throw new AppError("BAD_REQUEST", {
       message: "The attachment must be claimed by an upload.",
     });
   }
@@ -181,9 +181,9 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
             on p.conversation_id = c.id and p.user_id = ${senderId} and p.membership = 'joined'
           where c.id = ${groupId}`);
         const row = checked.rows[0];
-        if (!row) throw new ORPCError("NOT_FOUND");
+        if (!row) throw new AppError("NOT_FOUND");
         if (!row.sender_eligible) {
-          throw new ORPCError("FORBIDDEN", { message: "Your account can't send messages." });
+          throw new AppError("FORBIDDEN", { message: "Your account can't send messages." });
         }
         conversationId = row.id;
       } else {
@@ -203,10 +203,10 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
               where user_a_id = ${userAId} and user_b_id = ${userBId}) as conversation_id`);
         const row = checked.rows[0];
         if (!row || !row.sender_eligible) {
-          throw new ORPCError("FORBIDDEN", { message: "Your account can't send messages." });
+          throw new AppError("FORBIDDEN", { message: "Your account can't send messages." });
         }
         if (!row.recipient_exists || row.blocked) {
-          throw new ORPCError("NOT_FOUND", { message: "No such user." });
+          throw new AppError("NOT_FOUND", { message: "No such user." });
         }
         conversationId = row.conversation_id ?? "";
         if (!conversationId) {
@@ -217,7 +217,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
             .values({ id: newId, userAId, userBId, kind: "direct", name: null })
             .onConflictDoNothing()
             .returning({ id: conversation.id });
-          if (!created) throw new ORPCError("NOT_FOUND", { message: "No such user." });
+          if (!created) throw new AppError("NOT_FOUND", { message: "No such user." });
           conversationId = created.id;
         }
       }
@@ -232,11 +232,11 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
           where id = ${args.uploadId} and kind = 'upload' and ready_at > clock_timestamp()
           returning id, paths`);
         const intent = claimed.rows[0];
-        if (!intent) throw new ORPCError("NOT_FOUND");
+        if (!intent) throw new AppError("NOT_FOUND");
         const expected = new Set(intent.paths.filter((path): path is string => path !== null));
         const actual = new Set(attachments.map((attachment) => attachment.mediaPath));
         if (expected.size !== actual.size || [...expected].some((path) => !actual.has(path))) {
-          throw new ORPCError("BAD_REQUEST", {
+          throw new AppError("BAD_REQUEST", {
             message: "The attachment does not match the upload.",
           });
         }
@@ -254,9 +254,9 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
           // message row and the send reads as a missing recipient. A direct
           // caller that never checked gets the honest refusal.
           if (args.videoPrechecked) {
-            throw new ORPCError("NOT_FOUND", { message: "No such user." });
+            throw new AppError("NOT_FOUND", { message: "No such user." });
           }
-          throw new ORPCError("BAD_REQUEST", {
+          throw new AppError("BAD_REQUEST", {
             message: "That video is no longer available. Upload it again.",
           });
         }
@@ -347,7 +347,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
         select id, conversation_id, sender_id, created_at from inserted`);
       const row = landed.rows[0];
       if (!row) {
-        throw new ORPCError("NOT_FOUND", { message: "No such user." });
+        throw new AppError("NOT_FOUND", { message: "No such user." });
       }
 
       return {
@@ -569,7 +569,7 @@ export async function getMessageThread(
     )
     .limit(1);
   if (!header) {
-    throw new ORPCError("NOT_FOUND", { message: "This conversation doesn't exist." });
+    throw new AppError("NOT_FOUND", { message: "This conversation doesn't exist." });
   }
   const { status, kind, name, members, ...visible } = header;
 
@@ -666,7 +666,7 @@ export async function acceptMessageRequest(
     )
     .returning({ conversationId: conversationParticipant.conversationId });
   if (accepted.length === 0) {
-    throw new ORPCError("NOT_FOUND", { message: "No such message request." });
+    throw new AppError("NOT_FOUND", { message: "No such message request." });
   }
   return { conversationId };
 }
@@ -693,7 +693,7 @@ export async function declineMessageRequest(
     )
     .returning({ conversationId: conversationParticipant.conversationId });
   if (declined.length === 0) {
-    throw new ORPCError("NOT_FOUND", { message: "No such message request." });
+    throw new AppError("NOT_FOUND", { message: "No such message request." });
   }
   return { conversationId };
 }
@@ -728,7 +728,7 @@ export async function hideConversation(
       )
       .limit(1);
     if (!row) {
-      throw new ORPCError("NOT_FOUND", { message: "This conversation doesn't exist." });
+      throw new AppError("NOT_FOUND", { message: "This conversation doesn't exist." });
     }
   }
   return { conversationId };
@@ -811,7 +811,7 @@ export async function markMessageRead(
     .where(participation)
     .limit(1);
   if (!row || !row.seen) {
-    throw new ORPCError("NOT_FOUND", { message: "This conversation doesn't exist." });
+    throw new AppError("NOT_FOUND", { message: "This conversation doesn't exist." });
   }
   return { lastReadAt: row.lastReadAt, advanced: false };
 }
@@ -847,7 +847,7 @@ export async function deleteMessage(
         .limit(1)
     )[0];
   if (!row) {
-    throw new ORPCError("NOT_FOUND", { message: "This message doesn't exist." });
+    throw new AppError("NOT_FOUND", { message: "This message doesn't exist." });
   }
   return row;
 }

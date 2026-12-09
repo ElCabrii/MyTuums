@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "../errors.js";
 import { z } from "zod";
 import { RATE_LIMITS } from "../rate-limit.js";
 import { pushEndpoint, webPushPublicKey } from "../web-push.js";
@@ -11,7 +11,7 @@ export const pushRouter = {
     .use(rateLimit(RATE_LIMITS.read))
     .input(z.object({}))
     .handler(({ context }) => {
-      if (!context.session) throw new ORPCError("UNAUTHORIZED");
+      if (!context.session) throw new AppError("UNAUTHORIZED");
       return pushStatus(context.db, {
         viewerId: context.user.id,
         sessionId: context.session.session.id,
@@ -28,7 +28,7 @@ export const pushRouter = {
       }),
     )
     .handler(async ({ input, context }) => {
-      if (!context.session) throw new ORPCError("UNAUTHORIZED");
+      if (!context.session) throw new AppError("UNAUTHORIZED");
       return subscribePush(context.db, {
         userId: context.user.id,
         sessionId: context.session.session.id,
@@ -42,7 +42,7 @@ export const pushRouter = {
     .use(rateLimit(RATE_LIMITS.markRead))
     .input(z.object({}))
     .handler(async ({ context }) => {
-      if (!context.session) throw new ORPCError("UNAUTHORIZED");
+      if (!context.session) throw new AppError("UNAUTHORIZED");
       return unsubscribePush(context.db, context.session.session.id);
     }),
 };

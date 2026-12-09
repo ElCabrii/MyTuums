@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "../errors.js";
 import { and, eq, sql } from "drizzle-orm";
 import { conversation, user, video } from "@my-tuums/db/schema";
 import { z } from "zod";
@@ -100,7 +100,7 @@ export const messageRouter = {
       const senderId = context.user.id;
       const recipientId = input.recipientId ?? "";
       if (recipientId === senderId) {
-        throw new ORPCError("BAD_REQUEST", { message: "You can't message yourself." });
+        throw new AppError("BAD_REQUEST", { message: "You can't message yourself." });
       }
 
       // D1's courtesy read, in its order: banned sender, then a direct
@@ -123,25 +123,25 @@ export const messageRouter = {
         .where(eq(user.id, senderId))
         .limit(1);
       if (!state || state.senderBanned) {
-        throw new ORPCError("FORBIDDEN", { message: "Your account can't send messages." });
+        throw new AppError("FORBIDDEN", { message: "Your account can't send messages." });
       }
       if (!groupId && (!state.recipientExists || state.blocked)) {
         // One message for both: a block must not be revealed.
-        throw new ORPCError("NOT_FOUND", { message: "No such user." });
+        throw new AppError("NOT_FOUND", { message: "No such user." });
       }
       if (groupId) {
         const [membership] = await context.db
           .select({ id: conversation.id })
           .from(conversation)
           .where(and(eq(conversation.id, groupId), joinedGroup(groupId, senderId)));
-        if (!membership) throw new ORPCError("NOT_FOUND");
+        if (!membership) throw new AppError("NOT_FOUND");
       }
 
       const messageId = crypto.randomUUID();
       const stagedImages = input.images.length
         ? (
             await readMessageImages(input.images, (reason) => {
-              throw new ORPCError("BAD_REQUEST", {
+              throw new AppError("BAD_REQUEST", {
                 message:
                   reason === "size" || reason === "total"
                     ? "Those images are too large."
@@ -170,7 +170,7 @@ export const messageRouter = {
         const bytes = new Uint8Array(await input.voice.arrayBuffer());
         const verdict = acceptVoiceAudio(bytes, input.voice.type);
         if (!verdict.ok || !verdict.type || input.voiceDurationMs === undefined) {
-          throw new ORPCError("BAD_REQUEST", {
+          throw new AppError("BAD_REQUEST", {
             message:
               !verdict.ok && verdict.reason === "size"
                 ? "That voice message is too large."
@@ -202,7 +202,7 @@ export const messageRouter = {
           .where(and(eq(video.id, input.videoId), eq(video.authorId, senderId)))
           .limit(1);
         if (!row || row.state !== "uploaded" || row.expiresAt.getTime() <= Date.now()) {
-          throw new ORPCError("BAD_REQUEST", {
+          throw new AppError("BAD_REQUEST", {
             message: "That video is no longer available. Upload it again.",
           });
         }
@@ -225,7 +225,7 @@ export const messageRouter = {
           }
         } catch {
           // The intent survives for recovery to clean every attempted key.
-          throw new ORPCError("INTERNAL_SERVER_ERROR", {
+          throw new AppError("INTERNAL_SERVER_ERROR", {
             message: "Failed to store the attachment.",
           });
         }

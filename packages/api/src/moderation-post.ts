@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { appeal, moderationAction, post } from "@my-tuums/db/schema";
@@ -64,7 +64,7 @@ export async function refuseIfAuthorDeleted(db: PgDatabase, postId: string) {
     .limit(1);
   if (!row?.deletedAt) return;
   await withdrawDeletedPostAppeals(db, postId);
-  throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
+  throw new AppError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
 }
 
 /** Remove or restore one post, its audit, notice, email, reports and appeals. */
@@ -80,15 +80,15 @@ export async function moderatePostTx(
     .from(post)
     .where(eq(post.id, args.postId))
     .limit(1);
-  if (!pre) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+  if (!pre) throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
   const actor = lockedUsers.get(args.actorId);
   if (!actor) {
-    throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+    throw new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
   }
   // The locked row decides: a demotion that just committed must count.
   const actorRole = actor.role ?? "user";
   if (args.actorGate && !roleAtLeast(actorRole, args.actorGate)) {
-    throw new ORPCError("FORBIDDEN");
+    throw new AppError("FORBIDDEN");
   }
   // One locked statement carries the attachment count too: a separate count
   // costs a trip the moderation budget does not have.
@@ -104,7 +104,7 @@ export async function moderatePostTx(
         as attachment_count
     from post where id = ${args.postId} for no key update`);
   const lockedRow = lockedTarget.rows[0];
-  if (!lockedRow) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+  if (!lockedRow) throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
   const target = {
     authorId: lockedRow.author_id,
     content: lockedRow.content,
@@ -113,17 +113,17 @@ export async function moderatePostTx(
   };
   const attachmentCount = lockedRow.attachment_count;
   if (target.deletedAt) {
-    throw new ORPCError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
+    throw new AppError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
   }
   if (target.authorId === args.actorId) {
-    throw new ORPCError("FORBIDDEN", { message: "You can't moderate your own post." });
+    throw new AppError("FORBIDDEN", { message: "You can't moderate your own post." });
   }
   const author = lockedUsers.get(target.authorId);
   if (!canManageRole(actorRole, author?.role ?? "user")) {
-    throw new ORPCError("FORBIDDEN");
+    throw new AppError("FORBIDDEN");
   }
   if (args.operation === "remove" && target.removedAt) {
-    throw new ORPCError("BAD_REQUEST", { message: "This post is already removed." });
+    throw new AppError("BAD_REQUEST", { message: "This post is already removed." });
   }
   const changed = args.operation === "remove" || target.removedAt !== null;
 
@@ -236,7 +236,7 @@ export async function moderatePost(
         .from(post)
         .where(eq(post.id, args.postId))
         .limit(1);
-      if (!pre) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+      if (!pre) throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
       const locked = await lockUserState(tx, [args.actorId, pre.authorId]);
       return moderatePostTx(tx, args, locked.byId);
     }),

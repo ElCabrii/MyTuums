@@ -8,8 +8,19 @@ import {
   SEARCH_PAGE_SIZE,
 } from "@my-tuums/api/constants";
 import type { FeedScope } from "@/lib/feed-scope";
-import { keepPreviousData } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData } from "@tanstack/react-query";
 import { orpc, retryUnlessClientError } from "@/lib/orpc";
+import {
+  getApiV1Games,
+  getApiV1UsersUsernameFavoriteGames,
+  getGetApiV1GamesQueryKey,
+  getGetApiV1GamesSlugQueryOptions,
+  getGetApiV1UsersUsernameFavoriteGamesQueryKey,
+} from "@/api/generated/games";
+import type {
+  GetApiV1GamesParams,
+  GetApiV1UsersUsernameFavoriteGamesParams,
+} from "@/api/generated/model";
 import { getLocale } from "@/paraglide/runtime.js";
 
 interface PostListInput {
@@ -219,12 +230,14 @@ export interface GameListParams {
   q?: string;
 }
 
-interface PagedGameListInput {
-  sort: "popularity" | "name" | "year" | "favorites" | "upcoming";
-  limit: number;
-  q?: string;
-  cursor?: string;
-}
+/**
+ * The REST key prefixes favorite writes invalidate (plan 004 step 7): every
+ * directory listing, and every profile's favorites rail. The generated keys
+ * start with the route path, so a bare path element matches all of its
+ * pages and never a neighbouring route.
+ */
+export const gameListQueryKeyPrefix = ["/api/v1/games"] as const;
+export const profileFavoritesQueryKeyPrefix = ["/api/v1/users"] as const;
 
 /**
  * One game's public page. `retryUnlessClientError` because a NOT_FOUND slug
@@ -233,7 +246,7 @@ interface PagedGameListInput {
  */
 export function gameQueryOptions(slug: string) {
   return {
-    ...orpc.game.bySlug.queryOptions({ input: { slug, locale: getLocale() } }),
+    ...getGetApiV1GamesSlugQueryOptions(slug, { locale: getLocale() }),
     retry: retryUnlessClientError,
   };
 }
@@ -245,8 +258,13 @@ export function gameQueryOptions(slug: string) {
  */
 export function gameFavoritesQueryOptions(username: string) {
   return {
-    ...orpc.game.favorites.infiniteOptions({
-      input: (cursor: string | undefined) => ({ username, cursor }),
+    ...infiniteQueryOptions({
+      queryKey: getGetApiV1UsersUsernameFavoriteGamesQueryKey(username),
+      queryFn: ({ pageParam, signal }) => {
+        const params: GetApiV1UsersUsernameFavoriteGamesParams = {};
+        if (pageParam) params.cursor = pageParam;
+        return getApiV1UsersUsernameFavoriteGames(username, params, { signal });
+      },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
         undefined as string | undefined,
@@ -258,19 +276,21 @@ export function gameFavoritesQueryOptions(username: string) {
 
 /**
  * The game directory's list, keyset-paginated per sort. The conditional `q`
- * spread follows the same rule as `postListQueryOptions`' fields: a bare
- * key for the unfiltered listing, a discriminated one the moment a filter
+ * follows the same rule as `postListQueryOptions`' fields: a bare params
+ * object for the unfiltered listing, a discriminated one the moment a filter
  * exists, so the two never share a cache entry.
  */
 export function gameListQueryOptions({ sort, q }: GameListParams) {
+  const params: GetApiV1GamesParams = { sort, limit: GAMES_PAGE_SIZE };
   const normalized = q?.trim();
+  if (normalized) params.q = normalized;
   return {
-    ...orpc.game.list.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedGameListInput = { sort, limit: GAMES_PAGE_SIZE };
-        if (normalized) input.q = normalized;
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: getGetApiV1GamesQueryKey(params),
+      queryFn: ({ pageParam, signal }) => {
+        const input: GetApiV1GamesParams = { ...params };
+        if (pageParam) input.cursor = pageParam;
+        return getApiV1Games(input, { signal });
       },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.

@@ -114,18 +114,19 @@ body limit trusts the declared length), the media key (read from the raw URL,
 never normalized) and the response headers (set by the outermost middleware, so
 errors, 404s, redirects and HEAD get them too).
 
-| Order | Match                          | Gate                                                                                              |
-| ----- | ------------------------------ | ------------------------------------------------------------------------------------------------- |
-| 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                   |
-| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings Postgres                     |
-| 2     | normalized `/api/auth/admin/*` | always 404                                                                                        |
-| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                             |
-| 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency |
-| 5     | `/media`                       | GET/HEAD, current per-key authorization                                                           |
-| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                             |
-| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                      |
-| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                           |
-| 9     | missing/fault                  | private 404/500 with content-free event                                                           |
+| Order | Match                          | Gate                                                                                                                                                                 |
+| ----- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                                                                                      |
+| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings Postgres                                                                                        |
+| 2     | normalized `/api/auth/admin/*` | always 404                                                                                                                                                           |
+| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                                                                                                |
+| 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency                                                                    |
+| 5     | `/api/v1`                      | the REST surface (`packages/api/src/rest/server.ts`): same Access check, request scope and response headers as `/rpc`, and its `RPC_SMALL_BODY_BYTES` body admission |
+| 6     | `/media`                       | GET/HEAD, current per-key authorization                                                                                                                              |
+| 7     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                |
+| 8     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                                                                                         |
+| 9     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                                                                                              |
+| 10    | missing/fault                  | private 404/500 with content-free event                                                                                                                              |
 
 Media authorization runs before I/O and again before delivery; session-store
 failure denies media. Only the page shell retains its fail-open presentation
@@ -133,6 +134,14 @@ rule. Admin plugin endpoints remain inaccessible, keeping moderation behind RPC
 hierarchy and audit guards. Auth rate limiting precedes body reads; failed or
 unused request bodies are cancelled. Detailed limits and native regression
 coverage are in [Worker context](../apps/server/worker/CONTEXT.md).
+
+`/api/v1` is served only to the same-origin web app and native clients: it
+shares `/rpc`'s Access check, request scope, response headers and
+`RPC_SMALL_BODY_BYTES` body admission, and deliberately sends no CORS
+`Access-Control-Allow-*` headers. The game surface (plan 004) is its only
+consumer so far; the web app reaches it through the client generated from
+`packages/api/openapi.json`, whose one mutator sends cookies and turns the
+single error body into a typed `RestApiError`.
 
 The message-event stream is the one non-RPC data route: `GET /events/messages`
 authorizes the app session itself (like `/media`), then proxies the user's
@@ -162,7 +171,6 @@ The router's top-level groups:
 - `post` — `create`, `edit`, `delete`, `list` (feeds, replies, profile and bookmark modes), `thread`, `linkCard`, and the idempotent `like`/`unlike`, `repost`/`unrepost`, `bookmark`/`unbookmark` pairs
 - `video` — native Stream begin/status/finish/cancel and author-only pending submissions
 - `user` — `byUsername`, `uploadImage`, `removeImage`, `follow`, `unfollow`, `followers`, `following`, `followRequest`
-- `game` — `bySlug`, `list` (public: the `/games` directory, issue #314), `favorite`, `unfavorite`, `favorites`
 - `search` — `typeahead`, `users`, `posts`
 - `push` — session-bound browser notification status, subscribe and unsubscribe
 - `notification` — `list`, `unreadCount`, `markRead`, `delete`, `clearAll`
@@ -189,7 +197,10 @@ a component:
 - `apps/web/src/lib/store.ts` exports the single Jotai store, hydrated with
   `queryClientAtom` at module scope rather than through `useHydrateAtoms`. Two
   QueryClients would silently split mutation `scope` serialisation.
-- Every server-data atom wraps the oRPC utils through `jotai-tanstack-query`.
+- Every server-data atom wraps a typed query definition through
+  `jotai-tanstack-query`: the oRPC utils for the RPC surface, and the client
+  generated from `packages/api/openapi.json` (`apps/web/src/api/generated`, one
+  mutator in `apps/web/src/api/rest-client.ts`) for the games REST surface.
   `apps/web/src/atoms/post-feed.ts` is the house style.
 - Router-touching work (gates, redirects) lives in `apps/web/src/hooks`, never
   in an atom: importing the router from an atom creates a cycle through

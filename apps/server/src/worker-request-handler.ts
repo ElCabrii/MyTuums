@@ -2,6 +2,7 @@ import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
+import { AppError, restErrorBody } from "@my-tuums/api/errors";
 import {
   isWriteProcedure,
   MAINTENANCE_MESSAGE,
@@ -20,6 +21,8 @@ export interface WorkerRequestDependencies {
   /** Better Auth must retain its request-phase limiter, before parsing the bounded stream. */
   handleAuth(request: Request): Promise<Response>;
   handleRpc(request: Request, requestId: string): Promise<Response | null>;
+  /** The REST surface at /api/v1, behind the same admission as /rpc. */
+  handleRest(request: Request, requestId: string): Promise<Response | null>;
   resolveMedia(
     key: string,
     viewerId: string | null,
@@ -104,6 +107,13 @@ interface HttpEnv {
 }
 
 function payloadTooLarge(c: Context<HttpEnv>): Response {
+  if (prefix(c.req.path, "/api/v1")) {
+    // The REST client reads our one error format.
+    return Response.json(
+      restErrorBody(new AppError("PAYLOAD_TOO_LARGE", { message: "Payload too large." })),
+      { status: 413 },
+    );
+  }
   if (!prefix(c.req.path, "/rpc")) return reply(413, "Payload too large");
   // The cap runs before oRPC parses a body. Preserve its documented wire
   // envelope so the real client still receives a typed PAYLOAD_TOO_LARGE error.
@@ -421,6 +431,18 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
       if (large) largeRpcInFlight -= 1;
     }
   });
+
+  // The REST surface (plan 004): same Access admission, request scope and
+  // response headers as /rpc; the reserved-/api 404 below still catches
+  // every other /api path. Bodies carry the same small-request cap as /rpc.
+  const serveRest = async (c: Context<HttpEnv>) => {
+    const declared = c.get("declared");
+    if (declared !== null && declared > RPC_SMALL_BODY_BYTES) return payloadTooLarge(c);
+    const bounded = await boundedRequest(c.req.raw, RPC_SMALL_BODY_BYTES);
+    return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
+  };
+  app.all("/api/v1", serveRest);
+  app.all("/api/v1/*", serveRest);
 
   app.all("/media/*", async (c) => {
     const request = c.req.raw;

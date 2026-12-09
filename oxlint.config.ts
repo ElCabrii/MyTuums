@@ -32,6 +32,8 @@ export default defineConfig({
     "**/dist/**",
     "**/.turbo/**",
     "apps/web/src/paraglide/**",
+    // Orval output (pnpm --filter @my-tuums/web api:generate) — generator-owned.
+    "apps/web/src/api/generated/**",
     "packages/db/drizzle/**",
     "e2e/test-results/**",
     "e2e/playwright-report/**",

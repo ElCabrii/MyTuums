@@ -174,6 +174,13 @@ diagnostics. It is never deployed and does not prove hosted Email Service delive
 context from the current auth session for each request. Keep the CSRF plugin
 paired with the frontend client. It must run behind the HTTP boundary's Access,
 origin, identity and body-admission gates; it does not duplicate those gates.
+`@my-tuums/api/rest/server` (`createWorkerRest`) binds the REST surface at
+`/api/v1` the same way — one shared session lookup, the same services and the
+same content-free failure logging — with the shared gates (session, consent,
+onboarding, roles, rate limits, NUL, maintenance, cookie-write CSRF) as Hono
+middleware in `packages/api/src/rest/middleware.ts`. The contract in
+`packages/api/src/rest/contract.ts` is the web-importable half; the OpenAPI
+file is generated from it.
 A request-level oRPC interceptor logs one content-free `api_failed` event for an
 unexpected procedure failure — request ID, matched procedure path, error class
 name and, only when it looks like one, a database code. Messages, stacks,

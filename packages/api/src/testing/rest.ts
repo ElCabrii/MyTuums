@@ -1,0 +1,50 @@
+/**
+ * Call the REST app the way a Worker request does, over the real `_test`
+ * database and the real Better Auth instance. For suites whose reads and
+ * writes moved from oRPC to `/api/v1` and that need the HTTP answer (status
+ * and error code), not just the service function.
+ */
+import { appealToken, auth, db, webOrigin } from "./runtime.js";
+import { testEmailSender, testMessageNotifier, testStorage, type TestUser } from "./harness.js";
+import { createLinkFetchTransport } from "../link-card-node.js";
+import { createRateLimiter } from "../rate-limit.js";
+import { createRestApp } from "../rest/server.js";
+import type { Context } from "../context.js";
+
+const app = createRestApp();
+const linkTransport = createLinkFetchTransport();
+const getSession = (headers: Headers): Promise<Context["session"]> =>
+  auth.api.getSession({ headers });
+
+export function restRequest(
+  path: string,
+  init: RequestInit = {},
+  testUser?: TestUser,
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (testUser) headers.set("cookie", `better-auth.session_token=${testUser.sessionCookie}`);
+  const request = new Request(`https://mytuums.test${path}`, { ...init, headers });
+  return Promise.resolve(
+    app.fetch(request, {
+      services: {
+        db,
+        webOrigin,
+        appealToken,
+        // A fresh limiter per request: these suites assert behavior, not budgets.
+        rateLimiter: createRateLimiter(),
+        storage: testStorage,
+        videoUploads: null,
+        videoJobs: null,
+        linkTransport,
+        emailSender: testEmailSender,
+        messageNotifier: testMessageNotifier,
+        writesBlocked: false,
+      },
+      getSession,
+      observe: () => {
+        /* Unexpected 500s surface as status codes in these suites. */
+      },
+      requestId: "rest-test-request-id",
+    }),
+  );
+}

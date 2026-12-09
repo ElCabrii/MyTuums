@@ -24,6 +24,7 @@ app's build from the same origin.
 | Add a page                                                  | `src/routes/<name>.tsx` (thin wrapper)                                                                                                           | the page body in `src/components/`; the signed-out allowlist (`isSignedOutPath`) if it must work signed out; a stub in `src/test/route-tree.tsx` (checked by the canonical inventory test in `route-tree.test.ts`)                                                                                                                                                                                                                                                                                        |
 | Add client state                                            | `src/atoms/<concern>.ts`                                                                                                                         | its `.test.ts` sibling                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Read server data                                            | a new `atomWithQuery` / `atomWithInfiniteQuery` in `src/atoms/`                                                                                  | `src/lib/query-definitions.ts`; `src/lib/orpc.ts` for response types                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Change a REST-backed surface (games)                        | `src/lib/query-definitions.ts` + the atom                                                                                                        | `orval.config.ts`, then `pnpm --filter @my-tuums/web api:generate` after `pnpm openapi:generate`; `src/api/rest-client.ts` owns cookies and `RestApiError`                                                                                                                                                                                                                                                                                                                                                |
 | Add a mutation with optimism                                | `src/atoms/<concern>.ts`                                                                                                                         | use `beginFollowPatch` / `beginPostPatch` in `src/lib/follow-cache.ts` / `post-cache.ts` — they own their cache inventory, cancellation and snapshot; roll back via `restoreFollowCaches` / `restorePosts`                                                                                                                                                                                                                                                                                                |
 | Add a UI component                                          | `pnpm --filter @my-tuums/web exec shadcn add <component>`                                                                                        | never hand-write into `src/components/ui`                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Add or change copy                                          | `messages/en.json`, `messages/fr.json`                                                                                                           | recompile; never touch `src/paraglide`                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -252,6 +253,13 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   Paraglide's locale in the request and cache key, including preloads and favorite
   updates. The API returns a current French translation or the English source.
   Locale changes use the existing document reload behavior.
+- **Games are REST, everything else is oRPC (plan 004 step 7).** The five game
+  calls go through the generated client in `src/api/generated` and its one
+  mutator `src/api/rest-client.ts`: same-origin cookies, and every failure as
+  the typed `RestApiError` that `retryUnlessClientError` reads. Never edit the
+  generated tree; run `pnpm --filter @my-tuums/web api:generate` after
+  `pnpm openapi:generate`. The oRPC game procedures are gone; this client is
+  the only path to the games surface.
 - **A link preview card belongs to its URL, not to the viewer (issue #260).**
   `PostCard` asks `firstLinkUrl` (exported by `linked-text.tsx`, the same
   scanner that renders the inline links) for the first URL only, and
@@ -313,14 +321,16 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 
 ## Dependencies and boundaries
 
-- Import exactly six runtime workspace modules and no others:
+- Import exactly seven runtime workspace modules and no others:
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
-  `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`, `@my-tuums/api/roles`
-  and `@my-tuums/auth/rules`. All six must stay free of `@my-tuums/db`, which
+  `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
+  `@my-tuums/api/roles`, `@my-tuums/api/rest/contract` (the error schema the
+  REST client parses) and `@my-tuums/auth/rules`. All seven must stay free of
+  `@my-tuums/db`, which
   throws at module load in a browser. The one other import is type-only:
   `import type { AppRouter } from "@my-tuums/api"` in `src/lib/orpc.ts`, which
   types the oRPC client and emits nothing. The production bundle contains the
-  six and nothing else from the packages — check a sourcemap's `sources` if you
+  seven and nothing else from the packages — check a sourcemap's `sources` if you
   need to confirm it after a change.
 - **`src/lib/auth-validation.ts` is a form adapter, not a rule book.** The
   handle bounds and charset, the date-of-birth parse and age comparison, the
@@ -344,14 +354,16 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 
 ## Generated files
 
-| Path                   | Generator                                                             | If it is missing                        |
-| ---------------------- | --------------------------------------------------------------------- | --------------------------------------- |
-| `src/routeTree.gen.ts` | the TanStack Router Vite plugin                                       | `tsc` cannot resolve a route            |
-| `src/paraglide`        | the Paraglide Vite plugin, or `pnpm --filter @my-tuums/web paraglide` | `tsc` cannot resolve a message function |
+| Path                   | Generator                                                                            | If it is missing                           |
+| ---------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `src/routeTree.gen.ts` | the TanStack Router Vite plugin                                                      | `tsc` cannot resolve a route               |
+| `src/paraglide`        | the Paraglide Vite plugin, or `pnpm --filter @my-tuums/web paraglide`                | `tsc` cannot resolve a message function    |
+| `src/api/generated`    | `pnpm --filter @my-tuums/web api:generate` (Orval, from `packages/api/openapi.json`) | `tsc` cannot resolve the games REST client |
 
-Both are git-ignored, and both are why `lint` and `typecheck` depend on
+The first two are git-ignored, and both are why `lint` and `typecheck` depend on
 `build` in `turbo.json`. The package's own `test` script compiles Paraglide
-first.
+first. `src/api/generated` is committed (CI typechecks it without running
+Orval) and is excluded from ESLint, Oxlint and Prettier as generator-owned.
 
 The committed install icons are rendered assets too, produced from
 `public/mytuums.svg` by hand-run commands (no build hook): the `maskable`

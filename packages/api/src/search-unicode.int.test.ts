@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { call } from "@orpc/server";
 import { game, post } from "@my-tuums/db/schema";
+import { listGames } from "./games.js";
 import { db } from "./testing/runtime.js";
 import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
 import { appRouter } from "./router.js";
@@ -30,7 +31,7 @@ it("Unicode matching reaches user, post and game callers, including one-characte
   const suggestions = await call(appRouter.search.typeahead, { q: "é" }, { context });
   expect(suggestions.users.map((item) => item.id)).toEqual([author.id]);
   expect(suggestions.games.map((item) => item.slug)).toEqual(["etoile-tokyo"]);
-  const games = await call(appRouter.game.list, { q: "京" }, { context });
+  const games = await listGames(db, { sort: "popularity", q: "京", limit: 20 });
   expect(games.items.map((item) => item.slug)).toEqual(["etoile-tokyo"]);
 
   await call(

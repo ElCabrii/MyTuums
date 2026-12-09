@@ -11,6 +11,7 @@ import {
 } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
 import { upsertGames } from "./games-sync.js";
+import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "./games.js";
 import { user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -137,7 +138,7 @@ describe("every group's main read projection", () => {
     const [carolPost] = await seedPosts(carol.id, 1);
     const [bobPost] = await seedPosts(bob.id, 1);
     await call(appRouter.post.like, { postId: alicePost.id }, { context: contextFor(bob) });
-    await call(appRouter.game.favorite, { slug: "privacy-game" }, { context: contextFor(alice) });
+    await setGameFavorite(db, "privacy-game", alice.id, true);
 
     const direct = await call(
       appRouter.message.send,
@@ -205,17 +206,16 @@ describe("every group's main read projection", () => {
         {},
         { context: contextFor(erin) },
       ),
-      "game.list": await call(appRouter.game.list, {}, { context: contextFor(alice) }),
-      "game.bySlug": await call(
-        appRouter.game.bySlug,
-        { slug: "privacy-game" },
-        { context: contextFor(alice) },
-      ),
-      "game.favorites": await call(
-        appRouter.game.favorites,
-        { username: alice.session.user.username! },
-        { context: contextFor(alice) },
-      ),
+      "game.list": await listGames(db, { sort: "popularity", limit: 20 }),
+      "game.bySlug": (await getGameBySlug(db, {
+        slug: "privacy-game",
+        locale: "en",
+        viewerId: alice.id,
+      }))!,
+      "game.favorites": await listGameFavorites(db, {
+        username: alice.session.user.username!,
+        viewerId: alice.id,
+      }),
       "search.typeahead": await call(
         appRouter.search.typeahead,
         { q: bob.session.user.username! },

@@ -1,36 +1,22 @@
 import { ORPCError } from "@orpc/server";
 import { CORSPlugin, SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins";
 import { RPCHandler } from "@orpc/server/fetch";
-import { appRouter, type ApiServices, type Context } from "@my-tuums/api/cloudflare-app";
-import { z } from "zod";
+import {
+  appRouter,
+  failureDetails,
+  type ApiFailureEvent,
+  type ApiServices,
+  type Context,
+} from "@my-tuums/api/cloudflare-app";
 
-/** The content-free record of one unexpected procedure failure. */
-export interface ApiFailureEvent {
-  event: "api_failed";
-  requestId: string;
-  /** The matched procedure, such as "post.create" — never the caller's URL. */
-  procedure: string;
-  /** The error's class name, or "Error" when it is not a usable identifier. */
-  error: string;
-  /** A database code, only when it looks like one. */
-  code?: string;
-}
+export type { ApiFailureEvent } from "@my-tuums/api/cloudflare-app";
 
-const errorName = z.string().regex(/^[A-Za-z0-9_]{1,60}$/);
-const databaseCode = z.object({ code: z.string().regex(/^[A-Z0-9_]{1,40}$/) });
-const causedByDatabaseCode = z.object({ cause: databaseCode });
-
-/** Everything else the error might carry — message, SQL, parameters — stays out. */
-export function failureDetails(cause: unknown) {
-  const name = cause instanceof Error ? cause.constructor.name : "Error";
-  return {
-    error: errorName.safeParse(name).success ? name : "Error",
-    // oRPC's own codes have the same shape, so only its cause can hold a database code.
-    code:
-      (cause instanceof ORPCError ? undefined : databaseCode.safeParse(cause).data?.code) ??
-      causedByDatabaseCode.safeParse(cause).data?.cause.code,
-  };
-}
+/**
+ * The oRPC layer's answer to an `AppError` needs no mapping: `AppError`
+ * extends `ORPCError` with the same code and options, so the wire envelope
+ * (`{ json: error.toJSON(), meta: [] }`) is byte-identical to before the
+ * class existed — the unchanged integration suite proves it.
+ */
 
 /** Bind the real RPC router once per isolate, after HTTP admission has bounded its request. `session` is the request's one shared lookup. */
 export function createWorkerApiPg(

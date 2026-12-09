@@ -1,0 +1,81 @@
+import { restErrorSchema } from "@my-tuums/api/rest/contract";
+import type { z } from "zod";
+
+/**
+ * The one runtime the generated REST client calls (Orval mutator, plan 004
+ * step 6). Same-origin cookies ride every request, and the contract's one
+ * error body `{ error: { code, message, details } }` becomes a typed
+ * `RestApiError`, so callers and `retryUnlessClientError` can read a status
+ * and a code.
+ *
+ * Resolved against the current origin, exactly as `src/lib/orpc.ts`
+ * explains: the server serves the SPA in production, so `window.location` is
+ * the API origin in both dev and prod.
+ */
+
+/** The contract's error body, parsed once at the boundary. */
+type RestErrorBody = z.infer<typeof restErrorSchema>["error"];
+
+/** One code from the contract's fixed list. */
+export type RestErrorCode = RestErrorBody["code"];
+
+/** A failed REST call: the HTTP status plus the API's own error body. */
+export class RestApiError extends Error {
+  status: number;
+  code: RestErrorCode;
+  details: RestErrorBody["details"];
+
+  constructor(status: number, body: RestErrorBody) {
+    super(body.message);
+    this.name = "RestApiError";
+    this.status = status;
+    this.code = body.code;
+    this.details = body.details;
+  }
+}
+
+/**
+ * Orval's type hook for the error its generated TanStack Query code declares.
+ * Every failed call is one `RestApiError`, so the declared per-status bodies
+ * ride along unused: callers read `status` and `code` without narrowing a
+ * union of body shapes.
+ */
+export type ErrorType<TDeclaredBody> = RestApiError & { readonly declaredBody?: TDeclaredBody };
+
+/**
+ * The generated client's single fetch implementation. Returns the parsed body
+ * on success; throws `RestApiError` (never a bare `Error`) on any non-2xx.
+ */
+export let restFetch = async <T>(url: string, options: RequestInit): Promise<T> => {
+  const response = await fetch(new URL(url, window.location.origin).toString(), {
+    ...options,
+    credentials: "include",
+    headers: { accept: "application/json", ...options.headers },
+  });
+  const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    const parsed = restErrorSchema.safeParse(body);
+    throw new RestApiError(
+      response.status,
+      parsed.success
+        ? parsed.data.error
+        : // A response without the contract's body (a proxy error, say) is
+          // still a server-side failure, never a client one.
+          { code: "INTERNAL_SERVER_ERROR", message: response.statusText },
+    );
+  }
+  // SAFETY: the generated operation's declared 2xx payload type; contract.ts
+  // is the source of both the route and that type.
+  return body as T;
+};
+
+/**
+ * Test-only seam, `installTestClient`'s counterpart in `src/lib/orpc.ts`:
+ * swap this module's live export for a fake. Generated operations keep
+ * importing the same name, and ESM live bindings deliver the substitution.
+ */
+export function installTestRestFetch<TestFetch>(testFetch: TestFetch): void {
+  // SAFETY: fakes answer the generated operations' declared payloads by
+  // contract; the inferred generic fetch type is wider than the seam needs.
+  restFetch = testFetch as typeof restFetch;
+}

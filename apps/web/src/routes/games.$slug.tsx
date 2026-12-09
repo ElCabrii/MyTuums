@@ -6,7 +6,7 @@ import { pageHead } from "@/lib/document-head";
 /**
  * One game's public page (`/games/$slug`, issue #314, Q21): a data-populated
  * public route exactly like `/@{username}` — the SPA shell boots, the page
- * atom reads `game.bySlug`, and the crawler head comes from the server
+ * atom reads `/api/v1/games/{slug}`, and the crawler head comes from the server
  * (`public-heads.ts`). Public for anonymous readers (Q6).
  */
 export const Route = createFileRoute("/games/$slug")({

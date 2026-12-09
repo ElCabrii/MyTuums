@@ -46,9 +46,9 @@ URLs remain disabled.
 | Paths in `SIGNED_OUT_PATHS`   | the auth and legal pages, plus `/verify-email` and `/appeal`                   |
 | `/post/<id>` permalinks       | the app's public read surface (0.4.0) — see below                              |
 | `/games` and `/games/<slug>`  | public game directory pages                                                    |
+| `GET /api/v1/games*`          | public game catalog reads (REST, plan 004)                                     |
 | `/media/*`                    | session-optional; every key is still authorized per viewer                     |
 | The branding page             | `about.mytuums.com` — a separate Worker with built SPA assets                  |
-| `game.list`/`game.bySlug`     | public game catalog reads                                                      |
 | Static assets                 | anything with a file extension — the SPA cannot boot otherwise                 |
 | `moderation.appealOpen` (RPC) | capability-gated, not session-gated — see below                                |
 | `post.thread`/`post.list`     | session-optional reads; `list` admits an anonymous caller only on              |
@@ -92,7 +92,9 @@ along — now does real work keeping the subdomain HTTPS-only, which is intended
 
 This is the only session-optional mutation. A banned or suspended user cannot
 sign in, so the appeal link in their notification email must work signed out.
-The public game and post reads listed above use `publicReadProcedure` instead.
+The public post reads listed above use `publicReadProcedure` instead, and the
+REST game routes apply the same gates through
+`packages/api/src/rest/middleware.ts`.
 
 `packages/api/src/procedures.ts` exports `baseProcedure` for this single
 procedure. It is not unguarded — it is **capability-gated**:

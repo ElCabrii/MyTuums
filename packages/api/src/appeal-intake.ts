@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { desc, eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { appeal, moderationAction, post } from "@my-tuums/db/schema";
@@ -31,7 +31,7 @@ interface AppealTarget {
 async function fromEmailToken(args: OpenAppealArgs, token: string): Promise<AppealTarget> {
   const payload = await args.appealToken.verify(token);
   if (!payload) {
-    throw new ORPCError("BAD_REQUEST", {
+    throw new AppError("BAD_REQUEST", {
       message: "This appeal link is invalid or has expired.",
     });
   }
@@ -44,7 +44,7 @@ async function fromRemovedPostStub(
   args: OpenAppealArgs,
   postId: string,
 ): Promise<AppealTarget> {
-  if (!args.sessionUserId) throw new ORPCError("UNAUTHORIZED");
+  if (!args.sessionUserId) throw new AppError("UNAUTHORIZED");
   const [removal] = await db
     .select({ id: moderationAction.id })
     .from(moderationAction)
@@ -55,8 +55,7 @@ async function fromRemovedPostStub(
     )
     .orderBy(desc(moderationAction.createdAt), desc(moderationAction.id))
     .limit(1);
-  if (!removal)
-    throw new ORPCError("NOT_FOUND", { message: "This post has no removal to appeal." });
+  if (!removal) throw new AppError("NOT_FOUND", { message: "This post has no removal to appeal." });
 
   await args.charge?.(`appeal:${removal.id}`);
 
@@ -65,9 +64,9 @@ async function fromRemovedPostStub(
     .from(post)
     .where(eq(post.id, postId))
     .limit(1);
-  if (!target) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+  if (!target) throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
   if (target.authorId !== args.sessionUserId) {
-    throw new ORPCError("FORBIDDEN", { message: "You can only appeal your own posts." });
+    throw new AppError("FORBIDDEN", { message: "You can only appeal your own posts." });
   }
   return {
     actionId: removal.id,
@@ -139,7 +138,7 @@ export async function openAppeal(
 
 async function openAppealBody(db: PgDatabase, args: OpenAppealArgs) {
   if ((args.token ? 1 : 0) + (args.postId ? 1 : 0) !== 1) {
-    throw new ORPCError("BAD_REQUEST", {
+    throw new AppError("BAD_REQUEST", {
       message: "Provide either an appeal link or the removed post.",
     });
   }
@@ -161,7 +160,7 @@ async function openAppealBody(db: PgDatabase, args: OpenAppealArgs) {
         .where(eq(moderationAction.id, target.actionId))
         .limit(1);
       if (!actionTarget) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: "This appeal link is no longer valid.",
         });
       }
@@ -172,7 +171,7 @@ async function openAppealBody(db: PgDatabase, args: OpenAppealArgs) {
           : [target.appellantId],
       );
       if (!locked.byId.has(target.appellantId)) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: "This appeal link is no longer valid.",
         });
       }
@@ -181,7 +180,7 @@ async function openAppealBody(db: PgDatabase, args: OpenAppealArgs) {
           select id from post where id = ${actionTarget.targetId}
           for no key update`);
         if (!postLock.rows[0]) {
-          throw new ORPCError("BAD_REQUEST", {
+          throw new AppError("BAD_REQUEST", {
             message: "This appeal link is no longer valid.",
           });
         }
@@ -205,7 +204,7 @@ async function openAppealBody(db: PgDatabase, args: OpenAppealArgs) {
         .from(moderationAction)
         .where(eq(moderationAction.id, target.actionId))
         .limit(1);
-      throw new ORPCError("BAD_REQUEST", {
+      throw new AppError("BAD_REQUEST", {
         message: explained?.refusal ?? "This appeal link is no longer valid.",
       });
     }),

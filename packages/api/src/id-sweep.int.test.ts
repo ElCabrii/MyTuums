@@ -12,6 +12,7 @@ import {
   truncateAll,
 } from "./testing/harness.js";
 import { createRateLimiter } from "./rate-limit.js";
+import { restRequest } from "./testing/rest.js";
 import { createVideoUploads } from "./video-uploads.js";
 import type { StreamService } from "./stream.js";
 
@@ -54,6 +55,18 @@ const random = () => randomUUID();
 const malformed = "not-a-uuid";
 // A base62-looking user id, the wrong kind for a post/message id.
 const add = (key: string, run: () => Promise<object | void>) => cases.push({ key, run });
+
+/**
+ * The REST answer as the sweep records errors: a non-2xx becomes an
+ * AppError-shaped throw, so the game routes read like every other case.
+ */
+async function restAnswer(path: string, init: RequestInit = {}): Promise<void> {
+  const response = await restRequest(path, init, viewer);
+  if (response.ok) return;
+  // SAFETY: every non-2xx from the REST app is the one error body shape.
+  const body = (await response.json()) as { error: { code: string; message: string } };
+  throw Object.assign(new Error(body.error.message), { code: body.error.code });
+}
 
 beforeAll(async () => {
   await truncateAll();
@@ -248,21 +261,17 @@ beforeAll(async () => {
     call(appRouter.user.followRequest.cancel, { targetId: random() }, { context: ctx(viewer) }),
   );
 
-  add("game.bySlug random", () =>
-    call(appRouter.game.bySlug, { slug: "no-such-game-9x" }, { context: ctx(viewer) }),
-  );
+  // The game directory moved to REST (plan 004 step 7); the same ids, slugs
+  // and cursors now answer through `/api/v1` with the same codes.
+  add("game.bySlug random", () => restAnswer("/api/v1/games/no-such-game-9x"));
   add("game.favorite random", () =>
-    call(appRouter.game.favorite, { slug: "no-such-game-9x" }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/me/favorite-games/no-such-game-9x", { method: "PUT" }),
   );
   add("game.unfavorite random", () =>
-    call(appRouter.game.unfavorite, { slug: "no-such-game-9x" }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/me/favorite-games/no-such-game-9x", { method: "DELETE" }),
   );
-  add("game.list cursor malformed", () =>
-    call(appRouter.game.list, { cursor: "!!!" }, { context: ctx(viewer) }),
-  );
-  add("game.favorites random", () =>
-    call(appRouter.game.favorites, { username: "no_such_handle_9x" }, { context: ctx(viewer) }),
-  );
+  add("game.list cursor malformed", () => restAnswer("/api/v1/games?cursor=!!!"));
+  add("game.favorites random", () => restAnswer("/api/v1/users/no_such_handle_9x/favorite-games"));
 
   add("search.users cursor malformed", () =>
     call(appRouter.search.users, { q: "x", cursor: "!!!" }, { context: ctx(viewer) }),

@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "../errors.js";
 import { z } from "zod";
 import {
   CURSOR_MAX_ENCODED_LENGTH,
@@ -59,7 +59,7 @@ const POST_IMAGE_REJECTIONS = {
 } satisfies Record<ImageRejection, string>;
 
 function rejectPostImage(reason: ImageRejection): never {
-  throw new ORPCError("BAD_REQUEST", { message: POST_IMAGE_REJECTIONS[reason] });
+  throw new AppError("BAD_REQUEST", { message: POST_IMAGE_REJECTIONS[reason] });
 }
 
 /** Reads and validates the files before any object is written. */
@@ -180,7 +180,7 @@ export const postRouter = {
         : undefined;
       const parentAuthorId = parent?.authorId;
       if (input.parentId && !parent) {
-        throw new ORPCError("NOT_FOUND", {
+        throw new AppError("NOT_FOUND", {
           message: "The post you replied to no longer exists.",
         });
       }
@@ -190,7 +190,7 @@ export const postRouter = {
         : undefined;
       const quotedAuthorId = quoted?.authorId;
       if (input.quotedPostId && !quoted) {
-        throw new ORPCError("NOT_FOUND", {
+        throw new AppError("NOT_FOUND", {
           message: "The post you quoted no longer exists.",
         });
       }
@@ -261,7 +261,7 @@ export const postRouter = {
         try {
           await writePostAttachments(storage, prepared);
         } catch {
-          throw new ORPCError("INTERNAL_SERVER_ERROR", {
+          throw new AppError("INTERNAL_SERVER_ERROR", {
             message: "Failed to store post images.",
           });
         }
