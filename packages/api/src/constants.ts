@@ -67,6 +67,22 @@ export const NOTIFICATION_PAGE_SIZE = 20;
 export const NOTIFICATION_PAGE_SIZE_MAX = 50;
 
 /**
+ * The eight notification type codes, mirroring the `notification_type` check
+ * in packages/db/src/schema/app.ts. Browser-safe: the REST contract's response
+ * schema reads the same list the notification service serves.
+ */
+export const NOTIFICATION_TYPES = [
+  "like",
+  "reply",
+  "repost",
+  "quote",
+  "follow",
+  "follow_request",
+  "moderation",
+  "video_failed",
+] as const;
+
+/**
  * Maximum length of a private message body, in characters, after trimming
  * (issue #408). Mirrors the `message_body_length` check in
  * packages/db/src/schema/app.ts — a JS length can only be longer than
