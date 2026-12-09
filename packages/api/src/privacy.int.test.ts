@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { post, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./router.js";
+import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import { contextFor, createTestUser, seedPosts, truncateAll } from "./testing/harness.js";
 
 beforeAll(async () => {
@@ -224,21 +225,19 @@ describe("account privacy (issue #328)", () => {
     const tag = `priv${Date.now().toString(36)}`;
     await call(appRouter.post.create, { content: `hello #${tag}` }, { context: contextFor(alice) });
 
-    const posts = await call(appRouter.search.posts, { q: tag }, { context: contextFor(bob) });
+    const posts = await searchPosts(db, { q: tag, viewerId: bob.id });
     expect(posts.items).toHaveLength(0);
 
-    const users = await call(
-      appRouter.search.users,
-      { q: alice.session.user.username! },
-      { context: contextFor(bob) },
-    );
+    const users = await searchUsers(db, {
+      q: alice.session.user.username!,
+      viewerId: bob.id,
+    });
     expect(users.items.map((i) => i.id)).toContain(alice.id);
 
-    const typeahead = await call(
-      appRouter.search.typeahead,
-      { q: alice.session.user.username! },
-      { context: contextFor(bob) },
-    );
+    const typeahead = await searchTypeahead(db, {
+      q: alice.session.user.username!,
+      viewerId: bob.id,
+    });
     expect(typeahead.users.map((i) => i.id)).toContain(alice.id);
   });
 

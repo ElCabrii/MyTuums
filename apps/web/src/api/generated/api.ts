@@ -47,6 +47,24 @@ import type {
   GetApiV1MeFavoriteGames403,
   GetApiV1MeFavoriteGames429,
   GetApiV1MeFavoriteGamesParams,
+  GetApiV1SearchPosts200,
+  GetApiV1SearchPosts400,
+  GetApiV1SearchPosts401,
+  GetApiV1SearchPosts403,
+  GetApiV1SearchPosts429,
+  GetApiV1SearchPostsParams,
+  GetApiV1SearchTypeahead200,
+  GetApiV1SearchTypeahead400,
+  GetApiV1SearchTypeahead401,
+  GetApiV1SearchTypeahead403,
+  GetApiV1SearchTypeahead429,
+  GetApiV1SearchTypeaheadParams,
+  GetApiV1SearchUsers200,
+  GetApiV1SearchUsers400,
+  GetApiV1SearchUsers401,
+  GetApiV1SearchUsers403,
+  GetApiV1SearchUsers429,
+  GetApiV1SearchUsersParams,
   GetApiV1UsersUsernameFavoriteGames200,
   GetApiV1UsersUsernameFavoriteGames400,
   GetApiV1UsersUsernameFavoriteGames401,
@@ -681,4 +699,328 @@ export const useDeleteApiV1MeFavoriteGamesSlug = <TError = ErrorType<DeleteApiV1
       > => {
       return useMutation(getDeleteApiV1MeFavoriteGamesSlugMutationOptions(options), queryClient);
     }
+
+export const getGetApiV1SearchTypeaheadUrl = (params: GetApiV1SearchTypeaheadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/search/typeahead?${stringifiedParams}` : `/api/v1/search/typeahead`
+}
+
+/**
+ * @summary Typeahead users and games for a query
+ */
+export const getApiV1SearchTypeahead = async (params: GetApiV1SearchTypeaheadParams, options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1SearchTypeahead200> => {
+
+  return restFetch<GetApiV1SearchTypeahead200>(getGetApiV1SearchTypeaheadUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1SearchTypeaheadQueryKey = (params?: GetApiV1SearchTypeaheadParams,) => {
+    return [
+    `/api/v1/search/typeahead`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiV1SearchTypeaheadQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError = ErrorType<GetApiV1SearchTypeahead400 | GetApiV1SearchTypeahead401 | GetApiV1SearchTypeahead403 | GetApiV1SearchTypeahead429>>(params: GetApiV1SearchTypeaheadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1SearchTypeaheadQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1SearchTypeahead>>> = ({ signal }) => getApiV1SearchTypeahead(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1SearchTypeaheadQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1SearchTypeahead>>>
+export type GetApiV1SearchTypeaheadQueryError = ErrorType<GetApiV1SearchTypeahead400 | GetApiV1SearchTypeahead401 | GetApiV1SearchTypeahead403 | GetApiV1SearchTypeahead429>
+
+
+/** @summary Typeahead users and games for a query */
+export function useGetApiV1SearchTypeahead<TData = Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError = ErrorType<GetApiV1SearchTypeahead400 | GetApiV1SearchTypeahead401 | GetApiV1SearchTypeahead403 | GetApiV1SearchTypeahead429>>(
+ params: GetApiV1SearchTypeaheadParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1SearchTypeahead>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1SearchTypeahead>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Typeahead users and games for a query */
+export function useGetApiV1SearchTypeahead<TData = Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError = ErrorType<GetApiV1SearchTypeahead400 | GetApiV1SearchTypeahead401 | GetApiV1SearchTypeahead403 | GetApiV1SearchTypeahead429>>(
+ params: GetApiV1SearchTypeaheadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1SearchTypeahead>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1SearchTypeahead>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Typeahead users and games for a query */
+export function useGetApiV1SearchTypeahead<TData = Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError = ErrorType<GetApiV1SearchTypeahead400 | GetApiV1SearchTypeahead401 | GetApiV1SearchTypeahead403 | GetApiV1SearchTypeahead429>>(
+ params: GetApiV1SearchTypeaheadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Typeahead users and games for a query */
+export function useGetApiV1SearchTypeahead<TData = Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError = ErrorType<GetApiV1SearchTypeahead400 | GetApiV1SearchTypeahead401 | GetApiV1SearchTypeahead403 | GetApiV1SearchTypeahead429>>(
+ params: GetApiV1SearchTypeaheadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchTypeahead>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1SearchTypeaheadQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetApiV1SearchUsersUrl = (params: GetApiV1SearchUsersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/search/users?${stringifiedParams}` : `/api/v1/search/users`
+}
+
+/**
+ * @summary Search accounts, newest first
+ */
+export const getApiV1SearchUsers = async (params: GetApiV1SearchUsersParams, options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1SearchUsers200> => {
+
+  return restFetch<GetApiV1SearchUsers200>(getGetApiV1SearchUsersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1SearchUsersQueryKey = (params?: GetApiV1SearchUsersParams,) => {
+    return [
+    `/api/v1/search/users`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiV1SearchUsersQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError = ErrorType<GetApiV1SearchUsers400 | GetApiV1SearchUsers401 | GetApiV1SearchUsers403 | GetApiV1SearchUsers429>>(params: GetApiV1SearchUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1SearchUsersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1SearchUsers>>> = ({ signal }) => getApiV1SearchUsers(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1SearchUsersQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1SearchUsers>>>
+export type GetApiV1SearchUsersQueryError = ErrorType<GetApiV1SearchUsers400 | GetApiV1SearchUsers401 | GetApiV1SearchUsers403 | GetApiV1SearchUsers429>
+
+
+/** @summary Search accounts, newest first */
+export function useGetApiV1SearchUsers<TData = Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError = ErrorType<GetApiV1SearchUsers400 | GetApiV1SearchUsers401 | GetApiV1SearchUsers403 | GetApiV1SearchUsers429>>(
+ params: GetApiV1SearchUsersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1SearchUsers>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1SearchUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search accounts, newest first */
+export function useGetApiV1SearchUsers<TData = Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError = ErrorType<GetApiV1SearchUsers400 | GetApiV1SearchUsers401 | GetApiV1SearchUsers403 | GetApiV1SearchUsers429>>(
+ params: GetApiV1SearchUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1SearchUsers>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1SearchUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search accounts, newest first */
+export function useGetApiV1SearchUsers<TData = Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError = ErrorType<GetApiV1SearchUsers400 | GetApiV1SearchUsers401 | GetApiV1SearchUsers403 | GetApiV1SearchUsers429>>(
+ params: GetApiV1SearchUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search accounts, newest first */
+export function useGetApiV1SearchUsers<TData = Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError = ErrorType<GetApiV1SearchUsers400 | GetApiV1SearchUsers401 | GetApiV1SearchUsers403 | GetApiV1SearchUsers429>>(
+ params: GetApiV1SearchUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchUsers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1SearchUsersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetApiV1SearchPostsUrl = (params: GetApiV1SearchPostsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/search/posts?${stringifiedParams}` : `/api/v1/search/posts`
+}
+
+/**
+ * @summary Search posts, newest first
+ */
+export const getApiV1SearchPosts = async (params: GetApiV1SearchPostsParams, options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1SearchPosts200> => {
+
+  return restFetch<GetApiV1SearchPosts200>(getGetApiV1SearchPostsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1SearchPostsQueryKey = (params?: GetApiV1SearchPostsParams,) => {
+    return [
+    `/api/v1/search/posts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiV1SearchPostsQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError = ErrorType<GetApiV1SearchPosts400 | GetApiV1SearchPosts401 | GetApiV1SearchPosts403 | GetApiV1SearchPosts429>>(params: GetApiV1SearchPostsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1SearchPostsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1SearchPosts>>> = ({ signal }) => getApiV1SearchPosts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1SearchPostsQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1SearchPosts>>>
+export type GetApiV1SearchPostsQueryError = ErrorType<GetApiV1SearchPosts400 | GetApiV1SearchPosts401 | GetApiV1SearchPosts403 | GetApiV1SearchPosts429>
+
+
+/** @summary Search posts, newest first */
+export function useGetApiV1SearchPosts<TData = Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError = ErrorType<GetApiV1SearchPosts400 | GetApiV1SearchPosts401 | GetApiV1SearchPosts403 | GetApiV1SearchPosts429>>(
+ params: GetApiV1SearchPostsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1SearchPosts>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1SearchPosts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search posts, newest first */
+export function useGetApiV1SearchPosts<TData = Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError = ErrorType<GetApiV1SearchPosts400 | GetApiV1SearchPosts401 | GetApiV1SearchPosts403 | GetApiV1SearchPosts429>>(
+ params: GetApiV1SearchPostsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1SearchPosts>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1SearchPosts>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search posts, newest first */
+export function useGetApiV1SearchPosts<TData = Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError = ErrorType<GetApiV1SearchPosts400 | GetApiV1SearchPosts401 | GetApiV1SearchPosts403 | GetApiV1SearchPosts429>>(
+ params: GetApiV1SearchPostsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search posts, newest first */
+export function useGetApiV1SearchPosts<TData = Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError = ErrorType<GetApiV1SearchPosts400 | GetApiV1SearchPosts401 | GetApiV1SearchPosts403 | GetApiV1SearchPosts429>>(
+ params: GetApiV1SearchPostsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1SearchPosts>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1SearchPostsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 

@@ -5,7 +5,6 @@ import { moderationRouter } from "./routers/moderation.js";
 import { notificationRouter } from "./routers/notifications.js";
 import { pushRouter } from "./routers/push.js";
 import { postRouter } from "./routers/posts.js";
-import { searchRouter } from "./routers/search.js";
 import { userRouter } from "./routers/users.js";
 import { videoRouter } from "./videos.js";
 
@@ -17,7 +16,6 @@ export const appRouter = {
   }),
   post: postRouter,
   user: userRouter,
-  search: searchRouter,
   message: messageRouter,
   notification: notificationRouter,
   push: pushRouter,

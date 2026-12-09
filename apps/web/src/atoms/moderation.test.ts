@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // `unblockAtom`'s success sweep reads every cache prefix it invalidates
-// (`orpc.post.list.key()`, `orpc.search.*.key()`, …) — a fake that only stubs
-// `moderation` would leave those accessors undefined and the onSuccess would
-// throw, failing the mutation. The fake mirrors the full sweep surface.
+// (`orpc.post.list.key()`, the REST Search prefixes, …) — a fake that only
+// stubs `moderation` would leave the oRPC accessors undefined and the
+// onSuccess would throw, failing the mutation. The fake mirrors the full
+// oRPC sweep surface; Search keys are static prefixes.
 const fakeClient = {
   post: { list: vi.fn(), thread: vi.fn() },
-  search: { posts: vi.fn(), users: vi.fn(), typeahead: vi.fn() },
   user: { followers: vi.fn(), following: vi.fn(), byUsername: vi.fn() },
   moderation: {
     listBlocked: vi.fn(),
@@ -29,6 +29,11 @@ const fakeClient = {
 installTestOrpc(createTanstackQueryUtils(fakeClient));
 
 import { orpc, type BlockedUser } from "@/lib/orpc";
+import {
+  searchPostsQueryKeyPrefix,
+  searchTypeaheadQueryKeyPrefix,
+  searchUsersQueryKeyPrefix,
+} from "@/lib/query-definitions";
 import {
   appealReviewFamily,
   banUserAtom,
@@ -173,9 +178,9 @@ describe("moderation action cache sweeps", () => {
         orpc.moderation.auditLog.key(),
         orpc.post.list.key(),
         orpc.post.thread.key(),
-        orpc.search.posts.key(),
-        orpc.search.users.key(),
-        orpc.search.typeahead.key(),
+        searchPostsQueryKeyPrefix,
+        searchUsersQueryKeyPrefix,
+        searchTypeaheadQueryKeyPrefix,
         orpc.user.followers.key(),
         orpc.user.following.key(),
         orpc.user.byUsername.key(),
@@ -214,9 +219,9 @@ describe("moderation action cache sweeps", () => {
         orpc.moderation.team.key(),
         orpc.post.list.key(),
         orpc.post.thread.key(),
-        orpc.search.posts.key(),
-        orpc.search.users.key(),
-        orpc.search.typeahead.key(),
+        searchPostsQueryKeyPrefix,
+        searchUsersQueryKeyPrefix,
+        searchTypeaheadQueryKeyPrefix,
         orpc.user.followers.key(),
         orpc.user.following.key(),
         orpc.user.byUsername.key(),

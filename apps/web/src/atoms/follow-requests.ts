@@ -1,7 +1,7 @@
 import { atomWithInfiniteQuery, atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
-import { followRequestListQueryOptions } from "@/lib/query-definitions";
+import { followRequestListQueryOptions, searchUsersQueryKeyPrefix } from "@/lib/query-definitions";
 import { withdrawSuggestionRequest } from "@/lib/follow-cache";
 import { orpc } from "@/lib/orpc";
 
@@ -52,7 +52,7 @@ export const cancelFollowRequestAtom = atomWithMutation((get) => {
       // back to Follow, which lives under the same profile/list keys above.
       // The requester's own Following feed is unaffected (a request was never
       // a membership), so no feed invalidation is needed.
-      void queryClient.invalidateQueries({ queryKey: orpc.search.users.key() });
+      void queryClient.invalidateQueries({ queryKey: searchUsersQueryKeyPrefix });
       // A requested suggestion row flips back to Follow in place — patched,
       // not refetched, so the pinned Discover snapshot never moves.
       withdrawSuggestionRequest(queryClient, variables.targetId);

@@ -4,9 +4,11 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 
 // The mock mirrors the real client's procedure tree — the post-cache sweep in
-// `updatePostEverywhere` walks `orpc.post.list`/`orpc.search.posts` keys, and
-// the like×bookmark rollback test below needs the bookmark pair, so a missing
-// group here throws inside every like mutation.
+// `updatePostEverywhere` walks the `orpc.post.list` key, and the
+// like×bookmark rollback test below needs the bookmark pair, so a missing
+// group here throws inside every like mutation. Search is REST now, so its
+// keys are static prefixes. The REST transport is the seam (plan 005 step 3):
+// the atoms call the generated favorites pair, which calls `restFetch`.
 const fakeClient = {
   post: {
     like: vi.fn(),
@@ -16,13 +18,13 @@ const fakeClient = {
     list: vi.fn(),
     thread: vi.fn(),
   },
-  search: { typeahead: vi.fn(), users: vi.fn(), posts: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
 
 import { orpc, type Post, type PostListPage, type SearchPostsPage } from "@/lib/orpc";
 import { readCachedPost } from "@/lib/post-cache";
+import { searchPostsQueryOptions } from "@/lib/query-definitions";
 import { clearLikeFamilies, toggleLikeAtomFamily } from "@/atoms/like";
 import { toggleBookmarkAtomFamily } from "@/atoms/bookmark";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -194,7 +196,7 @@ describe("toggleLikeAtomFamily", () => {
     const queryClient = new QueryClient();
     store.set(queryClientAtom, queryClient);
     queryClient.setQueryData(
-      orpc.search.posts.key({ input: { q: "hello", limit: 20 } }),
+      searchPostsQueryOptions("hello").queryKey,
       searchPage([makePost({ id: "search-only-1", viewerHasLiked: true, likeCount: 9 })]),
     );
     fakeClient.post.like.mockClear();

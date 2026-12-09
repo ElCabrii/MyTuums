@@ -12,16 +12,14 @@ import { createDisplayVariant } from "@/lib/media";
 import { ProfileSection } from "@/components/settings/profile-section";
 import { m } from "@/paraglide/messages.js";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestClient, installTestOrpc, orpc, type SearchTypeahead } from "@/lib/orpc";
+import { installTestClient, installTestOrpc, type SearchTypeahead } from "@/lib/orpc";
+import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
 import { installTestDisplayVariant } from "@/lib/media";
 
 const fakeClient = {
   user: {
     uploadImage: vi.fn(() => Promise.resolve()),
     removeImage: vi.fn(() => Promise.resolve()),
-  },
-  search: {
-    typeahead: vi.fn(),
   },
 };
 
@@ -158,9 +156,8 @@ describe("ProfileSection", () => {
       games: [],
       posts: [],
     };
-    fakeClient.search.typeahead.mockResolvedValue(payload);
     const { queryClient } = await renderWithProviders(<ProfileSection />, { signedInAs: true });
-    queryClient.setQueryData(orpc.search.typeahead.queryKey({ input: { q: "al" } }), payload);
+    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
 
     const bio = screen.getByLabelText(m.auth_field_bio());
     fireEvent.change(bio, { target: { value: "@al", selectionStart: 3, selectionEnd: 3 } });

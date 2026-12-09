@@ -1,6 +1,7 @@
 import { call } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./router.js";
+import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import {
   contextFor,
   createTestUser,
@@ -216,21 +217,15 @@ describe("every group's main read projection", () => {
         username: alice.session.user.username!,
         viewerId: alice.id,
       }),
-      "search.typeahead": await call(
-        appRouter.search.typeahead,
-        { q: bob.session.user.username! },
-        { context: contextFor(alice) },
-      ),
-      "search.users": await call(
-        appRouter.search.users,
-        { q: bob.session.user.username! },
-        { context: contextFor(alice) },
-      ),
-      "search.posts": await call(
-        appRouter.search.posts,
-        { q: "seed post" },
-        { context: contextFor(alice) },
-      ),
+      "search.typeahead": await searchTypeahead(db, {
+        q: bob.session.user.username!,
+        viewerId: alice.id,
+      }),
+      "search.users": await searchUsers(db, {
+        q: bob.session.user.username!,
+        viewerId: alice.id,
+      }),
+      "search.posts": await searchPosts(db, { q: "seed post", viewerId: alice.id }),
       "notification.list": await call(
         appRouter.notification.list,
         {},

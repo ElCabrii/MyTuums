@@ -9,6 +9,7 @@ import {
   type UserListPage,
   type UserSummary,
 } from "@/lib/orpc";
+import { searchUsersQueryOptions } from "@/lib/query-definitions";
 import {
   patchFollowState,
   queryHoldsSuggestions,
@@ -110,7 +111,7 @@ describe("patchFollowState", () => {
 
   it("flips viewerIsFollowing on matching search.users rows, touching no counts", () => {
     const queryClient = new QueryClient();
-    const searchKey = orpc.search.users.key({ input: { q: "target", limit: 20 } });
+    const searchKey = searchUsersQueryOptions("target").queryKey;
     queryClient.setQueryData(
       searchKey,
       searchUsersPage([
@@ -223,7 +224,7 @@ describe("readCachedIsFollowing", () => {
   it("falls back to the search.users cache when the person appears only there", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(
-      orpc.search.users.key({ input: { q: "target", limit: 20 } }),
+      searchUsersQueryOptions("target").queryKey,
       searchUsersPage([
         makeSearchUser({ id: "target-1", username: "target", viewerIsFollowing: true }),
       ]),
@@ -403,7 +404,7 @@ describe("reconcileFollow", () => {
     // A stale, contradictory search entry — the suggestion row must win its
     // own rollback.
     queryClient.setQueryData(
-      orpc.search.users.key({ input: { q: "target", limit: 20 } }),
+      searchUsersQueryOptions("target").queryKey,
       searchUsersPage([
         makeSearchUser({ id: "target-1", username: "target", viewerIsFollowing: true }),
       ]),

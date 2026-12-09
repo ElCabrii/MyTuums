@@ -54,13 +54,7 @@ describe("the central NUL input check", () => {
   });
 
   it("names exactly the procedures that keep D1's no-match answer for a NUL query", () => {
-    expect(NUL_QUERY_PROCEDURES).toEqual([
-      "search.typeahead",
-      "search.users",
-      "search.posts",
-      "post.list",
-      "moderation.searchUsers",
-    ]);
+    expect(NUL_QUERY_PROCEDURES).toEqual(["post.list", "moderation.searchUsers"]);
   });
 
   it("refuses a NUL on every base", async () => {

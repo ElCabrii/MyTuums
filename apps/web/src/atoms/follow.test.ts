@@ -12,10 +12,6 @@ const fakeClient = {
     following: vi.fn(),
   },
   post: { list: vi.fn() },
-  // The follow-cache sweep now also walks `orpc.search.users.key()`, so a
-  // missing group here throws inside every follow mutation — mirroring the
-  // `search` group like.test.ts already carries.
-  search: { typeahead: vi.fn(), users: vi.fn(), posts: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
@@ -30,9 +26,6 @@ beforeEach(() => {
   fakeClient.user.followers.mockReset();
   fakeClient.user.following.mockReset();
   fakeClient.post.list.mockReset();
-  fakeClient.search.typeahead.mockReset();
-  fakeClient.search.users.mockReset();
-  fakeClient.search.posts.mockReset();
 });
 
 import {
@@ -44,7 +37,7 @@ import {
   type UserSummary,
 } from "@/lib/orpc";
 import { readCachedIsFollowing } from "@/lib/follow-cache";
-import { postListQueryOptions } from "@/lib/query-definitions";
+import { postListQueryOptions, searchUsersQueryOptions } from "@/lib/query-definitions";
 import { clearFollowFamilies, toggleFollowAtomFamily } from "@/atoms/follow";
 import { sessionAtom } from "@/atoms/session";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -252,7 +245,7 @@ describe("toggleFollowAtomFamily", () => {
       isPending: false,
     } as never);
     queryClient.setQueryData(
-      orpc.search.users.key({ input: { q: "target", limit: 20 } }),
+      searchUsersQueryOptions("target").queryKey,
       searchUsersPage([
         makeSearchUser({ id: "target-1", username: "target", viewerIsFollowing: true }),
       ]),
@@ -406,7 +399,7 @@ describe("toggleFollowAtomFamily", () => {
     );
     fakeClient.user.follow.mockImplementation(() => new Promise(() => {}));
 
-    const searchKey = orpc.search.users.key({ input: { q: "target", limit: 20 } });
+    const searchKey = searchUsersQueryOptions("target").queryKey;
     let resolveStaleRefetch!: (page: InfiniteData<SearchUsersPage>) => void;
     const staleRefetch = new Promise<InfiniteData<SearchUsersPage>>((resolve) => {
       resolveStaleRefetch = resolve;

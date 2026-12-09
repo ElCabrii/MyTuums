@@ -1,10 +1,11 @@
-import { closeDb } from "./testing/runtime.js";
+import { closeDb, db } from "./testing/runtime.js";
 import { call } from "@orpc/server";
 
 import { follow, post, user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./router.js";
+import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import {
   anonContext,
   contextFor,
@@ -82,12 +83,8 @@ describe("a live suspension makes the author invisible everywhere", () => {
       call(appRouter.post.unlike, { postId: alicePosts[0].id }, { context: contextFor(bob) }),
     ).resolves.toMatchObject({ viewerHasLiked: false, likeCount: 0 });
 
-    const searchPosts = await call(
-      appRouter.search.posts,
-      { q: "vis-search-tag" },
-      { context: contextFor(bob) },
-    );
-    expect(searchPosts.items).toHaveLength(0);
+    const searchResults = await searchPosts(db, { q: "vis-search-tag", viewerId: bob.id });
+    expect(searchResults.items).toHaveLength(0);
   });
 
   it("drops them from the following feed — their own posts stay put", async () => {
@@ -114,17 +111,9 @@ describe("a live suspension makes the author invisible everywhere", () => {
     const bob = await createTestUser({ username: "visfinder" });
     await setUserBan(alice.id, { reason: "spam", expiresAt: new Date(Date.now() + 3_600_000) });
 
-    const results = await call(
-      appRouter.search.users,
-      { q: "vishidden" },
-      { context: contextFor(bob) },
-    );
+    const results = await searchUsers(db, { q: "vishidden", viewerId: bob.id });
     expect(results.items).toHaveLength(0);
-    const typeahead = await call(
-      appRouter.search.typeahead,
-      { q: "vishidden" },
-      { context: contextFor(bob) },
-    );
+    const typeahead = await searchTypeahead(db, { q: "vishidden", viewerId: bob.id });
     expect(typeahead.users).toHaveLength(0);
   });
 
@@ -221,11 +210,7 @@ describe("byUsername and the suspension stub", () => {
     );
     expect(profile.suspended).toBe(false);
 
-    const results = await call(
-      appRouter.search.users,
-      { q: "visexposed" },
-      { context: contextFor(bob) },
-    );
+    const results = await searchUsers(db, { q: "visexposed", viewerId: bob.id });
     expect(results.items.map((u) => u.id)).toContain(alice.id);
   });
 

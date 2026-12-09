@@ -12,11 +12,16 @@ import {
   type AppErrorCode,
 } from "../errors.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "../games.js";
+import type { PostAttachment } from "../post-media.js";
 import { RATE_LIMITS } from "../rate-limit.js";
+import { searchPosts, searchTypeahead, searchUsers } from "../search.js";
 import {
   gameBySlugRoute,
   listGamesRoute,
   meFavoriteGamesRoute,
+  searchPostsRoute,
+  searchTypeaheadRoute,
+  searchUsersRoute,
   setFavoriteRoute,
   unsetFavoriteRoute,
   userFavoriteGamesRoute,
@@ -118,6 +123,117 @@ export function restOnError(error: Error, c: HonoContext<RestEnv>) {
     { error: { code: "INTERNAL_SERVER_ERROR" as const, message: "Internal server error." } },
     500,
   );
+}
+
+/** The search row shapes the handlers project; derived, never redeclared. */
+type SearchUser = Awaited<ReturnType<typeof searchUsers>>["items"][number];
+type SearchPost = Awaited<ReturnType<typeof searchPosts>>["items"][number];
+type PreviewAuthor = NonNullable<SearchPost["parent"]>["author"];
+
+/** The account card: every `publicUserColumns` field plus the viewer's state. */
+function wireSearchUser(item: SearchUser) {
+  return {
+    id: item.id,
+    name: item.name,
+    username: item.username,
+    displayUsername: item.displayUsername,
+    image: item.image,
+    bio: item.bio,
+    bannerImage: item.bannerImage,
+    createdAt: item.createdAt.toISOString(),
+    isPrivate: item.isPrivate,
+    viewerIsFollowing: item.viewerIsFollowing,
+    hasRequested: item.hasRequested,
+  };
+}
+
+function wirePreviewAuthor(author: PreviewAuthor) {
+  return {
+    id: author.id,
+    name: author.name,
+    username: author.username,
+    displayUsername: author.displayUsername,
+    image: author.image,
+  };
+}
+
+function wireAttachment(attachment: PostAttachment) {
+  const wire = {
+    id: attachment.id,
+    url: attachment.url,
+    position: attachment.position,
+    contentType: attachment.contentType,
+    byteSize: attachment.byteSize,
+    width: attachment.width,
+    height: attachment.height,
+  };
+  const video = attachment.video;
+  return video
+    ? {
+        ...wire,
+        video: {
+          duration: video.duration,
+          posterUrl: video.posterUrl,
+          previewUrl: video.previewUrl,
+          captionUrl: video.captionUrl,
+          captionLanguage: video.captionLanguage,
+        },
+      }
+    : wire;
+}
+
+/** One searched post, every projection field named, its dates as ISO text. */
+function wireSearchPost(item: SearchPost) {
+  return {
+    id: item.id,
+    content: item.content,
+    removed: item.removed,
+    deleted: item.deleted,
+    removedReason: item.removedReason,
+    unavailable: item.unavailable,
+    private: item.private,
+    createdAt: item.createdAt.toISOString(),
+    editedAt: item.editedAt?.toISOString() ?? null,
+    parentId: item.parentId,
+    parent: item.parent
+      ? {
+          id: item.parent.id,
+          excerpt: item.parent.excerpt,
+          truncated: item.parent.truncated,
+          removed: item.parent.removed,
+          author: wirePreviewAuthor(item.parent.author),
+        }
+      : null,
+    parentPrivate: item.parentPrivate,
+    quotedPostId: item.quotedPostId,
+    quoted: item.quoted
+      ? {
+          id: item.quoted.id,
+          content: item.quoted.content,
+          removed: item.quoted.removed,
+          deleted: item.quoted.deleted,
+          removedReason: item.quoted.removedReason,
+          attachments: item.quoted.attachments.map(wireAttachment),
+          author: wirePreviewAuthor(item.quoted.author),
+        }
+      : null,
+    quotedPrivate: item.quotedPrivate,
+    attachments: item.attachments.map(wireAttachment),
+    author: {
+      id: item.author.id,
+      name: item.author.name,
+      username: item.author.username,
+      displayUsername: item.author.displayUsername,
+      image: item.author.image,
+    },
+    likeCount: item.likeCount,
+    replyCount: item.replyCount,
+    repostCount: item.repostCount,
+    viewerHasLiked: item.viewerHasLiked,
+    viewerHasReposted: item.viewerHasReposted,
+    viewerHasBookmarked: item.viewerHasBookmarked,
+    repostedBy: null,
+  };
 }
 
 export function createRestApp() {
@@ -286,6 +402,69 @@ export function createRestApp() {
         slug: result.slug,
         favoriteCount: result.favoriteCount,
         viewerHasFavoritedGame: result.viewerHasFavoritedGame,
+      },
+      200,
+    );
+  });
+
+  /** The search gates: no `noNulInput` — search answers a NUL in `q` with no rows. */
+  const protectedSearch = [
+    requireSignedIn(),
+    refuseBanned(),
+    requireLegalConsent(),
+    requireOnboarding(),
+    rateLimit(RATE_LIMITS.search),
+  ];
+
+  app.openapi({ ...searchTypeaheadRoute, middleware: protectedSearch }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { q } = c.req.valid("query");
+    const result = await searchTypeahead(c.get("services").db, { q, viewerId: user.id });
+    return c.json(
+      {
+        users: result.users.map(wireSearchUser),
+        games: result.games.map((game) => ({
+          slug: game.slug,
+          hashtagKey: game.hashtagKey,
+          name: game.name,
+          coverMediaPath: game.coverMediaPath,
+          firstReleaseYear: game.firstReleaseYear,
+        })),
+        posts: [],
+      },
+      200,
+    );
+  });
+
+  app.openapi({ ...searchUsersRoute, middleware: protectedSearch }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { q, cursor, limit } = c.req.valid("query");
+    const page = await searchUsers(c.get("services").db, {
+      q,
+      cursor,
+      limit,
+      viewerId: user.id,
+    });
+    return c.json({ items: page.items.map(wireSearchUser), nextCursor: page.nextCursor }, 200);
+  });
+
+  app.openapi({ ...searchPostsRoute, middleware: protectedSearch }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { q, cursor, limit } = c.req.valid("query");
+    const page = await searchPosts(c.get("services").db, {
+      q,
+      cursor,
+      limit,
+      viewerId: user.id,
+    });
+    return c.json(
+      {
+        items: page.items.map(wireSearchPost),
+        nextCursor: page.nextCursor,
+        gameMentions: page.gameMentions,
       },
       200,
     );

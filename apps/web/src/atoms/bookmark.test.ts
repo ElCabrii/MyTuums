@@ -4,8 +4,9 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import { InfiniteQueryObserver, QueryClient, type InfiniteData } from "@tanstack/react-query";
 
 // The mock mirrors the real client's procedure tree — the post-cache sweep in
-// `updatePostEverywhere` walks `orpc.post.list`/`orpc.search.posts` keys, so a
-// missing group here throws inside every bookmark mutation.
+// `updatePostEverywhere` walks the `orpc.post.list` key, so a missing group
+// here throws inside every bookmark mutation. Search is REST now, so its
+// keys are static prefixes.
 const fakeClient = {
   post: {
     bookmark: vi.fn(),
@@ -15,7 +16,6 @@ const fakeClient = {
     list: vi.fn(),
     thread: vi.fn(),
   },
-  search: { typeahead: vi.fn(), users: vi.fn(), posts: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));

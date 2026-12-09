@@ -12,15 +12,22 @@ import { infiniteQueryOptions, keepPreviousData } from "@tanstack/react-query";
 import { orpc, retryUnlessClientError } from "@/lib/orpc";
 import {
   getApiV1Games,
+  getApiV1SearchPosts,
+  getApiV1SearchUsers,
   getApiV1UsersUsernameFavoriteGames,
   getGetApiV1GamesQueryKey,
   getGetApiV1GamesSlugQueryOptions,
+  getGetApiV1SearchPostsQueryKey,
+  getGetApiV1SearchUsersQueryKey,
   getGetApiV1UsersUsernameFavoriteGamesQueryKey,
-} from "@/api/generated/games";
+} from "@/api/generated/api";
 import type {
   GetApiV1GamesParams,
+  GetApiV1SearchPostsParams,
+  GetApiV1SearchUsersParams,
   GetApiV1UsersUsernameFavoriteGamesParams,
 } from "@/api/generated/model";
+import { hydrateSearchPostsPage, hydrateSearchUsersPage } from "@/api/rest-dates";
 import { getLocale } from "@/paraglide/runtime.js";
 
 interface PostListInput {
@@ -37,11 +44,6 @@ interface PostListInput {
   cursor?: string;
   ranked?: boolean;
   snapshotId?: string;
-}
-interface PagedSearchInput {
-  q: string;
-  limit: number;
-  cursor?: string;
 }
 interface PagedUserListInput {
   username: string;
@@ -240,6 +242,15 @@ export const gameListQueryKeyPrefix = ["/api/v1/games"] as const;
 export const profileFavoritesQueryKeyPrefix = ["/api/v1/users"] as const;
 
 /**
+ * The REST key prefixes the visibility sweeps invalidate (plan 005 step 3):
+ * the generated Search keys start with the route path, so the bare path
+ * matches every page and every query string.
+ */
+export const searchTypeaheadQueryKeyPrefix = ["/api/v1/search/typeahead"] as const;
+export const searchUsersQueryKeyPrefix = ["/api/v1/search/users"] as const;
+export const searchPostsQueryKeyPrefix = ["/api/v1/search/posts"] as const;
+
+/**
  * One game's public page. `retryUnlessClientError` because a NOT_FOUND slug
  * is a client error — retrying it would just ask again for a game that is
  * not there.
@@ -346,15 +357,14 @@ export function userListQueryOptions(username: string, direction: FollowDirectio
 
 export function searchUsersQueryOptions(q: string) {
   const normalized = q.trim();
+  const params: GetApiV1SearchUsersParams = { q: normalized, limit: SEARCH_PAGE_SIZE };
   return {
-    ...orpc.search.users.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedSearchInput = {
-          q: normalized,
-          limit: SEARCH_PAGE_SIZE,
-        };
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: getGetApiV1SearchUsersQueryKey(params),
+      queryFn: ({ pageParam, signal }) => {
+        const input: GetApiV1SearchUsersParams = { ...params };
+        if (pageParam) input.cursor = pageParam;
+        return getApiV1SearchUsers(input, { signal }).then(hydrateSearchUsersPage);
       },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
@@ -372,15 +382,14 @@ export function searchUsersQueryOptions(q: string) {
 
 export function searchPostsQueryOptions(q: string) {
   const normalized = q.trim();
+  const params: GetApiV1SearchPostsParams = { q: normalized, limit: SEARCH_PAGE_SIZE };
   return {
-    ...orpc.search.posts.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedSearchInput = {
-          q: normalized,
-          limit: SEARCH_PAGE_SIZE,
-        };
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: getGetApiV1SearchPostsQueryKey(params),
+      queryFn: ({ pageParam, signal }) => {
+        const input: GetApiV1SearchPostsParams = { ...params };
+        if (pageParam) input.cursor = pageParam;
+        return getApiV1SearchPosts(input, { signal }).then(hydrateSearchPostsPage);
       },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.

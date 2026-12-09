@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { extractHashtagKeys, gameMentionsFor } from "./games.js";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
 import { appRouter } from "./router.js";
+import { searchPosts } from "./search.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 
 /**
@@ -139,12 +140,8 @@ describe("the map on post payloads", () => {
     expect(replies.gameMentions).toEqual({ doom: "game-doom" });
   });
 
-  it("rides search.posts", async () => {
-    const results = await call(
-      appRouter.search.posts,
-      { q: "weekend" },
-      { context: contextFor(author) },
-    );
+  it("rides the post search route", async () => {
+    const results = await searchPosts(db, { q: "weekend", viewerId: author.id });
     expect(results.items.map((item) => item.id)).toContain(doomPostId);
     expect(results.gameMentions).toEqual({ doom: "game-doom" });
   });

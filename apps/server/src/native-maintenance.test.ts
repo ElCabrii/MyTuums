@@ -139,7 +139,6 @@ describe("maintenance mode on Postgres", () => {
     for (const [procedure, body] of [
       ["me", {}],
       ["post/list", { feed: "global" }],
-      ["search/typeahead", { q: "nothing-matches-this" }],
       ["notification/list", {}],
       ["message/conversations", {}],
     ] as const) {
@@ -229,9 +228,6 @@ describe("maintenance mode on Postgres", () => {
       ["user/followers", { username: me.username }],
       ["user/following", { username: me.username }],
       ["user/followRequest/list", {}],
-      ["search/typeahead", { q: "maint" }],
-      ["search/users", { q: "maint" }],
-      ["search/posts", { q: "maint" }],
       ["notification/list", {}],
       ["notification/unreadCount", {}],
       ["message/conversations", {}],
@@ -265,6 +261,9 @@ describe("maintenance mode on Postgres", () => {
       "/api/v1/games",
       "/api/v1/me/favorite-games",
       `/api/v1/users/${me.username}/favorite-games`,
+      "/api/v1/search/typeahead?q=pg",
+      "/api/v1/search/users?q=pg",
+      "/api/v1/search/posts?q=pg",
       "/events/messages",
       "/live",
       "/health",

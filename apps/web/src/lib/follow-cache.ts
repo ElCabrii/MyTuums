@@ -7,6 +7,7 @@ import {
   type UserListPage,
 } from "@/lib/orpc";
 import { getPageRanking } from "@/lib/ranking";
+import { searchUsersQueryKeyPrefix } from "@/lib/query-definitions";
 
 /** What `follow`/`unfollow` return: the person's id and the authoritative follow state. */
 export interface FollowResult {
@@ -37,7 +38,7 @@ export const FOLLOW_CACHE_KEYS = [
   orpc.user.byUsername.key(),
   orpc.user.followers.key(),
   orpc.user.following.key(),
-  orpc.search.users.key(),
+  searchUsersQueryKeyPrefix,
 ];
 
 /**
@@ -63,7 +64,7 @@ export function readCachedIsFollowing(queryClient: QueryClient, userId: string):
   if (fromList) return fromList.viewerIsFollowing;
 
   const fromSearch = queryClient
-    .getQueriesData<InfiniteData<SearchUsersPage>>({ queryKey: orpc.search.users.key() })
+    .getQueriesData<InfiniteData<SearchUsersPage>>({ queryKey: searchUsersQueryKeyPrefix })
     .flatMap(([, data]) => data?.pages ?? [])
     .flatMap((page) => page.items)
     .find((item) => item.id === userId)?.viewerIsFollowing;
@@ -127,7 +128,7 @@ function setFollowFlagInSearchCaches(
   viewerIsFollowing: boolean,
 ): void {
   queryClient.setQueriesData<InfiniteData<SearchUsersPage>>(
-    { queryKey: orpc.search.users.key() },
+    { queryKey: searchUsersQueryKeyPrefix },
     (cached) =>
       cached
         ? {
@@ -534,7 +535,7 @@ export function reconcileFollow(queryClient: QueryClient, result: FollowResult):
       );
     }
     queryClient.setQueriesData<InfiniteData<SearchUsersPage>>(
-      { queryKey: orpc.search.users.key() },
+      { queryKey: searchUsersQueryKeyPrefix },
       (cached) =>
         cached
           ? {
