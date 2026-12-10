@@ -2,8 +2,6 @@ import { RATE_LIMITS } from "./rate-limit.js";
 import { protectedProcedure, rateLimit } from "./procedures.js";
 import { messageRouter } from "./routers/messages.js";
 import { moderationRouter } from "./routers/moderation.js";
-import { notificationRouter } from "./routers/notifications.js";
-import { pushRouter } from "./routers/push.js";
 import { postRouter } from "./routers/posts.js";
 import { userRouter } from "./routers/users.js";
 import { videoRouter } from "./videos.js";
@@ -17,8 +15,6 @@ export const appRouter = {
   post: postRouter,
   user: userRouter,
   message: messageRouter,
-  notification: notificationRouter,
-  push: pushRouter,
   moderation: moderationRouter,
   video: videoRouter,
 };

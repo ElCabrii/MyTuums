@@ -171,8 +171,6 @@ The router's top-level groups:
 - `post` — `create`, `edit`, `delete`, `list` (feeds, replies, profile and bookmark modes), `thread`, `linkCard`, and the idempotent `like`/`unlike`, `repost`/`unrepost`, `bookmark`/`unbookmark` pairs
 - `video` — native Stream begin/status/finish/cancel and author-only pending submissions
 - `user` — `byUsername`, `uploadImage`, `removeImage`, `follow`, `unfollow`, `followers`, `following`, `followRequest`
-- `push` — session-bound browser notification status, subscribe and unsubscribe
-- `notification` — `list`, `unreadCount`, `markRead`, `delete`, `clearAll`
 - `message` — direct and group private messages: `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember`
 - `moderation` — reports, blocks, link-card purge, the queue and cases, the staff actions, the audit log, appeals
 
