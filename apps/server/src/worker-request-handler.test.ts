@@ -1070,6 +1070,147 @@ it("bounds /api/v1 bodies with the small-request cap in the REST error format", 
   expect(calls).toBe(0);
 });
 
+it("admits only a profile-image PUT above the small REST cap, after a session check", async () => {
+  let lookups = 0;
+  const received: number[] = [];
+  const handle = await fixture({
+    resolveSession: () => {
+      lookups += 1;
+      return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+    },
+    async handleRest(request) {
+      received.push((await request.arrayBuffer()).byteLength);
+      return Response.json({ route: "rest" });
+    },
+  });
+
+  // A small image PUT is not gated by the worker; the REST app checks it.
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: "{}",
+          headers: { "content-length": "2" },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(lookups).toBe(0);
+
+  // An upload-sized one is admitted with a live session, up to the RPC ceiling.
+  const large = "x".repeat(RPC_SMALL_BODY_BYTES + 1);
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: large,
+          headers: { ...sessionCookie, "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(lookups).toBe(1);
+  expect(received.at(-1)).toBe(large.length);
+
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/banner", {
+          method: "PUT",
+          body: "x".repeat(RPC_MAX_BODY_BYTES),
+          headers: { ...sessionCookie, "content-length": String(RPC_MAX_BODY_BYTES) },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/banner", {
+          method: "PUT",
+          body: "x",
+          headers: { ...sessionCookie, "content-length": String(RPC_MAX_BODY_BYTES + 1) },
+        }),
+      )
+    ).status,
+  ).toBe(413);
+
+  // Only PUT earns the large path: a DELETE image body stays small-capped.
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "DELETE",
+          body: large,
+          headers: { ...sessionCookie, "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(413);
+
+  // No session cookie and a stale session both refuse before dispatch.
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: large,
+          headers: { "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(401);
+  const stale = await fixture({ resolveSession: () => Promise.resolve({ kind: "anonymous" }) });
+  expect(
+    (
+      await stale(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: large,
+          headers: { ...sessionCookie, "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(401);
+});
+
+it("bounds simultaneous large REST uploads and releases the slot after failure", async () => {
+  let notifyStarted!: () => void;
+  let notifyFinished!: () => void;
+  const started = new Promise<void>((resolve) => {
+    notifyStarted = resolve;
+  });
+  const finish = new Promise<void>((resolve) => {
+    notifyFinished = resolve;
+  });
+  const handle = await fixture({
+    async handleRest(request) {
+      if ((await request.arrayBuffer()).byteLength > RPC_SMALL_BODY_BYTES) {
+        notifyStarted();
+        await finish;
+        throw new Error("synthetic upload failure");
+      }
+      return new Response("small rest");
+    },
+  });
+  const upload = () =>
+    request("/api/v1/me/images/avatar", {
+      method: "PUT",
+      body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+      headers: { ...sessionCookie, "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
+    });
+  const pending = handle(upload());
+  await started;
+  expect((await handle(upload())).status).toBe(503);
+  expect((await handle(request("/api/v1/me"))).status).toBe(200);
+  notifyFinished();
+  expect((await pending).status).toBe(500);
+  // The slot is free again after the failure.
+  expect((await handle(upload())).status).toBe(500);
+});
+
 it("hands media its key decoded once and otherwise exactly as sent", async () => {
   const seen: string[] = [];
   const ranges: (string | null)[] = [];

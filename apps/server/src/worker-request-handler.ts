@@ -434,12 +434,37 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
 
   // The REST surface (plan 004): same Access admission, request scope and
   // response headers as /rpc; the reserved-/api 404 below still catches
-  // every other /api path. Bodies carry the same small-request cap as /rpc.
+  // every other /api path. Only a profile-image PUT crosses the small-body
+  // cap; it shares /rpc's large-body session gate and concurrency slot.
   const serveRest = async (c: Context<HttpEnv>) => {
+    const request = c.req.raw;
     const declared = c.get("declared");
-    if (declared !== null && declared > RPC_SMALL_BODY_BYTES) return payloadTooLarge(c);
-    const bounded = await boundedRequest(c.req.raw, RPC_SMALL_BODY_BYTES);
-    return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
+    const profileImageUpload =
+      c.req.method === "PUT" && c.req.path.startsWith("/api/v1/me/images/");
+    if (!profileImageUpload) {
+      if (declared !== null && declared > RPC_SMALL_BODY_BYTES) return payloadTooLarge(c);
+      const bounded = await boundedRequest(request, RPC_SMALL_BODY_BYTES);
+      return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
+    }
+
+    if (declared !== null && declared > RPC_MAX_BODY_BYTES) return payloadTooLarge(c);
+    const unknownLength = request.body !== null && declared === null;
+    const large = unknownLength || (declared !== null && declared > RPC_SMALL_BODY_BYTES);
+    if (large) {
+      const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+      if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
+      if (largeRpcInFlight >= WORKER_LARGE_RPC_CAPACITY) return reply(503, "Server busy");
+      largeRpcInFlight += 1;
+    }
+    try {
+      const bounded = await boundedRequest(
+        request,
+        large ? RPC_MAX_BODY_BYTES : RPC_SMALL_BODY_BYTES,
+      );
+      return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
+    } finally {
+      if (large) largeRpcInFlight -= 1;
+    }
   };
   app.all("/api/v1", serveRest);
   app.all("/api/v1/*", serveRest);
