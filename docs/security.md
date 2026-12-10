@@ -507,7 +507,7 @@ Visibility filtering is centralised in `packages/api/src/visibility.ts` so
 banned, blocked or private content cannot leak through a surface that forgot
 to filter. A blocked profile reads as "no such user" — the same response as a handle that
 never existed, so the block itself does not leak. A banned profile resolves so
-the UI can show a suspension stub, but `user.byUsername` redacts its authored
+the UI can show a suspension stub, but `getProfileByUsername` redacts its authored
 profile fields, relationship counts and viewer relationship state first. A
 private profile still resolves for everyone so the client can render the
 locked notice; its posts, replies, follower/following lists, search rows and

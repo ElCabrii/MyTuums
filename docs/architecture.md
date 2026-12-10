@@ -169,10 +169,8 @@ The router's top-level groups:
 
 <!-- docs:check=router-groups -->
 
-- `me` — the caller's own session user
 - `post` — `create`, `edit`, `delete`, `list` (feeds, replies, profile and bookmark modes), `thread`, `linkCard`, and the idempotent `like`/`unlike`, `repost`/`unrepost`, `bookmark`/`unbookmark` pairs
 - `video` — native Stream begin/status/finish/cancel and author-only pending submissions
-- `user` — `byUsername`, `uploadImage`, `removeImage`, `follow`, `unfollow`, `followers`, `following`, `followRequest`
 - `message` — direct and group private messages: `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember`
 - `moderation` — reports, blocks, link-card purge, the queue and cases, the staff actions, the audit log, appeals
 
@@ -336,8 +334,8 @@ refuses to start without all three credential pairs. See [operations.md](operati
   metadata on purpose; post attachments cannot have any. The server still
   validates whatever arrives (`packages/api/src/post-image.ts`); the client
   pipeline is the cooperative path, not the boundary.
-- **Lifecycle.** `user.uploadImage` and `user.removeImage` are thin
-  procedures over `packages/api/src/profile-media.ts`, which owns the whole
+- **Lifecycle.** `PUT`/`DELETE /api/v1/me/images/{kind}` are thin
+  handlers over `packages/api/src/profile-media.ts`, which owns the whole
   avatar/banner lifecycle: register the immutable pair in a 30-minute upload
   intent, write both objects, then publish their references and consume the
   live intent in one Postgres transaction. Database triggers record the actual superseded
@@ -349,7 +347,7 @@ refuses to start without all three credential pairs. See [operations.md](operati
   pending and published image references; it also catches late writes after
   upload expiry. The jobs Worker's minute maintenance cleans expired intents and
   storage debt; its daily inventory reconciles the private R2 bucket.
-- **Upload.** `user.uploadImage` accepts bytes, sniffs the actual type rather
+- **Upload.** `PUT /api/v1/me/images/{kind}` accepts bytes, sniffs the actual type rather
   than trusting the declared one (`sniffImageType`), parses dimensions from the
   header (`packages/api/src/dimensions.ts`), and enforces per-slot byte and
   megapixel bounds. The display variant and the untouched original share one

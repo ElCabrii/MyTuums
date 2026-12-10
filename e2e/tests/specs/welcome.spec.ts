@@ -6,7 +6,7 @@ import { uniqueUser } from "../../support/users";
  *
  * A social sign-up produces a signed-in session with `user.username` null —
  * the `username` plugin does not populate it and has no auto-generation
- * option. This app keys every profile URL, follow list and `user.byUsername`
+ * option. This app keys every profile URL, follow list and `/api/v1/users/{username}`
  * lookup on that column, so such a session has no profile page, cannot be
  * followed, and used to fall through `header.tsx`'s `user && handle` branch
  * into rendering "Log in"/"Register" to someone already signed in.
