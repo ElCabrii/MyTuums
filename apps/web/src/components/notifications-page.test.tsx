@@ -8,7 +8,7 @@ import { renderWithProviders } from "@/test/render";
 import { NotificationsPage } from "@/components/notifications-page";
 import { m } from "@/paraglide/messages.js";
 
-type RestBody = Record<string, unknown>;
+type RestBody = object;
 // The page's data and mutations are REST now (plan 005 step 3), so the
 // transport seam answers the generated operations.
 const api = {

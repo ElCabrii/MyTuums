@@ -4,7 +4,7 @@ import { installTestRestFetch } from "@/api/rest-client";
 type RestCall = { url: string; method: string; signal?: AbortSignal };
 
 const calls: RestCall[] = [];
-type RestBody = Record<string, unknown>;
+type RestBody = object;
 // The notification surface is REST now (plan 005 step 3), so the transport
 // seam answers the generated operations instead of an oRPC fake procedure.
 const api = {
