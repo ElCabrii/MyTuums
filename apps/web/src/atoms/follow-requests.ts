@@ -1,7 +1,12 @@
 import { atomWithInfiniteQuery, atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
-import { followRequestListQueryOptions, searchUsersQueryKeyPrefix } from "@/lib/query-definitions";
+import {
+  followRequestListQueryOptions,
+  notificationUnreadCountQueryKeyPrefix,
+  notificationsQueryKeyPrefix,
+  searchUsersQueryKeyPrefix,
+} from "@/lib/query-definitions";
 import { withdrawSuggestionRequest } from "@/lib/follow-cache";
 import { orpc } from "@/lib/orpc";
 
@@ -16,8 +21,8 @@ export const followRequestListAtom = atomWithInfiniteQuery((get) => ({
 
 function invalidateRequestCaches(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: orpc.user.followRequest.list.key() });
-  void queryClient.invalidateQueries({ queryKey: orpc.notification.list.key() });
-  void queryClient.invalidateQueries({ queryKey: orpc.notification.unreadCount.key() });
+  void queryClient.invalidateQueries({ queryKey: notificationsQueryKeyPrefix });
+  void queryClient.invalidateQueries({ queryKey: notificationUnreadCountQueryKeyPrefix });
   // Accepting grows the viewer's followerCount; rejecting/cancelling moves
   // `hasRequested` on the other party's cached rows. Both are profile-shaped,
   // so refetch profiles rather than patching them — requests are rare.

@@ -13,6 +13,8 @@ import {
 import { closeDb, db } from "./testing/runtime.js";
 import { upsertGames } from "./games-sync.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "./games.js";
+import { listNotifications, unreadNotificationCount } from "./notifications.js";
+import { pushStatus } from "./push.js";
 import { user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -76,11 +78,7 @@ describe("messaging and notification projections", () => {
         { conversationId: sent.conversationId },
         { context: contextFor(alice) },
       ),
-      aliceNotifications: await call(
-        appRouter.notification.list,
-        { limit: 20 },
-        { context: contextFor(alice) },
-      ),
+      aliceNotifications: await listNotifications(db, { viewerId: alice.id, limit: 20 }),
     };
 
     // The fixtures must actually describe the other account, or the absence
@@ -226,17 +224,13 @@ describe("every group's main read projection", () => {
         viewerId: alice.id,
       }),
       "search.posts": await searchPosts(db, { q: "seed post", viewerId: alice.id }),
-      "notification.list": await call(
-        appRouter.notification.list,
-        {},
-        { context: contextFor(alice) },
-      ),
-      "notification.unreadCount": await call(
-        appRouter.notification.unreadCount,
-        {},
-        { context: contextFor(alice) },
-      ),
-      "push.status": await call(appRouter.push.status, {}, { context: contextFor(alice) }),
+      "notification.list": await listNotifications(db, { viewerId: alice.id }),
+      "notification.unreadCount": await unreadNotificationCount(db, alice.id),
+      "push.status": await pushStatus(db, {
+        viewerId: alice.id,
+        sessionId: alice.session.session.id,
+        publicKey: null,
+      }),
       "message.conversations": await call(
         appRouter.message.conversations,
         {},

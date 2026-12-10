@@ -1,17 +1,19 @@
-import { call } from "@orpc/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { moderationAction, notification, notificationLastSeen } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
 import {
-  contextFor,
   createTestUser,
   insertModerationAction,
   insertNotifications,
   truncateAll,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 import { pruneExpiredNotifications } from "./notification-retention.js";
+import {
+  listNotifications,
+  markNotificationsRead,
+  unreadNotificationCount,
+} from "./notifications.js";
 
 beforeEach(truncateAll);
 afterAll(truncateAll);
@@ -33,12 +35,10 @@ describe("D1 notification lifecycle", () => {
       ])
       .returning({ id: notification.id });
     const results = await Promise.all(
-      Array.from({ length: 6 }, () =>
-        call(appRouter.notification.markRead, {}, { context: contextFor(recipient) }),
-      ),
+      Array.from({ length: 6 }, () => markNotificationsRead(db, recipient.id)),
     );
     expect(results.map(({ read }) => read).sort()).toEqual([0, 0, 0, 0, 0, 1]);
-    const page = await call(appRouter.notification.list, {}, { context: contextFor(recipient) });
+    const page = await listNotifications(db, { viewerId: recipient.id });
     expect(page.items.map(({ id, read }) => ({ id, read }))).toEqual([
       { id: future.id, read: false },
       { id: current.id, read: true },
@@ -55,10 +55,8 @@ describe("D1 notification lifecycle", () => {
       { recipientId: recipient.id, type: "video_failed", videoId: crypto.randomUUID(), createdAt },
       { recipientId: recipient.id, type: "video_failed", videoId: crypto.randomUUID(), createdAt },
     ]);
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(recipient) }),
-    ).toEqual({ unreadCount: 4 });
-    const page = await call(appRouter.notification.list, {}, { context: contextFor(recipient) });
+    expect(await unreadNotificationCount(db, recipient.id)).toEqual({ unreadCount: 4 });
+    const page = await listNotifications(db, { viewerId: recipient.id });
     expect(page.items).toHaveLength(4);
     expect(
       page.items.filter(({ type }) => type === "video_failed").map(({ actor }) => actor),
@@ -95,7 +93,7 @@ describe("D1 notification lifecycle", () => {
         createdAt,
       })),
     );
-    await call(appRouter.notification.markRead, {}, { context: contextFor(recipient) });
+    await markNotificationsRead(db, recipient.id);
     const [cursor] = await db
       .select()
       .from(notificationLastSeen)
@@ -113,7 +111,7 @@ describe("D1 notification lifecycle", () => {
     expect(await pruneExpiredNotifications(db)).toEqual({ deletedCount: 250, hasMore: true });
     expect(await pruneExpiredNotifications(db)).toEqual({ deletedCount: 1, hasMore: false });
     expect(await pruneExpiredNotifications(db)).toEqual({ deletedCount: 0, hasMore: false });
-    const page = await call(appRouter.notification.list, {}, { context: contextFor(recipient) });
+    const page = await listNotifications(db, { viewerId: recipient.id });
     expect(page.items.map(({ id, read }) => ({ id, read }))).toEqual([
       { id: fresh.id, read: false },
       { id: retained.id, read: true },

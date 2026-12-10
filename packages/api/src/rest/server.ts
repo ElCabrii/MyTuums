@@ -12,18 +12,34 @@ import {
   type AppErrorCode,
 } from "../errors.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "../games.js";
+import {
+  clearNotifications,
+  deleteNotification,
+  listNotifications,
+  markNotificationsRead,
+  unreadNotificationCount,
+} from "../notifications.js";
 import type { PostAttachment } from "../post-media.js";
+import { pushStatus, subscribePush, unsubscribePush } from "../push.js";
 import { RATE_LIMITS } from "../rate-limit.js";
 import { searchPosts, searchTypeahead, searchUsers } from "../search.js";
 import {
+  clearNotificationsRoute,
+  deleteNotificationRoute,
   gameBySlugRoute,
   listGamesRoute,
+  listNotificationsRoute,
+  markNotificationsReadRoute,
   meFavoriteGamesRoute,
+  notificationUnreadCountRoute,
+  pushStatusRoute,
   searchPostsRoute,
   searchTypeaheadRoute,
   searchUsersRoute,
   setFavoriteRoute,
+  subscribePushRoute,
   unsetFavoriteRoute,
+  unsubscribePushRoute,
   userFavoriteGamesRoute,
 } from "./contract.js";
 import {
@@ -236,6 +252,40 @@ function wireSearchPost(item: SearchPost) {
   };
 }
 
+/** One notification row, every projection field named, its dates as ISO text. */
+type NotificationItem = Awaited<ReturnType<typeof listNotifications>>["items"][number];
+
+function wireNotification(item: NotificationItem) {
+  return {
+    id: item.id,
+    type: item.type,
+    read: item.read,
+    createdAt: item.createdAt.toISOString(),
+    postId: item.postId,
+    postContent: item.postContent,
+    postAttachments: item.postAttachments.map(wireAttachment),
+    actor: item.actor
+      ? {
+          id: item.actor.id,
+          name: item.actor.name,
+          username: item.actor.username,
+          displayUsername: item.actor.displayUsername,
+          image: item.actor.image,
+        }
+      : null,
+    action: item.action
+      ? {
+          code: item.action.code,
+          reason: item.action.reason,
+          targetType: item.action.targetType,
+          targetPostId: item.action.targetPostId,
+          targetUserId: item.action.targetUserId,
+        }
+      : null,
+    targetPostDeletedAt: item.targetPostDeletedAt?.toISOString() ?? null,
+  };
+}
+
 export function createRestApp() {
   const app = new OpenAPIHono<RestEnv>({
     defaultHook: (result) => {
@@ -317,6 +367,15 @@ export function createRestApp() {
     requireLegalConsent(),
     requireOnboarding(),
     rateLimit(RATE_LIMITS.read),
+    noNulInput(),
+  ];
+
+  const protectedMarkRead = [
+    requireSignedIn(),
+    refuseBanned(),
+    requireLegalConsent(),
+    requireOnboarding(),
+    rateLimit(RATE_LIMITS.markRead),
     noNulInput(),
   ];
 
@@ -468,6 +527,81 @@ export function createRestApp() {
       },
       200,
     );
+  });
+
+  app.openapi({ ...listNotificationsRoute, middleware: protectedRead }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { cursor, limit } = c.req.valid("query");
+    const page = await listNotifications(c.get("services").db, {
+      viewerId: user.id,
+      cursor,
+      limit,
+    });
+    return c.json({ items: page.items.map(wireNotification), nextCursor: page.nextCursor }, 200);
+  });
+
+  app.openapi({ ...notificationUnreadCountRoute, middleware: protectedRead }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { unreadCount } = await unreadNotificationCount(c.get("services").db, user.id);
+    return c.json({ unreadCount }, 200);
+  });
+
+  app.openapi({ ...markNotificationsReadRoute, middleware: protectedMarkRead }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { read } = await markNotificationsRead(c.get("services").db, user.id);
+    return c.json({ read }, 200);
+  });
+
+  app.openapi({ ...deleteNotificationRoute, middleware: protectedMarkRead }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { id } = c.req.valid("param");
+    const result = await deleteNotification(c.get("services").db, user.id, id);
+    return c.json({ success: result.success, id: result.id }, 200);
+  });
+
+  app.openapi({ ...clearNotificationsRoute, middleware: protectedMarkRead }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { deletedCount } = await clearNotifications(c.get("services").db, user.id);
+    return c.json({ deletedCount }, 200);
+  });
+
+  app.openapi({ ...pushStatusRoute, middleware: protectedRead }, async (c) => {
+    const user = c.get("user");
+    const session = c.get("session");
+    if (!user || !session) throw new AppError("UNAUTHORIZED");
+    const status = await pushStatus(c.get("services").db, {
+      viewerId: user.id,
+      sessionId: session.session.id,
+      publicKey: c.get("services").webPushPublicKey ?? null,
+    });
+    return c.json({ publicKey: status.publicKey, endpoint: status.endpoint }, 200);
+  });
+
+  app.openapi({ ...subscribePushRoute, middleware: protectedMarkRead }, async (c) => {
+    const user = c.get("user");
+    const session = c.get("session");
+    if (!user || !session) throw new AppError("UNAUTHORIZED");
+    const { endpoint, applicationServerKey } = c.req.valid("json");
+    const result = await subscribePush(c.get("services").db, {
+      userId: user.id,
+      sessionId: session.session.id,
+      publicKey: c.get("services").webPushPublicKey ?? null,
+      endpoint,
+      applicationServerKey,
+    });
+    return c.json({ enabled: result.enabled }, 200);
+  });
+
+  app.openapi({ ...unsubscribePushRoute, middleware: protectedMarkRead }, async (c) => {
+    const session = c.get("session");
+    if (!session) throw new AppError("UNAUTHORIZED");
+    const result = await unsubscribePush(c.get("services").db, session.session.id);
+    return c.json({ enabled: result.enabled }, 200);
   });
 
   // Unknown /api/v1 paths answer in the same error format, not the SPA's 404.

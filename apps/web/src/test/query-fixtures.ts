@@ -22,7 +22,7 @@ import {
   gameQueryOptions,
   moderationCaseQueryOptions,
   moderationQueueQueryOptions,
-  notificationsQueryOptions,
+  notificationsListQueryOptions,
   postListQueryOptions,
   type PostFeedParams,
   profileQueryOptions,
@@ -31,7 +31,7 @@ import {
   teamQueryOptions,
   teamSearchQueryOptions,
   threadQueryOptions,
-  unreadCountQueryOptions,
+  unreadNotificationCountQueryOptions,
   userListQueryOptions,
 } from "@/lib/query-definitions";
 
@@ -143,10 +143,12 @@ export function queryFixtures(queryClient: QueryClient) {
     },
     notifications: {
       data(pages: NotificationListPage[]): void {
-        seedPages(queryClient, notificationsQueryOptions().queryKey, pages);
+        seedPages(queryClient, notificationsListQueryOptions().queryKey, pages);
       },
       unreadCount(count: number): void {
-        queryClient.setQueryData(unreadCountQueryOptions().queryKey, { unreadCount: count });
+        queryClient.setQueryData(unreadNotificationCountQueryOptions().queryKey, {
+          unreadCount: count,
+        });
       },
     },
     query: {

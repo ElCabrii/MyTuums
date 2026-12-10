@@ -1,4 +1,11 @@
-import { closeDb } from "./testing/runtime.js";
+import { closeDb, db } from "./testing/runtime.js";
+import {
+  clearNotifications,
+  deleteNotification,
+  listNotifications,
+  markNotificationsRead,
+  unreadNotificationCount,
+} from "./notifications.js";
 import { call } from "@orpc/server";
 import { randomUUID } from "node:crypto";
 
@@ -44,7 +51,7 @@ async function staffUser(): Promise<TestUser> {
 
 /** The caller's notifications through the list procedure — the surface under test. */
 function listFor(viewer: TestUser, cursor?: string, limit = 20) {
-  return call(appRouter.notification.list, { cursor, limit }, { context: contextFor(viewer) });
+  return listNotifications(db, { viewerId: viewer.id, cursor, limit });
 }
 
 describe("notification writes (issue #259)", () => {
@@ -68,9 +75,7 @@ describe("notification writes (issue #259)", () => {
     });
     // The preview (issue #281): the liked post's own words.
     expect(page.items[0].postContent).toMatch(/^seed post 0 /);
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 1,
     });
   });
@@ -81,9 +86,7 @@ describe("notification writes (issue #259)", () => {
 
     await call(appRouter.post.like, { postId: target.id }, { context: contextFor(author) });
 
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
     });
     expect((await listFor(author)).items).toHaveLength(0);
@@ -121,9 +124,7 @@ describe("notification writes (issue #259)", () => {
 
     // The self-reply created no row at all: the author's count is 1 (the
     // other person's reply), not 2.
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 1,
     });
   });
@@ -150,9 +151,7 @@ describe("notification writes (issue #259)", () => {
       postAttachments: [],
     });
     expect(page.items[0].postContent).toMatch(/^seed post 0 /);
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 1,
     });
   });
@@ -181,9 +180,7 @@ describe("notification writes (issue #259)", () => {
     // Allowed — amplifying your own post — and silent, like a self-like.
     await call(appRouter.post.repost, { postId: target.id }, { context: contextFor(author) });
 
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
     });
     expect((await listFor(author)).items).toHaveLength(0);
@@ -219,9 +216,7 @@ describe("notification writes (issue #259)", () => {
       postAttachments: [],
     });
     // The self-quote created no row: one notice, not two.
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 1,
     });
   });
@@ -263,9 +258,7 @@ describe("notification writes (issue #259)", () => {
 
     // One tick for the burst, but both rows are on the page and both are
     // unread — the damper counts ticks, it never rewrites read state.
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 1,
     });
     const burst = await listFor(author);
@@ -278,18 +271,14 @@ describe("notification writes (issue #259)", () => {
       { content: "a burst reply", parentId: first.id },
       { context: contextFor(liker) },
     );
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 2,
     });
 
     // The next minute is a new bucket: the same actor's next like ticks
     // again without anyone touching the rows.
     await call(appRouter.post.like, { postId: third.id }, { context: contextFor(liker) });
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 3,
     });
     // Nothing was lost and nothing was quietly read: every event the burst
@@ -332,9 +321,7 @@ describe("notification writes (issue #259)", () => {
     const [target] = await seedPosts(author.id, 1);
 
     await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 1,
     });
 
@@ -348,9 +335,7 @@ describe("notification writes (issue #259)", () => {
 
     // Surfacing: the pre-block notice no longer renders for the recipient,
     // and the badge cannot show a number the page would not clear.
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
     });
     expect((await listFor(author)).items).toHaveLength(0);
@@ -381,9 +366,7 @@ describe("notification writes (issue #259)", () => {
     );
     expect((await listFor(author)).items).toHaveLength(0);
     // The badge cannot show a number the page behind it would not clear.
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
     });
 
@@ -542,23 +525,19 @@ describe("notification reads (issue #259)", () => {
     const [a, b] = await seedPosts(author.id, 2);
     await call(appRouter.post.like, { postId: a.id }, { context: contextFor(firstLiker) });
     await call(appRouter.post.like, { postId: b.id }, { context: contextFor(secondLiker) });
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 2,
     });
 
-    const first = await call(appRouter.notification.markRead, {}, { context: contextFor(author) });
+    const first = await markNotificationsRead(db, author.id);
     expect(first).toEqual({ read: 2 });
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
     });
     expect((await listFor(author)).items.every((item) => item.read)).toBe(true);
 
     // Idempotent: repeating states the same end state.
-    const second = await call(appRouter.notification.markRead, {}, { context: contextFor(author) });
+    const second = await markNotificationsRead(db, author.id);
     expect(second).toEqual({ read: 0 });
   });
 
@@ -568,7 +547,7 @@ describe("notification reads (issue #259)", () => {
     const [target] = await seedPosts(author.id, 1);
 
     await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
-    await call(appRouter.notification.markRead, {}, { context: contextFor(author) });
+    await markNotificationsRead(db, author.id);
 
     // Simulate an existing cursor ahead of the current database clock. A
     // blind replacement would move it backwards and resurrect read rows.
@@ -581,7 +560,7 @@ describe("notification reads (issue #259)", () => {
       .from(notificationLastSeen)
       .where(eq(notificationLastSeen.recipientId, author.id));
 
-    await call(appRouter.notification.markRead, {}, { context: contextFor(author) });
+    await markNotificationsRead(db, author.id);
 
     const [after] = await author.context.db
       .select({ seenAt: notificationLastSeen.seenAt })
@@ -601,9 +580,7 @@ describe("notification reads (issue #259)", () => {
     await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
 
     expect((await listFor(other)).items).toHaveLength(0);
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(other) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, other.id)).toEqual({
       unreadCount: 0,
     });
   });
@@ -615,10 +592,8 @@ describe("notification reads (issue #259)", () => {
     const [a, b] = await seedPosts(author.id, 2);
 
     await call(appRouter.post.like, { postId: a.id }, { context: contextFor(firstLiker) });
-    await call(appRouter.notification.markRead, {}, { context: contextFor(author) });
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    await markNotificationsRead(db, author.id);
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
     });
 
@@ -626,9 +601,7 @@ describe("notification reads (issue #259)", () => {
     await call(appRouter.post.like, { postId: b.id }, { context: contextFor(lateLiker) });
     const page = await listFor(author);
     expect(page.items.map((item) => item.read)).toEqual([false, true]);
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 1,
     });
   });
@@ -649,9 +622,7 @@ describe("notification reads (issue #259)", () => {
     const page = await listFor(author);
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({ postId: fresh.id });
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 1,
     });
   });
@@ -667,17 +638,11 @@ describe("notification deletion (issue #330)", () => {
     const before = await listFor(author);
     expect(before.items).toHaveLength(1);
 
-    const result = await call(
-      appRouter.notification.delete,
-      { id: before.items[0].id },
-      { context: contextFor(author) },
-    );
+    const result = await deleteNotification(db, author.id, before.items[0].id);
     expect(result).toEqual({ success: true, id: before.items[0].id });
 
     expect((await listFor(author)).items).toHaveLength(0);
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
     });
   });
@@ -691,18 +656,16 @@ describe("notification deletion (issue #330)", () => {
     await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
     const [{ id }] = (await listFor(author)).items;
 
-    await expect(
-      call(appRouter.notification.delete, { id }, { context: contextFor(other) }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(deleteNotification(db, other.id, id)).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect((await listFor(author)).items).toHaveLength(1);
   });
 
   it("deleting an unknown notification is NOT_FOUND", async () => {
     const viewer = await createTestUser();
 
-    await expect(
-      call(appRouter.notification.delete, { id: randomUUID() }, { context: contextFor(viewer) }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(deleteNotification(db, viewer.id, randomUUID())).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 
   it("deleting one of two unread notifications leaves the badge at one", async () => {
@@ -713,23 +676,15 @@ describe("notification deletion (issue #330)", () => {
 
     await call(appRouter.post.like, { postId: a.id }, { context: contextFor(firstLiker) });
     await call(appRouter.post.like, { postId: b.id }, { context: contextFor(secondLiker) });
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 2,
     });
 
     const page = await listFor(author);
-    await call(
-      appRouter.notification.delete,
-      { id: page.items[0].id },
-      { context: contextFor(author) },
-    );
+    await deleteNotification(db, author.id, page.items[0].id);
 
     expect((await listFor(author)).items).toHaveLength(1);
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 1,
     });
   });
@@ -744,17 +699,11 @@ describe("notification deletion (issue #330)", () => {
     await call(appRouter.post.like, { postId: mine.id }, { context: contextFor(liker) });
     await call(appRouter.post.like, { postId: theirs.id }, { context: contextFor(liker) });
 
-    const cleared = await call(
-      appRouter.notification.clearAll,
-      {},
-      { context: contextFor(author) },
-    );
+    const cleared = await clearNotifications(db, author.id);
     expect(cleared).toEqual({ deletedCount: 1 });
 
     expect((await listFor(author)).items).toHaveLength(0);
-    expect(
-      await call(appRouter.notification.unreadCount, {}, { context: contextFor(author) }),
-    ).toEqual({
+    expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
     });
     // The other recipient's inbox is untouched.
@@ -764,8 +713,6 @@ describe("notification deletion (issue #330)", () => {
   it("clearAll on an empty inbox reports zero", async () => {
     const viewer = await createTestUser();
 
-    await expect(
-      call(appRouter.notification.clearAll, {}, { context: contextFor(viewer) }),
-    ).resolves.toEqual({ deletedCount: 0 });
+    await expect(clearNotifications(db, viewer.id)).resolves.toEqual({ deletedCount: 0 });
   });
 });

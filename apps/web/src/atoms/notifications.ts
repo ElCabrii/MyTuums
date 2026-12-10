@@ -4,12 +4,22 @@ import {
   atomWithQuery,
   queryClientAtom,
 } from "jotai-tanstack-query";
-import { orpc } from "@/lib/orpc";
-import type { NotificationItem } from "@/lib/orpc";
+import type { NotificationItem, NotificationListPage } from "@/lib/orpc";
 import { removeRows, restoreRows } from "@/lib/optimistic-rows";
 import type { RemovedRow } from "@/lib/optimistic-rows";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
-import { notificationsQueryOptions, unreadCountQueryOptions } from "@/lib/query-definitions";
+import {
+  notificationUnreadCountQueryKeyPrefix,
+  notificationsListQueryOptions,
+  notificationsQueryKeyPrefix,
+  unreadNotificationCountQueryOptions,
+} from "@/lib/query-definitions";
+import {
+  deleteApiV1Notifications,
+  deleteApiV1NotificationsId,
+  putApiV1NotificationsRead,
+} from "@/api/generated/api";
+import type { PutApiV1NotificationsRead200 } from "@/api/generated/model";
 
 /**
  * The notification surface's client state (issue #259): one feed atom for the
@@ -20,7 +30,7 @@ import { notificationsQueryOptions, unreadCountQueryOptions } from "@/lib/query-
  * the QueryClient, just like the unread-count query.
  */
 export const notificationsFeedAtom = atomWithInfiniteQuery((get) => ({
-  ...notificationsQueryOptions(),
+  ...notificationsListQueryOptions(),
   enabled: get(protectedProductReadyAtom),
 }));
 
@@ -29,7 +39,7 @@ export const notificationsFeedAtom = atomWithInfiniteQuery((get) => ({
  * query never fires for a signed-out visitor the server would refuse anyway.
  */
 export const unreadCountAtom = atomWithQuery((get) => ({
-  ...unreadCountQueryOptions(),
+  ...unreadNotificationCountQueryOptions(),
   enabled: get(protectedProductReadyAtom),
 }));
 
@@ -46,20 +56,25 @@ export const unreadCountAtom = atomWithQuery((get) => ({
  * patching so an older response cannot restore unread state. An initial list
  * with no cached data restarts after cancellation so it can still load.
  */
-export const markAllReadAtom = atomWithMutation((get) => {
+export const markAllReadAtom = atomWithMutation<
+  PutApiV1NotificationsRead200,
+  Record<string, never>,
+  Error,
+  void
+>((get) => {
   const queryClient = get(queryClientAtom);
 
   return {
-    ...orpc.notification.markRead.mutationOptions(),
+    mutationFn: () => putApiV1NotificationsRead(),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.cancelQueries({ queryKey: orpc.notification.list.key() }),
-        queryClient.cancelQueries({ queryKey: unreadCountQueryOptions().queryKey }),
+        queryClient.cancelQueries({ queryKey: notificationsQueryKeyPrefix }),
+        queryClient.cancelQueries({ queryKey: notificationUnreadCountQueryKeyPrefix }),
       ]);
       // `setQueriesData` (plural) so every infinite-query page count under
       // the bare prefix — however many pages are loaded — flips in one pass.
       queryClient.setQueriesData<{ pages: Array<{ items: NotificationItem[] }> }>(
-        { queryKey: orpc.notification.list.key() },
+        { queryKey: notificationsQueryKeyPrefix },
         (data) =>
           data
             ? {
@@ -71,24 +86,15 @@ export const markAllReadAtom = atomWithMutation((get) => {
               }
             : data,
       );
-      // The badge's EXACT key — `unreadCountQueryOptions().queryKey`, not
-      // the utils' `.key()`: the options-shaped key carries a `type`
-      // component the bare key lacks, and `setQueryData` writes only the
-      // exact entry the badge observes.
-      queryClient.setQueryData(unreadCountQueryOptions().queryKey, { unreadCount: 0 });
+      queryClient.setQueryData(notificationUnreadCountQueryKeyPrefix, { unreadCount: 0 });
       await queryClient.refetchQueries({
-        queryKey: orpc.notification.list.key(),
+        queryKey: notificationsQueryKeyPrefix,
         type: "active",
         predicate: (query) => query.state.data === undefined,
       });
     },
   };
 });
-
-type NotificationListPage = {
-  items: NotificationItem[];
-  nextCursor: string | null;
-};
 
 type NotificationListCache = {
   pages: NotificationListPage[];
@@ -124,14 +130,14 @@ export const deleteNotificationAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
 
   return {
-    ...orpc.notification.delete.mutationOptions(),
+    mutationFn: (variables) => deleteApiV1NotificationsId(variables.id),
     onMutate: (variables) => {
       // Cancels in-flight reads first (inside `removeRows`), like
       // `beginPostPatch`: a refetch landing after the patch would overwrite
       // the removal with pre-click server state.
       const removed = removeRows<NotificationItem>(
         queryClient,
-        orpc.notification.list.key(),
+        notificationsQueryKeyPrefix,
         notificationKey,
         (item) => item.id === variables.id,
       );
@@ -144,7 +150,7 @@ export const deleteNotificationAtom = atomWithMutation<
       restoreRows(queryClient, context.removed, notificationKey);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: unreadCountQueryOptions().queryKey });
+      void queryClient.invalidateQueries({ queryKey: notificationUnreadCountQueryKeyPrefix });
     },
   };
 });
@@ -163,20 +169,23 @@ export const clearAllNotificationsAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
 
   return {
-    ...orpc.notification.clearAll.mutationOptions(),
+    mutationFn: () => deleteApiV1Notifications(),
     onMutate: () => {
-      const key = orpc.notification.list.key();
       // Same cancel-before-snapshot as the single delete above.
-      void queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueriesData<NotificationListCache>({ queryKey: key });
+      void queryClient.cancelQueries({ queryKey: notificationsQueryKeyPrefix });
+      const previous = queryClient.getQueriesData<NotificationListCache>({
+        queryKey: notificationsQueryKeyPrefix,
+      });
       const snapshot: NotificationListSnapshot = previous.map(([queryKey, data]) => [
         queryKey,
         data,
       ]);
       // Collapse to one empty page with no cursor: keeping each page's
       // `nextCursor` would offer "load more" on an empty inbox.
-      queryClient.setQueriesData<NotificationListCache>({ queryKey: key }, (data) =>
-        data ? { pages: [{ items: [], nextCursor: null }], pageParams: [undefined] } : data,
+      queryClient.setQueriesData<NotificationListCache>(
+        { queryKey: notificationsQueryKeyPrefix },
+        (data) =>
+          data ? { pages: [{ items: [], nextCursor: null }], pageParams: [undefined] } : data,
       );
       return { snapshot };
     },
@@ -187,10 +196,10 @@ export const clearAllNotificationsAtom = atomWithMutation<
       }
     },
     onSuccess: () => {
-      queryClient.setQueryData(unreadCountQueryOptions().queryKey, { unreadCount: 0 });
+      queryClient.setQueryData(notificationUnreadCountQueryKeyPrefix, { unreadCount: 0 });
       // Refetch the emptied list so post-clear arrivals appear without a
       // remount — the optimistic collapse above is the instant feedback.
-      void queryClient.invalidateQueries({ queryKey: orpc.notification.list.key() });
+      void queryClient.invalidateQueries({ queryKey: notificationsQueryKeyPrefix });
     },
   };
 });

@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The publication handler resets feed, thread and notification queries, so
-// those routers must exist for their query keys to be built.
+// The publication handler resets feed and thread queries, so those routers
+// must exist for their query keys to be built.
 const fakeClient = {
   video: { pending: vi.fn(), cancel: vi.fn() },
   post: { list: vi.fn(), thread: vi.fn() },
-  notification: { list: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));

@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type {
+  GetApiV1Notifications200,
   GetApiV1SearchPosts200,
   GetApiV1SearchTypeahead200,
   GetApiV1SearchUsers200,
 } from "@/api/generated/model";
 import {
+  hydrateNotificationListPage,
   hydrateSearchPostsPage,
   hydrateSearchTypeahead,
   hydrateSearchUsersPage,
 } from "@/api/rest-dates";
-import { makePost, makeUserSummary } from "@/test/factories";
+import { makeNotification, makePost, makeUserSummary } from "@/test/factories";
 
 describe("search date hydration", () => {
   it("revives the typeahead users' createdAt", () => {
@@ -57,5 +59,32 @@ describe("search date hydration", () => {
     expect(hydrated.items[0]?.editedAt).toBeInstanceOf(Date);
     expect(hydrated.items[1]?.editedAt).toBeNull();
     expect(hydrated.gameMentions).toEqual({ doom: "doom" });
+  });
+});
+
+describe("notification date hydration", () => {
+  it("revives notification dates and keeps a missing targetPostDeletedAt null", () => {
+    // SAFETY: the JSON round trip every REST response makes writes the dates
+    // as ISO text, which is exactly what the wire type declares.
+    const page = JSON.parse(
+      JSON.stringify({
+        items: [
+          makeNotification({
+            createdAt: new Date("2026-03-04T05:06:07.000Z"),
+            targetPostDeletedAt: new Date("2026-03-05T00:00:00.000Z"),
+          }),
+          makeNotification({ targetPostDeletedAt: null }),
+        ],
+        nextCursor: "cursor-1",
+      }),
+    ) as GetApiV1Notifications200;
+
+    expect(page.items[0]?.createdAt).toBe("2026-03-04T05:06:07.000Z");
+    const hydrated = hydrateNotificationListPage(page);
+    expect(hydrated.items[0]?.createdAt).toBeInstanceOf(Date);
+    expect(hydrated.items[0]?.createdAt.toISOString()).toBe("2026-03-04T05:06:07.000Z");
+    expect(hydrated.items[0]?.targetPostDeletedAt).toBeInstanceOf(Date);
+    expect(hydrated.items[1]?.targetPostDeletedAt).toBeNull();
+    expect(hydrated.nextCursor).toBe("cursor-1");
   });
 });

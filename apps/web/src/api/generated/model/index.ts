@@ -1412,3 +1412,1222 @@ export type GetApiV1SearchPosts429 = {
   error: GetApiV1SearchPosts429Error;
 };
 
+export type GetApiV1NotificationsParams = {
+  /** @maxLength 512 */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type GetApiV1Notifications200ItemsItemType = typeof GetApiV1Notifications200ItemsItemType[keyof typeof GetApiV1Notifications200ItemsItemType];
+
+
+export const GetApiV1Notifications200ItemsItemType = {
+  like: 'like',
+  reply: 'reply',
+  repost: 'repost',
+  quote: 'quote',
+  follow: 'follow',
+  follow_request: 'follow_request',
+  moderation: 'moderation',
+  video_failed: 'video_failed',
+} as const;
+
+export type GetApiV1Notifications200ItemsItemPostAttachmentsItemVideo = {
+  /** @nullable */
+  duration: number | null;
+  posterUrl: string;
+  previewUrl: string;
+  /** @nullable */
+  captionUrl: string | null;
+  /** @nullable */
+  captionLanguage: string | null;
+};
+
+export type GetApiV1Notifications200ItemsItemPostAttachmentsItem = {
+  id: string;
+  url: string;
+  position: number;
+  contentType: string;
+  byteSize: number;
+  width: number;
+  height: number;
+  video?: GetApiV1Notifications200ItemsItemPostAttachmentsItemVideo;
+};
+
+/**
+ * @nullable
+ */
+export type GetApiV1Notifications200ItemsItemActor = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type GetApiV1Notifications200ItemsItemAction = {
+  /** @nullable */
+  code: string | null;
+  /** @nullable */
+  reason: string | null;
+  /** @nullable */
+  targetType: string | null;
+  /** @nullable */
+  targetPostId: string | null;
+  /** @nullable */
+  targetUserId: string | null;
+} | null;
+
+export type GetApiV1Notifications200ItemsItem = {
+  id: string;
+  type: GetApiV1Notifications200ItemsItemType;
+  read: boolean;
+  createdAt: string;
+  /** @nullable */
+  postId: string | null;
+  /** @nullable */
+  postContent: string | null;
+  postAttachments: GetApiV1Notifications200ItemsItemPostAttachmentsItem[];
+  /** @nullable */
+  actor: GetApiV1Notifications200ItemsItemActor;
+  /** @nullable */
+  action: GetApiV1Notifications200ItemsItemAction;
+  /** @nullable */
+  targetPostDeletedAt: string | null;
+};
+
+export type GetApiV1Notifications200 = {
+  items: GetApiV1Notifications200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+};
+
+export type GetApiV1Notifications400ErrorCode = typeof GetApiV1Notifications400ErrorCode[keyof typeof GetApiV1Notifications400ErrorCode];
+
+
+export const GetApiV1Notifications400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1Notifications400Error = {
+  code: GetApiV1Notifications400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1Notifications400 = {
+  error: GetApiV1Notifications400Error;
+};
+
+export type GetApiV1Notifications401ErrorCode = typeof GetApiV1Notifications401ErrorCode[keyof typeof GetApiV1Notifications401ErrorCode];
+
+
+export const GetApiV1Notifications401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1Notifications401Error = {
+  code: GetApiV1Notifications401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1Notifications401 = {
+  error: GetApiV1Notifications401Error;
+};
+
+export type GetApiV1Notifications403ErrorCode = typeof GetApiV1Notifications403ErrorCode[keyof typeof GetApiV1Notifications403ErrorCode];
+
+
+export const GetApiV1Notifications403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1Notifications403Error = {
+  code: GetApiV1Notifications403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1Notifications403 = {
+  error: GetApiV1Notifications403Error;
+};
+
+export type GetApiV1Notifications429ErrorCode = typeof GetApiV1Notifications429ErrorCode[keyof typeof GetApiV1Notifications429ErrorCode];
+
+
+export const GetApiV1Notifications429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1Notifications429Error = {
+  code: GetApiV1Notifications429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1Notifications429 = {
+  error: GetApiV1Notifications429Error;
+};
+
+export type DeleteApiV1Notifications200 = {
+  deletedCount: number;
+};
+
+export type DeleteApiV1Notifications400ErrorCode = typeof DeleteApiV1Notifications400ErrorCode[keyof typeof DeleteApiV1Notifications400ErrorCode];
+
+
+export const DeleteApiV1Notifications400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1Notifications400Error = {
+  code: DeleteApiV1Notifications400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1Notifications400 = {
+  error: DeleteApiV1Notifications400Error;
+};
+
+export type DeleteApiV1Notifications401ErrorCode = typeof DeleteApiV1Notifications401ErrorCode[keyof typeof DeleteApiV1Notifications401ErrorCode];
+
+
+export const DeleteApiV1Notifications401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1Notifications401Error = {
+  code: DeleteApiV1Notifications401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1Notifications401 = {
+  error: DeleteApiV1Notifications401Error;
+};
+
+export type DeleteApiV1Notifications403ErrorCode = typeof DeleteApiV1Notifications403ErrorCode[keyof typeof DeleteApiV1Notifications403ErrorCode];
+
+
+export const DeleteApiV1Notifications403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1Notifications403Error = {
+  code: DeleteApiV1Notifications403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1Notifications403 = {
+  error: DeleteApiV1Notifications403Error;
+};
+
+export type DeleteApiV1Notifications429ErrorCode = typeof DeleteApiV1Notifications429ErrorCode[keyof typeof DeleteApiV1Notifications429ErrorCode];
+
+
+export const DeleteApiV1Notifications429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1Notifications429Error = {
+  code: DeleteApiV1Notifications429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1Notifications429 = {
+  error: DeleteApiV1Notifications429Error;
+};
+
+export type DeleteApiV1Notifications503ErrorCode = typeof DeleteApiV1Notifications503ErrorCode[keyof typeof DeleteApiV1Notifications503ErrorCode];
+
+
+export const DeleteApiV1Notifications503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1Notifications503Error = {
+  code: DeleteApiV1Notifications503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1Notifications503 = {
+  error: DeleteApiV1Notifications503Error;
+};
+
+export type GetApiV1NotificationsUnreadCount200 = {
+  unreadCount: number;
+};
+
+export type GetApiV1NotificationsUnreadCount400ErrorCode = typeof GetApiV1NotificationsUnreadCount400ErrorCode[keyof typeof GetApiV1NotificationsUnreadCount400ErrorCode];
+
+
+export const GetApiV1NotificationsUnreadCount400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1NotificationsUnreadCount400Error = {
+  code: GetApiV1NotificationsUnreadCount400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1NotificationsUnreadCount400 = {
+  error: GetApiV1NotificationsUnreadCount400Error;
+};
+
+export type GetApiV1NotificationsUnreadCount401ErrorCode = typeof GetApiV1NotificationsUnreadCount401ErrorCode[keyof typeof GetApiV1NotificationsUnreadCount401ErrorCode];
+
+
+export const GetApiV1NotificationsUnreadCount401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1NotificationsUnreadCount401Error = {
+  code: GetApiV1NotificationsUnreadCount401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1NotificationsUnreadCount401 = {
+  error: GetApiV1NotificationsUnreadCount401Error;
+};
+
+export type GetApiV1NotificationsUnreadCount403ErrorCode = typeof GetApiV1NotificationsUnreadCount403ErrorCode[keyof typeof GetApiV1NotificationsUnreadCount403ErrorCode];
+
+
+export const GetApiV1NotificationsUnreadCount403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1NotificationsUnreadCount403Error = {
+  code: GetApiV1NotificationsUnreadCount403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1NotificationsUnreadCount403 = {
+  error: GetApiV1NotificationsUnreadCount403Error;
+};
+
+export type GetApiV1NotificationsUnreadCount429ErrorCode = typeof GetApiV1NotificationsUnreadCount429ErrorCode[keyof typeof GetApiV1NotificationsUnreadCount429ErrorCode];
+
+
+export const GetApiV1NotificationsUnreadCount429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1NotificationsUnreadCount429Error = {
+  code: GetApiV1NotificationsUnreadCount429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1NotificationsUnreadCount429 = {
+  error: GetApiV1NotificationsUnreadCount429Error;
+};
+
+export type PutApiV1NotificationsRead200 = {
+  read: number;
+};
+
+export type PutApiV1NotificationsRead400ErrorCode = typeof PutApiV1NotificationsRead400ErrorCode[keyof typeof PutApiV1NotificationsRead400ErrorCode];
+
+
+export const PutApiV1NotificationsRead400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1NotificationsRead400Error = {
+  code: PutApiV1NotificationsRead400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1NotificationsRead400 = {
+  error: PutApiV1NotificationsRead400Error;
+};
+
+export type PutApiV1NotificationsRead401ErrorCode = typeof PutApiV1NotificationsRead401ErrorCode[keyof typeof PutApiV1NotificationsRead401ErrorCode];
+
+
+export const PutApiV1NotificationsRead401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1NotificationsRead401Error = {
+  code: PutApiV1NotificationsRead401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1NotificationsRead401 = {
+  error: PutApiV1NotificationsRead401Error;
+};
+
+export type PutApiV1NotificationsRead403ErrorCode = typeof PutApiV1NotificationsRead403ErrorCode[keyof typeof PutApiV1NotificationsRead403ErrorCode];
+
+
+export const PutApiV1NotificationsRead403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1NotificationsRead403Error = {
+  code: PutApiV1NotificationsRead403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1NotificationsRead403 = {
+  error: PutApiV1NotificationsRead403Error;
+};
+
+export type PutApiV1NotificationsRead429ErrorCode = typeof PutApiV1NotificationsRead429ErrorCode[keyof typeof PutApiV1NotificationsRead429ErrorCode];
+
+
+export const PutApiV1NotificationsRead429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1NotificationsRead429Error = {
+  code: PutApiV1NotificationsRead429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1NotificationsRead429 = {
+  error: PutApiV1NotificationsRead429Error;
+};
+
+export type PutApiV1NotificationsRead503ErrorCode = typeof PutApiV1NotificationsRead503ErrorCode[keyof typeof PutApiV1NotificationsRead503ErrorCode];
+
+
+export const PutApiV1NotificationsRead503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1NotificationsRead503Error = {
+  code: PutApiV1NotificationsRead503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1NotificationsRead503 = {
+  error: PutApiV1NotificationsRead503Error;
+};
+
+export type DeleteApiV1NotificationsId200 = {
+  success: true;
+  id: string;
+};
+
+export type DeleteApiV1NotificationsId400ErrorCode = typeof DeleteApiV1NotificationsId400ErrorCode[keyof typeof DeleteApiV1NotificationsId400ErrorCode];
+
+
+export const DeleteApiV1NotificationsId400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1NotificationsId400Error = {
+  code: DeleteApiV1NotificationsId400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1NotificationsId400 = {
+  error: DeleteApiV1NotificationsId400Error;
+};
+
+export type DeleteApiV1NotificationsId401ErrorCode = typeof DeleteApiV1NotificationsId401ErrorCode[keyof typeof DeleteApiV1NotificationsId401ErrorCode];
+
+
+export const DeleteApiV1NotificationsId401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1NotificationsId401Error = {
+  code: DeleteApiV1NotificationsId401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1NotificationsId401 = {
+  error: DeleteApiV1NotificationsId401Error;
+};
+
+export type DeleteApiV1NotificationsId403ErrorCode = typeof DeleteApiV1NotificationsId403ErrorCode[keyof typeof DeleteApiV1NotificationsId403ErrorCode];
+
+
+export const DeleteApiV1NotificationsId403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1NotificationsId403Error = {
+  code: DeleteApiV1NotificationsId403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1NotificationsId403 = {
+  error: DeleteApiV1NotificationsId403Error;
+};
+
+export type DeleteApiV1NotificationsId404ErrorCode = typeof DeleteApiV1NotificationsId404ErrorCode[keyof typeof DeleteApiV1NotificationsId404ErrorCode];
+
+
+export const DeleteApiV1NotificationsId404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1NotificationsId404Error = {
+  code: DeleteApiV1NotificationsId404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1NotificationsId404 = {
+  error: DeleteApiV1NotificationsId404Error;
+};
+
+export type DeleteApiV1NotificationsId429ErrorCode = typeof DeleteApiV1NotificationsId429ErrorCode[keyof typeof DeleteApiV1NotificationsId429ErrorCode];
+
+
+export const DeleteApiV1NotificationsId429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1NotificationsId429Error = {
+  code: DeleteApiV1NotificationsId429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1NotificationsId429 = {
+  error: DeleteApiV1NotificationsId429Error;
+};
+
+export type DeleteApiV1NotificationsId503ErrorCode = typeof DeleteApiV1NotificationsId503ErrorCode[keyof typeof DeleteApiV1NotificationsId503ErrorCode];
+
+
+export const DeleteApiV1NotificationsId503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1NotificationsId503Error = {
+  code: DeleteApiV1NotificationsId503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1NotificationsId503 = {
+  error: DeleteApiV1NotificationsId503Error;
+};
+
+export type GetApiV1PushSubscription200 = {
+  /** @nullable */
+  publicKey: string | null;
+  /** @nullable */
+  endpoint: string | null;
+};
+
+export type GetApiV1PushSubscription400ErrorCode = typeof GetApiV1PushSubscription400ErrorCode[keyof typeof GetApiV1PushSubscription400ErrorCode];
+
+
+export const GetApiV1PushSubscription400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1PushSubscription400Error = {
+  code: GetApiV1PushSubscription400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1PushSubscription400 = {
+  error: GetApiV1PushSubscription400Error;
+};
+
+export type GetApiV1PushSubscription401ErrorCode = typeof GetApiV1PushSubscription401ErrorCode[keyof typeof GetApiV1PushSubscription401ErrorCode];
+
+
+export const GetApiV1PushSubscription401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1PushSubscription401Error = {
+  code: GetApiV1PushSubscription401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1PushSubscription401 = {
+  error: GetApiV1PushSubscription401Error;
+};
+
+export type GetApiV1PushSubscription403ErrorCode = typeof GetApiV1PushSubscription403ErrorCode[keyof typeof GetApiV1PushSubscription403ErrorCode];
+
+
+export const GetApiV1PushSubscription403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1PushSubscription403Error = {
+  code: GetApiV1PushSubscription403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1PushSubscription403 = {
+  error: GetApiV1PushSubscription403Error;
+};
+
+export type GetApiV1PushSubscription429ErrorCode = typeof GetApiV1PushSubscription429ErrorCode[keyof typeof GetApiV1PushSubscription429ErrorCode];
+
+
+export const GetApiV1PushSubscription429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetApiV1PushSubscription429Error = {
+  code: GetApiV1PushSubscription429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetApiV1PushSubscription429 = {
+  error: GetApiV1PushSubscription429Error;
+};
+
+export type PutApiV1PushSubscriptionBody = {
+  /** @maxLength 2048 */
+  endpoint: string;
+  /** @pattern ^B[A-Za-z0-9_-]{86}$ */
+  applicationServerKey: string;
+};
+
+export type PutApiV1PushSubscription200 = {
+  enabled: true;
+};
+
+export type PutApiV1PushSubscription400ErrorCode = typeof PutApiV1PushSubscription400ErrorCode[keyof typeof PutApiV1PushSubscription400ErrorCode];
+
+
+export const PutApiV1PushSubscription400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1PushSubscription400Error = {
+  code: PutApiV1PushSubscription400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1PushSubscription400 = {
+  error: PutApiV1PushSubscription400Error;
+};
+
+export type PutApiV1PushSubscription401ErrorCode = typeof PutApiV1PushSubscription401ErrorCode[keyof typeof PutApiV1PushSubscription401ErrorCode];
+
+
+export const PutApiV1PushSubscription401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1PushSubscription401Error = {
+  code: PutApiV1PushSubscription401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1PushSubscription401 = {
+  error: PutApiV1PushSubscription401Error;
+};
+
+export type PutApiV1PushSubscription403ErrorCode = typeof PutApiV1PushSubscription403ErrorCode[keyof typeof PutApiV1PushSubscription403ErrorCode];
+
+
+export const PutApiV1PushSubscription403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1PushSubscription403Error = {
+  code: PutApiV1PushSubscription403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1PushSubscription403 = {
+  error: PutApiV1PushSubscription403Error;
+};
+
+export type PutApiV1PushSubscription409ErrorCode = typeof PutApiV1PushSubscription409ErrorCode[keyof typeof PutApiV1PushSubscription409ErrorCode];
+
+
+export const PutApiV1PushSubscription409ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1PushSubscription409Error = {
+  code: PutApiV1PushSubscription409ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1PushSubscription409 = {
+  error: PutApiV1PushSubscription409Error;
+};
+
+export type PutApiV1PushSubscription412ErrorCode = typeof PutApiV1PushSubscription412ErrorCode[keyof typeof PutApiV1PushSubscription412ErrorCode];
+
+
+export const PutApiV1PushSubscription412ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1PushSubscription412Error = {
+  code: PutApiV1PushSubscription412ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1PushSubscription412 = {
+  error: PutApiV1PushSubscription412Error;
+};
+
+export type PutApiV1PushSubscription429ErrorCode = typeof PutApiV1PushSubscription429ErrorCode[keyof typeof PutApiV1PushSubscription429ErrorCode];
+
+
+export const PutApiV1PushSubscription429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1PushSubscription429Error = {
+  code: PutApiV1PushSubscription429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1PushSubscription429 = {
+  error: PutApiV1PushSubscription429Error;
+};
+
+export type PutApiV1PushSubscription503ErrorCode = typeof PutApiV1PushSubscription503ErrorCode[keyof typeof PutApiV1PushSubscription503ErrorCode];
+
+
+export const PutApiV1PushSubscription503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PutApiV1PushSubscription503Error = {
+  code: PutApiV1PushSubscription503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PutApiV1PushSubscription503 = {
+  error: PutApiV1PushSubscription503Error;
+};
+
+export type DeleteApiV1PushSubscription200 = {
+  enabled: false;
+};
+
+export type DeleteApiV1PushSubscription400ErrorCode = typeof DeleteApiV1PushSubscription400ErrorCode[keyof typeof DeleteApiV1PushSubscription400ErrorCode];
+
+
+export const DeleteApiV1PushSubscription400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1PushSubscription400Error = {
+  code: DeleteApiV1PushSubscription400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1PushSubscription400 = {
+  error: DeleteApiV1PushSubscription400Error;
+};
+
+export type DeleteApiV1PushSubscription401ErrorCode = typeof DeleteApiV1PushSubscription401ErrorCode[keyof typeof DeleteApiV1PushSubscription401ErrorCode];
+
+
+export const DeleteApiV1PushSubscription401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1PushSubscription401Error = {
+  code: DeleteApiV1PushSubscription401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1PushSubscription401 = {
+  error: DeleteApiV1PushSubscription401Error;
+};
+
+export type DeleteApiV1PushSubscription403ErrorCode = typeof DeleteApiV1PushSubscription403ErrorCode[keyof typeof DeleteApiV1PushSubscription403ErrorCode];
+
+
+export const DeleteApiV1PushSubscription403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1PushSubscription403Error = {
+  code: DeleteApiV1PushSubscription403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1PushSubscription403 = {
+  error: DeleteApiV1PushSubscription403Error;
+};
+
+export type DeleteApiV1PushSubscription429ErrorCode = typeof DeleteApiV1PushSubscription429ErrorCode[keyof typeof DeleteApiV1PushSubscription429ErrorCode];
+
+
+export const DeleteApiV1PushSubscription429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1PushSubscription429Error = {
+  code: DeleteApiV1PushSubscription429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1PushSubscription429 = {
+  error: DeleteApiV1PushSubscription429Error;
+};
+
+export type DeleteApiV1PushSubscription503ErrorCode = typeof DeleteApiV1PushSubscription503ErrorCode[keyof typeof DeleteApiV1PushSubscription503ErrorCode];
+
+
+export const DeleteApiV1PushSubscription503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteApiV1PushSubscription503Error = {
+  code: DeleteApiV1PushSubscription503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteApiV1PushSubscription503 = {
+  error: DeleteApiV1PushSubscription503Error;
+};
+

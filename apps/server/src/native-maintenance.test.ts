@@ -139,7 +139,7 @@ describe("maintenance mode on Postgres", () => {
     for (const [procedure, body] of [
       ["me", {}],
       ["post/list", { feed: "global" }],
-      ["notification/list", {}],
+      ["message/unreadCount", {}],
       ["message/conversations", {}],
     ] as const) {
       expect((await rpc(procedure, body)).status, procedure).toBe(200);
@@ -228,8 +228,6 @@ describe("maintenance mode on Postgres", () => {
       ["user/followers", { username: me.username }],
       ["user/following", { username: me.username }],
       ["user/followRequest/list", {}],
-      ["notification/list", {}],
-      ["notification/unreadCount", {}],
       ["message/conversations", {}],
       ["message/requests", {}],
       ["message/thread", { conversationId }],
@@ -244,7 +242,6 @@ describe("maintenance mode on Postgres", () => {
       ["moderation/appealPreview", { postId }],
       ["video/status", { videoId }],
       ["video/pending", {}],
-      ["push/status", {}],
     ];
     for (const [procedure, body] of reads) {
       const response = await rpc(procedure, body);
@@ -264,6 +261,9 @@ describe("maintenance mode on Postgres", () => {
       "/api/v1/search/typeahead?q=pg",
       "/api/v1/search/users?q=pg",
       "/api/v1/search/posts?q=pg",
+      "/api/v1/notifications",
+      "/api/v1/notifications/unread-count",
+      "/api/v1/push/subscription",
       "/events/messages",
       "/live",
       "/health",

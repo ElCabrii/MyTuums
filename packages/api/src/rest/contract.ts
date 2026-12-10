@@ -6,10 +6,14 @@ import {
   GAME_SLUG_MAX_LENGTH,
   GAMES_PAGE_SIZE,
   GAMES_PAGE_SIZE_MAX,
+  NOTIFICATION_PAGE_SIZE,
+  NOTIFICATION_PAGE_SIZE_MAX,
+  NOTIFICATION_TYPES,
   SEARCH_PAGE_SIZE,
   SEARCH_PAGE_SIZE_MAX,
   SEARCH_QUERY_MAX_LENGTH,
 } from "../constants.js";
+import { pushEndpoint, webPushPublicKey } from "../web-push.js";
 import { APP_ERROR_CODES } from "./codes.js";
 
 /**
@@ -399,6 +403,204 @@ export const searchPostsRoute = createRoute({
   },
 });
 
+/** One notification row: `notification.list`'s projection, dates as ISO text. */
+export const notificationItemSchema = z.object({
+  id: z.string(),
+  type: z.enum(NOTIFICATION_TYPES),
+  read: z.boolean(),
+  createdAt: isoDateTime,
+  postId: z.string().nullable(),
+  /** The referenced post's preview, null once removed or deleted. */
+  postContent: z.string().nullable(),
+  postAttachments: z.array(postAttachmentSchema),
+  /** The acting account's public card; null for system/moderation rows. */
+  actor: postAuthorSchema.nullable(),
+  /** The moderation action behind a moderation row; null for every other type. */
+  action: z
+    .object({
+      code: z.string().nullable(),
+      reason: z.string().nullable(),
+      targetType: z.string().nullable(),
+      targetPostId: z.string().nullable(),
+      targetUserId: z.string().nullable(),
+    })
+    .nullable(),
+  targetPostDeletedAt: isoDateTime.nullable(),
+});
+
+export const notificationsPageSchema = pageOf(notificationItemSchema);
+
+export const notificationUnreadCountSchema = z.object({ unreadCount: z.number().int() });
+
+export const notificationMarkReadResultSchema = z.object({ read: z.number().int() });
+
+export const notificationDeleteResultSchema = z.object({
+  success: z.literal(true),
+  id: z.string(),
+});
+
+export const notificationClearResultSchema = z.object({ deletedCount: z.number().int() });
+
+/** The notification list window: the same cursor and page bounds oRPC serves. */
+export const notificationListQuerySchema = z.object({
+  cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(NOTIFICATION_PAGE_SIZE_MAX)
+    .default(NOTIFICATION_PAGE_SIZE),
+});
+
+const notificationIdParam = z.object({ id: z.uuid() });
+
+/** `GET /api/v1/notifications` — the caller's notifications, newest first. */
+export const listNotificationsRoute = createRoute({
+  method: "get",
+  path: "/api/v1/notifications",
+  summary: "List the signed-in user's notifications, newest first",
+  tags: ["notifications"],
+  request: { query: notificationListQuerySchema },
+  responses: {
+    200: jsonResponse(notificationsPageSchema, "One page of notifications"),
+    400: errorResponse("Malformed input (including a NUL character)"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Legal consent, onboarding or a ban is outstanding"),
+    429: errorResponse("Rate limited"),
+  },
+});
+
+/** `GET /api/v1/notifications/unread-count` — the damped unread badge. */
+export const notificationUnreadCountRoute = createRoute({
+  method: "get",
+  path: "/api/v1/notifications/unread-count",
+  summary: "The signed-in user's damped unread count",
+  tags: ["notifications"],
+  responses: {
+    200: jsonResponse(notificationUnreadCountSchema, "The unread badge count"),
+    400: errorResponse("Malformed input (including a NUL character)"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Legal consent, onboarding or a ban is outstanding"),
+    429: errorResponse("Rate limited"),
+  },
+});
+
+/** `PUT /api/v1/notifications/read` — advance the read cursor to now. */
+export const markNotificationsReadRoute = createRoute({
+  method: "put",
+  path: "/api/v1/notifications/read",
+  summary: "Mark every unread notification read",
+  tags: ["notifications"],
+  responses: {
+    200: jsonResponse(notificationMarkReadResultSchema, "How many rows that made read"),
+    400: errorResponse("Malformed input (including a NUL character)"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Cross-origin write refused, or consent/onboarding/ban outstanding"),
+    429: errorResponse("Rate limited"),
+    503: errorResponse("Maintenance mode: writes are paused"),
+  },
+});
+
+/** `DELETE /api/v1/notifications/{id}` — delete one of the caller's rows. */
+export const deleteNotificationRoute = createRoute({
+  method: "delete",
+  path: "/api/v1/notifications/{id}",
+  summary: "Delete one of the signed-in user's notifications",
+  tags: ["notifications"],
+  request: { params: notificationIdParam },
+  responses: {
+    200: jsonResponse(notificationDeleteResultSchema, "The deleted notification's id"),
+    400: errorResponse("Malformed input, including a non-uuid id or a NUL character"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Cross-origin write refused, or consent/onboarding/ban outstanding"),
+    404: errorResponse("No such notification for this user"),
+    429: errorResponse("Rate limited"),
+    503: errorResponse("Maintenance mode: writes are paused"),
+  },
+});
+
+/** `DELETE /api/v1/notifications` — empty the caller's inbox. */
+export const clearNotificationsRoute = createRoute({
+  method: "delete",
+  path: "/api/v1/notifications",
+  summary: "Delete every notification the signed-in user owns",
+  tags: ["notifications"],
+  responses: {
+    200: jsonResponse(notificationClearResultSchema, "How many rows were deleted"),
+    400: errorResponse("Malformed input (including a NUL character)"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Cross-origin write refused, or consent/onboarding/ban outstanding"),
+    429: errorResponse("Rate limited"),
+    503: errorResponse("Maintenance mode: writes are paused"),
+  },
+});
+
+export const pushStatusSchema = z.object({
+  publicKey: z.string().nullable(),
+  endpoint: z.string().nullable(),
+});
+
+/** The browser's subscription input, the same two fields `push.subscribe` took. */
+export const pushSubscriptionBodySchema = z.object({
+  endpoint: pushEndpoint,
+  applicationServerKey: webPushPublicKey,
+});
+
+export const pushSubscribeResultSchema = z.object({ enabled: z.literal(true) });
+export const pushUnsubscribeResultSchema = z.object({ enabled: z.literal(false) });
+
+/** `GET /api/v1/push/subscription` — this login session's opt-in state. */
+export const pushStatusRoute = createRoute({
+  method: "get",
+  path: "/api/v1/push/subscription",
+  summary: "The signed-in session's browser-push state",
+  tags: ["push"],
+  responses: {
+    200: jsonResponse(pushStatusSchema, "The public key and this session's endpoint"),
+    400: errorResponse("Malformed input (including a NUL character)"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Legal consent, onboarding or a ban is outstanding"),
+    429: errorResponse("Rate limited"),
+  },
+});
+
+/** `PUT /api/v1/push/subscription` — opt this login session in. */
+export const subscribePushRoute = createRoute({
+  method: "put",
+  path: "/api/v1/push/subscription",
+  summary: "Subscribe this login session to browser push",
+  tags: ["push"],
+  request: {
+    body: { content: { "application/json": { schema: pushSubscriptionBodySchema } } },
+  },
+  responses: {
+    200: jsonResponse(pushSubscribeResultSchema, "Push is enabled for this session"),
+    400: errorResponse("Malformed input (including a NUL character)"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Cross-origin write refused, or consent/onboarding/ban outstanding"),
+    409: errorResponse("The endpoint is owned by another login session"),
+    412: errorResponse("Push is disabled, or the VAPID key does not match"),
+    429: errorResponse("Rate limited"),
+    503: errorResponse("Maintenance mode: writes are paused"),
+  },
+});
+
+/** `DELETE /api/v1/push/subscription` — opt this login session out. */
+export const unsubscribePushRoute = createRoute({
+  method: "delete",
+  path: "/api/v1/push/subscription",
+  summary: "Unsubscribe this login session from browser push",
+  tags: ["push"],
+  responses: {
+    200: jsonResponse(pushUnsubscribeResultSchema, "Push is disabled for this session"),
+    400: errorResponse("Malformed input (including a NUL character)"),
+    401: errorResponse("Not signed in"),
+    403: errorResponse("Cross-origin write refused, or consent/onboarding/ban outstanding"),
+    429: errorResponse("Rate limited"),
+    503: errorResponse("Maintenance mode: writes are paused"),
+  },
+});
+
 /** Every route the REST surface defines, in mounting order. */
 export const restRoutes = [
   listGamesRoute,
@@ -410,4 +612,12 @@ export const restRoutes = [
   searchTypeaheadRoute,
   searchUsersRoute,
   searchPostsRoute,
+  listNotificationsRoute,
+  notificationUnreadCountRoute,
+  markNotificationsReadRoute,
+  deleteNotificationRoute,
+  clearNotificationsRoute,
+  pushStatusRoute,
+  subscribePushRoute,
+  unsubscribePushRoute,
 ] as const;

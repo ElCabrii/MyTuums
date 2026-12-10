@@ -1,6 +1,10 @@
 import { atomWithMutation, atomWithQuery, queryClientAtom } from "jotai-tanstack-query";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { orpc, retryUnlessClientError } from "@/lib/orpc";
+import {
+  notificationUnreadCountQueryKeyPrefix,
+  notificationsQueryKeyPrefix,
+} from "@/lib/query-definitions";
 import type { QueryFunctionContext } from "@tanstack/react-query";
 
 export const pendingVideosAtom = atomWithQuery((get) => {
@@ -23,7 +27,10 @@ export const pendingVideosAtom = atomWithQuery((get) => {
           // snapshot again and make the just-published pending card disappear.
           queryClient.resetQueries({ queryKey: orpc.post.list.key() }),
           queryClient.invalidateQueries({ queryKey: orpc.post.thread.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.notification.key() }),
+          // A published video can arrive as a notification; both REST keys
+          // (list and badge) sit under separate paths, so sweep each.
+          queryClient.invalidateQueries({ queryKey: notificationsQueryKeyPrefix }),
+          queryClient.invalidateQueries({ queryKey: notificationUnreadCountQueryKeyPrefix }),
         ]);
       }
       return pending;

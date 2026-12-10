@@ -9,6 +9,7 @@ import { authClient } from "@/lib/auth-client";
 import { installTestOrpc } from "@/lib/orpc";
 import { createTestQueryClient } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
+import { installTestRestFetch } from "@/api/rest-client";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -18,13 +19,18 @@ import { m } from "@/paraglide/messages.js";
  * `e2e/tests/specs/welcome.spec.ts` pins on the live stack.
  */
 
-// The header now mounts the unread-count query; the fake keeps that off the
-// network for every test in this file, seeded through `queryFixtures` where
-// a test wants a specific count.
+// The header's unread badge is REST now (plan 005 step 3); the oRPC fake
+// below keeps the messages count — still oRPC — off the network.
+const unreadCountCalls: string[] = [];
+installTestRestFetch((url: string) => {
+  if (url === "/api/v1/notifications/unread-count") {
+    unreadCountCalls.push(url);
+    return Promise.resolve({ unreadCount: 0 });
+  }
+  throw new Error(`Unexpected request ${url}`);
+});
+
 const fakeClient = {
-  notification: {
-    unreadCount: vi.fn(),
-  },
   message: {
     unreadCount: vi.fn(),
   },
@@ -111,7 +117,7 @@ describe("Header account menu", () => {
   });
 
   it("stays a plain link to /welcome while the session has no handle", async () => {
-    fakeClient.notification.unreadCount.mockClear();
+    unreadCountCalls.length = 0;
     await renderWithProviders(<Header />, {
       initialPath: "/welcome",
       // `handleOf` falls back to displayUsername, so a handle-less session
@@ -124,7 +130,7 @@ describe("Header account menu", () => {
     expect(link).toHaveAttribute("href", "/welcome");
     // Not a button: there is no menu to open until a handle exists.
     expect(screen.queryByRole("button", { name: /Alex Mercer/ })).not.toBeInTheDocument();
-    expect(fakeClient.notification.unreadCount).not.toHaveBeenCalled();
+    expect(unreadCountCalls).toHaveLength(0);
   });
 });
 

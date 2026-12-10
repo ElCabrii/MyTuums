@@ -408,14 +408,14 @@ beforeAll(async () => {
     ),
   );
 
-  add("notification.list cursor malformed", () =>
-    call(appRouter.notification.list, { cursor: "!!!" }, { context: ctx(viewer) }),
-  );
+  // Notifications moved to REST (plan 005); the same cursors and ids answer
+  // through `/api/v1` with the same codes.
+  add("notification.list cursor malformed", () => restAnswer("/api/v1/notifications?cursor=!!!"));
   add("notification.delete random", () =>
-    call(appRouter.notification.delete, { id: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/notifications/${random()}`, { method: "DELETE" }),
   );
   add("notification.delete malformed", () =>
-    call(appRouter.notification.delete, { id: malformed }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/notifications/${malformed}`, { method: "DELETE" }),
   );
 
   for (const type of ["post", "user", "message"] as const) {
