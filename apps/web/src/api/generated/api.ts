@@ -32,6 +32,25 @@ import type {
   DeleteApiV1MeFavoriteGamesSlug404,
   DeleteApiV1MeFavoriteGamesSlug429,
   DeleteApiV1MeFavoriteGamesSlug503,
+  DeleteApiV1Notifications200,
+  DeleteApiV1Notifications400,
+  DeleteApiV1Notifications401,
+  DeleteApiV1Notifications403,
+  DeleteApiV1Notifications429,
+  DeleteApiV1Notifications503,
+  DeleteApiV1NotificationsId200,
+  DeleteApiV1NotificationsId400,
+  DeleteApiV1NotificationsId401,
+  DeleteApiV1NotificationsId403,
+  DeleteApiV1NotificationsId404,
+  DeleteApiV1NotificationsId429,
+  DeleteApiV1NotificationsId503,
+  DeleteApiV1PushSubscription200,
+  DeleteApiV1PushSubscription400,
+  DeleteApiV1PushSubscription401,
+  DeleteApiV1PushSubscription403,
+  DeleteApiV1PushSubscription429,
+  DeleteApiV1PushSubscription503,
   GetApiV1Games200,
   GetApiV1Games400,
   GetApiV1Games429,
@@ -47,6 +66,22 @@ import type {
   GetApiV1MeFavoriteGames403,
   GetApiV1MeFavoriteGames429,
   GetApiV1MeFavoriteGamesParams,
+  GetApiV1Notifications200,
+  GetApiV1Notifications400,
+  GetApiV1Notifications401,
+  GetApiV1Notifications403,
+  GetApiV1Notifications429,
+  GetApiV1NotificationsParams,
+  GetApiV1NotificationsUnreadCount200,
+  GetApiV1NotificationsUnreadCount400,
+  GetApiV1NotificationsUnreadCount401,
+  GetApiV1NotificationsUnreadCount403,
+  GetApiV1NotificationsUnreadCount429,
+  GetApiV1PushSubscription200,
+  GetApiV1PushSubscription400,
+  GetApiV1PushSubscription401,
+  GetApiV1PushSubscription403,
+  GetApiV1PushSubscription429,
   GetApiV1SearchPosts200,
   GetApiV1SearchPosts400,
   GetApiV1SearchPosts401,
@@ -78,7 +113,22 @@ import type {
   PutApiV1MeFavoriteGamesSlug403,
   PutApiV1MeFavoriteGamesSlug404,
   PutApiV1MeFavoriteGamesSlug429,
-  PutApiV1MeFavoriteGamesSlug503
+  PutApiV1MeFavoriteGamesSlug503,
+  PutApiV1NotificationsRead200,
+  PutApiV1NotificationsRead400,
+  PutApiV1NotificationsRead401,
+  PutApiV1NotificationsRead403,
+  PutApiV1NotificationsRead429,
+  PutApiV1NotificationsRead503,
+  PutApiV1PushSubscription200,
+  PutApiV1PushSubscription400,
+  PutApiV1PushSubscription401,
+  PutApiV1PushSubscription403,
+  PutApiV1PushSubscription409,
+  PutApiV1PushSubscription412,
+  PutApiV1PushSubscription429,
+  PutApiV1PushSubscription503,
+  PutApiV1PushSubscriptionBody
 } from './model/index.ts';
 
 import { restFetch } from '../rest-client.ts';
@@ -91,6 +141,26 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
@@ -1023,4 +1093,674 @@ export function useGetApiV1SearchPosts<TData = Awaited<ReturnType<typeof getApiV
 
 
 
+
+export const getGetApiV1NotificationsUrl = (params?: GetApiV1NotificationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/notifications?${stringifiedParams}` : `/api/v1/notifications`
+}
+
+/**
+ * @summary List the signed-in user's notifications, newest first
+ */
+export const getApiV1Notifications = async (params?: GetApiV1NotificationsParams, options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1Notifications200> => {
+
+  return restFetch<GetApiV1Notifications200>(getGetApiV1NotificationsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1NotificationsQueryKey = (params?: GetApiV1NotificationsParams,) => {
+    return [
+    `/api/v1/notifications`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiV1NotificationsQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1Notifications>>, TError = ErrorType<GetApiV1Notifications400 | GetApiV1Notifications401 | GetApiV1Notifications403 | GetApiV1Notifications429>>(params?: GetApiV1NotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Notifications>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1NotificationsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1Notifications>>> = ({ signal }) => getApiV1Notifications(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1Notifications>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1NotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1Notifications>>>
+export type GetApiV1NotificationsQueryError = ErrorType<GetApiV1Notifications400 | GetApiV1Notifications401 | GetApiV1Notifications403 | GetApiV1Notifications429>
+
+
+/** @summary List the signed-in user's notifications, newest first */
+export function useGetApiV1Notifications<TData = Awaited<ReturnType<typeof getApiV1Notifications>>, TError = ErrorType<GetApiV1Notifications400 | GetApiV1Notifications401 | GetApiV1Notifications403 | GetApiV1Notifications429>>(
+ params: undefined |  GetApiV1NotificationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Notifications>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1Notifications>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1Notifications>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the signed-in user's notifications, newest first */
+export function useGetApiV1Notifications<TData = Awaited<ReturnType<typeof getApiV1Notifications>>, TError = ErrorType<GetApiV1Notifications400 | GetApiV1Notifications401 | GetApiV1Notifications403 | GetApiV1Notifications429>>(
+ params?: GetApiV1NotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Notifications>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1Notifications>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1Notifications>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the signed-in user's notifications, newest first */
+export function useGetApiV1Notifications<TData = Awaited<ReturnType<typeof getApiV1Notifications>>, TError = ErrorType<GetApiV1Notifications400 | GetApiV1Notifications401 | GetApiV1Notifications403 | GetApiV1Notifications429>>(
+ params?: GetApiV1NotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Notifications>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the signed-in user's notifications, newest first */
+export function useGetApiV1Notifications<TData = Awaited<ReturnType<typeof getApiV1Notifications>>, TError = ErrorType<GetApiV1Notifications400 | GetApiV1Notifications401 | GetApiV1Notifications403 | GetApiV1Notifications429>>(
+ params?: GetApiV1NotificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Notifications>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1NotificationsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeleteApiV1NotificationsUrl = () => {
+
+
+
+
+  return `/api/v1/notifications`
+}
+
+/**
+ * @summary Delete every notification the signed-in user owns
+ */
+export const deleteApiV1Notifications = async ( options?: Parameters<typeof restFetch>[1]): Promise<DeleteApiV1Notifications200> => {
+
+  return restFetch<DeleteApiV1Notifications200>(getDeleteApiV1NotificationsUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteApiV1NotificationsMutationKey = () => ['deleteApiV1Notifications'] as const;
+
+export const getDeleteApiV1NotificationsMutationOptions = <TError = ErrorType<DeleteApiV1Notifications400 | DeleteApiV1Notifications401 | DeleteApiV1Notifications403 | DeleteApiV1Notifications429 | DeleteApiV1Notifications503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1Notifications>>, TError,void, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1Notifications>>, TError,void, TContext> => {
+
+const mutationKey = getDeleteApiV1NotificationsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1Notifications>>, void> = () => {
+
+
+          return  deleteApiV1Notifications(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1NotificationsMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1Notifications>>>
+
+    export type DeleteApiV1NotificationsMutationError = ErrorType<DeleteApiV1Notifications400 | DeleteApiV1Notifications401 | DeleteApiV1Notifications403 | DeleteApiV1Notifications429 | DeleteApiV1Notifications503>
+
+
+    /** @summary Delete every notification the signed-in user owns */
+export const useDeleteApiV1Notifications = <TError = ErrorType<DeleteApiV1Notifications400 | DeleteApiV1Notifications401 | DeleteApiV1Notifications403 | DeleteApiV1Notifications429 | DeleteApiV1Notifications503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1Notifications>>, TError,void, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1Notifications>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDeleteApiV1NotificationsMutationOptions(options), queryClient);
+    }
+
+export const getGetApiV1NotificationsUnreadCountUrl = () => {
+
+
+
+
+  return `/api/v1/notifications/unread-count`
+}
+
+/**
+ * @summary The signed-in user's damped unread count
+ */
+export const getApiV1NotificationsUnreadCount = async ( options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1NotificationsUnreadCount200> => {
+
+  return restFetch<GetApiV1NotificationsUnreadCount200>(getGetApiV1NotificationsUnreadCountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1NotificationsUnreadCountQueryKey = () => {
+    return [
+    `/api/v1/notifications/unread-count`
+    ] as const;
+    }
+
+
+export const getGetApiV1NotificationsUnreadCountQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError = ErrorType<GetApiV1NotificationsUnreadCount400 | GetApiV1NotificationsUnreadCount401 | GetApiV1NotificationsUnreadCount403 | GetApiV1NotificationsUnreadCount429>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1NotificationsUnreadCountQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>> = ({ signal }) => getApiV1NotificationsUnreadCount({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1NotificationsUnreadCountQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>>
+export type GetApiV1NotificationsUnreadCountQueryError = ErrorType<GetApiV1NotificationsUnreadCount400 | GetApiV1NotificationsUnreadCount401 | GetApiV1NotificationsUnreadCount403 | GetApiV1NotificationsUnreadCount429>
+
+
+/** @summary The signed-in user's damped unread count */
+export function useGetApiV1NotificationsUnreadCount<TData = Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError = ErrorType<GetApiV1NotificationsUnreadCount400 | GetApiV1NotificationsUnreadCount401 | GetApiV1NotificationsUnreadCount403 | GetApiV1NotificationsUnreadCount429>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The signed-in user's damped unread count */
+export function useGetApiV1NotificationsUnreadCount<TData = Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError = ErrorType<GetApiV1NotificationsUnreadCount400 | GetApiV1NotificationsUnreadCount401 | GetApiV1NotificationsUnreadCount403 | GetApiV1NotificationsUnreadCount429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The signed-in user's damped unread count */
+export function useGetApiV1NotificationsUnreadCount<TData = Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError = ErrorType<GetApiV1NotificationsUnreadCount400 | GetApiV1NotificationsUnreadCount401 | GetApiV1NotificationsUnreadCount403 | GetApiV1NotificationsUnreadCount429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The signed-in user's damped unread count */
+export function useGetApiV1NotificationsUnreadCount<TData = Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError = ErrorType<GetApiV1NotificationsUnreadCount400 | GetApiV1NotificationsUnreadCount401 | GetApiV1NotificationsUnreadCount403 | GetApiV1NotificationsUnreadCount429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1NotificationsUnreadCount>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1NotificationsUnreadCountQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPutApiV1NotificationsReadUrl = () => {
+
+
+
+
+  return `/api/v1/notifications/read`
+}
+
+/**
+ * @summary Mark every unread notification read
+ */
+export const putApiV1NotificationsRead = async ( options?: Parameters<typeof restFetch>[1]): Promise<PutApiV1NotificationsRead200> => {
+
+  return restFetch<PutApiV1NotificationsRead200>(getPutApiV1NotificationsReadUrl(),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getPutApiV1NotificationsReadMutationKey = () => ['putApiV1NotificationsRead'] as const;
+
+export const getPutApiV1NotificationsReadMutationOptions = <TError = ErrorType<PutApiV1NotificationsRead400 | PutApiV1NotificationsRead401 | PutApiV1NotificationsRead403 | PutApiV1NotificationsRead429 | PutApiV1NotificationsRead503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1NotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof putApiV1NotificationsRead>>, TError,void, TContext> => {
+
+const mutationKey = getPutApiV1NotificationsReadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putApiV1NotificationsRead>>, void> = () => {
+
+
+          return  putApiV1NotificationsRead(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutApiV1NotificationsReadMutationResult = NonNullable<Awaited<ReturnType<typeof putApiV1NotificationsRead>>>
+
+    export type PutApiV1NotificationsReadMutationError = ErrorType<PutApiV1NotificationsRead400 | PutApiV1NotificationsRead401 | PutApiV1NotificationsRead403 | PutApiV1NotificationsRead429 | PutApiV1NotificationsRead503>
+
+
+    /** @summary Mark every unread notification read */
+export const usePutApiV1NotificationsRead = <TError = ErrorType<PutApiV1NotificationsRead400 | PutApiV1NotificationsRead401 | PutApiV1NotificationsRead403 | PutApiV1NotificationsRead429 | PutApiV1NotificationsRead503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1NotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putApiV1NotificationsRead>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getPutApiV1NotificationsReadMutationOptions(options), queryClient);
+    }
+
+export const getDeleteApiV1NotificationsIdUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/notifications/${id}`
+}
+
+/**
+ * @summary Delete one of the signed-in user's notifications
+ */
+export const deleteApiV1NotificationsId = async (id: string, options?: Parameters<typeof restFetch>[1]): Promise<DeleteApiV1NotificationsId200> => {
+
+  return restFetch<DeleteApiV1NotificationsId200>(getDeleteApiV1NotificationsIdUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteApiV1NotificationsIdMutationKey = () => ['deleteApiV1NotificationsId'] as const;
+
+export const getDeleteApiV1NotificationsIdMutationOptions = <TError = ErrorType<DeleteApiV1NotificationsId400 | DeleteApiV1NotificationsId401 | DeleteApiV1NotificationsId403 | DeleteApiV1NotificationsId404 | DeleteApiV1NotificationsId429 | DeleteApiV1NotificationsId503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1NotificationsId>>, TError,DeleteApiV1NotificationsIdMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1NotificationsId>>, TError,DeleteApiV1NotificationsIdMutationVariables, TContext> => {
+
+const mutationKey = getDeleteApiV1NotificationsIdMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1NotificationsId>>, DeleteApiV1NotificationsIdMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteApiV1NotificationsId(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1NotificationsIdMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1NotificationsId>>>
+
+    export type DeleteApiV1NotificationsIdMutationError = ErrorType<DeleteApiV1NotificationsId400 | DeleteApiV1NotificationsId401 | DeleteApiV1NotificationsId403 | DeleteApiV1NotificationsId404 | DeleteApiV1NotificationsId429 | DeleteApiV1NotificationsId503>
+    export type DeleteApiV1NotificationsIdMutationVariables = {id: string}
+
+    /** @summary Delete one of the signed-in user's notifications */
+export const useDeleteApiV1NotificationsId = <TError = ErrorType<DeleteApiV1NotificationsId400 | DeleteApiV1NotificationsId401 | DeleteApiV1NotificationsId403 | DeleteApiV1NotificationsId404 | DeleteApiV1NotificationsId429 | DeleteApiV1NotificationsId503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1NotificationsId>>, TError,DeleteApiV1NotificationsIdMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1NotificationsId>>,
+        TError,
+        DeleteApiV1NotificationsIdMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteApiV1NotificationsIdMutationOptions(options), queryClient);
+    }
+
+export const getGetApiV1PushSubscriptionUrl = () => {
+
+
+
+
+  return `/api/v1/push/subscription`
+}
+
+/**
+ * @summary The signed-in session's browser-push state
+ */
+export const getApiV1PushSubscription = async ( options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1PushSubscription200> => {
+
+  return restFetch<GetApiV1PushSubscription200>(getGetApiV1PushSubscriptionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1PushSubscriptionQueryKey = () => {
+    return [
+    `/api/v1/push/subscription`
+    ] as const;
+    }
+
+
+export const getGetApiV1PushSubscriptionQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError = ErrorType<GetApiV1PushSubscription400 | GetApiV1PushSubscription401 | GetApiV1PushSubscription403 | GetApiV1PushSubscription429>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1PushSubscriptionQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1PushSubscription>>> = ({ signal }) => getApiV1PushSubscription({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1PushSubscriptionQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1PushSubscription>>>
+export type GetApiV1PushSubscriptionQueryError = ErrorType<GetApiV1PushSubscription400 | GetApiV1PushSubscription401 | GetApiV1PushSubscription403 | GetApiV1PushSubscription429>
+
+
+/** @summary The signed-in session's browser-push state */
+export function useGetApiV1PushSubscription<TData = Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError = ErrorType<GetApiV1PushSubscription400 | GetApiV1PushSubscription401 | GetApiV1PushSubscription403 | GetApiV1PushSubscription429>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1PushSubscription>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1PushSubscription>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The signed-in session's browser-push state */
+export function useGetApiV1PushSubscription<TData = Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError = ErrorType<GetApiV1PushSubscription400 | GetApiV1PushSubscription401 | GetApiV1PushSubscription403 | GetApiV1PushSubscription429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1PushSubscription>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1PushSubscription>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The signed-in session's browser-push state */
+export function useGetApiV1PushSubscription<TData = Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError = ErrorType<GetApiV1PushSubscription400 | GetApiV1PushSubscription401 | GetApiV1PushSubscription403 | GetApiV1PushSubscription429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The signed-in session's browser-push state */
+export function useGetApiV1PushSubscription<TData = Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError = ErrorType<GetApiV1PushSubscription400 | GetApiV1PushSubscription401 | GetApiV1PushSubscription403 | GetApiV1PushSubscription429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1PushSubscription>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1PushSubscriptionQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPutApiV1PushSubscriptionUrl = () => {
+
+
+
+
+  return `/api/v1/push/subscription`
+}
+
+/**
+ * @summary Subscribe this login session to browser push
+ */
+export const putApiV1PushSubscription = async (putApiV1PushSubscriptionBody?: PutApiV1PushSubscriptionBody, options?: Parameters<typeof restFetch>[1]): Promise<PutApiV1PushSubscription200> => {
+
+  return restFetch<PutApiV1PushSubscription200>(getPutApiV1PushSubscriptionUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(putApiV1PushSubscriptionBody)
+  }
+);}
+
+
+
+
+
+export const getPutApiV1PushSubscriptionMutationKey = () => ['putApiV1PushSubscription'] as const;
+
+export const getPutApiV1PushSubscriptionMutationOptions = <TError = ErrorType<PutApiV1PushSubscription400 | PutApiV1PushSubscription401 | PutApiV1PushSubscription403 | PutApiV1PushSubscription409 | PutApiV1PushSubscription412 | PutApiV1PushSubscription429 | PutApiV1PushSubscription503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1PushSubscription>>, TError,PutApiV1PushSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof putApiV1PushSubscription>>, TError,PutApiV1PushSubscriptionMutationVariables, TContext> => {
+
+const mutationKey = getPutApiV1PushSubscriptionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putApiV1PushSubscription>>, PutApiV1PushSubscriptionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  putApiV1PushSubscription(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutApiV1PushSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof putApiV1PushSubscription>>>
+    export type PutApiV1PushSubscriptionMutationBody = PutApiV1PushSubscriptionBody | undefined
+    export type PutApiV1PushSubscriptionMutationError = ErrorType<PutApiV1PushSubscription400 | PutApiV1PushSubscription401 | PutApiV1PushSubscription403 | PutApiV1PushSubscription409 | PutApiV1PushSubscription412 | PutApiV1PushSubscription429 | PutApiV1PushSubscription503>
+    export type PutApiV1PushSubscriptionMutationVariables = {data?: PutApiV1PushSubscriptionBody}
+
+    /** @summary Subscribe this login session to browser push */
+export const usePutApiV1PushSubscription = <TError = ErrorType<PutApiV1PushSubscription400 | PutApiV1PushSubscription401 | PutApiV1PushSubscription403 | PutApiV1PushSubscription409 | PutApiV1PushSubscription412 | PutApiV1PushSubscription429 | PutApiV1PushSubscription503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1PushSubscription>>, TError,PutApiV1PushSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putApiV1PushSubscription>>,
+        TError,
+        PutApiV1PushSubscriptionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutApiV1PushSubscriptionMutationOptions(options), queryClient);
+    }
+
+export const getDeleteApiV1PushSubscriptionUrl = () => {
+
+
+
+
+  return `/api/v1/push/subscription`
+}
+
+/**
+ * @summary Unsubscribe this login session from browser push
+ */
+export const deleteApiV1PushSubscription = async ( options?: Parameters<typeof restFetch>[1]): Promise<DeleteApiV1PushSubscription200> => {
+
+  return restFetch<DeleteApiV1PushSubscription200>(getDeleteApiV1PushSubscriptionUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteApiV1PushSubscriptionMutationKey = () => ['deleteApiV1PushSubscription'] as const;
+
+export const getDeleteApiV1PushSubscriptionMutationOptions = <TError = ErrorType<DeleteApiV1PushSubscription400 | DeleteApiV1PushSubscription401 | DeleteApiV1PushSubscription403 | DeleteApiV1PushSubscription429 | DeleteApiV1PushSubscription503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1PushSubscription>>, TError,void, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1PushSubscription>>, TError,void, TContext> => {
+
+const mutationKey = getDeleteApiV1PushSubscriptionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1PushSubscription>>, void> = () => {
+
+
+          return  deleteApiV1PushSubscription(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1PushSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1PushSubscription>>>
+
+    export type DeleteApiV1PushSubscriptionMutationError = ErrorType<DeleteApiV1PushSubscription400 | DeleteApiV1PushSubscription401 | DeleteApiV1PushSubscription403 | DeleteApiV1PushSubscription429 | DeleteApiV1PushSubscription503>
+
+
+    /** @summary Unsubscribe this login session from browser push */
+export const useDeleteApiV1PushSubscription = <TError = ErrorType<DeleteApiV1PushSubscription400 | DeleteApiV1PushSubscription401 | DeleteApiV1PushSubscription403 | DeleteApiV1PushSubscription429 | DeleteApiV1PushSubscription503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1PushSubscription>>, TError,void, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1PushSubscription>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDeleteApiV1PushSubscriptionMutationOptions(options), queryClient);
+    }
 
