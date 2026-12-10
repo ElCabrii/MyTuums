@@ -1441,6 +1441,7 @@ describe("maintenance mode", () => {
   it("answers 503 for every write and never reaches its handler", async () => {
     let rpcCalls = 0;
     let authCalls = 0;
+    let restCalls = 0;
     const handle = await fixture({
       writesBlocked: true,
       handleRpc() {
@@ -1451,9 +1452,13 @@ describe("maintenance mode", () => {
         authCalls += 1;
         return Promise.resolve(new Response("auth"));
       },
+      handleRest() {
+        restCalls += 1;
+        return Promise.resolve(new Response("rest"));
+      },
     });
 
-    for (const path of ["/rpc/post/create", "/rpc/message/send", "/rpc/user/follow"]) {
+    for (const path of ["/rpc/post/create", "/rpc/message/send"]) {
       const response = await handle(request(path, { method: "POST", body: "{}" }));
       expect(response.status, path).toBe(503);
       expect(response.headers.get("retry-after"), path).toBe(
@@ -1471,6 +1476,30 @@ describe("maintenance mode", () => {
     expect(
       (await handle(request("/rpc/future/write", { method: "POST", body: "{}" }))).status,
     ).toBe(503);
+
+    // Every unsafe REST method is a write, refused before a body byte is
+    // buffered — including the large multipart profile upload.
+    for (const [path, method] of [
+      ["/api/v1/users/someone/follow", "PUT"],
+      ["/api/v1/me/images/avatar", "PUT"],
+      ["/api/v1/me/follow-requests/someone", "DELETE"],
+    ] as const) {
+      const response = await handle(request(path, { method, body: "not read" }));
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get("retry-after"), path).toBe(
+        String(MAINTENANCE_RETRY_AFTER_SECONDS),
+      );
+      expect(await response.json(), path).toMatchObject({
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: maintenanceMessage,
+          details: {
+            reason: "writes-blocked",
+            retryAfterSeconds: MAINTENANCE_RETRY_AFTER_SECONDS,
+          },
+        },
+      });
+    }
 
     for (const path of [
       "/api/auth/sign-in/email",
@@ -1491,14 +1520,20 @@ describe("maintenance mode", () => {
 
     expect(rpcCalls).toBe(0);
     expect(authCalls).toBe(0);
+    expect(restCalls).toBe(0);
   });
 
   it("keeps every read working", async () => {
-    const handle = await fixture({ writesBlocked: true });
+    const handle = await fixture({
+      writesBlocked: true,
+      handleRest: () => Promise.resolve(Response.json({ route: "rest" })),
+    });
     for (const path of [
-      "/rpc/me",
+      "/rpc/message/unreadCount",
       "/rpc/post/list",
-      "/rpc/user/byUsername",
+      "/api/v1/me",
+      "/api/v1/users/native",
+      "/api/v1/users/native/followers",
       "/api/auth/get-session",
       "/media/posts/1.jpg",
       "/login",

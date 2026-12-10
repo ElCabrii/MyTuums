@@ -125,14 +125,20 @@ function payloadTooLarge(c: Context<HttpEnv>): Response {
  * What a request could write while maintenance mode is on. RPC reads are the
  * classified list in `@my-tuums/api/maintenance`; an unknown procedure is
  * treated as a write. Auth POSTs write (sign-in creates a session), and the
- * two GET endpoints below write a session or delete an account. Everything
- * else — pages, `/live`, `/health`, media reads, the message stream — is a
- * read.
+ * two GET endpoints below write a session or delete an account. Every unsafe
+ * `/api/v1` method writes. Everything else — pages, `/live`, `/health`, media
+ * reads, the message stream — is a read.
  */
 function isWriteRequest(method: string, path: string): boolean {
   if (prefix(path, "/rpc")) {
     if (!path.startsWith("/rpc/")) return true;
     return isWriteProcedure(path.slice("/rpc/".length).replaceAll("/", "."));
+  }
+  // The REST surface: every non-read method writes, including the large
+  // multipart profile uploads, so maintenance refuses them before a body byte
+  // is buffered.
+  if (prefix(path, "/api/v1")) {
+    return method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
   }
   if (prefix(path, "/api/auth")) {
     if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") return true;
@@ -159,6 +165,20 @@ function maintenanceReply(c: Context<HttpEnv>): Response {
       data: { reason: "writes-blocked", retryAfterSeconds: MAINTENANCE_RETRY_AFTER_SECONDS },
     });
     return Response.json({ json: error.toJSON(), meta: [] }, { status: error.status, headers });
+  }
+  if (prefix(c.req.path, "/api/v1")) {
+    return Response.json(
+      restErrorBody(
+        new AppError("SERVICE_UNAVAILABLE", {
+          message: MAINTENANCE_MESSAGE,
+          data: {
+            reason: "writes-blocked",
+            retryAfterSeconds: MAINTENANCE_RETRY_AFTER_SECONDS,
+          },
+        }),
+      ),
+      { status: 503, headers },
+    );
   }
   // Better Auth's client reads `message`; an empty or generic body would show
   // the generic failure instead.
