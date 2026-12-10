@@ -280,7 +280,7 @@ function NotificationRow({
           aria-hidden="true"
           className="bg-primary/10 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
         >
-          {item.action ? actionIcon(item.action.code) : <Bell className="h-5 w-5" />}
+          {item.action?.code ? actionIcon(item.action.code) : <Bell className="h-5 w-5" />}
         </span>
       )}
 
@@ -396,7 +396,7 @@ function notificationText(item: NotificationItem, displayName: string): string {
   }
 }
 
-function moderationText(code: string | undefined): string {
+function moderationText(code: string | null | undefined): string {
   switch (code) {
     case "post_removed":
       return m.notification_moderation_post_removed();

@@ -1,18 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installTestRestFetch } from "@/api/rest-client";
 
-const fakeClient = {
-  notification: {
-    list: vi.fn(),
-    unreadCount: vi.fn(),
-    markRead: vi.fn(),
-    delete: vi.fn(),
-    clearAll: vi.fn(),
-  },
+type RestCall = { url: string; method: string; signal?: AbortSignal };
+
+const calls: RestCall[] = [];
+type RestBody = Record<string, unknown>;
+// The notification surface is REST now (plan 005 step 3), so the transport
+// seam answers the generated operations instead of an oRPC fake procedure.
+const api = {
+  list: vi.fn<() => Promise<RestBody>>(),
+  unreadCount: vi.fn<() => Promise<RestBody>>(),
+  markRead: vi.fn<() => Promise<RestBody>>(),
+  delete: vi.fn<(url: string) => Promise<RestBody>>(),
+  clearAll: vi.fn<() => Promise<RestBody>>(),
 };
 
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+installTestRestFetch((url: string, options: RequestInit = {}) => {
+  const method = options.method ?? "GET";
+  calls.push({ url, method, signal: options.signal ?? undefined });
+  if (url === "/api/v1/notifications/unread-count") return api.unreadCount();
+  if (url === "/api/v1/notifications/read") return api.markRead();
+  if (url === "/api/v1/notifications" && method === "DELETE") return api.clearAll();
+  if (url.startsWith("/api/v1/notifications/") && method === "DELETE") return api.delete(url);
+  if (url.startsWith("/api/v1/notifications")) return api.list();
+  throw new Error(`Unexpected request ${method} ${url}`);
+});
 
-import { orpc } from "@/lib/orpc";
 import {
   clearAllNotificationsAtom,
   deleteNotificationAtom,
@@ -31,16 +44,24 @@ import { acceptLegalConsentAtom, legalConsentCheckboxAtom } from "@/atoms/legal-
 import { clearViewerState } from "@/atoms/session-teardown";
 import { makeNotification } from "@/test/factories";
 import type { NotificationItem } from "@/lib/orpc";
-import { unreadCountQueryOptions } from "@/lib/query-definitions";
+import {
+  notificationUnreadCountQueryKeyPrefix,
+  notificationsListQueryOptions,
+  notificationsQueryKeyPrefix,
+  unreadNotificationCountQueryOptions,
+} from "@/lib/query-definitions";
 import { store as singletonStore } from "@/lib/store";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+
+const listUrl = "/api/v1/notifications?limit=20";
 
 beforeEach(() => {
-  fakeClient.notification.markRead.mockReset();
-  fakeClient.notification.delete.mockReset();
-  fakeClient.notification.clearAll.mockReset();
+  calls.length = 0;
+  api.list.mockReset();
+  api.unreadCount.mockReset();
+  api.markRead.mockReset();
+  api.delete.mockReset();
+  api.clearAll.mockReset();
 });
 
 afterEach(() => {
@@ -59,20 +80,8 @@ it.each([
   queryClient.setDefaultOptions({ queries: { retryDelay: 0 } });
   queryClient.mount();
   store.set(queryClientAtom, queryClient);
-  const listSignals: AbortSignal[] = [];
-  const countSignals: AbortSignal[] = [];
-  fakeClient.notification.list
-    .mockReset()
-    .mockImplementation((_input, { signal }: { signal: AbortSignal }) => {
-      listSignals.push(signal);
-      return Promise.resolve({ items: [], nextCursor: null });
-    });
-  fakeClient.notification.unreadCount
-    .mockReset()
-    .mockImplementation((_input, { signal }: { signal: AbortSignal }) => {
-      countSignals.push(signal);
-      return Promise.resolve({ unreadCount: 2 });
-    });
+  api.list.mockResolvedValue({ items: [], nextCursor: null });
+  api.unreadCount.mockResolvedValue({ unreadCount: 2 });
   const subscriptions = [
     store.sub(notificationsFeedAtom, () => {}),
     store.sub(unreadCountAtom, () => {}),
@@ -82,8 +91,8 @@ it.each([
     focusManager.setFocused(false);
     focusManager.setFocused(true);
     await new Promise((resolve) => setTimeout(resolve, 25));
-    expect(fakeClient.notification.list).not.toHaveBeenCalled();
-    expect(fakeClient.notification.unreadCount).not.toHaveBeenCalled();
+    expect(api.list).not.toHaveBeenCalled();
+    expect(api.unreadCount).not.toHaveBeenCalled();
 
     const ready = signedInSession().data;
     if (!ready) throw new Error("Expected a signed-in fixture");
@@ -103,13 +112,15 @@ it.each([
     });
     // The query adapter can abort its first attempt when enabling; only one
     // surviving request should populate each cache, without a consent reset.
-    expect(listSignals.filter((signal) => !signal.aborted)).toHaveLength(1);
-    expect(countSignals.filter((signal) => !signal.aborted)).toHaveLength(1);
-    const count = fakeClient.notification.unreadCount.mock.calls.length;
+    const listSignals = calls.filter((call) => call.url === listUrl);
+    const countSignals = calls.filter((call) => call.url === "/api/v1/notifications/unread-count");
+    expect(listSignals.filter((call) => call.signal?.aborted !== true)).toHaveLength(1);
+    expect(countSignals.filter((call) => call.signal?.aborted !== true)).toHaveLength(1);
+    const count = api.unreadCount.mock.calls.length;
     focusManager.setFocused(false);
     focusManager.setFocused(true);
     await vi.waitFor(() => {
-      expect(fakeClient.notification.unreadCount).toHaveBeenCalledTimes(count + 1);
+      expect(api.unreadCount).toHaveBeenCalledTimes(count + 1);
     });
   } finally {
     for (const unsubscribe of subscriptions) unsubscribe();
@@ -124,7 +135,7 @@ it("loads the next viewer's notifications after sign-out and remount", async () 
   const unsubscribeSession = singletonStore.sub(sessionAtom, () => {});
   const previous = makeNotification({ id: "previous-viewer-notification" });
   const current = makeNotification({ id: "current-viewer-notification" });
-  fakeClient.notification.list.mockResolvedValue({ items: [previous], nextCursor: null });
+  api.list.mockResolvedValue({ items: [previous], nextCursor: null });
   let unsubscribe = singletonStore.sub(notificationsFeedAtom, () => {});
 
   try {
@@ -135,7 +146,7 @@ it("loads the next viewer's notifications after sign-out and remount", async () 
     clearViewerState(singletonQueryClient);
     expect(singletonQueryClient.getQueryCache().getAll()).toEqual([]);
 
-    fakeClient.notification.list.mockResolvedValue({ items: [current], nextCursor: null });
+    api.list.mockResolvedValue({ items: [current], nextCursor: null });
     unsubscribe = singletonStore.sub(notificationsFeedAtom, () => {});
     await vi.waitFor(() => {
       expect(singletonStore.get(notificationsFeedAtom).data?.pages[0]?.items).toEqual([current]);
@@ -163,12 +174,12 @@ describe("markAllReadAtom", () => {
     let resolveList: (value: { items: NotificationItem[]; nextCursor: null }) => void = () => {
       throw new Error("The list request has not started");
     };
-    const pendingList = new Promise((resolve) => {
+    const pendingList = new Promise<{ items: NotificationItem[]; nextCursor: null }>((resolve) => {
       resolveList = resolve;
     });
-    fakeClient.notification.list.mockReset().mockReturnValue(pendingList);
-    fakeClient.notification.markRead.mockImplementation(() => {
-      fakeClient.notification.list.mockResolvedValue({
+    api.list.mockReset().mockReturnValue(pendingList);
+    api.markRead.mockImplementation(() => {
+      api.list.mockResolvedValue({
         items: [{ ...row, read: true }],
         nextCursor: null,
       });
@@ -177,7 +188,7 @@ describe("markAllReadAtom", () => {
     const unsubscribe = store.sub(notificationsFeedAtom, () => {});
 
     try {
-      await vi.waitFor(() => expect(fakeClient.notification.list).toHaveBeenCalled());
+      await vi.waitFor(() => expect(api.list).toHaveBeenCalled());
       await store.get(markAllReadAtom).mutateAsync({});
       resolveList({ items: [row], nextCursor: null });
 
@@ -186,7 +197,7 @@ describe("markAllReadAtom", () => {
           { ...row, read: true },
         ]);
       });
-      expect(queryClient.getQueryData(unreadCountQueryOptions().queryKey)).toEqual({
+      expect(queryClient.getQueryData(unreadNotificationCountQueryOptions().queryKey)).toEqual({
         unreadCount: 0,
       });
     } finally {
@@ -202,38 +213,42 @@ describe("markAllReadAtom", () => {
       { id: "n-1", read: false },
       { id: "n-2", read: true },
     ] as NotificationItem[];
-    singletonQueryClient.setQueryData(orpc.notification.list.key(), {
+    singletonQueryClient.setQueryData(notificationsListQueryOptions().queryKey, {
       pages: [{ items: rows, nextCursor: null }],
       pageParams: [undefined],
     });
-    singletonQueryClient.setQueryData(unreadCountQueryOptions().queryKey, {
+    singletonQueryClient.setQueryData(unreadNotificationCountQueryOptions().queryKey, {
       unreadCount: 1,
     });
     const invalidateSpy = vi.spyOn(singletonQueryClient, "invalidateQueries");
-    fakeClient.notification.markRead.mockResolvedValue({ read: 1 });
+    api.markRead.mockResolvedValue({ read: 1 });
 
     const mutation = singletonStore.get(markAllReadAtom);
     await mutation.mutateAsync({});
 
     // SAFETY: the shape seeded two assertions up — read back through the
     // same key the patch wrote.
-    const list = singletonQueryClient.getQueryData(orpc.notification.list.key()) as {
+    const list = singletonQueryClient.getQueryData(notificationsListQueryOptions().queryKey) as {
       pages: Array<{ items: NotificationItem[] }>;
     };
     expect(list.pages[0].items.map((item) => item.read)).toEqual([true, true]);
-    expect(singletonQueryClient.getQueryData(unreadCountQueryOptions().queryKey)).toEqual({
+    expect(
+      singletonQueryClient.getQueryData(unreadNotificationCountQueryOptions().queryKey),
+    ).toEqual({
       unreadCount: 0,
     });
     expect(invalidateSpy).not.toHaveBeenCalled();
   });
 
   it("leaves an empty cache empty rather than inventing pages", async () => {
-    fakeClient.notification.markRead.mockResolvedValue({ read: 0 });
+    api.markRead.mockResolvedValue({ read: 0 });
 
     const mutation = singletonStore.get(markAllReadAtom);
     await mutation.mutateAsync({});
 
-    expect(singletonQueryClient.getQueryData(orpc.notification.list.key())).toBeUndefined();
+    expect(
+      singletonQueryClient.getQueryData(notificationsListQueryOptions().queryKey),
+    ).toBeUndefined();
   });
 });
 
@@ -245,41 +260,41 @@ describe("markAllReadAtom", () => {
 describe("deleteNotificationAtom", () => {
   it("removes the row from the list and invalidates the badge on success", async () => {
     const rows = [makeNotification({ id: "n-1" }), makeNotification({ id: "n-2" })];
-    singletonQueryClient.setQueryData(orpc.notification.list.key(), {
+    singletonQueryClient.setQueryData(notificationsListQueryOptions().queryKey, {
       pages: [{ items: rows, nextCursor: null }],
       pageParams: [undefined],
     });
     const invalidateSpy = vi.spyOn(singletonQueryClient, "invalidateQueries");
     const cancelSpy = vi.spyOn(singletonQueryClient, "cancelQueries");
-    fakeClient.notification.delete.mockResolvedValue({ success: true, id: "n-1" });
+    api.delete.mockResolvedValue({ success: true, id: "n-1" });
 
     const mutation = singletonStore.get(deleteNotificationAtom);
     await mutation.mutateAsync({ id: "n-1" });
 
     // SAFETY: the shape seeded above — read back through the same key the patch wrote.
-    const list = singletonQueryClient.getQueryData(orpc.notification.list.key()) as {
+    const list = singletonQueryClient.getQueryData(notificationsListQueryOptions().queryKey) as {
       pages: Array<{ items: NotificationItem[] }>;
     };
     expect(list.pages[0].items.map((item) => item.id)).toEqual(["n-2"]);
-    expect(cancelSpy).toHaveBeenCalledWith({ queryKey: orpc.notification.list.key() });
+    expect(cancelSpy).toHaveBeenCalledWith({ queryKey: notificationsQueryKeyPrefix });
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: unreadCountQueryOptions().queryKey,
+      queryKey: notificationUnreadCountQueryKeyPrefix,
     });
   });
 
   it("restores the row when the server refuses", async () => {
     const rows = [makeNotification({ id: "n-1" }), makeNotification({ id: "n-2" })];
-    singletonQueryClient.setQueryData(orpc.notification.list.key(), {
+    singletonQueryClient.setQueryData(notificationsListQueryOptions().queryKey, {
       pages: [{ items: rows, nextCursor: null }],
       pageParams: [undefined],
     });
-    fakeClient.notification.delete.mockRejectedValue(new Error("NOT_FOUND"));
+    api.delete.mockRejectedValue(new Error("NOT_FOUND"));
 
     const mutation = singletonStore.get(deleteNotificationAtom);
     await expect(mutation.mutateAsync({ id: "n-1" })).rejects.toThrow("NOT_FOUND");
 
     // SAFETY: the shape seeded above — read back through the same key the rollback restored.
-    const list = singletonQueryClient.getQueryData(orpc.notification.list.key()) as {
+    const list = singletonQueryClient.getQueryData(notificationsListQueryOptions().queryKey) as {
       pages: Array<{ items: NotificationItem[] }>;
     };
     expect(list.pages[0].items.map((item) => item.id)).toEqual(["n-1", "n-2"]);
@@ -289,17 +304,17 @@ describe("deleteNotificationAtom", () => {
 describe("deleteNotificationAtom overlapping deletes", () => {
   it("restores only the refused row when another delete succeeded meanwhile", async () => {
     const rows = [makeNotification({ id: "n-1" }), makeNotification({ id: "n-2" })];
-    singletonQueryClient.setQueryData(orpc.notification.list.key(), {
+    singletonQueryClient.setQueryData(notificationsListQueryOptions().queryKey, {
       pages: [{ items: rows, nextCursor: null }],
       pageParams: [undefined],
     });
     let refuse: (error: Error) => void = () => {};
-    fakeClient.notification.delete.mockReturnValueOnce(
-      new Promise((_resolve, reject) => {
+    api.delete.mockReturnValueOnce(
+      new Promise<RestBody>((_resolve, reject) => {
         refuse = reject;
       }),
     );
-    fakeClient.notification.delete.mockResolvedValueOnce({ success: true, id: "n-2" });
+    api.delete.mockResolvedValueOnce({ success: true, id: "n-2" });
 
     const first = singletonStore.get(deleteNotificationAtom).mutateAsync({ id: "n-1" });
     const firstResult = expect(first).rejects.toThrow("NOT_FOUND");
@@ -309,7 +324,7 @@ describe("deleteNotificationAtom overlapping deletes", () => {
     await firstResult;
 
     // SAFETY: the shape seeded above — read back through the same key the rollback wrote.
-    const list = singletonQueryClient.getQueryData(orpc.notification.list.key()) as {
+    const list = singletonQueryClient.getQueryData(notificationsListQueryOptions().queryKey) as {
       pages: Array<{ items: NotificationItem[] }>;
     };
     expect(list.pages[0].items.map((item) => item.id)).toEqual(["n-1"]);
@@ -325,7 +340,7 @@ describe("clearAllNotificationsAtom", () => {
   it("collapses to one empty page with no cursor and zeroes the badge", async () => {
     const first = [makeNotification({ id: "n-1" })];
     const second = [makeNotification({ id: "n-2" })];
-    singletonQueryClient.setQueryData(orpc.notification.list.key(), {
+    singletonQueryClient.setQueryData(notificationsListQueryOptions().queryKey, {
       pages: [
         { items: first, nextCursor: "cursor" },
         { items: second, nextCursor: null },
@@ -334,13 +349,13 @@ describe("clearAllNotificationsAtom", () => {
     });
     const invalidateSpy = vi.spyOn(singletonQueryClient, "invalidateQueries");
     const cancelSpy = vi.spyOn(singletonQueryClient, "cancelQueries");
-    fakeClient.notification.clearAll.mockResolvedValue({ deletedCount: 2 });
+    api.clearAll.mockResolvedValue({ deletedCount: 2 });
 
     const mutation = singletonStore.get(clearAllNotificationsAtom);
     await mutation.mutateAsync({});
 
     // SAFETY: the shape seeded above — read back through the same key the patch wrote.
-    const list = singletonQueryClient.getQueryData(orpc.notification.list.key()) as {
+    const list = singletonQueryClient.getQueryData(notificationsListQueryOptions().queryKey) as {
       pages: Array<{ items: NotificationItem[]; nextCursor: string | null }>;
       pageParams: unknown[];
     };
@@ -348,27 +363,29 @@ describe("clearAllNotificationsAtom", () => {
     // "load more" on an empty inbox.
     expect(list.pages).toEqual([{ items: [], nextCursor: null }]);
     expect(list.pageParams).toEqual([undefined]);
-    expect(singletonQueryClient.getQueryData(unreadCountQueryOptions().queryKey)).toEqual({
+    expect(
+      singletonQueryClient.getQueryData(unreadNotificationCountQueryOptions().queryKey),
+    ).toEqual({
       unreadCount: 0,
     });
-    expect(cancelSpy).toHaveBeenCalledWith({ queryKey: orpc.notification.list.key() });
+    expect(cancelSpy).toHaveBeenCalledWith({ queryKey: notificationsQueryKeyPrefix });
     // The emptied list refetches so post-clear arrivals appear without a remount.
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.notification.list.key() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: notificationsQueryKeyPrefix });
   });
 
   it("restores every page when the server refuses", async () => {
     const rows = [makeNotification({ id: "n-1" })];
-    singletonQueryClient.setQueryData(orpc.notification.list.key(), {
+    singletonQueryClient.setQueryData(notificationsListQueryOptions().queryKey, {
       pages: [{ items: rows, nextCursor: null }],
       pageParams: [undefined],
     });
-    fakeClient.notification.clearAll.mockRejectedValue(new Error("FORBIDDEN"));
+    api.clearAll.mockRejectedValue(new Error("FORBIDDEN"));
 
     const mutation = singletonStore.get(clearAllNotificationsAtom);
     await expect(mutation.mutateAsync({})).rejects.toThrow("FORBIDDEN");
 
     // SAFETY: the shape seeded above — read back through the same key the rollback restored.
-    const list = singletonQueryClient.getQueryData(orpc.notification.list.key()) as {
+    const list = singletonQueryClient.getQueryData(notificationsListQueryOptions().queryKey) as {
       pages: Array<{ items: NotificationItem[] }>;
     };
     expect(list.pages[0].items.map((item) => item.id)).toEqual(["n-1"]);

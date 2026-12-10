@@ -12,22 +12,30 @@ import { infiniteQueryOptions, keepPreviousData } from "@tanstack/react-query";
 import { orpc, retryUnlessClientError } from "@/lib/orpc";
 import {
   getApiV1Games,
+  getApiV1Notifications,
   getApiV1SearchPosts,
   getApiV1SearchUsers,
   getApiV1UsersUsernameFavoriteGames,
   getGetApiV1GamesQueryKey,
   getGetApiV1GamesSlugQueryOptions,
+  getGetApiV1NotificationsQueryKey,
+  getGetApiV1NotificationsUnreadCountQueryOptions,
   getGetApiV1SearchPostsQueryKey,
   getGetApiV1SearchUsersQueryKey,
   getGetApiV1UsersUsernameFavoriteGamesQueryKey,
 } from "@/api/generated/api";
 import type {
   GetApiV1GamesParams,
+  GetApiV1NotificationsParams,
   GetApiV1SearchPostsParams,
   GetApiV1SearchUsersParams,
   GetApiV1UsersUsernameFavoriteGamesParams,
 } from "@/api/generated/model";
-import { hydrateSearchPostsPage, hydrateSearchUsersPage } from "@/api/rest-dates";
+import {
+  hydrateNotificationListPage,
+  hydrateSearchPostsPage,
+  hydrateSearchUsersPage,
+} from "@/api/rest-dates";
 import { getLocale } from "@/paraglide/runtime.js";
 
 interface PostListInput {
@@ -249,6 +257,20 @@ export const profileFavoritesQueryKeyPrefix = ["/api/v1/users"] as const;
 export const searchTypeaheadQueryKeyPrefix = ["/api/v1/search/typeahead"] as const;
 export const searchUsersQueryKeyPrefix = ["/api/v1/search/users"] as const;
 export const searchPostsQueryKeyPrefix = ["/api/v1/search/posts"] as const;
+
+/**
+ * The REST key prefixes the notification surfaces read and invalidate. The
+ * generated list key starts with the route path, so the bare path matches
+ * every page; the badge lives under its own path, so clearing both takes both
+ * prefixes (there is no single tuple that is a prefix of each).
+ */
+export const notificationsQueryKeyPrefix = ["/api/v1/notifications"] as const;
+export const notificationListQueryKeyPrefix = getGetApiV1NotificationsQueryKey({
+  limit: NOTIFICATION_PAGE_SIZE,
+});
+export const notificationUnreadCountQueryKeyPrefix = [
+  "/api/v1/notifications/unread-count",
+] as const;
 
 /**
  * One game's public page. `retryUnlessClientError` because a NOT_FOUND slug
@@ -545,13 +567,15 @@ export function conversationWithQueryOptions(userId: string) {
 }
 
 /** The viewer's notifications, newest first — one feed, no scope parameters. */
-export function notificationsQueryOptions() {
+export function notificationsListQueryOptions() {
+  const params: GetApiV1NotificationsParams = { limit: NOTIFICATION_PAGE_SIZE };
   return {
-    ...orpc.notification.list.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedNotificationInput = { limit: NOTIFICATION_PAGE_SIZE };
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: notificationListQueryKeyPrefix,
+      queryFn: ({ pageParam, signal }) => {
+        const input: GetApiV1NotificationsParams = { ...params };
+        if (pageParam) input.cursor = pageParam;
+        return getApiV1Notifications(input, { signal }).then(hydrateNotificationListPage);
       },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
@@ -586,9 +610,9 @@ export function followRequestListQueryOptions() {
  * same freshness contract every other surface lives by — the badge moves
  * when the reader next looks at the app, not on a timer.
  */
-export function unreadCountQueryOptions() {
+export function unreadNotificationCountQueryOptions() {
   return {
-    ...orpc.notification.unreadCount.queryOptions({ input: {} }),
+    ...getGetApiV1NotificationsUnreadCountQueryOptions(),
     retry: retryUnlessClientError,
   };
 }

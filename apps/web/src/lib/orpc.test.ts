@@ -4,16 +4,16 @@ import { partialMatchKey } from "@tanstack/react-query";
 import { orpc, retryUnlessClientError } from "@/lib/orpc";
 import {
   postListQueryOptions,
-  unreadCountQueryOptions,
-  notificationsQueryOptions,
+  unreadNotificationCountQueryOptions,
+  notificationsListQueryOptions,
   replyContinuationQueryOptions,
 } from "@/lib/query-definitions";
 
 describe("retryUnlessClientError", () => {
   it.each([
     () => postListQueryOptions({ feed: "global" }),
-    unreadCountQueryOptions,
-    notificationsQueryOptions,
+    unreadNotificationCountQueryOptions,
+    notificationsListQueryOptions,
     () => replyContinuationQueryOptions("post-1", "cursor-1"),
   ])("#353 product reads stop deterministic failures but bound transient retries", (options) => {
     const { retry } = options();

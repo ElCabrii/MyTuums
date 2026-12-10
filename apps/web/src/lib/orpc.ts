@@ -10,7 +10,13 @@ import type {
   GetApiV1GamesSlug200,
   GetApiV1UsersUsernameFavoriteGames200,
 } from "@/api/generated/model";
-import type { SearchPostsPage, SearchTypeahead, SearchUsersPage } from "@/api/rest-dates";
+import type {
+  NotificationItem,
+  NotificationListPage,
+  SearchPostsPage,
+  SearchTypeahead,
+  SearchUsersPage,
+} from "@/api/rest-dates";
 
 // In dev, Vite proxies /rpc -> http://localhost:3001/rpc; in prod the server
 // serves the built SPA from the same origin, so `window.location.origin` is
@@ -118,10 +124,13 @@ export type BlockedUser = Awaited<
   ReturnType<typeof client.moderation.listBlocked>
 >["items"][number];
 
-/** One page of `notification.list` — a keyset-paginated slice of the viewer's notifications. */
-export type NotificationListPage = Awaited<ReturnType<typeof client.notification.list>>;
-/** One notification row: its type, read state, actor summary, and the post or moderation action it references. */
-export type NotificationItem = NotificationListPage["items"][number];
+/**
+ * One page of `GET /api/v1/notifications` and one row of it, both REST since
+ * plan 005 step 3 with their dates hydrated by `src/api/rest-dates.ts`: the
+ * row carries its type, read state, actor summary, and the post or moderation
+ * action it references.
+ */
+export type { NotificationItem, NotificationListPage };
 
 /** One page of `message.conversations` — the viewer's active inbox, newest activity first. */
 export type ConversationListPage = Awaited<ReturnType<typeof client.message.conversations>>;

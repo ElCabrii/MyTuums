@@ -1,31 +1,41 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installTestRestFetch } from "@/api/rest-client";
 import { createTestQueryClient, makeAuthor, makeNotification } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { NotificationsPage } from "@/components/notifications-page";
 import { m } from "@/paraglide/messages.js";
 
-const fakeClient = {
-  notification: {
-    list: vi.fn(),
-    unreadCount: vi.fn(),
-    markRead: vi.fn(),
-    delete: vi.fn(),
-    clearAll: vi.fn(),
-  },
+type RestBody = Record<string, unknown>;
+// The page's data and mutations are REST now (plan 005 step 3), so the
+// transport seam answers the generated operations.
+const api = {
+  list: vi.fn<() => Promise<RestBody>>(),
+  unreadCount: vi.fn<() => Promise<RestBody>>(),
+  markRead: vi.fn<() => Promise<RestBody>>(),
+  delete: vi.fn<(url: string) => Promise<RestBody>>(),
+  clearAll: vi.fn<() => Promise<RestBody>>(),
 };
 
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+installTestRestFetch((url: string, options: RequestInit = {}) => {
+  const method = options.method ?? "GET";
+  if (url === "/api/v1/notifications/unread-count") return api.unreadCount();
+  if (url === "/api/v1/notifications/read") return api.markRead();
+  if (url === "/api/v1/notifications" && method === "DELETE") return api.clearAll();
+  if (url.startsWith("/api/v1/notifications/") && method === "DELETE") return api.delete(url);
+  if (url.startsWith("/api/v1/notifications")) return api.list();
+  throw new Error(`Unexpected request ${method} ${url}`);
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
-  fakeClient.notification.markRead.mockResolvedValue({ read: 0 });
-  fakeClient.notification.delete.mockResolvedValue({ success: true, id: "notification-id" });
-  fakeClient.notification.clearAll.mockResolvedValue({ deletedCount: 0 });
+  api.list.mockResolvedValue({ items: [], nextCursor: null });
+  api.unreadCount.mockResolvedValue({ unreadCount: 0 });
+  api.markRead.mockResolvedValue({ read: 0 });
+  api.delete.mockResolvedValue({ success: true, id: "notification-id" });
+  api.clearAll.mockResolvedValue({ deletedCount: 0 });
 });
 
 describe("NotificationsPage", () => {
@@ -237,10 +247,7 @@ describe("NotificationsPage", () => {
     });
 
     // Once, not once per refetch or per result transition (the `isIdle` guard).
-    await waitFor(() =>
-      expect(fakeClient.notification.markRead).toHaveBeenCalledWith({}, expect.anything()),
-    );
-    await waitFor(() => expect(fakeClient.notification.markRead).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.markRead).toHaveBeenCalledTimes(1));
   });
 
   it("renders the empty state when there is nothing to show", async () => {
@@ -270,10 +277,7 @@ describe("NotificationsPage", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: m.notification_delete() }));
     await waitFor(() =>
-      expect(fakeClient.notification.delete).toHaveBeenCalledWith(
-        { id: "deletable-notification" },
-        expect.anything(),
-      ),
+      expect(api.delete).toHaveBeenCalledWith("/api/v1/notifications/deletable-notification"),
     );
   });
 
@@ -283,8 +287,8 @@ describe("NotificationsPage", () => {
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).notifications.data([{ items: [first, second], nextCursor: null }]);
     let resolveDelete!: (value: { success: true; id: string }) => void;
-    fakeClient.notification.delete.mockReturnValue(
-      new Promise((resolve) => {
+    api.delete.mockReturnValue(
+      new Promise<RestBody>((resolve) => {
         resolveDelete = resolve;
       }),
     );
@@ -315,7 +319,7 @@ describe("NotificationsPage", () => {
     const row = makeNotification({ id: "deletable-notification" });
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).notifications.data([{ items: [row], nextCursor: null }]);
-    fakeClient.notification.delete.mockRejectedValueOnce(new Error("NOT_FOUND"));
+    api.delete.mockRejectedValueOnce(new Error("NOT_FOUND"));
 
     await renderWithProviders(<NotificationsPage />, {
       queryClient,
@@ -328,7 +332,7 @@ describe("NotificationsPage", () => {
     await waitFor(() =>
       expect(screen.getByText(m.notification_delete_error())).toBeInTheDocument(),
     );
-    expect(fakeClient.notification.delete).toHaveBeenCalledTimes(1);
+    expect(api.delete).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: m.common_close() }));
     await waitFor(() =>
@@ -355,9 +359,7 @@ describe("NotificationsPage", () => {
       name: m.notifications_clear_all(),
     });
     await user.click(confirmButtons[confirmButtons.length - 1]);
-    await waitFor(() =>
-      expect(fakeClient.notification.clearAll).toHaveBeenCalledWith({}, expect.anything()),
-    );
+    await waitFor(() => expect(api.clearAll).toHaveBeenCalledTimes(1));
   });
 
   it("clears the clear-all error when the dialog is closed and reopened", async () => {
@@ -365,7 +367,7 @@ describe("NotificationsPage", () => {
     queryFixtures(queryClient).notifications.data([
       { items: [makeNotification()], nextCursor: null },
     ]);
-    fakeClient.notification.clearAll.mockRejectedValueOnce(new Error("FORBIDDEN"));
+    api.clearAll.mockRejectedValueOnce(new Error("FORBIDDEN"));
 
     await renderWithProviders(<NotificationsPage />, {
       queryClient,

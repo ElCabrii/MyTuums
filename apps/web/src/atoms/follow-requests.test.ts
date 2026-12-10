@@ -17,7 +17,6 @@ const fakeClient = {
       reject: vi.fn(),
     },
   },
-  notification: { list: vi.fn(), unreadCount: vi.fn() },
   search: { users: vi.fn() },
   post: { list: vi.fn() },
 };
