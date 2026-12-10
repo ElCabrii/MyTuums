@@ -149,7 +149,7 @@ test.describe("request body cap", () => {
     const { cookies } = await request.storageState();
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
 
-    const wire = await rawRequest("/rpc/user/uploadImage", {
+    const wire = await rawRequest("/rpc/post/create", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

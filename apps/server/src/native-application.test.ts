@@ -42,7 +42,7 @@ it("opens for /health and closes after the answer", async () => {
 });
 
 it("opens for a signed-in RPC, answers, and closes", async () => {
-  const response = await worker.fetch("/rpc/me", {
+  const response = await worker.fetch("/rpc/message/unreadCount", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -53,8 +53,10 @@ it("opens for a signed-in RPC, answers, and closes", async () => {
     body: JSON.stringify({ json: {} }),
   });
   expect(response.status).toBe(200);
-  const body = z.object({ json: z.object({ id: z.string() }) }).parse(await response.json());
-  expect(body.json.id).not.toBe("");
+  const body = z
+    .object({ json: z.object({ unreadCount: z.number() }) })
+    .parse(await response.json());
+  expect(body.json.unreadCount).toBeGreaterThanOrEqual(0);
   expect(await worker.settleWorkerConnections()).toBe(0);
 });
 
@@ -76,7 +78,7 @@ it("refuses a malformed media path like the D1 app, not with an outage", async (
 it("reads the session once for a large signed-in RPC", async () => {
   const before = await worker.sessionReads();
   const body = JSON.stringify({ json: { padding: "x".repeat(200_000) } });
-  const response = await worker.fetch("/rpc/me", {
+  const response = await worker.fetch("/rpc/message/unreadCount", {
     method: "POST",
     headers: {
       "content-type": "application/json",
