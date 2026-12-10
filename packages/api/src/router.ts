@@ -1,19 +1,11 @@
-import { RATE_LIMITS } from "./rate-limit.js";
-import { protectedProcedure, rateLimit } from "./procedures.js";
 import { messageRouter } from "./routers/messages.js";
 import { moderationRouter } from "./routers/moderation.js";
 import { postRouter } from "./routers/posts.js";
-import { userRouter } from "./routers/users.js";
 import { videoRouter } from "./videos.js";
 
 /** The Postgres router. Each area joins here when its integration tests pass on Postgres. */
 export const appRouter = {
-  /** The caller's own session user, email included. Requires a session. */
-  me: protectedProcedure.use(rateLimit(RATE_LIMITS.read)).handler(({ context }) => {
-    return context.user;
-  }),
   post: postRouter,
-  user: userRouter,
   message: messageRouter,
   moderation: moderationRouter,
   video: videoRouter,
