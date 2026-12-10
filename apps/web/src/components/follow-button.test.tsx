@@ -4,32 +4,26 @@ import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
 import { QueryClient } from "@tanstack/react-query";
 import { queryClientAtom } from "jotai-tanstack-query";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-
 import { renderWithProviders } from "@/test/render";
-import { installTestOrpc, orpc } from "@/lib/orpc";
+import { installTestRestFetch } from "@/api/rest-client";
+import { profileQueryKey } from "@/lib/query-definitions";
 import { FollowButton } from "@/components/follow-button";
 import { m } from "@/paraglide/messages.js";
 
 // The button talks to `toggleFollowAtomFamily`, a write-only atom: the real
-// atom runs against this fake client, so the test asserts "the button asked
-// the transport to toggle this exact user" without a jsdom-hostile network
-// round trip.
-const fakeClient = {
-  user: {
-    follow: vi.fn(() => Promise.resolve({ userId: "", followerCount: 0, viewerIsFollowing: true })),
-    unfollow: vi.fn(() =>
-      Promise.resolve({ userId: "", followerCount: 0, viewerIsFollowing: false }),
-    ),
-    byUsername: vi.fn(),
-    followers: vi.fn(),
-    following: vi.fn(),
-  },
-  search: { users: vi.fn() },
-  post: { list: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+// atom runs against this fake transport, so the test asserts "the button
+// asked the transport to toggle this exact user" without a jsdom-hostile
+// network round trip.
+const follow = vi.fn(() =>
+  Promise.resolve({ userId: "", followerCount: 0, viewerIsFollowing: true, requested: false }),
+);
+const unfollow = vi.fn(() =>
+  Promise.resolve({ userId: "", followerCount: 0, viewerIsFollowing: false, requested: false }),
+);
+const restFetch = vi.fn((_url: string, init?: RequestInit) =>
+  init?.method === "PUT" ? follow() : unfollow(),
+);
+installTestRestFetch(restFetch);
 
 describe("FollowButton", () => {
   beforeEach(() => {
@@ -56,7 +50,10 @@ describe("FollowButton", () => {
     await user.click(button);
 
     await waitFor(() =>
-      expect(fakeClient.user.follow).toHaveBeenCalledWith({ userId: "user-2" }, expect.anything()),
+      expect(restFetch).toHaveBeenCalledWith(
+        expect.stringContaining("/api/v1/users/user-2/follow"),
+        expect.objectContaining({ method: "PUT" }),
+      ),
     );
     // Deliberate: the optimistic flip on click IS the feedback, so nothing
     // here disables the control for the round trip — that would block a
@@ -70,7 +67,7 @@ describe("FollowButton", () => {
     // unfollow, matching what the label claims.
     const queryClient = new QueryClient();
     queryClient.setQueryData(
-      orpc.user.byUsername.key({ input: { username: "user-3" } }),
+      profileQueryKey("user-3"),
       // SAFETY: the follow atom only reads id + viewerIsFollowing off the
       // cached profile; the rest of the shape is irrelevant to this test.
       {
@@ -98,9 +95,9 @@ describe("FollowButton", () => {
     await user.click(button);
 
     await waitFor(() =>
-      expect(fakeClient.user.unfollow).toHaveBeenCalledWith(
-        { userId: "user-3" },
-        expect.anything(),
+      expect(restFetch).toHaveBeenCalledWith(
+        expect.stringContaining("/api/v1/users/user-3/follow"),
+        expect.objectContaining({ method: "DELETE" }),
       ),
     );
   });

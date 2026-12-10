@@ -3,7 +3,11 @@ import { ORPCError } from "@orpc/client";
 import { partialMatchKey } from "@tanstack/react-query";
 import { orpc, retryUnlessClientError } from "@/lib/orpc";
 import {
+  followersQueryKey,
+  followersQueryKeyPrefix,
   postListQueryOptions,
+  profileQueryKey,
+  profileQueryKeyPrefix,
   unreadNotificationCountQueryOptions,
   notificationsListQueryOptions,
   replyContinuationQueryOptions,
@@ -87,10 +91,15 @@ describe("query key shapes", () => {
     expect(partialMatchKey(prefix, global)).toBe(false);
   });
 
-  it("the same relationship holds for user.followers/user.following keys", () => {
-    const prefix = orpc.user.followers.key();
-    const scoped = orpc.user.followers.key({ input: { username: "alice" } });
-    expect(partialMatchKey(scoped, prefix)).toBe(true);
+  it("the follow-list and profile prefixes match only their own keys", () => {
+    const profile = profileQueryKey("alice");
+    const followers = followersQueryKey("alice");
+    expect(partialMatchKey(profile, profileQueryKeyPrefix)).toBe(true);
+    expect(partialMatchKey(followers, followersQueryKeyPrefix)).toBe(true);
+    // The three route families stay separable by prefix: a profile sweep must
+    // never touch a follower page, and vice versa.
+    expect(partialMatchKey(followers, profileQueryKeyPrefix)).toBe(false);
+    expect(partialMatchKey(profile, followersQueryKeyPrefix)).toBe(false);
   });
 
   // Issue #305: ranked keys discriminate from their chronological twins (a

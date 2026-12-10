@@ -12,21 +12,23 @@ import { m } from "@/paraglide/messages.js";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { installTestOrpc } from "@/lib/orpc";
 import { installTestRestFetch } from "@/api/rest-client";
+import type { Profile } from "@/lib/orpc";
 
 const fakeClient = {
-  user: {
-    byUsername: vi.fn(),
-    follow: vi.fn(),
-    unfollow: vi.fn(),
-  },
   moderation: { unbanUser: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
 
-// The favorites rail is REST since plan 004 step 7: an empty page is what a
-// profile with no favorites receives.
-installTestRestFetch(() => Promise.resolve({ items: [], nextCursor: null }));
+// Profiles, the favorites rail and the follow lists are REST: profile URLs
+// answer with the test's own mock, every list with an empty page.
+const byUsername = vi.fn<(url: string) => Promise<Profile>>();
+installTestRestFetch((url: string) => {
+  if (url.includes("/favorite-games") || url.includes("/followers") || url.includes("/following")) {
+    return Promise.resolve({ items: [], nextCursor: null });
+  }
+  return byUsername(url);
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -52,7 +54,7 @@ describe("ProfileLayout query states", () => {
     });
 
     expect(screen.queryByRole("heading", { name: "@pending" })).not.toBeInTheDocument();
-    expect(fakeClient.user.byUsername).not.toHaveBeenCalled();
+    expect(byUsername).not.toHaveBeenCalled();
   });
 
   it("renders the not-found stub for a missing handle", async () => {
@@ -76,7 +78,7 @@ describe("ProfileLayout query states", () => {
       username: "recovered",
       displayUsername: "Recovered",
     });
-    fakeClient.user.byUsername.mockResolvedValue(recovered);
+    byUsername.mockResolvedValue(recovered);
     const queryClient = createTestQueryClient();
     await queryFixtures(queryClient).profile.error("recovered", new Error("temporary failure"));
     await renderWithProviders(<ProfileLayout />, {
@@ -90,10 +92,7 @@ describe("ProfileLayout query states", () => {
 
     expect(await screen.findByRole("heading", { name: "Recovered" })).toBeInTheDocument();
     await waitFor(() =>
-      expect(fakeClient.user.byUsername).toHaveBeenCalledWith(
-        { username: "recovered" },
-        expect.anything(),
-      ),
+      expect(byUsername).toHaveBeenCalledWith(expect.stringContaining("/api/v1/users/recovered")),
     );
   });
 });
@@ -199,7 +198,7 @@ describe("ProfileLayout role and ownership gates", () => {
     });
     const recovered = makeProfile({ ...suspended, suspended: false });
     fakeClient.moderation.unbanUser.mockResolvedValue({ userId: suspended.id, unbanned: true });
-    fakeClient.user.byUsername.mockResolvedValue(recovered);
+    byUsername.mockResolvedValue(recovered);
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).profile.data("suspended", suspended);
     await renderWithProviders(<ProfileLayout />, {

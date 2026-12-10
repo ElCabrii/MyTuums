@@ -2,12 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient } from "@tanstack/react-query";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installTestRestFetch } from "@/api/rest-client";
 
-const fakeClient = { user: { followers: vi.fn(), following: vi.fn() } };
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+const restFetch = vi.fn();
+installTestRestFetch(restFetch);
 
 import {
   clearUserListFamily,
@@ -49,8 +47,8 @@ describe("userListAtom", () => {
     expect(userListAtom("alice", "followers")).not.toBe(userListAtom("alice", "following"));
   });
 
-  it("resolves data from the wired-up oRPC client", async () => {
-    fakeClient.user.followers.mockResolvedValue({
+  it("resolves data from the wired-up REST client", async () => {
+    restFetch.mockResolvedValue({
       items: [{ id: "u1", username: "bob" }],
       nextCursor: null,
     });
@@ -73,8 +71,8 @@ describe("userListAtom", () => {
       expect(result.data?.pages[0]?.items[0]?.username).toBe("bob");
     });
 
-    expect(fakeClient.user.followers).toHaveBeenCalledWith(
-      expect.objectContaining({ username: "carol" }),
+    expect(restFetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/users/carol/followers"),
       expect.anything(),
     );
 

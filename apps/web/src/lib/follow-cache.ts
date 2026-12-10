@@ -7,7 +7,12 @@ import {
   type UserListPage,
 } from "@/lib/orpc";
 import { getPageRanking } from "@/lib/ranking";
-import { searchUsersQueryKeyPrefix } from "@/lib/query-definitions";
+import {
+  followersQueryKeyPrefix,
+  followingQueryKeyPrefix,
+  profileQueryKeyPrefix,
+  searchUsersQueryKeyPrefix,
+} from "@/lib/query-definitions";
 
 /** What `follow`/`unfollow` return: the person's id and the authoritative follow state. */
 export interface FollowResult {
@@ -35,9 +40,9 @@ export interface FollowResult {
  * cache means updating both this array and the sweep that writes it.
  */
 export const FOLLOW_CACHE_KEYS = [
-  orpc.user.byUsername.key(),
-  orpc.user.followers.key(),
-  orpc.user.following.key(),
+  profileQueryKeyPrefix,
+  followersQueryKeyPrefix,
+  followingQueryKeyPrefix,
   searchUsersQueryKeyPrefix,
 ];
 
@@ -55,7 +60,7 @@ export function readCachedIsFollowing(queryClient: QueryClient, userId: string):
   const fromProfile = cachedProfile(queryClient, userId);
   if (fromProfile) return fromProfile.viewerIsFollowing;
 
-  const fromList = [orpc.user.followers.key(), orpc.user.following.key()]
+  const fromList = [followersQueryKeyPrefix, followingQueryKeyPrefix]
     .flatMap((key) => queryClient.getQueriesData<InfiniteData<UserListPage>>({ queryKey: key }))
     .flatMap(([, data]) => data?.pages ?? [])
     .flatMap((page) => page.items)
@@ -82,7 +87,7 @@ export function readCachedIsFollowing(queryClient: QueryClient, userId: string):
 /** Finds a cached profile by user id — `byUsername` entries are keyed by username, so the match is a scan. */
 function cachedProfile(queryClient: QueryClient, userId: string): Profile | undefined {
   return queryClient
-    .getQueriesData<Profile>({ queryKey: orpc.user.byUsername.key() })
+    .getQueriesData<Profile>({ queryKey: profileQueryKeyPrefix })
     .find(([, data]) => data?.id === userId)?.[1];
 }
 
@@ -99,7 +104,7 @@ function setFollowFlagInListCaches(
   userId: string,
   viewerIsFollowing: boolean,
 ): void {
-  for (const key of [orpc.user.followers.key(), orpc.user.following.key()]) {
+  for (const key of [followersQueryKeyPrefix, followingQueryKeyPrefix]) {
     queryClient.setQueriesData<InfiniteData<UserListPage>>({ queryKey: key }, (cached) =>
       cached
         ? {
@@ -216,7 +221,7 @@ export function patchFollowState(
     following,
   }: { userId: string; viewerId: string | undefined; following: boolean },
 ): void {
-  queryClient.setQueriesData<Profile>({ queryKey: orpc.user.byUsername.key() }, (cached) => {
+  queryClient.setQueriesData<Profile>({ queryKey: profileQueryKeyPrefix }, (cached) => {
     if (!cached) return cached;
 
     if (cached.id === userId) {
@@ -441,7 +446,7 @@ export function snapshotFollowCaches(
  * after the snapshot is a fresh server read and must not be adjusted.
  */
 export function restoreFollowCaches(queryClient: QueryClient, snapshot: FollowSnapshot): void {
-  queryClient.setQueriesData<Profile>({ queryKey: orpc.user.byUsername.key() }, (cached) => {
+  queryClient.setQueriesData<Profile>({ queryKey: profileQueryKeyPrefix }, (cached) => {
     if (!cached) return cached;
 
     if (cached.id === snapshot.userId) {
@@ -500,7 +505,7 @@ export function withdrawSuggestionRequest(queryClient: QueryClient, userId: stri
  * true, which the response corrects back to false alongside it.
  */
 export function reconcileFollow(queryClient: QueryClient, result: FollowResult): void {
-  queryClient.setQueriesData<Profile>({ queryKey: orpc.user.byUsername.key() }, (cached) => {
+  queryClient.setQueriesData<Profile>({ queryKey: profileQueryKeyPrefix }, (cached) => {
     if (!cached || cached.id !== result.userId) return cached;
     const next: Profile = {
       ...cached,
@@ -517,7 +522,7 @@ export function reconcileFollow(queryClient: QueryClient, result: FollowResult):
   // flips the row to Requested without waiting for a refetch.
   if (result.requested !== undefined) {
     const hasRequested = result.requested;
-    for (const key of [orpc.user.followers.key(), orpc.user.following.key()]) {
+    for (const key of [followersQueryKeyPrefix, followingQueryKeyPrefix]) {
       queryClient.setQueriesData<InfiniteData<UserListPage>>({ queryKey: key }, (cached) =>
         cached
           ? {

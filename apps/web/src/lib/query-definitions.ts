@@ -8,16 +8,22 @@ import {
   SEARCH_PAGE_SIZE,
 } from "@my-tuums/api/constants";
 import type { FeedScope } from "@/lib/feed-scope";
-import { infiniteQueryOptions, keepPreviousData } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { orpc, retryUnlessClientError } from "@/lib/orpc";
 import {
   getApiV1Games,
+  getApiV1Me,
+  getApiV1MeFollowRequests,
   getApiV1Notifications,
   getApiV1SearchPosts,
   getApiV1SearchUsers,
+  getApiV1UsersUsername,
   getApiV1UsersUsernameFavoriteGames,
+  getApiV1UsersUsernameFollowers,
+  getApiV1UsersUsernameFollowing,
   getGetApiV1GamesQueryKey,
   getGetApiV1GamesSlugQueryOptions,
+  getGetApiV1MeQueryKey,
   getGetApiV1NotificationsQueryKey,
   getGetApiV1NotificationsUnreadCountQueryOptions,
   getGetApiV1SearchPostsQueryKey,
@@ -26,13 +32,18 @@ import {
 } from "@/api/generated/api";
 import type {
   GetApiV1GamesParams,
+  GetApiV1MeFollowRequestsParams,
   GetApiV1NotificationsParams,
   GetApiV1SearchPostsParams,
   GetApiV1SearchUsersParams,
   GetApiV1UsersUsernameFavoriteGamesParams,
 } from "@/api/generated/model";
 import {
+  hydrateFollowListPage,
+  hydrateFollowRequestPage,
+  hydrateMe,
   hydrateNotificationListPage,
+  hydrateProfile,
   hydrateSearchPostsPage,
   hydrateSearchUsersPage,
 } from "@/api/rest-dates";
@@ -53,16 +64,7 @@ interface PostListInput {
   ranked?: boolean;
   snapshotId?: string;
 }
-interface PagedUserListInput {
-  username: string;
-  limit: number;
-  cursor?: string;
-}
 interface PagedModerationInput {
-  limit: number;
-  cursor?: string;
-}
-interface PagedNotificationInput {
   limit: number;
   cursor?: string;
 }
@@ -224,9 +226,42 @@ export function replyContinuationQueryOptions(rootPostId: string, initialCursor:
   };
 }
 
+/**
+ * The account/profile/follow key prefixes (plan 005 step 3). The generated
+ * keys put the handle inside one path string, so no static tuple separates
+ * one handle's profile from its follower page; these structured keys keep
+ * each surface's entries separable by prefix.
+ */
+export const profileQueryKeyPrefix = ["/api/v1/users"] as const;
+export const followersQueryKeyPrefix = ["/api/v1/users/followers"] as const;
+export const followingQueryKeyPrefix = ["/api/v1/users/following"] as const;
+export const followRequestsQueryKeyPrefix = ["/api/v1/me/follow-requests"] as const;
+export const meQueryKey = getGetApiV1MeQueryKey();
+
+/** One profile's cache key — every handle's entry sits under the same prefix. */
+export const profileQueryKey = (username: string) => [...profileQueryKeyPrefix, username] as const;
+export const followersQueryKey = (username: string) =>
+  [...followersQueryKeyPrefix, username] as const;
+export const followingQueryKey = (username: string) =>
+  [...followingQueryKeyPrefix, username] as const;
+
+/** The caller's own session user, every wire date revived. */
+export function meQueryOptions() {
+  return {
+    ...queryOptions({
+      queryKey: meQueryKey,
+      queryFn: ({ signal }) => getApiV1Me({ signal }).then(hydrateMe),
+    }),
+    retry: retryUnlessClientError,
+  };
+}
+
 export function profileQueryOptions(username: string) {
   return {
-    ...orpc.user.byUsername.queryOptions({ input: { username } }),
+    ...queryOptions({
+      queryKey: profileQueryKey(username),
+      queryFn: ({ signal }) => getApiV1UsersUsername(username, { signal }).then(hydrateProfile),
+    }),
     retry: retryUnlessClientError,
     // Hover cards unmount when they close. Keep recently viewed profiles fresh
     // long enough that moving between links does not refetch the same person.
@@ -360,13 +395,17 @@ export function linkCardQueryOptions(url: string) {
 }
 
 export function userListQueryOptions(username: string, direction: FollowDirection) {
-  const procedure = direction === "followers" ? orpc.user.followers : orpc.user.following;
+  const isFollowers = direction === "followers";
   return {
-    ...procedure.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedUserListInput = { username, limit: FOLLOW_PAGE_SIZE };
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: isFollowers ? followersQueryKey(username) : followingQueryKey(username),
+      queryFn: ({ pageParam, signal }) => {
+        const params = { limit: FOLLOW_PAGE_SIZE, ...(pageParam ? { cursor: pageParam } : {}) };
+        return (
+          isFollowers
+            ? getApiV1UsersUsernameFollowers(username, params, { signal })
+            : getApiV1UsersUsernameFollowing(username, params, { signal })
+        ).then(hydrateFollowListPage);
       },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
@@ -589,11 +628,12 @@ export function notificationsListQueryOptions() {
 /** Inbound follow requests against the viewer's private account (issue #328), newest first. */
 export function followRequestListQueryOptions() {
   return {
-    ...orpc.user.followRequest.list.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedNotificationInput = { limit: FOLLOW_PAGE_SIZE };
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: followRequestsQueryKeyPrefix,
+      queryFn: ({ pageParam, signal }) => {
+        const params: GetApiV1MeFollowRequestsParams = { limit: FOLLOW_PAGE_SIZE };
+        if (pageParam) params.cursor = pageParam;
+        return getApiV1MeFollowRequests(params, { signal }).then(hydrateFollowRequestPage);
       },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.

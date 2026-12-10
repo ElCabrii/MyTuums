@@ -3,7 +3,7 @@ import { atomWithReset, RESET } from "jotai/utils";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { normalizeUsername, type LocalePreference } from "@my-tuums/auth/rules";
 import { authClient } from "@/lib/auth-client";
-import { orpc } from "@/lib/orpc";
+import { profileQueryKey } from "@/lib/query-definitions";
 import { waitForSession } from "@/lib/session-sync";
 import { validateUsername } from "@/lib/auth-validation";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
@@ -95,7 +95,7 @@ export const changeHandleAtom = atom(null, async (get, set): Promise<string | nu
     // matters: an invalidated entry would refetch the dead handle immediately.
     if (previous) profileAtomFamily.remove(previous);
     void get(queryClientAtom).removeQueries({
-      queryKey: orpc.user.byUsername.key({ input: { username: previous ?? next } }),
+      queryKey: profileQueryKey(previous ?? next),
     });
 
     set(handleChangeDraftAtom, RESET);
@@ -316,7 +316,7 @@ export const saveIsPrivateAtom = atom(
       const handle = get(viewerHandleAtom);
       if (handle) {
         await get(queryClientAtom).invalidateQueries({
-          queryKey: orpc.user.byUsername.key({ input: { username: handle } }),
+          queryKey: profileQueryKey(handle),
         });
       }
       return true;

@@ -2,26 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc, orpc, type PostListPage } from "@/lib/orpc";
+import { orpc, type PostListPage } from "@/lib/orpc";
+import { installTestRestFetch } from "@/api/rest-client";
 
-const fakeClient = {
-  user: {
-    byUsername: vi.fn(),
-    followers: vi.fn(),
-    following: vi.fn(),
-    followRequest: {
-      list: vi.fn(),
-      cancel: vi.fn(),
-      accept: vi.fn(),
-      reject: vi.fn(),
-    },
-  },
-  search: { users: vi.fn() },
-  post: { list: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+const cancelRequest = vi.fn<() => Promise<{ userId: string; cancelled: true }>>();
+installTestRestFetch(() => cancelRequest());
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -60,7 +45,7 @@ describe("cancelFollowRequestAtom", () => {
       pageParams: [undefined],
     });
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
-    fakeClient.user.followRequest.cancel.mockResolvedValue({ targetId: "target-1" });
+    cancelRequest.mockResolvedValue({ userId: "target-1", cancelled: true });
 
     const unsub = store.sub(cancelFollowRequestAtom, () => {});
     store.get(cancelFollowRequestAtom).mutate({ targetId: "target-1" });

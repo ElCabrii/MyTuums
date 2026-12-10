@@ -50,6 +50,8 @@ export let restFetch = async <T>(url: string, options: RequestInit): Promise<T> 
   const response = await fetch(new URL(url, window.location.origin).toString(), {
     ...options,
     credentials: "include",
+    // Never set `content-type`: a FormData body must keep the browser's own
+    // multipart boundary, and JSON operations already declare their own.
     headers: { accept: "application/json", ...options.headers },
   });
   const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);

@@ -9,7 +9,12 @@ import {
   type UserListPage,
   type UserSummary,
 } from "@/lib/orpc";
-import { searchUsersQueryOptions } from "@/lib/query-definitions";
+import {
+  followersQueryKey,
+  followingQueryKey,
+  profileQueryKey,
+  searchUsersQueryOptions,
+} from "@/lib/query-definitions";
 import {
   patchFollowState,
   queryHoldsSuggestions,
@@ -70,9 +75,9 @@ function suggestionPages(items: RankingSuggestion[]): InfiniteData<PostListPage>
   };
 }
 
-const profileKey = (username: string) => orpc.user.byUsername.key({ input: { username } });
-const followersKey = (username: string) => orpc.user.followers.key({ input: { username } });
-const followingKey = (username: string) => orpc.user.following.key({ input: { username } });
+const profileKey = (username: string) => profileQueryKey(username);
+const followersKey = (username: string) => followersQueryKey(username);
+const followingKey = (username: string) => followingQueryKey(username);
 
 describe("patchFollowState", () => {
   it("moves followerCount and flips viewerIsFollowing on the TARGET's profile, and followingCount on the VIEWER's own — never bleeding into each other", () => {

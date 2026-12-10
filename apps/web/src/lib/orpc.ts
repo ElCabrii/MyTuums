@@ -11,8 +11,14 @@ import type {
   GetApiV1UsersUsernameFavoriteGames200,
 } from "@/api/generated/model";
 import type {
+  FollowListPage,
+  FollowListUser,
+  FollowRequestItem,
+  FollowRequestPage,
+  Me,
   NotificationItem,
   NotificationListPage,
+  ProfileData,
   SearchPostsPage,
   SearchTypeahead,
   SearchUsersPage,
@@ -74,12 +80,21 @@ export type Thread = Awaited<ReturnType<typeof client.post.thread>>;
 /** A resolved link preview card, as `post.linkCard` returns it. */
 export type LinkCard = NonNullable<Awaited<ReturnType<typeof client.post.linkCard>>["card"]>;
 
-/** One page of `user.followers`/`user.following`. */
-export type UserListPage = Awaited<ReturnType<typeof client.user.followers>>;
+/**
+ * The account, profile and follow payloads are REST since plan 005 step 3,
+ * with their dates hydrated by `src/api/rest-dates.ts`. These aliases keep the
+ * components' imports on one module while the data comes from the generated
+ * client (`src/api/generated`).
+ */
+export type { FollowListPage, FollowRequestItem, FollowRequestPage, Me, ProfileData };
+/** One page of `GET /api/v1/users/{username}/followers` or `.../following`. */
+export type UserListPage = FollowListPage;
 /** A person as served in follower/following lists, with viewer-relative follow state. */
-export type UserSummary = UserListPage["items"][number];
-/** A user profile as served by `user.byUsername`. */
-export type Profile = Awaited<ReturnType<typeof client.user.byUsername>>;
+export type UserSummary = FollowListUser;
+/** A user profile as served by `GET /api/v1/users/{username}`. */
+export type Profile = ProfileData;
+/** One account in the viewer's inbound follow-request inbox. */
+export type FollowRequest = FollowRequestItem;
 
 /**
  * The `search.typeahead` payload, now REST (`GET /api/v1/search/typeahead`)

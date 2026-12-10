@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // `unblockAtom`'s success sweep reads every cache prefix it invalidates
-// (`orpc.post.list.key()`, the REST Search prefixes, …) — a fake that only
-// stubs `moderation` would leave the oRPC accessors undefined and the
-// onSuccess would throw, failing the mutation. The fake mirrors the full
-// oRPC sweep surface; Search keys are static prefixes.
+// (`orpc.post.list.key()`, the REST Search and follow prefixes, …) — the fake
+// mirrors the full sweep surface.
 const fakeClient = {
   post: { list: vi.fn(), thread: vi.fn() },
-  user: { followers: vi.fn(), following: vi.fn(), byUsername: vi.fn() },
   moderation: {
     listBlocked: vi.fn(),
     unblock: vi.fn(),
@@ -30,6 +27,9 @@ installTestOrpc(createTanstackQueryUtils(fakeClient));
 
 import { orpc, type BlockedUser } from "@/lib/orpc";
 import {
+  followersQueryKeyPrefix,
+  followingQueryKeyPrefix,
+  profileQueryKeyPrefix,
   searchPostsQueryKeyPrefix,
   searchTypeaheadQueryKeyPrefix,
   searchUsersQueryKeyPrefix,
@@ -132,7 +132,7 @@ describe("blockedUsersAtom", () => {
     // The profile cache is swept too: blocking from the profile kebab severs
     // the follow server-side, and the page being viewed must not keep lying
     // about follow state (issue #38 review).
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.user.byUsername.key() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: profileQueryKeyPrefix });
     // The transport call carries the input first and an oRPC operation
     // context second — the input is the contract, the context is plumbing.
     expect(fakeClient.moderation.unblock).toHaveBeenCalledWith(
@@ -181,9 +181,9 @@ describe("moderation action cache sweeps", () => {
         searchPostsQueryKeyPrefix,
         searchUsersQueryKeyPrefix,
         searchTypeaheadQueryKeyPrefix,
-        orpc.user.followers.key(),
-        orpc.user.following.key(),
-        orpc.user.byUsername.key(),
+        followersQueryKeyPrefix,
+        followingQueryKeyPrefix,
+        profileQueryKeyPrefix,
         orpc.moderation.listBlocked.key(),
       ]),
     );
@@ -222,9 +222,9 @@ describe("moderation action cache sweeps", () => {
         searchPostsQueryKeyPrefix,
         searchUsersQueryKeyPrefix,
         searchTypeaheadQueryKeyPrefix,
-        orpc.user.followers.key(),
-        orpc.user.following.key(),
-        orpc.user.byUsername.key(),
+        followersQueryKeyPrefix,
+        followingQueryKeyPrefix,
+        profileQueryKeyPrefix,
         orpc.moderation.listBlocked.key(),
       ]),
     );
