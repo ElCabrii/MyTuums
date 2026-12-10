@@ -4,7 +4,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { ProfileEditDialog } from "@/components/profile-edit-dialog";
 import { AccountMenu } from "@/components/account-menu";
 import { ProfileGameRail } from "@/components/profile-game-rail";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 import { BANNER_ASPECT_RATIO } from "@my-tuums/api/constants";
 import {
   BANNER_FRAME_MAX_HEIGHT,
@@ -118,7 +118,7 @@ export function ProfileLayout() {
 
   if (profileQuery.isError) {
     const notFound =
-      profileQuery.error instanceof ORPCError && profileQuery.error.code === "NOT_FOUND";
+      profileQuery.error instanceof RestApiError && profileQuery.error.code === "NOT_FOUND";
 
     return notFound ? (
       <ProfileMessage icon={UserX} title={`@${username}`}>

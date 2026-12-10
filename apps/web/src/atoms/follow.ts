@@ -12,7 +12,7 @@ import {
   type FollowResult,
   type FollowSnapshot,
 } from "@/lib/follow-cache";
-import { orpc } from "@/lib/orpc";
+import { deleteApiV1UsersUserIdFollow, putApiV1UsersUserIdFollow } from "@/api/generated/api";
 
 /** Per-person equivalent of `intentFamily` in `atoms/like.ts` — same purpose. */
 const intentFamily = atomFamily<string, PrimitiveAtom<boolean | null>>(() =>
@@ -43,7 +43,7 @@ interface FollowVariables {
  */
 function toggleMutationAtom(userId: string, direction: "follow" | "unfollow") {
   // Explicit type parameters: inference does not flow the variables/context
-  // types back out through the spread of oRPC's `mutationOptions()`.
+  // types back out through the spread of the generated mutation options.
   return atomWithMutation<FollowResult, FollowVariables, Error, FollowContext>((get) => {
     const queryClient = get(queryClientAtom);
     // Captured at factory time on purpose: this rebuilds the options when the
@@ -51,11 +51,12 @@ function toggleMutationAtom(userId: string, direction: "follow" | "unfollow") {
     // does NOT include it — putting viewer identity in the scope id would fork
     // the serialisation queue on sign-in.
     const viewerId = get(viewerIdAtom);
-    const procedure = direction === "follow" ? orpc.user.follow : orpc.user.unfollow;
     const following = direction === "follow";
+    const mutationFn = ({ userId: target }: FollowVariables) =>
+      following ? putApiV1UsersUserIdFollow(target) : deleteApiV1UsersUserIdFollow(target);
 
     return {
-      ...procedure.mutationOptions(),
+      mutationFn,
 
       scope: { id: `follow:${userId}` },
 

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { MAINTENANCE_MESSAGE, READ_PROCEDURES, WRITE_PROCEDURES } from "@my-tuums/api/maintenance";
+import {
+  MAINTENANCE_MESSAGE,
+  MAINTENANCE_RETRY_AFTER_SECONDS,
+  READ_PROCEDURES,
+  WRITE_PROCEDURES,
+} from "@my-tuums/api/maintenance";
 import { createPgWorker } from "./worker-harness.js";
 
 /**
@@ -114,6 +119,37 @@ describe("maintenance mode on Postgres", () => {
       const body = orpcBody.parse(await response.json());
       expect(body.json.message, procedure).toBe(MAINTENANCE_MESSAGE);
     }
+
+    // REST writes answer in the REST envelope — the profile upload is refused
+    // before its (possibly large) body is buffered.
+    for (const [path, method, body] of [
+      ["/api/v1/users/someone/follow", "PUT", undefined],
+      ["/api/v1/users/someone/follow", "DELETE", undefined],
+      ["/api/v1/me/images/avatar", "PUT", new Uint8Array(1024)],
+      ["/api/v1/me/follow-requests/someone/accept", "PUT", undefined],
+      ["/api/v1/me/follow-requests/someone", "DELETE", undefined],
+      ["/api/v1/users/someone/follow-request", "DELETE", undefined],
+    ] as const) {
+      const response = await worker.fetch(path, {
+        method,
+        headers: { origin: "https://mytuums.com", cookie },
+        body,
+      });
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get("retry-after"), path).toBe(
+        String(MAINTENANCE_RETRY_AFTER_SECONDS),
+      );
+      expect(await response.json(), path).toMatchObject({
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: MAINTENANCE_MESSAGE,
+          details: {
+            reason: "writes-blocked",
+            retryAfterSeconds: MAINTENANCE_RETRY_AFTER_SECONDS,
+          },
+        },
+      });
+    }
     expect(await tableCounts()).toEqual(before);
   }, 120_000);
 
@@ -137,7 +173,6 @@ describe("maintenance mode on Postgres", () => {
     // A valid input for the most-used reads: they must really answer, not
     // merely get past the gate.
     for (const [procedure, body] of [
-      ["me", {}],
       ["post/list", { feed: "global" }],
       ["message/unreadCount", {}],
       ["message/conversations", {}],
@@ -220,14 +255,9 @@ describe("maintenance mode on Postgres", () => {
     const objectsBefore = await worker.listMedia();
 
     const reads: readonly [string, Record<string, string | number | boolean>][] = [
-      ["me", {}],
       ["post/list", { feed: "global" }],
       ["post/thread", { postId }],
       ["post/linkCard", { url: "https://maintenance-read.example.test/new" }],
-      ["user/byUsername", { username: me.username }],
-      ["user/followers", { username: me.username }],
-      ["user/following", { username: me.username }],
-      ["user/followRequest/list", {}],
       ["message/conversations", {}],
       ["message/requests", {}],
       ["message/thread", { conversationId }],
@@ -255,6 +285,11 @@ describe("maintenance mode on Postgres", () => {
       "/",
       `/post/${postId}`,
       "/api/auth/get-session",
+      "/api/v1/me",
+      `/api/v1/users/${me.username}`,
+      `/api/v1/users/${me.username}/followers`,
+      `/api/v1/users/${me.username}/following`,
+      "/api/v1/me/follow-requests",
       "/api/v1/games",
       "/api/v1/me/favorite-games",
       `/api/v1/users/${me.username}/favorite-games`,

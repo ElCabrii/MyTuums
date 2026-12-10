@@ -120,7 +120,7 @@ export async function markEmailVerified(userId: string): Promise<void> {
  * The `username` plugin does not populate `user.username` on social sign-up and
  * offers no way to generate one, so a Google/Discord/Twitch account lands in
  * exactly this state — and this app keys every profile URL, follow list and
- * `user.byUsername` lookup on that column. A real OAuth round trip cannot run
+ * `/api/v1/users/{username}` lookup on that column. A real OAuth round trip cannot run
  * in this suite (it would need Google's consent screen and live credentials),
  * so the state is produced directly. That is honest: what `/welcome` guards
  * against is the *column being null*, not the provider that made it so.
@@ -185,7 +185,7 @@ export interface SeededPost {
  * Alice and bob are created once, in `auth.setup.ts`, via HTTP rather than
  * this module — so specs that want to seed posts/follows/likes "as" one of
  * them (every other helper below takes an id, not a handle) need a way back
- * to the id. Matches on the normalised column, same as `user.byUsername` on
+ * to the id. Matches on the normalised column, same as `getProfileByUsername` on
  * the server (packages/api/src/users.ts) — `/@AlexMercer` and `/@alexmercer`
  * must resolve the same user.
  */

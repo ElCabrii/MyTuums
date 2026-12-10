@@ -32,6 +32,19 @@ import type {
   DeleteApiV1MeFavoriteGamesSlug404,
   DeleteApiV1MeFavoriteGamesSlug429,
   DeleteApiV1MeFavoriteGamesSlug503,
+  DeleteApiV1MeFollowRequestsRequesterId200,
+  DeleteApiV1MeFollowRequestsRequesterId400,
+  DeleteApiV1MeFollowRequestsRequesterId401,
+  DeleteApiV1MeFollowRequestsRequesterId403,
+  DeleteApiV1MeFollowRequestsRequesterId429,
+  DeleteApiV1MeFollowRequestsRequesterId503,
+  DeleteApiV1MeImagesKind200,
+  DeleteApiV1MeImagesKind400,
+  DeleteApiV1MeImagesKind401,
+  DeleteApiV1MeImagesKind403,
+  DeleteApiV1MeImagesKind429,
+  DeleteApiV1MeImagesKind501,
+  DeleteApiV1MeImagesKind503,
   DeleteApiV1Notifications200,
   DeleteApiV1Notifications400,
   DeleteApiV1Notifications401,
@@ -51,6 +64,19 @@ import type {
   DeleteApiV1PushSubscription403,
   DeleteApiV1PushSubscription429,
   DeleteApiV1PushSubscription503,
+  DeleteApiV1UsersTargetIdFollowRequest200,
+  DeleteApiV1UsersTargetIdFollowRequest400,
+  DeleteApiV1UsersTargetIdFollowRequest401,
+  DeleteApiV1UsersTargetIdFollowRequest403,
+  DeleteApiV1UsersTargetIdFollowRequest429,
+  DeleteApiV1UsersTargetIdFollowRequest503,
+  DeleteApiV1UsersUserIdFollow200,
+  DeleteApiV1UsersUserIdFollow400,
+  DeleteApiV1UsersUserIdFollow401,
+  DeleteApiV1UsersUserIdFollow403,
+  DeleteApiV1UsersUserIdFollow404,
+  DeleteApiV1UsersUserIdFollow429,
+  DeleteApiV1UsersUserIdFollow503,
   GetApiV1Games200,
   GetApiV1Games400,
   GetApiV1Games429,
@@ -60,12 +86,23 @@ import type {
   GetApiV1GamesSlug404,
   GetApiV1GamesSlug429,
   GetApiV1GamesSlugParams,
+  GetApiV1Me200,
+  GetApiV1Me400,
+  GetApiV1Me401,
+  GetApiV1Me403,
+  GetApiV1Me429,
   GetApiV1MeFavoriteGames200,
   GetApiV1MeFavoriteGames400,
   GetApiV1MeFavoriteGames401,
   GetApiV1MeFavoriteGames403,
   GetApiV1MeFavoriteGames429,
   GetApiV1MeFavoriteGamesParams,
+  GetApiV1MeFollowRequests200,
+  GetApiV1MeFollowRequests400,
+  GetApiV1MeFollowRequests401,
+  GetApiV1MeFollowRequests403,
+  GetApiV1MeFollowRequests429,
+  GetApiV1MeFollowRequestsParams,
   GetApiV1Notifications200,
   GetApiV1Notifications400,
   GetApiV1Notifications401,
@@ -100,6 +137,12 @@ import type {
   GetApiV1SearchUsers403,
   GetApiV1SearchUsers429,
   GetApiV1SearchUsersParams,
+  GetApiV1UsersUsername200,
+  GetApiV1UsersUsername400,
+  GetApiV1UsersUsername401,
+  GetApiV1UsersUsername403,
+  GetApiV1UsersUsername404,
+  GetApiV1UsersUsername429,
   GetApiV1UsersUsernameFavoriteGames200,
   GetApiV1UsersUsernameFavoriteGames400,
   GetApiV1UsersUsernameFavoriteGames401,
@@ -107,6 +150,20 @@ import type {
   GetApiV1UsersUsernameFavoriteGames404,
   GetApiV1UsersUsernameFavoriteGames429,
   GetApiV1UsersUsernameFavoriteGamesParams,
+  GetApiV1UsersUsernameFollowers200,
+  GetApiV1UsersUsernameFollowers400,
+  GetApiV1UsersUsernameFollowers401,
+  GetApiV1UsersUsernameFollowers403,
+  GetApiV1UsersUsernameFollowers404,
+  GetApiV1UsersUsernameFollowers429,
+  GetApiV1UsersUsernameFollowersParams,
+  GetApiV1UsersUsernameFollowing200,
+  GetApiV1UsersUsernameFollowing400,
+  GetApiV1UsersUsernameFollowing401,
+  GetApiV1UsersUsernameFollowing403,
+  GetApiV1UsersUsernameFollowing404,
+  GetApiV1UsersUsernameFollowing429,
+  GetApiV1UsersUsernameFollowingParams,
   PutApiV1MeFavoriteGamesSlug200,
   PutApiV1MeFavoriteGamesSlug400,
   PutApiV1MeFavoriteGamesSlug401,
@@ -114,6 +171,22 @@ import type {
   PutApiV1MeFavoriteGamesSlug404,
   PutApiV1MeFavoriteGamesSlug429,
   PutApiV1MeFavoriteGamesSlug503,
+  PutApiV1MeFollowRequestsRequesterIdAccept200,
+  PutApiV1MeFollowRequestsRequesterIdAccept400,
+  PutApiV1MeFollowRequestsRequesterIdAccept401,
+  PutApiV1MeFollowRequestsRequesterIdAccept403,
+  PutApiV1MeFollowRequestsRequesterIdAccept404,
+  PutApiV1MeFollowRequestsRequesterIdAccept429,
+  PutApiV1MeFollowRequestsRequesterIdAccept503,
+  PutApiV1MeImagesKind200,
+  PutApiV1MeImagesKind400,
+  PutApiV1MeImagesKind401,
+  PutApiV1MeImagesKind403,
+  PutApiV1MeImagesKind413,
+  PutApiV1MeImagesKind429,
+  PutApiV1MeImagesKind501,
+  PutApiV1MeImagesKind503,
+  PutApiV1MeImagesKindBody,
   PutApiV1NotificationsRead200,
   PutApiV1NotificationsRead400,
   PutApiV1NotificationsRead401,
@@ -128,7 +201,14 @@ import type {
   PutApiV1PushSubscription412,
   PutApiV1PushSubscription429,
   PutApiV1PushSubscription503,
-  PutApiV1PushSubscriptionBody
+  PutApiV1PushSubscriptionBody,
+  PutApiV1UsersUserIdFollow200,
+  PutApiV1UsersUserIdFollow400,
+  PutApiV1UsersUserIdFollow401,
+  PutApiV1UsersUserIdFollow403,
+  PutApiV1UsersUserIdFollow404,
+  PutApiV1UsersUserIdFollow429,
+  PutApiV1UsersUserIdFollow503
 } from './model/index.ts';
 
 import { restFetch } from '../rest-client.ts';
@@ -1762,5 +1842,1055 @@ export const useDeleteApiV1PushSubscription = <TError = ErrorType<DeleteApiV1Pus
         TContext
       > => {
       return useMutation(getDeleteApiV1PushSubscriptionMutationOptions(options), queryClient);
+    }
+
+export const getGetApiV1MeUrl = () => {
+
+
+
+
+  return `/api/v1/me`
+}
+
+/**
+ * @summary The signed-in user's own account
+ */
+export const getApiV1Me = async ( options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1Me200> => {
+
+  return restFetch<GetApiV1Me200>(getGetApiV1MeUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1MeQueryKey = () => {
+    return [
+    `/api/v1/me`
+    ] as const;
+    }
+
+
+export const getGetApiV1MeQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1Me>>, TError = ErrorType<GetApiV1Me400 | GetApiV1Me401 | GetApiV1Me403 | GetApiV1Me429>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Me>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1MeQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1Me>>> = ({ signal }) => getApiV1Me({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1Me>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1MeQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1Me>>>
+export type GetApiV1MeQueryError = ErrorType<GetApiV1Me400 | GetApiV1Me401 | GetApiV1Me403 | GetApiV1Me429>
+
+
+/** @summary The signed-in user's own account */
+export function useGetApiV1Me<TData = Awaited<ReturnType<typeof getApiV1Me>>, TError = ErrorType<GetApiV1Me400 | GetApiV1Me401 | GetApiV1Me403 | GetApiV1Me429>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Me>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1Me>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1Me>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The signed-in user's own account */
+export function useGetApiV1Me<TData = Awaited<ReturnType<typeof getApiV1Me>>, TError = ErrorType<GetApiV1Me400 | GetApiV1Me401 | GetApiV1Me403 | GetApiV1Me429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Me>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1Me>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1Me>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The signed-in user's own account */
+export function useGetApiV1Me<TData = Awaited<ReturnType<typeof getApiV1Me>>, TError = ErrorType<GetApiV1Me400 | GetApiV1Me401 | GetApiV1Me403 | GetApiV1Me429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Me>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The signed-in user's own account */
+export function useGetApiV1Me<TData = Awaited<ReturnType<typeof getApiV1Me>>, TError = ErrorType<GetApiV1Me400 | GetApiV1Me401 | GetApiV1Me403 | GetApiV1Me429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1Me>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1MeQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetApiV1UsersUsernameUrl = (username: string,) => {
+
+
+
+
+  return `/api/v1/users/${username}`
+}
+
+/**
+ * @summary One user's public profile by handle
+ */
+export const getApiV1UsersUsername = async (username: string, options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1UsersUsername200> => {
+
+  return restFetch<GetApiV1UsersUsername200>(getGetApiV1UsersUsernameUrl(username),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1UsersUsernameQueryKey = (username: string,) => {
+    return [
+    `/api/v1/users/${username}`
+    ] as const;
+    }
+
+
+export const getGetApiV1UsersUsernameQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError = ErrorType<GetApiV1UsersUsername400 | GetApiV1UsersUsername401 | GetApiV1UsersUsername403 | GetApiV1UsersUsername404 | GetApiV1UsersUsername429>>(username: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1UsersUsernameQueryKey(username);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1UsersUsername>>> = ({ signal }) => getApiV1UsersUsername(username, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: username !== null && username !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1UsersUsernameQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1UsersUsername>>>
+export type GetApiV1UsersUsernameQueryError = ErrorType<GetApiV1UsersUsername400 | GetApiV1UsersUsername401 | GetApiV1UsersUsername403 | GetApiV1UsersUsername404 | GetApiV1UsersUsername429>
+
+
+/** @summary One user's public profile by handle */
+export function useGetApiV1UsersUsername<TData = Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError = ErrorType<GetApiV1UsersUsername400 | GetApiV1UsersUsername401 | GetApiV1UsersUsername403 | GetApiV1UsersUsername404 | GetApiV1UsersUsername429>>(
+ username: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1UsersUsername>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1UsersUsername>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One user's public profile by handle */
+export function useGetApiV1UsersUsername<TData = Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError = ErrorType<GetApiV1UsersUsername400 | GetApiV1UsersUsername401 | GetApiV1UsersUsername403 | GetApiV1UsersUsername404 | GetApiV1UsersUsername429>>(
+ username: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1UsersUsername>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1UsersUsername>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One user's public profile by handle */
+export function useGetApiV1UsersUsername<TData = Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError = ErrorType<GetApiV1UsersUsername400 | GetApiV1UsersUsername401 | GetApiV1UsersUsername403 | GetApiV1UsersUsername404 | GetApiV1UsersUsername429>>(
+ username: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One user's public profile by handle */
+export function useGetApiV1UsersUsername<TData = Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError = ErrorType<GetApiV1UsersUsername400 | GetApiV1UsersUsername401 | GetApiV1UsersUsername403 | GetApiV1UsersUsername404 | GetApiV1UsersUsername429>>(
+ username: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsername>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1UsersUsernameQueryOptions(username,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPutApiV1MeImagesKindUrl = (kind: 'avatar' | 'banner',) => {
+
+
+
+
+  return `/api/v1/me/images/${kind}`
+}
+
+/**
+ * @summary Replace the signed-in user's avatar or banner
+ */
+export const putApiV1MeImagesKind = async (kind: 'avatar' | 'banner',
+    putApiV1MeImagesKindBody: PutApiV1MeImagesKindBody, options?: Parameters<typeof restFetch>[1]): Promise<PutApiV1MeImagesKind200> => {
+    const formData = new FormData();
+formData.append(`original`, putApiV1MeImagesKindBody.original);
+formData.append(`display`, putApiV1MeImagesKindBody.display);
+
+  return restFetch<PutApiV1MeImagesKind200>(getPutApiV1MeImagesKindUrl(kind),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getPutApiV1MeImagesKindMutationKey = () => ['putApiV1MeImagesKind'] as const;
+
+export const getPutApiV1MeImagesKindMutationOptions = <TError = ErrorType<PutApiV1MeImagesKind400 | PutApiV1MeImagesKind401 | PutApiV1MeImagesKind403 | PutApiV1MeImagesKind413 | PutApiV1MeImagesKind429 | PutApiV1MeImagesKind501 | PutApiV1MeImagesKind503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1MeImagesKind>>, TError,PutApiV1MeImagesKindMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof putApiV1MeImagesKind>>, TError,PutApiV1MeImagesKindMutationVariables, TContext> => {
+
+const mutationKey = getPutApiV1MeImagesKindMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putApiV1MeImagesKind>>, PutApiV1MeImagesKindMutationVariables> = (props) => {
+          const {kind,data} = props ?? {};
+
+          return  putApiV1MeImagesKind(kind,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutApiV1MeImagesKindMutationResult = NonNullable<Awaited<ReturnType<typeof putApiV1MeImagesKind>>>
+    export type PutApiV1MeImagesKindMutationBody = PutApiV1MeImagesKindBody
+    export type PutApiV1MeImagesKindMutationError = ErrorType<PutApiV1MeImagesKind400 | PutApiV1MeImagesKind401 | PutApiV1MeImagesKind403 | PutApiV1MeImagesKind413 | PutApiV1MeImagesKind429 | PutApiV1MeImagesKind501 | PutApiV1MeImagesKind503>
+    export type PutApiV1MeImagesKindMutationVariables = {kind: 'avatar' | 'banner';data: PutApiV1MeImagesKindBody}
+
+    /** @summary Replace the signed-in user's avatar or banner */
+export const usePutApiV1MeImagesKind = <TError = ErrorType<PutApiV1MeImagesKind400 | PutApiV1MeImagesKind401 | PutApiV1MeImagesKind403 | PutApiV1MeImagesKind413 | PutApiV1MeImagesKind429 | PutApiV1MeImagesKind501 | PutApiV1MeImagesKind503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1MeImagesKind>>, TError,PutApiV1MeImagesKindMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putApiV1MeImagesKind>>,
+        TError,
+        PutApiV1MeImagesKindMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutApiV1MeImagesKindMutationOptions(options), queryClient);
+    }
+
+export const getDeleteApiV1MeImagesKindUrl = (kind: 'avatar' | 'banner',) => {
+
+
+
+
+  return `/api/v1/me/images/${kind}`
+}
+
+/**
+ * @summary Clear the signed-in user's avatar or banner
+ */
+export const deleteApiV1MeImagesKind = async (kind: 'avatar' | 'banner', options?: Parameters<typeof restFetch>[1]): Promise<DeleteApiV1MeImagesKind200> => {
+
+  return restFetch<DeleteApiV1MeImagesKind200>(getDeleteApiV1MeImagesKindUrl(kind),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteApiV1MeImagesKindMutationKey = () => ['deleteApiV1MeImagesKind'] as const;
+
+export const getDeleteApiV1MeImagesKindMutationOptions = <TError = ErrorType<DeleteApiV1MeImagesKind400 | DeleteApiV1MeImagesKind401 | DeleteApiV1MeImagesKind403 | DeleteApiV1MeImagesKind429 | DeleteApiV1MeImagesKind501 | DeleteApiV1MeImagesKind503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1MeImagesKind>>, TError,DeleteApiV1MeImagesKindMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1MeImagesKind>>, TError,DeleteApiV1MeImagesKindMutationVariables, TContext> => {
+
+const mutationKey = getDeleteApiV1MeImagesKindMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1MeImagesKind>>, DeleteApiV1MeImagesKindMutationVariables> = (props) => {
+          const {kind} = props ?? {};
+
+          return  deleteApiV1MeImagesKind(kind,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1MeImagesKindMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1MeImagesKind>>>
+
+    export type DeleteApiV1MeImagesKindMutationError = ErrorType<DeleteApiV1MeImagesKind400 | DeleteApiV1MeImagesKind401 | DeleteApiV1MeImagesKind403 | DeleteApiV1MeImagesKind429 | DeleteApiV1MeImagesKind501 | DeleteApiV1MeImagesKind503>
+    export type DeleteApiV1MeImagesKindMutationVariables = {kind: 'avatar' | 'banner'}
+
+    /** @summary Clear the signed-in user's avatar or banner */
+export const useDeleteApiV1MeImagesKind = <TError = ErrorType<DeleteApiV1MeImagesKind400 | DeleteApiV1MeImagesKind401 | DeleteApiV1MeImagesKind403 | DeleteApiV1MeImagesKind429 | DeleteApiV1MeImagesKind501 | DeleteApiV1MeImagesKind503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1MeImagesKind>>, TError,DeleteApiV1MeImagesKindMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1MeImagesKind>>,
+        TError,
+        DeleteApiV1MeImagesKindMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteApiV1MeImagesKindMutationOptions(options), queryClient);
+    }
+
+export const getPutApiV1UsersUserIdFollowUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/users/${userId}/follow`
+}
+
+/**
+ * @summary Follow a user, or request to follow a private one
+ */
+export const putApiV1UsersUserIdFollow = async (userId: string, options?: Parameters<typeof restFetch>[1]): Promise<PutApiV1UsersUserIdFollow200> => {
+
+  return restFetch<PutApiV1UsersUserIdFollow200>(getPutApiV1UsersUserIdFollowUrl(userId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getPutApiV1UsersUserIdFollowMutationKey = () => ['putApiV1UsersUserIdFollow'] as const;
+
+export const getPutApiV1UsersUserIdFollowMutationOptions = <TError = ErrorType<PutApiV1UsersUserIdFollow400 | PutApiV1UsersUserIdFollow401 | PutApiV1UsersUserIdFollow403 | PutApiV1UsersUserIdFollow404 | PutApiV1UsersUserIdFollow429 | PutApiV1UsersUserIdFollow503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1UsersUserIdFollow>>, TError,PutApiV1UsersUserIdFollowMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof putApiV1UsersUserIdFollow>>, TError,PutApiV1UsersUserIdFollowMutationVariables, TContext> => {
+
+const mutationKey = getPutApiV1UsersUserIdFollowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putApiV1UsersUserIdFollow>>, PutApiV1UsersUserIdFollowMutationVariables> = (props) => {
+          const {userId} = props ?? {};
+
+          return  putApiV1UsersUserIdFollow(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutApiV1UsersUserIdFollowMutationResult = NonNullable<Awaited<ReturnType<typeof putApiV1UsersUserIdFollow>>>
+
+    export type PutApiV1UsersUserIdFollowMutationError = ErrorType<PutApiV1UsersUserIdFollow400 | PutApiV1UsersUserIdFollow401 | PutApiV1UsersUserIdFollow403 | PutApiV1UsersUserIdFollow404 | PutApiV1UsersUserIdFollow429 | PutApiV1UsersUserIdFollow503>
+    export type PutApiV1UsersUserIdFollowMutationVariables = {userId: string}
+
+    /** @summary Follow a user, or request to follow a private one */
+export const usePutApiV1UsersUserIdFollow = <TError = ErrorType<PutApiV1UsersUserIdFollow400 | PutApiV1UsersUserIdFollow401 | PutApiV1UsersUserIdFollow403 | PutApiV1UsersUserIdFollow404 | PutApiV1UsersUserIdFollow429 | PutApiV1UsersUserIdFollow503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1UsersUserIdFollow>>, TError,PutApiV1UsersUserIdFollowMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putApiV1UsersUserIdFollow>>,
+        TError,
+        PutApiV1UsersUserIdFollowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutApiV1UsersUserIdFollowMutationOptions(options), queryClient);
+    }
+
+export const getDeleteApiV1UsersUserIdFollowUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/users/${userId}/follow`
+}
+
+/**
+ * @summary Unfollow a user, or withdraw a pending request
+ */
+export const deleteApiV1UsersUserIdFollow = async (userId: string, options?: Parameters<typeof restFetch>[1]): Promise<DeleteApiV1UsersUserIdFollow200> => {
+
+  return restFetch<DeleteApiV1UsersUserIdFollow200>(getDeleteApiV1UsersUserIdFollowUrl(userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteApiV1UsersUserIdFollowMutationKey = () => ['deleteApiV1UsersUserIdFollow'] as const;
+
+export const getDeleteApiV1UsersUserIdFollowMutationOptions = <TError = ErrorType<DeleteApiV1UsersUserIdFollow400 | DeleteApiV1UsersUserIdFollow401 | DeleteApiV1UsersUserIdFollow403 | DeleteApiV1UsersUserIdFollow404 | DeleteApiV1UsersUserIdFollow429 | DeleteApiV1UsersUserIdFollow503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1UsersUserIdFollow>>, TError,DeleteApiV1UsersUserIdFollowMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1UsersUserIdFollow>>, TError,DeleteApiV1UsersUserIdFollowMutationVariables, TContext> => {
+
+const mutationKey = getDeleteApiV1UsersUserIdFollowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1UsersUserIdFollow>>, DeleteApiV1UsersUserIdFollowMutationVariables> = (props) => {
+          const {userId} = props ?? {};
+
+          return  deleteApiV1UsersUserIdFollow(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1UsersUserIdFollowMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1UsersUserIdFollow>>>
+
+    export type DeleteApiV1UsersUserIdFollowMutationError = ErrorType<DeleteApiV1UsersUserIdFollow400 | DeleteApiV1UsersUserIdFollow401 | DeleteApiV1UsersUserIdFollow403 | DeleteApiV1UsersUserIdFollow404 | DeleteApiV1UsersUserIdFollow429 | DeleteApiV1UsersUserIdFollow503>
+    export type DeleteApiV1UsersUserIdFollowMutationVariables = {userId: string}
+
+    /** @summary Unfollow a user, or withdraw a pending request */
+export const useDeleteApiV1UsersUserIdFollow = <TError = ErrorType<DeleteApiV1UsersUserIdFollow400 | DeleteApiV1UsersUserIdFollow401 | DeleteApiV1UsersUserIdFollow403 | DeleteApiV1UsersUserIdFollow404 | DeleteApiV1UsersUserIdFollow429 | DeleteApiV1UsersUserIdFollow503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1UsersUserIdFollow>>, TError,DeleteApiV1UsersUserIdFollowMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1UsersUserIdFollow>>,
+        TError,
+        DeleteApiV1UsersUserIdFollowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteApiV1UsersUserIdFollowMutationOptions(options), queryClient);
+    }
+
+export const getGetApiV1UsersUsernameFollowersUrl = (username: string,
+    params?: GetApiV1UsersUsernameFollowersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/users/${username}/followers?${stringifiedParams}` : `/api/v1/users/${username}/followers`
+}
+
+/**
+ * @summary List a profile's followers, newest first
+ */
+export const getApiV1UsersUsernameFollowers = async (username: string,
+    params?: GetApiV1UsersUsernameFollowersParams, options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1UsersUsernameFollowers200> => {
+
+  return restFetch<GetApiV1UsersUsernameFollowers200>(getGetApiV1UsersUsernameFollowersUrl(username,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1UsersUsernameFollowersQueryKey = (username: string,
+    params?: GetApiV1UsersUsernameFollowersParams,) => {
+    return [
+    `/api/v1/users/${username}/followers`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiV1UsersUsernameFollowersQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError = ErrorType<GetApiV1UsersUsernameFollowers400 | GetApiV1UsersUsernameFollowers401 | GetApiV1UsersUsernameFollowers403 | GetApiV1UsersUsernameFollowers404 | GetApiV1UsersUsernameFollowers429>>(username: string,
+    params?: GetApiV1UsersUsernameFollowersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1UsersUsernameFollowersQueryKey(username,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>> = ({ signal }) => getApiV1UsersUsernameFollowers(username,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: username !== null && username !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1UsersUsernameFollowersQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>>
+export type GetApiV1UsersUsernameFollowersQueryError = ErrorType<GetApiV1UsersUsernameFollowers400 | GetApiV1UsersUsernameFollowers401 | GetApiV1UsersUsernameFollowers403 | GetApiV1UsersUsernameFollowers404 | GetApiV1UsersUsernameFollowers429>
+
+
+/** @summary List a profile's followers, newest first */
+export function useGetApiV1UsersUsernameFollowers<TData = Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError = ErrorType<GetApiV1UsersUsernameFollowers400 | GetApiV1UsersUsernameFollowers401 | GetApiV1UsersUsernameFollowers403 | GetApiV1UsersUsernameFollowers404 | GetApiV1UsersUsernameFollowers429>>(
+ username: string,
+    params: undefined |  GetApiV1UsersUsernameFollowersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List a profile's followers, newest first */
+export function useGetApiV1UsersUsernameFollowers<TData = Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError = ErrorType<GetApiV1UsersUsernameFollowers400 | GetApiV1UsersUsernameFollowers401 | GetApiV1UsersUsernameFollowers403 | GetApiV1UsersUsernameFollowers404 | GetApiV1UsersUsernameFollowers429>>(
+ username: string,
+    params?: GetApiV1UsersUsernameFollowersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List a profile's followers, newest first */
+export function useGetApiV1UsersUsernameFollowers<TData = Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError = ErrorType<GetApiV1UsersUsernameFollowers400 | GetApiV1UsersUsernameFollowers401 | GetApiV1UsersUsernameFollowers403 | GetApiV1UsersUsernameFollowers404 | GetApiV1UsersUsernameFollowers429>>(
+ username: string,
+    params?: GetApiV1UsersUsernameFollowersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List a profile's followers, newest first */
+export function useGetApiV1UsersUsernameFollowers<TData = Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError = ErrorType<GetApiV1UsersUsernameFollowers400 | GetApiV1UsersUsernameFollowers401 | GetApiV1UsersUsernameFollowers403 | GetApiV1UsersUsernameFollowers404 | GetApiV1UsersUsernameFollowers429>>(
+ username: string,
+    params?: GetApiV1UsersUsernameFollowersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1UsersUsernameFollowersQueryOptions(username,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetApiV1UsersUsernameFollowingUrl = (username: string,
+    params?: GetApiV1UsersUsernameFollowingParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/users/${username}/following?${stringifiedParams}` : `/api/v1/users/${username}/following`
+}
+
+/**
+ * @summary List the users a profile follows, newest first
+ */
+export const getApiV1UsersUsernameFollowing = async (username: string,
+    params?: GetApiV1UsersUsernameFollowingParams, options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1UsersUsernameFollowing200> => {
+
+  return restFetch<GetApiV1UsersUsernameFollowing200>(getGetApiV1UsersUsernameFollowingUrl(username,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1UsersUsernameFollowingQueryKey = (username: string,
+    params?: GetApiV1UsersUsernameFollowingParams,) => {
+    return [
+    `/api/v1/users/${username}/following`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiV1UsersUsernameFollowingQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError = ErrorType<GetApiV1UsersUsernameFollowing400 | GetApiV1UsersUsernameFollowing401 | GetApiV1UsersUsernameFollowing403 | GetApiV1UsersUsernameFollowing404 | GetApiV1UsersUsernameFollowing429>>(username: string,
+    params?: GetApiV1UsersUsernameFollowingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1UsersUsernameFollowingQueryKey(username,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>> = ({ signal }) => getApiV1UsersUsernameFollowing(username,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: username !== null && username !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1UsersUsernameFollowingQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>>
+export type GetApiV1UsersUsernameFollowingQueryError = ErrorType<GetApiV1UsersUsernameFollowing400 | GetApiV1UsersUsernameFollowing401 | GetApiV1UsersUsernameFollowing403 | GetApiV1UsersUsernameFollowing404 | GetApiV1UsersUsernameFollowing429>
+
+
+/** @summary List the users a profile follows, newest first */
+export function useGetApiV1UsersUsernameFollowing<TData = Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError = ErrorType<GetApiV1UsersUsernameFollowing400 | GetApiV1UsersUsernameFollowing401 | GetApiV1UsersUsernameFollowing403 | GetApiV1UsersUsernameFollowing404 | GetApiV1UsersUsernameFollowing429>>(
+ username: string,
+    params: undefined |  GetApiV1UsersUsernameFollowingParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the users a profile follows, newest first */
+export function useGetApiV1UsersUsernameFollowing<TData = Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError = ErrorType<GetApiV1UsersUsernameFollowing400 | GetApiV1UsersUsernameFollowing401 | GetApiV1UsersUsernameFollowing403 | GetApiV1UsersUsernameFollowing404 | GetApiV1UsersUsernameFollowing429>>(
+ username: string,
+    params?: GetApiV1UsersUsernameFollowingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the users a profile follows, newest first */
+export function useGetApiV1UsersUsernameFollowing<TData = Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError = ErrorType<GetApiV1UsersUsernameFollowing400 | GetApiV1UsersUsernameFollowing401 | GetApiV1UsersUsernameFollowing403 | GetApiV1UsersUsernameFollowing404 | GetApiV1UsersUsernameFollowing429>>(
+ username: string,
+    params?: GetApiV1UsersUsernameFollowingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the users a profile follows, newest first */
+export function useGetApiV1UsersUsernameFollowing<TData = Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError = ErrorType<GetApiV1UsersUsernameFollowing400 | GetApiV1UsersUsernameFollowing401 | GetApiV1UsersUsernameFollowing403 | GetApiV1UsersUsernameFollowing404 | GetApiV1UsersUsernameFollowing429>>(
+ username: string,
+    params?: GetApiV1UsersUsernameFollowingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1UsersUsernameFollowing>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1UsersUsernameFollowingQueryOptions(username,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetApiV1MeFollowRequestsUrl = (params?: GetApiV1MeFollowRequestsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/me/follow-requests?${stringifiedParams}` : `/api/v1/me/follow-requests`
+}
+
+/**
+ * @summary List the signed-in user's inbound follow requests
+ */
+export const getApiV1MeFollowRequests = async (params?: GetApiV1MeFollowRequestsParams, options?: Parameters<typeof restFetch>[1]): Promise<GetApiV1MeFollowRequests200> => {
+
+  return restFetch<GetApiV1MeFollowRequests200>(getGetApiV1MeFollowRequestsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiV1MeFollowRequestsQueryKey = (params?: GetApiV1MeFollowRequestsParams,) => {
+    return [
+    `/api/v1/me/follow-requests`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiV1MeFollowRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError = ErrorType<GetApiV1MeFollowRequests400 | GetApiV1MeFollowRequests401 | GetApiV1MeFollowRequests403 | GetApiV1MeFollowRequests429>>(params?: GetApiV1MeFollowRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiV1MeFollowRequestsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiV1MeFollowRequests>>> = ({ signal }) => getApiV1MeFollowRequests(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiV1MeFollowRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getApiV1MeFollowRequests>>>
+export type GetApiV1MeFollowRequestsQueryError = ErrorType<GetApiV1MeFollowRequests400 | GetApiV1MeFollowRequests401 | GetApiV1MeFollowRequests403 | GetApiV1MeFollowRequests429>
+
+
+/** @summary List the signed-in user's inbound follow requests */
+export function useGetApiV1MeFollowRequests<TData = Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError = ErrorType<GetApiV1MeFollowRequests400 | GetApiV1MeFollowRequests401 | GetApiV1MeFollowRequests403 | GetApiV1MeFollowRequests429>>(
+ params: undefined |  GetApiV1MeFollowRequestsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1MeFollowRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1MeFollowRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the signed-in user's inbound follow requests */
+export function useGetApiV1MeFollowRequests<TData = Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError = ErrorType<GetApiV1MeFollowRequests400 | GetApiV1MeFollowRequests401 | GetApiV1MeFollowRequests403 | GetApiV1MeFollowRequests429>>(
+ params?: GetApiV1MeFollowRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiV1MeFollowRequests>>,
+          TError,
+          Awaited<ReturnType<typeof getApiV1MeFollowRequests>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the signed-in user's inbound follow requests */
+export function useGetApiV1MeFollowRequests<TData = Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError = ErrorType<GetApiV1MeFollowRequests400 | GetApiV1MeFollowRequests401 | GetApiV1MeFollowRequests403 | GetApiV1MeFollowRequests429>>(
+ params?: GetApiV1MeFollowRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the signed-in user's inbound follow requests */
+export function useGetApiV1MeFollowRequests<TData = Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError = ErrorType<GetApiV1MeFollowRequests400 | GetApiV1MeFollowRequests401 | GetApiV1MeFollowRequests403 | GetApiV1MeFollowRequests429>>(
+ params?: GetApiV1MeFollowRequestsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiV1MeFollowRequests>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiV1MeFollowRequestsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPutApiV1MeFollowRequestsRequesterIdAcceptUrl = (requesterId: string,) => {
+
+
+
+
+  return `/api/v1/me/follow-requests/${requesterId}/accept`
+}
+
+/**
+ * @summary Accept a pending follow request
+ */
+export const putApiV1MeFollowRequestsRequesterIdAccept = async (requesterId: string, options?: Parameters<typeof restFetch>[1]): Promise<PutApiV1MeFollowRequestsRequesterIdAccept200> => {
+
+  return restFetch<PutApiV1MeFollowRequestsRequesterIdAccept200>(getPutApiV1MeFollowRequestsRequesterIdAcceptUrl(requesterId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getPutApiV1MeFollowRequestsRequesterIdAcceptMutationKey = () => ['putApiV1MeFollowRequestsRequesterIdAccept'] as const;
+
+export const getPutApiV1MeFollowRequestsRequesterIdAcceptMutationOptions = <TError = ErrorType<PutApiV1MeFollowRequestsRequesterIdAccept400 | PutApiV1MeFollowRequestsRequesterIdAccept401 | PutApiV1MeFollowRequestsRequesterIdAccept403 | PutApiV1MeFollowRequestsRequesterIdAccept404 | PutApiV1MeFollowRequestsRequesterIdAccept429 | PutApiV1MeFollowRequestsRequesterIdAccept503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1MeFollowRequestsRequesterIdAccept>>, TError,PutApiV1MeFollowRequestsRequesterIdAcceptMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof putApiV1MeFollowRequestsRequesterIdAccept>>, TError,PutApiV1MeFollowRequestsRequesterIdAcceptMutationVariables, TContext> => {
+
+const mutationKey = getPutApiV1MeFollowRequestsRequesterIdAcceptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putApiV1MeFollowRequestsRequesterIdAccept>>, PutApiV1MeFollowRequestsRequesterIdAcceptMutationVariables> = (props) => {
+          const {requesterId} = props ?? {};
+
+          return  putApiV1MeFollowRequestsRequesterIdAccept(requesterId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutApiV1MeFollowRequestsRequesterIdAcceptMutationResult = NonNullable<Awaited<ReturnType<typeof putApiV1MeFollowRequestsRequesterIdAccept>>>
+
+    export type PutApiV1MeFollowRequestsRequesterIdAcceptMutationError = ErrorType<PutApiV1MeFollowRequestsRequesterIdAccept400 | PutApiV1MeFollowRequestsRequesterIdAccept401 | PutApiV1MeFollowRequestsRequesterIdAccept403 | PutApiV1MeFollowRequestsRequesterIdAccept404 | PutApiV1MeFollowRequestsRequesterIdAccept429 | PutApiV1MeFollowRequestsRequesterIdAccept503>
+    export type PutApiV1MeFollowRequestsRequesterIdAcceptMutationVariables = {requesterId: string}
+
+    /** @summary Accept a pending follow request */
+export const usePutApiV1MeFollowRequestsRequesterIdAccept = <TError = ErrorType<PutApiV1MeFollowRequestsRequesterIdAccept400 | PutApiV1MeFollowRequestsRequesterIdAccept401 | PutApiV1MeFollowRequestsRequesterIdAccept403 | PutApiV1MeFollowRequestsRequesterIdAccept404 | PutApiV1MeFollowRequestsRequesterIdAccept429 | PutApiV1MeFollowRequestsRequesterIdAccept503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putApiV1MeFollowRequestsRequesterIdAccept>>, TError,PutApiV1MeFollowRequestsRequesterIdAcceptMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putApiV1MeFollowRequestsRequesterIdAccept>>,
+        TError,
+        PutApiV1MeFollowRequestsRequesterIdAcceptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutApiV1MeFollowRequestsRequesterIdAcceptMutationOptions(options), queryClient);
+    }
+
+export const getDeleteApiV1MeFollowRequestsRequesterIdUrl = (requesterId: string,) => {
+
+
+
+
+  return `/api/v1/me/follow-requests/${requesterId}`
+}
+
+/**
+ * @summary Reject a pending follow request
+ */
+export const deleteApiV1MeFollowRequestsRequesterId = async (requesterId: string, options?: Parameters<typeof restFetch>[1]): Promise<DeleteApiV1MeFollowRequestsRequesterId200> => {
+
+  return restFetch<DeleteApiV1MeFollowRequestsRequesterId200>(getDeleteApiV1MeFollowRequestsRequesterIdUrl(requesterId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteApiV1MeFollowRequestsRequesterIdMutationKey = () => ['deleteApiV1MeFollowRequestsRequesterId'] as const;
+
+export const getDeleteApiV1MeFollowRequestsRequesterIdMutationOptions = <TError = ErrorType<DeleteApiV1MeFollowRequestsRequesterId400 | DeleteApiV1MeFollowRequestsRequesterId401 | DeleteApiV1MeFollowRequestsRequesterId403 | DeleteApiV1MeFollowRequestsRequesterId429 | DeleteApiV1MeFollowRequestsRequesterId503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1MeFollowRequestsRequesterId>>, TError,DeleteApiV1MeFollowRequestsRequesterIdMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1MeFollowRequestsRequesterId>>, TError,DeleteApiV1MeFollowRequestsRequesterIdMutationVariables, TContext> => {
+
+const mutationKey = getDeleteApiV1MeFollowRequestsRequesterIdMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1MeFollowRequestsRequesterId>>, DeleteApiV1MeFollowRequestsRequesterIdMutationVariables> = (props) => {
+          const {requesterId} = props ?? {};
+
+          return  deleteApiV1MeFollowRequestsRequesterId(requesterId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1MeFollowRequestsRequesterIdMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1MeFollowRequestsRequesterId>>>
+
+    export type DeleteApiV1MeFollowRequestsRequesterIdMutationError = ErrorType<DeleteApiV1MeFollowRequestsRequesterId400 | DeleteApiV1MeFollowRequestsRequesterId401 | DeleteApiV1MeFollowRequestsRequesterId403 | DeleteApiV1MeFollowRequestsRequesterId429 | DeleteApiV1MeFollowRequestsRequesterId503>
+    export type DeleteApiV1MeFollowRequestsRequesterIdMutationVariables = {requesterId: string}
+
+    /** @summary Reject a pending follow request */
+export const useDeleteApiV1MeFollowRequestsRequesterId = <TError = ErrorType<DeleteApiV1MeFollowRequestsRequesterId400 | DeleteApiV1MeFollowRequestsRequesterId401 | DeleteApiV1MeFollowRequestsRequesterId403 | DeleteApiV1MeFollowRequestsRequesterId429 | DeleteApiV1MeFollowRequestsRequesterId503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1MeFollowRequestsRequesterId>>, TError,DeleteApiV1MeFollowRequestsRequesterIdMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1MeFollowRequestsRequesterId>>,
+        TError,
+        DeleteApiV1MeFollowRequestsRequesterIdMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteApiV1MeFollowRequestsRequesterIdMutationOptions(options), queryClient);
+    }
+
+export const getDeleteApiV1UsersTargetIdFollowRequestUrl = (targetId: string,) => {
+
+
+
+
+  return `/api/v1/users/${targetId}/follow-request`
+}
+
+/**
+ * @summary Withdraw the signed-in user's outgoing follow request
+ */
+export const deleteApiV1UsersTargetIdFollowRequest = async (targetId: string, options?: Parameters<typeof restFetch>[1]): Promise<DeleteApiV1UsersTargetIdFollowRequest200> => {
+
+  return restFetch<DeleteApiV1UsersTargetIdFollowRequest200>(getDeleteApiV1UsersTargetIdFollowRequestUrl(targetId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteApiV1UsersTargetIdFollowRequestMutationKey = () => ['deleteApiV1UsersTargetIdFollowRequest'] as const;
+
+export const getDeleteApiV1UsersTargetIdFollowRequestMutationOptions = <TError = ErrorType<DeleteApiV1UsersTargetIdFollowRequest400 | DeleteApiV1UsersTargetIdFollowRequest401 | DeleteApiV1UsersTargetIdFollowRequest403 | DeleteApiV1UsersTargetIdFollowRequest429 | DeleteApiV1UsersTargetIdFollowRequest503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1UsersTargetIdFollowRequest>>, TError,DeleteApiV1UsersTargetIdFollowRequestMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1UsersTargetIdFollowRequest>>, TError,DeleteApiV1UsersTargetIdFollowRequestMutationVariables, TContext> => {
+
+const mutationKey = getDeleteApiV1UsersTargetIdFollowRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1UsersTargetIdFollowRequest>>, DeleteApiV1UsersTargetIdFollowRequestMutationVariables> = (props) => {
+          const {targetId} = props ?? {};
+
+          return  deleteApiV1UsersTargetIdFollowRequest(targetId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1UsersTargetIdFollowRequestMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1UsersTargetIdFollowRequest>>>
+
+    export type DeleteApiV1UsersTargetIdFollowRequestMutationError = ErrorType<DeleteApiV1UsersTargetIdFollowRequest400 | DeleteApiV1UsersTargetIdFollowRequest401 | DeleteApiV1UsersTargetIdFollowRequest403 | DeleteApiV1UsersTargetIdFollowRequest429 | DeleteApiV1UsersTargetIdFollowRequest503>
+    export type DeleteApiV1UsersTargetIdFollowRequestMutationVariables = {targetId: string}
+
+    /** @summary Withdraw the signed-in user's outgoing follow request */
+export const useDeleteApiV1UsersTargetIdFollowRequest = <TError = ErrorType<DeleteApiV1UsersTargetIdFollowRequest400 | DeleteApiV1UsersTargetIdFollowRequest401 | DeleteApiV1UsersTargetIdFollowRequest403 | DeleteApiV1UsersTargetIdFollowRequest429 | DeleteApiV1UsersTargetIdFollowRequest503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1UsersTargetIdFollowRequest>>, TError,DeleteApiV1UsersTargetIdFollowRequestMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1UsersTargetIdFollowRequest>>,
+        TError,
+        DeleteApiV1UsersTargetIdFollowRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteApiV1UsersTargetIdFollowRequestMutationOptions(options), queryClient);
     }
 

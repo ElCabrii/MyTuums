@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { user } from "@my-tuums/db/schema";
 import type { AllowedImageType, ImageKind } from "./constants.js";
-import { imageObjectKey, mediaPathFor } from "./image.js";
+import { imageObjectKey, mediaPathFor, type ImageRejection } from "./image.js";
 import type { ObjectStorage } from "./object-storage.js";
 import { beginMediaUpload, cleanupMediaIntents } from "./media-intents.js";
 import type { PgTx } from "./transactions.js";
@@ -16,6 +16,17 @@ import { withTransactionRetry } from "./transactions.js";
  * catalog publisher claims its covers. Storage I/O stays outside every
  * transaction.
  */
+
+/**
+ * The refusal strings the avatar/banner upload answers with, mapped at the
+ * render boundary. Shared by the oRPC procedure and the REST route so one
+ * rejection reason can never read two ways.
+ */
+export const IMAGE_REJECTION_MESSAGES = {
+  type: "That image format isn't supported. Use a PNG, JPEG, WebP or GIF.",
+  size: "That image is too large.",
+  content: "That file doesn't look like an image.",
+} satisfies Record<ImageRejection, string>;
 
 /** The upload procedures' refusal when this environment has no bucket, as D1. */
 export function requireStorage(context: { storage: ObjectStorage | null }): ObjectStorage {

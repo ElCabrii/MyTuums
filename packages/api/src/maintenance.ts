@@ -28,7 +28,6 @@ export const MAINTENANCE_RETRY_AFTER_SECONDS = 60;
  * new procedure is blocked during maintenance until someone classifies it.
  */
 export const READ_PROCEDURES = [
-  "me",
   "message.conversationWith",
   "message.conversations",
   "message.requests",
@@ -44,10 +43,6 @@ export const READ_PROCEDURES = [
   "post.linkCard",
   "post.list",
   "post.thread",
-  "user.byUsername",
-  "user.followRequest.list",
-  "user.followers",
-  "user.following",
   "video.pending",
   "video.status",
 ] as const;
@@ -88,13 +83,6 @@ export const WRITE_PROCEDURES = [
   "post.unbookmark",
   "post.unlike",
   "post.unrepost",
-  "user.follow",
-  "user.followRequest.accept",
-  "user.followRequest.cancel",
-  "user.followRequest.reject",
-  "user.removeImage",
-  "user.unfollow",
-  "user.uploadImage",
   "video.begin",
   "video.cancel",
   "video.finish",

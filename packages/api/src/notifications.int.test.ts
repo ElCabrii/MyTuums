@@ -22,6 +22,7 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
+import { followUser, unfollowUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -225,12 +226,12 @@ describe("notification writes (issue #259)", () => {
     const followed = await createTestUser();
     const follower = await createTestUser();
 
-    await call(appRouter.user.follow, { userId: followed.id }, { context: contextFor(follower) });
-    await call(appRouter.user.follow, { userId: followed.id }, { context: contextFor(follower) });
+    await followUser(follower.context.db, follower.id, followed.id);
+    await followUser(follower.context.db, follower.id, followed.id);
     expect((await listFor(followed)).items).toHaveLength(1);
 
-    await call(appRouter.user.unfollow, { userId: followed.id }, { context: contextFor(follower) });
-    await call(appRouter.user.follow, { userId: followed.id }, { context: contextFor(follower) });
+    await unfollowUser(follower.context.db, follower.id, followed.id);
+    await followUser(follower.context.db, follower.id, followed.id);
 
     // Three intent statements, two edges that actually landed: two notices,
     // both genuinely unread — read state is the recipient's cursor, never

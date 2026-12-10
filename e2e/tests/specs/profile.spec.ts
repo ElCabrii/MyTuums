@@ -2,7 +2,7 @@ import { test, expect } from "../../support/fixtures";
 import { ALICE, uniqueUser } from "../../support/users";
 
 test.describe("profile", () => {
-  // The suite's privacy test. `user.byUsername` is public and deliberately
+  // The suite's privacy test. The `/api/v1/users/{username}` route is public and deliberately
   // returns an explicit column allowlist (`publicUserColumns` in
   // packages/api/src/users.ts) specifically so a profile visit never leaks
   // `email` to an unrelated caller. Reading the handler proves intent; this
@@ -29,7 +29,7 @@ test.describe("profile", () => {
 
     await page.goto(`/@${target.username}`);
     // Waiting for the seeded post's own content is what guarantees both
-    // `user.byUsername` (the header) and `post.list` (the profile feed) have
+    // the profile route (the header) and `post.list` (the profile feed) have
     // actually responded by the time the bodies below are inspected.
     await expect(page.getByText(post.content, { exact: true })).toBeVisible();
 

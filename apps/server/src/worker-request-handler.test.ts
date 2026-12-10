@@ -1070,6 +1070,147 @@ it("bounds /api/v1 bodies with the small-request cap in the REST error format", 
   expect(calls).toBe(0);
 });
 
+it("admits only a profile-image PUT above the small REST cap, after a session check", async () => {
+  let lookups = 0;
+  const received: number[] = [];
+  const handle = await fixture({
+    resolveSession: () => {
+      lookups += 1;
+      return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+    },
+    async handleRest(request) {
+      received.push((await request.arrayBuffer()).byteLength);
+      return Response.json({ route: "rest" });
+    },
+  });
+
+  // A small image PUT is not gated by the worker; the REST app checks it.
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: "{}",
+          headers: { "content-length": "2" },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(lookups).toBe(0);
+
+  // An upload-sized one is admitted with a live session, up to the RPC ceiling.
+  const large = "x".repeat(RPC_SMALL_BODY_BYTES + 1);
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: large,
+          headers: { ...sessionCookie, "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(lookups).toBe(1);
+  expect(received.at(-1)).toBe(large.length);
+
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/banner", {
+          method: "PUT",
+          body: "x".repeat(RPC_MAX_BODY_BYTES),
+          headers: { ...sessionCookie, "content-length": String(RPC_MAX_BODY_BYTES) },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/banner", {
+          method: "PUT",
+          body: "x",
+          headers: { ...sessionCookie, "content-length": String(RPC_MAX_BODY_BYTES + 1) },
+        }),
+      )
+    ).status,
+  ).toBe(413);
+
+  // Only PUT earns the large path: a DELETE image body stays small-capped.
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "DELETE",
+          body: large,
+          headers: { ...sessionCookie, "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(413);
+
+  // No session cookie and a stale session both refuse before dispatch.
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: large,
+          headers: { "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(401);
+  const stale = await fixture({ resolveSession: () => Promise.resolve({ kind: "anonymous" }) });
+  expect(
+    (
+      await stale(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: large,
+          headers: { ...sessionCookie, "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(401);
+});
+
+it("bounds simultaneous large REST uploads and releases the slot after failure", async () => {
+  let notifyStarted!: () => void;
+  let notifyFinished!: () => void;
+  const started = new Promise<void>((resolve) => {
+    notifyStarted = resolve;
+  });
+  const finish = new Promise<void>((resolve) => {
+    notifyFinished = resolve;
+  });
+  const handle = await fixture({
+    async handleRest(request) {
+      if ((await request.arrayBuffer()).byteLength > RPC_SMALL_BODY_BYTES) {
+        notifyStarted();
+        await finish;
+        throw new Error("synthetic upload failure");
+      }
+      return new Response("small rest");
+    },
+  });
+  const upload = () =>
+    request("/api/v1/me/images/avatar", {
+      method: "PUT",
+      body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+      headers: { ...sessionCookie, "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
+    });
+  const pending = handle(upload());
+  await started;
+  expect((await handle(upload())).status).toBe(503);
+  expect((await handle(request("/api/v1/me"))).status).toBe(200);
+  notifyFinished();
+  expect((await pending).status).toBe(500);
+  // The slot is free again after the failure.
+  expect((await handle(upload())).status).toBe(500);
+});
+
 it("hands media its key decoded once and otherwise exactly as sent", async () => {
   const seen: string[] = [];
   const ranges: (string | null)[] = [];
@@ -1300,6 +1441,7 @@ describe("maintenance mode", () => {
   it("answers 503 for every write and never reaches its handler", async () => {
     let rpcCalls = 0;
     let authCalls = 0;
+    let restCalls = 0;
     const handle = await fixture({
       writesBlocked: true,
       handleRpc() {
@@ -1310,9 +1452,13 @@ describe("maintenance mode", () => {
         authCalls += 1;
         return Promise.resolve(new Response("auth"));
       },
+      handleRest() {
+        restCalls += 1;
+        return Promise.resolve(new Response("rest"));
+      },
     });
 
-    for (const path of ["/rpc/post/create", "/rpc/message/send", "/rpc/user/follow"]) {
+    for (const path of ["/rpc/post/create", "/rpc/message/send"]) {
       const response = await handle(request(path, { method: "POST", body: "{}" }));
       expect(response.status, path).toBe(503);
       expect(response.headers.get("retry-after"), path).toBe(
@@ -1330,6 +1476,30 @@ describe("maintenance mode", () => {
     expect(
       (await handle(request("/rpc/future/write", { method: "POST", body: "{}" }))).status,
     ).toBe(503);
+
+    // Every unsafe REST method is a write, refused before a body byte is
+    // buffered — including the large multipart profile upload.
+    for (const [path, method] of [
+      ["/api/v1/users/someone/follow", "PUT"],
+      ["/api/v1/me/images/avatar", "PUT"],
+      ["/api/v1/me/follow-requests/someone", "DELETE"],
+    ] as const) {
+      const response = await handle(request(path, { method, body: "not read" }));
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get("retry-after"), path).toBe(
+        String(MAINTENANCE_RETRY_AFTER_SECONDS),
+      );
+      expect(await response.json(), path).toMatchObject({
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: maintenanceMessage,
+          details: {
+            reason: "writes-blocked",
+            retryAfterSeconds: MAINTENANCE_RETRY_AFTER_SECONDS,
+          },
+        },
+      });
+    }
 
     for (const path of [
       "/api/auth/sign-in/email",
@@ -1350,14 +1520,20 @@ describe("maintenance mode", () => {
 
     expect(rpcCalls).toBe(0);
     expect(authCalls).toBe(0);
+    expect(restCalls).toBe(0);
   });
 
   it("keeps every read working", async () => {
-    const handle = await fixture({ writesBlocked: true });
+    const handle = await fixture({
+      writesBlocked: true,
+      handleRest: () => Promise.resolve(Response.json({ route: "rest" })),
+    });
     for (const path of [
-      "/rpc/me",
+      "/rpc/message/unreadCount",
       "/rpc/post/list",
-      "/rpc/user/byUsername",
+      "/api/v1/me",
+      "/api/v1/users/native",
+      "/api/v1/users/native/followers",
       "/api/auth/get-session",
       "/media/posts/1.jpg",
       "/login",

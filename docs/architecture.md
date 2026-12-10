@@ -114,19 +114,19 @@ body limit trusts the declared length), the media key (read from the raw URL,
 never normalized) and the response headers (set by the outermost middleware, so
 errors, 404s, redirects and HEAD get them too).
 
-| Order | Match                          | Gate                                                                                                                                                                 |
-| ----- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                                                                                      |
-| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings Postgres                                                                                        |
-| 2     | normalized `/api/auth/admin/*` | always 404                                                                                                                                                           |
-| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                                                                                                |
-| 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency                                                                    |
-| 5     | `/api/v1`                      | the REST surface (`packages/api/src/rest/server.ts`): same Access check, request scope and response headers as `/rpc`, and its `RPC_SMALL_BODY_BYTES` body admission |
-| 6     | `/media`                       | GET/HEAD, current per-key authorization                                                                                                                              |
-| 7     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                |
-| 8     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                                                                                         |
-| 9     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                                                                                              |
-| 10    | missing/fault                  | private 404/500 with content-free event                                                                                                                              |
+| Order | Match                          | Gate                                                                                                                                                                                                                                   |
+| ----- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                                                                                                                                                        |
+| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings Postgres                                                                                                                                                          |
+| 2     | normalized `/api/auth/admin/*` | always 404                                                                                                                                                                                                                             |
+| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                                                                                                                                                                  |
+| 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency                                                                                                                                      |
+| 5     | `/api/v1`                      | the REST surface (`packages/api/src/rest/server.ts`): same Access check, request scope and response headers as `/rpc`, and its `RPC_SMALL_BODY_BYTES` body admission (the multipart profile-image PUT shares `/rpc`'s large-body path) |
+| 6     | `/media`                       | GET/HEAD, current per-key authorization                                                                                                                                                                                                |
+| 7     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                                                                                  |
+| 8     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                                                                                                                                                           |
+| 9     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                                                                                                                                                                |
+| 10    | missing/fault                  | private 404/500 with content-free event                                                                                                                                                                                                |
 
 Media authorization runs before I/O and again before delivery; session-store
 failure denies media. Only the page shell retains its fail-open presentation
@@ -138,8 +138,10 @@ coverage are in [Worker context](../apps/server/worker/CONTEXT.md).
 `/api/v1` is served only to the same-origin web app and native clients: it
 shares `/rpc`'s Access check, request scope, response headers and
 `RPC_SMALL_BODY_BYTES` body admission, and deliberately sends no CORS
-`Access-Control-Allow-*` headers. The game surface (plan 004) is its only
-consumer so far; the web app reaches it through the client generated from
+`Access-Control-Allow-*` headers. Its one large-body exception is the multipart
+profile-image upload (`PUT /api/v1/me/images/{kind}`), which shares `/rpc`'s
+session-gated large-body admission, ceiling and concurrency slot. The web app
+reaches it through the client generated from
 `packages/api/openapi.json`, whose one mutator sends cookies and turns the
 single error body into a typed `RestApiError`.
 
@@ -167,10 +169,8 @@ The router's top-level groups:
 
 <!-- docs:check=router-groups -->
 
-- `me` — the caller's own session user
 - `post` — `create`, `edit`, `delete`, `list` (feeds, replies, profile and bookmark modes), `thread`, `linkCard`, and the idempotent `like`/`unlike`, `repost`/`unrepost`, `bookmark`/`unbookmark` pairs
 - `video` — native Stream begin/status/finish/cancel and author-only pending submissions
-- `user` — `byUsername`, `uploadImage`, `removeImage`, `follow`, `unfollow`, `followers`, `following`, `followRequest`
 - `message` — direct and group private messages: `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember`
 - `moderation` — reports, blocks, link-card purge, the queue and cases, the staff actions, the audit log, appeals
 
@@ -334,8 +334,8 @@ refuses to start without all three credential pairs. See [operations.md](operati
   metadata on purpose; post attachments cannot have any. The server still
   validates whatever arrives (`packages/api/src/post-image.ts`); the client
   pipeline is the cooperative path, not the boundary.
-- **Lifecycle.** `user.uploadImage` and `user.removeImage` are thin
-  procedures over `packages/api/src/profile-media.ts`, which owns the whole
+- **Lifecycle.** `PUT`/`DELETE /api/v1/me/images/{kind}` are thin
+  handlers over `packages/api/src/profile-media.ts`, which owns the whole
   avatar/banner lifecycle: register the immutable pair in a 30-minute upload
   intent, write both objects, then publish their references and consume the
   live intent in one Postgres transaction. Database triggers record the actual superseded
@@ -347,7 +347,7 @@ refuses to start without all three credential pairs. See [operations.md](operati
   pending and published image references; it also catches late writes after
   upload expiry. The jobs Worker's minute maintenance cleans expired intents and
   storage debt; its daily inventory reconciles the private R2 bucket.
-- **Upload.** `user.uploadImage` accepts bytes, sniffs the actual type rather
+- **Upload.** `PUT /api/v1/me/images/{kind}` accepts bytes, sniffs the actual type rather
   than trusting the declared one (`sniffImageType`), parses dimensions from the
   header (`packages/api/src/dimensions.ts`), and enforces per-slot byte and
   megapixel bounds. The display variant and the untouched original share one

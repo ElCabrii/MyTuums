@@ -1,17 +1,97 @@
 import { describe, expect, it } from "vitest";
 import type {
+  GetApiV1Me200,
+  GetApiV1MeFollowRequests200,
   GetApiV1Notifications200,
   GetApiV1SearchPosts200,
   GetApiV1SearchTypeahead200,
   GetApiV1SearchUsers200,
+  GetApiV1UsersUsername200,
+  GetApiV1UsersUsernameFollowers200,
 } from "@/api/generated/model";
 import {
+  hydrateFollowListPage,
+  hydrateFollowRequestPage,
+  hydrateMe,
   hydrateNotificationListPage,
+  hydrateProfile,
   hydrateSearchPostsPage,
   hydrateSearchTypeahead,
   hydrateSearchUsersPage,
 } from "@/api/rest-dates";
-import { makeNotification, makePost, makeUserSummary } from "@/test/factories";
+import { makeNotification, makePost, makeProfile, makeUserSummary } from "@/test/factories";
+
+describe("account and profile date hydration", () => {
+  it("revives every nullable date on the caller's account", () => {
+    // SAFETY: the JSON round trip writes the dates as ISO text, which is
+    // exactly what the wire type declares.
+    const me = JSON.parse(
+      JSON.stringify({
+        id: "u1",
+        name: "Alex",
+        email: "alex@example.com",
+        emailVerified: true,
+        image: null,
+        createdAt: new Date("2026-01-02T03:04:05.000Z"),
+        updatedAt: new Date("2026-01-03T03:04:05.000Z"),
+        username: "alex",
+        displayUsername: "Alex",
+        role: "user",
+        banned: false,
+        banReason: null,
+        banExpires: null,
+        twoFactorEnabled: false,
+        lastLoginMethod: "email",
+        dateOfBirth: new Date("1995-01-01T00:00:00.000Z"),
+        bio: null,
+        bannerImage: null,
+        imageOriginal: null,
+        bannerImageOriginal: null,
+        themePreference: "dark",
+        localePreference: "en",
+        legalAcceptedAt: null,
+        legalVersion: null,
+        isPrivate: false,
+      }),
+    ) as GetApiV1Me200;
+
+    expect(me.createdAt).toBe("2026-01-02T03:04:05.000Z");
+    const hydrated = hydrateMe(me);
+    expect(hydrated.createdAt).toBeInstanceOf(Date);
+    expect(hydrated.updatedAt).toBeInstanceOf(Date);
+    expect(hydrated.dateOfBirth?.toISOString()).toBe("1995-01-01T00:00:00.000Z");
+    expect(hydrated.banExpires).toBeNull();
+    expect(hydrated.legalAcceptedAt).toBeNull();
+  });
+
+  it("revives a profile's createdAt", () => {
+    // SAFETY: the JSON round trip writes `createdAt` as ISO text.
+    const profile = JSON.parse(JSON.stringify(makeProfile())) as GetApiV1UsersUsername200;
+    expect(hydrateProfile(profile).createdAt).toBeInstanceOf(Date);
+  });
+
+  it("revives both dates on follower/following rows and the request inbox", () => {
+    // SAFETY: the JSON round trip writes the dates as ISO text.
+    const page = JSON.parse(
+      JSON.stringify({ items: [makeUserSummary()], nextCursor: null }),
+    ) as GetApiV1UsersUsernameFollowers200;
+    const hydrated = hydrateFollowListPage(page);
+    expect(hydrated.items[0]?.createdAt).toBeInstanceOf(Date);
+    expect(hydrated.items[0]?.followedAt).toBeInstanceOf(Date);
+
+    // SAFETY: same JSON round trip; the request row swaps followedAt for
+    // requestedAt.
+    const requests = JSON.parse(
+      JSON.stringify({
+        items: [{ ...makeUserSummary(), requestedAt: new Date("2026-02-03T00:00:00.000Z") }],
+        nextCursor: null,
+      }),
+    ) as GetApiV1MeFollowRequests200;
+    const hydratedRequests = hydrateFollowRequestPage(requests);
+    expect(hydratedRequests.items[0]?.createdAt).toBeInstanceOf(Date);
+    expect(hydratedRequests.items[0]?.requestedAt).toBeInstanceOf(Date);
+  });
+});
 
 describe("search date hydration", () => {
   it("revives the typeahead users' createdAt", () => {

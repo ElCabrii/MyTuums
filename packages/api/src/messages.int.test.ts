@@ -34,6 +34,7 @@ import {
   type TestUser,
 } from "./testing/harness.js";
 import { closeDb } from "./testing/runtime.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -169,7 +170,7 @@ describe("conversation lifecycle", () => {
   it("skips the request when the recipient already follows the sender", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
 
     const sent = await send(contextFor(sender), recipient.id, "direct to inbox");
 
@@ -325,7 +326,7 @@ describe("unread state and markRead", () => {
   it("never counts the caller's own messages", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     await send(contextFor(sender), recipient.id, "one");
     await send(contextFor(sender), recipient.id, "two");
 
@@ -356,7 +357,7 @@ describe("unread state and markRead", () => {
   it("advances the cursor through exactly the seen message — a later arrival stays unread", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     const first = await send(contextFor(sender), recipient.id, "seen");
 
     const marked = await call(
@@ -379,7 +380,7 @@ describe("unread state and markRead", () => {
   it("marking through an older message is an idempotent no-op that never moves the cursor backward", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     const first = await send(contextFor(sender), recipient.id, "one");
     const second = await send(contextFor(sender), recipient.id, "two");
 
@@ -686,7 +687,7 @@ describe("deleteMessage", () => {
   it("tombstones the sender's own message, redacts it everywhere, and is idempotent", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     const sent = await send(contextFor(sender), recipient.id, "regrettable");
     await send(contextFor(sender), recipient.id, "keeper");
     const newest = await send(contextFor(sender), recipient.id, "to be the preview");
@@ -764,7 +765,7 @@ describe("deleteMessage", () => {
   it("a deleted message no longer ticks the unread badge", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     const sent = await send(contextFor(sender), recipient.id, "unread then gone");
 
     const before = await call(
@@ -788,7 +789,7 @@ describe("blocks compose with every read", () => {
   it("a block drops the conversation from both sides' lists and counts", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     await send(contextFor(sender), recipient.id, "before the block");
     await send(contextFor(sender), recipient.id, "and still before");
 
@@ -1144,7 +1145,7 @@ describe("message media attachments", () => {
   it("sends an image group with a caption: rows, objects, and the thread projection agree", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     const sent = await call(
       appRouter.message.send,
       { recipientId: recipient.id, body: "two photos", images: [pngFile(), pngFile("b.png")] },
@@ -1186,7 +1187,7 @@ describe("message media attachments", () => {
   it("sends a media-only message: empty body is legal beside an attachment, and the preview names the kind", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     const sent = await call(
       appRouter.message.send,
       { recipientId: recipient.id, images: [pngFile()] },
@@ -1219,7 +1220,7 @@ describe("message media attachments", () => {
   it("refuses image uploads that are not images, writing nothing anywhere", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     const objectsBefore = testStorageObjects.size;
     await expect(
       call(
@@ -1288,7 +1289,7 @@ describe("message media attachments", () => {
   it("sends a voice note: sniffed type wins, duration is the caller's declared measurement", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     const sent = await call(
       appRouter.message.send,
       {
@@ -1339,7 +1340,7 @@ describe("message media attachments", () => {
   it("queues an uploaded video: the message lands now, the video flips to queued, and the job intent commits in the same batch", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await call(appRouter.user.follow, { userId: sender.id }, { context: contextFor(recipient) });
+    await followUser(recipient.context.db, recipient.id, sender.id);
     const videoId = crypto.randomUUID();
     await sender.context.db.insert(videoTable).values({
       id: videoId,

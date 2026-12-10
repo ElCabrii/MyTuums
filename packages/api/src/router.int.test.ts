@@ -48,19 +48,6 @@ function routerLeaves(): { path: string; procedure: AnyProcedure }[] {
   return leaves;
 }
 
-describe("appRouter.me", () => {
-  it("returns the caller's own user, including email and username — contrast with user.byUsername, which must never expose email (see users.int.test.ts)", async () => {
-    const alice = await createTestUser({ name: "Alice Example" });
-
-    const result = await call(appRouter.me, undefined, { context: contextFor(alice) });
-
-    expect(result.id).toBe(alice.id);
-    expect(result.name).toBe("Alice Example");
-    expect(result.email).toContain("@example.com");
-    expect(result.username).toBeTruthy();
-  });
-});
-
 describe("the session gate", () => {
   it("every procedure on the router refuses an anonymous caller", async () => {
     const leaves = routerLeaves();

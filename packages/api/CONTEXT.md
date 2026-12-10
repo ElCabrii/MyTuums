@@ -14,11 +14,11 @@ Source-only: Wrangler bundles it. The app Worker imports
 link transport. The web app talks to it over HTTP and imports only the
 browser-safe subpaths plus the type-only `AppRouter`.
 
-`src/router.ts` is a plain object: `me` plus five groups — `post`, `user`,
-`message`, `moderation`, `video`.
+`src/router.ts` is a plain object: four groups — `post`, `message`,
+`moderation`, `video`.
 `pnpm docs:check` compares that list with `docs/architecture.md`. The
-notifications inbox, browser push, the public game directory and the search
-endpoints are REST, not router groups.
+notifications inbox, browser push, the public game directory, the search
+endpoints and the account/users/follows surface are REST, not router groups.
 
 ## Runtime model
 
@@ -72,7 +72,7 @@ endpoints are REST, not router groups.
 | Add a paginated list                                          | `src/pagination.ts` (`keysetPage`) at the call site                                                                                                                    | a matching index in `packages/db/src/schema/app.ts`                                                                                                                                           |
 | Change a rate limit                                           | `src/rate-limit.ts` (`RATE_LIMITS`)                                                                                                                                    | `src/rate-limit.test.ts`; `docs/security.md` lists the tiers                                                                                                                                  |
 | Change the public profile shape                               | `src/users.ts` (`publicUserColumns`)                                                                                                                                   | `src/users.int.test.ts` pins the invariant first                                                                                                                                              |
-| Add or change a badge                                         | `src/badges.ts` (the catalog — one definition, server and browser)                                                                                                     | `src/badges.test.ts`; the `user_badge` check constraint and the family's stamping site (`post.like`, `user.follow`, the auth create hook) keep in step                                        |
+| Add or change a badge                                         | `src/badges.ts` (the catalog — one definition, server and browser)                                                                                                     | `src/badges.test.ts`; the `user_badge` check constraint and the family's stamping site (`post.like`, `followUser`, the auth create hook) keep in step                                         |
 | Add a moderation action                                       | `src/moderation-actions.ts` (the effect) and `src/moderation.ts` (the procedure)                                                                                       | `src/constants.ts` (action code), `docs/product.md` glossary                                                                                                                                  |
 | Change the queue or a case view                               | `src/moderation-queue.ts`                                                                                                                                              | `src/moderation-inputs.ts` if the input shape moves                                                                                                                                           |
 | Change an appeal's intake / review / preview                  | `src/appeal-intake.ts` + `src/appeal-token.ts` / `src/appeal-review.ts` / `src/moderation-appeals.ts`                                                                  | `src/appeal-intake.int.test.ts`; `docs/security.md` — intake is the one anonymous mutation                                                                                                    |
@@ -131,7 +131,7 @@ endpoints are REST, not router groups.
   method is reconnaissance. `src/users.int.test.ts` pins the exact shape.
 - **Every surface filters through `src/visibility.ts`.** `invisibleUser` is the
   stricter per-user filter: it lets a banned-but-not-blocked profile resolve to its
-  suspended stub, which `user.byUsername` redacts before it crosses the API.
+  suspended stub, which `getProfileByUsername` redacts before it crosses the API.
 - **Signed appeal tokens have a 4 KiB input ceiling and a canonical
   signature.** Reject oversized or malformed base64url before decoding or hashing, so
   the anonymous procedure cannot turn attacker-controlled strings into unbounded
@@ -236,7 +236,7 @@ endpoints are REST, not router groups.
   thresholds; `src/badge-stamping.ts` is the single mint point for the tiered
   families (it deletes the lower tier so an account holds one row per family);
   join badges are stamped by `@my-tuums/db/stamp-join-badges` from the auth create
-  hook and Founder by `@my-tuums/db/grant-founder-badge`. `user.byUsername` reads
+  hook and Founder by `@my-tuums/db/grant-founder-badge`. `getProfileByUsername` reads
   the stamped rows only; nothing is derived from live state.
 - **User matching has one definition.** `matchesUserQuery` backs the typeahead
   and user search REST routes and `moderation.searchUsers`; `src/search-text.ts`

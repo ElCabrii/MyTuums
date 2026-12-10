@@ -37,6 +37,24 @@ describe("restFetch", () => {
     expect(init.credentials).toBe("include");
   });
 
+  it("sends a FormData body untouched, so the browser keeps its multipart boundary", async () => {
+    const fetchMock = respondWith(200, { slug: "hades" });
+    const body = new FormData();
+    body.append("original", new File(["raw"], "original.png", { type: "image/png" }));
+    body.append("display", new File(["small"], "display.webp", { type: "image/webp" }));
+
+    await restFetch("/api/v1/me/images/avatar", { method: "PUT", body });
+
+    // SAFETY: the fake is called exactly once, with restFetch's own two arguments.
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.credentials).toBe("include");
+    expect(init.body).toBe(body);
+    // Never JSON: a forced `content-type: application/json` would strip the
+    // boundary the browser generates and the server could not parse the parts.
+    expect(init.headers).not.toHaveProperty("content-type");
+    expect(init.headers).not.toHaveProperty("Content-Type");
+  });
+
   it("parses the contract's error body, and a 4xx is a client error", async () => {
     respondWith(404, { error: { code: "NOT_FOUND", message: "No such game" } });
 

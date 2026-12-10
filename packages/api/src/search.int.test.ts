@@ -18,6 +18,7 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -555,7 +556,7 @@ describe("search viewer context", () => {
     const author = await createTestUser({ username: tag });
     const targetPost = await seedPostContent(author.id, `${tag} content`);
 
-    await call(appRouter.user.follow, { userId: author.id }, { context: contextFor(viewer) });
+    await followUser(viewer.context.db, viewer.id, author.id);
     await call(appRouter.post.like, { postId: targetPost.id }, { context: contextFor(viewer) });
 
     const asViewer = await searchTypeahead(db, { q: tag, viewerId: viewer.id });

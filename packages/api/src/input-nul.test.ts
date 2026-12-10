@@ -64,7 +64,7 @@ describe("the central NUL input check", () => {
     const moderator = await freshSessionFor(moderatorAccount);
     const cases = [
       [appRouter.moderation.appealOpen, { token: "a".repeat(40), reason: NUL }, anonContext],
-      [appRouter.user.follow, { userId: NUL }, contextFor(member)],
+      [appRouter.post.create, { content: NUL }, contextFor(member)],
       [appRouter.post.thread, { postId: NUL }, anonContext],
       [
         appRouter.moderation.removePost,

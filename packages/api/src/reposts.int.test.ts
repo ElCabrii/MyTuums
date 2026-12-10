@@ -16,6 +16,7 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -246,7 +247,7 @@ describe("reposts in feeds", () => {
     const viewer = await createTestUser();
     const [a, b, c] = await seedPosts(author.id, 3);
 
-    await call(appRouter.user.follow, { userId: followed.id }, { context: contextFor(viewer) });
+    await followUser(viewer.context.db, viewer.id, followed.id);
     const at = new Date(Date.now() + 60_000);
     await seedRepost(a.id, followed.id, at);
     await seedRepost(b.id, stranger.id, at);

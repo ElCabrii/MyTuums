@@ -11,7 +11,7 @@ import { createPgWorker } from "./worker-harness.js";
 
 /**
  * The port of the former D1 rpc/media native test to the Postgres harness: real
- * multipart RPC uploads, Postgres visibility, R2 delivery and cleanup in
+ * multipart REST uploads, Postgres visibility, R2 delivery and cleanup in
  * workerd, against the same Worker artifact the deployment builds.
  */
 let worker: Awaited<ReturnType<typeof createPgWorker>>;
@@ -90,7 +90,7 @@ function client(cookie: string) {
   );
 }
 
-it("runs real multipart RPC uploads, Postgres visibility, R2 delivery and cleanup in workerd", async () => {
+it("runs real multipart REST uploads, Postgres visibility, R2 delivery and cleanup in workerd", async () => {
   // The D1 suite's esbuild-metafile check, ported to Wrangler's sourcemap: no
   // provider SDK or image/HTTP library may ship inside the Worker bundle.
   expect(
@@ -108,12 +108,11 @@ it("runs real multipart RPC uploads, Postgres visibility, R2 delivery and cleanu
   const ownerCookie = await signIn("nativeowner");
   const viewerCookie = await signIn("nativeviewer");
   const owner = client(ownerCookie);
-  const viewer = client(viewerCookie);
-  await expect(client("").me()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  const csrfRefusal = await worker.fetch("/rpc/me", {
+  expect((await worker.fetch("/api/v1/me")).status).toBe(401);
+  const csrfRefusal = await worker.fetch("/rpc/post/create", {
     method: "POST",
     headers: { cookie: ownerCookie, "content-type": "application/json" },
-    body: "{}",
+    body: JSON.stringify({ json: { content: "should never be created" } }),
   });
   expect(csrfRefusal.status).toBe(403);
   const bytes = new Uint8Array(
@@ -122,11 +121,31 @@ it("runs real multipart RPC uploads, Postgres visibility, R2 delivery and cleanu
       .toBuffer(),
   );
   const file = () => new File([bytes], "image.png", { type: "image/png" });
-  const image = await owner.user.uploadImage({
-    kind: "avatar",
-    original: file(),
-    display: file(),
-  });
+  const profileForm = (display: File = file()) => {
+    const form = new FormData();
+    form.set("original", file());
+    form.set("display", display);
+    return form;
+  };
+  const uploadImage = async (cookie: string, body: FormData) => {
+    // A Request sets the multipart boundary; Miniflare's dispatch then sees the
+    // exact bytes and content-type a browser would send.
+    const request = new Request(`${origin}/api/v1/me/images/avatar`, {
+      method: "PUT",
+      headers: { cookie, origin },
+      body,
+    });
+    return worker.fetch("/api/v1/me/images/avatar", {
+      method: "PUT",
+      headers: Object.fromEntries(request.headers),
+      body: new Uint8Array(await request.arrayBuffer()),
+    });
+  };
+  const imageResponse = await uploadImage(ownerCookie, profileForm());
+  expect(imageResponse.status, await imageResponse.clone().text()).toBe(200);
+  const image = z
+    .object({ kind: z.literal("avatar"), url: z.string(), originalUrl: z.string() })
+    .parse(await imageResponse.json());
   expect(image.url).toMatch(/^\/media\/avatars\//);
   const read = (url: string, cookie = "") => worker.fetch(url, { headers: { cookie } });
   expect((await read(image.originalUrl)).status).toBe(404);
@@ -159,16 +178,22 @@ it("runs real multipart RPC uploads, Postgres visibility, R2 delivery and cleanu
   await owner.post.delete({ postId: post.id });
   expect((await read(postImage, ownerCookie)).status).toBe(404);
   expect(await mediaKeys("posts/")).toHaveLength(0);
-  await owner.user.removeImage({ kind: "avatar" });
+  const removal = await worker.fetch("/api/v1/me/images/avatar", {
+    method: "DELETE",
+    headers: { cookie: ownerCookie, origin },
+  });
+  expect(removal.status).toBe(200);
   expect((await read(image.url, viewerCookie)).status).toBe(404);
   expect(await mediaKeys("avatars/")).toHaveLength(0);
-  await expect(
-    viewer.user.uploadImage({
-      kind: "avatar",
-      original: new File(["not an image"], "fake.png", { type: "image/png" }),
-      display: file(),
-    }),
-  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  const invalid = await uploadImage(
+    viewerCookie,
+    profileForm(new File(["not an image"], "fake.png", { type: "image/png" })),
+  );
+  expect(invalid.status).toBe(400);
+  const invalidBody = z
+    .object({ error: z.object({ code: z.string() }) })
+    .parse(await invalid.json());
+  expect(invalidBody.error.code).toBe("BAD_REQUEST");
   // The empty-bucket expectation, unchanged: the harness writes exactly one
   // identity marker object, so filter that key out and require everything
   // else to be gone — any other unexpected object still fails.

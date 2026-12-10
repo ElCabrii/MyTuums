@@ -1,4 +1,7 @@
 import type {
+  GetApiV1Me200,
+  GetApiV1MeFollowRequests200,
+  GetApiV1MeFollowRequests200ItemsItem,
   GetApiV1Notifications200,
   GetApiV1Notifications200ItemsItem,
   GetApiV1SearchPosts200,
@@ -6,16 +9,57 @@ import type {
   GetApiV1SearchTypeahead200,
   GetApiV1SearchUsers200,
   GetApiV1SearchUsers200ItemsItem,
+  GetApiV1UsersUsername200,
+  GetApiV1UsersUsernameFollowers200,
+  GetApiV1UsersUsernameFollowers200ItemsItem,
+  GetApiV1UsersUsernameFollowing200,
 } from "@/api/generated/model";
 import type { Post } from "@/lib/orpc";
 
 /**
  * The one place REST's ISO date text becomes `Date` (plan 005 step 3). Wire
  * types carry `createdAt`/`editedAt` as strings; every component and cache
- * updater expects the `Date` instances oRPC used to deliver, so each Search
- * and notification query maps its payload through here before it reaches the
- * cache.
+ * updater expects the `Date` instances oRPC used to deliver, so each Search,
+ * notification, account, profile and follow query maps its payload through
+ * here before it reaches the cache.
  */
+
+/** The caller's own account with every nullable date revived (plan 005 step 3). */
+export type Me = Omit<
+  GetApiV1Me200,
+  "createdAt" | "updatedAt" | "banExpires" | "dateOfBirth" | "legalAcceptedAt"
+> & {
+  createdAt: Date;
+  updatedAt: Date;
+  banExpires: Date | null;
+  dateOfBirth: Date | null;
+  legalAcceptedAt: Date | null;
+};
+
+/** One profile with its `createdAt` revived. */
+export type ProfileData = Omit<GetApiV1UsersUsername200, "createdAt"> & { createdAt: Date };
+
+/** One followers/following row with both dates revived. */
+export type FollowListUser = Omit<
+  GetApiV1UsersUsernameFollowers200ItemsItem,
+  "createdAt" | "followedAt"
+> & { createdAt: Date; followedAt: Date };
+
+/** One page of `GET /api/v1/users/{username}/followers` or `.../following`. */
+export type FollowListPage = Omit<GetApiV1UsersUsernameFollowers200, "items"> & {
+  items: FollowListUser[];
+};
+
+/** One inbound follow-request row with both dates revived. */
+export type FollowRequestItem = Omit<
+  GetApiV1MeFollowRequests200ItemsItem,
+  "createdAt" | "requestedAt"
+> & { createdAt: Date; requestedAt: Date };
+
+/** One page of `GET /api/v1/me/follow-requests`, ready for the cache. */
+export type FollowRequestPage = Omit<GetApiV1MeFollowRequests200, "items"> & {
+  items: FollowRequestItem[];
+};
 
 /** A search account card with its `createdAt` revived. */
 export type SearchUser = Omit<GetApiV1SearchUsers200ItemsItem, "createdAt"> & { createdAt: Date };
@@ -64,6 +108,42 @@ function hydratePost(item: GetApiV1SearchPosts200ItemsItem): Post {
     editedAt: item.editedAt === null ? null : toDate(item.editedAt),
     repostedBy: null,
   } as Post;
+}
+
+export function hydrateMe(me: GetApiV1Me200): Me {
+  return {
+    ...me,
+    createdAt: toDate(me.createdAt),
+    updatedAt: toDate(me.updatedAt),
+    banExpires: me.banExpires === null ? null : toDate(me.banExpires),
+    dateOfBirth: me.dateOfBirth === null ? null : toDate(me.dateOfBirth),
+    legalAcceptedAt: me.legalAcceptedAt === null ? null : toDate(me.legalAcceptedAt),
+  };
+}
+
+export function hydrateProfile(profile: GetApiV1UsersUsername200): ProfileData {
+  return { ...profile, createdAt: toDate(profile.createdAt) };
+}
+
+function hydrateFollowListUser(item: GetApiV1UsersUsernameFollowers200ItemsItem): FollowListUser {
+  return { ...item, createdAt: toDate(item.createdAt), followedAt: toDate(item.followedAt) };
+}
+
+export function hydrateFollowListPage(
+  page: GetApiV1UsersUsernameFollowers200 | GetApiV1UsersUsernameFollowing200,
+): FollowListPage {
+  return { ...page, items: page.items.map(hydrateFollowListUser) };
+}
+
+export function hydrateFollowRequestPage(page: GetApiV1MeFollowRequests200): FollowRequestPage {
+  return {
+    ...page,
+    items: page.items.map((item) => ({
+      ...item,
+      createdAt: toDate(item.createdAt),
+      requestedAt: toDate(item.requestedAt),
+    })),
+  };
 }
 
 function hydrateNotification(item: GetApiV1Notifications200ItemsItem): NotificationItem {
