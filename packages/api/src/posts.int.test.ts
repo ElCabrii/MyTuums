@@ -29,6 +29,7 @@ import {
   testStorageObjects,
   truncateAll,
 } from "./testing/harness.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -525,7 +526,7 @@ describe("post.delete", () => {
       expect(feed.items.some((item) => item.id === target.id)).toBe(false);
     }
 
-    await call(appRouter.user.follow, { userId: author.id }, { context: contextFor(viewer) });
+    await followUser(viewer.context.db, viewer.id, author.id);
     const following = await call(
       appRouter.post.list,
       { feed: "following" },
@@ -1560,7 +1561,7 @@ describe("post.list", () => {
     const followed = await createTestUser();
     const stranger = await createTestUser();
 
-    await call(appRouter.user.follow, { userId: followed.id }, { context: contextFor(viewer) });
+    await followUser(viewer.context.db, viewer.id, followed.id);
 
     const [ownPost] = await seedPosts(viewer.id, 1);
     const [followedPost] = await seedPosts(followed.id, 1);

@@ -1,17 +1,9 @@
 import { closeDb } from "./testing/runtime.js";
-import { call } from "@orpc/server";
-
 import { userBlock } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appRouter } from "./router.js";
-import { userCardColumns } from "./users.js";
-import {
-  anonContext,
-  contextFor,
-  createTestUser,
-  setUserBan,
-  truncateAll,
-} from "./testing/harness.js";
+import { userCardColumns, getProfileByUsername, listFollowers, listFollowing } from "./users.js";
+import { anonContext, createTestUser, setUserBan, truncateAll } from "./testing/harness.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -38,11 +30,10 @@ describe("user.byUsername", () => {
   it("never returns email or emailVerified — this is the privacy boundary: widening publicUserColumns should fail this test", async () => {
     const alice = await createTestUser();
     const viewer = await createTestUser();
-    const result = await call(
-      appRouter.user.byUsername,
-      { username: alice.session.user.username! },
-      { context: contextFor(viewer) },
-    );
+    const result = await getProfileByUsername(viewer.context.db, {
+      username: alice.session.user.username!,
+      viewerId: viewer.id,
+    });
 
     expect(Object.keys(result).sort()).toEqual(
       [
@@ -94,18 +85,16 @@ describe("user.byUsername", () => {
   it("followers/following items carry the same public columns — no email there either, since they spread publicUserColumns", async () => {
     const hub = await createTestUser();
     const follower = await createTestUser();
-    await call(appRouter.user.follow, { userId: hub.id }, { context: contextFor(follower) });
+    await followUser(follower.context.db, follower.id, hub.id);
 
-    const followers = await call(
-      appRouter.user.followers,
-      { username: hub.session.user.username! },
-      { context: contextFor(hub) },
-    );
-    const following = await call(
-      appRouter.user.following,
-      { username: follower.session.user.username! },
-      { context: contextFor(hub) },
-    );
+    const followers = await listFollowers(hub.context.db, {
+      username: hub.session.user.username!,
+      viewerId: hub.id,
+    });
+    const following = await listFollowing(hub.context.db, {
+      username: follower.session.user.username!,
+      viewerId: hub.id,
+    });
 
     expect(followers.items).not.toHaveLength(0);
     expect(following.items).not.toHaveLength(0);
@@ -119,16 +108,14 @@ describe("user.byUsername", () => {
     const created = await createTestUser({ username: "AlexMercer" });
     const viewer = await createTestUser();
 
-    const byMixed = await call(
-      appRouter.user.byUsername,
-      { username: "AlexMercer" },
-      { context: contextFor(viewer) },
-    );
-    const byLower = await call(
-      appRouter.user.byUsername,
-      { username: "alexmercer" },
-      { context: contextFor(viewer) },
-    );
+    const byMixed = await getProfileByUsername(viewer.context.db, {
+      username: "AlexMercer",
+      viewerId: viewer.id,
+    });
+    const byLower = await getProfileByUsername(viewer.context.db, {
+      username: "alexmercer",
+      viewerId: viewer.id,
+    });
 
     expect(byMixed.id).toBe(created.id);
     expect(byLower.id).toBe(created.id);
@@ -139,11 +126,10 @@ describe("user.byUsername", () => {
   it("an unknown handle is NOT_FOUND", async () => {
     const viewer = await createTestUser();
     await expect(
-      call(
-        appRouter.user.byUsername,
-        { username: "nosuchhandleatall" },
-        { context: contextFor(viewer) },
-      ),
+      getProfileByUsername(viewer.context.db, {
+        username: "nosuchhandleatall",
+        viewerId: viewer.id,
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -151,28 +137,20 @@ describe("user.byUsername", () => {
     const viewer = await createTestUser();
 
     await expect(
-      call(appRouter.user.byUsername, { username: "ab" }, { context: contextFor(viewer) }),
+      getProfileByUsername(viewer.context.db, { username: "ab", viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
-      call(
-        appRouter.user.byUsername,
-        { username: "a".repeat(21) },
-        { context: contextFor(viewer) },
-      ),
+      getProfileByUsername(viewer.context.db, { username: "a".repeat(21), viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
     // 3 and 20 chars are valid *lengths*; no user has these exact handles, so
     // the boundary is proven by NOT_FOUND rather than BAD_REQUEST — a
     // BAD_REQUEST here would mean the length check is still off by one.
     await expect(
-      call(appRouter.user.byUsername, { username: "abc" }, { context: contextFor(viewer) }),
+      getProfileByUsername(viewer.context.db, { username: "abc", viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(
-      call(
-        appRouter.user.byUsername,
-        { username: "a".repeat(20) },
-        { context: contextFor(viewer) },
-      ),
+      getProfileByUsername(viewer.context.db, { username: "a".repeat(20), viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -180,29 +158,26 @@ describe("user.byUsername", () => {
     const hub = await createTestUser();
     const follower = await createTestUser();
     const stranger = await createTestUser();
-    await call(appRouter.user.follow, { userId: hub.id }, { context: contextFor(follower) });
+    await followUser(follower.context.db, follower.id, hub.id);
 
     const hubUsername = hub.session.user.username!;
-    const asStranger = await call(
-      appRouter.user.byUsername,
-      { username: hubUsername },
-      { context: contextFor(stranger) },
-    );
+    const asStranger = await getProfileByUsername(stranger.context.db, {
+      username: hubUsername,
+      viewerId: stranger.id,
+    });
     expect(asStranger.followerCount).toBe(1);
     expect(asStranger.viewerIsFollowing).toBe(false);
 
-    const asFollower = await call(
-      appRouter.user.byUsername,
-      { username: hubUsername },
-      { context: contextFor(follower) },
-    );
+    const asFollower = await getProfileByUsername(follower.context.db, {
+      username: hubUsername,
+      viewerId: follower.id,
+    });
     expect(asFollower.viewerIsFollowing).toBe(true);
 
-    const followerProfile = await call(
-      appRouter.user.byUsername,
-      { username: follower.session.user.username! },
-      { context: contextFor(stranger) },
-    );
+    const followerProfile = await getProfileByUsername(stranger.context.db, {
+      username: follower.session.user.username!,
+      viewerId: stranger.id,
+    });
     expect(followerProfile.followingCount).toBe(1);
   });
 });
@@ -228,7 +203,7 @@ describe("user.followers / user.following target visibility", () => {
     const hub = await createTestUser();
     const follower = await createTestUser();
     const viewer = await createTestUser();
-    await call(appRouter.user.follow, { userId: hub.id }, { context: contextFor(follower) });
+    await followUser(follower.context.db, follower.id, hub.id);
     return { hub, follower, viewer, hubUsername: hub.session.user.username! };
   }
 
@@ -237,18 +212,17 @@ describe("user.followers / user.following target visibility", () => {
     await anonContext.db.insert(userBlock).values({ blockerId: hub.id, blockedId: viewer.id });
 
     await expect(
-      call(appRouter.user.followers, { username: hubUsername }, { context: contextFor(viewer) }),
+      listFollowers(viewer.context.db, { username: hubUsername, viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(
-      call(appRouter.user.following, { username: hubUsername }, { context: contextFor(viewer) }),
+      listFollowing(viewer.context.db, { username: hubUsername, viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     // The block is what made it vanish: an unrelated viewer still sees the graph.
-    const visible = await call(
-      appRouter.user.followers,
-      { username: hubUsername },
-      { context: contextFor(follower) },
-    );
+    const visible = await listFollowers(follower.context.db, {
+      username: hubUsername,
+      viewerId: follower.id,
+    });
     expect(visible.items.map((item) => item.id)).toEqual([follower.id]);
   });
 
@@ -257,10 +231,10 @@ describe("user.followers / user.following target visibility", () => {
     await anonContext.db.insert(userBlock).values({ blockerId: viewer.id, blockedId: hub.id });
 
     await expect(
-      call(appRouter.user.followers, { username: hubUsername }, { context: contextFor(viewer) }),
+      listFollowers(viewer.context.db, { username: hubUsername, viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(
-      call(appRouter.user.following, { username: hubUsername }, { context: contextFor(viewer) }),
+      listFollowing(viewer.context.db, { username: hubUsername, viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -269,11 +243,10 @@ describe("user.followers / user.following target visibility", () => {
     await setUserBan(hub.id, { reason: "test", expiresAt: null });
 
     // The profile stub agrees: zeroed relationship state.
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username: hubUsername },
-      { context: contextFor(viewer) },
-    );
+    const profile = await getProfileByUsername(viewer.context.db, {
+      username: hubUsername,
+      viewerId: viewer.id,
+    });
     expect(profile.suspended).toBe(true);
     expect(profile.followerCount).toBe(0);
     // Authored-field redaction applies to badges like everything else
@@ -282,17 +255,15 @@ describe("user.followers / user.following target visibility", () => {
     // redact, so this pins the field's presence on the stub, not a tier.)
     expect(profile.badges).toEqual([]);
 
-    const followers = await call(
-      appRouter.user.followers,
-      { username: hubUsername },
-      { context: contextFor(viewer) },
-    );
+    const followers = await listFollowers(viewer.context.db, {
+      username: hubUsername,
+      viewerId: viewer.id,
+    });
     expect(followers).toEqual({ items: [], nextCursor: null });
-    const following = await call(
-      appRouter.user.following,
-      { username: hubUsername },
-      { context: contextFor(viewer) },
-    );
+    const following = await listFollowing(viewer.context.db, {
+      username: hubUsername,
+      viewerId: viewer.id,
+    });
     expect(following).toEqual({ items: [], nextCursor: null });
   });
 });

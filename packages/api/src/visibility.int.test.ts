@@ -17,6 +17,8 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
+import { listFollowers, listFollowing, getProfileByUsername } from "./users.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -128,20 +130,18 @@ describe("a live suspension makes the author invisible everywhere", () => {
 
     await setUserBan(banned.id, { reason: "spam", expiresAt: new Date(Date.now() + 3_600_000) });
 
-    const followers = await call(
-      appRouter.user.followers,
-      { username: "vislist" },
-      { context: contextFor(carol) },
-    );
+    const followers = await listFollowers(carol.context.db, {
+      username: "vislist",
+      viewerId: carol.id,
+    });
     const followerIds = followers.items.map((u) => u.id);
     expect(followerIds).not.toContain(banned.id);
     expect(followerIds).toContain(carol.id);
 
-    const following = await call(
-      appRouter.user.following,
-      { username: "vislist" },
-      { context: contextFor(carol) },
-    );
+    const following = await listFollowing(carol.context.db, {
+      username: "vislist",
+      viewerId: carol.id,
+    });
     const followingIds = following.items.map((u) => u.id);
     expect(followingIds).not.toContain(banned.id);
     expect(followingIds).toContain(carol.id);
@@ -171,11 +171,10 @@ describe("byUsername and the suspension stub", () => {
     ]);
     await setUserBan(alice.id, { reason: "spam", expiresAt: new Date(Date.now() + 3_600_000) });
 
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username: "vissuspended" },
-      { context: contextFor(bob) },
-    );
+    const profile = await getProfileByUsername(bob.context.db, {
+      username: "vissuspended",
+      viewerId: bob.id,
+    });
     expect(profile.id).toBe(alice.id);
     expect(profile.username).toBe("vissuspended");
     expect(profile.suspended).toBe(true);
@@ -203,11 +202,10 @@ describe("byUsername and the suspension stub", () => {
     const feed = await call(appRouter.post.list, { feed: "global" }, { context: contextFor(bob) });
     expect(feed.items.map((p) => p.id)).toContain(alicePost[0].id);
 
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username: "visexposed" },
-      { context: contextFor(bob) },
-    );
+    const profile = await getProfileByUsername(bob.context.db, {
+      username: "visexposed",
+      viewerId: bob.id,
+    });
     expect(profile.suspended).toBe(false);
 
     const results = await searchUsers(db, { q: "visexposed", viewerId: bob.id });
@@ -223,11 +221,10 @@ describe("byUsername and the suspension stub", () => {
     const feed = await call(appRouter.post.list, { feed: "global" }, { context: contextFor(bob) });
     expect(feed.items.map((p) => p.id)).not.toContain(alicePost[0].id);
 
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username: "vispermanent" },
-      { context: contextFor(bob) },
-    );
+    const profile = await getProfileByUsername(bob.context.db, {
+      username: "vispermanent",
+      viewerId: bob.id,
+    });
     expect(profile.suspended).toBe(true);
   });
 });
@@ -269,18 +266,17 @@ describe("a block hides the two users from each other in both directions", () =>
     await call(appRouter.moderation.block, { userId: bob.id }, { context: contextFor(alice) });
 
     await expect(
-      call(appRouter.user.byUsername, { username: "visblocked2" }, { context: contextFor(alice) }),
+      getProfileByUsername(alice.context.db, { username: "visblocked2", viewerId: alice.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: "No such user." });
     await expect(
-      call(appRouter.user.byUsername, { username: "visblocker2" }, { context: contextFor(bob) }),
+      getProfileByUsername(bob.context.db, { username: "visblocker2", viewerId: bob.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: "No such user." });
 
     await call(appRouter.moderation.unblock, { userId: bob.id }, { context: contextFor(alice) });
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username: "visblocked2" },
-      { context: contextFor(alice) },
-    );
+    const profile = await getProfileByUsername(alice.context.db, {
+      username: "visblocked2",
+      viewerId: alice.id,
+    });
     expect(profile.id).toBe(bob.id);
     expect(profile.suspended).toBe(false);
   });
@@ -290,17 +286,19 @@ describe("a block hides the two users from each other in both directions", () =>
     const bob = await createTestUser({ username: "visblocked3" });
     await call(appRouter.moderation.block, { userId: bob.id }, { context: contextFor(alice) });
 
-    await expect(
-      call(appRouter.user.follow, { userId: bob.id }, { context: contextFor(alice) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "You can't follow this user." });
-    await expect(
-      call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "You can't follow this user." });
+    await expect(followUser(alice.context.db, alice.id, bob.id)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "You can't follow this user.",
+    });
+    await expect(followUser(bob.context.db, bob.id, alice.id)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "You can't follow this user.",
+    });
 
     await call(appRouter.moderation.unblock, { userId: bob.id }, { context: contextFor(alice) });
-    await expect(
-      call(appRouter.user.follow, { userId: bob.id }, { context: contextFor(alice) }),
-    ).resolves.toMatchObject({ viewerIsFollowing: true });
+    await expect(followUser(alice.context.db, alice.id, bob.id)).resolves.toMatchObject({
+      viewerIsFollowing: true,
+    });
   });
 });
 

@@ -1,13 +1,12 @@
 import { closeDb, db } from "./testing/runtime.js";
-import { call } from "@orpc/server";
-
 import { gameFavorite, user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "./games.js";
-import { appRouter } from "./router.js";
-import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import { createTestUser, truncateAll } from "./testing/harness.js";
+import { followUser } from "./follow-lifecycle.js";
+import { acceptRequestAndReport } from "./users.js";
 
 /**
  * The favorite pair's write behavior (issue #314, stage 3), against the real
@@ -226,12 +225,11 @@ describe("the profile rail", () => {
     expect(forStranger.items).toEqual([]);
 
     // An approved follower walks the same rail as a public profile's.
-    await call(appRouter.user.follow, { userId: owner.id }, { context: contextFor(follower) });
-    await call(
-      appRouter.user.followRequest.accept,
-      { requesterId: follower.id },
-      { context: contextFor(owner) },
-    );
+    await followUser(follower.context.db, follower.id, owner.id);
+    await acceptRequestAndReport(owner.context.db, {
+      requesterId: follower.id,
+      targetId: owner.id,
+    });
     const forFollower = await listGameFavorites(db, {
       username: owner.session.user.username!,
       viewerId: follower.id,

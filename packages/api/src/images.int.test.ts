@@ -1,19 +1,23 @@
 import { closeDb } from "./testing/runtime.js";
-import { call } from "@orpc/server";
 
 import { user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { appRouter } from "./router.js";
 import { MAX_IMAGE_MEGAPIXELS } from "./constants.js";
 import {
-  contextFor,
   createTestUser,
   testStorage,
   testStorageObjects,
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
+import { restRequest } from "./testing/rest.js";
+import type { ApiServices } from "./context.js";
+import {
+  profileImageRemoveResultSchema,
+  profileImageResultSchema,
+  restErrorSchema,
+} from "./rest/contract.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -126,17 +130,36 @@ function gifFile(
   return new File([buildGif(logicalScreen, frames)], name, { type: "image/gif" });
 }
 
-/** The two-object input every upload procedure call needs. */
-function uploadInput(
+/** The multipart body `PUT /api/v1/me/images/{kind}` takes. */
+function imageForm(overrides: Partial<{ original: File; display: File }> = {}): FormData {
+  const form = new FormData();
+  form.set("original", overrides.original ?? pngFile("original.png"));
+  form.set("display", overrides.display ?? pngFile());
+  return form;
+}
+
+function upload(
   kind: "avatar" | "banner",
+  person: TestUser,
   overrides: Partial<{ original: File; display: File }> = {},
-) {
-  return {
-    kind,
-    original: pngFile("original.png"),
-    display: pngFile(),
-    ...overrides,
-  };
+  services: Partial<ApiServices> = {},
+): Promise<Response> {
+  return restRequest(
+    `/api/v1/me/images/${kind}`,
+    { method: "PUT", body: imageForm(overrides) },
+    person,
+    services,
+  );
+}
+
+async function uploaded(response: Response) {
+  expect(response.status).toBe(200);
+  return profileImageResultSchema.parse(await response.json());
+}
+
+async function refusal(response: Response) {
+  const body = restErrorSchema.parse(await response.json());
+  return { status: response.status, ...body.error };
 }
 
 async function storedImage(person: TestUser): Promise<{
@@ -177,13 +200,11 @@ function deferred(): Deferred {
   };
 }
 
-describe("user.uploadImage", () => {
+describe("PUT /api/v1/me/images/{kind}", () => {
   it("stores both objects and points both columns at their /media paths", async () => {
     const alice = await createTestUser();
 
-    const result = await call(appRouter.user.uploadImage, uploadInput("avatar"), {
-      context: contextFor(alice),
-    });
+    const result = await uploaded(await upload("avatar", alice));
 
     expect(result.url).toMatch(/^\/media\/avatars\/[^/]+\/[a-f0-9-]{36}\.png$/);
     // The original shares the display object's uuid, differing only in the
@@ -205,10 +226,8 @@ describe("user.uploadImage", () => {
 
   it("writes the banner to its own columns, leaving the avatar alone", async () => {
     const alice = await createTestUser();
-    await call(appRouter.user.uploadImage, uploadInput("avatar"), { context: contextFor(alice) });
-    const banner = await call(appRouter.user.uploadImage, uploadInput("banner"), {
-      context: contextFor(alice),
-    });
+    await upload("avatar", alice);
+    const banner = await uploaded(await upload("banner", alice));
 
     const stored = await storedImage(alice);
     expect(stored.bannerImage).toBe(banner.url);
@@ -219,12 +238,8 @@ describe("user.uploadImage", () => {
 
   it("deletes the objects it replaced, so uploads do not accumulate forever", async () => {
     const alice = await createTestUser();
-    const first = await call(appRouter.user.uploadImage, uploadInput("avatar"), {
-      context: contextFor(alice),
-    });
-    const second = await call(appRouter.user.uploadImage, uploadInput("avatar"), {
-      context: contextFor(alice),
-    });
+    const first = await uploaded(await upload("avatar", alice));
+    const second = await uploaded(await upload("avatar", alice));
 
     for (const key of [first.url, first.originalUrl ?? ""].map((p) => p.replace("/media/", ""))) {
       expect(testStorageObjects.has(key)).toBe(false);
@@ -237,10 +252,8 @@ describe("user.uploadImage", () => {
     // The keys embed an owner id, but the session is what decides whose row is
     // written — a filename or a path in the upload can't redirect it.
     const alice = await createTestUser();
-    const result = await call(
-      appRouter.user.uploadImage,
-      uploadInput("avatar", { display: pngFile("../../bob/evil.png") }),
-      { context: contextFor(alice) },
+    const result = await uploaded(
+      await upload("avatar", alice, { display: pngFile("../../bob/evil.png") }),
     );
 
     expect(result.url).toBe(`/media/avatars/${alice.id}/${result.url.split("/").pop()}`);
@@ -252,11 +265,10 @@ describe("user.uploadImage", () => {
       type: "image/png",
     });
 
-    await expect(
-      call(appRouter.user.uploadImage, uploadInput("avatar", { display: svg }), {
-        context: contextFor(alice),
-      }),
-    ).rejects.toThrow(/doesn't look like an image/);
+    const rejection = await refusal(await upload("avatar", alice, { display: svg }));
+    expect(rejection.status).toBe(400);
+    expect(rejection.code).toBe("BAD_REQUEST");
+    expect(rejection.message).toMatch(/doesn't look like an image/);
 
     expect(testStorageObjects.size).toBe(0);
     const stored = await storedImage(alice);
@@ -270,18 +282,16 @@ describe("user.uploadImage", () => {
       type: "image/svg+xml",
     });
 
-    await expect(
-      call(appRouter.user.uploadImage, uploadInput("avatar", { display: svg }), {
-        context: contextFor(alice),
-      }),
-    ).rejects.toThrow(/format isn't supported/);
+    const rejection = await refusal(await upload("avatar", alice, { display: svg }));
+    expect(rejection.status).toBe(400);
+    expect(rejection.message).toMatch(/format isn't supported/);
   });
 
   // The three size-class rules — the per-slot byte cap, the display pixel
   // bounds and the megapixel ceiling — all live in `acceptImage` and are
   // covered there, including the discriminating cases this layer cannot see
   // (avatar's cap rejecting what banner's accepts; the same bytes passing as an
-  // original but not as a display). What the procedure adds is only that a
+  // original but not as a display). What the route adds is only that a
   // `size` verdict becomes `/too large/` and writes nothing, and it has exactly
   // two call sites — so one display case and one original case is the whole of
   // it. A third would re-assert the same `IMAGE_REJECTIONS.size` lookup at the
@@ -290,26 +300,26 @@ describe("user.uploadImage", () => {
     // The display object is what lands in every feed; a hostile client naming
     // a 1200px-wide image "the avatar's display object" must be refused.
     const alice = await createTestUser();
-    const wide = new File([pngWithDimensions(1200, 300)], "wide.png", { type: "image/png" });
+    const wide = new File([pngWithDimensions(1200, 300)], "wide.png", {
+      type: "image/png",
+    });
 
-    await expect(
-      call(appRouter.user.uploadImage, uploadInput("avatar", { display: wide }), {
-        context: contextFor(alice),
-      }),
-    ).rejects.toThrow(/too large/);
+    const rejection = await refusal(await upload("avatar", alice, { display: wide }));
+    expect(rejection.status).toBe(400);
+    expect(rejection.message).toMatch(/too large/);
   });
 
   it("rejects an original beyond the megapixel ceiling, even with tiny bytes", async () => {
     // ~400 MP in 24 bytes: the byte cap never sees it; the megapixel rule does.
     const alice = await createTestUser();
-    const bomb = new File([pngWithDimensions(20_000, 20_000)], "bomb.png", { type: "image/png" });
+    const bomb = new File([pngWithDimensions(20_000, 20_000)], "bomb.png", {
+      type: "image/png",
+    });
     expect(MAX_IMAGE_MEGAPIXELS * 1_000_000).toBeLessThan(20_000 * 20_000);
 
-    await expect(
-      call(appRouter.user.uploadImage, uploadInput("avatar", { original: bomb }), {
-        context: contextFor(alice),
-      }),
-    ).rejects.toThrow(/too large/);
+    const rejection = await refusal(await upload("avatar", alice, { original: bomb }));
+    expect(rejection.status).toBe(400);
+    expect(rejection.message).toMatch(/too large/);
     expect(testStorageObjects.size).toBe(0);
   });
 
@@ -317,11 +327,7 @@ describe("user.uploadImage", () => {
     const alice = await createTestUser();
     const gif = gifFile({ width: 256, height: 128 }, [{ width: 256, height: 128, delayCs: 20 }]);
 
-    const result = await call(
-      appRouter.user.uploadImage,
-      uploadInput("avatar", { original: gif, display: gif }),
-      { context: contextFor(alice) },
-    );
+    const result = await uploaded(await upload("avatar", alice, { original: gif, display: gif }));
 
     expect(result.url).toMatch(/^\/media\/avatars\/[^/]+\/[a-f0-9-]{36}\.gif$/);
     // The original shares the display object's uuid, differing only in the
@@ -344,60 +350,57 @@ describe("user.uploadImage", () => {
       Array.from({ length: 501 }, () => ({ width: 2, height: 2 })),
     );
 
-    await expect(
-      call(appRouter.user.uploadImage, uploadInput("avatar", { display: gif }), {
-        context: contextFor(alice),
-      }),
-    ).rejects.toThrow(/too large/);
+    const rejection = await refusal(await upload("avatar", alice, { display: gif }));
+    expect(rejection.status).toBe(400);
+    expect(rejection.message).toMatch(/too large/);
     expect(testStorageObjects.size).toBe(0);
   });
 
   it("refuses an anonymous caller", async () => {
-    const { anonContext } = await import("./testing/harness.js");
-    await expect(
-      call(appRouter.user.uploadImage, uploadInput("avatar"), { context: anonContext }),
-    ).rejects.toThrow();
+    const response = await restRequest("/api/v1/me/images/avatar", {
+      method: "PUT",
+      body: imageForm(),
+    });
+    const rejection = await refusal(response);
+    expect(rejection.status).toBe(401);
+    expect(rejection.code).toBe("UNAUTHORIZED");
   });
 
   it("reports NOT_IMPLEMENTED, not a 500, when no bucket is configured", async () => {
     const alice = await createTestUser();
-    await expect(
-      call(
-        appRouter.user.uploadImage,
-        uploadInput("avatar"),
-        // The supported "no S3_* group" configuration — see context.ts.
-        { context: contextFor(alice, undefined, null) },
-      ),
-    ).rejects.toThrow(/aren't configured/);
+    // The supported "no S3_* group" configuration — see context.ts.
+    const rejection = await refusal(await upload("avatar", alice, {}, { storage: null }));
+    expect(rejection.status).toBe(501);
+    expect(rejection.code).toBe("NOT_IMPLEMENTED");
+    expect(rejection.message).toMatch(/aren't configured/);
   });
 });
 
-describe("user.removeImage", () => {
+describe("DELETE /api/v1/me/images/{kind}", () => {
   it("clears both columns and deletes both objects", async () => {
     const alice = await createTestUser();
-    const uploaded = await call(appRouter.user.uploadImage, uploadInput("avatar"), {
-      context: contextFor(alice),
-    });
+    const uploadedImage = await uploaded(await upload("avatar", alice));
 
-    const result = await call(
-      appRouter.user.removeImage,
-      { kind: "avatar" },
-      { context: contextFor(alice) },
-    );
+    const response = await restRequest("/api/v1/me/images/avatar", { method: "DELETE" }, alice);
+    expect(response.status).toBe(200);
+    const result = profileImageRemoveResultSchema.parse(await response.json());
 
     expect(result.url).toBeNull();
     const stored = await storedImage(alice);
     expect(stored.image).toBeNull();
     expect(stored.imageOriginal).toBeNull();
-    expect(testStorageObjects.has(uploaded.url.replace("/media/", ""))).toBe(false);
-    expect(testStorageObjects.has(uploaded.originalUrl.replace("/media/", ""))).toBe(false);
+    expect(testStorageObjects.has(uploadedImage.url.replace("/media/", ""))).toBe(false);
+    expect(testStorageObjects.has(uploadedImage.originalUrl.replace("/media/", ""))).toBe(false);
   });
 
   it("is a no-op on a slot that was never set", async () => {
     const alice = await createTestUser();
-    await expect(
-      call(appRouter.user.removeImage, { kind: "banner" }, { context: contextFor(alice) }),
-    ).resolves.toEqual({ kind: "banner", url: null });
+    const response = await restRequest("/api/v1/me/images/banner", { method: "DELETE" }, alice);
+    expect(response.status).toBe(200);
+    expect(profileImageRemoveResultSchema.parse(await response.json())).toEqual({
+      kind: "banner",
+      url: null,
+    });
   });
 
   it("leaves an OAuth provider's avatar URL alone in storage, since it is not ours", async () => {
@@ -409,7 +412,7 @@ describe("user.removeImage", () => {
 
     // Clearing the column is right; trying to DELETE that key from our bucket
     // would not be. `objectKeyFromMediaPath` returning null is what prevents it.
-    await call(appRouter.user.removeImage, { kind: "avatar" }, { context: contextFor(alice) });
+    await restRequest("/api/v1/me/images/avatar", { method: "DELETE" }, alice);
 
     const stored = await storedImage(alice);
     expect(stored.image).toBeNull();
@@ -430,9 +433,7 @@ describe("the injected storage fake", () => {
 describe("atomic profile publication", () => {
   it("discards the pair superseded at commit when another upload finishes first", async () => {
     const alice = await createTestUser();
-    const stale = await call(appRouter.user.uploadImage, uploadInput("avatar"), {
-      context: contextFor(alice),
-    });
+    const stale = await uploaded(await upload("avatar", alice));
     const paused = deferred();
     const release = deferred();
     const put = testStorage.put.bind(testStorage);
@@ -445,38 +446,35 @@ describe("atomic profile publication", () => {
         await release.promise;
       }
     });
-    const upload = call(appRouter.user.uploadImage, uploadInput("avatar"), {
-      context: contextFor(alice),
-    });
+    const pending = upload("avatar", alice);
     await paused.promise;
-    let intermediate: { url: string; originalUrl: string };
+    let intermediate: Awaited<ReturnType<typeof uploaded>>;
     try {
-      intermediate = await call(appRouter.user.uploadImage, uploadInput("avatar"), {
-        context: contextFor(alice),
-      });
+      intermediate = await uploaded(await upload("avatar", alice));
     } finally {
       release.resolve();
       intercept.mockRestore();
     }
-    const uploaded = await upload;
+    const final = await uploaded(await pending);
     const stored = await storedImage(alice);
-    expect(stored.image).toBe(uploaded.url);
-    expect(stored.imageOriginal).toBe(uploaded.originalUrl);
+    expect(stored.image).toBe(final.url);
+    expect(stored.imageOriginal).toBe(final.originalUrl);
     for (const path of [stale.url, stale.originalUrl, intermediate.url, intermediate.originalUrl]) {
       expect(testStorageObjects.has(path.replace("/media/", ""))).toBe(false);
     }
-    expect(testStorageObjects.has(uploaded.url.replace("/media/", ""))).toBe(true);
-    expect(testStorageObjects.has(uploaded.originalUrl.replace("/media/", ""))).toBe(true);
+    expect(testStorageObjects.has(final.url.replace("/media/", ""))).toBe(true);
+    expect(testStorageObjects.has(final.originalUrl.replace("/media/", ""))).toBe(true);
   });
 
   it("serializes two racing replacements: the loser's cleanup deletes only the superseded pair", async () => {
     const alice = await createTestUser();
 
-    // Each D1 batch records cleanup from the row it actually supersedes.
-    const [first, second] = await Promise.all([
-      call(appRouter.user.uploadImage, uploadInput("avatar"), { context: contextFor(alice) }),
-      call(appRouter.user.uploadImage, uploadInput("avatar"), { context: contextFor(alice) }),
-    ]);
+    // Each batch records cleanup from the row it actually supersedes.
+    const [first, second] = await Promise.all(
+      [upload("avatar", alice), upload("avatar", alice)].map(async (response) =>
+        uploaded(await response),
+      ),
+    );
 
     const stored = await storedImage(alice);
     const winner = stored.image === first.url ? first : second;

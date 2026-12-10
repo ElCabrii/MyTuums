@@ -1,12 +1,10 @@
 import { user } from "@my-tuums/db/schema";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { auth, appealToken, closeDb, db, webOrigin } from "../testing/runtime.js";
 import {
-  contextFor,
   createTestUser,
   setUserBan,
   testEmailSender,
@@ -16,10 +14,21 @@ import {
   type TestUser,
 } from "../testing/harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
-import { appRouter } from "../router.js";
 import { blockUser } from "../moderation.js";
-import { followUser } from "../follow-lifecycle.js";
-import { listFollowRequests } from "../users.js";
+import {
+  followUser,
+  unfollowUser,
+  cancelFollowRequest,
+  rejectFollowRequest,
+} from "../follow-lifecycle.js";
+import {
+  listFollowRequests,
+  getProfileByUsername,
+  acceptRequestAndReport,
+  listFollowers,
+  listFollowing,
+} from "../users.js";
+import { replaceProfileMedia, removeProfileMedia } from "../profile-media.js";
 import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
 import type { ApiServices, Context } from "../context.js";
 import { createRestApp } from "./server.js";
@@ -245,9 +254,7 @@ describe("REST equals oRPC", () => {
     expect(response.status).toBe(200);
 
     const parsed = meSchema.parse(body);
-    expect(parsed).toEqual(
-      wire(await call(appRouter.me, undefined, { context: contextFor(member) })),
-    );
+    expect(parsed).toEqual(wire(member.session.user));
     expect(Object.keys(body).sort()).toEqual(
       [
         "id",
@@ -297,16 +304,15 @@ describe("REST equals oRPC", () => {
     expect(response.status).toBe(200);
     expect(profileSchema.parse(body)).toEqual(
       wire(
-        await call(
-          appRouter.user.byUsername,
-          { username: target.session.user.username! },
-          { context: contextFor(viewer) },
-        ),
+        await getProfileByUsername(viewer.context.db, {
+          username: target.session.user.username!,
+          viewerId: viewer.id,
+        }),
       ),
     );
   });
 
-  it("upload: multipart replaces the slot and equals the oRPC service result", async () => {
+  it("upload: multipart replaces the slot and equals the service result", async () => {
     const [restUser, orpcUser] = await Promise.all([createTestUser(), createTestUser()]);
 
     const rest = await sendJson(
@@ -317,11 +323,15 @@ describe("REST equals oRPC", () => {
     expect(rest.response.status).toBe(200);
     const restResult = profileImageResultSchema.parse(rest.body);
 
-    const orpc = await call(
-      appRouter.user.uploadImage,
-      { kind: "avatar", original: pngFile("original.png"), display: pngFile("display.png") },
-      { context: contextFor(orpcUser) },
-    );
+    const original = pngFile("original.png");
+    const display = pngFile("display.png");
+    const orpc = await replaceProfileMedia(orpcUser.context.db, testStorage, orpcUser.id, {
+      kind: "avatar",
+      displayBytes: new Uint8Array(await display.arrayBuffer()),
+      displayType: "image/png",
+      originalBytes: new Uint8Array(await original.arrayBuffer()),
+      originalType: "image/png",
+    });
 
     // Media paths embed the owner id and a fresh uuid; normalise both sides.
     const normalize = (url: string, userId: string) =>
@@ -345,25 +355,23 @@ describe("REST equals oRPC", () => {
     expect(row).toEqual({ image: restResult.url, imageOriginal: restResult.originalUrl });
   });
 
-  it("remove: the same cleared slot oRPC returns", async () => {
+  it("remove: the same cleared slot the service returns", async () => {
     const [restUser, orpcUser] = await Promise.all([createTestUser(), createTestUser()]);
     await sendJson("/api/v1/me/images/avatar", { method: "PUT", form: imageForm() }, restUser);
-    await call(
-      appRouter.user.uploadImage,
-      { kind: "avatar", original: pngFile(), display: pngFile() },
-      { context: contextFor(orpcUser) },
-    );
+    const original = pngFile();
+    const display = pngFile();
+    await replaceProfileMedia(orpcUser.context.db, testStorage, orpcUser.id, {
+      kind: "avatar",
+      displayBytes: new Uint8Array(await display.arrayBuffer()),
+      displayType: "image/png",
+      originalBytes: new Uint8Array(await original.arrayBuffer()),
+      originalType: "image/png",
+    });
 
     const rest = await sendJson("/api/v1/me/images/avatar", { method: "DELETE" }, restUser);
     expect(rest.response.status).toBe(200);
     expect(profileImageRemoveResultSchema.parse(rest.body)).toEqual(
-      wire(
-        await call(
-          appRouter.user.removeImage,
-          { kind: "avatar" },
-          { context: contextFor(orpcUser) },
-        ),
-      ),
+      wire(await removeProfileMedia(orpcUser.context.db, testStorage, orpcUser.id, "avatar")),
     );
     expect(profileImageRemoveResultSchema.parse(rest.body)).toEqual({ kind: "avatar", url: null });
   });
@@ -385,15 +393,7 @@ describe("REST equals oRPC", () => {
     const restFollowed = followResultSchema.parse(restFollow.body);
     expect(restFollowed.userId).toBe(restTarget.id);
     expect(withoutUserId(restFollowed)).toEqual(
-      withoutUserId(
-        wire(
-          await call(
-            appRouter.user.follow,
-            { userId: orpcTarget.id },
-            { context: contextFor(orpcActor) },
-          ),
-        ),
-      ),
+      withoutUserId(wire(await followUser(orpcActor.context.db, orpcActor.id, orpcTarget.id))),
     );
 
     const restUnfollow = await sendJson(
@@ -405,15 +405,7 @@ describe("REST equals oRPC", () => {
     const restUnfollowed = followResultSchema.parse(restUnfollow.body);
     expect(restUnfollowed.userId).toBe(restTarget.id);
     expect(withoutUserId(restUnfollowed)).toEqual(
-      withoutUserId(
-        wire(
-          await call(
-            appRouter.user.unfollow,
-            { userId: orpcTarget.id },
-            { context: contextFor(orpcActor) },
-          ),
-        ),
-      ),
+      withoutUserId(wire(await unfollowUser(orpcActor.context.db, orpcActor.id, orpcTarget.id))),
     );
   });
 
@@ -440,13 +432,7 @@ describe("REST equals oRPC", () => {
     });
     expect(withoutUserId(followResultSchema.parse(restRequest.body))).toEqual(
       withoutUserId(
-        wire(
-          await call(
-            appRouter.user.follow,
-            { userId: orpcTarget.id },
-            { context: contextFor(orpcRequester) },
-          ),
-        ),
+        wire(await followUser(orpcRequester.context.db, orpcRequester.id, orpcTarget.id)),
       ),
     );
 
@@ -461,23 +447,13 @@ describe("REST equals oRPC", () => {
     });
     expect(withoutUserId(followCancelResultSchema.parse(restCancel.body))).toEqual(
       withoutUserId(
-        wire(
-          await call(
-            appRouter.user.followRequest.cancel,
-            { targetId: orpcTarget.id },
-            { context: contextFor(orpcRequester) },
-          ),
-        ),
+        wire(await cancelFollowRequest(orpcRequester.context.db, orpcRequester.id, orpcTarget.id)),
       ),
     );
 
     // Request again, then accept on the target.
     await sendJson(`/api/v1/users/${target.id}/follow`, { method: "PUT" }, requester);
-    await call(
-      appRouter.user.follow,
-      { userId: orpcTarget.id },
-      { context: contextFor(orpcRequester) },
-    );
+    await followUser(orpcRequester.context.db, orpcRequester.id, orpcTarget.id);
 
     const restAccept = await sendJson(
       `/api/v1/me/follow-requests/${requester.id}/accept`,
@@ -492,11 +468,10 @@ describe("REST equals oRPC", () => {
     expect(withoutUserId(followAcceptResultSchema.parse(restAccept.body))).toEqual(
       withoutUserId(
         wire(
-          await call(
-            appRouter.user.followRequest.accept,
-            { requesterId: orpcRequester.id },
-            { context: contextFor(orpcTarget) },
-          ),
+          await acceptRequestAndReport(orpcTarget.context.db, {
+            requesterId: orpcRequester.id,
+            targetId: orpcTarget.id,
+          }),
         ),
       ),
     );
@@ -505,11 +480,7 @@ describe("REST equals oRPC", () => {
     const restRejectRequester = await createTestUser();
     const orpcRejectRequester = await createTestUser();
     await sendJson(`/api/v1/users/${target.id}/follow`, { method: "PUT" }, restRejectRequester);
-    await call(
-      appRouter.user.follow,
-      { userId: orpcTarget.id },
-      { context: contextFor(orpcRejectRequester) },
-    );
+    await followUser(orpcRejectRequester.context.db, orpcRejectRequester.id, orpcTarget.id);
 
     const restReject = await sendJson(
       `/api/v1/me/follow-requests/${restRejectRequester.id}`,
@@ -523,11 +494,7 @@ describe("REST equals oRPC", () => {
     expect(withoutUserId(followRejectResultSchema.parse(restReject.body))).toEqual(
       withoutUserId(
         wire(
-          await call(
-            appRouter.user.followRequest.reject,
-            { requesterId: orpcRejectRequester.id },
-            { context: contextFor(orpcTarget) },
-          ),
+          await rejectFollowRequest(orpcTarget.context.db, orpcTarget.id, orpcRejectRequester.id),
         ),
       ),
     );
@@ -561,16 +528,18 @@ describe("REST equals oRPC", () => {
         const parsed = followListPageSchema.parse(rest.body);
         const orpc =
           side === "followers"
-            ? await call(
-                appRouter.user.followers,
-                { username, cursor, limit: 2 },
-                { context: contextFor(viewer) },
-              )
-            : await call(
-                appRouter.user.following,
-                { username, cursor, limit: 2 },
-                { context: contextFor(viewer) },
-              );
+            ? await listFollowers(viewer.context.db, {
+                username: username,
+                cursor: cursor,
+                limit: 2,
+                viewerId: viewer.id,
+              })
+            : await listFollowing(viewer.context.db, {
+                username: username,
+                cursor: cursor,
+                limit: 2,
+                viewerId: viewer.id,
+              });
         expect(parsed, `${side} ${cursor ?? "first"}`).toEqual(wire(orpc));
         cursor = parsed.nextCursor ?? undefined;
         pages += 1;
@@ -593,11 +562,11 @@ describe("REST equals oRPC", () => {
       const rest = await sendJson(`/api/v1/me/follow-requests?${query.toString()}`, {}, hub);
       expect(rest.response.status).toBe(200);
       const parsed = followRequestPageSchema.parse(rest.body);
-      const orpc = await call(
-        appRouter.user.followRequest.list,
-        { cursor, limit: 2 },
-        { context: contextFor(hub) },
-      );
+      const orpc = await listFollowRequests(hub.context.db, {
+        viewerId: hub.id,
+        cursor: cursor,
+        limit: 2,
+      });
       expect(parsed).toEqual(wire(orpc));
       cursor = parsed.nextCursor ?? undefined;
       pages += 1;
@@ -617,11 +586,10 @@ describe("privacy and visibility", () => {
     expect(profileSchema.parse(profile.body).isPrivate).toBe(true);
     expect(profileSchema.parse(profile.body)).toEqual(
       wire(
-        await call(
-          appRouter.user.byUsername,
-          { username: target.session.user.username! },
-          { context: contextFor(viewer) },
-        ),
+        await getProfileByUsername(viewer.context.db, {
+          username: target.session.user.username!,
+          viewerId: viewer.id,
+        }),
       ),
     );
 
@@ -633,16 +601,14 @@ describe("privacy and visibility", () => {
       );
       const orpc =
         side === "followers"
-          ? await call(
-              appRouter.user.followers,
-              { username: target.session.user.username! },
-              { context: contextFor(viewer) },
-            )
-          : await call(
-              appRouter.user.following,
-              { username: target.session.user.username! },
-              { context: contextFor(viewer) },
-            );
+          ? await listFollowers(viewer.context.db, {
+              username: target.session.user.username!,
+              viewerId: viewer.id,
+            })
+          : await listFollowing(viewer.context.db, {
+              username: target.session.user.username!,
+              viewerId: viewer.id,
+            });
       expect(followListPageSchema.parse(rest.body)).toEqual(wire(orpc));
       expect(followListPageSchema.parse(rest.body).items).toEqual([]);
     }
@@ -657,11 +623,10 @@ describe("privacy and visibility", () => {
     expect(profile.response.status).toBe(404);
     expect(restErrorSchema.parse(profile.body).error.code).toBe("NOT_FOUND");
     await expect(
-      call(
-        appRouter.user.byUsername,
-        { username: target.session.user.username! },
-        { context: contextFor(viewer) },
-      ),
+      getProfileByUsername(viewer.context.db, {
+        username: target.session.user.username!,
+        viewerId: viewer.id,
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     const followers = await sendJson(
@@ -672,11 +637,10 @@ describe("privacy and visibility", () => {
     expect(followers.response.status).toBe(404);
     expect(restErrorSchema.parse(followers.body).error.code).toBe("NOT_FOUND");
     await expect(
-      call(
-        appRouter.user.followers,
-        { username: target.session.user.username! },
-        { context: contextFor(viewer) },
-      ),
+      listFollowers(viewer.context.db, {
+        username: target.session.user.username!,
+        viewerId: viewer.id,
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -691,11 +655,10 @@ describe("privacy and visibility", () => {
     const stub = profileSchema.parse(rest.body);
     expect(stub).toEqual(
       wire(
-        await call(
-          appRouter.user.byUsername,
-          { username: target.session.user.username! },
-          { context: contextFor(viewer) },
-        ),
+        await getProfileByUsername(viewer.context.db, {
+          username: target.session.user.username!,
+          viewerId: viewer.id,
+        }),
       ),
     );
     expect(stub.suspended).toBe(true);

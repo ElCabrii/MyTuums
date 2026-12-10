@@ -209,22 +209,16 @@ beforeAll(async () => {
     ),
   );
 
-  add("user.byUsername random", () =>
-    call(appRouter.user.byUsername, { username: "no_such_handle_9x" }, { context: ctx(viewer) }),
-  );
-  add("user.byUsername malformed", () =>
-    call(appRouter.user.byUsername, { username: "!!!" }, { context: ctx(viewer) }),
-  );
+  add("user.byUsername random", () => restAnswer("/api/v1/users/no_such_handle_9x"));
+  add("user.byUsername malformed", () => restAnswer("/api/v1/users/!!!"));
   for (const [label, id] of [
     ["random", random()],
     ["malformed", malformed],
     ["wrongkind", otherPost],
   ] as const) {
-    add(`user.follow ${label}`, () =>
-      call(appRouter.user.follow, { userId: id }, { context: ctx(viewer) }),
-    );
+    add(`user.follow ${label}`, () => restAnswer(`/api/v1/users/${id}/follow`, { method: "PUT" }));
     add(`user.unfollow ${label}`, () =>
-      call(appRouter.user.unfollow, { userId: id }, { context: ctx(viewer) }),
+      restAnswer(`/api/v1/users/${id}/follow`, { method: "DELETE" }),
     );
     add(`moderation.block ${label}`, () =>
       call(appRouter.moderation.block, { userId: id }, { context: ctx(viewer) }),
@@ -233,32 +227,22 @@ beforeAll(async () => {
       call(appRouter.moderation.unblock, { userId: id }, { context: ctx(viewer) }),
     );
   }
-  add("user.followers random", () =>
-    call(appRouter.user.followers, { username: "no_such_handle_9x" }, { context: ctx(viewer) }),
-  );
+  add("user.followers random", () => restAnswer("/api/v1/users/no_such_handle_9x/followers"));
   add("user.followers cursor malformed", () =>
-    call(
-      appRouter.user.followers,
-      { username: other.session.user.username ?? "", cursor: "!!!" },
-      {
-        context: ctx(viewer),
-      },
-    ),
+    restAnswer(`/api/v1/users/${other.session.user.username ?? ""}/followers?cursor=!!!`),
   );
-  add("user.following random", () =>
-    call(appRouter.user.following, { username: "no_such_handle_9x" }, { context: ctx(viewer) }),
-  );
+  add("user.following random", () => restAnswer("/api/v1/users/no_such_handle_9x/following"));
   add("user.followRequest.list cursor malformed", () =>
-    call(appRouter.user.followRequest.list, { cursor: "!!!" }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/me/follow-requests?cursor=!!!"),
   );
   add("user.followRequest.accept random", () =>
-    call(appRouter.user.followRequest.accept, { requesterId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/me/follow-requests/${random()}/accept`, { method: "PUT" }),
   );
   add("user.followRequest.reject random", () =>
-    call(appRouter.user.followRequest.reject, { requesterId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/me/follow-requests/${random()}`, { method: "DELETE" }),
   );
   add("user.followRequest.cancel random", () =>
-    call(appRouter.user.followRequest.cancel, { targetId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/users/${random()}/follow-request`, { method: "DELETE" }),
   );
 
   // The game directory moved to REST (plan 004 step 7); the same ids, slugs

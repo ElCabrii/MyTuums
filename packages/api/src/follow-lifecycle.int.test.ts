@@ -1,10 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { and, eq } from "drizzle-orm";
 import { follow, followRequest, notification, user } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
-import { contextFor, createTestUser, failWrites, truncateAll } from "./testing/harness.js";
-import { appRouter } from "./router.js";
+import { createTestUser, failWrites, truncateAll } from "./testing/harness.js";
+import { followUser, unfollowUser } from "./follow-lifecycle.js";
+import { acceptRequestAndReport } from "./users.js";
 
 beforeEach(truncateAll);
 afterAll(truncateAll);
@@ -17,9 +17,7 @@ describe("D1 follow lifecycle", () => {
       const requester = await createTestUser();
       await db.update(user).set({ isPrivate }).where(eq(user.id, target.id));
       await Promise.all(
-        Array.from({ length: 6 }, () =>
-          call(appRouter.user.follow, { userId: target.id }, { context: contextFor(requester) }),
-        ),
+        Array.from({ length: 6 }, () => followUser(requester.context.db, requester.id, target.id)),
       );
       expect(
         await db.select().from(notification).where(eq(notification.recipientId, target.id)),
@@ -27,11 +25,10 @@ describe("D1 follow lifecycle", () => {
       if (isPrivate) {
         await Promise.all(
           Array.from({ length: 6 }, () =>
-            call(
-              appRouter.user.followRequest.accept,
-              { requesterId: requester.id },
-              { context: contextFor(target) },
-            ),
+            acceptRequestAndReport(target.context.db, {
+              requesterId: requester.id,
+              targetId: target.id,
+            }),
           ),
         );
         expect(
@@ -52,14 +49,10 @@ describe("D1 follow lifecycle", () => {
     const target = await createTestUser();
     const requester = await createTestUser();
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, target.id));
-    await call(appRouter.user.follow, { userId: target.id }, { context: contextFor(requester) });
+    await followUser(requester.context.db, requester.id, target.id);
     const [accepted, withdrawn] = await Promise.allSettled([
-      call(
-        appRouter.user.followRequest.accept,
-        { requesterId: requester.id },
-        { context: contextFor(target) },
-      ),
-      call(appRouter.user.unfollow, { userId: target.id }, { context: contextFor(requester) }),
+      acceptRequestAndReport(target.context.db, { requesterId: requester.id, targetId: target.id }),
+      unfollowUser(requester.context.db, requester.id, target.id),
     ]);
     expect(withdrawn).toMatchObject({ status: "fulfilled" });
     if (accepted.status === "rejected")
@@ -72,13 +65,9 @@ describe("D1 follow lifecycle", () => {
     const target = await createTestUser();
     const requester = await createTestUser();
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, target.id));
-    await call(appRouter.user.follow, { userId: target.id }, { context: contextFor(requester) });
+    await followUser(requester.context.db, requester.id, target.id);
     const accept = () =>
-      call(
-        appRouter.user.followRequest.accept,
-        { requesterId: requester.id },
-        { context: contextFor(target) },
-      );
+      acceptRequestAndReport(target.context.db, { requesterId: requester.id, targetId: target.id });
     const undo = await failWrites("insert on follow");
     try {
       await expect(accept()).rejects.toThrow();

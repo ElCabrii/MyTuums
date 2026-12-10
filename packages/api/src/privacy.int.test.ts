@@ -8,6 +8,18 @@ import { appRouter } from "./router.js";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import { listNotifications } from "./notifications.js";
 import { contextFor, createTestUser, seedPosts, truncateAll } from "./testing/harness.js";
+import {
+  followUser,
+  rejectFollowRequest,
+  cancelFollowRequest,
+  unfollowUser,
+} from "./follow-lifecycle.js";
+import {
+  listFollowRequests,
+  acceptRequestAndReport,
+  getProfileByUsername,
+  listFollowers,
+} from "./users.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -31,14 +43,10 @@ describe("account privacy (issue #328)", () => {
 
     const [post] = await seedPosts(alice.id, 1);
     // Bob follows Alice (needs request + accept since Alice is private).
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
-    const inbox = await call(appRouter.user.followRequest.list, {}, { context: contextFor(alice) });
+    await followUser(bob.context.db, bob.id, alice.id);
+    const inbox = await listFollowRequests(alice.context.db, { viewerId: alice.id });
     expect(inbox.items.map((i) => i.id)).toContain(bob.id);
-    await call(
-      appRouter.user.followRequest.accept,
-      { requesterId: bob.id },
-      { context: contextFor(alice) },
-    );
+    await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
 
     const globalForCarol = await call(
       appRouter.post.list,
@@ -67,33 +75,23 @@ describe("account privacy (issue #328)", () => {
     const bob = await createTestUser();
     await setPrivate(alice.id, true);
 
-    const res = await call(
-      appRouter.user.follow,
-      { userId: alice.id },
-      { context: contextFor(bob) },
-    );
+    const res = await followUser(bob.context.db, bob.id, alice.id);
     expect(res.viewerIsFollowing).toBe(false);
     expect(res.requested).toBe(true);
 
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username: alice.session.user.username! },
-      { context: contextFor(bob) },
-    );
+    const profile = await getProfileByUsername(bob.context.db, {
+      username: alice.session.user.username!,
+      viewerId: bob.id,
+    });
     expect(profile.viewerIsFollowing).toBe(false);
     expect(profile.hasRequested).toBe(true);
 
-    await call(
-      appRouter.user.followRequest.accept,
-      { requesterId: bob.id },
-      { context: contextFor(alice) },
-    );
+    await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
 
-    const after = await call(
-      appRouter.user.byUsername,
-      { username: alice.session.user.username! },
-      { context: contextFor(bob) },
-    );
+    const after = await getProfileByUsername(bob.context.db, {
+      username: alice.session.user.username!,
+      viewerId: bob.id,
+    });
     expect(after.viewerIsFollowing).toBe(true);
     expect(after.hasRequested).toBe(false);
   });
@@ -104,31 +102,21 @@ describe("account privacy (issue #328)", () => {
     const carol = await createTestUser();
     await setPrivate(alice.id, true);
 
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
-    await call(
-      appRouter.user.followRequest.reject,
-      { requesterId: bob.id },
-      { context: contextFor(alice) },
-    );
-    const afterReject = await call(
-      appRouter.user.byUsername,
-      { username: alice.session.user.username! },
-      { context: contextFor(bob) },
-    );
+    await followUser(bob.context.db, bob.id, alice.id);
+    await rejectFollowRequest(alice.context.db, alice.id, bob.id);
+    const afterReject = await getProfileByUsername(bob.context.db, {
+      username: alice.session.user.username!,
+      viewerId: bob.id,
+    });
     expect(afterReject.viewerIsFollowing).toBe(false);
     expect(afterReject.hasRequested).toBe(false);
 
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(carol) });
-    await call(
-      appRouter.user.followRequest.cancel,
-      { targetId: alice.id },
-      { context: contextFor(carol) },
-    );
-    const afterCancel = await call(
-      appRouter.user.byUsername,
-      { username: alice.session.user.username! },
-      { context: contextFor(carol) },
-    );
+    await followUser(carol.context.db, carol.id, alice.id);
+    await cancelFollowRequest(carol.context.db, carol.id, alice.id);
+    const afterCancel = await getProfileByUsername(carol.context.db, {
+      username: alice.session.user.username!,
+      viewerId: carol.id,
+    });
     expect(afterCancel.hasRequested).toBe(false);
   });
 
@@ -139,25 +127,19 @@ describe("account privacy (issue #328)", () => {
     await setPrivate(alice.id, true);
 
     // Bob follows Alice via request; Carol does not.
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
-    await call(
-      appRouter.user.followRequest.accept,
-      { requesterId: bob.id },
-      { context: contextFor(alice) },
-    );
+    await followUser(bob.context.db, bob.id, alice.id);
+    await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
 
-    const followersForCarol = await call(
-      appRouter.user.followers,
-      { username: alice.session.user.username! },
-      { context: contextFor(carol) },
-    );
+    const followersForCarol = await listFollowers(carol.context.db, {
+      username: alice.session.user.username!,
+      viewerId: carol.id,
+    });
     expect(followersForCarol.items).toHaveLength(0);
 
-    const followersForBob = await call(
-      appRouter.user.followers,
-      { username: alice.session.user.username! },
-      { context: contextFor(bob) },
-    );
+    const followersForBob = await listFollowers(bob.context.db, {
+      username: alice.session.user.username!,
+      viewerId: bob.id,
+    });
     expect(followersForBob.items.map((i) => i.id)).toContain(bob.id);
   });
 
@@ -287,12 +269,8 @@ describe("account privacy (issue #328)", () => {
     const bob = await createTestUser();
     await setPrivate(alice.id, true);
 
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
-    await call(
-      appRouter.user.followRequest.accept,
-      { requesterId: bob.id },
-      { context: contextFor(alice) },
-    );
+    await followUser(bob.context.db, bob.id, alice.id);
+    await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
 
     // The edge is Bob → Alice, so Alice (the followed) gets the same `follow`
     // notice a public follow mints — actor Bob, recipient Alice.
@@ -310,20 +288,12 @@ describe("account privacy (issue #328)", () => {
     const bob = await createTestUser();
     await setPrivate(alice.id, true);
 
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
-    await call(
-      appRouter.user.followRequest.accept,
-      { requesterId: bob.id },
-      { context: contextFor(alice) },
-    );
+    await followUser(bob.context.db, bob.id, alice.id);
+    await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
 
     // A retry after a lost response, or a follow against a stale profile —
     // the edge is the terminal state, so the answer stays Following.
-    const res = await call(
-      appRouter.user.follow,
-      { userId: alice.id },
-      { context: contextFor(bob) },
-    );
+    const res = await followUser(bob.context.db, bob.id, alice.id);
     expect(res.viewerIsFollowing).toBe(true);
     expect(res.requested).toBe(false);
   });
@@ -334,26 +304,21 @@ describe("account privacy (issue #328)", () => {
     await setPrivate(alice.id, true);
 
     // Bob requests while Alice is private; Alice toggles public before acting.
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
+    await followUser(bob.context.db, bob.id, alice.id);
     await setPrivate(alice.id, false);
 
-    const res = await call(
-      appRouter.user.follow,
-      { userId: alice.id },
-      { context: contextFor(bob) },
-    );
+    const res = await followUser(bob.context.db, bob.id, alice.id);
     expect(res.viewerIsFollowing).toBe(true);
     expect(res.requested).toBe(false);
 
     // The edge stands and no orphaned request survives it: the inbox is empty
     // and the profile reads Following, not Requested.
-    const inbox = await call(appRouter.user.followRequest.list, {}, { context: contextFor(alice) });
+    const inbox = await listFollowRequests(alice.context.db, { viewerId: alice.id });
     expect(inbox.items.map((i) => i.id)).not.toContain(bob.id);
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username: alice.session.user.username! },
-      { context: contextFor(bob) },
-    );
+    const profile = await getProfileByUsername(bob.context.db, {
+      username: alice.session.user.username!,
+      viewerId: bob.id,
+    });
     expect(profile.viewerIsFollowing).toBe(true);
     expect(profile.hasRequested).toBe(false);
   });
@@ -373,14 +338,10 @@ describe("account privacy (issue #328)", () => {
 
     // Bob follows Alice, so he can see and amplify the private post; Carol
     // follows Bob (public) but not Alice.
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
-    await call(
-      appRouter.user.followRequest.accept,
-      { requesterId: bob.id },
-      { context: contextFor(alice) },
-    );
+    await followUser(bob.context.db, bob.id, alice.id);
+    await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
     await call(appRouter.post.repost, { postId: post.id }, { context: contextFor(bob) });
-    await call(appRouter.user.follow, { userId: bob.id }, { context: contextFor(carol) });
+    await followUser(carol.context.db, carol.id, bob.id);
 
     // Unfiltered, Carol sees Bob's event redacted to the private treatment —
     // the repost is Bob's, the content is not Carol's to read.
@@ -416,12 +377,8 @@ describe("account privacy (issue #328)", () => {
 
     // Bob follows Alice so he can see and amplify the private post; Carol
     // follows Bob (public) but not Alice.
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
-    await call(
-      appRouter.user.followRequest.accept,
-      { requesterId: bob.id },
-      { context: contextFor(alice) },
-    );
+    await followUser(bob.context.db, bob.id, alice.id);
+    await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
     const quote = await call(
       appRouter.post.create,
       { content: "quoting", quotedPostId: target.id },
@@ -466,12 +423,8 @@ describe("account privacy (issue #328)", () => {
     await setPrivate(alice.id, true);
     const [target] = await seedPosts(alice.id, 1);
 
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
-    await call(
-      appRouter.user.followRequest.accept,
-      { requesterId: bob.id },
-      { context: contextFor(alice) },
-    );
+    await followUser(bob.context.db, bob.id, alice.id);
+    await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
     await call(appRouter.post.like, { postId: target.id }, { context: contextFor(bob) });
     await call(appRouter.post.repost, { postId: target.id }, { context: contextFor(bob) });
 
@@ -480,7 +433,7 @@ describe("account privacy (issue #328)", () => {
     await call(appRouter.post.repost, { postId: target.id }, { context: contextFor(alice) });
 
     // Bob unfollows: the post hides from him, but his own rows must not strand.
-    await call(appRouter.user.unfollow, { userId: alice.id }, { context: contextFor(bob) });
+    await unfollowUser(bob.context.db, bob.id, alice.id);
 
     const unliked = await call(
       appRouter.post.unlike,
@@ -520,21 +473,19 @@ describe("account privacy (issue #328)", () => {
     await setPrivate(bob.id, true);
     // Alice stays public so Bob can follow her directly.
 
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
+    await followUser(bob.context.db, bob.id, alice.id);
 
-    const own = await call(
-      appRouter.user.followers,
-      { username: alice.session.user.username! },
-      { context: contextFor(alice) },
-    );
+    const own = await listFollowers(alice.context.db, {
+      username: alice.session.user.username!,
+      viewerId: alice.id,
+    });
     expect(own.items.map((i) => i.id)).toContain(bob.id);
 
     // A third party who does not follow Bob still cannot enumerate him.
-    const forCarol = await call(
-      appRouter.user.followers,
-      { username: alice.session.user.username! },
-      { context: contextFor(carol) },
-    );
+    const forCarol = await listFollowers(carol.context.db, {
+      username: alice.session.user.username!,
+      viewerId: carol.id,
+    });
     expect(forCarol.items.map((i) => i.id)).not.toContain(bob.id);
   });
 });

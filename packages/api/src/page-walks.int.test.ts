@@ -5,6 +5,8 @@ import { conversation, followRequest, user } from "@my-tuums/db/schema";
 import { closeDb, db } from "./testing/runtime.js";
 import { appRouter } from "./router.js";
 import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import { followUser } from "./follow-lifecycle.js";
+import { listFollowRequests } from "./users.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -123,7 +125,7 @@ describe("keyset page walks", () => {
     const requesters: { id: string; at: number }[] = [];
     for (const at of TIMES) {
       const requester = await createTestUser();
-      await call(appRouter.user.follow, { userId: target.id }, { context: contextFor(requester) });
+      await followUser(requester.context.db, requester.id, target.id);
       await db
         .update(followRequest)
         .set({ createdAt: new Date(at) })
@@ -132,11 +134,11 @@ describe("keyset page walks", () => {
     }
 
     const seen = await walkPages(async (cursor) => {
-      const page = await call(
-        appRouter.user.followRequest.list,
-        { cursor, limit: 2 },
-        { context: contextFor(target) },
-      );
+      const page = await listFollowRequests(target.context.db, {
+        viewerId: target.id,
+        cursor: cursor,
+        limit: 2,
+      });
       return {
         items: page.items.map((item) => ({ id: item.id })),
         nextCursor: page.nextCursor,
