@@ -16,7 +16,12 @@ export async function pushStatus(
   const [subscription] = await db
     .select({ endpoint: pushSubscription.endpoint, key: pushSubscription.applicationServerKey })
     .from(pushSubscription)
-    .where(and(eq(pushSubscription.sessionId, args.sessionId), eq(pushSubscription.userId, args.viewerId)));
+    .where(
+      and(
+        eq(pushSubscription.sessionId, args.sessionId),
+        eq(pushSubscription.userId, args.viewerId),
+      ),
+    );
   return {
     publicKey: args.publicKey ?? null,
     endpoint: subscription && subscription.key === args.publicKey ? subscription.endpoint : null,
