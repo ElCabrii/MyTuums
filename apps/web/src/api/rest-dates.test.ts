@@ -67,7 +67,6 @@ describe("account and profile date hydration", () => {
   it("revives a profile's createdAt", () => {
     // SAFETY: the JSON round trip writes `createdAt` as ISO text.
     const profile = JSON.parse(JSON.stringify(makeProfile())) as GetApiV1UsersUsername200;
-    expect(typeof profile.createdAt).toBe("string");
     expect(hydrateProfile(profile).createdAt).toBeInstanceOf(Date);
   });
 

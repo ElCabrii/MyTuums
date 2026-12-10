@@ -191,6 +191,7 @@ describe("ProfileSection", () => {
     const [avatarUrl, avatarInit] = restFetch.mock.calls.at(-1)!;
     expect(avatarUrl).toContain("/api/v1/me/images/avatar");
     expect(avatarInit?.method).toBe("PUT");
+    // SAFETY: the component sends the two files as a FormData PUT body.
     const avatarBody = avatarInit?.body as FormData;
     expect(avatarBody).toBeInstanceOf(FormData);
     expect(avatarBody.get("original")).toBe(avatar);
@@ -201,6 +202,7 @@ describe("ProfileSection", () => {
     const [bannerUrl, bannerInit] = restFetch.mock.calls.at(-1)!;
     expect(bannerUrl).toContain("/api/v1/me/images/banner");
     expect(bannerInit?.method).toBe("PUT");
+    // SAFETY: the component sends the two files as a FormData PUT body.
     const bannerBody = bannerInit?.body as FormData;
     expect(bannerBody.get("original")).toBe(banner);
     expect(bannerBody.get("display")).toBe(display);

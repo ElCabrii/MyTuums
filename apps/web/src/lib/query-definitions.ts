@@ -37,6 +37,7 @@ import type {
   GetApiV1SearchPostsParams,
   GetApiV1SearchUsersParams,
   GetApiV1UsersUsernameFavoriteGamesParams,
+  GetApiV1UsersUsernameFollowersParams,
 } from "@/api/generated/model";
 import {
   hydrateFollowListPage,
@@ -400,7 +401,8 @@ export function userListQueryOptions(username: string, direction: FollowDirectio
     ...infiniteQueryOptions({
       queryKey: isFollowers ? followersQueryKey(username) : followingQueryKey(username),
       queryFn: ({ pageParam, signal }) => {
-        const params = { limit: FOLLOW_PAGE_SIZE, ...(pageParam ? { cursor: pageParam } : {}) };
+        const params: GetApiV1UsersUsernameFollowersParams = { limit: FOLLOW_PAGE_SIZE };
+        if (pageParam) params.cursor = pageParam;
         return (
           isFollowers
             ? getApiV1UsersUsernameFollowers(username, params, { signal })
