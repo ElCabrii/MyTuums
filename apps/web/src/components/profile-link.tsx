@@ -1,7 +1,7 @@
 import type { MouseEventHandler, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 import { profileAtomFamily } from "@/atoms/profile";
 import { FollowButton } from "@/components/follow-button";
 // Mutual import: LinkedText renders @mentions as ProfileLink (with their own
@@ -96,7 +96,7 @@ function ProfileHoverCardContent({ username }: { username: string }) {
 
   if (profileQuery.isError || !profileQuery.data) {
     const isNotFound =
-      profileQuery.error instanceof ORPCError && profileQuery.error.code === "NOT_FOUND";
+      profileQuery.error instanceof RestApiError && profileQuery.error.code === "NOT_FOUND";
 
     return (
       <p className="text-muted-foreground text-sm" role="status">

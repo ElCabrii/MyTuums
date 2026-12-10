@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 import { blockDialogAtom, reportDialogAtom } from "@/atoms/dialog-targets";
 import { createTestQueryClient, makeProfile } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
@@ -59,7 +59,10 @@ describe("ProfileLayout query states", () => {
 
   it("renders the not-found stub for a missing handle", async () => {
     const queryClient = createTestQueryClient();
-    await queryFixtures(queryClient).profile.error("missing", new ORPCError("NOT_FOUND"));
+    await queryFixtures(queryClient).profile.error(
+      "missing",
+      new RestApiError(404, { code: "NOT_FOUND", message: "No such user." }),
+    );
 
     await renderWithProviders(<ProfileLayout />, {
       queryClient,
