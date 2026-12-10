@@ -9,7 +9,7 @@ import { testEmailSender, testMessageNotifier, testStorage, type TestUser } from
 import { createLinkFetchTransport } from "../link-card-node.js";
 import { createRateLimiter } from "../rate-limit.js";
 import { createRestApp } from "../rest/server.js";
-import type { Context } from "../context.js";
+import type { ApiServices, Context } from "../context.js";
 
 const app = createRestApp();
 const linkTransport = createLinkFetchTransport();
@@ -20,6 +20,7 @@ export function restRequest(
   path: string,
   init: RequestInit = {},
   testUser?: TestUser,
+  services: Partial<ApiServices> = {},
 ): Promise<Response> {
   const headers = new Headers(init.headers);
   if (testUser) headers.set("cookie", `better-auth.session_token=${testUser.sessionCookie}`);
@@ -39,6 +40,7 @@ export function restRequest(
         emailSender: testEmailSender,
         messageNotifier: testMessageNotifier,
         writesBlocked: false,
+        ...services,
       },
       getSession,
       observe: () => {

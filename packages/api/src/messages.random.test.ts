@@ -550,9 +550,7 @@ async function randomWrite(round: number): Promise<void> {
     return;
   }
 
-  const d1 = await settle(() =>
-    call(appRouter.notification.markRead, {}, { context: d1Context(actor) }),
-  );
+  const d1 = await settle(() => markNotificationsRead(db, actor.id));
   const offered = await settle(() => markNotificationsRead(pgDatabase, actor.id));
   expectSameOutcome(d1, offered, label);
   if (d1.ok && offered.ok) expect(offered.value.read, label).toBe(d1.value.read);
@@ -829,15 +827,13 @@ it("matches every table's final rows and every read for every viewer", async () 
       ),
       `notifications ${viewer.id}`,
     ).toEqual(
-      await walk((cursor) =>
-        call(appRouter.notification.list, { cursor, limit: 3 }, { context: d1Context(viewer) }),
-      ),
+      await walk((cursor) => listNotifications(db, { viewerId: viewer.id, cursor, limit: 3 })),
     );
 
     expect(
       await unreadNotificationCount(pgDatabase, viewer.id),
       `notification badge ${viewer.id}`,
-    ).toEqual(await call(appRouter.notification.unreadCount, {}, { context: d1Context(viewer) }));
+    ).toEqual(await unreadNotificationCount(db, viewer.id));
 
     for (const attachment of attachmentRows) {
       const key = attachment.mediaPath.replace(/^\/media\//, "");

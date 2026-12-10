@@ -1,4 +1,3 @@
-import { call } from "@orpc/server";
 import { afterAll, beforeEach, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import {
@@ -10,14 +9,15 @@ import {
 } from "@my-tuums/db/schema";
 import { db, closeDb } from "./testing/runtime.js";
 import {
-  anonContext,
-  contextFor,
   createTestUser,
   insertDuplicateNotifications,
   truncateAll,
+  type TestUser,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
+import { restRequest } from "./testing/rest.js";
+import { clearNotifications, markNotificationsRead } from "./notifications.js";
 import { notificationInsert } from "./notification-writer.js";
+import { pushStatus, subscribePush, unsubscribePush } from "./push.js";
 import { deliverPushNotifications } from "./push-delivery.js";
 import type { PushSender } from "./web-push.js";
 
@@ -25,19 +25,30 @@ const publicKey = `B${"a".repeat(86)}`;
 beforeEach(truncateAll);
 afterAll(closeDb);
 
+const statusFor = (viewer: TestUser, key: string | null = publicKey) =>
+  pushStatus(db, { viewerId: viewer.id, sessionId: viewer.session.session.id, publicKey: key });
+
+const subscribeFor = (viewer: TestUser, endpoint: string) =>
+  subscribePush(db, {
+    userId: viewer.id,
+    sessionId: viewer.session.session.id,
+    publicKey,
+    endpoint,
+    applicationServerKey: publicKey,
+  });
+
+const unsubscribeFor = (viewer: TestUser) => unsubscribePush(db, viewer.session.session.id);
+
 async function subscribedUser() {
   const viewer = await createTestUser();
-  const context = { ...contextFor(viewer), webPushPublicKey: publicKey };
   const endpoint = `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`;
-  await call(appRouter.push.subscribe, { endpoint, applicationServerKey: publicKey }, { context });
-  return { viewer, context, endpoint };
+  await subscribeFor(viewer, endpoint);
+  return { viewer, endpoint };
 }
 
 it("requires authentication and refuses arbitrary HTTP destinations", async () => {
-  await expect(call(appRouter.push.status, {}, { context: anonContext })).rejects.toMatchObject({
-    code: "UNAUTHORIZED",
-  });
-  const { context } = await subscribedUser();
+  expect((await restRequest("/api/v1/push/subscription")).status).toBe(401);
+  const member = await createTestUser();
   for (const endpoint of [
     "https://localhost/private",
     "https://fcm.googleapis.com.evil.example/token",
@@ -45,9 +56,17 @@ it("requires authentication and refuses arbitrary HTTP destinations", async () =
     "https://fcm.googleapis.com:8080/token",
     "https://user:password@fcm.googleapis.com/token",
   ]) {
-    await expect(
-      call(appRouter.push.subscribe, { endpoint, applicationServerKey: publicKey }, { context }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const response = await restRequest(
+      "/api/v1/push/subscription",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint, applicationServerKey: publicKey }),
+      },
+      member,
+      { webPushPublicKey: publicKey },
+    );
+    expect(response.status, endpoint).toBe(400);
   }
 });
 
@@ -55,12 +74,7 @@ it("only queues future notifications, and rolls back delivery with its cause", a
   const viewer = await createTestUser();
   const actor = await createTestUser();
   await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
-  const context = { ...contextFor(viewer), webPushPublicKey: publicKey };
-  await call(
-    appRouter.push.subscribe,
-    { endpoint: "https://web.push.apple.com/test", applicationServerKey: publicKey },
-    { context },
-  );
+  await subscribeFor(viewer, "https://web.push.apple.com/test");
   expect(await db.select().from(pushDelivery)).toHaveLength(0);
   await expect(
     insertDuplicateNotifications(db, {
@@ -73,29 +87,21 @@ it("only queues future notifications, and rolls back delivery with its cause", a
   expect(await db.select().from(pushDelivery)).toHaveLength(0);
   await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
   expect(await db.select().from(pushDelivery)).toHaveLength(1);
-  await call(
-    appRouter.push.subscribe,
-    { endpoint: "https://web.push.apple.com/test", applicationServerKey: publicKey },
-    { context },
-  );
+  await subscribeFor(viewer, "https://web.push.apple.com/test");
   expect(await db.select().from(pushDelivery)).toHaveLength(1);
 });
 
 it("cannot take over or unsubscribe another login's device", async () => {
   const first = await subscribedUser();
   const second = await subscribedUser();
-  await expect(
-    call(
-      appRouter.push.subscribe,
-      { endpoint: first.endpoint, applicationServerKey: publicKey },
-      { context: second.context },
-    ),
-  ).rejects.toMatchObject({ code: "CONFLICT" });
-  await call(appRouter.push.unsubscribe, {}, { context: second.context });
-  expect(await call(appRouter.push.status, {}, { context: first.context })).toMatchObject({
+  await expect(subscribeFor(second.viewer, first.endpoint)).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
+  await unsubscribeFor(second.viewer);
+  expect(await statusFor(first.viewer)).toMatchObject({
     endpoint: first.endpoint,
   });
-  expect(await call(appRouter.push.status, {}, { context: second.context })).toMatchObject({
+  expect(await statusFor(second.viewer)).toMatchObject({
     endpoint: null,
   });
 });
@@ -103,10 +109,10 @@ it("cannot take over or unsubscribe another login's device", async () => {
 it.each(["unsubscribe", "logout", "expired"] as const)(
   "revokes queued deliveries on %s",
   async (action) => {
-    const { viewer, context } = await subscribedUser();
+    const { viewer } = await subscribedUser();
     const actor = await createTestUser();
     await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
-    if (action === "unsubscribe") await call(appRouter.push.unsubscribe, {}, { context });
+    if (action === "unsubscribe") await unsubscribeFor(viewer);
     if (action === "logout")
       await db.delete(session).where(eq(session.id, viewer.session.session.id));
     if (action === "expired")
@@ -131,13 +137,13 @@ it.each(["unsubscribe", "logout", "expired"] as const)(
 it.each(["blocked", "read", "deleted"] as const)(
   "rechecks %s notifications at delivery time",
   async (state) => {
-    const { viewer, context } = await subscribedUser();
+    const { viewer } = await subscribedUser();
     const actor = await createTestUser();
     await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
     if (state === "blocked")
       await db.insert(userBlock).values({ blockerId: viewer.id, blockedId: actor.id });
-    if (state === "read") await call(appRouter.notification.markRead, {}, { context });
-    if (state === "deleted") await call(appRouter.notification.clearAll, {}, { context });
+    if (state === "read") await markNotificationsRead(db, viewer.id);
+    if (state === "deleted") await clearNotifications(db, viewer.id);
     const delivered: string[] = [];
     await deliverPushNotifications(db, {
       publicKey,
@@ -198,7 +204,7 @@ it("bounds retry exhaustion and drops stale notifications", async () => {
 
 it("reports unavailable push when the environment has no signing key configured", async () => {
   const viewer = await createTestUser();
-  expect(await call(appRouter.push.status, {}, { context: contextFor(viewer) })).toEqual({
+  expect(await statusFor(viewer, null)).toEqual({
     publicKey: null,
     endpoint: null,
   });

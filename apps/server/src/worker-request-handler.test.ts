@@ -1312,7 +1312,7 @@ describe("maintenance mode", () => {
       },
     });
 
-    for (const path of ["/rpc/post/create", "/rpc/message/send", "/rpc/push/subscribe"]) {
+    for (const path of ["/rpc/post/create", "/rpc/message/send", "/rpc/user/follow"]) {
       const response = await handle(request(path, { method: "POST", body: "{}" }));
       expect(response.status, path).toBe(503);
       expect(response.headers.get("retry-after"), path).toBe(

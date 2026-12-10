@@ -18,6 +18,14 @@ import {
 } from "../testing/harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
 import { appRouter } from "../router.js";
+import {
+  clearNotifications,
+  deleteNotification,
+  listNotifications,
+  markNotificationsRead,
+  unreadNotificationCount,
+} from "../notifications.js";
+import { pushStatus, subscribePush, unsubscribePush } from "../push.js";
 import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
 import type { ApiServices, Context } from "../context.js";
 import { createRestApp } from "./server.js";
@@ -37,8 +45,8 @@ import {
  * The REST notifications and push surface end to end at the api boundary
  * (plan 005, notifications area): the contract, the shared middleware and the
  * handlers over the real `_test` database and Better Auth instance. Every
- * response is parsed against its route schema and compared with the oRPC
- * procedure it mirrors, so a dropped, added or mistyped field fails here.
+ * response is parsed against its route schema and compared with the service
+ * function the handler calls, so a dropped, added or mistyped field fails here.
  */
 
 const app = createRestApp();
@@ -104,16 +112,11 @@ async function sendJson(path: string, options: SendOptions = {}, testUser?: Test
   return { response, body: await response.json() };
 }
 
-/** oRPC's wire form: dates become ISO strings exactly as the REST handler writes them. */
+/** The JSON wire form: dates become ISO strings exactly as the REST handler writes them. */
 function wire<T>(value: T): T {
   // SAFETY: JSON.parse returns exactly the value JSON.stringify serialised, so
   // the generic T survives the round trip with dates written as ISO strings.
   return JSON.parse(JSON.stringify(value)) as T;
-}
-
-/** The context the retired oRPC push procedures read the public key from. */
-function pushContext(user: TestUser, publicKey: string | null = PUBLIC_KEY): Context {
-  return { ...contextFor(user), webPushPublicKey: publicKey ?? undefined };
 }
 
 /** One notification row for `recipient` per post, likened by a fresh account. */
@@ -206,7 +209,7 @@ describe("auth and gates", () => {
   });
 });
 
-describe("REST equals the oRPC procedures", () => {
+describe("REST equals the service functions", () => {
   it("list: same page bodies across a cursor walk, dates as ISO", async () => {
     const viewer = await createTestUser();
     await seedNotifications(viewer, 5);
@@ -225,13 +228,7 @@ describe("REST equals the oRPC procedures", () => {
       expect(notificationsPageSchema.safeParse(body).success).toBe(true);
       const parsed = notificationsPageSchema.parse(body);
       expect(parsed).toEqual(
-        wire(
-          await call(
-            appRouter.notification.list,
-            { limit: 2, cursor },
-            { context: contextFor(viewer) },
-          ),
-        ),
+        wire(await listNotifications(db, { viewerId: viewer.id, limit: 2, cursor })),
       );
       expect(parsed.items.every((item) => item.createdAt.endsWith("Z"))).toBe(true);
       seen.push(...parsed.items.map((item) => item.id));
@@ -249,7 +246,7 @@ describe("REST equals the oRPC procedures", () => {
     const { response, body } = await sendJson("/api/v1/notifications/unread-count", {}, viewer);
     expect(response.status).toBe(200);
     expect(notificationUnreadCountSchema.parse(body)).toEqual(
-      wire(await call(appRouter.notification.unreadCount, {}, { context: contextFor(viewer) })),
+      wire(await unreadNotificationCount(db, viewer.id)),
     );
   });
 
@@ -259,7 +256,7 @@ describe("REST equals the oRPC procedures", () => {
     await seedNotifications(first, 1);
     await seedNotifications(second, 1);
 
-    const orpc = await call(appRouter.notification.markRead, {}, { context: contextFor(first) });
+    const orpc = await markNotificationsRead(db, first.id);
     const { response, body } = await sendJson(
       "/api/v1/notifications/read",
       { method: "PUT" },
@@ -280,17 +277,9 @@ describe("REST equals the oRPC procedures", () => {
     await seedNotifications(first, 1);
     await seedNotifications(second, 1);
 
-    const firstItem = (
-      await call(appRouter.notification.list, { limit: 20 }, { context: contextFor(first) })
-    ).items[0];
-    const secondItem = (
-      await call(appRouter.notification.list, { limit: 20 }, { context: contextFor(second) })
-    ).items[0];
-    const orpc = await call(
-      appRouter.notification.delete,
-      { id: firstItem.id },
-      { context: contextFor(first) },
-    );
+    const firstItem = (await listNotifications(db, { viewerId: first.id, limit: 20 })).items[0];
+    const secondItem = (await listNotifications(db, { viewerId: second.id, limit: 20 })).items[0];
+    const orpc = await deleteNotification(db, first.id, firstItem.id);
     const { response, body } = await sendJson(
       `/api/v1/notifications/${secondItem.id}`,
       { method: "DELETE" },
@@ -309,7 +298,7 @@ describe("REST equals the oRPC procedures", () => {
     await seedNotifications(first, 1);
     await seedNotifications(second, 1);
 
-    const orpc = await call(appRouter.notification.clearAll, {}, { context: contextFor(first) });
+    const orpc = await clearNotifications(db, first.id);
     const { response, body } = await sendJson(
       "/api/v1/notifications",
       { method: "DELETE" },
@@ -323,16 +312,22 @@ describe("REST equals the oRPC procedures", () => {
     const first = await createTestUser();
     const second = await createTestUser();
 
-    const orpcStatus = await call(appRouter.push.status, {}, { context: pushContext(first) });
+    const orpcStatus = await pushStatus(db, {
+      viewerId: first.id,
+      sessionId: first.session.session.id,
+      publicKey: PUBLIC_KEY,
+    });
     const status = await sendJson("/api/v1/push/subscription", {}, first);
     expect(status.response.status).toBe(200);
     expect(pushStatusSchema.parse(status.body)).toEqual(wire(orpcStatus));
 
-    const orpcSubscribe = await call(
-      appRouter.push.subscribe,
-      { endpoint: endpointFor("first"), applicationServerKey: PUBLIC_KEY },
-      { context: pushContext(first) },
-    );
+    const orpcSubscribe = await subscribePush(db, {
+      userId: first.id,
+      sessionId: first.session.session.id,
+      publicKey: PUBLIC_KEY,
+      endpoint: endpointFor("first"),
+      applicationServerKey: PUBLIC_KEY,
+    });
     const subscribe = await sendJson(
       "/api/v1/push/subscription",
       {
@@ -344,19 +339,15 @@ describe("REST equals the oRPC procedures", () => {
     expect(subscribe.response.status).toBe(200);
     expect(pushSubscribeResultSchema.parse(subscribe.body)).toEqual(wire(orpcSubscribe));
 
-    const orpcSecondStatus = await call(
-      appRouter.push.status,
-      {},
-      { context: pushContext(second) },
-    );
+    const orpcSecondStatus = await pushStatus(db, {
+      viewerId: second.id,
+      sessionId: second.session.session.id,
+      publicKey: PUBLIC_KEY,
+    });
     const secondStatus = await sendJson("/api/v1/push/subscription", {}, second);
     expect(pushStatusSchema.parse(secondStatus.body)).toEqual(wire(orpcSecondStatus));
 
-    const orpcUnsubscribe = await call(
-      appRouter.push.unsubscribe,
-      {},
-      { context: pushContext(first) },
-    );
+    const orpcUnsubscribe = await unsubscribePush(db, first.session.session.id);
     const unsubscribe = await sendJson("/api/v1/push/subscription", { method: "DELETE" }, second);
     expect(unsubscribe.response.status).toBe(200);
     expect(pushUnsubscribeResultSchema.parse(unsubscribe.body)).toEqual(wire(orpcUnsubscribe));

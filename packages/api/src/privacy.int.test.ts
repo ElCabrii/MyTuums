@@ -6,6 +6,7 @@ import { post, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./router.js";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
+import { listNotifications } from "./notifications.js";
 import { contextFor, createTestUser, seedPosts, truncateAll } from "./testing/harness.js";
 
 beforeAll(async () => {
@@ -255,7 +256,7 @@ describe("account privacy (issue #328)", () => {
       { context: contextFor(alice) },
     );
 
-    const page = await call(appRouter.notification.list, {}, { context: contextFor(bob) });
+    const page = await listNotifications(db, { viewerId: bob.id });
     expect(page.items.map((i) => i.postId)).toContain(reply.id);
     const row = page.items.find((i) => i.postId === reply.id)!;
     expect(row.type).toBe("reply");
@@ -275,7 +276,7 @@ describe("account privacy (issue #328)", () => {
     // which Bob may always see, so no redaction applies.
     await call(appRouter.post.like, { postId: target.id }, { context: contextFor(alice) });
 
-    const page = await call(appRouter.notification.list, {}, { context: contextFor(bob) });
+    const page = await listNotifications(db, { viewerId: bob.id });
     const row = page.items.find((i) => i.type === "like");
     expect(row?.postId).toBe(target.id);
     expect(row?.postContent).toMatch(/^seed post 0 /);
@@ -295,12 +296,12 @@ describe("account privacy (issue #328)", () => {
 
     // The edge is Bob → Alice, so Alice (the followed) gets the same `follow`
     // notice a public follow mints — actor Bob, recipient Alice.
-    const forAlice = await call(appRouter.notification.list, {}, { context: contextFor(alice) });
+    const forAlice = await listNotifications(db, { viewerId: alice.id });
     const followRow = forAlice.items.find((i) => i.type === "follow");
     expect(followRow?.actor?.id).toBe(bob.id);
 
     // Bob gets no backwards "{Alice} followed you" — Alice did not follow him.
-    const forBob = await call(appRouter.notification.list, {}, { context: contextFor(bob) });
+    const forBob = await listNotifications(db, { viewerId: bob.id });
     expect(forBob.items.filter((i) => i.type === "follow")).toHaveLength(0);
   });
 
