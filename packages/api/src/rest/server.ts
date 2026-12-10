@@ -13,6 +13,13 @@ import {
 } from "../errors.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "../games.js";
 import {
+  cancelFollowRequest,
+  followUser,
+  rejectFollowRequest,
+  unfollowUser,
+} from "../follow-lifecycle.js";
+import { acceptImage } from "../image.js";
+import {
   clearNotifications,
   deleteNotification,
   listNotifications,
@@ -20,27 +27,52 @@ import {
   unreadNotificationCount,
 } from "../notifications.js";
 import type { PostAttachment } from "../post-media.js";
+import {
+  IMAGE_REJECTION_MESSAGES,
+  removeProfileMedia,
+  replaceProfileMedia,
+  requireStorage,
+} from "../profile-media.js";
 import { pushStatus, subscribePush, unsubscribePush } from "../push.js";
 import { RATE_LIMITS } from "../rate-limit.js";
 import { searchPosts, searchTypeahead, searchUsers } from "../search.js";
 import {
+  acceptRequestAndReport,
+  getProfileByUsername,
+  listFollowers,
+  listFollowing,
+  listFollowRequests,
+} from "../users.js";
+import {
+  acceptFollowRequestRoute,
+  cancelFollowRequestRoute,
   clearNotificationsRoute,
   deleteNotificationRoute,
+  followRequestsRoute,
+  followUserRoute,
   gameBySlugRoute,
   listGamesRoute,
   listNotificationsRoute,
   markNotificationsReadRoute,
   meFavoriteGamesRoute,
+  meRoute,
   notificationUnreadCountRoute,
   pushStatusRoute,
+  rejectFollowRequestRoute,
+  removeProfileImageRoute,
   searchPostsRoute,
   searchTypeaheadRoute,
   searchUsersRoute,
   setFavoriteRoute,
   subscribePushRoute,
+  unfollowUserRoute,
   unsetFavoriteRoute,
   unsubscribePushRoute,
+  uploadProfileImageRoute,
   userFavoriteGamesRoute,
+  userFollowersRoute,
+  userFollowingRoute,
+  userProfileRoute,
 } from "./contract.js";
 import {
   csrfProtection,
@@ -286,6 +318,98 @@ function wireNotification(item: NotificationItem) {
   };
 }
 
+/** The caller's own account: every session-user field named, its dates as ISO text. */
+type SessionUser = NonNullable<Context["session"]>["user"];
+
+function wireMe(user: SessionUser) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    emailVerified: user.emailVerified,
+    image: user.image ?? null,
+    createdAt: user.createdAt.toISOString(),
+    updatedAt: user.updatedAt.toISOString(),
+    username: user.username ?? null,
+    displayUsername: user.displayUsername ?? null,
+    role: user.role ?? null,
+    banned: user.banned ?? null,
+    banReason: user.banReason ?? null,
+    banExpires: user.banExpires?.toISOString() ?? null,
+    twoFactorEnabled: user.twoFactorEnabled ?? null,
+    lastLoginMethod: user.lastLoginMethod ?? null,
+    dateOfBirth: user.dateOfBirth?.toISOString() ?? null,
+    bio: user.bio ?? null,
+    bannerImage: user.bannerImage ?? null,
+    imageOriginal: user.imageOriginal ?? null,
+    bannerImageOriginal: user.bannerImageOriginal ?? null,
+    themePreference: user.themePreference ?? null,
+    localePreference: user.localePreference ?? null,
+    legalAcceptedAt: user.legalAcceptedAt?.toISOString() ?? null,
+    legalVersion: user.legalVersion ?? null,
+    isPrivate: user.isPrivate ?? null,
+  };
+}
+
+type Profile = Awaited<ReturnType<typeof getProfileByUsername>>;
+type FollowListUser = Awaited<ReturnType<typeof listFollowers>>["items"][number];
+type FollowRequestUser = Awaited<ReturnType<typeof listFollowRequests>>["items"][number];
+
+/** One profile, every public projection field named, its dates as ISO text. */
+function wireProfile(profile: Profile) {
+  return {
+    id: profile.id,
+    name: profile.name,
+    username: profile.username,
+    displayUsername: profile.displayUsername,
+    image: profile.image,
+    bio: profile.bio,
+    bannerImage: profile.bannerImage,
+    createdAt: profile.createdAt.toISOString(),
+    isPrivate: profile.isPrivate,
+    followerCount: profile.followerCount,
+    followingCount: profile.followingCount,
+    viewerIsFollowing: profile.viewerIsFollowing,
+    hasRequested: profile.hasRequested,
+    suspended: profile.suspended,
+    badges: profile.badges,
+  };
+}
+
+function wireFollowListUser(item: FollowListUser) {
+  return {
+    id: item.id,
+    name: item.name,
+    username: item.username,
+    displayUsername: item.displayUsername,
+    image: item.image,
+    bio: item.bio,
+    bannerImage: item.bannerImage,
+    createdAt: item.createdAt.toISOString(),
+    isPrivate: item.isPrivate,
+    followedAt: item.followedAt.toISOString(),
+    viewerIsFollowing: item.viewerIsFollowing,
+    hasRequested: item.hasRequested,
+  };
+}
+
+function wireFollowRequestUser(item: FollowRequestUser) {
+  return {
+    id: item.id,
+    name: item.name,
+    username: item.username,
+    displayUsername: item.displayUsername,
+    image: item.image,
+    bio: item.bio,
+    bannerImage: item.bannerImage,
+    createdAt: item.createdAt.toISOString(),
+    isPrivate: item.isPrivate,
+    requestedAt: item.requestedAt.toISOString(),
+    viewerIsFollowing: item.viewerIsFollowing,
+    hasRequested: item.hasRequested,
+  };
+}
+
 export function createRestApp() {
   const app = new OpenAPIHono<RestEnv>({
     defaultHook: (result) => {
@@ -433,6 +557,26 @@ export function createRestApp() {
     requireLegalConsent(),
     requireOnboarding(),
     rateLimit(RATE_LIMITS.favoriteGame),
+    noNulInput(),
+  ];
+
+  /** Avatar/banner uploads: the same gates, on the upload budget. */
+  const protectedUpload = [
+    requireSignedIn(),
+    refuseBanned(),
+    requireLegalConsent(),
+    requireOnboarding(),
+    rateLimit(RATE_LIMITS.upload),
+    noNulInput(),
+  ];
+
+  /** Follows, unfollows and the three request writes, on the follow budget. */
+  const protectedFollow = [
+    requireSignedIn(),
+    refuseBanned(),
+    requireLegalConsent(),
+    requireOnboarding(),
+    rateLimit(RATE_LIMITS.follow),
     noNulInput(),
   ];
 
@@ -602,6 +746,178 @@ export function createRestApp() {
     if (!session) throw new AppError("UNAUTHORIZED");
     const result = await unsubscribePush(c.get("services").db, session.session.id);
     return c.json({ enabled: result.enabled }, 200);
+  });
+
+  app.openapi({ ...meRoute, middleware: protectedRead }, (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    return c.json(wireMe(user), 200);
+  });
+
+  app.openapi({ ...userProfileRoute, middleware: protectedRead }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { username } = c.req.valid("param");
+    const profile = await getProfileByUsername(c.get("services").db, {
+      username,
+      viewerId: user.id,
+    });
+    return c.json(wireProfile(profile), 200);
+  });
+
+  app.openapi({ ...uploadProfileImageRoute, middleware: protectedUpload }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { kind } = c.req.valid("param");
+    const { original, display } = c.req.valid("form");
+    const storage = requireStorage(c.get("services"));
+
+    const originalBytes = new Uint8Array(await original.arrayBuffer());
+    const originalVerdict = acceptImage(originalBytes, original.type, kind, "original");
+    if (!originalVerdict.ok || !originalVerdict.type) {
+      throw new AppError("BAD_REQUEST", {
+        message: IMAGE_REJECTION_MESSAGES[originalVerdict.reason ?? "type"],
+      });
+    }
+
+    const displayBytes = new Uint8Array(await display.arrayBuffer());
+    const displayVerdict = acceptImage(displayBytes, display.type, kind, "display");
+    if (!displayVerdict.ok || !displayVerdict.type) {
+      throw new AppError("BAD_REQUEST", {
+        message: IMAGE_REJECTION_MESSAGES[displayVerdict.reason ?? "type"],
+      });
+    }
+
+    const result = await replaceProfileMedia(c.get("services").db, storage, user.id, {
+      kind,
+      displayBytes,
+      displayType: displayVerdict.type,
+      originalBytes,
+      originalType: originalVerdict.type,
+    });
+    return c.json({ kind: result.kind, url: result.url, originalUrl: result.originalUrl }, 200);
+  });
+
+  app.openapi({ ...removeProfileImageRoute, middleware: protectedUpload }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { kind } = c.req.valid("param");
+    const result = await removeProfileMedia(
+      c.get("services").db,
+      requireStorage(c.get("services")),
+      user.id,
+      kind,
+    );
+    return c.json({ kind: result.kind, url: result.url }, 200);
+  });
+
+  app.openapi({ ...followUserRoute, middleware: protectedFollow }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { userId } = c.req.valid("param");
+    const result = await followUser(c.get("services").db, user.id, userId);
+    return c.json(
+      {
+        userId: result.userId,
+        followerCount: result.followerCount,
+        viewerIsFollowing: result.viewerIsFollowing,
+        requested: result.requested,
+      },
+      200,
+    );
+  });
+
+  app.openapi({ ...unfollowUserRoute, middleware: protectedFollow }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { userId } = c.req.valid("param");
+    const result = await unfollowUser(c.get("services").db, user.id, userId);
+    return c.json(
+      {
+        userId: result.userId,
+        followerCount: result.followerCount,
+        viewerIsFollowing: result.viewerIsFollowing,
+        requested: result.requested,
+      },
+      200,
+    );
+  });
+
+  app.openapi({ ...userFollowersRoute, middleware: protectedRead }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { username } = c.req.valid("param");
+    const { cursor, limit } = c.req.valid("query");
+    const page = await listFollowers(c.get("services").db, {
+      username,
+      cursor,
+      limit,
+      viewerId: user.id,
+    });
+    return c.json({ items: page.items.map(wireFollowListUser), nextCursor: page.nextCursor }, 200);
+  });
+
+  app.openapi({ ...userFollowingRoute, middleware: protectedRead }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { username } = c.req.valid("param");
+    const { cursor, limit } = c.req.valid("query");
+    const page = await listFollowing(c.get("services").db, {
+      username,
+      cursor,
+      limit,
+      viewerId: user.id,
+    });
+    return c.json({ items: page.items.map(wireFollowListUser), nextCursor: page.nextCursor }, 200);
+  });
+
+  app.openapi({ ...followRequestsRoute, middleware: protectedRead }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { cursor, limit } = c.req.valid("query");
+    const page = await listFollowRequests(c.get("services").db, {
+      viewerId: user.id,
+      cursor,
+      limit,
+    });
+    return c.json(
+      { items: page.items.map(wireFollowRequestUser), nextCursor: page.nextCursor },
+      200,
+    );
+  });
+
+  app.openapi({ ...acceptFollowRequestRoute, middleware: protectedFollow }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { requesterId } = c.req.valid("param");
+    const result = await acceptRequestAndReport(c.get("services").db, {
+      requesterId,
+      targetId: user.id,
+    });
+    return c.json(
+      {
+        userId: result.userId,
+        followerCount: result.followerCount,
+        viewerIsFollowing: result.viewerIsFollowing,
+      },
+      200,
+    );
+  });
+
+  app.openapi({ ...rejectFollowRequestRoute, middleware: protectedFollow }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { requesterId } = c.req.valid("param");
+    const result = await rejectFollowRequest(c.get("services").db, user.id, requesterId);
+    return c.json({ userId: result.userId, rejected: result.rejected }, 200);
+  });
+
+  app.openapi({ ...cancelFollowRequestRoute, middleware: protectedFollow }, async (c) => {
+    const user = c.get("user");
+    if (!user) throw new AppError("UNAUTHORIZED");
+    const { targetId } = c.req.valid("param");
+    const result = await cancelFollowRequest(c.get("services").db, user.id, targetId);
+    return c.json({ userId: result.userId, cancelled: result.cancelled }, 200);
   });
 
   // Unknown /api/v1 paths answer in the same error format, not the SPA's 404.

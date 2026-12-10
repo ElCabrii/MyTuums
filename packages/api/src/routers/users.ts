@@ -7,7 +7,7 @@ import {
   FOLLOW_PAGE_SIZE_MAX,
   IMAGE_KINDS,
 } from "../constants.js";
-import { acceptImage, type ImageRejection } from "../image.js";
+import { acceptImage } from "../image.js";
 import { RATE_LIMITS } from "../rate-limit.js";
 import {
   cancelFollowRequest,
@@ -15,7 +15,12 @@ import {
   rejectFollowRequest,
   unfollowUser,
 } from "../follow-lifecycle.js";
-import { removeProfileMedia, replaceProfileMedia, requireStorage } from "../profile-media.js";
+import {
+  IMAGE_REJECTION_MESSAGES,
+  removeProfileMedia,
+  replaceProfileMedia,
+  requireStorage,
+} from "../profile-media.js";
 import { guardedProtectedProcedure, rateLimit } from "../procedures.js";
 import {
   acceptRequestAndReport,
@@ -33,13 +38,6 @@ import {
  */
 
 const usernameInput = z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MAX_LENGTH);
-
-/** The same refusal strings as D1 (`../users.ts`), mapped at the render boundary. */
-const IMAGE_REJECTIONS = {
-  type: "That image format isn't supported. Use a PNG, JPEG, WebP or GIF.",
-  size: "That image is too large.",
-  content: "That file doesn't look like an image.",
-} satisfies Record<ImageRejection, string>;
 
 export const userRouter = {
   /**
@@ -76,7 +74,7 @@ export const userRouter = {
       );
       if (!originalVerdict.ok || !originalVerdict.type) {
         throw new AppError("BAD_REQUEST", {
-          message: IMAGE_REJECTIONS[originalVerdict.reason ?? "type"],
+          message: IMAGE_REJECTION_MESSAGES[originalVerdict.reason ?? "type"],
         });
       }
 
@@ -84,7 +82,7 @@ export const userRouter = {
       const displayVerdict = acceptImage(displayBytes, input.display.type, input.kind, "display");
       if (!displayVerdict.ok || !displayVerdict.type) {
         throw new AppError("BAD_REQUEST", {
-          message: IMAGE_REJECTIONS[displayVerdict.reason ?? "type"],
+          message: IMAGE_REJECTION_MESSAGES[displayVerdict.reason ?? "type"],
         });
       }
 
