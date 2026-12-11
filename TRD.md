@@ -7,6 +7,9 @@ relationships, private messaging, game discovery and moderation.
 
 The current client is the web application. Native clients are planned.
 
+The approved baseline is `main` at `c42a723`, before REST. The API
+contract below tracks the migration on the release/0.9.0 branch.
+
 ## Stack
 
 - Node 24, pnpm 12, Turborepo, strict TypeScript.
@@ -17,14 +20,13 @@ The current client is the web application. Native clients are planned.
 
 Intentional deviations from the default stack:
 
-- oRPC currently supplies the typed API. The documented migration
-  target is REST/OpenAPI, not Connect/Protobuf.
+- REST/OpenAPI is replacing oRPC, not introducing Connect/Protobuf.
 - Direct PlanetScale PgBouncer connections replace Hyperdrive
   because measured preview latency was substantially lower.
 - Server-sent events through Durable Objects provide message
   invalidation rather than WebSockets.
-- Sessions are database-backed without a cookie cache, allowing
-  immediate revocation. Durable Objects provide hosted rate limits.
+- Sessions are database-backed without a cookie cache. Durable Objects
+  provide hosted rate limits.
 
 ## Architecture
 
@@ -44,14 +46,16 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 
 ## API contract
 
-- /rpc: current typed oRPC application API.
-- /api/auth/*: Better Auth HTTP endpoints.
-- /media/*: authorized media delivery.
-- /events/messages: authenticated SSE invalidations.
-- /live and /health: operational health endpoints.
+- `/api/v1`: games, search, notifications, push, accounts, users and follows
+  use Hono routes and a generated OpenAPI client.
+- `/rpc`: posts and feeds, videos, messages and moderation still use oRPC.
+- `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
+- `/media/*`: authorized media delivery.
+- `/events/messages`: authenticated SSE invalidations.
+- `/live` and `/health`: operational health endpoints.
 
-The planned replacement is /api/v1 with generated OpenAPI clients.
-See docs/architecture-target.md.
+See `packages/api/openapi.json` for the REST contract and
+`docs/architecture-target.md` for the migration target.
 
 ## Data model
 
@@ -95,7 +99,9 @@ Never share destructive maintenance targets across environments.
 - English and French localization.
 - Accessible, responsive web interfaces.
 - Bounded resource usage and paginated collections.
-- Immediate session revocation and private media authorization.
+- Enforce revocation at the next session check. Open message streams
+  reauthorize on reconnect, at most ten minutes after opening.
+- Authorize private media per request.
 - No production credentials or resources in automated tests.
 
 ## Testing & verification
@@ -103,7 +109,8 @@ Never share destructive maintenance targets across environments.
 Vitest unit, integration and native Worker tests.
 Playwright HTTP and browser journeys against isolated resources.
 
-- pnpm verify:fast — fast development checks.
+- pnpm docs:check — documentation checks.
+- pnpm verify:fast — branch CI, including builds that require Docker.
 - pnpm verify — standard CI verification, including Postgres.
 - pnpm verify:full — standard verification plus E2E.
 
@@ -116,10 +123,11 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 - Retain Hono and Postgres as the implemented backend foundation.
 - Retain direct PgBouncer rather than Hyperdrive based on latency.
 - Retain database-backed sessions rather than cached sessions
-  to preserve immediate revocation.
+  to enforce revocation on the next session check.
 - Record REST/OpenAPI as the existing migration target for
-  shared web and future native clients.
-- Preserve the single-origin application architecture.
+  shared web and future native clients rather than maintaining separate APIs.
+- Serve the app and API on one origin to keep cookies and relative media
+  paths working without cross-site configuration.
 
 ## Open questions
 
