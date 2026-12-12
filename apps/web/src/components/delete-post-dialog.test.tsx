@@ -10,13 +10,14 @@ import { m } from "@/paraglide/messages.js";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { installTestOrpc } from "@/lib/orpc";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
+import { installPostRest, postRest } from "@/test/post-rest";
 
 const fakeClient = {
-  post: { delete: vi.fn(), list: vi.fn(), thread: vi.fn() },
   search: { posts: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+installPostRest();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -24,7 +25,7 @@ beforeEach(() => {
 
 describe("DeletePostDialog", () => {
   it("submits the targeted post id and closes once the server confirms", async () => {
-    fakeClient.post.delete.mockResolvedValue({ postId: "post-1", deletedAt: new Date() });
+    postRest.delete.mockResolvedValue({ postId: "post-1", deletedAt: new Date() });
     const store = createStore();
     store.set(deletePostDialogAtom, "post-1");
     await renderWithProviders(<DeletePostDialog />, { store });
@@ -35,13 +36,15 @@ describe("DeletePostDialog", () => {
     await user.click(screen.getByRole("button", { name: m.post_delete_submit() }));
 
     await waitFor(() =>
-      expect(fakeClient.post.delete).toHaveBeenCalledWith({ postId: "post-1" }, expect.anything()),
+      expect(postRest.delete).toHaveBeenCalledWith(
+        expect.objectContaining({ params: { postId: "post-1" } }),
+      ),
     );
     await waitFor(() => expect(store.get(deletePostDialogAtom)).toBeNull());
   });
 
   it("refetches every cached copy of the post — feeds, threads and post search", async () => {
-    fakeClient.post.delete.mockResolvedValue({ postId: "post-1", deletedAt: new Date() });
+    postRest.delete.mockResolvedValue({ postId: "post-1", deletedAt: new Date() });
     const store = createStore();
     store.set(deletePostDialogAtom, "post-1");
     const { queryClient } = await renderWithProviders(<DeletePostDialog />, { store });
@@ -63,7 +66,7 @@ describe("DeletePostDialog", () => {
   });
 
   it("stays open with an error when the delete fails — the card behind it still shows the post", async () => {
-    fakeClient.post.delete.mockRejectedValue(new Error("nope"));
+    postRest.delete.mockRejectedValue(new Error("nope"));
     const store = createStore();
     store.set(deletePostDialogAtom, "post-1");
     await renderWithProviders(<DeletePostDialog />, { store });

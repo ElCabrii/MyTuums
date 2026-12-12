@@ -2,7 +2,7 @@ import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
 import { store } from "@/lib/store";
-import { orpc } from "@/lib/orpc";
+import { bookmarkPost, unbookmarkPost } from "@/api/generated/api";
 import { postListQueryOptions } from "@/lib/query-definitions";
 import {
   beginPostPatch,
@@ -42,7 +42,7 @@ interface BookmarkVariables {
 const SNAPSHOT_SCOPE: PostSnapshotScope = "bookmark";
 
 /**
- * `post.bookmark` / `post.unbookmark` as optimistic mutations — structurally
+ * `PUT`/`DELETE /posts/{id}/bookmarks` as optimistic mutations — structurally
  * the same design as `atoms/like.ts` (mutation-level callbacks, one scope per
  * post, intent-tracked reconciliation), and for the same reasons documented
  * there. The one difference the response shape forces: a like reconciles the
@@ -50,16 +50,15 @@ const SNAPSHOT_SCOPE: PostSnapshotScope = "bookmark";
  * count, so success confirms the flag and updates the saved list.
  */
 function toggleMutationAtom(postId: string, direction: "bookmark" | "unbookmark") {
-  // Explicit type parameters: the options are built by spreading oRPC's
-  // `mutationOptions()`, and inference does not flow the variables/context
-  // types back out through that spread.
+  // Explicit type parameters: the result is the generated payload, and the
+  // variables/context types are this module's own.
   return atomWithMutation<BookmarkResult, BookmarkVariables, Error, BookmarkContext>((get) => {
     const queryClient = get(queryClientAtom);
-    const procedure = direction === "bookmark" ? orpc.post.bookmark : orpc.post.unbookmark;
+    const request = direction === "bookmark" ? bookmarkPost : unbookmarkPost;
     const bookmarked = direction === "bookmark";
 
     return {
-      ...procedure.mutationOptions(),
+      mutationFn: (variables: BookmarkVariables) => request(variables.postId),
 
       // Both directions share one scope id, which is what makes them run in
       // serial (see `atoms/like.ts`): a quick bookmark-then-unbookmark must
@@ -71,7 +70,7 @@ function toggleMutationAtom(postId: string, direction: "bookmark" | "unbookmark"
       // Runs synchronously inside `mutate()`, before the scope queue gate, so
       // the optimistic patch lands on click. The patch rides the same
       // `beginPostPatch` inventory as likes (feeds — including the bookmarks
-      // page's `post.list` entry — threads, and search results), so every
+      // page's post-list entry — threads, and search results), so every
       // cached copy of the post flips together.
       onMutate: (): BookmarkContext => {
         const snapshot = beginPostPatch(queryClient, postId, SNAPSHOT_SCOPE, (post) => {

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
-import { orpc, type Post, type PostListPage, type SearchPostsPage, type Thread } from "@/lib/orpc";
-import { postListQueryOptions, searchPostsQueryOptions } from "@/lib/query-definitions";
+import type { Post, PostListPage, SearchPostsPage, Thread } from "@/lib/orpc";
+import {
+  postListQueryKeyPrefix,
+  postListQueryOptions,
+  searchPostsQueryOptions,
+  threadQueryKeyPrefix,
+} from "@/lib/query-definitions";
 import {
   readCachedPost,
   removePostFromBookmarksFeed,
@@ -127,15 +132,16 @@ describe("post-cache", () => {
       const other = makePost({ id: "other-1" });
 
       // Home timeline: the global feed passes no `feed` input key at all.
-      const homeKey = orpc.post.list.key({ input: { limit: 20 } });
+      const homeKey = [...postListQueryKeyPrefix, { limit: 20 }];
       // The post's author's own profile feed.
-      const authorFeedKey = orpc.post.list.key({
-        input: { limit: 20, authorId: "author-1", includeReplies: true },
-      });
+      const authorFeedKey = [
+        ...postListQueryKeyPrefix,
+        { limit: 20, authorId: "author-1", includeReplies: true },
+      ];
       // The reply list under whatever this post replies to.
-      const replyListKey = orpc.post.list.key({ input: { limit: 20, parentId: "parent-1" } });
+      const replyListKey = [...postListQueryKeyPrefix, { limit: 20, parentId: "parent-1" }];
       // An unrelated feed entry that must stay untouched.
-      const unrelatedKey = orpc.post.list.key({ input: { limit: 20, authorId: "someone-else" } });
+      const unrelatedKey = [...postListQueryKeyPrefix, { limit: 20, authorId: "someone-else" }];
 
       queryClient.setQueryData(homeKey, feedPage([target]));
       queryClient.setQueryData(authorFeedKey, feedPage([target]));
@@ -187,7 +193,7 @@ describe("post-cache", () => {
         parentId: directReply.id,
         likeCount: 2,
       });
-      const key = orpc.post.list.key({ input: { limit: 20, parentId: "focused-1" } });
+      const key = [...postListQueryKeyPrefix, { limit: 20, parentId: "focused-1" }];
       queryClient.setQueryData(key, replyPage(directReply, continuation));
 
       updatePostEverywhere(queryClient, continuation.id, (post) => ({
@@ -207,7 +213,7 @@ describe("post-cache", () => {
     it("leaves a ranked page's snapshot block untouched while reconciling a like in place", () => {
       const queryClient = new QueryClient();
       const target = makePost({ id: "ranked-1", likeCount: 3, viewerHasLiked: false });
-      const key = orpc.post.list.key({ input: { limit: 20, feed: "discover", ranked: true } });
+      const key = [...postListQueryKeyPrefix, { limit: 20, feed: "discover", ranked: true }];
       const ranking = {
         snapshotId: "snapshot-1",
         expiresAt: new Date("2026-09-07T00:00:00.000Z").toISOString(),
@@ -236,7 +242,7 @@ describe("post-cache", () => {
       const reply = makePost({ id: "reply-1", likeCount: 0, parentId: "shared-1" });
 
       // Thread A: "shared-1" is the focused post.
-      const focusedThreadKey = orpc.post.thread.key({ input: { postId: "shared-1" } });
+      const focusedThreadKey = [...threadQueryKeyPrefix, "shared-1"];
       queryClient.setQueryData<Thread>(focusedThreadKey, {
         post: shared,
         ancestors: [],
@@ -245,7 +251,7 @@ describe("post-cache", () => {
       });
 
       // Thread B: "shared-1" shows up as an ancestor of a different focused post.
-      const replyThreadKey = orpc.post.thread.key({ input: { postId: "reply-1" } });
+      const replyThreadKey = [...threadQueryKeyPrefix, "reply-1"];
       queryClient.setQueryData<Thread>(replyThreadKey, {
         post: reply,
         ancestors: [shared],
@@ -280,7 +286,7 @@ describe("post-cache", () => {
     it("finds a post that exists only in a thread cache and in no feed", () => {
       const queryClient = new QueryClient();
       const post = makePost({ id: "cold-1" });
-      const key = orpc.post.thread.key({ input: { postId: "cold-1" } });
+      const key = [...threadQueryKeyPrefix, "cold-1"];
       queryClient.setQueryData<Thread>(key, {
         post,
         ancestors: [],
@@ -294,7 +300,7 @@ describe("post-cache", () => {
     it("returns undefined for an id that isn't cached anywhere", () => {
       const queryClient = new QueryClient();
       queryClient.setQueryData(
-        orpc.post.list.key({ input: { limit: 20 } }),
+        [...postListQueryKeyPrefix, { limit: 20 }],
         feedPage([makePost({ id: "known-1" })]),
       );
 
@@ -319,7 +325,7 @@ describe("post-cache", () => {
       const directReply = makePost({ id: "direct-only-1" });
       const continuation = makePost({ id: "embedded-only-1", parentId: directReply.id });
       queryClient.setQueryData(
-        orpc.post.list.key({ input: { limit: 20, parentId: "focused-1" } }),
+        [...postListQueryKeyPrefix, { limit: 20, parentId: "focused-1" }],
         replyPage(directReply, continuation),
       );
 
@@ -332,10 +338,10 @@ describe("post-cache", () => {
       // any data. `getQueriesData` then returns `[key, undefined]`, and every
       // reader here has to survive that rather than throwing on `data.pages`.
       queryClient.getQueryCache().build(queryClient, {
-        queryKey: orpc.post.list.key({ input: { limit: 20 } }),
+        queryKey: [...postListQueryKeyPrefix, { limit: 20 }],
       });
       queryClient.getQueryCache().build(queryClient, {
-        queryKey: orpc.post.thread.key({ input: { postId: "pending-1" } }),
+        queryKey: [...threadQueryKeyPrefix, "pending-1"],
       });
 
       expect(() => readCachedPost(queryClient, "pending-1")).not.toThrow();
@@ -354,7 +360,7 @@ describe("post-cache", () => {
       const authored = makePost({ id: "both-events-1", viewerHasLiked: true, likeCount: 8 });
       // Redacted first: as the newer event, it is also the first plain find.
       queryClient.setQueryData(
-        orpc.post.list.key({ input: { limit: 20 } }),
+        [...postListQueryKeyPrefix, { limit: 20 }],
         feedPage([redactedRepostEvent(authored), authored]),
       );
 
@@ -364,7 +370,7 @@ describe("post-cache", () => {
     it("still returns the redacted copy when it is the only one cached", () => {
       const queryClient = new QueryClient();
       const redacted = redactedRepostEvent(makePost({ id: "redacted-only-1" }));
-      queryClient.setQueryData(orpc.post.list.key({ input: { limit: 20 } }), feedPage([redacted]));
+      queryClient.setQueryData([...postListQueryKeyPrefix, { limit: 20 }], feedPage([redacted]));
 
       expect(readCachedPost(queryClient, "redacted-only-1")).toEqual(redacted);
     });
@@ -374,8 +380,8 @@ describe("post-cache", () => {
     it("restorePosts undoes an updatePostEverywhere edit", () => {
       const queryClient = new QueryClient();
       const post = makePost({ id: "round-trip-1", likeCount: 5, viewerHasLiked: false });
-      const feedKey = orpc.post.list.key({ input: { limit: 20 } });
-      const threadKey = orpc.post.thread.key({ input: { postId: "round-trip-1" } });
+      const feedKey = [...postListQueryKeyPrefix, { limit: 20 }];
+      const threadKey = [...threadQueryKeyPrefix, "round-trip-1"];
 
       queryClient.setQueryData(feedKey, feedPage([post]));
       queryClient.setQueryData<Thread>(threadKey, {
@@ -423,7 +429,7 @@ describe("post-cache", () => {
           repostedAt: new Date("2026-01-02T00:00:00.000Z"),
         },
       });
-      const feedKey = orpc.post.list.key({ input: { limit: 20 } });
+      const feedKey = [...postListQueryKeyPrefix, { limit: 20 }];
       queryClient.setQueryData(feedKey, feedPage([authored, reposted]));
 
       const snapshot = snapshotPosts(queryClient, authored.id, "like");
@@ -451,7 +457,7 @@ describe("post-cache", () => {
       const queryClient = new QueryClient();
       const authored = makePost({ id: "split-events-1", content: "the words", likeCount: 5 });
       const redacted = redactedRepostEvent(authored);
-      const feedKey = orpc.post.list.key({ input: { limit: 20 } });
+      const feedKey = [...postListQueryKeyPrefix, { limit: 20 }];
       queryClient.setQueryData(feedKey, feedPage([redacted, authored]));
 
       // The snapshot prefers the available copy (see `readCachedPost`).
@@ -486,7 +492,7 @@ describe("post-cache", () => {
     it("restorePosts does not write a redacted snapshot into an authored copy of the same post", () => {
       const queryClient = new QueryClient();
       const redacted = redactedRepostEvent(makePost({ id: "split-events-2" }));
-      const homeKey = orpc.post.list.key({ input: { limit: 20 } });
+      const homeKey = [...postListQueryKeyPrefix, { limit: 20 }];
       queryClient.setQueryData(homeKey, feedPage([redacted]));
 
       // The snapshot necessarily came from the redacted copy — the only one
@@ -502,7 +508,7 @@ describe("post-cache", () => {
       // An authored event for the same post then lands in another cached
       // feed — a page fetched before the author became hidden.
       const authored = makePost({ id: "split-events-2", content: "the words", likeCount: 5 });
-      const authorFeedKey = orpc.post.list.key({ input: { limit: 20, authorId: "author-1" } });
+      const authorFeedKey = [...postListQueryKeyPrefix, { limit: 20, authorId: "author-1" }];
       queryClient.setQueryData(authorFeedKey, feedPage([authored]));
 
       restorePosts(queryClient, snapshot!);
@@ -559,7 +565,7 @@ describe("post-cache", () => {
       const queryClient = new QueryClient();
       const postA = makePost({ id: "post-a", likeCount: 5, viewerHasLiked: false });
       const postB = makePost({ id: "post-b", likeCount: 10, viewerHasLiked: false });
-      const feedKey = orpc.post.list.key({ input: { limit: 20 } });
+      const feedKey = [...postListQueryKeyPrefix, { limit: 20 }];
       queryClient.setQueryData(feedKey, feedPage([postA, postB]));
 
       // Like A: snapshot, then optimistic patch.
@@ -603,7 +609,7 @@ describe("post-cache", () => {
         viewerHasLiked: false,
         viewerHasBookmarked: false,
       });
-      const feedKey = orpc.post.list.key({ input: { limit: 20 } });
+      const feedKey = [...postListQueryKeyPrefix, { limit: 20 }];
       queryClient.setQueryData(feedKey, feedPage([post]));
 
       // Like: snapshot (bookmark state happens to be false), then patch.
@@ -640,7 +646,7 @@ describe("post-cache", () => {
         viewerHasLiked: false,
         viewerHasBookmarked: false,
       });
-      const feedKey = orpc.post.list.key({ input: { limit: 20 } });
+      const feedKey = [...postListQueryKeyPrefix, { limit: 20 }];
       queryClient.setQueryData(feedKey, feedPage([post]));
 
       const bookmarkSnapshot = snapshotPosts(queryClient, "interleaved-2", "bookmark");
@@ -679,11 +685,12 @@ describe("post-cache", () => {
       // discriminator the bare `.key()` form lacks, and the removal matches
       // exactly the key the bookmarks page's atom registers.
       const bookmarksKey = postListQueryOptions({ feed: "bookmarks" }).queryKey;
-      const homeKey = orpc.post.list.key({ input: { limit: 20 } });
-      const authorKey = orpc.post.list.key({
-        input: { limit: 20, authorId: "author-1", includeReplies: true },
-      });
-      const followingKey = orpc.post.list.key({ input: { limit: 20, feed: "following" } });
+      const homeKey = [...postListQueryKeyPrefix, { limit: 20 }];
+      const authorKey = [
+        ...postListQueryKeyPrefix,
+        { limit: 20, authorId: "author-1", includeReplies: true },
+      ];
+      const followingKey = [...postListQueryKeyPrefix, { limit: 20, feed: "following" }];
       const searchKey = searchPostsQueryOptions("hello").queryKey;
 
       queryClient.setQueryData(bookmarksKey, {

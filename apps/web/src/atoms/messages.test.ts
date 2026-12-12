@@ -1,25 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const fakeClient = {
-  message: {
-    send: vi.fn(),
-    conversations: vi.fn(),
-    requests: vi.fn(),
-    thread: vi.fn(),
-    unreadCount: vi.fn(),
-    markRead: vi.fn(),
-    accept: vi.fn(),
-    decline: vi.fn(),
-    hide: vi.fn(),
-    deleteMessage: vi.fn(),
-    conversationWith: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
-
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc, orpc } from "@/lib/orpc";
+import { installTestRestFetch } from "@/api/rest-client";
 import {
   acceptRequestAtom,
   declineRequestAtom,
@@ -33,8 +14,39 @@ import { setTestSession, signedInSession, signedOutSession } from "@/test/auth-f
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
 import { sessionAtom } from "@/atoms/session";
 import { store as singletonStore } from "@/lib/store";
-import { messagesUnreadQueryOptions } from "@/lib/query-definitions";
-import type { ConversationItem, MessageItem, SentMessage } from "@/lib/orpc";
+import {
+  conversationsQueryOptions,
+  messageRequestsQueryOptions,
+  messageThreadQueryOptions,
+  messagesUnreadQueryOptions,
+} from "@/lib/query-definitions";
+import type { SendMessage200 } from "@/api/generated/model";
+import type { ConversationItem, MessageItem } from "@/lib/orpc";
+
+// The message calls are REST (plan 005 area 6): the transport seam answers
+// the generated operations, so each mock sees the real method, path and body.
+const api = {
+  send: vi.fn<(body: FormData) => Promise<object>>(),
+  deleteMessage: vi.fn<() => Promise<object>>(),
+  markRead: vi.fn<() => Promise<object>>(),
+  hide: vi.fn<() => Promise<object>>(),
+  accept: vi.fn<() => Promise<object>>(),
+  decline: vi.fn<() => Promise<object>>(),
+};
+
+installTestRestFetch((url: string, options: RequestInit = {}) => {
+  const method = options.method ?? "GET";
+  if (method === "POST" && url === "/api/v1/messages") {
+    // SAFETY: `sendMessage` always posts a FormData body.
+    return api.send(options.body as FormData);
+  }
+  if (method === "DELETE" && url.startsWith("/api/v1/messages/")) return api.deleteMessage();
+  if (method === "PUT" && url.endsWith("/read-cursor")) return api.markRead();
+  if (method === "DELETE" && url.startsWith("/api/v1/conversations/")) return api.hide();
+  if (method === "PUT" && url.endsWith("/accept")) return api.accept();
+  if (method === "DELETE" && url.startsWith("/api/v1/message-requests/")) return api.decline();
+  throw new Error(`Unexpected request ${method} ${url}`);
+});
 
 /**
  * The private-message cache contracts (issue #408): optimistic send with
@@ -59,9 +71,21 @@ function makeMessage(overrides: Partial<MessageItem> = {}): ThreadItem {
   };
 }
 
+function threadPage(conversationId: string, items: ThreadItem[]) {
+  return {
+    conversationId,
+    lastReadAt: null,
+    hidden: false,
+    group: null,
+    user: null,
+    items,
+    nextCursor: null,
+  };
+}
+
 function seedThread(conversationId: string, items: ThreadItem[]) {
-  singletonQueryClient.setQueryData(orpc.message.thread.key({ input: { conversationId } }), {
-    pages: [{ items, nextCursor: null }],
+  singletonQueryClient.setQueryData(messageThreadQueryOptions(conversationId).queryKey, {
+    pages: [threadPage(conversationId, items)],
     pageParams: [undefined],
   });
 }
@@ -69,7 +93,7 @@ function seedThread(conversationId: string, items: ThreadItem[]) {
 function threadItems(conversationId: string): ThreadItem[] {
   // SAFETY: the shape seedThread wrote — read back through the same key.
   const cache = singletonQueryClient.getQueryData(
-    orpc.message.thread.key({ input: { conversationId } }),
+    messageThreadQueryOptions(conversationId).queryKey,
   ) as {
     pages: Array<{ items: ThreadItem[] }>;
   };
@@ -82,12 +106,12 @@ beforeEach(() => {
   // (see its onMount); without this, the mutation atoms read a stale
   // viewer id and their optimistic halves never run.
   unsubscribeSession = singletonStore.sub(sessionAtom, () => {});
-  fakeClient.message.send.mockReset();
-  fakeClient.message.deleteMessage.mockReset();
-  fakeClient.message.markRead.mockReset();
-  fakeClient.message.hide.mockReset();
-  fakeClient.message.accept.mockReset();
-  fakeClient.message.decline.mockReset();
+  api.send.mockReset();
+  api.deleteMessage.mockReset();
+  api.markRead.mockReset();
+  api.hide.mockReset();
+  api.accept.mockReset();
+  api.decline.mockReset();
 });
 
 afterEach(() => {
@@ -109,7 +133,7 @@ it("an optimistic send appends, rolls back on refusal, and reconciles — touchi
 
   // Refusal first: the optimistic row must disappear again, and c-2 must
   // never have received one.
-  fakeClient.message.send.mockRejectedValueOnce(new Error("NOT_FOUND"));
+  api.send.mockRejectedValueOnce(new Error("NOT_FOUND"));
   const failing = singletonStore.get(sendMessageAtom);
   await expect(
     failing.mutateAsync({ recipientId: OTHER, body: "doomed", conversationId: "c-1" }),
@@ -119,15 +143,15 @@ it("an optimistic send appends, rolls back on refusal, and reconciles — touchi
 
   // Then success: the pending row is REPLACED by the server's row, not
   // duplicated beside it — and only in c-1.
-  const sent: SentMessage = {
+  const sent: SendMessage200 = {
     id: "server-row",
     conversationId: "c-1",
     senderId: VIEWER,
-    createdAt: new Date(),
+    createdAt: new Date().toISOString(),
     body: "hello",
     attachments: [],
   };
-  fakeClient.message.send.mockResolvedValueOnce(sent);
+  api.send.mockResolvedValueOnce(sent);
   const sending = singletonStore.get(sendMessageAtom);
   await sending.mutateAsync({ recipientId: OTHER, body: "hello", conversationId: "c-1" });
 
@@ -140,7 +164,7 @@ it("an optimistic send appends, rolls back on refusal, and reconciles — touchi
 it("a refused send removes only its own optimistic row, keeping a message that arrived while it was in flight", async () => {
   seedThread("c-1", [makeMessage({ id: "kept" })]);
   let refuse: (error: Error) => void = () => {};
-  fakeClient.message.send.mockReturnValueOnce(
+  api.send.mockReturnValueOnce(
     new Promise((_resolve, reject) => {
       refuse = reject;
     }),
@@ -152,14 +176,9 @@ it("a refused send removes only its own optimistic row, keeping a message that a
   await vi.waitFor(() => expect(threadItems("c-1").some((item) => item.pending)).toBe(true));
 
   // The other participant's message lands (SSE refetch) before the send fails.
-  const key = orpc.message.thread.key({ input: { conversationId: "c-1" } });
+  const key = messageThreadQueryOptions("c-1").queryKey;
   singletonQueryClient.setQueryData(key, {
-    pages: [
-      {
-        items: [makeMessage({ id: "arrived" }), ...threadItems("c-1")],
-        nextCursor: null,
-      },
-    ],
+    pages: [threadPage("c-1", [makeMessage({ id: "arrived" }), ...threadItems("c-1")])],
     pageParams: [undefined],
   });
   refuse(new Error("NOT_FOUND"));
@@ -172,7 +191,7 @@ it("a refused delete restores only its own message, leaving other cached threads
   seedThread("c-a", [makeMessage({ id: "mine", senderId: VIEWER, body: "words" })]);
   seedThread("c-b", [makeMessage({ id: "b-1" })]);
   let refuse: (error: Error) => void = () => {};
-  fakeClient.message.deleteMessage.mockReturnValueOnce(
+  api.deleteMessage.mockReturnValueOnce(
     new Promise((_resolve, reject) => {
       refuse = reject;
     }),
@@ -192,19 +211,19 @@ it("a refused delete restores only its own message, leaving other cached threads
 
 it("reconciliation is idempotent when the SSE-driven refetch lands the message before the send response", async () => {
   seedThread("c-1", [makeMessage({ id: "older" })]);
-  const sent: SentMessage = {
+  const sent: SendMessage200 = {
     id: "server-row",
     conversationId: "c-1",
     senderId: VIEWER,
-    createdAt: new Date(),
+    createdAt: new Date().toISOString(),
     body: "hello",
     attachments: [],
   };
   // The server publishes the push before responding; the hook refetches and
   // the committed row is in the cache by the time onSuccess runs.
-  let resolveSend: (value: SentMessage) => void = () => {};
-  fakeClient.message.send.mockReturnValueOnce(
-    new Promise<SentMessage>((resolve) => {
+  let resolveSend: (value: SendMessage200) => void = () => {};
+  api.send.mockReturnValueOnce(
+    new Promise<SendMessage200>((resolve) => {
       resolveSend = resolve;
     }),
   );
@@ -219,7 +238,10 @@ it("reconciliation is idempotent when the SSE-driven refetch lands the message b
   });
   // The refetched row carries the full thread-item shape (tombstone field
   // included), exactly as the server would return it.
-  seedThread("c-1", [{ ...sent, senderName: "Sender", deletedAt: null }, ...threadItems("c-1")]);
+  seedThread("c-1", [
+    { ...sent, createdAt: new Date(sent.createdAt), senderName: "Sender", deletedAt: null },
+    ...threadItems("c-1"),
+  ]);
   resolveSend(sent);
   await pending;
 
@@ -235,11 +257,11 @@ it("a media send rides the wire shape and shows its kind optimistically until th
   const image = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "photo.png", {
     type: "image/png",
   });
-  const sent: SentMessage = {
+  const sent: SendMessage200 = {
     id: "server-row",
     conversationId: "c-1",
     senderId: VIEWER,
-    createdAt: new Date(),
+    createdAt: new Date().toISOString(),
     body: "",
     attachments: [
       {
@@ -256,7 +278,7 @@ it("a media send rides the wire shape and shows its kind optimistically until th
       },
     ],
   };
-  fakeClient.message.send.mockResolvedValueOnce(sent);
+  api.send.mockResolvedValueOnce(sent);
 
   const sending = singletonStore.get(sendMessageAtom);
   const inFlight = sending.mutateAsync({
@@ -277,16 +299,11 @@ it("a media send rides the wire shape and shows its kind optimistically until th
 
   await inFlight;
   // The server row replaces the placeholder with real attachments, and the
-  // wire input arrived as the procedure declares it (voice File + its own
-  // duration field, not a wrapper object).
-  expect(fakeClient.message.send).toHaveBeenCalledWith(
-    expect.objectContaining({
-      images: [image],
-      voice: voiceFile,
-      voiceDurationMs: 4200,
-    }),
-    expect.anything(),
-  );
+  // multipart form carries the files and the duration as their own parts.
+  const form = api.send.mock.calls[0][0];
+  expect(form.getAll("images")).toEqual([image]);
+  expect(form.get("voice")).toEqual(voiceFile);
+  expect(form.get("voiceDurationMs")).toBe("4200");
   const items = threadItems("c-1");
   expect(items[0].pending).toBeUndefined();
   expect(items[0].pendingMedia).toBeUndefined();
@@ -297,16 +314,16 @@ it("deleting the caller's own message tombstones it optimistically and restores 
   const row = makeMessage({ id: "regrettable", senderId: VIEWER, body: "words" });
   seedThread("c-1", [row]);
 
-  fakeClient.message.deleteMessage.mockRejectedValueOnce(new Error("refused"));
+  api.deleteMessage.mockRejectedValueOnce(new Error("refused"));
   const failing = singletonStore.get(deleteMessageAtom);
   await expect(failing.mutateAsync({ messageId: "regrettable" })).rejects.toThrow("refused");
   expect(threadItems("c-1")[0].body).toBe("words");
   expect(threadItems("c-1")[0].deletedAt).toBeNull();
 
-  fakeClient.message.deleteMessage.mockResolvedValueOnce({
+  api.deleteMessage.mockResolvedValueOnce({
     id: "regrettable",
     conversationId: "c-1",
-    deletedAt: new Date(),
+    deletedAt: new Date().toISOString(),
   });
   const removing = singletonStore.get(deleteMessageAtom);
   await removing.mutateAsync({ messageId: "regrettable" });
@@ -319,7 +336,7 @@ it("a late failed delete cannot restore the previous viewer's plaintext after lo
     makeMessage({ id: "private-message", senderId: VIEWER, body: "previous-viewer-plaintext" }),
   ]);
   let rejectDeletion: (reason: Error) => void = () => {};
-  fakeClient.message.deleteMessage.mockReturnValueOnce(
+  api.deleteMessage.mockReturnValueOnce(
     new Promise<never>((_resolve, reject) => {
       rejectDeletion = reject;
     }),
@@ -340,9 +357,7 @@ it("a late failed delete cannot restore the previous viewer's plaintext after lo
   await result;
 
   expect(
-    singletonQueryClient.getQueryData(
-      orpc.message.thread.key({ input: { conversationId: "c-private" } }),
-    ),
+    singletonQueryClient.getQueryData(messageThreadQueryOptions("c-private").queryKey),
   ).toBeUndefined();
   expect(threadItems("c-current")[0].body).toBe("current-viewer-message");
 });
@@ -350,11 +365,18 @@ it("a late failed delete cannot restore the previous viewer's plaintext after lo
 it.each(["accept", "decline"] as const)(
   "a late failed %s cannot overwrite the next viewer's message requests (issue #408)",
   async (action) => {
-    const key = orpc.message.requests.key();
+    const key = messageRequestsQueryOptions().queryKey;
     const row = {
       conversationId: "c-private",
       lastMessageAt: new Date(),
-      lastMessage: { senderId: OTHER, body: "hi", createdAt: new Date() },
+      lastMessage: {
+        conversationId: "c-1",
+        senderId: OTHER,
+        body: "hi",
+        mediaKind: null,
+        createdAt: new Date(),
+      },
+      group: null,
       user: { id: OTHER, name: "Other", username: "other", displayUsername: "Other", image: null },
     };
     singletonQueryClient.setQueryData(key, {
@@ -362,7 +384,7 @@ it.each(["accept", "decline"] as const)(
       pageParams: [undefined],
     });
     let rejectRequest: (reason: Error) => void = () => {};
-    fakeClient.message[action].mockReturnValueOnce(
+    api[action].mockReturnValueOnce(
       new Promise<never>((_resolve, reject) => {
         rejectRequest = reject;
       }),
@@ -410,18 +432,18 @@ it("markRead patches the inbox row's unread count from the mutation's answer", a
     },
     user: { id: OTHER, name: "Other", username: "other", displayUsername: "Other", image: null },
   };
-  singletonQueryClient.setQueryData(orpc.message.conversations.key(), {
+  singletonQueryClient.setQueryData(conversationsQueryOptions().queryKey, {
     pages: [{ items: [row], nextCursor: null }],
     pageParams: [undefined],
   });
   const cursor = new Date();
-  fakeClient.message.markRead.mockResolvedValue({ lastReadAt: cursor, advanced: true });
+  api.markRead.mockResolvedValue({ lastReadAt: cursor.toISOString(), advanced: true });
 
   const marking = singletonStore.get(markThreadReadAtom);
   await marking.mutateAsync({ conversationId: "c-1", lastSeenMessageId: "m-1" });
 
   // SAFETY: the shape seeded above — read back through the same key.
-  const cache = singletonQueryClient.getQueryData(orpc.message.conversations.key()) as {
+  const cache = singletonQueryClient.getQueryData(conversationsQueryOptions().queryKey) as {
     pages: Array<{ items: ConversationItem[] }>;
   };
   expect(cache.pages[0].items[0].unreadCount).toBe(0);
@@ -431,7 +453,7 @@ it("markRead patches the inbox row's unread count from the mutation's answer", a
 it.each(["markRead", "hide"] as const)(
   "a late successful %s leaves the next viewer's inbox unchanged (issue #408)",
   async (action) => {
-    const key = orpc.message.conversations.key();
+    const key = conversationsQueryOptions().queryKey;
     const row: ConversationItem = {
       group: null,
       conversationId: "c-shared",
@@ -453,12 +475,12 @@ it.each(["markRead", "hide"] as const)(
     const started = new Promise<void>((resolve) => {
       markStarted = resolve;
     });
-    type Response = { conversationId: string } | { lastReadAt: Date | null; advanced: boolean };
+    type Response = { conversationId: string } | { lastReadAt: string | null; advanced: boolean };
     let resolveResponse: (value: Response) => void = () => {};
     const response = new Promise<Response>((resolve) => {
       resolveResponse = resolve;
     });
-    fakeClient.message[action].mockImplementationOnce(() => {
+    api[action].mockImplementationOnce(() => {
       markStarted();
       return response;
     });
@@ -479,7 +501,7 @@ it.each(["markRead", "hide"] as const)(
     singletonQueryClient.setQueryData(key, cache);
     resolveResponse(
       action === "markRead"
-        ? { lastReadAt: new Date(), advanced: true }
+        ? { lastReadAt: new Date().toISOString(), advanced: true }
         : { conversationId: row.conversationId },
     );
     await pending;
@@ -492,29 +514,36 @@ it("accepting a request removes its row from the requests feed and restores it o
   const row = {
     conversationId: "c-1",
     lastMessageAt: new Date(),
-    lastMessage: { senderId: OTHER, body: "hi", createdAt: new Date() },
+    lastMessage: {
+      conversationId: "c-1",
+      senderId: OTHER,
+      body: "hi",
+      mediaKind: null,
+      createdAt: new Date(),
+    },
+    group: null,
     user: { id: OTHER, name: "Other", username: "other", displayUsername: "Other", image: null },
   };
-  singletonQueryClient.setQueryData(orpc.message.requests.key(), {
+  singletonQueryClient.setQueryData(messageRequestsQueryOptions().queryKey, {
     pages: [{ items: [row], nextCursor: null }],
     pageParams: [undefined],
   });
 
-  fakeClient.message.accept.mockRejectedValueOnce(new Error("refused"));
+  api.accept.mockRejectedValueOnce(new Error("refused"));
   const failing = singletonStore.get(acceptRequestAtom);
   await expect(failing.mutateAsync({ conversationId: "c-1" })).rejects.toThrow("refused");
   // SAFETY: the shape seeded above — read back through the same key.
-  let cache = singletonQueryClient.getQueryData(orpc.message.requests.key()) as {
+  let cache = singletonQueryClient.getQueryData(messageRequestsQueryOptions().queryKey) as {
     pages: Array<{ items: unknown[] }>;
   };
   expect(cache.pages[0].items).toHaveLength(1);
 
-  fakeClient.message.accept.mockResolvedValueOnce({ conversationId: "c-1" });
+  api.accept.mockResolvedValueOnce({ conversationId: "c-1" });
   const invalidateSpy = vi.spyOn(singletonQueryClient, "invalidateQueries");
   const accepting = singletonStore.get(acceptRequestAtom);
   await accepting.mutateAsync({ conversationId: "c-1" });
   // SAFETY: same key, same shape as the read above.
-  cache = singletonQueryClient.getQueryData(orpc.message.requests.key()) as {
+  cache = singletonQueryClient.getQueryData(messageRequestsQueryOptions().queryKey) as {
     pages: Array<{ items: unknown[] }>;
   };
   expect(cache.pages[0].items).toHaveLength(0);
@@ -530,7 +559,7 @@ it("a refused send cannot restore a group snapshot after membership was revoked"
   const { revokeMessageAccess } = await import("./messages");
   seedThread("removed", [makeMessage()]);
   let refuse: (error: Error) => void = () => {};
-  fakeClient.message.send.mockReturnValueOnce(
+  api.send.mockReturnValueOnce(
     new Promise((_resolve, reject) => {
       refuse = reject;
     }),
@@ -542,13 +571,11 @@ it("a refused send cannot restore a group snapshot after membership was revoked"
   await vi.waitFor(() => expect(threadItems("removed").some((item) => item.pending)).toBe(true));
   revokeMessageAccess();
   await singletonQueryClient.resetQueries({
-    queryKey: orpc.message.thread.key({ input: { conversationId: "removed" } }),
+    queryKey: messageThreadQueryOptions("removed").queryKey,
   });
   refuse(new Error("Removed"));
   await result;
   expect(
-    singletonQueryClient.getQueryData(
-      orpc.message.thread.key({ input: { conversationId: "removed" } }),
-    ),
+    singletonQueryClient.getQueryData(messageThreadQueryOptions("removed").queryKey),
   ).toBeUndefined();
 });

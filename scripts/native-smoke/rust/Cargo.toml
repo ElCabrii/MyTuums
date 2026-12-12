@@ -1,0 +1,8 @@
+[package]
+name = "smoke"
+version = "0.0.0"
+edition = "2021"
+
+# /repo is where scripts/generate-native-clients.sh mounts the checkout.
+[dependencies]
+mytuums_client = { path = "/repo/clients/rust" }

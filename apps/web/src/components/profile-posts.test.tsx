@@ -11,15 +11,16 @@ import { setTestSession, signedInSession } from "@/test/auth-fixture";
 import { m } from "@/paraglide/messages.js";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { installTestOrpc } from "@/lib/orpc";
+import { installPostRest, postListReads } from "@/test/post-rest";
 
 const fakeClient = {
   video: { pending: vi.fn().mockResolvedValue([]), cancel: vi.fn() },
   user: { byUsername: vi.fn() },
-  post: { list: vi.fn(), create: vi.fn() },
   search: { typeahead: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+installPostRest();
 
 /**
  * A store pre-seeded with a complete session for the given viewer. Product
@@ -95,7 +96,7 @@ describe("ProfilePosts", () => {
 
     expect(screen.getByPlaceholderText(m.post_placeholder())).toBeInTheDocument();
     expect(screen.getByText(m.profile_own_empty())).toBeInTheDocument();
-    expect(fakeClient.post.list).not.toHaveBeenCalled();
+    expect(postListReads.flatMap((read) => read.mock.calls)).toEqual([]);
   });
 
   it("hides the composer and uses handle-specific copy for another profile", async () => {
@@ -121,7 +122,7 @@ describe("ProfilePosts", () => {
 
     expect(screen.queryByPlaceholderText(m.post_placeholder())).not.toBeInTheDocument();
     expect(screen.getByText(m.profile_empty({ handle: "other" }))).toBeInTheDocument();
-    expect(fakeClient.post.list).not.toHaveBeenCalled();
+    expect(postListReads.flatMap((read) => read.mock.calls)).toEqual([]);
   });
 
   it("switches to a shareable replies view, changes the feed atom, and hides the composer", async () => {

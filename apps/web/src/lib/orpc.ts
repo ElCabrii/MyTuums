@@ -15,13 +15,20 @@ import type {
   FollowListUser,
   FollowRequestItem,
   FollowRequestPage,
+  ConversationItem,
+  ConversationListPage,
   Me,
+  MessageItem,
+  MessageRequestItem,
+  MessageRequestPage,
+  MessageThread,
   NotificationItem,
   NotificationListPage,
   ProfileData,
   SearchPostsPage,
   SearchTypeahead,
   SearchUsersPage,
+  SentMessage,
 } from "@/api/rest-dates";
 
 // In dev, Vite proxies /rpc -> http://localhost:3001/rpc; in prod the server
@@ -147,22 +154,23 @@ export type BlockedUser = Awaited<
  */
 export type { NotificationItem, NotificationListPage };
 
-/** One page of `message.conversations` — the viewer's active inbox, newest activity first. */
-export type ConversationListPage = Awaited<ReturnType<typeof client.message.conversations>>;
-/** One inbox row: the other user, the last-message preview, and the unread flag. */
-export type ConversationItem = ConversationListPage["items"][number];
-/** One page of `message.requests` — pending first contact from non-followers. */
-export type MessageRequestPage = Awaited<ReturnType<typeof client.message.requests>>;
-/** One message-request row: the sender and their latest message's preview. */
-export type MessageRequestItem = MessageRequestPage["items"][number];
-/** The `message.thread` payload: the other user, the read cursor, and the messages. */
-export type MessageThread = Awaited<ReturnType<typeof client.message.thread>>;
-/** One message in a thread; `body` is null on a sender's tombstone. */
-export type MessageItem = MessageThread["items"][number];
+/**
+ * The private-message payloads, REST since plan 005 area 6 with their dates
+ * hydrated by `src/api/rest-dates.ts`: inbox rows, request rows, a thread
+ * page (`body` is null on a sender's tombstone) and a just-sent message.
+ */
+export type {
+  ConversationItem,
+  ConversationListPage,
+  MessageItem,
+  MessageRequestItem,
+  MessageRequestPage,
+  MessageThread,
+  SentMessage,
+};
+
 /** One attachment row of a thread message (image, voice note, or video). */
-export type MessageAttachment = NonNullable<MessageItem["attachments"]>[number];
-/** A stored message as `message.send` returns it — the optimistic row's authority. */
-export type SentMessage = Awaited<ReturnType<typeof client.message.send>>;
+export type MessageAttachment = MessageItem["attachments"][number];
 
 /**
  * A handle that doesn't exist won't start existing on the second attempt, and

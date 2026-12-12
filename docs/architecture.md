@@ -114,19 +114,19 @@ body limit trusts the declared length), the media key (read from the raw URL,
 never normalized) and the response headers (set by the outermost middleware, so
 errors, 404s, redirects and HEAD get them too).
 
-| Order | Match                          | Gate                                                                                                                                                                                                                                                                     |
-| ----- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                                                                                                                                                                                          |
-| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings Postgres                                                                                                                                                                                            |
-| 2     | normalized `/api/auth/admin/*` | always 404                                                                                                                                                                                                                                                               |
-| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                                                                                                                                                                                                    |
-| 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency                                                                                                                                                                        |
-| 5     | `/api/v1`                      | the REST surface (`packages/api/src/rest/server.ts`): same Access check, request scope and response headers as `/rpc`, and its `RPC_SMALL_BODY_BYTES` body admission (the multipart profile-image PUT and multipart `POST /api/v1/posts` share `/rpc`'s large-body path) |
-| 6     | `/media`                       | GET/HEAD, current per-key authorization                                                                                                                                                                                                                                  |
-| 7     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                                                                                                                    |
-| 8     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                                                                                                                                                                                             |
-| 9     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                                                                                                                                                                                                  |
-| 10    | missing/fault                  | private 404/500 with content-free event                                                                                                                                                                                                                                  |
+| Order | Match                          | Gate                                                                                                                                                                                                                                                                                     |
+| ----- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                                                                                                                                                                                                          |
+| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings Postgres                                                                                                                                                                                                            |
+| 2     | normalized `/api/auth/admin/*` | always 404                                                                                                                                                                                                                                                                               |
+| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                                                                                                                                                                                                                    |
+| 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency                                                                                                                                                                                        |
+| 5     | `/api/v1`                      | the REST surface (`packages/api/src/rest/server.ts`): same Access check, request scope and response headers as `/rpc`, and its `RPC_SMALL_BODY_BYTES` body admission (the multipart profile-image PUT, `POST /api/v1/posts`, and `POST /api/v1/messages` share `/rpc`'s large-body path) |
+| 6     | `/media`                       | GET/HEAD, current per-key authorization                                                                                                                                                                                                                                                  |
+| 7     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                                                                                                                                    |
+| 8     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                                                                                                                                                                                                             |
+| 9     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                                                                                                                                                                                                                  |
+| 10    | missing/fault                  | private 404/500 with content-free event                                                                                                                                                                                                                                                  |
 
 Media authorization runs before I/O and again before delivery; session-store
 failure denies media. Only the page shell retains its fail-open presentation
@@ -139,8 +139,8 @@ coverage are in [Worker context](../apps/server/worker/CONTEXT.md).
 shares `/rpc`'s Access check, request scope, response headers and
 `RPC_SMALL_BODY_BYTES` body admission, and deliberately sends no CORS
 `Access-Control-Allow-*` headers. Its large-body exceptions are the multipart
-profile-image upload (`PUT /api/v1/me/images/{kind}`) and multipart post creation
-(`POST /api/v1/posts`), which share `/rpc`'s session-gated large-body admission,
+profile-image upload (`PUT /api/v1/me/images/{kind}`), multipart post creation
+(`POST /api/v1/posts`), and multipart message send (`POST /api/v1/messages`), which share `/rpc`'s session-gated large-body admission,
 ceiling and one concurrency slot. The web app
 reaches it through the client generated from
 `packages/api/openapi.json`, whose one mutator sends cookies and turns the
@@ -174,6 +174,21 @@ The router's top-level groups:
 - `video` — native Stream begin/status/finish/cancel and author-only pending submissions
 - `message` — direct and group private messages: `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember`
 - `moderation` — reports, blocks, link-card purge, the queue and cases, the staff actions, the audit log, appeals
+- `me` — legacy caller's own account
+- `user` — legacy profile, images, follows and follow requests
+- `game` — legacy directory, detail and favorites
+- `search` — legacy typeahead, user and post search
+- `notification` — legacy inbox, unread count and read/delete operations
+- `push` — legacy subscription status, subscribe and unsubscribe
+
+The six legacy entries are a temporary compatibility bridge for tabs still
+running production bundle `c42a723`. The release client uses REST for those
+areas. The bridge preserves the old oRPC wire format (including multipart
+profile images), auth and rate limits; only `game.list` and `game.bySlug` are
+signed-out reads among the restored procedures. The existing Worker adapter and
+maintenance gate still apply. The service worker URL and push registration are
+unchanged. Retire the six entries and their maintenance classifications together
+once old tabs can safely refresh without losing unsaved work.
 
 There is deliberately no RPC-level health check; liveness and health are plain
 HTTP at `/live` and `/health`.
@@ -199,15 +214,16 @@ a component:
 - Every server-data atom wraps a typed query definition through
   `jotai-tanstack-query`: the oRPC utils for the RPC surface, and the client
   generated from `packages/api/openapi.json` (`apps/web/src/api/generated`, one
-  mutator in `apps/web/src/api/rest-client.ts`) for the games REST surface.
+  mutator in `apps/web/src/api/rest-client.ts`) for the REST surface (games,
+  search, notifications, account, follows, posts and feeds).
   `apps/web/src/atoms/post-feed.ts` is the house style.
 - Router-touching work (gates, redirects) lives in `apps/web/src/hooks`, never
   in an atom: importing the router from an atom creates a cycle through
   `main.tsx`.
 
-oRPC embeds the whole input object in query keys, so the conditional spreads in
-the feed and user-list atoms are what keep the global feed's key bare — and the
-optimistic like/follow sweeps in `apps/web/src/lib/post-cache.ts` match on
+The post-list query key embeds its whole input object, so the conditional
+spreads in `postListQueryOptions` are what keep the global feed's key bare — and
+the optimistic like/follow sweeps in `apps/web/src/lib/post-cache.ts` match on
 those exact prefixes.
 
 ## Auth and sessions

@@ -1,7 +1,6 @@
 import { atom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithInfiniteQuery, queryClientAtom } from "jotai-tanstack-query";
-import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { isSignedInAtom, sessionPendingAtom } from "@/atoms/session";
 import { protectedProductReadyAtom, publicReadReadyAtom } from "@/atoms/query-readiness";
 import { feedScopeAtom, type FeedScope } from "@/lib/feed-scope";
@@ -11,8 +10,6 @@ import {
   type PostFeedParams,
   type PostListScope,
 } from "@/lib/query-definitions";
-import { getPageRanking } from "@/lib/ranking";
-import type { PostListPage } from "@/lib/orpc";
 
 export type { PostFeedParams } from "@/lib/query-definitions";
 
@@ -93,23 +90,6 @@ export const decode = (key: string): PostFeedParams => {
 };
 
 /**
- * The browsing snapshot a ranked feed's cached first page pinned (issue
- * #305). Read at fetch time — never subscribed — so pinning never rebuilds
- * the options or forks the query key: focus and mutation invalidations keep
- * their rendered rows while the refetch resumes the same order in the
- * background. Once Refresh clears the pages there is no first page to read,
- * so the next fetch mints a fresh snapshot.
- */
-function cachedSnapshotId(
-  queryClient: QueryClient,
-  stableKey: readonly unknown[],
-): string | undefined {
-  const cached = queryClient.getQueryData<InfiniteData<PostListPage>>(stableKey);
-  const first = cached?.pages[0];
-  return first ? getPageRanking(first)?.snapshotId : undefined;
-}
-
-/**
  * One infinite-query atom per (feed scope, author) pair, shared by every
  * component that reads that pair — the same structural-dedup reasoning as
  * `profileAtomFamily`: two components building the same query key used to
@@ -122,15 +102,14 @@ function cachedSnapshotId(
  * splitting an in-progress "Load more" scroll-through. Cleanup happens at
  * sign-out instead, where nothing is mounted to split.
  *
- * Ranked feeds resume their snapshot through the live reader above: the
- * input builder sends the cached first page's snapshot on every fetch
- * (first page and cursor pages alike — the cursor carries the same id, and
- * the server refuses a mismatch rather than silently re-ranking), while the
- * query key stays snapshot-free so the optimistic sweeps keep matching on
- * their exact prefixes. Deliberately no `staleTime`: live counts and
- * visibility arrive through the same focus and mutation refetches every
- * other surface lives by, and each of those re-reads the pinned snapshot
- * instead of minting a new order.
+ * Ranked feeds resume their snapshot inside `postListQueryOptions`: its query
+ * function reads the cached first page's snapshot on every fetch (first page
+ * and cursor pages alike — the server refuses a mismatch rather than
+ * silently re-ranking), while the query key stays snapshot-free so the
+ * optimistic sweeps keep matching on their prefixes. Deliberately no
+ * `staleTime`: live counts and visibility arrive through the same focus and
+ * mutation refetches every other surface lives by, and each of those
+ * re-reads the pinned snapshot instead of minting a new order.
  */
 const postFeedFamily = atomFamily((key: string) =>
   atomWithInfiniteQuery((get) => {
@@ -139,13 +118,7 @@ const postFeedFamily = atomFamily((key: string) =>
     // Reply scopes are already normalized to unranked by postFeedAtom.
     const anonymousReplyList = Boolean(params.parentId) && params.feed !== "bookmarks";
     const ready = anonymousReplyList ? get(publicReadReadyAtom) : get(protectedProductReadyAtom);
-    if (!isRankableFeedParams(params)) return { ...postListQueryOptions(params), enabled: ready };
-    const queryClient = get(queryClientAtom);
-    const stableKey = postListQueryOptions(params).queryKey;
-    const aware = postListQueryOptions(params, {
-      getSnapshotId: () => cachedSnapshotId(queryClient, stableKey),
-    });
-    return { ...aware, queryKey: stableKey, enabled: ready };
+    return { ...postListQueryOptions(params), enabled: ready };
   }),
 );
 
@@ -190,7 +163,7 @@ export const postFeedKey = (p: PostFeedParams): string => {
  * query but never detaches the mounted observer, so nothing refetches until
  * some unrelated rerender rebuilds the options. `reset` destroys too —
  * which silently cancels the in-flight fetch (the retryer discards its late
- * resolution, and oRPC forwards the abort signal) so an old snapshot's
+ * resolution, and the request's abort signal is forwarded) so an old snapshot's
  * pages can never mix into the new order — then `refetchQueries(active)`
  * restarts the still-mounted observer on the same key. The intentional
  * skeleton between reset and first page is the explicit-refresh affordance,

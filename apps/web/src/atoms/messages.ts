@@ -6,15 +6,28 @@ import {
   atomWithQuery,
   queryClientAtom,
 } from "jotai-tanstack-query";
-import { orpc } from "@/lib/orpc";
 import { removeRows, restoreRows } from "@/lib/optimistic-rows";
 import type { ConversationItem, MessageItem, MessageRequestItem, SentMessage } from "@/lib/orpc";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { viewerIdAtom } from "@/atoms/session";
 import {
+  acceptMessageRequest,
+  declineMessageRequest,
+  deleteMessage,
+  hideConversation,
+  markConversationRead,
+  sendMessage,
+} from "@/api/generated/api";
+import type { DeleteMessage200 } from "@/api/generated/model";
+import { hydrateOptionalDate, hydrateSentMessage } from "@/api/rest-dates";
+import {
   conversationWithQueryOptions,
+  conversationsQueryKeyPrefix,
   conversationsQueryOptions,
+  isMessageThreadKey,
+  messageRequestsQueryKeyPrefix,
   messageRequestsQueryOptions,
+  messageThreadKeyPrefix,
   messageThreadQueryOptions,
   messagesUnreadQueryOptions,
 } from "@/lib/query-definitions";
@@ -225,7 +238,7 @@ function pendingMediaOf(variables: SendVariables): PendingMedia | undefined {
  * `thread.key()` would also hit.
  */
 function threadKeyOf(conversationId: string) {
-  return orpc.message.thread.key({ input: { conversationId } });
+  return messageThreadKeyPrefix(conversationId);
 }
 
 /**
@@ -251,7 +264,7 @@ export const sendMessageAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
 
   return {
-    ...orpc.message.send.mutationOptions(),
+    mutationFn: (variables) => sendMessage(variables).then(hydrateSentMessage),
     onMutate: ({ conversationId, body, ...media }) => {
       const viewerId = get(viewerIdAtom);
       if (!conversationId || !viewerId) return { viewerId };
@@ -338,7 +351,7 @@ export const sendMessageAtom = atomWithMutation<
             }
           : data,
       );
-      void queryClient.invalidateQueries({ queryKey: orpc.message.conversations.key() });
+      void queryClient.invalidateQueries({ queryKey: conversationsQueryKeyPrefix });
       void queryClient.invalidateQueries({ queryKey: messagesUnreadQueryOptions().queryKey });
     },
   };
@@ -355,7 +368,7 @@ interface DeleteMessageVariables {
  * tombstone can retire an unread message, which the client cannot derive.
  */
 export const deleteMessageAtom = atomWithMutation<
-  { id: string; conversationId: string; deletedAt: Date | null },
+  DeleteMessage200,
   DeleteMessageVariables,
   Error,
   MessageMutationContext
@@ -363,21 +376,23 @@ export const deleteMessageAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
 
   return {
-    ...orpc.message.deleteMessage.mutationOptions(),
+    mutationFn: ({ messageId }) => deleteMessage(messageId),
     onMutate: ({ messageId }) => {
-      const key = orpc.message.thread.key();
-      void queryClient.cancelQueries({ queryKey: key });
+      const threads = {
+        predicate: (query: { queryKey: readonly unknown[] }) => isMessageThreadKey(query.queryKey),
+      };
+      void queryClient.cancelQueries(threads);
       // The rows this delete tombstones, by cache: the rollback restores
       // exactly these, leaving every other thread and row as it is now.
       const originals: Array<[readonly unknown[], ThreadItem]> = [];
-      for (const [queryKey, data] of queryClient.getQueriesData<ThreadCache>({ queryKey: key })) {
+      for (const [queryKey, data] of queryClient.getQueriesData<ThreadCache>(threads)) {
         for (const page of data?.pages ?? []) {
           for (const item of page.items) {
             if (item.id === messageId) originals.push([queryKey, item]);
           }
         }
       }
-      queryClient.setQueriesData<ThreadCache>({ queryKey: key }, (data) =>
+      queryClient.setQueriesData<ThreadCache>(threads, (data) =>
         data
           ? {
               ...data,
@@ -428,7 +443,7 @@ export const deleteMessageAtom = atomWithMutation<
     },
     onSuccess: (_message, _variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;
-      void queryClient.invalidateQueries({ queryKey: orpc.message.conversations.key() });
+      void queryClient.invalidateQueries({ queryKey: conversationsQueryKeyPrefix });
       void queryClient.invalidateQueries({ queryKey: messagesUnreadQueryOptions().queryKey });
     },
   };
@@ -454,26 +469,28 @@ export const markThreadReadAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
 
   return {
-    ...orpc.message.markRead.mutationOptions(),
+    mutationFn: ({ conversationId, lastSeenMessageId }) =>
+      markConversationRead(conversationId, { lastSeenMessageId }).then((result) => ({
+        ...result,
+        lastReadAt: hydrateOptionalDate(result.lastReadAt),
+      })),
     onMutate: () => ({ viewerId: get(viewerIdAtom) }),
     onSuccess: (result, variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;
-      queryClient.setQueriesData<InboxCache>(
-        { queryKey: orpc.message.conversations.key() },
-        (data) =>
-          data
-            ? {
-                ...data,
-                pages: data.pages.map((page) => ({
-                  ...page,
-                  items: page.items.map((item) =>
-                    item.conversationId === variables.conversationId
-                      ? { ...item, unreadCount: 0, lastReadAt: result.lastReadAt }
-                      : item,
-                  ),
-                })),
-              }
-            : data,
+      queryClient.setQueriesData<InboxCache>({ queryKey: conversationsQueryKeyPrefix }, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                items: page.items.map((item) =>
+                  item.conversationId === variables.conversationId
+                    ? { ...item, unreadCount: 0, lastReadAt: result.lastReadAt }
+                    : item,
+                ),
+              })),
+            }
+          : data,
       );
       void queryClient.invalidateQueries({ queryKey: messagesUnreadQueryOptions().queryKey });
     },
@@ -486,7 +503,7 @@ function removeRequestRow(
   conversationId: string,
   viewerId: string | undefined,
 ): MessageMutationContext {
-  const key = orpc.message.requests.key();
+  const key = messageRequestsQueryKeyPrefix;
   const removed = removeRows<MessageRequestItem>(
     queryClient,
     key,
@@ -518,7 +535,7 @@ export const acceptRequestAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
 
   return {
-    ...orpc.message.accept.mutationOptions(),
+    mutationFn: ({ conversationId }) => acceptMessageRequest(conversationId),
     onMutate: ({ conversationId }) =>
       removeRequestRow(queryClient, conversationId, get(viewerIdAtom)),
     onError: (_error, _variables, context) => {
@@ -526,7 +543,7 @@ export const acceptRequestAtom = atomWithMutation<
     },
     onSuccess: (_request, _variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;
-      void queryClient.invalidateQueries({ queryKey: orpc.message.conversations.key() });
+      void queryClient.invalidateQueries({ queryKey: conversationsQueryKeyPrefix });
       void queryClient.invalidateQueries({ queryKey: messagesUnreadQueryOptions().queryKey });
     },
   };
@@ -545,7 +562,7 @@ export const declineRequestAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
 
   return {
-    ...orpc.message.decline.mutationOptions(),
+    mutationFn: ({ conversationId }) => declineMessageRequest(conversationId),
     onMutate: ({ conversationId }) =>
       removeRequestRow(queryClient, conversationId, get(viewerIdAtom)),
     onError: (_error, _variables, context) => {
@@ -568,24 +585,22 @@ export const hideConversationAtom = atomWithMutation<
   const queryClient = get(queryClientAtom);
 
   return {
-    ...orpc.message.hide.mutationOptions(),
+    mutationFn: ({ conversationId }) => hideConversation(conversationId),
     onMutate: () => ({ viewerId: get(viewerIdAtom) }),
     onSuccess: (_result, variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;
-      queryClient.setQueriesData<InboxCache>(
-        { queryKey: orpc.message.conversations.key() },
-        (data) =>
-          data
-            ? {
-                ...data,
-                pages: data.pages.map((page) => ({
-                  ...page,
-                  items: page.items.filter(
-                    (item) => item.conversationId !== variables.conversationId,
-                  ),
-                })),
-              }
-            : data,
+      queryClient.setQueriesData<InboxCache>({ queryKey: conversationsQueryKeyPrefix }, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                items: page.items.filter(
+                  (item) => item.conversationId !== variables.conversationId,
+                ),
+              })),
+            }
+          : data,
       );
       messageThreadFamily.remove(variables.conversationId);
       void queryClient.invalidateQueries({ queryKey: messagesUnreadQueryOptions().queryKey });

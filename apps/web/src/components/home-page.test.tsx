@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 import { feedScopeAtom } from "@/lib/feed-scope";
 import { postListQueryOptions } from "@/lib/query-definitions";
 import {
@@ -18,13 +18,14 @@ import { HomePage } from "@/components/home-page";
 import { m } from "@/paraglide/messages.js";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { installTestOrpc } from "@/lib/orpc";
+import { installPostRest, postListReads, postRest } from "@/test/post-rest";
 
 const fakeClient = {
   video: { pending: vi.fn().mockResolvedValue([]), cancel: vi.fn() },
-  post: { list: vi.fn(), create: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+installPostRest();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -61,7 +62,7 @@ describe("HomePage", () => {
     expect(screen.getByRole("heading", { name: m.feed_title() })).toBeInTheDocument();
     expect(screen.queryByText(m.feed_empty())).not.toBeInTheDocument();
     expect(screen.queryByText(m.feed_empty_following())).not.toBeInTheDocument();
-    await waitFor(() => expect(fakeClient.post.list).not.toHaveBeenCalled());
+    await waitFor(() => expect(postListReads.flatMap((read) => read.mock.calls)).toEqual([]));
   });
 
   it("renders the ranked global feed with an explicit Refresh and the sidebar's legal links", async () => {
@@ -211,11 +212,12 @@ describe("HomePage", () => {
     });
     await queryFixtures(queryClient).query.error(
       postListQueryOptions({ feed: "global", ranked: true }).queryKey,
-      new ORPCError("BAD_REQUEST", {
+      new RestApiError(400, {
+        code: "BAD_REQUEST",
         message: "This ranking is no longer valid. Refresh the feed to build a new one.",
       }),
     );
-    fakeClient.post.list.mockResolvedValue(rankedGlobalPage("A fresh ranking"));
+    postRest.snapshot.mockResolvedValue(rankedGlobalPage("A fresh ranking"));
 
     await renderWithProviders(<HomePage />, { store, queryClient, signedInAs: true });
 
@@ -237,7 +239,8 @@ describe("HomePage", () => {
     const queryClient = createTestQueryClient();
     await queryFixtures(queryClient).query.error(
       postListQueryOptions({ feed: "global", ranked: true }).queryKey,
-      new ORPCError("BAD_REQUEST", {
+      new RestApiError(400, {
+        code: "BAD_REQUEST",
         message: "This ranking is no longer valid. Refresh the feed to build a new one.",
       }),
     );
@@ -251,7 +254,7 @@ describe("HomePage", () => {
     expect(screen.queryByRole("button", { name: m.common_try_again() })).not.toBeInTheDocument();
 
     // The card's Refresh mints a fresh ranking on the mounted feed.
-    fakeClient.post.list.mockResolvedValue(
+    postRest.snapshot.mockResolvedValue(
       makePostListPage({
         items: [makePost({ content: "A fresh ranking" })],
         nextCursor: null,

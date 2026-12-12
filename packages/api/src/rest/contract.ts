@@ -18,6 +18,8 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
 } from "../constants.js";
 import { pushEndpoint, webPushPublicKey } from "../web-push.js";
+import { messageRoutes } from "./messages/contract.js";
+
 import { moderationRoutes } from "./moderation/contract.js";
 import {
   postAttachmentSchema,
@@ -25,6 +27,7 @@ import {
   postRoutes,
   searchPostItemSchema,
 } from "./posts/contract.js";
+import { videoRoutes } from "./videos/contract.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf } from "./schema.js";
 export { restErrorCodeSchema, restErrorBodySchema, restErrorSchema } from "./schema.js";
 export { searchPostItemSchema } from "./posts/contract.js";
@@ -882,5 +885,7 @@ export const restRoutes = [
   rejectFollowRequestRoute,
   cancelFollowRequestRoute,
   ...postRoutes,
+  ...videoRoutes,
+  ...messageRoutes,
   ...moderationRoutes,
 ] as const;

@@ -44,6 +44,9 @@ gates and the operator fallback are in
 - Branch filters select the two workflows. Do not replace these filters with
   skipped jobs sharing the required check names: a newer skipped result on the
   same commit would supersede a successful deployment check.
+- The production deploy job checks out full history (`fetch-depth: 0`): the
+  temporary asset handoff in `packages/db/scripts/deploy-asset-handoff.ts`
+  rebuilds the previous release from git. Remove both right after 0.9.0 ships.
 - `E2E tests` builds the SPA before starting its disposable Worker/Postgres/R2 stack.
   It uses synthetic Access/mail/Stream providers and never loads bucket secrets.
 - All verification jobs use the self-hosted runner, Node 24 and the frozen pnpm
