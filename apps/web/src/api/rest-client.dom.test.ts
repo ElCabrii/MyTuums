@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RestApiError, restFetch } from "@/api/rest-client";
 import { retryUnlessClientError } from "@/lib/orpc";
+import { m } from "@/paraglide/messages.js";
 
 /** The bodies these tests answer with: one success payload and the two error shapes. */
 type JsonBody = string | { slug: string } | { error: { code: string; message: string } };
@@ -85,5 +86,29 @@ describe("restFetch", () => {
 
     expect(error).toMatchObject({ status: 502, code: "INTERNAL_SERVER_ERROR" });
     if (error instanceof RestApiError) expect(retryUnlessClientError(0, error)).toBe(true);
+  });
+
+  it("never surfaces an empty message for a proxy error over HTTP/2, where statusText is empty", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response("", { status: 502, statusText: "" }))),
+    );
+
+    const error = await failure();
+
+    expect(error).toMatchObject({
+      status: 502,
+      code: "INTERNAL_SERVER_ERROR",
+      message: m.common_something_went_wrong(),
+    });
+  });
+
+  it("keeps the proxy's own statusText when it has one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response("", { status: 502, statusText: "Bad Gateway" }))),
+    );
+
+    expect(await failure()).toMatchObject({ status: 502, message: "Bad Gateway" });
   });
 });

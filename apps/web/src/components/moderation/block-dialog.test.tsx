@@ -7,12 +7,9 @@ import { blockDialogAtom } from "@/atoms/dialog-targets";
 import { renderWithProviders } from "@/test/render";
 import { BlockDialog } from "@/components/moderation/block-dialog";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installModerationRest, moderationApi } from "@/test/moderation-rest";
 
-const fakeClient = { moderation: { block: vi.fn() } };
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+installModerationRest();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -20,7 +17,7 @@ beforeEach(() => {
 
 describe("BlockDialog", () => {
   it("renders the target's handle in the confirmation copy and submits their id", async () => {
-    fakeClient.moderation.block.mockResolvedValue({ userId: "user-1", blocked: true });
+    moderationApi.blockUser.mockResolvedValue({ userId: "user-1", blocked: true });
     const store = createStore();
     store.set(blockDialogAtom, { userId: "user-1", handle: "badactor" });
     await renderWithProviders(<BlockDialog />, { store });
@@ -35,16 +32,15 @@ describe("BlockDialog", () => {
     await user.click(screen.getByRole("button", { name: m.moderation_block_submit() }));
 
     await waitFor(() =>
-      expect(fakeClient.moderation.block).toHaveBeenCalledWith(
-        { userId: "user-1" },
-        expect.anything(),
+      expect(moderationApi.blockUser).toHaveBeenCalledWith(
+        expect.objectContaining({ path: "/api/v1/me/blocks/user-1" }),
       ),
     );
   });
 
   it("keeps a failed block visible and closes after a successful retry", async () => {
-    fakeClient.moderation.block.mockRejectedValueOnce(new Error("Block failed"));
-    fakeClient.moderation.block.mockResolvedValue({ userId: "user-1", blocked: true });
+    moderationApi.blockUser.mockRejectedValueOnce(new Error("Block failed"));
+    moderationApi.blockUser.mockResolvedValue({ userId: "user-1", blocked: true });
     const store = createStore();
     store.set(blockDialogAtom, { userId: "user-1", handle: "badactor" });
     await renderWithProviders(<BlockDialog />, { store });

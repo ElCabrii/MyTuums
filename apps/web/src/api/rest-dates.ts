@@ -21,6 +21,22 @@ import type {
   ListThread200,
   ListThread200ItemsItem,
   SendMessage200,
+  GetModerationCase200,
+  GetModerationCase200AppealsItem,
+  GetModerationCase200ReportsItem,
+  GetModerationCase200Target,
+  ListBlocked200,
+  ListBlocked200ItemsItem,
+  ListModerationActions200,
+  ListModerationActions200ItemsItem,
+  ListModerationActions200ItemsItemActor,
+  ListModerationCases200,
+  ListModerationCases200ItemsItem,
+  ListModerationCases200ItemsItemAppealsItem,
+  ListModerationCases200ItemsItemPreview,
+  ListModerationTeam200,
+  PreviewAppeal200,
+  PreviewAppeal200PostAttachmentsItem,
 } from "@/api/generated/model";
 import type {
   BookmarkedPost,
@@ -324,3 +340,262 @@ export function hydrateSentMessage(message: SendMessage200): SentMessage {
 export function hydrateOptionalDate(iso: string | null): Date | null {
   return iso === null ? null : toDate(iso);
 }
+
+/**
+ * Moderation and appeals (plan 005 area 7). Every date the oRPC procedures
+ * delivered as `Date` is revived here, so the queue, case dialog, audit log,
+ * blocked list and appeal page keep reading `Date`s.
+ */
+
+/** The minimal account card every moderation payload embeds. */
+type UserCard = NonNullable<ListModerationActions200ItemsItemActor>;
+
+/** `Post["attachments"]`, which the contract's nullable `video.duration` widens. */
+type Attachments = Post["attachments"];
+
+type EditEntry = { content: string; createdAt: Date };
+type WireEditEntry = { content: string; createdAt: string };
+
+function hydrateEditHistory(history: WireEditEntry[]): EditEntry[] {
+  return history.map((entry) => ({ ...entry, createdAt: toDate(entry.createdAt) }));
+}
+
+function toAttachments(wire: PreviewAppeal200PostAttachmentsItem[]): Attachments {
+  // SAFETY: moderation serves the same `postAttachments` projection every
+  // post row has; the contract's nullable `video.duration` is that
+  // projection's `number` at runtime.
+  return wire as Attachments;
+}
+
+/** One page of `GET /api/v1/moderation/cases`: one case per reported target. */
+type CaseAppeal = Omit<ListModerationCases200ItemsItemAppealsItem, "createdAt"> & {
+  createdAt: Date;
+};
+
+/** The one-line target preview a queue row shows; null once the target is gone. */
+export type CasePreview =
+  | {
+      kind: "post";
+      excerpt: string;
+      truncated: boolean;
+      isReply: boolean;
+      removed: boolean;
+      author: UserCard;
+      attachments: Attachments;
+    }
+  | { kind: "user"; user: UserCard; banned: boolean; banExpires: Date | null }
+  | { kind: "message"; excerpt: string; truncated: boolean; deleted: boolean; sender: UserCard };
+
+/** The wire twin of {@link CasePreview}: the contract types the nullable union as `unknown`. */
+type WireCasePreview =
+  | (Omit<Extract<CasePreview, { kind: "post" }>, "attachments"> & {
+      attachments: PreviewAppeal200PostAttachmentsItem[];
+    })
+  | (Omit<Extract<CasePreview, { kind: "user" }>, "banExpires"> & { banExpires: string | null })
+  | Extract<CasePreview, { kind: "message" }>;
+
+/** One case in the moderation queue. */
+export type ModerationCase = Omit<
+  ListModerationCases200ItemsItem,
+  "newestAt" | "appeals" | "preview"
+> & { newestAt: Date; appeals: CaseAppeal[]; preview: CasePreview | null };
+
+/** One page of the moderation queue, ready for the cache. */
+export type ModerationQueuePage = Omit<ListModerationCases200, "items"> & {
+  items: ModerationCase[];
+};
+
+function hydrateCasePreview(preview: ListModerationCases200ItemsItemPreview): CasePreview | null {
+  // SAFETY: the contract's nullable discriminated union reaches the generated
+  // client as `unknown`; at runtime it is exactly `WireCasePreview | null`.
+  const wire = preview as WireCasePreview | null;
+  if (wire === null) return null;
+  if (wire.kind === "user") return { ...wire, banExpires: hydrateOptionalDate(wire.banExpires) };
+  if (wire.kind === "post") return { ...wire, attachments: toAttachments(wire.attachments) };
+  return wire;
+}
+
+function hydrateModerationCase(item: ListModerationCases200ItemsItem): ModerationCase {
+  return {
+    ...item,
+    newestAt: toDate(item.newestAt),
+    appeals: item.appeals.map((appeal) => ({ ...appeal, createdAt: toDate(appeal.createdAt) })),
+    preview: hydrateCasePreview(item.preview),
+  };
+}
+
+export function hydrateModerationQueuePage(page: ListModerationCases200): ModerationQueuePage {
+  return { ...page, items: page.items.map(hydrateModerationCase) };
+}
+
+type PostCaseWire = Extract<GetModerationCase200Target, { kind: "post" }>;
+type MessageCaseWire = Extract<GetModerationCase200Target, { kind: "message" }>;
+type UserCaseWire = Extract<GetModerationCase200Target, { kind: "user" }>;
+type QuotedWire = NonNullable<PostCaseWire["quoted"]>;
+type MessageRowWire = NonNullable<MessageCaseWire["message"]>;
+
+/** A reported post as a moderator sees it: raw content, removal state, edit history. */
+export type PostCaseTarget = Omit<
+  PostCaseWire,
+  "createdAt" | "removedAt" | "editedAt" | "editHistory" | "quoted" | "attachments"
+> & {
+  createdAt: Date;
+  removedAt: Date | null;
+  editedAt: Date | null;
+  editHistory: EditEntry[];
+  attachments: Attachments;
+  quoted:
+    | (Omit<QuotedWire, "editHistory" | "attachments"> & {
+        editHistory: EditEntry[];
+        attachments: Attachments;
+      })
+    | null;
+};
+
+/** A reported message: the row (if it still exists) and the reporters' frozen evidence. */
+export type MessageCaseTarget = Omit<MessageCaseWire, "message" | "senderBanExpires"> & {
+  senderBanExpires: Date | null;
+  message:
+    | (Omit<MessageRowWire, "createdAt" | "deletedAt" | "senderBanExpires"> & {
+        createdAt: Date;
+        deletedAt: Date | null;
+        senderBanExpires: Date | null;
+      })
+    | null;
+};
+
+/** A reported account with its role and ban state. */
+export type UserCaseTarget = Omit<UserCaseWire, "createdAt" | "banExpires"> & {
+  createdAt: Date;
+  banExpires: Date | null;
+};
+
+/** A moderation case detail: full report history, appeals and the moderator projection of the target. */
+export type ModerationCaseDetail = Omit<GetModerationCase200, "reports" | "appeals" | "target"> & {
+  reports: (Omit<GetModerationCase200ReportsItem, "createdAt" | "resolvedAt"> & {
+    createdAt: Date;
+    resolvedAt: Date | null;
+  })[];
+  appeals: (Omit<GetModerationCase200AppealsItem, "createdAt"> & { createdAt: Date })[];
+  target: PostCaseTarget | MessageCaseTarget | UserCaseTarget;
+};
+
+function hydrateCaseTarget(
+  target: GetModerationCase200Target,
+): PostCaseTarget | MessageCaseTarget | UserCaseTarget {
+  if (target.kind === "user") {
+    return {
+      ...target,
+      createdAt: toDate(target.createdAt),
+      banExpires: hydrateOptionalDate(target.banExpires),
+    };
+  }
+  if (target.kind === "message") {
+    const { message } = target;
+    return {
+      ...target,
+      senderBanExpires: hydrateOptionalDate(target.senderBanExpires),
+      message:
+        message === null
+          ? null
+          : {
+              ...message,
+              createdAt: toDate(message.createdAt),
+              deletedAt: hydrateOptionalDate(message.deletedAt),
+              senderBanExpires: hydrateOptionalDate(message.senderBanExpires),
+            },
+    };
+  }
+  const { quoted } = target;
+  return {
+    ...target,
+    createdAt: toDate(target.createdAt),
+    removedAt: hydrateOptionalDate(target.removedAt),
+    editedAt: hydrateOptionalDate(target.editedAt),
+    editHistory: hydrateEditHistory(target.editHistory),
+    attachments: toAttachments(target.attachments),
+    quoted:
+      quoted === null
+        ? null
+        : {
+            ...quoted,
+            editHistory: hydrateEditHistory(quoted.editHistory),
+            attachments: toAttachments(quoted.attachments),
+          },
+  };
+}
+
+export function hydrateModerationCaseDetail(detail: GetModerationCase200): ModerationCaseDetail {
+  return {
+    ...detail,
+    reports: detail.reports.map((report) => ({
+      ...report,
+      createdAt: toDate(report.createdAt),
+      resolvedAt: hydrateOptionalDate(report.resolvedAt),
+    })),
+    appeals: detail.appeals.map((appeal) => ({ ...appeal, createdAt: toDate(appeal.createdAt) })),
+    target: hydrateCaseTarget(detail.target),
+  };
+}
+
+/** One audit-log entry: an action plus actor and target summaries. */
+export type AuditEntry = Omit<ListModerationActions200ItemsItem, "createdAt"> & {
+  createdAt: Date;
+};
+
+/** One page of the audit log, ready for the cache. */
+export type AuditLogPage = Omit<ListModerationActions200, "items"> & { items: AuditEntry[] };
+
+export function hydrateAuditLogPage(page: ListModerationActions200): AuditLogPage {
+  return {
+    ...page,
+    items: page.items.map((entry) => ({ ...entry, createdAt: toDate(entry.createdAt) })),
+  };
+}
+
+/** One person in the viewer's blocked list — the profile card plus the block's timestamp. */
+export type BlockedUser = Omit<ListBlocked200ItemsItem, "createdAt" | "blockedAt"> & {
+  createdAt: Date;
+  blockedAt: Date;
+};
+
+/** The blocked list, newest block first. */
+export type BlockedUsersList = Omit<ListBlocked200, "items"> & { items: BlockedUser[] };
+
+export function hydrateBlockedUsers(list: ListBlocked200): BlockedUsersList {
+  return {
+    ...list,
+    items: list.items.map((user) => ({
+      ...user,
+      createdAt: toDate(user.createdAt),
+      blockedAt: toDate(user.blockedAt),
+    })),
+  };
+}
+
+/** The removed post an appeal is about (null when there is nothing to appeal). */
+export type AppealPreview = {
+  post:
+    | (Omit<NonNullable<PreviewAppeal200["post"]>, "createdAt" | "attachments"> & {
+        createdAt: Date;
+        attachments: Attachments;
+      })
+    | null;
+};
+
+export function hydrateAppealPreview(preview: PreviewAppeal200): AppealPreview {
+  const { post } = preview;
+  return {
+    post:
+      post === null
+        ? null
+        : {
+            ...post,
+            createdAt: toDate(post.createdAt),
+            attachments: toAttachments(post.attachments),
+          },
+  };
+}
+
+/** The staff roster (`GET /moderation/team-members`); the lookup shares its row. */
+export type ModerationTeam = ListModerationTeam200;

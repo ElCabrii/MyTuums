@@ -1,20 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 
 import { renderWithProviders } from "@/test/render";
 import { appealReasonAtom } from "@/atoms/moderation";
 import { AppealPage } from "@/components/moderation/appeal-page";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installModerationRest, moderationApi } from "@/test/moderation-rest";
 
-const fakeClient = {
-  moderation: { appealOpen: vi.fn(), appealPreview: vi.fn(), queue: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+installModerationRest();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -22,7 +17,7 @@ beforeEach(() => {
   // nothing, which is what a suspension or ban link returns and what a
   // signed-out visitor never asks for. The preview must not participate in
   // any of those states, so they assert against a page that has none.
-  fakeClient.moderation.appealPreview.mockResolvedValue({ post: null });
+  moderationApi.previewAppeal.mockResolvedValue({ post: null });
 });
 
 describe("AppealPage — the four card states", () => {
@@ -60,7 +55,7 @@ describe("AppealPage — the four card states", () => {
   });
 
   it("shows the success card once the appeal is submitted, keyed off the postId", async () => {
-    fakeClient.moderation.appealOpen.mockResolvedValue({ appealId: "appeal-1", status: "open" });
+    moderationApi.openAppeal.mockResolvedValue({ appealId: "appeal-1", status: "open" });
     await renderWithProviders(<AppealPage />, {
       initialPath: "/appeal?postId=post-1",
       signedInAs: true,
@@ -74,16 +69,21 @@ describe("AppealPage — the four card states", () => {
       await screen.findByRole("heading", { name: m.appeal_success_title() }),
     ).toBeInTheDocument();
     await waitFor(() =>
-      expect(fakeClient.moderation.appealOpen).toHaveBeenCalledWith(
-        { postId: "post-1", reason: "It really wasn't spam" },
-        expect.anything(),
+      expect(moderationApi.openAppeal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/appeals",
+          body: { postId: "post-1", reason: "It really wasn't spam" },
+        }),
       ),
     );
   });
 
   it("shows the invalid-link title for a BAD_REQUEST error on a token link", async () => {
-    fakeClient.moderation.appealOpen.mockRejectedValue(
-      new ORPCError("BAD_REQUEST", { message: "This appeal link is invalid or has expired." }),
+    moderationApi.openAppeal.mockRejectedValue(
+      new RestApiError(400, {
+        code: "BAD_REQUEST",
+        message: "This appeal link is invalid or has expired.",
+      }),
     );
     await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=bad-token" });
 
@@ -97,7 +97,9 @@ describe("AppealPage — the four card states", () => {
   });
 
   it("prompts a signed-out appellant to log in on an UNAUTHORIZED error, instead of a generic message", async () => {
-    fakeClient.moderation.appealOpen.mockRejectedValue(new ORPCError("UNAUTHORIZED"));
+    moderationApi.openAppeal.mockRejectedValue(
+      new RestApiError(401, { code: "UNAUTHORIZED", message: "Sign in to appeal." }),
+    );
     await renderWithProviders(<AppealPage />, {
       initialPath: "/appeal?postId=post-1",
       signedInAs: false,
@@ -113,9 +115,13 @@ describe("AppealPage — the four card states", () => {
     expect(screen.getByRole("link", { name: m.auth_log_in() })).toHaveAttribute("href", "/login");
   });
 
-  it("shows the error's own message for an UNAUTHORIZED result while already signed in — not the sign-in prompt", async () => {
-    fakeClient.moderation.appealOpen.mockRejectedValue(
-      new ORPCError("UNAUTHORIZED", { message: "You can only appeal your own posts." }),
+  it("shows the error's own message when the signed-in appellant is not the post's author (403)", async () => {
+    // `fromRemovedPostStub` in packages/api/src/appeal-intake.ts refuses a non-author with FORBIDDEN.
+    moderationApi.openAppeal.mockRejectedValue(
+      new RestApiError(403, {
+        code: "FORBIDDEN",
+        message: "You can only appeal your own posts.",
+      }),
     );
     await renderWithProviders(<AppealPage />, {
       initialPath: "/appeal?postId=post-1",
@@ -133,8 +139,57 @@ describe("AppealPage — the four card states", () => {
     expect(screen.queryByRole("link", { name: m.auth_log_in() })).not.toBeInTheDocument();
   });
 
+  it("shows the server's reason when the action was already appealed", async () => {
+    // The refusal `refusalExpression` in appeal-intake.ts raises as BAD_REQUEST.
+    const message = "This action has already been appealed, and the review is final.";
+    moderationApi.openAppeal.mockRejectedValue(
+      new RestApiError(400, { code: "BAD_REQUEST", message }),
+    );
+    await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=used-token" });
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
+    await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
+
+    expect(
+      await screen.findByRole("heading", { name: m.appeal_invalid_title() }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
+  it("shows the server's message when the appeal budget is spent (429)", async () => {
+    const message = "Too many requests. Try again later.";
+    moderationApi.openAppeal.mockRejectedValue(
+      new RestApiError(429, { code: "TOO_MANY_REQUESTS", message }),
+    );
+    await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=some-token" });
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
+    await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
+
+    expect(
+      await screen.findByRole("heading", { name: m.appeal_error_title() }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: m.auth_log_in() })).not.toBeInTheDocument();
+  });
+
+  it("falls back to the generic body when the error carries no message", async () => {
+    moderationApi.openAppeal.mockRejectedValue(
+      new RestApiError(500, { code: "INTERNAL_SERVER_ERROR", message: "" }),
+    );
+    await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=some-token" });
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
+    await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
+
+    expect(await screen.findByText(m.appeal_error_body())).toBeInTheDocument();
+  });
+
   it("clears the reason draft on a successful submission, through the active Provider store", async () => {
-    fakeClient.moderation.appealOpen.mockResolvedValue({ appealId: "appeal-1", status: "open" });
+    moderationApi.openAppeal.mockResolvedValue({ appealId: "appeal-1", status: "open" });
     const { store } = await renderWithProviders(<AppealPage />, {
       initialPath: "/appeal?postId=post-1",
       signedInAs: true,
@@ -161,7 +216,7 @@ describe("AppealPage — the four card states", () => {
    * dropping the `key` would leave this on the success card.
    */
   it("remounts fresh when the identifier changes, dropping a prior submission's success state", async () => {
-    fakeClient.moderation.appealOpen.mockResolvedValue({ appealId: "appeal-1", status: "open" });
+    moderationApi.openAppeal.mockResolvedValue({ appealId: "appeal-1", status: "open" });
     const { router, store } = await renderWithProviders(<AppealPage />, {
       initialPath: "/appeal?postId=post-1",
       signedInAs: true,
@@ -208,7 +263,7 @@ describe("AppealPage — the removed post preview", () => {
   };
 
   it("shows the removed post's text, images and reason above the form", async () => {
-    fakeClient.moderation.appealPreview.mockResolvedValue({
+    moderationApi.previewAppeal.mockResolvedValue({
       post: {
         id: "post-1",
         content: "the removed words",
@@ -223,6 +278,12 @@ describe("AppealPage — the removed post preview", () => {
     });
 
     expect(await screen.findByText("the removed words")).toBeInTheDocument();
+    expect(moderationApi.previewAppeal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "/api/v1/appeals/previews",
+        query: { postId: "post-1" },
+      }),
+    );
     expect(screen.getByAltText(m.post_attachment_alt({ position: "1" }))).toHaveAttribute(
       "src",
       attachment.url,
@@ -233,7 +294,7 @@ describe("AppealPage — the removed post preview", () => {
   });
 
   it("names an image-only post as having no text instead of rendering an empty line", async () => {
-    fakeClient.moderation.appealPreview.mockResolvedValue({
+    moderationApi.previewAppeal.mockResolvedValue({
       post: {
         id: "post-1",
         content: "",
@@ -259,15 +320,20 @@ describe("AppealPage — the removed post preview", () => {
     expect(screen.queryByText(m.appeal_preview_title())).not.toBeInTheDocument();
     // The procedure is session-gated: a signed-out visitor holding a
     // suspension or ban link would only ever get UNAUTHORIZED back.
-    expect(fakeClient.moderation.appealPreview).not.toHaveBeenCalled();
+    expect(moderationApi.previewAppeal).not.toHaveBeenCalled();
   });
 
   it("renders no preview for an action with no post behind it", async () => {
-    fakeClient.moderation.appealPreview.mockResolvedValue({ post: null });
+    moderationApi.previewAppeal.mockResolvedValue({ post: null });
     await renderWithProviders(<AppealPage />, {
       initialPath: "/appeal?token=some-token",
       signedInAs: true,
     });
+    await waitFor(() =>
+      expect(moderationApi.previewAppeal).toHaveBeenCalledWith(
+        expect.objectContaining({ query: { token: "some-token" } }),
+      ),
+    );
 
     expect(await screen.findByRole("heading", { name: m.appeal_title() })).toBeInTheDocument();
     expect(screen.queryByText(m.appeal_preview_title())).not.toBeInTheDocument();

@@ -9,21 +9,14 @@ import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { ProfileLayout } from "@/components/profile-layout";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
-import { installTestRestFetch } from "@/api/rest-client";
+import { installModerationRest, moderationApi } from "@/test/moderation-rest";
 import type { Profile } from "@/lib/orpc";
 
-const fakeClient = {
-  moderation: { unbanUser: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
-
-// Profiles, the favorites rail and the follow lists are REST: profile URLs
-// answer with the test's own mock, every list with an empty page.
+// Profiles, the favorites rail, the follow lists and the moderation actions are
+// REST: profile URLs answer with the test's own mock, every list with an empty
+// page, and moderation URLs with `moderationApi`.
 const byUsername = vi.fn<(url: string) => Promise<Profile>>();
-installTestRestFetch((url: string) => {
+installModerationRest((url: string) => {
   if (url.includes("/favorite-games") || url.includes("/followers") || url.includes("/following")) {
     return Promise.resolve({ items: [], nextCursor: null });
   }
@@ -200,7 +193,7 @@ describe("ProfileLayout role and ownership gates", () => {
       suspended: true,
     });
     const recovered = makeProfile({ ...suspended, suspended: false });
-    fakeClient.moderation.unbanUser.mockResolvedValue({ userId: suspended.id, unbanned: true });
+    moderationApi.unbanUser.mockResolvedValue({ userId: suspended.id, unbanned: true });
     byUsername.mockResolvedValue(recovered);
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).profile.data("suspended", suspended);
@@ -214,9 +207,10 @@ describe("ProfileLayout role and ownership gates", () => {
     await user.click(screen.getByRole("button", { name: m.moderation_unban() }));
 
     await waitFor(() =>
-      expect(fakeClient.moderation.unbanUser).toHaveBeenCalledWith(
-        { userId: suspended.id },
-        expect.anything(),
+      expect(moderationApi.unbanUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: `/api/v1/moderation/users/${suspended.id}/unbans`,
+        }),
       ),
     );
   });

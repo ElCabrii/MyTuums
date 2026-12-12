@@ -16,42 +16,11 @@ import { DEFAULT_SUSPENSION_SECONDS, type CaseRef } from "@/atoms/moderation";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { getLocale } from "@/paraglide/runtime.js";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installModerationRest, moderationApi } from "@/test/moderation-rest";
 
-/**
- * The mutation procedures the dialog's buttons call, plus `case` itself.
- * `case` is never actually invoked — the query fixture seeds its data
- * straight into the query cache — but `createTanstackQueryUtils`'s proxy
- * still indexes into the fake client one path segment at a time to build
- * `.queryKey()`, so a MISSING segment (rather than a stubbed one) throws
- * reading a property off `undefined` before the real network call it's
- * guarding against would ever happen. Same reasoning as the `queue`/`case`/
- * `auditLog` stubs in `atoms/moderation.test.ts` — and the same reason the
- * non-moderation groups are stubbed too: the review/unban/suspend success
- * sweeps read those keys, and a missing segment would turn every onSuccess
- * into a thrown error instead of a recorded review.
- */
-const fakeClient = {
-  search: { posts: vi.fn(), users: vi.fn(), typeahead: vi.fn() },
-  user: { followers: vi.fn(), following: vi.fn(), byUsername: vi.fn() },
-  moderation: {
-    case: vi.fn(),
-    removePost: vi.fn(),
-    restorePost: vi.fn(),
-    resolve: vi.fn(),
-    suspendUser: vi.fn(),
-    banUser: vi.fn(),
-    unbanUser: vi.fn(),
-    listBlocked: vi.fn(),
-    queue: vi.fn(),
-    auditLog: vi.fn(),
-    team: vi.fn(),
-    appealReview: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+// The dialog's buttons call the moderation REST routes through `moderationApi`;
+// the case itself is seeded straight into the query cache.
+installModerationRest();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -149,7 +118,7 @@ describe("CaseDialog — role gating on user actions", () => {
   });
 
   it("staff clicking Ban submits the typed reason for the target user", async () => {
-    fakeClient.moderation.banUser.mockResolvedValue({ userId: "user-1", banned: true });
+    moderationApi.banUser.mockResolvedValue({ userId: "user-1", banned: true });
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).moderation.case(
       target,
@@ -174,9 +143,11 @@ describe("CaseDialog — role gating on user actions", () => {
     await user.click(banButton);
 
     await waitFor(() =>
-      expect(fakeClient.moderation.banUser).toHaveBeenCalledWith(
-        { userId: "user-1", reason: "repeat offender" },
-        expect.anything(),
+      expect(moderationApi.banUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/moderation/users/user-1/bans",
+          body: { reason: "repeat offender" },
+        }),
       ),
     );
   });
@@ -186,7 +157,7 @@ describe("CaseDialog — suspend flow", () => {
   const target: CaseRef = { targetType: "user", targetId: "user-1" };
 
   it("keeps Suspend disabled until a reason is entered, then submits the trimmed reason with the default duration", async () => {
-    fakeClient.moderation.suspendUser.mockResolvedValue({ userId: "user-1", suspended: true });
+    moderationApi.suspendUser.mockResolvedValue({ userId: "user-1", suspended: true });
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).moderation.case(
       target,
@@ -214,9 +185,11 @@ describe("CaseDialog — suspend flow", () => {
     // `DEFAULT_SUSPENSION_SECONDS` (`atoms/moderation.ts`) — never touched
     // here, so this also pins that default reaching the mutation untouched.
     await waitFor(() =>
-      expect(fakeClient.moderation.suspendUser).toHaveBeenCalledWith(
-        { userId: "user-1", reason: "repeat spam", durationSeconds: DEFAULT_SUSPENSION_SECONDS },
-        expect.anything(),
+      expect(moderationApi.suspendUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/moderation/users/user-1/suspensions",
+          body: { reason: "repeat spam", durationSeconds: DEFAULT_SUSPENSION_SECONDS },
+        }),
       ),
     );
   });
@@ -249,7 +222,7 @@ describe("CaseDialog — a banned target's actions", () => {
   });
 
   it("offers Unban (not Unsuspend) for a permanent ban, and submits the target's id", async () => {
-    fakeClient.moderation.unbanUser.mockResolvedValue({ userId: "user-1", unbanned: true });
+    moderationApi.unbanUser.mockResolvedValue({ userId: "user-1", unbanned: true });
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).moderation.case(
       target,
@@ -269,9 +242,11 @@ describe("CaseDialog — a banned target's actions", () => {
     await user.click(unbanButton);
 
     await waitFor(() =>
-      expect(fakeClient.moderation.unbanUser).toHaveBeenCalledWith(
-        { userId: "user-1" },
-        expect.anything(),
+      expect(moderationApi.unbanUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/moderation/users/user-1/unbans",
+          body: {},
+        }),
       ),
     );
   });
@@ -302,7 +277,7 @@ describe("CaseDialog — a banned target's actions", () => {
 
 describe("CaseDialog — post actions", () => {
   it("keeps Remove post disabled until a reason is entered, then submits the trimmed reason", async () => {
-    fakeClient.moderation.removePost.mockResolvedValue({ postId: "post-1", removed: true });
+    moderationApi.removePost.mockResolvedValue({ postId: "post-1", removed: true });
     const target: CaseRef = { targetType: "post", targetId: "post-1" };
     await renderCase(target, makeModerationCaseDetail({ id: "post-1" }));
 
@@ -317,16 +292,18 @@ describe("CaseDialog — post actions", () => {
     // The click handler trims before sending — a lone `.mutate` call proves
     // both that the trim happened and that no extra request went out.
     await waitFor(() =>
-      expect(fakeClient.moderation.removePost).toHaveBeenCalledWith(
-        { postId: "post-1", reason: "spam content" },
-        expect.anything(),
+      expect(moderationApi.removePost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/moderation/posts/post-1/removals",
+          body: { reason: "spam content" },
+        }),
       ),
     );
-    expect(fakeClient.moderation.removePost).toHaveBeenCalledTimes(1);
+    expect(moderationApi.removePost).toHaveBeenCalledTimes(1);
   });
 
   it("shows Restore instead of the reason form for an already-removed post, and submits its id", async () => {
-    fakeClient.moderation.restorePost.mockResolvedValue({ postId: "post-1", restored: true });
+    moderationApi.restorePost.mockResolvedValue({ postId: "post-1", restored: true });
     const target: CaseRef = { targetType: "post", targetId: "post-1" };
     // The real post-removal state: `removePostEffect` stamps every open report
     // in the same transaction that sets the tombstone, so a removed post has
@@ -358,9 +335,11 @@ describe("CaseDialog — post actions", () => {
     await user.click(await screen.findByRole("button", { name: m.moderation_restore_post() }));
 
     await waitFor(() =>
-      expect(fakeClient.moderation.restorePost).toHaveBeenCalledWith(
-        { postId: "post-1" },
-        expect.anything(),
+      expect(moderationApi.restorePost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/moderation/posts/post-1/restorations",
+          body: {},
+        }),
       ),
     );
   });
@@ -368,7 +347,7 @@ describe("CaseDialog — post actions", () => {
 
 describe("CaseDialog — dismissing a case", () => {
   it("dismisses with the trimmed note, for either target's outcome/target payload", async () => {
-    fakeClient.moderation.resolve.mockResolvedValue({
+    moderationApi.resolve.mockResolvedValue({
       targetType: "post",
       targetId: "post-1",
       resolved: 1,
@@ -387,14 +366,11 @@ describe("CaseDialog — dismissing a case", () => {
     await user.click(await screen.findByRole("button", { name: m.moderation_dismiss() }));
 
     await waitFor(() =>
-      expect(fakeClient.moderation.resolve).toHaveBeenCalledWith(
-        {
-          targetType: "post",
-          targetId: "post-1",
-          outcome: "dismissed",
-          note: "not against the rules",
-        },
-        expect.anything(),
+      expect(moderationApi.resolve).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/moderation/cases/post/post-1/resolutions",
+          body: { outcome: "dismissed", note: "not against the rules" },
+        }),
       ),
     );
   });
@@ -457,7 +433,7 @@ describe("CaseDialog — appeal review", () => {
   const target: CaseRef = { targetType: "user", targetId: "user-1" };
 
   it("renders Uphold/Overturn for an open appeal and submits the outcome", async () => {
-    fakeClient.moderation.appealReview.mockResolvedValue({
+    moderationApi.reviewAppeal.mockResolvedValue({
       appealId: "appeal-1",
       status: "overturned",
     });
@@ -484,9 +460,11 @@ describe("CaseDialog — appeal review", () => {
     );
 
     await waitFor(() =>
-      expect(fakeClient.moderation.appealReview).toHaveBeenCalledWith(
-        { appealId: "appeal-1", outcome: "overturned", note: undefined },
-        expect.anything(),
+      expect(moderationApi.reviewAppeal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/appeals/appeal-1/reviews",
+          body: { outcome: "overturned" },
+        }),
       ),
     );
   });
@@ -530,7 +508,7 @@ describe("CaseDialog — two open appeals on one case", () => {
   const target: CaseRef = { targetType: "user", targetId: "user-1" };
 
   async function renderTwoOpenAppeals() {
-    fakeClient.moderation.appealReview.mockResolvedValue({
+    moderationApi.reviewAppeal.mockResolvedValue({
       appealId: "appeal-1",
       status: "upheld",
     });
@@ -545,7 +523,7 @@ describe("CaseDialog — two open appeals on one case", () => {
     );
     // A recorded review invalidates the case query; the refetch must resolve
     // to the same detail so the success alert survives the sweep it triggers.
-    fakeClient.moderation.case.mockResolvedValue(detail);
+    moderationApi.case.mockResolvedValue(detail);
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).moderation.case(target, detail);
     return renderWithProviders(<CaseDialog target={target} onClose={() => {}} />, {
@@ -587,9 +565,11 @@ describe("CaseDialog — two open appeals on one case", () => {
     await user.click(overturnButtons[1]);
 
     await waitFor(() =>
-      expect(fakeClient.moderation.appealReview).toHaveBeenCalledWith(
-        { appealId: "appeal-2", outcome: "overturned", note: "granted back then" },
-        expect.anything(),
+      expect(moderationApi.reviewAppeal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/appeals/appeal-2/reviews",
+          body: { outcome: "overturned", note: "granted back then" },
+        }),
       ),
     );
   });
@@ -604,9 +584,11 @@ describe("CaseDialog — two open appeals on one case", () => {
     await user.click(overturnButtons[0]);
 
     await waitFor(() =>
-      expect(fakeClient.moderation.appealReview).toHaveBeenCalledWith(
-        { appealId: "appeal-1", outcome: "overturned", note: undefined },
-        expect.anything(),
+      expect(moderationApi.reviewAppeal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/appeals/appeal-1/reviews",
+          body: { outcome: "overturned" },
+        }),
       ),
     );
     await waitFor(() =>

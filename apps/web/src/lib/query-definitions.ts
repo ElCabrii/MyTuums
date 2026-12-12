@@ -16,7 +16,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
-import { orpc, retryUnlessClientError, type PostListPage } from "@/lib/orpc";
+import { retryUnlessClientError, type PostListPage } from "@/lib/orpc";
 import { z } from "zod";
 import { RestApiError } from "@/api/rest-client";
 import {
@@ -56,6 +56,19 @@ import {
   listConversations,
   listMessageRequests,
   listThread,
+  getListBlockedQueryKey,
+  getListModerationActionsQueryKey,
+  getListModerationCasesQueryKey,
+  getListModerationTeamQueryKey,
+  getPreviewAppealQueryKey,
+  getSearchModerationUsersQueryKey,
+  getModerationCase,
+  listBlocked,
+  listModerationActions,
+  listModerationCases,
+  listModerationTeam,
+  previewAppeal,
+  searchModerationUsers,
 } from "@/api/generated/api";
 import type {
   GetApiV1GamesParams,
@@ -72,14 +85,22 @@ import type {
   ListConversationsParams,
   ListMessageRequestsParams,
   ListThreadParams,
+  ListModerationActionsParams,
+  ListModerationCasesParams,
+  PreviewAppealParams,
 } from "@/api/generated/model";
 import {
+  hydrateAppealPreview,
+  hydrateAuditLogPage,
+  hydrateBlockedUsers,
   hydrateFollowListPage,
   hydrateConversationListPage,
   hydrateFollowRequestPage,
   hydrateMe,
   hydrateMessageRequestPage,
   hydrateMessageThread,
+  hydrateModerationCaseDetail,
+  hydrateModerationQueuePage,
   hydrateNotificationListPage,
   hydratePostPage,
   hydrateProfile,
@@ -104,11 +125,6 @@ interface PostListInput {
   ranked?: boolean;
   snapshotId?: string;
 }
-interface PagedModerationInput {
-  limit: number;
-  cursor?: string;
-}
-
 export type CaseRef = { targetType: "post" | "user" | "message"; targetId: string };
 
 export type FollowDirection = "followers" | "following";
@@ -615,16 +631,31 @@ export function searchPostsQueryOptions(q: string) {
   };
 }
 
+/**
+ * The moderation REST key prefixes the action sweeps invalidate (plan 005
+ * area 7). The generated case key folds the target into one path string, so
+ * the single-case detail gets a structured key of its own, separable by
+ * prefix from the queue's.
+ */
+export const moderationQueueKeyPrefix = ["/api/v1/moderation/cases"] as const;
+export const moderationCaseKeyPrefix = ["/api/v1/moderation/case"] as const;
+export const moderationAuditLogKeyPrefix = ["/api/v1/moderation/actions"] as const;
+export const moderationTeamKeyPrefix = ["/api/v1/moderation/team-members"] as const;
+export const moderationUserSearchKeyPrefix = ["/api/v1/moderation/users"] as const;
+export const blockedUsersKeyPrefix = getListBlockedQueryKey();
+
 export function moderationQueueQueryOptions() {
+  const params: ListModerationCasesParams = { limit: MODERATION_PAGE_SIZE };
   return {
-    ...orpc.moderation.queue.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedModerationInput = { limit: MODERATION_PAGE_SIZE };
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: getListModerationCasesQueryKey(params),
+      queryFn: ({ pageParam, signal }) => {
+        const input: ListModerationCasesParams = { ...params };
+        if (pageParam) input.cursor = pageParam;
+        return listModerationCases(input, { signal }).then(hydrateModerationQueuePage);
       },
       initialPageParam:
-        // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
+        // SAFETY: the first page has no cursor; the page-param type comes from `initialPageParam`.
         undefined as string | undefined,
       getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     }),
@@ -633,15 +664,17 @@ export function moderationQueueQueryOptions() {
 }
 
 export function auditLogQueryOptions() {
+  const params: ListModerationActionsParams = { limit: MODERATION_PAGE_SIZE };
   return {
-    ...orpc.moderation.auditLog.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedModerationInput = { limit: MODERATION_PAGE_SIZE };
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: getListModerationActionsQueryKey(params),
+      queryFn: ({ pageParam, signal }) => {
+        const input: ListModerationActionsParams = { ...params };
+        if (pageParam) input.cursor = pageParam;
+        return listModerationActions(input, { signal }).then(hydrateAuditLogPage);
       },
       initialPageParam:
-        // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
+        // SAFETY: the first page has no cursor; the page-param type comes from `initialPageParam`.
         undefined as string | undefined,
       getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     }),
@@ -650,24 +683,35 @@ export function auditLogQueryOptions() {
 }
 
 export function moderationCaseQueryOptions(ref: CaseRef) {
-  const input:
-    | { targetType: "post"; targetId: string }
-    | { targetType: "user"; targetId: string }
-    | { targetType: "message"; targetId: string } =
-    ref.targetType === "post"
-      ? { targetType: "post", targetId: ref.targetId }
-      : ref.targetType === "user"
-        ? { targetType: "user", targetId: ref.targetId }
-        : { targetType: "message", targetId: ref.targetId };
   return {
-    ...orpc.moderation.case.queryOptions({ input }),
+    ...queryOptions({
+      queryKey: [...moderationCaseKeyPrefix, ref.targetType, ref.targetId] as const,
+      queryFn: ({ signal }) =>
+        getModerationCase(ref.targetType, ref.targetId, { signal }).then(
+          hydrateModerationCaseDetail,
+        ),
+    }),
     retry: retryUnlessClientError,
   };
 }
 
 export function teamQueryOptions() {
   return {
-    ...orpc.moderation.team.queryOptions(),
+    ...queryOptions({
+      queryKey: getListModerationTeamQueryKey(),
+      queryFn: ({ signal }) => listModerationTeam({ signal }),
+    }),
+    retry: retryUnlessClientError,
+  };
+}
+
+/** The viewer's blocked users, newest block first, every date revived. */
+export function blockedUsersQueryOptions() {
+  return {
+    ...queryOptions({
+      queryKey: getListBlockedQueryKey(),
+      queryFn: ({ signal }) => listBlocked({ signal }).then(hydrateBlockedUsers),
+    }),
     retry: retryUnlessClientError,
   };
 }
@@ -849,13 +893,16 @@ export function appealPreviewQueryOptions(
   identifier: { token?: string; postId?: string },
   isSignedIn: boolean,
 ) {
-  const input: { token?: string; postId?: string } = identifier.token
+  const params: PreviewAppealParams = identifier.token
     ? { token: identifier.token }
     : identifier.postId
       ? { postId: identifier.postId }
       : {};
   return {
-    ...orpc.moderation.appealPreview.queryOptions({ input }),
+    ...queryOptions({
+      queryKey: getPreviewAppealQueryKey(params),
+      queryFn: ({ signal }) => previewAppeal(params, { signal }).then(hydrateAppealPreview),
+    }),
     enabled: isSignedIn && (Boolean(identifier.token) || Boolean(identifier.postId)),
     retry: retryUnlessClientError,
   };
@@ -871,7 +918,10 @@ export function appealPreviewQueryOptions(
 export function teamSearchQueryOptions(q: string) {
   const normalized = q.trim();
   return {
-    ...orpc.moderation.searchUsers.queryOptions({ input: { q: normalized } }),
+    ...queryOptions({
+      queryKey: getSearchModerationUsersQueryKey({ q: normalized }),
+      queryFn: ({ signal }) => searchModerationUsers({ q: normalized }, { signal }),
+    }),
     enabled: normalized.length > 0,
     retry: retryUnlessClientError,
   };

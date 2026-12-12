@@ -10,26 +10,9 @@ import { renderWithProviders } from "@/test/render";
 import { ReportDialog } from "@/components/moderation/report-dialog";
 import { reasonLabel } from "@/components/moderation/labels";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installModerationRest, moderationApi } from "@/test/moderation-rest";
 
-const fakeClient = {
-  moderation: {
-    report: vi.fn(),
-    // A successful report's `onSuccess` sweeps these three via
-    // `invalidateModerationQueries` (`atoms/moderation.ts`) — unstubbed,
-    // the fake client's proxy throws reading a property off `undefined`
-    // while building `.key()` (see case-dialog.test.tsx's fuller comment),
-    // which the mutation machinery reports back as the mutation itself
-    // having failed. The "success" test below needs these to actually
-    // observe success.
-    queue: vi.fn(),
-    case: vi.fn(),
-    auditLog: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+installModerationRest();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -49,7 +32,7 @@ async function openReportDialog(target: ReportDialogTarget) {
 
 describe("ReportDialog", () => {
   it("previews and reports a media-only message", async () => {
-    fakeClient.moderation.report.mockResolvedValue({ reported: true });
+    moderationApi.report.mockResolvedValue({ reported: true });
     const { store } = await openReportDialog({
       targetType: "message",
       targetId: "media-only",
@@ -78,19 +61,21 @@ describe("ReportDialog", () => {
       .setup()
       .click(screen.getByRole("button", { name: m.moderation_report_submit() }));
     await waitFor(() =>
-      expect(fakeClient.moderation.report).toHaveBeenCalledWith(
-        {
-          targetType: "message",
-          targetId: "media-only",
-          reason: "spam",
-        },
-        expect.anything(),
+      expect(moderationApi.report).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/reports",
+          body: {
+            targetType: "message",
+            targetId: "media-only",
+            reason: "spam",
+          },
+        }),
       ),
     );
   });
 
   it("keeps Report disabled until a reason is picked, then submits the post target", async () => {
-    fakeClient.moderation.report.mockResolvedValue({ reported: true });
+    moderationApi.report.mockResolvedValue({ reported: true });
     const { store } = await openReportDialog({
       targetType: "post",
       targetId: "post-1",
@@ -110,15 +95,17 @@ describe("ReportDialog", () => {
     await user.click(submit);
 
     await waitFor(() =>
-      expect(fakeClient.moderation.report).toHaveBeenCalledWith(
-        { targetType: "post", targetId: "post-1", reason: "spam" },
-        expect.anything(),
+      expect(moderationApi.report).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/reports",
+          body: { targetType: "post", targetId: "post-1", reason: "spam" },
+        }),
       ),
     );
   });
 
   it("submits the user target with a user-only reason code", async () => {
-    fakeClient.moderation.report.mockResolvedValue({ reported: true });
+    moderationApi.report.mockResolvedValue({ reported: true });
     const { store } = await openReportDialog({ targetType: "user", targetId: "user-1" });
 
     act(() => store.set(reportReasonAtom, "impersonation"));
@@ -126,9 +113,11 @@ describe("ReportDialog", () => {
     await user.click(await screen.findByRole("button", { name: m.moderation_report_submit() }));
 
     await waitFor(() =>
-      expect(fakeClient.moderation.report).toHaveBeenCalledWith(
-        { targetType: "user", targetId: "user-1", reason: "impersonation" },
-        expect.anything(),
+      expect(moderationApi.report).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/reports",
+          body: { targetType: "user", targetId: "user-1", reason: "impersonation" },
+        }),
       ),
     );
   });
@@ -170,7 +159,7 @@ describe("ReportDialog", () => {
   });
 
   it("shows the thank-you copy and hides the submit button once the report succeeds", async () => {
-    fakeClient.moderation.report.mockResolvedValue({ reported: true });
+    moderationApi.report.mockResolvedValue({ reported: true });
     const { store } = await openReportDialog({
       targetType: "post",
       targetId: "post-1",
@@ -188,7 +177,7 @@ describe("ReportDialog", () => {
   });
 
   it("shows an error and keeps the form open when the report fails", async () => {
-    fakeClient.moderation.report.mockRejectedValue(new Error("network down"));
+    moderationApi.report.mockRejectedValue(new Error("network down"));
     const { store } = await openReportDialog({
       targetType: "post",
       targetId: "post-1",

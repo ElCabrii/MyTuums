@@ -11,6 +11,9 @@ import type {
   GetApiV1UsersUsernameFavoriteGames200,
 } from "@/api/generated/model";
 import type {
+  AuditEntry,
+  AuditLogPage,
+  BlockedUser,
   FollowListPage,
   FollowListUser,
   FollowRequestItem,
@@ -22,6 +25,10 @@ import type {
   MessageRequestItem,
   MessageRequestPage,
   MessageThread,
+  ModerationCase,
+  ModerationCaseDetail,
+  ModerationQueuePage,
+  ModerationTeam,
   NotificationItem,
   NotificationListPage,
   ProfileData,
@@ -127,24 +134,21 @@ export type FavoriteRailItem = GetApiV1UsersUsernameFavoriteGames200["items"][nu
 /** A game as the search dropdown suggests it. */
 export type TypeaheadGame = SearchTypeahead["games"][number];
 
-/** One page of `moderation.queue` — unresolved report groups merged with open appeals. */
-export type ModerationQueuePage = Awaited<ReturnType<typeof client.moderation.queue>>;
-/** One case in the queue: reports and/or an open appeal against one target. */
-export type ModerationCase = ModerationQueuePage["items"][number];
-/** A moderation case detail — full report history, open appeal, moderator projection of target. */
-export type ModerationCaseDetail = Awaited<ReturnType<typeof client.moderation.case>>;
-/** One page of `moderation.auditLog`. */
-export type AuditLogPage = Awaited<ReturnType<typeof client.moderation.auditLog>>;
-/** One audit-log entry: an action plus actor and target summaries. */
-export type AuditEntry = AuditLogPage["items"][number];
-/** The `moderation.team` payload. */
-export type ModerationTeam = Awaited<ReturnType<typeof client.moderation.team>>;
+/**
+ * The moderation and appeals payloads are REST since plan 005 area 7, with
+ * their dates revived by `src/api/rest-dates.ts`.
+ */
+export type {
+  AuditEntry,
+  AuditLogPage,
+  BlockedUser,
+  ModerationCase,
+  ModerationCaseDetail,
+  ModerationQueuePage,
+  ModerationTeam,
+};
 /** A person as served in the moderation team list. */
 export type TeamMember = ModerationTeam["items"][number];
-/** One person in the viewer's blocked list — the profile shape plus the block's timestamp. */
-export type BlockedUser = Awaited<
-  ReturnType<typeof client.moderation.listBlocked>
->["items"][number];
 
 /**
  * One page of `GET /api/v1/notifications` and one row of it, both REST since
