@@ -33,6 +33,10 @@ Messages and groups follow the same split (`src/rest/messages/`, `message-input.
 courtesy checks and media staging, and one set of after-commit event publishers.
 `/events/messages` (the MessageHub stream) is unchanged.
 
+Moderation and appeals are served the same way (`src/rest/moderation/`: twenty routes; the inputs live in
+`moderation-inputs.ts`, shared with `src/routers/moderation*.ts`, and
+`POST /api/v1/appeals` is the signed-out write).
+
 ## Runtime model
 
 - **Atomic changes are explicit transactions.** An atomic change is one
@@ -119,8 +123,9 @@ courtesy checks and media staging, and one set of after-commit event publishers.
   sign in to appeal. Session-optional reads use `publicReadProcedure`:
   `post.thread`, the reply modes of `post.list` and `post.linkCard`. The public
   game directory reads live on REST (`/api/v1/games`), outside this router.
-  `router.int.test.ts` pins the sessionless inventory. Anything else on either
-  base is a bug. `moderation.appealPreview` is built from
+  `router.int.test.ts` pins the sessionless inventory, and
+  `src/rest/rest-moderation.int.test.ts` pins the REST one (only `POST
+/api/v1/appeals`). Anything else on either base is a bug. `moderation.appealPreview` is built from
   `protectedProcedure` on purpose: a post removal suspends nobody, and requiring
   the session lets attachments return through the ordinary `/media` route.
 - **`protectedProcedure` carries the legal-consent and onboarding gates**

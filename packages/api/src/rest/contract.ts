@@ -19,6 +19,8 @@ import {
 } from "../constants.js";
 import { pushEndpoint, webPushPublicKey } from "../web-push.js";
 import { messageRoutes } from "./messages/contract.js";
+
+import { moderationRoutes } from "./moderation/contract.js";
 import {
   postAttachmentSchema,
   postAuthorSchema,
@@ -884,6 +886,6 @@ export const restRoutes = [
   cancelFollowRequestRoute,
   ...postRoutes,
   ...videoRoutes,
-
   ...messageRoutes,
+  ...moderationRoutes,
 ] as const;

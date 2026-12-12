@@ -51,6 +51,7 @@ URLs remain disabled.
 | The branding page             | `about.mytuums.com` — a separate Worker with built SPA assets                  |
 | Static assets                 | anything with a file extension — the SPA cannot boot otherwise                 |
 | `moderation.appealOpen` (RPC) | capability-gated, not session-gated — see below                                |
+| `POST /api/v1/appeals`        | the REST appeal intake: the same capability proof and budget — see below       |
 | `post.thread`/`post.list`     | session-optional reads; `list` admits an anonymous caller only on              |
 | (reply modes)/`post.linkCard` | its `parentId`/`continuationRootId` modes — the permalink's halves             |
 
@@ -97,7 +98,12 @@ REST game routes apply the same gates through
 `packages/api/src/rest/middleware.ts`.
 
 `packages/api/src/procedures.ts` exports `baseProcedure` for this single
-procedure. It is not unguarded — it is **capability-gated**:
+procedure, and `POST /api/v1/appeals` (`packages/api/src/rest/moderation/`) is
+its REST twin: no session middleware, only the NUL refusal. Both call
+`openAppeal` with the same `report:appeal:<nonce|actionId>` budget, so the limit
+is shared between the two surfaces, and the Worker refuses a lengthless or
+oversized body on both (411/413). It is not unguarded — it is
+**capability-gated**:
 
 - The link carries an HMAC-SHA256 token signed with `APPEAL_TOKEN_SECRET`
   (`packages/api/src/appeal-token.ts`): base64url payload, `.`, signature.

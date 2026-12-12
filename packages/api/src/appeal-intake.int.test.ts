@@ -277,3 +277,30 @@ describe("appeal intake — stored action and replay guards", () => {
     await anonContext.db.delete(appeal);
   });
 });
+
+describe("appeal intake — the removed-post budget", () => {
+  it("is spent by the author only: a stranger who knows the post id cannot drain it", async () => {
+    const [author, stranger] = await Promise.all([createTestUser(), createTestUser()]);
+    const { postId, actionId } = await removedPost(author);
+    const charged: string[] = [];
+    const recording = {
+      consume: (key: string, policy: Parameters<typeof anonContext.rateLimiter.consume>[1]) => {
+        charged.push(key);
+        return anonContext.rateLimiter.consume(key, policy);
+      },
+    };
+
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      await expect(
+        openAppeal(contextFor(stranger, recording), { postId, reason: "Not my post to appeal" }),
+      ).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        message: "You can only appeal your own posts.",
+      });
+    }
+    expect(charged).toEqual([]);
+
+    await openAppeal(contextFor(author, recording), { postId, reason: "Appealing my own post" });
+    expect(charged).toEqual([`report:appeal:${actionId}`]);
+  });
+});

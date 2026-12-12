@@ -168,6 +168,12 @@ service worker (caches only visited chunks).
 
 2026-12-12 — oRPC `message.*` and REST call one `message-service.ts` (send, its media staging and every action's after-commit event) — one implementation keeps the check order and the events from drifting while old tabs still use `/rpc`.
 
+2026-12-12 — Moderation and appeals are twenty REST routes at `/api/v1`: `POST /reports`, `GET`/`PUT`/`DELETE /me/blocks[/{userId}]`, `POST /appeals`, `GET /appeals/previews`, `POST /appeals/{appealId}/reviews`, and under `/moderation` the cases (list, one, `…/resolutions`), `posts/{postId}/removals|restorations`, `link-card-purges`, `users/{userId}/suspensions|bans|unbans|role-changes`, `team-members`, `users?q=` and `actions` (the audit log) — one consistent `POST`-to-a-plural-noun scheme covers creates and named actions, including the repeat-safe ones (`POST /reports` and `restorations` answer the same on a repeat); only block/unblock are `PUT`/`DELETE`, because they are state toggles; the preview is a `GET` so it stays a read in maintenance mode — rejected: `PUT`/`DELETE` for named actions (several refuse a repeat), a `GET` with a request body, a `POST` for the preview.
+
+2026-12-12 — `POST /api/v1/appeals` is the one signed-out moderation route: no session middleware, the emailed HMAC token in the body, the same `report:appeal:<nonce|actionId>` budget as `moderation.appealOpen` (charged for a removed-post appeal only after the caller is proven the author), and the Worker answers 411 (REST error envelope) for a lengthless body and 413 above the small cap, as it does for `/rpc` — a banned user cannot sign in, so the link must work without a session, and one shared budget keeps the two surfaces from doubling the allowance — rejected: a session gate, an IP-keyed budget, a separate REST budget.
+
+2026-12-12 — Moderation REST routes keep the oRPC gate order and add no `refuseBanned`; the three unpaginated lists (blocks, team, user search) keep `{ items }` with no `nextCursor`; the audit log `details` names its five typed fields (the untyped `messageTargetId` is no longer echoed) — a ban revokes every session so the check could never fire and a banned appellant must still be heard, and a response must not gain a field the contract never carried — rejected: `refuseBanned` on moderation routes, new pagination, echoing untyped `details`.
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?

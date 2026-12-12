@@ -196,7 +196,8 @@ HTTP at `/live` and `/health`.
 Procedures use `protectedProcedure` (session required) and its moderator,
 staff and admin variants, or `publicReadProcedure` for session-optional reads.
 Only the capability-gated `moderation.appealOpen` builds directly from
-`baseProcedure`. See [security.md](security.md).
+`baseProcedure`; its REST twin `POST /api/v1/appeals` is the one moderation
+route without a session gate. See [security.md](security.md).
 
 ## Client state ownership — Jotai and TanStack Query
 
@@ -476,7 +477,7 @@ need the Access-protected deployed checks.
    Any failed statement rolls back all preceding effects; no email is sent
    before commit. The committed notice is delivered through the jobs Worker's
    durable email recovery path.
-5. **Appeal intake.** `moderation.appealOpen` delegates to
+5. **Appeal intake.** `moderation.appealOpen` and `POST /api/v1/appeals` delegate to
    `packages/api/src/appeal-intake.ts`. The HMAC email link works signed out;
    the removed-post stub requires the author's session. Each adapter proves
    its capability and spends its own budget before normalizing to an action,

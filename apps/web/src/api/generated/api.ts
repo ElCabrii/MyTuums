@@ -32,6 +32,14 @@ import type {
   AcceptMessageRequest404,
   AcceptMessageRequest429,
   AcceptMessageRequest503,
+  BanUser200,
+  BanUser400,
+  BanUser401,
+  BanUser403,
+  BanUser404,
+  BanUser429,
+  BanUser503,
+  BanUserBody,
   BeginVideoUpload200,
   BeginVideoUpload400,
   BeginVideoUpload401,
@@ -39,6 +47,13 @@ import type {
   BeginVideoUpload429,
   BeginVideoUpload503,
   BeginVideoUploadBody,
+  BlockUser200,
+  BlockUser400,
+  BlockUser401,
+  BlockUser403,
+  BlockUser404,
+  BlockUser429,
+  BlockUser503,
   BookmarkPost200,
   BookmarkPost400,
   BookmarkPost401,
@@ -268,6 +283,12 @@ import type {
   GetMessageUnreadCount401,
   GetMessageUnreadCount403,
   GetMessageUnreadCount429,
+  GetModerationCase200,
+  GetModerationCase400,
+  GetModerationCase401,
+  GetModerationCase403,
+  GetModerationCase404,
+  GetModerationCase429,
   GetPostThread200,
   GetPostThread400,
   GetPostThread403,
@@ -316,6 +337,11 @@ import type {
   LikePost404,
   LikePost429,
   LikePost503,
+  ListBlocked200,
+  ListBlocked400,
+  ListBlocked401,
+  ListBlocked403,
+  ListBlocked429,
   ListBookmarks400,
   ListBookmarks401,
   ListBookmarks403,
@@ -338,6 +364,23 @@ import type {
   ListMessageRequests403,
   ListMessageRequests429,
   ListMessageRequestsParams,
+  ListModerationActions200,
+  ListModerationActions400,
+  ListModerationActions401,
+  ListModerationActions403,
+  ListModerationActions429,
+  ListModerationActionsParams,
+  ListModerationCases200,
+  ListModerationCases400,
+  ListModerationCases401,
+  ListModerationCases403,
+  ListModerationCases429,
+  ListModerationCasesParams,
+  ListModerationTeam200,
+  ListModerationTeam400,
+  ListModerationTeam401,
+  ListModerationTeam403,
+  ListModerationTeam429,
   ListPendingVideos200,
   ListPendingVideos400,
   ListPendingVideos401,
@@ -378,8 +421,33 @@ import type {
   MarkConversationRead429,
   MarkConversationRead503,
   MarkConversationReadBody,
+  OpenAppeal200,
+  OpenAppeal400,
+  OpenAppeal401,
+  OpenAppeal403,
+  OpenAppeal404,
+  OpenAppeal411,
+  OpenAppeal413,
+  OpenAppeal429,
+  OpenAppeal503,
+  OpenAppealBody,
   PostPage,
   PostReplyPage,
+  PreviewAppeal200,
+  PreviewAppeal400,
+  PreviewAppeal401,
+  PreviewAppeal403,
+  PreviewAppeal404,
+  PreviewAppeal429,
+  PreviewAppealParams,
+  PurgeLinkCard200,
+  PurgeLinkCard400,
+  PurgeLinkCard401,
+  PurgeLinkCard403,
+  PurgeLinkCard404,
+  PurgeLinkCard429,
+  PurgeLinkCard503,
+  PurgeLinkCardBody,
   PutApiV1MeFavoriteGamesSlug200,
   PutApiV1MeFavoriteGamesSlug400,
   PutApiV1MeFavoriteGamesSlug401,
@@ -433,6 +501,14 @@ import type {
   RemoveGroupMember404,
   RemoveGroupMember429,
   RemoveGroupMember503,
+  RemovePost200,
+  RemovePost400,
+  RemovePost401,
+  RemovePost403,
+  RemovePost404,
+  RemovePost429,
+  RemovePost503,
+  RemovePostBody,
   RenameGroup200,
   RenameGroup400,
   RenameGroup401,
@@ -441,6 +517,14 @@ import type {
   RenameGroup429,
   RenameGroup503,
   RenameGroupBody,
+  Report200,
+  Report400,
+  Report401,
+  Report403,
+  Report404,
+  Report429,
+  Report503,
+  ReportBody,
   RepostPost200,
   RepostPost400,
   RepostPost401,
@@ -456,6 +540,36 @@ import type {
   ResolveLinkCard429,
   ResolveLinkCard503,
   ResolveLinkCardBody,
+  ResolveModerationCase200,
+  ResolveModerationCase400,
+  ResolveModerationCase401,
+  ResolveModerationCase403,
+  ResolveModerationCase404,
+  ResolveModerationCase429,
+  ResolveModerationCase503,
+  ResolveModerationCaseBody,
+  RestorePost200,
+  RestorePost400,
+  RestorePost401,
+  RestorePost403,
+  RestorePost404,
+  RestorePost429,
+  RestorePost503,
+  RestorePostBody,
+  ReviewAppeal200,
+  ReviewAppeal400,
+  ReviewAppeal401,
+  ReviewAppeal403,
+  ReviewAppeal404,
+  ReviewAppeal429,
+  ReviewAppeal503,
+  ReviewAppealBody,
+  SearchModerationUsers200,
+  SearchModerationUsers400,
+  SearchModerationUsers401,
+  SearchModerationUsers403,
+  SearchModerationUsers429,
+  SearchModerationUsersParams,
   SendMessage200,
   SendMessage400,
   SendMessage401,
@@ -466,7 +580,38 @@ import type {
   SendMessage501,
   SendMessage503,
   SendMessageBody,
+  SetUserRole200,
+  SetUserRole400,
+  SetUserRole401,
+  SetUserRole403,
+  SetUserRole404,
+  SetUserRole429,
+  SetUserRole503,
+  SetUserRoleBody,
   SubmittedVideoPost,
+  SuspendUser200,
+  SuspendUser400,
+  SuspendUser401,
+  SuspendUser403,
+  SuspendUser404,
+  SuspendUser429,
+  SuspendUser503,
+  SuspendUserBody,
+  UnbanUser200,
+  UnbanUser400,
+  UnbanUser401,
+  UnbanUser403,
+  UnbanUser404,
+  UnbanUser429,
+  UnbanUser503,
+  UnbanUserBody,
+  UnblockUser200,
+  UnblockUser400,
+  UnblockUser401,
+  UnblockUser403,
+  UnblockUser404,
+  UnblockUser429,
+  UnblockUser503,
   UnbookmarkPost200,
   UnbookmarkPost400,
   UnbookmarkPost401,
@@ -6625,4 +6770,1596 @@ export const useRemoveGroupMember = <TError = ErrorType<RemoveGroupMember400 | R
       > => {
       return useMutation(getRemoveGroupMemberMutationOptions(options), queryClient);
     }
+
+export const getReportUrl = () => {
+
+
+
+
+  return `/api/v1/reports`
+}
+
+export const report = async (reportBody: ReportBody, options?: Parameters<typeof restFetch>[1]): Promise<Report200> => {
+
+  return restFetch<Report200>(getReportUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reportBody)
+  }
+);}
+
+
+
+
+
+export const getReportMutationKey = () => ['report'] as const;
+
+export const getReportMutationOptions = <TError = ErrorType<Report400 | Report401 | Report403 | Report404 | Report429 | Report503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof report>>, TError,ReportMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof report>>, TError,ReportMutationVariables, TContext> => {
+
+const mutationKey = getReportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof report>>, ReportMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  report(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReportMutationResult = NonNullable<Awaited<ReturnType<typeof report>>>
+    export type ReportMutationBody = ReportBody
+    export type ReportMutationError = ErrorType<Report400 | Report401 | Report403 | Report404 | Report429 | Report503>
+    export type ReportMutationVariables = {data: ReportBody}
+
+    export const useReport = <TError = ErrorType<Report400 | Report401 | Report403 | Report404 | Report429 | Report503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof report>>, TError,ReportMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof report>>,
+        TError,
+        ReportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReportMutationOptions(options), queryClient);
+    }
+
+export const getListBlockedUrl = () => {
+
+
+
+
+  return `/api/v1/me/blocks`
+}
+
+export const listBlocked = async ( options?: Parameters<typeof restFetch>[1]): Promise<ListBlocked200> => {
+
+  return restFetch<ListBlocked200>(getListBlockedUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBlockedQueryKey = () => {
+    return [
+    `/api/v1/me/blocks`
+    ] as const;
+    }
+
+
+export const getListBlockedQueryOptions = <TData = Awaited<ReturnType<typeof listBlocked>>, TError = ErrorType<ListBlocked400 | ListBlocked401 | ListBlocked403 | ListBlocked429>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBlocked>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBlockedQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBlocked>>> = ({ signal }) => listBlocked({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBlocked>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBlockedQueryResult = NonNullable<Awaited<ReturnType<typeof listBlocked>>>
+export type ListBlockedQueryError = ErrorType<ListBlocked400 | ListBlocked401 | ListBlocked403 | ListBlocked429>
+
+
+export function useListBlocked<TData = Awaited<ReturnType<typeof listBlocked>>, TError = ErrorType<ListBlocked400 | ListBlocked401 | ListBlocked403 | ListBlocked429>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBlocked>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBlocked>>,
+          TError,
+          Awaited<ReturnType<typeof listBlocked>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBlocked<TData = Awaited<ReturnType<typeof listBlocked>>, TError = ErrorType<ListBlocked400 | ListBlocked401 | ListBlocked403 | ListBlocked429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBlocked>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBlocked>>,
+          TError,
+          Awaited<ReturnType<typeof listBlocked>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBlocked<TData = Awaited<ReturnType<typeof listBlocked>>, TError = ErrorType<ListBlocked400 | ListBlocked401 | ListBlocked403 | ListBlocked429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBlocked>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBlocked<TData = Awaited<ReturnType<typeof listBlocked>>, TError = ErrorType<ListBlocked400 | ListBlocked401 | ListBlocked403 | ListBlocked429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBlocked>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBlockedQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBlockUserUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/me/blocks/${userId}`
+}
+
+export const blockUser = async (userId: string, options?: Parameters<typeof restFetch>[1]): Promise<BlockUser200> => {
+
+  return restFetch<BlockUser200>(getBlockUserUrl(userId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getBlockUserMutationKey = () => ['blockUser'] as const;
+
+export const getBlockUserMutationOptions = <TError = ErrorType<BlockUser400 | BlockUser401 | BlockUser403 | BlockUser404 | BlockUser429 | BlockUser503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof blockUser>>, TError,BlockUserMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof blockUser>>, TError,BlockUserMutationVariables, TContext> => {
+
+const mutationKey = getBlockUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof blockUser>>, BlockUserMutationVariables> = (props) => {
+          const {userId} = props ?? {};
+
+          return  blockUser(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BlockUserMutationResult = NonNullable<Awaited<ReturnType<typeof blockUser>>>
+
+    export type BlockUserMutationError = ErrorType<BlockUser400 | BlockUser401 | BlockUser403 | BlockUser404 | BlockUser429 | BlockUser503>
+    export type BlockUserMutationVariables = {userId: string}
+
+    export const useBlockUser = <TError = ErrorType<BlockUser400 | BlockUser401 | BlockUser403 | BlockUser404 | BlockUser429 | BlockUser503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof blockUser>>, TError,BlockUserMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof blockUser>>,
+        TError,
+        BlockUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBlockUserMutationOptions(options), queryClient);
+    }
+
+export const getUnblockUserUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/me/blocks/${userId}`
+}
+
+export const unblockUser = async (userId: string, options?: Parameters<typeof restFetch>[1]): Promise<UnblockUser200> => {
+
+  return restFetch<UnblockUser200>(getUnblockUserUrl(userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getUnblockUserMutationKey = () => ['unblockUser'] as const;
+
+export const getUnblockUserMutationOptions = <TError = ErrorType<UnblockUser400 | UnblockUser401 | UnblockUser403 | UnblockUser404 | UnblockUser429 | UnblockUser503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unblockUser>>, TError,UnblockUserMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unblockUser>>, TError,UnblockUserMutationVariables, TContext> => {
+
+const mutationKey = getUnblockUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unblockUser>>, UnblockUserMutationVariables> = (props) => {
+          const {userId} = props ?? {};
+
+          return  unblockUser(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnblockUserMutationResult = NonNullable<Awaited<ReturnType<typeof unblockUser>>>
+
+    export type UnblockUserMutationError = ErrorType<UnblockUser400 | UnblockUser401 | UnblockUser403 | UnblockUser404 | UnblockUser429 | UnblockUser503>
+    export type UnblockUserMutationVariables = {userId: string}
+
+    export const useUnblockUser = <TError = ErrorType<UnblockUser400 | UnblockUser401 | UnblockUser403 | UnblockUser404 | UnblockUser429 | UnblockUser503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unblockUser>>, TError,UnblockUserMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unblockUser>>,
+        TError,
+        UnblockUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnblockUserMutationOptions(options), queryClient);
+    }
+
+export const getOpenAppealUrl = () => {
+
+
+
+
+  return `/api/v1/appeals`
+}
+
+/**
+ * The one signed-out write: the emailed link's token is the proof. Without a token a signed-in author appeals a removed post.
+ */
+export const openAppeal = async (openAppealBody: OpenAppealBody, options?: Parameters<typeof restFetch>[1]): Promise<OpenAppeal200> => {
+
+  return restFetch<OpenAppeal200>(getOpenAppealUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(openAppealBody)
+  }
+);}
+
+
+
+
+
+export const getOpenAppealMutationKey = () => ['openAppeal'] as const;
+
+export const getOpenAppealMutationOptions = <TError = ErrorType<OpenAppeal400 | OpenAppeal401 | OpenAppeal403 | OpenAppeal404 | OpenAppeal411 | OpenAppeal413 | OpenAppeal429 | OpenAppeal503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openAppeal>>, TError,OpenAppealMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof openAppeal>>, TError,OpenAppealMutationVariables, TContext> => {
+
+const mutationKey = getOpenAppealMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof openAppeal>>, OpenAppealMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  openAppeal(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OpenAppealMutationResult = NonNullable<Awaited<ReturnType<typeof openAppeal>>>
+    export type OpenAppealMutationBody = OpenAppealBody
+    export type OpenAppealMutationError = ErrorType<OpenAppeal400 | OpenAppeal401 | OpenAppeal403 | OpenAppeal404 | OpenAppeal411 | OpenAppeal413 | OpenAppeal429 | OpenAppeal503>
+    export type OpenAppealMutationVariables = {data: OpenAppealBody}
+
+    /** The one signed-out write: the emailed link's token is the proof. Without a token a signed-in author appeals a removed post. */
+export const useOpenAppeal = <TError = ErrorType<OpenAppeal400 | OpenAppeal401 | OpenAppeal403 | OpenAppeal404 | OpenAppeal411 | OpenAppeal413 | OpenAppeal429 | OpenAppeal503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openAppeal>>, TError,OpenAppealMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof openAppeal>>,
+        TError,
+        OpenAppealMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOpenAppealMutationOptions(options), queryClient);
+    }
+
+export const getPreviewAppealUrl = (params?: PreviewAppealParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/appeals/previews?${stringifiedParams}` : `/api/v1/appeals/previews`
+}
+
+export const previewAppeal = async (params?: PreviewAppealParams, options?: Parameters<typeof restFetch>[1]): Promise<PreviewAppeal200> => {
+
+  return restFetch<PreviewAppeal200>(getPreviewAppealUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPreviewAppealQueryKey = (params?: PreviewAppealParams,) => {
+    return [
+    `/api/v1/appeals/previews`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPreviewAppealQueryOptions = <TData = Awaited<ReturnType<typeof previewAppeal>>, TError = ErrorType<PreviewAppeal400 | PreviewAppeal401 | PreviewAppeal403 | PreviewAppeal404 | PreviewAppeal429>>(params?: PreviewAppealParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewAppeal>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPreviewAppealQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewAppeal>>> = ({ signal }) => previewAppeal(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof previewAppeal>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PreviewAppealQueryResult = NonNullable<Awaited<ReturnType<typeof previewAppeal>>>
+export type PreviewAppealQueryError = ErrorType<PreviewAppeal400 | PreviewAppeal401 | PreviewAppeal403 | PreviewAppeal404 | PreviewAppeal429>
+
+
+export function usePreviewAppeal<TData = Awaited<ReturnType<typeof previewAppeal>>, TError = ErrorType<PreviewAppeal400 | PreviewAppeal401 | PreviewAppeal403 | PreviewAppeal404 | PreviewAppeal429>>(
+ params: undefined |  PreviewAppealParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewAppeal>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewAppeal>>,
+          TError,
+          Awaited<ReturnType<typeof previewAppeal>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePreviewAppeal<TData = Awaited<ReturnType<typeof previewAppeal>>, TError = ErrorType<PreviewAppeal400 | PreviewAppeal401 | PreviewAppeal403 | PreviewAppeal404 | PreviewAppeal429>>(
+ params?: PreviewAppealParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewAppeal>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewAppeal>>,
+          TError,
+          Awaited<ReturnType<typeof previewAppeal>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePreviewAppeal<TData = Awaited<ReturnType<typeof previewAppeal>>, TError = ErrorType<PreviewAppeal400 | PreviewAppeal401 | PreviewAppeal403 | PreviewAppeal404 | PreviewAppeal429>>(
+ params?: PreviewAppealParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewAppeal>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePreviewAppeal<TData = Awaited<ReturnType<typeof previewAppeal>>, TError = ErrorType<PreviewAppeal400 | PreviewAppeal401 | PreviewAppeal403 | PreviewAppeal404 | PreviewAppeal429>>(
+ params?: PreviewAppealParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewAppeal>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPreviewAppealQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReviewAppealUrl = (appealId: string,) => {
+
+
+
+
+  return `/api/v1/appeals/${appealId}/reviews`
+}
+
+export const reviewAppeal = async (appealId: string,
+    reviewAppealBody: ReviewAppealBody, options?: Parameters<typeof restFetch>[1]): Promise<ReviewAppeal200> => {
+
+  return restFetch<ReviewAppeal200>(getReviewAppealUrl(appealId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reviewAppealBody)
+  }
+);}
+
+
+
+
+
+export const getReviewAppealMutationKey = () => ['reviewAppeal'] as const;
+
+export const getReviewAppealMutationOptions = <TError = ErrorType<ReviewAppeal400 | ReviewAppeal401 | ReviewAppeal403 | ReviewAppeal404 | ReviewAppeal429 | ReviewAppeal503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAppeal>>, TError,ReviewAppealMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewAppeal>>, TError,ReviewAppealMutationVariables, TContext> => {
+
+const mutationKey = getReviewAppealMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewAppeal>>, ReviewAppealMutationVariables> = (props) => {
+          const {appealId,data} = props ?? {};
+
+          return  reviewAppeal(appealId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewAppealMutationResult = NonNullable<Awaited<ReturnType<typeof reviewAppeal>>>
+    export type ReviewAppealMutationBody = ReviewAppealBody
+    export type ReviewAppealMutationError = ErrorType<ReviewAppeal400 | ReviewAppeal401 | ReviewAppeal403 | ReviewAppeal404 | ReviewAppeal429 | ReviewAppeal503>
+    export type ReviewAppealMutationVariables = {appealId: string;data: ReviewAppealBody}
+
+    export const useReviewAppeal = <TError = ErrorType<ReviewAppeal400 | ReviewAppeal401 | ReviewAppeal403 | ReviewAppeal404 | ReviewAppeal429 | ReviewAppeal503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAppeal>>, TError,ReviewAppealMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reviewAppeal>>,
+        TError,
+        ReviewAppealMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReviewAppealMutationOptions(options), queryClient);
+    }
+
+export const getListModerationCasesUrl = (params?: ListModerationCasesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/moderation/cases?${stringifiedParams}` : `/api/v1/moderation/cases`
+}
+
+export const listModerationCases = async (params?: ListModerationCasesParams, options?: Parameters<typeof restFetch>[1]): Promise<ListModerationCases200> => {
+
+  return restFetch<ListModerationCases200>(getListModerationCasesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListModerationCasesQueryKey = (params?: ListModerationCasesParams,) => {
+    return [
+    `/api/v1/moderation/cases`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListModerationCasesQueryOptions = <TData = Awaited<ReturnType<typeof listModerationCases>>, TError = ErrorType<ListModerationCases400 | ListModerationCases401 | ListModerationCases403 | ListModerationCases429>>(params?: ListModerationCasesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationCases>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListModerationCasesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listModerationCases>>> = ({ signal }) => listModerationCases(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listModerationCases>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListModerationCasesQueryResult = NonNullable<Awaited<ReturnType<typeof listModerationCases>>>
+export type ListModerationCasesQueryError = ErrorType<ListModerationCases400 | ListModerationCases401 | ListModerationCases403 | ListModerationCases429>
+
+
+export function useListModerationCases<TData = Awaited<ReturnType<typeof listModerationCases>>, TError = ErrorType<ListModerationCases400 | ListModerationCases401 | ListModerationCases403 | ListModerationCases429>>(
+ params: undefined |  ListModerationCasesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationCases>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModerationCases>>,
+          TError,
+          Awaited<ReturnType<typeof listModerationCases>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListModerationCases<TData = Awaited<ReturnType<typeof listModerationCases>>, TError = ErrorType<ListModerationCases400 | ListModerationCases401 | ListModerationCases403 | ListModerationCases429>>(
+ params?: ListModerationCasesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationCases>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModerationCases>>,
+          TError,
+          Awaited<ReturnType<typeof listModerationCases>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListModerationCases<TData = Awaited<ReturnType<typeof listModerationCases>>, TError = ErrorType<ListModerationCases400 | ListModerationCases401 | ListModerationCases403 | ListModerationCases429>>(
+ params?: ListModerationCasesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationCases>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListModerationCases<TData = Awaited<ReturnType<typeof listModerationCases>>, TError = ErrorType<ListModerationCases400 | ListModerationCases401 | ListModerationCases403 | ListModerationCases429>>(
+ params?: ListModerationCasesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationCases>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListModerationCasesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetModerationCaseUrl = (targetType: 'post' | 'user' | 'message',
+    targetId: string,) => {
+
+
+
+
+  return `/api/v1/moderation/cases/${targetType}/${targetId}`
+}
+
+export const getModerationCase = async (targetType: 'post' | 'user' | 'message',
+    targetId: string, options?: Parameters<typeof restFetch>[1]): Promise<GetModerationCase200> => {
+
+  return restFetch<GetModerationCase200>(getGetModerationCaseUrl(targetType,targetId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetModerationCaseQueryKey = (targetType: 'post' | 'user' | 'message',
+    targetId: string,) => {
+    return [
+    `/api/v1/moderation/cases/${targetType}/${targetId}`
+    ] as const;
+    }
+
+
+export const getGetModerationCaseQueryOptions = <TData = Awaited<ReturnType<typeof getModerationCase>>, TError = ErrorType<GetModerationCase400 | GetModerationCase401 | GetModerationCase403 | GetModerationCase404 | GetModerationCase429>>(targetType: 'post' | 'user' | 'message',
+    targetId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModerationCase>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetModerationCaseQueryKey(targetType,targetId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getModerationCase>>> = ({ signal }) => getModerationCase(targetType,targetId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: targetType !== null && targetType !== undefined && targetId !== null && targetId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getModerationCase>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetModerationCaseQueryResult = NonNullable<Awaited<ReturnType<typeof getModerationCase>>>
+export type GetModerationCaseQueryError = ErrorType<GetModerationCase400 | GetModerationCase401 | GetModerationCase403 | GetModerationCase404 | GetModerationCase429>
+
+
+export function useGetModerationCase<TData = Awaited<ReturnType<typeof getModerationCase>>, TError = ErrorType<GetModerationCase400 | GetModerationCase401 | GetModerationCase403 | GetModerationCase404 | GetModerationCase429>>(
+ targetType: 'post' | 'user' | 'message',
+    targetId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModerationCase>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getModerationCase>>,
+          TError,
+          Awaited<ReturnType<typeof getModerationCase>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetModerationCase<TData = Awaited<ReturnType<typeof getModerationCase>>, TError = ErrorType<GetModerationCase400 | GetModerationCase401 | GetModerationCase403 | GetModerationCase404 | GetModerationCase429>>(
+ targetType: 'post' | 'user' | 'message',
+    targetId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModerationCase>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getModerationCase>>,
+          TError,
+          Awaited<ReturnType<typeof getModerationCase>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetModerationCase<TData = Awaited<ReturnType<typeof getModerationCase>>, TError = ErrorType<GetModerationCase400 | GetModerationCase401 | GetModerationCase403 | GetModerationCase404 | GetModerationCase429>>(
+ targetType: 'post' | 'user' | 'message',
+    targetId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModerationCase>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetModerationCase<TData = Awaited<ReturnType<typeof getModerationCase>>, TError = ErrorType<GetModerationCase400 | GetModerationCase401 | GetModerationCase403 | GetModerationCase404 | GetModerationCase429>>(
+ targetType: 'post' | 'user' | 'message',
+    targetId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getModerationCase>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetModerationCaseQueryOptions(targetType,targetId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getResolveModerationCaseUrl = (targetType: 'post' | 'user' | 'message',
+    targetId: string,) => {
+
+
+
+
+  return `/api/v1/moderation/cases/${targetType}/${targetId}/resolutions`
+}
+
+export const resolveModerationCase = async (targetType: 'post' | 'user' | 'message',
+    targetId: string,
+    resolveModerationCaseBody: ResolveModerationCaseBody, options?: Parameters<typeof restFetch>[1]): Promise<ResolveModerationCase200> => {
+
+  return restFetch<ResolveModerationCase200>(getResolveModerationCaseUrl(targetType,targetId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(resolveModerationCaseBody)
+  }
+);}
+
+
+
+
+
+export const getResolveModerationCaseMutationKey = () => ['resolveModerationCase'] as const;
+
+export const getResolveModerationCaseMutationOptions = <TError = ErrorType<ResolveModerationCase400 | ResolveModerationCase401 | ResolveModerationCase403 | ResolveModerationCase404 | ResolveModerationCase429 | ResolveModerationCase503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolveModerationCase>>, TError,ResolveModerationCaseMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resolveModerationCase>>, TError,ResolveModerationCaseMutationVariables, TContext> => {
+
+const mutationKey = getResolveModerationCaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resolveModerationCase>>, ResolveModerationCaseMutationVariables> = (props) => {
+          const {targetType,targetId,data} = props ?? {};
+
+          return  resolveModerationCase(targetType,targetId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResolveModerationCaseMutationResult = NonNullable<Awaited<ReturnType<typeof resolveModerationCase>>>
+    export type ResolveModerationCaseMutationBody = ResolveModerationCaseBody
+    export type ResolveModerationCaseMutationError = ErrorType<ResolveModerationCase400 | ResolveModerationCase401 | ResolveModerationCase403 | ResolveModerationCase404 | ResolveModerationCase429 | ResolveModerationCase503>
+    export type ResolveModerationCaseMutationVariables = {targetType: 'post' | 'user' | 'message';targetId: string;data: ResolveModerationCaseBody}
+
+    export const useResolveModerationCase = <TError = ErrorType<ResolveModerationCase400 | ResolveModerationCase401 | ResolveModerationCase403 | ResolveModerationCase404 | ResolveModerationCase429 | ResolveModerationCase503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolveModerationCase>>, TError,ResolveModerationCaseMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resolveModerationCase>>,
+        TError,
+        ResolveModerationCaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResolveModerationCaseMutationOptions(options), queryClient);
+    }
+
+export const getRemovePostUrl = (postId: string,) => {
+
+
+
+
+  return `/api/v1/moderation/posts/${postId}/removals`
+}
+
+export const removePost = async (postId: string,
+    removePostBody: RemovePostBody, options?: Parameters<typeof restFetch>[1]): Promise<RemovePost200> => {
+
+  return restFetch<RemovePost200>(getRemovePostUrl(postId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(removePostBody)
+  }
+);}
+
+
+
+
+
+export const getRemovePostMutationKey = () => ['removePost'] as const;
+
+export const getRemovePostMutationOptions = <TError = ErrorType<RemovePost400 | RemovePost401 | RemovePost403 | RemovePost404 | RemovePost429 | RemovePost503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePost>>, TError,RemovePostMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removePost>>, TError,RemovePostMutationVariables, TContext> => {
+
+const mutationKey = getRemovePostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removePost>>, RemovePostMutationVariables> = (props) => {
+          const {postId,data} = props ?? {};
+
+          return  removePost(postId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemovePostMutationResult = NonNullable<Awaited<ReturnType<typeof removePost>>>
+    export type RemovePostMutationBody = RemovePostBody
+    export type RemovePostMutationError = ErrorType<RemovePost400 | RemovePost401 | RemovePost403 | RemovePost404 | RemovePost429 | RemovePost503>
+    export type RemovePostMutationVariables = {postId: string;data: RemovePostBody}
+
+    export const useRemovePost = <TError = ErrorType<RemovePost400 | RemovePost401 | RemovePost403 | RemovePost404 | RemovePost429 | RemovePost503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePost>>, TError,RemovePostMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removePost>>,
+        TError,
+        RemovePostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemovePostMutationOptions(options), queryClient);
+    }
+
+export const getRestorePostUrl = (postId: string,) => {
+
+
+
+
+  return `/api/v1/moderation/posts/${postId}/restorations`
+}
+
+export const restorePost = async (postId: string,
+    restorePostBody: RestorePostBody, options?: Parameters<typeof restFetch>[1]): Promise<RestorePost200> => {
+
+  return restFetch<RestorePost200>(getRestorePostUrl(postId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(restorePostBody)
+  }
+);}
+
+
+
+
+
+export const getRestorePostMutationKey = () => ['restorePost'] as const;
+
+export const getRestorePostMutationOptions = <TError = ErrorType<RestorePost400 | RestorePost401 | RestorePost403 | RestorePost404 | RestorePost429 | RestorePost503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restorePost>>, TError,RestorePostMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restorePost>>, TError,RestorePostMutationVariables, TContext> => {
+
+const mutationKey = getRestorePostMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restorePost>>, RestorePostMutationVariables> = (props) => {
+          const {postId,data} = props ?? {};
+
+          return  restorePost(postId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestorePostMutationResult = NonNullable<Awaited<ReturnType<typeof restorePost>>>
+    export type RestorePostMutationBody = RestorePostBody
+    export type RestorePostMutationError = ErrorType<RestorePost400 | RestorePost401 | RestorePost403 | RestorePost404 | RestorePost429 | RestorePost503>
+    export type RestorePostMutationVariables = {postId: string;data: RestorePostBody}
+
+    export const useRestorePost = <TError = ErrorType<RestorePost400 | RestorePost401 | RestorePost403 | RestorePost404 | RestorePost429 | RestorePost503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restorePost>>, TError,RestorePostMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof restorePost>>,
+        TError,
+        RestorePostMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRestorePostMutationOptions(options), queryClient);
+    }
+
+export const getPurgeLinkCardUrl = () => {
+
+
+
+
+  return `/api/v1/moderation/link-card-purges`
+}
+
+export const purgeLinkCard = async (purgeLinkCardBody: PurgeLinkCardBody, options?: Parameters<typeof restFetch>[1]): Promise<PurgeLinkCard200> => {
+
+  return restFetch<PurgeLinkCard200>(getPurgeLinkCardUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(purgeLinkCardBody)
+  }
+);}
+
+
+
+
+
+export const getPurgeLinkCardMutationKey = () => ['purgeLinkCard'] as const;
+
+export const getPurgeLinkCardMutationOptions = <TError = ErrorType<PurgeLinkCard400 | PurgeLinkCard401 | PurgeLinkCard403 | PurgeLinkCard404 | PurgeLinkCard429 | PurgeLinkCard503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof purgeLinkCard>>, TError,PurgeLinkCardMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof purgeLinkCard>>, TError,PurgeLinkCardMutationVariables, TContext> => {
+
+const mutationKey = getPurgeLinkCardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof purgeLinkCard>>, PurgeLinkCardMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  purgeLinkCard(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PurgeLinkCardMutationResult = NonNullable<Awaited<ReturnType<typeof purgeLinkCard>>>
+    export type PurgeLinkCardMutationBody = PurgeLinkCardBody
+    export type PurgeLinkCardMutationError = ErrorType<PurgeLinkCard400 | PurgeLinkCard401 | PurgeLinkCard403 | PurgeLinkCard404 | PurgeLinkCard429 | PurgeLinkCard503>
+    export type PurgeLinkCardMutationVariables = {data: PurgeLinkCardBody}
+
+    export const usePurgeLinkCard = <TError = ErrorType<PurgeLinkCard400 | PurgeLinkCard401 | PurgeLinkCard403 | PurgeLinkCard404 | PurgeLinkCard429 | PurgeLinkCard503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof purgeLinkCard>>, TError,PurgeLinkCardMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof purgeLinkCard>>,
+        TError,
+        PurgeLinkCardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPurgeLinkCardMutationOptions(options), queryClient);
+    }
+
+export const getSuspendUserUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/moderation/users/${userId}/suspensions`
+}
+
+export const suspendUser = async (userId: string,
+    suspendUserBody: SuspendUserBody, options?: Parameters<typeof restFetch>[1]): Promise<SuspendUser200> => {
+
+  return restFetch<SuspendUser200>(getSuspendUserUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(suspendUserBody)
+  }
+);}
+
+
+
+
+
+export const getSuspendUserMutationKey = () => ['suspendUser'] as const;
+
+export const getSuspendUserMutationOptions = <TError = ErrorType<SuspendUser400 | SuspendUser401 | SuspendUser403 | SuspendUser404 | SuspendUser429 | SuspendUser503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof suspendUser>>, TError,SuspendUserMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof suspendUser>>, TError,SuspendUserMutationVariables, TContext> => {
+
+const mutationKey = getSuspendUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof suspendUser>>, SuspendUserMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  suspendUser(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SuspendUserMutationResult = NonNullable<Awaited<ReturnType<typeof suspendUser>>>
+    export type SuspendUserMutationBody = SuspendUserBody
+    export type SuspendUserMutationError = ErrorType<SuspendUser400 | SuspendUser401 | SuspendUser403 | SuspendUser404 | SuspendUser429 | SuspendUser503>
+    export type SuspendUserMutationVariables = {userId: string;data: SuspendUserBody}
+
+    export const useSuspendUser = <TError = ErrorType<SuspendUser400 | SuspendUser401 | SuspendUser403 | SuspendUser404 | SuspendUser429 | SuspendUser503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof suspendUser>>, TError,SuspendUserMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof suspendUser>>,
+        TError,
+        SuspendUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSuspendUserMutationOptions(options), queryClient);
+    }
+
+export const getBanUserUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/moderation/users/${userId}/bans`
+}
+
+export const banUser = async (userId: string,
+    banUserBody: BanUserBody, options?: Parameters<typeof restFetch>[1]): Promise<BanUser200> => {
+
+  return restFetch<BanUser200>(getBanUserUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(banUserBody)
+  }
+);}
+
+
+
+
+
+export const getBanUserMutationKey = () => ['banUser'] as const;
+
+export const getBanUserMutationOptions = <TError = ErrorType<BanUser400 | BanUser401 | BanUser403 | BanUser404 | BanUser429 | BanUser503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof banUser>>, TError,BanUserMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof banUser>>, TError,BanUserMutationVariables, TContext> => {
+
+const mutationKey = getBanUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof banUser>>, BanUserMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  banUser(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BanUserMutationResult = NonNullable<Awaited<ReturnType<typeof banUser>>>
+    export type BanUserMutationBody = BanUserBody
+    export type BanUserMutationError = ErrorType<BanUser400 | BanUser401 | BanUser403 | BanUser404 | BanUser429 | BanUser503>
+    export type BanUserMutationVariables = {userId: string;data: BanUserBody}
+
+    export const useBanUser = <TError = ErrorType<BanUser400 | BanUser401 | BanUser403 | BanUser404 | BanUser429 | BanUser503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof banUser>>, TError,BanUserMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof banUser>>,
+        TError,
+        BanUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBanUserMutationOptions(options), queryClient);
+    }
+
+export const getUnbanUserUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/moderation/users/${userId}/unbans`
+}
+
+export const unbanUser = async (userId: string,
+    unbanUserBody: UnbanUserBody, options?: Parameters<typeof restFetch>[1]): Promise<UnbanUser200> => {
+
+  return restFetch<UnbanUser200>(getUnbanUserUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(unbanUserBody)
+  }
+);}
+
+
+
+
+
+export const getUnbanUserMutationKey = () => ['unbanUser'] as const;
+
+export const getUnbanUserMutationOptions = <TError = ErrorType<UnbanUser400 | UnbanUser401 | UnbanUser403 | UnbanUser404 | UnbanUser429 | UnbanUser503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unbanUser>>, TError,UnbanUserMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unbanUser>>, TError,UnbanUserMutationVariables, TContext> => {
+
+const mutationKey = getUnbanUserMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unbanUser>>, UnbanUserMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  unbanUser(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnbanUserMutationResult = NonNullable<Awaited<ReturnType<typeof unbanUser>>>
+    export type UnbanUserMutationBody = UnbanUserBody
+    export type UnbanUserMutationError = ErrorType<UnbanUser400 | UnbanUser401 | UnbanUser403 | UnbanUser404 | UnbanUser429 | UnbanUser503>
+    export type UnbanUserMutationVariables = {userId: string;data: UnbanUserBody}
+
+    export const useUnbanUser = <TError = ErrorType<UnbanUser400 | UnbanUser401 | UnbanUser403 | UnbanUser404 | UnbanUser429 | UnbanUser503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unbanUser>>, TError,UnbanUserMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unbanUser>>,
+        TError,
+        UnbanUserMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnbanUserMutationOptions(options), queryClient);
+    }
+
+export const getSetUserRoleUrl = (userId: string,) => {
+
+
+
+
+  return `/api/v1/moderation/users/${userId}/role-changes`
+}
+
+export const setUserRole = async (userId: string,
+    setUserRoleBody: SetUserRoleBody, options?: Parameters<typeof restFetch>[1]): Promise<SetUserRole200> => {
+
+  return restFetch<SetUserRole200>(getSetUserRoleUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setUserRoleBody)
+  }
+);}
+
+
+
+
+
+export const getSetUserRoleMutationKey = () => ['setUserRole'] as const;
+
+export const getSetUserRoleMutationOptions = <TError = ErrorType<SetUserRole400 | SetUserRole401 | SetUserRole403 | SetUserRole404 | SetUserRole429 | SetUserRole503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setUserRole>>, TError,SetUserRoleMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setUserRole>>, TError,SetUserRoleMutationVariables, TContext> => {
+
+const mutationKey = getSetUserRoleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setUserRole>>, SetUserRoleMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  setUserRole(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetUserRoleMutationResult = NonNullable<Awaited<ReturnType<typeof setUserRole>>>
+    export type SetUserRoleMutationBody = SetUserRoleBody
+    export type SetUserRoleMutationError = ErrorType<SetUserRole400 | SetUserRole401 | SetUserRole403 | SetUserRole404 | SetUserRole429 | SetUserRole503>
+    export type SetUserRoleMutationVariables = {userId: string;data: SetUserRoleBody}
+
+    export const useSetUserRole = <TError = ErrorType<SetUserRole400 | SetUserRole401 | SetUserRole403 | SetUserRole404 | SetUserRole429 | SetUserRole503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setUserRole>>, TError,SetUserRoleMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setUserRole>>,
+        TError,
+        SetUserRoleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetUserRoleMutationOptions(options), queryClient);
+    }
+
+export const getListModerationTeamUrl = () => {
+
+
+
+
+  return `/api/v1/moderation/team-members`
+}
+
+export const listModerationTeam = async ( options?: Parameters<typeof restFetch>[1]): Promise<ListModerationTeam200> => {
+
+  return restFetch<ListModerationTeam200>(getListModerationTeamUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListModerationTeamQueryKey = () => {
+    return [
+    `/api/v1/moderation/team-members`
+    ] as const;
+    }
+
+
+export const getListModerationTeamQueryOptions = <TData = Awaited<ReturnType<typeof listModerationTeam>>, TError = ErrorType<ListModerationTeam400 | ListModerationTeam401 | ListModerationTeam403 | ListModerationTeam429>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationTeam>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListModerationTeamQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listModerationTeam>>> = ({ signal }) => listModerationTeam({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listModerationTeam>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListModerationTeamQueryResult = NonNullable<Awaited<ReturnType<typeof listModerationTeam>>>
+export type ListModerationTeamQueryError = ErrorType<ListModerationTeam400 | ListModerationTeam401 | ListModerationTeam403 | ListModerationTeam429>
+
+
+export function useListModerationTeam<TData = Awaited<ReturnType<typeof listModerationTeam>>, TError = ErrorType<ListModerationTeam400 | ListModerationTeam401 | ListModerationTeam403 | ListModerationTeam429>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationTeam>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModerationTeam>>,
+          TError,
+          Awaited<ReturnType<typeof listModerationTeam>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListModerationTeam<TData = Awaited<ReturnType<typeof listModerationTeam>>, TError = ErrorType<ListModerationTeam400 | ListModerationTeam401 | ListModerationTeam403 | ListModerationTeam429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationTeam>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModerationTeam>>,
+          TError,
+          Awaited<ReturnType<typeof listModerationTeam>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListModerationTeam<TData = Awaited<ReturnType<typeof listModerationTeam>>, TError = ErrorType<ListModerationTeam400 | ListModerationTeam401 | ListModerationTeam403 | ListModerationTeam429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationTeam>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListModerationTeam<TData = Awaited<ReturnType<typeof listModerationTeam>>, TError = ErrorType<ListModerationTeam400 | ListModerationTeam401 | ListModerationTeam403 | ListModerationTeam429>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationTeam>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListModerationTeamQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSearchModerationUsersUrl = (params: SearchModerationUsersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/moderation/users?${stringifiedParams}` : `/api/v1/moderation/users`
+}
+
+export const searchModerationUsers = async (params: SearchModerationUsersParams, options?: Parameters<typeof restFetch>[1]): Promise<SearchModerationUsers200> => {
+
+  return restFetch<SearchModerationUsers200>(getSearchModerationUsersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchModerationUsersQueryKey = (params?: SearchModerationUsersParams,) => {
+    return [
+    `/api/v1/moderation/users`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchModerationUsersQueryOptions = <TData = Awaited<ReturnType<typeof searchModerationUsers>>, TError = ErrorType<SearchModerationUsers400 | SearchModerationUsers401 | SearchModerationUsers403 | SearchModerationUsers429>>(params: SearchModerationUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchModerationUsers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchModerationUsersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchModerationUsers>>> = ({ signal }) => searchModerationUsers(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchModerationUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SearchModerationUsersQueryResult = NonNullable<Awaited<ReturnType<typeof searchModerationUsers>>>
+export type SearchModerationUsersQueryError = ErrorType<SearchModerationUsers400 | SearchModerationUsers401 | SearchModerationUsers403 | SearchModerationUsers429>
+
+
+export function useSearchModerationUsers<TData = Awaited<ReturnType<typeof searchModerationUsers>>, TError = ErrorType<SearchModerationUsers400 | SearchModerationUsers401 | SearchModerationUsers403 | SearchModerationUsers429>>(
+ params: SearchModerationUsersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchModerationUsers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchModerationUsers>>,
+          TError,
+          Awaited<ReturnType<typeof searchModerationUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSearchModerationUsers<TData = Awaited<ReturnType<typeof searchModerationUsers>>, TError = ErrorType<SearchModerationUsers400 | SearchModerationUsers401 | SearchModerationUsers403 | SearchModerationUsers429>>(
+ params: SearchModerationUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchModerationUsers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchModerationUsers>>,
+          TError,
+          Awaited<ReturnType<typeof searchModerationUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSearchModerationUsers<TData = Awaited<ReturnType<typeof searchModerationUsers>>, TError = ErrorType<SearchModerationUsers400 | SearchModerationUsers401 | SearchModerationUsers403 | SearchModerationUsers429>>(
+ params: SearchModerationUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchModerationUsers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSearchModerationUsers<TData = Awaited<ReturnType<typeof searchModerationUsers>>, TError = ErrorType<SearchModerationUsers400 | SearchModerationUsers401 | SearchModerationUsers403 | SearchModerationUsers429>>(
+ params: SearchModerationUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchModerationUsers>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSearchModerationUsersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListModerationActionsUrl = (params?: ListModerationActionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/moderation/actions?${stringifiedParams}` : `/api/v1/moderation/actions`
+}
+
+export const listModerationActions = async (params?: ListModerationActionsParams, options?: Parameters<typeof restFetch>[1]): Promise<ListModerationActions200> => {
+
+  return restFetch<ListModerationActions200>(getListModerationActionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListModerationActionsQueryKey = (params?: ListModerationActionsParams,) => {
+    return [
+    `/api/v1/moderation/actions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListModerationActionsQueryOptions = <TData = Awaited<ReturnType<typeof listModerationActions>>, TError = ErrorType<ListModerationActions400 | ListModerationActions401 | ListModerationActions403 | ListModerationActions429>>(params?: ListModerationActionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationActions>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListModerationActionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listModerationActions>>> = ({ signal }) => listModerationActions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listModerationActions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListModerationActionsQueryResult = NonNullable<Awaited<ReturnType<typeof listModerationActions>>>
+export type ListModerationActionsQueryError = ErrorType<ListModerationActions400 | ListModerationActions401 | ListModerationActions403 | ListModerationActions429>
+
+
+export function useListModerationActions<TData = Awaited<ReturnType<typeof listModerationActions>>, TError = ErrorType<ListModerationActions400 | ListModerationActions401 | ListModerationActions403 | ListModerationActions429>>(
+ params: undefined |  ListModerationActionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationActions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModerationActions>>,
+          TError,
+          Awaited<ReturnType<typeof listModerationActions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListModerationActions<TData = Awaited<ReturnType<typeof listModerationActions>>, TError = ErrorType<ListModerationActions400 | ListModerationActions401 | ListModerationActions403 | ListModerationActions429>>(
+ params?: ListModerationActionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationActions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listModerationActions>>,
+          TError,
+          Awaited<ReturnType<typeof listModerationActions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListModerationActions<TData = Awaited<ReturnType<typeof listModerationActions>>, TError = ErrorType<ListModerationActions400 | ListModerationActions401 | ListModerationActions403 | ListModerationActions429>>(
+ params?: ListModerationActionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationActions>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListModerationActions<TData = Awaited<ReturnType<typeof listModerationActions>>, TError = ErrorType<ListModerationActions400 | ListModerationActions401 | ListModerationActions403 | ListModerationActions429>>(
+ params?: ListModerationActionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listModerationActions>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListModerationActionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
