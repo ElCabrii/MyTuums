@@ -2,7 +2,7 @@ import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { z } from "zod";
 import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES } from "@my-tuums/api/constants";
-import { client } from "@/lib/orpc";
+import { cancelVideoUpload } from "@/api/generated/api";
 import { store } from "@/lib/store";
 import {
   preflightVideo,
@@ -30,7 +30,7 @@ export type VideoSelectionVerdict =
   { accepted: true } | { accepted: false; reason: VideoPreflightRejection };
 
 function cancelSession(videoId: string): void {
-  void client.video.cancel({ videoId }).catch(() => {
+  void cancelVideoUpload(videoId).catch(() => {
     // The persisted session also expires server-side if the client is offline.
     console.warn("Video cancellation will be reconciled by session expiry.");
   });
@@ -39,7 +39,7 @@ function cancelSession(videoId: string): void {
 /** The unfinished-upload cap is permanent until one finishes; retrying cannot help. */
 const videoUploadLimitErrorSchema = z.object({
   code: z.literal("TOO_MANY_REQUESTS"),
-  data: z.object({ code: z.literal("VIDEO_UPLOAD_LIMIT") }),
+  details: z.object({ code: z.literal("VIDEO_UPLOAD_LIMIT") }),
 });
 
 /** Transfer state survives component unmounts; only explicit cancel discards it. */

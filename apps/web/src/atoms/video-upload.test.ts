@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
-import { ORPCError } from "@orpc/client";
-import { installTestClient } from "@/lib/orpc";
+import { installTestRestFetch, RestApiError } from "@/api/rest-client";
 import type {
   VideoPreflightRejection,
   VideoPreflightVerdict,
@@ -25,15 +24,16 @@ const file = new File([new Uint8Array(FILE_BYTES)], "clip.mp4", { type: "video/m
  * with an already-complete upload so the resumable transport finishes
  * without network I/O.
  */
-const begin = vi.fn(() => Promise.resolve({ id: "video-1" }));
-const status = vi.fn(() =>
+const begin = vi.fn((): Promise<object> => Promise.resolve({ id: "video-1" }));
+const status = vi.fn<(url: string) => Promise<object>>(() =>
   Promise.resolve({ byteSize: FILE_BYTES, state: "uploaded", uploadUrl: null }),
 );
-const cancel = vi.fn(() => Promise.resolve());
-installTestClient({
-  video: { begin, status, cancel },
-  // SAFETY: the raw client's procedure surface is wider than this suite
-  // touches; the transport under test only calls the video group.
+const cancel = vi.fn(() => Promise.resolve({}));
+installTestRestFetch((url: string, options: RequestInit = {}) => {
+  if (url === "/api/v1/videos" && options.method === "POST") return begin();
+  if (url.startsWith("/api/v1/videos/") && options.method === "DELETE") return cancel();
+  if (url.startsWith("/api/v1/videos/")) return status(url);
+  throw new Error(`Unexpected request ${options.method ?? "GET"} ${url}`);
 });
 
 /** A verifier pinned to one verdict. */
@@ -90,7 +90,7 @@ describe("selectVideoAtomFamily", () => {
     ).resolves.toEqual({ accepted: true });
     expect(store.get(videoDraftAtomFamily("composer"))?.file).toBe(file);
     await vi.waitFor(() => expect(begin).toHaveBeenCalledTimes(1));
-    expect(status).toHaveBeenCalledWith({ videoId: "video-1" }, expect.anything());
+    expect(status).toHaveBeenCalledWith("/api/v1/videos/video-1");
     // The transport completed against the synthetic provider: the draft
     // settles as uploaded with the file's full size accounted.
     await vi.waitFor(() =>
@@ -105,9 +105,10 @@ describe("selectVideoAtomFamily", () => {
 
 describe("resumeVideoUploadAtomFamily", () => {
   const limitError = () =>
-    new ORPCError("TOO_MANY_REQUESTS", {
+    new RestApiError(429, {
+      code: "TOO_MANY_REQUESTS",
       message: "You already have 3 unfinished video uploads.",
-      data: { code: "VIDEO_UPLOAD_LIMIT" },
+      details: { code: "VIDEO_UPLOAD_LIMIT" },
     });
 
   it("stops at once at the unfinished-upload limit instead of retrying", async () => {
@@ -143,9 +144,10 @@ describe("resumeVideoUploadAtomFamily", () => {
   it("still retries an ordinary rate limit and ends paused", async () => {
     const store = createStore();
     const rateLimit = () =>
-      new ORPCError("TOO_MANY_REQUESTS", {
+      new RestApiError(429, {
+        code: "TOO_MANY_REQUESTS",
         message: "You're doing that too fast.",
-        data: { retryAfterSeconds: 5 },
+        details: { retryAfterSeconds: 5 },
       });
     begin
       .mockRejectedValueOnce(rateLimit())

@@ -1,9 +1,8 @@
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
 import { atom } from "jotai";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
-import { createPost } from "@/api/generated/api";
+import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
-import { orpc } from "@/lib/orpc";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { clearVideoDraft } from "@/atoms/video-upload";
@@ -50,7 +49,7 @@ export const createQuoteAtom = atomWithMutation<unknown, CreatePostBody, Error>(
       // its position depends on server ordering — refetch rather than splice.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix }),
-        queryClient.invalidateQueries({ queryKey: orpc.video.pending.key() }),
+        queryClient.invalidateQueries({ queryKey: getListPendingVideosQueryKey() }),
       ]);
     },
   };

@@ -3,9 +3,8 @@ import { atomWithStorage } from "jotai/utils";
 import { jsonStorage } from "@/lib/json-storage";
 import { z } from "zod";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
-import { createPost } from "@/api/generated/api";
+import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
-import { orpc } from "@/lib/orpc";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { clearVideoDraft } from "@/atoms/video-upload";
@@ -90,7 +89,7 @@ export const createPostAtom = atomWithMutation<unknown, CreatePostBody, Error>((
       // guess where to splice it in.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix }),
-        queryClient.invalidateQueries({ queryKey: orpc.video.pending.key() }),
+        queryClient.invalidateQueries({ queryKey: getListPendingVideosQueryKey() }),
       ]);
     },
   };

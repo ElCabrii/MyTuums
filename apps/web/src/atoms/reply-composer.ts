@@ -1,9 +1,8 @@
 import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
-import { createPost } from "@/api/generated/api";
+import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
-import { orpc } from "@/lib/orpc";
 import { postListQueryKeyPrefix, threadQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { clearVideoDraft } from "@/atoms/video-upload";
@@ -64,7 +63,7 @@ export const createReplyAtomFamily = atomFamily((parentId: string) =>
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix }),
           queryClient.invalidateQueries({ queryKey: threadQueryKeyPrefix }),
-          queryClient.invalidateQueries({ queryKey: orpc.video.pending.key() }),
+          queryClient.invalidateQueries({ queryKey: getListPendingVideosQueryKey() }),
         ]);
       },
     };

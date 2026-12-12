@@ -22,7 +22,11 @@ endpoints and the account/users/follows surface are REST, not router groups.
 The post surface is also served over REST (`src/rest/posts/`: `contract.ts`,
 `routes.ts`, `wire.ts`) until the web cutover retires `src/routers/posts.ts`; both
 transports share `post-input.ts` (input rules) and `post-service.ts`
-(create/delete), so a rule has one definition.
+(create/delete), so a rule has one definition. The video lifecycle is served the
+same way (`src/rest/videos/`: begin `POST /api/v1/videos`, `GET`/`DELETE
+/api/v1/videos/{videoId}`, `POST .../finish`, `GET /api/v1/me/pending-videos`)
+and the web uses it; the `video` router stays for tabs opened before the release
+until `/rpc` is removed. Both call `videoAction`, so the refusals and the `VIDEO_UPLOAD_LIMIT` code have one definition.
 
 ## Runtime model
 
@@ -294,7 +298,7 @@ transports share `post-input.ts` (input rules) and `post-service.ts`
   stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, so a
   saved card with an image is never swapped for one without. A refused address,
   port, redirect or size is never `unavailable`.
-- **Three unfinished video uploads per account.** `video.begin`'s insert counts
+- **Three unfinished video uploads per account.** `begin`'s insert counts
   live `uploading` rows in the same statement (`VIDEO_MAX_UNFINISHED_UPLOADS`),
   so concurrent requests cannot pass it; refusal is `TOO_MANY_REQUESTS` before
   Stream is contacted.
