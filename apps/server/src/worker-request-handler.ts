@@ -470,11 +470,12 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     const declared = c.get("declared");
     const profileImageUpload =
       c.req.method === "PUT" && c.req.path.startsWith("/api/v1/me/images/");
-    const postUpload =
-      c.req.method === "POST" &&
-      c.req.path === "/api/v1/posts" &&
-      /^multipart\/form-data(?:;|$)/i.test(request.headers.get("content-type") ?? "");
-    if (!profileImageUpload && !postUpload) {
+    const multipart = /^multipart\/form-data(?:;|$)/i.test(
+      request.headers.get("content-type") ?? "",
+    );
+    const postUpload = c.req.method === "POST" && c.req.path === "/api/v1/posts" && multipart;
+    const messageUpload = c.req.method === "POST" && c.req.path === "/api/v1/messages" && multipart;
+    if (!profileImageUpload && !postUpload && !messageUpload) {
       if (declared !== null && declared > RPC_SMALL_BODY_BYTES) return payloadTooLarge(c);
       const bounded = await boundedRequest(request, RPC_SMALL_BODY_BYTES);
       return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");

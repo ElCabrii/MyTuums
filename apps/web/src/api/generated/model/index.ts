@@ -8876,3 +8876,3006 @@ export type ListPendingVideos503 = {
   error: ListPendingVideos503Error;
 };
 
+export type SendMessageBody = {
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  recipientId?: string;
+  conversationId?: string;
+  /** @maxLength 2000 */
+  body?: string;
+  /**
+     * Ordered images, each sent as a separate images part.
+     * @maxItems 4
+     */
+  images?: (Blob | File)[];
+  voice?: Blob | File;
+  /** Recorded length; required with a voice file. */
+  voiceDurationMs?: number;
+  videoId?: string;
+};
+
+export type SendMessage200AttachmentsItemKind = typeof SendMessage200AttachmentsItemKind[keyof typeof SendMessage200AttachmentsItemKind];
+
+
+export const SendMessage200AttachmentsItemKind = {
+  image: 'image',
+  voice: 'voice',
+  video: 'video',
+} as const;
+
+export type SendMessage200AttachmentsItemVideoState = typeof SendMessage200AttachmentsItemVideoState[keyof typeof SendMessage200AttachmentsItemVideoState];
+
+
+export const SendMessage200AttachmentsItemVideoState = {
+  uploading: 'uploading',
+  uploaded: 'uploaded',
+  queued: 'queued',
+  processing: 'processing',
+  ready: 'ready',
+  published: 'published',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  deleted: 'deleted',
+} as const;
+
+/**
+ * @nullable
+ */
+export type SendMessage200AttachmentsItemVideo = {
+  state: SendMessage200AttachmentsItemVideoState;
+  duration: number;
+  posterUrl: string;
+  previewUrl: string;
+  /** @nullable */
+  captionUrl: string | null;
+  /** @nullable */
+  captionLanguage: string | null;
+} | null;
+
+export type SendMessage200AttachmentsItem = {
+  id: string;
+  kind: SendMessage200AttachmentsItemKind;
+  url: string;
+  contentType: string;
+  byteSize: number;
+  position: number;
+  /** @nullable */
+  width: number | null;
+  /** @nullable */
+  height: number | null;
+  /** @nullable */
+  durationMs: number | null;
+  /** @nullable */
+  video: SendMessage200AttachmentsItemVideo;
+};
+
+export type SendMessage200 = {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  createdAt: string;
+  body: string;
+  attachments: SendMessage200AttachmentsItem[];
+};
+
+export type SendMessage400ErrorCode = typeof SendMessage400ErrorCode[keyof typeof SendMessage400ErrorCode];
+
+
+export const SendMessage400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type SendMessage400Error = {
+  code: SendMessage400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type SendMessage400 = {
+  error: SendMessage400Error;
+};
+
+export type SendMessage401ErrorCode = typeof SendMessage401ErrorCode[keyof typeof SendMessage401ErrorCode];
+
+
+export const SendMessage401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type SendMessage401Error = {
+  code: SendMessage401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type SendMessage401 = {
+  error: SendMessage401Error;
+};
+
+export type SendMessage403ErrorCode = typeof SendMessage403ErrorCode[keyof typeof SendMessage403ErrorCode];
+
+
+export const SendMessage403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type SendMessage403Error = {
+  code: SendMessage403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type SendMessage403 = {
+  error: SendMessage403Error;
+};
+
+export type SendMessage404ErrorCode = typeof SendMessage404ErrorCode[keyof typeof SendMessage404ErrorCode];
+
+
+export const SendMessage404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type SendMessage404Error = {
+  code: SendMessage404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type SendMessage404 = {
+  error: SendMessage404Error;
+};
+
+export type SendMessage413ErrorCode = typeof SendMessage413ErrorCode[keyof typeof SendMessage413ErrorCode];
+
+
+export const SendMessage413ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type SendMessage413Error = {
+  code: SendMessage413ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type SendMessage413 = {
+  error: SendMessage413Error;
+};
+
+export type SendMessage429ErrorCode = typeof SendMessage429ErrorCode[keyof typeof SendMessage429ErrorCode];
+
+
+export const SendMessage429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type SendMessage429Error = {
+  code: SendMessage429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type SendMessage429 = {
+  error: SendMessage429Error;
+};
+
+export type SendMessage501ErrorCode = typeof SendMessage501ErrorCode[keyof typeof SendMessage501ErrorCode];
+
+
+export const SendMessage501ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type SendMessage501Error = {
+  code: SendMessage501ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type SendMessage501 = {
+  error: SendMessage501Error;
+};
+
+export type SendMessage503ErrorCode = typeof SendMessage503ErrorCode[keyof typeof SendMessage503ErrorCode];
+
+
+export const SendMessage503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type SendMessage503Error = {
+  code: SendMessage503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type SendMessage503 = {
+  error: SendMessage503Error;
+};
+
+export type ListConversationsParams = {
+  /** @maxLength 512 */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+/**
+ * @nullable
+ */
+export type ListConversations200ItemsItemUser = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+} | null;
+
+export type ListConversations200ItemsItemGroupMembersItem = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+};
+
+/**
+ * @nullable
+ */
+export type ListConversations200ItemsItemGroup = {
+  name: string;
+  members: ListConversations200ItemsItemGroupMembersItem[];
+} | null;
+
+/**
+ * @nullable
+ */
+export type ListConversations200ItemsItemLastMessage = {
+  conversationId: string;
+  senderId: string;
+  /** @nullable */
+  body: string | null;
+  /** @nullable */
+  mediaKind: string | null;
+  createdAt: string;
+} | null;
+
+export type ListConversations200ItemsItem = {
+  conversationId: string;
+  lastMessageAt: string;
+  /** @nullable */
+  lastReadAt: string | null;
+  unreadCount: number;
+  /** @nullable */
+  user: ListConversations200ItemsItemUser;
+  /** @nullable */
+  group: ListConversations200ItemsItemGroup;
+  /** @nullable */
+  lastMessage: ListConversations200ItemsItemLastMessage;
+};
+
+export type ListConversations200 = {
+  items: ListConversations200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+};
+
+export type ListConversations400ErrorCode = typeof ListConversations400ErrorCode[keyof typeof ListConversations400ErrorCode];
+
+
+export const ListConversations400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListConversations400Error = {
+  code: ListConversations400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListConversations400 = {
+  error: ListConversations400Error;
+};
+
+export type ListConversations401ErrorCode = typeof ListConversations401ErrorCode[keyof typeof ListConversations401ErrorCode];
+
+
+export const ListConversations401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListConversations401Error = {
+  code: ListConversations401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListConversations401 = {
+  error: ListConversations401Error;
+};
+
+export type ListConversations403ErrorCode = typeof ListConversations403ErrorCode[keyof typeof ListConversations403ErrorCode];
+
+
+export const ListConversations403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListConversations403Error = {
+  code: ListConversations403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListConversations403 = {
+  error: ListConversations403Error;
+};
+
+export type ListConversations429ErrorCode = typeof ListConversations429ErrorCode[keyof typeof ListConversations429ErrorCode];
+
+
+export const ListConversations429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListConversations429Error = {
+  code: ListConversations429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListConversations429 = {
+  error: ListConversations429Error;
+};
+
+export type ListMessageRequestsParams = {
+  /** @maxLength 512 */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+/**
+ * @nullable
+ */
+export type ListMessageRequests200ItemsItemUser = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+} | null;
+
+export type ListMessageRequests200ItemsItemGroupMembersItem = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+};
+
+/**
+ * @nullable
+ */
+export type ListMessageRequests200ItemsItemGroup = {
+  name: string;
+  members: ListMessageRequests200ItemsItemGroupMembersItem[];
+} | null;
+
+/**
+ * @nullable
+ */
+export type ListMessageRequests200ItemsItemLastMessage = {
+  conversationId: string;
+  senderId: string;
+  /** @nullable */
+  body: string | null;
+  /** @nullable */
+  mediaKind: string | null;
+  createdAt: string;
+} | null;
+
+export type ListMessageRequests200ItemsItem = {
+  conversationId: string;
+  lastMessageAt: string;
+  /** @nullable */
+  user: ListMessageRequests200ItemsItemUser;
+  /** @nullable */
+  group: ListMessageRequests200ItemsItemGroup;
+  /** @nullable */
+  lastMessage: ListMessageRequests200ItemsItemLastMessage;
+};
+
+export type ListMessageRequests200 = {
+  items: ListMessageRequests200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+};
+
+export type ListMessageRequests400ErrorCode = typeof ListMessageRequests400ErrorCode[keyof typeof ListMessageRequests400ErrorCode];
+
+
+export const ListMessageRequests400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListMessageRequests400Error = {
+  code: ListMessageRequests400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListMessageRequests400 = {
+  error: ListMessageRequests400Error;
+};
+
+export type ListMessageRequests401ErrorCode = typeof ListMessageRequests401ErrorCode[keyof typeof ListMessageRequests401ErrorCode];
+
+
+export const ListMessageRequests401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListMessageRequests401Error = {
+  code: ListMessageRequests401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListMessageRequests401 = {
+  error: ListMessageRequests401Error;
+};
+
+export type ListMessageRequests403ErrorCode = typeof ListMessageRequests403ErrorCode[keyof typeof ListMessageRequests403ErrorCode];
+
+
+export const ListMessageRequests403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListMessageRequests403Error = {
+  code: ListMessageRequests403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListMessageRequests403 = {
+  error: ListMessageRequests403Error;
+};
+
+export type ListMessageRequests429ErrorCode = typeof ListMessageRequests429ErrorCode[keyof typeof ListMessageRequests429ErrorCode];
+
+
+export const ListMessageRequests429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListMessageRequests429Error = {
+  code: ListMessageRequests429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListMessageRequests429 = {
+  error: ListMessageRequests429Error;
+};
+
+export type ListThreadParams = {
+  /** @maxLength 512 */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type ListThread200ItemsItemAttachmentsItemKind = typeof ListThread200ItemsItemAttachmentsItemKind[keyof typeof ListThread200ItemsItemAttachmentsItemKind];
+
+
+export const ListThread200ItemsItemAttachmentsItemKind = {
+  image: 'image',
+  voice: 'voice',
+  video: 'video',
+} as const;
+
+export type ListThread200ItemsItemAttachmentsItemVideoState = typeof ListThread200ItemsItemAttachmentsItemVideoState[keyof typeof ListThread200ItemsItemAttachmentsItemVideoState];
+
+
+export const ListThread200ItemsItemAttachmentsItemVideoState = {
+  uploading: 'uploading',
+  uploaded: 'uploaded',
+  queued: 'queued',
+  processing: 'processing',
+  ready: 'ready',
+  published: 'published',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  deleted: 'deleted',
+} as const;
+
+/**
+ * @nullable
+ */
+export type ListThread200ItemsItemAttachmentsItemVideo = {
+  state: ListThread200ItemsItemAttachmentsItemVideoState;
+  duration: number;
+  posterUrl: string;
+  previewUrl: string;
+  /** @nullable */
+  captionUrl: string | null;
+  /** @nullable */
+  captionLanguage: string | null;
+} | null;
+
+export type ListThread200ItemsItemAttachmentsItem = {
+  id: string;
+  kind: ListThread200ItemsItemAttachmentsItemKind;
+  url: string;
+  contentType: string;
+  byteSize: number;
+  position: number;
+  /** @nullable */
+  width: number | null;
+  /** @nullable */
+  height: number | null;
+  /** @nullable */
+  durationMs: number | null;
+  /** @nullable */
+  video: ListThread200ItemsItemAttachmentsItemVideo;
+};
+
+export type ListThread200ItemsItem = {
+  id: string;
+  senderId: string;
+  senderName: string;
+  /** @nullable */
+  body: string | null;
+  createdAt: string;
+  /** @nullable */
+  deletedAt: string | null;
+  attachments: ListThread200ItemsItemAttachmentsItem[];
+};
+
+/**
+ * @nullable
+ */
+export type ListThread200User = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+} | null;
+
+export type ListThread200GroupMembersItem = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+};
+
+/**
+ * @nullable
+ */
+export type ListThread200Group = {
+  name: string;
+  members: ListThread200GroupMembersItem[];
+} | null;
+
+export type ListThread200 = {
+  items: ListThread200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  conversationId: string;
+  /** @nullable */
+  lastReadAt: string | null;
+  /** @nullable */
+  user: ListThread200User;
+  /** @nullable */
+  group: ListThread200Group;
+  hidden: boolean;
+};
+
+export type ListThread400ErrorCode = typeof ListThread400ErrorCode[keyof typeof ListThread400ErrorCode];
+
+
+export const ListThread400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListThread400Error = {
+  code: ListThread400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListThread400 = {
+  error: ListThread400Error;
+};
+
+export type ListThread401ErrorCode = typeof ListThread401ErrorCode[keyof typeof ListThread401ErrorCode];
+
+
+export const ListThread401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListThread401Error = {
+  code: ListThread401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListThread401 = {
+  error: ListThread401Error;
+};
+
+export type ListThread403ErrorCode = typeof ListThread403ErrorCode[keyof typeof ListThread403ErrorCode];
+
+
+export const ListThread403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListThread403Error = {
+  code: ListThread403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListThread403 = {
+  error: ListThread403Error;
+};
+
+export type ListThread404ErrorCode = typeof ListThread404ErrorCode[keyof typeof ListThread404ErrorCode];
+
+
+export const ListThread404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListThread404Error = {
+  code: ListThread404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListThread404 = {
+  error: ListThread404Error;
+};
+
+export type ListThread429ErrorCode = typeof ListThread429ErrorCode[keyof typeof ListThread429ErrorCode];
+
+
+export const ListThread429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListThread429Error = {
+  code: ListThread429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListThread429 = {
+  error: ListThread429Error;
+};
+
+export type GetMessageUnreadCount200 = {
+  unreadCount: number;
+  requestCount: number;
+};
+
+export type GetMessageUnreadCount400ErrorCode = typeof GetMessageUnreadCount400ErrorCode[keyof typeof GetMessageUnreadCount400ErrorCode];
+
+
+export const GetMessageUnreadCount400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetMessageUnreadCount400Error = {
+  code: GetMessageUnreadCount400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetMessageUnreadCount400 = {
+  error: GetMessageUnreadCount400Error;
+};
+
+export type GetMessageUnreadCount401ErrorCode = typeof GetMessageUnreadCount401ErrorCode[keyof typeof GetMessageUnreadCount401ErrorCode];
+
+
+export const GetMessageUnreadCount401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetMessageUnreadCount401Error = {
+  code: GetMessageUnreadCount401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetMessageUnreadCount401 = {
+  error: GetMessageUnreadCount401Error;
+};
+
+export type GetMessageUnreadCount403ErrorCode = typeof GetMessageUnreadCount403ErrorCode[keyof typeof GetMessageUnreadCount403ErrorCode];
+
+
+export const GetMessageUnreadCount403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetMessageUnreadCount403Error = {
+  code: GetMessageUnreadCount403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetMessageUnreadCount403 = {
+  error: GetMessageUnreadCount403Error;
+};
+
+export type GetMessageUnreadCount429ErrorCode = typeof GetMessageUnreadCount429ErrorCode[keyof typeof GetMessageUnreadCount429ErrorCode];
+
+
+export const GetMessageUnreadCount429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetMessageUnreadCount429Error = {
+  code: GetMessageUnreadCount429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetMessageUnreadCount429 = {
+  error: GetMessageUnreadCount429Error;
+};
+
+/**
+ * @nullable
+ */
+export type GetConversationWithUser200User = {
+  id: string;
+  name: string;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  displayUsername: string | null;
+  /** @nullable */
+  image: string | null;
+} | null;
+
+export type GetConversationWithUser200 = {
+  /** @nullable */
+  conversationId: string | null;
+  hidden: boolean;
+  /** @nullable */
+  user: GetConversationWithUser200User;
+};
+
+export type GetConversationWithUser400ErrorCode = typeof GetConversationWithUser400ErrorCode[keyof typeof GetConversationWithUser400ErrorCode];
+
+
+export const GetConversationWithUser400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetConversationWithUser400Error = {
+  code: GetConversationWithUser400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetConversationWithUser400 = {
+  error: GetConversationWithUser400Error;
+};
+
+export type GetConversationWithUser401ErrorCode = typeof GetConversationWithUser401ErrorCode[keyof typeof GetConversationWithUser401ErrorCode];
+
+
+export const GetConversationWithUser401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetConversationWithUser401Error = {
+  code: GetConversationWithUser401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetConversationWithUser401 = {
+  error: GetConversationWithUser401Error;
+};
+
+export type GetConversationWithUser403ErrorCode = typeof GetConversationWithUser403ErrorCode[keyof typeof GetConversationWithUser403ErrorCode];
+
+
+export const GetConversationWithUser403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetConversationWithUser403Error = {
+  code: GetConversationWithUser403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetConversationWithUser403 = {
+  error: GetConversationWithUser403Error;
+};
+
+export type GetConversationWithUser429ErrorCode = typeof GetConversationWithUser429ErrorCode[keyof typeof GetConversationWithUser429ErrorCode];
+
+
+export const GetConversationWithUser429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetConversationWithUser429Error = {
+  code: GetConversationWithUser429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetConversationWithUser429 = {
+  error: GetConversationWithUser429Error;
+};
+
+export type AcceptMessageRequest200 = {
+  conversationId: string;
+};
+
+export type AcceptMessageRequest400ErrorCode = typeof AcceptMessageRequest400ErrorCode[keyof typeof AcceptMessageRequest400ErrorCode];
+
+
+export const AcceptMessageRequest400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type AcceptMessageRequest400Error = {
+  code: AcceptMessageRequest400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type AcceptMessageRequest400 = {
+  error: AcceptMessageRequest400Error;
+};
+
+export type AcceptMessageRequest401ErrorCode = typeof AcceptMessageRequest401ErrorCode[keyof typeof AcceptMessageRequest401ErrorCode];
+
+
+export const AcceptMessageRequest401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type AcceptMessageRequest401Error = {
+  code: AcceptMessageRequest401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type AcceptMessageRequest401 = {
+  error: AcceptMessageRequest401Error;
+};
+
+export type AcceptMessageRequest403ErrorCode = typeof AcceptMessageRequest403ErrorCode[keyof typeof AcceptMessageRequest403ErrorCode];
+
+
+export const AcceptMessageRequest403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type AcceptMessageRequest403Error = {
+  code: AcceptMessageRequest403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type AcceptMessageRequest403 = {
+  error: AcceptMessageRequest403Error;
+};
+
+export type AcceptMessageRequest404ErrorCode = typeof AcceptMessageRequest404ErrorCode[keyof typeof AcceptMessageRequest404ErrorCode];
+
+
+export const AcceptMessageRequest404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type AcceptMessageRequest404Error = {
+  code: AcceptMessageRequest404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type AcceptMessageRequest404 = {
+  error: AcceptMessageRequest404Error;
+};
+
+export type AcceptMessageRequest429ErrorCode = typeof AcceptMessageRequest429ErrorCode[keyof typeof AcceptMessageRequest429ErrorCode];
+
+
+export const AcceptMessageRequest429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type AcceptMessageRequest429Error = {
+  code: AcceptMessageRequest429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type AcceptMessageRequest429 = {
+  error: AcceptMessageRequest429Error;
+};
+
+export type AcceptMessageRequest503ErrorCode = typeof AcceptMessageRequest503ErrorCode[keyof typeof AcceptMessageRequest503ErrorCode];
+
+
+export const AcceptMessageRequest503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type AcceptMessageRequest503Error = {
+  code: AcceptMessageRequest503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type AcceptMessageRequest503 = {
+  error: AcceptMessageRequest503Error;
+};
+
+export type DeclineMessageRequest200 = {
+  conversationId: string;
+};
+
+export type DeclineMessageRequest400ErrorCode = typeof DeclineMessageRequest400ErrorCode[keyof typeof DeclineMessageRequest400ErrorCode];
+
+
+export const DeclineMessageRequest400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeclineMessageRequest400Error = {
+  code: DeclineMessageRequest400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeclineMessageRequest400 = {
+  error: DeclineMessageRequest400Error;
+};
+
+export type DeclineMessageRequest401ErrorCode = typeof DeclineMessageRequest401ErrorCode[keyof typeof DeclineMessageRequest401ErrorCode];
+
+
+export const DeclineMessageRequest401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeclineMessageRequest401Error = {
+  code: DeclineMessageRequest401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeclineMessageRequest401 = {
+  error: DeclineMessageRequest401Error;
+};
+
+export type DeclineMessageRequest403ErrorCode = typeof DeclineMessageRequest403ErrorCode[keyof typeof DeclineMessageRequest403ErrorCode];
+
+
+export const DeclineMessageRequest403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeclineMessageRequest403Error = {
+  code: DeclineMessageRequest403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeclineMessageRequest403 = {
+  error: DeclineMessageRequest403Error;
+};
+
+export type DeclineMessageRequest404ErrorCode = typeof DeclineMessageRequest404ErrorCode[keyof typeof DeclineMessageRequest404ErrorCode];
+
+
+export const DeclineMessageRequest404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeclineMessageRequest404Error = {
+  code: DeclineMessageRequest404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeclineMessageRequest404 = {
+  error: DeclineMessageRequest404Error;
+};
+
+export type DeclineMessageRequest429ErrorCode = typeof DeclineMessageRequest429ErrorCode[keyof typeof DeclineMessageRequest429ErrorCode];
+
+
+export const DeclineMessageRequest429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeclineMessageRequest429Error = {
+  code: DeclineMessageRequest429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeclineMessageRequest429 = {
+  error: DeclineMessageRequest429Error;
+};
+
+export type DeclineMessageRequest503ErrorCode = typeof DeclineMessageRequest503ErrorCode[keyof typeof DeclineMessageRequest503ErrorCode];
+
+
+export const DeclineMessageRequest503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeclineMessageRequest503Error = {
+  code: DeclineMessageRequest503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeclineMessageRequest503 = {
+  error: DeclineMessageRequest503Error;
+};
+
+export type HideConversation200 = {
+  conversationId: string;
+};
+
+export type HideConversation400ErrorCode = typeof HideConversation400ErrorCode[keyof typeof HideConversation400ErrorCode];
+
+
+export const HideConversation400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type HideConversation400Error = {
+  code: HideConversation400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type HideConversation400 = {
+  error: HideConversation400Error;
+};
+
+export type HideConversation401ErrorCode = typeof HideConversation401ErrorCode[keyof typeof HideConversation401ErrorCode];
+
+
+export const HideConversation401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type HideConversation401Error = {
+  code: HideConversation401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type HideConversation401 = {
+  error: HideConversation401Error;
+};
+
+export type HideConversation403ErrorCode = typeof HideConversation403ErrorCode[keyof typeof HideConversation403ErrorCode];
+
+
+export const HideConversation403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type HideConversation403Error = {
+  code: HideConversation403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type HideConversation403 = {
+  error: HideConversation403Error;
+};
+
+export type HideConversation404ErrorCode = typeof HideConversation404ErrorCode[keyof typeof HideConversation404ErrorCode];
+
+
+export const HideConversation404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type HideConversation404Error = {
+  code: HideConversation404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type HideConversation404 = {
+  error: HideConversation404Error;
+};
+
+export type HideConversation429ErrorCode = typeof HideConversation429ErrorCode[keyof typeof HideConversation429ErrorCode];
+
+
+export const HideConversation429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type HideConversation429Error = {
+  code: HideConversation429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type HideConversation429 = {
+  error: HideConversation429Error;
+};
+
+export type HideConversation503ErrorCode = typeof HideConversation503ErrorCode[keyof typeof HideConversation503ErrorCode];
+
+
+export const HideConversation503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type HideConversation503Error = {
+  code: HideConversation503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type HideConversation503 = {
+  error: HideConversation503Error;
+};
+
+export type MarkConversationReadBody = {
+  lastSeenMessageId: string;
+};
+
+export type MarkConversationRead200 = {
+  /** @nullable */
+  lastReadAt: string | null;
+  advanced: boolean;
+};
+
+export type MarkConversationRead400ErrorCode = typeof MarkConversationRead400ErrorCode[keyof typeof MarkConversationRead400ErrorCode];
+
+
+export const MarkConversationRead400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type MarkConversationRead400Error = {
+  code: MarkConversationRead400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type MarkConversationRead400 = {
+  error: MarkConversationRead400Error;
+};
+
+export type MarkConversationRead401ErrorCode = typeof MarkConversationRead401ErrorCode[keyof typeof MarkConversationRead401ErrorCode];
+
+
+export const MarkConversationRead401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type MarkConversationRead401Error = {
+  code: MarkConversationRead401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type MarkConversationRead401 = {
+  error: MarkConversationRead401Error;
+};
+
+export type MarkConversationRead403ErrorCode = typeof MarkConversationRead403ErrorCode[keyof typeof MarkConversationRead403ErrorCode];
+
+
+export const MarkConversationRead403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type MarkConversationRead403Error = {
+  code: MarkConversationRead403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type MarkConversationRead403 = {
+  error: MarkConversationRead403Error;
+};
+
+export type MarkConversationRead404ErrorCode = typeof MarkConversationRead404ErrorCode[keyof typeof MarkConversationRead404ErrorCode];
+
+
+export const MarkConversationRead404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type MarkConversationRead404Error = {
+  code: MarkConversationRead404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type MarkConversationRead404 = {
+  error: MarkConversationRead404Error;
+};
+
+export type MarkConversationRead429ErrorCode = typeof MarkConversationRead429ErrorCode[keyof typeof MarkConversationRead429ErrorCode];
+
+
+export const MarkConversationRead429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type MarkConversationRead429Error = {
+  code: MarkConversationRead429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type MarkConversationRead429 = {
+  error: MarkConversationRead429Error;
+};
+
+export type MarkConversationRead503ErrorCode = typeof MarkConversationRead503ErrorCode[keyof typeof MarkConversationRead503ErrorCode];
+
+
+export const MarkConversationRead503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type MarkConversationRead503Error = {
+  code: MarkConversationRead503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type MarkConversationRead503 = {
+  error: MarkConversationRead503Error;
+};
+
+export type DeleteMessage200 = {
+  id: string;
+  conversationId: string;
+  /** @nullable */
+  deletedAt: string | null;
+};
+
+export type DeleteMessage400ErrorCode = typeof DeleteMessage400ErrorCode[keyof typeof DeleteMessage400ErrorCode];
+
+
+export const DeleteMessage400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteMessage400Error = {
+  code: DeleteMessage400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteMessage400 = {
+  error: DeleteMessage400Error;
+};
+
+export type DeleteMessage401ErrorCode = typeof DeleteMessage401ErrorCode[keyof typeof DeleteMessage401ErrorCode];
+
+
+export const DeleteMessage401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteMessage401Error = {
+  code: DeleteMessage401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteMessage401 = {
+  error: DeleteMessage401Error;
+};
+
+export type DeleteMessage403ErrorCode = typeof DeleteMessage403ErrorCode[keyof typeof DeleteMessage403ErrorCode];
+
+
+export const DeleteMessage403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteMessage403Error = {
+  code: DeleteMessage403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteMessage403 = {
+  error: DeleteMessage403Error;
+};
+
+export type DeleteMessage404ErrorCode = typeof DeleteMessage404ErrorCode[keyof typeof DeleteMessage404ErrorCode];
+
+
+export const DeleteMessage404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteMessage404Error = {
+  code: DeleteMessage404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteMessage404 = {
+  error: DeleteMessage404Error;
+};
+
+export type DeleteMessage429ErrorCode = typeof DeleteMessage429ErrorCode[keyof typeof DeleteMessage429ErrorCode];
+
+
+export const DeleteMessage429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteMessage429Error = {
+  code: DeleteMessage429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteMessage429 = {
+  error: DeleteMessage429Error;
+};
+
+export type DeleteMessage503ErrorCode = typeof DeleteMessage503ErrorCode[keyof typeof DeleteMessage503ErrorCode];
+
+
+export const DeleteMessage503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type DeleteMessage503Error = {
+  code: DeleteMessage503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type DeleteMessage503 = {
+  error: DeleteMessage503Error;
+};
+
+export type CreateGroupBody = {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  /**
+     * @minItems 1
+     * @maxItems 9
+     * @items.minLength 1
+     * @items.maxLength 128
+     */
+  recipientIds: string[];
+};
+
+export type CreateGroup200 = {
+  conversationId: string;
+};
+
+export type CreateGroup400ErrorCode = typeof CreateGroup400ErrorCode[keyof typeof CreateGroup400ErrorCode];
+
+
+export const CreateGroup400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateGroup400Error = {
+  code: CreateGroup400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateGroup400 = {
+  error: CreateGroup400Error;
+};
+
+export type CreateGroup401ErrorCode = typeof CreateGroup401ErrorCode[keyof typeof CreateGroup401ErrorCode];
+
+
+export const CreateGroup401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateGroup401Error = {
+  code: CreateGroup401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateGroup401 = {
+  error: CreateGroup401Error;
+};
+
+export type CreateGroup403ErrorCode = typeof CreateGroup403ErrorCode[keyof typeof CreateGroup403ErrorCode];
+
+
+export const CreateGroup403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateGroup403Error = {
+  code: CreateGroup403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateGroup403 = {
+  error: CreateGroup403Error;
+};
+
+export type CreateGroup429ErrorCode = typeof CreateGroup429ErrorCode[keyof typeof CreateGroup429ErrorCode];
+
+
+export const CreateGroup429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateGroup429Error = {
+  code: CreateGroup429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateGroup429 = {
+  error: CreateGroup429Error;
+};
+
+export type CreateGroup503ErrorCode = typeof CreateGroup503ErrorCode[keyof typeof CreateGroup503ErrorCode];
+
+
+export const CreateGroup503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CreateGroup503Error = {
+  code: CreateGroup503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CreateGroup503 = {
+  error: CreateGroup503Error;
+};
+
+export type RenameGroupBody = {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+};
+
+export type RenameGroup200 = {
+  conversationId: string;
+};
+
+export type RenameGroup400ErrorCode = typeof RenameGroup400ErrorCode[keyof typeof RenameGroup400ErrorCode];
+
+
+export const RenameGroup400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RenameGroup400Error = {
+  code: RenameGroup400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RenameGroup400 = {
+  error: RenameGroup400Error;
+};
+
+export type RenameGroup401ErrorCode = typeof RenameGroup401ErrorCode[keyof typeof RenameGroup401ErrorCode];
+
+
+export const RenameGroup401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RenameGroup401Error = {
+  code: RenameGroup401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RenameGroup401 = {
+  error: RenameGroup401Error;
+};
+
+export type RenameGroup403ErrorCode = typeof RenameGroup403ErrorCode[keyof typeof RenameGroup403ErrorCode];
+
+
+export const RenameGroup403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RenameGroup403Error = {
+  code: RenameGroup403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RenameGroup403 = {
+  error: RenameGroup403Error;
+};
+
+export type RenameGroup404ErrorCode = typeof RenameGroup404ErrorCode[keyof typeof RenameGroup404ErrorCode];
+
+
+export const RenameGroup404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RenameGroup404Error = {
+  code: RenameGroup404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RenameGroup404 = {
+  error: RenameGroup404Error;
+};
+
+export type RenameGroup429ErrorCode = typeof RenameGroup429ErrorCode[keyof typeof RenameGroup429ErrorCode];
+
+
+export const RenameGroup429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RenameGroup429Error = {
+  code: RenameGroup429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RenameGroup429 = {
+  error: RenameGroup429Error;
+};
+
+export type RenameGroup503ErrorCode = typeof RenameGroup503ErrorCode[keyof typeof RenameGroup503ErrorCode];
+
+
+export const RenameGroup503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RenameGroup503Error = {
+  code: RenameGroup503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RenameGroup503 = {
+  error: RenameGroup503Error;
+};
+
+export type InviteToGroup200 = {
+  conversationId: string;
+};
+
+export type InviteToGroup400ErrorCode = typeof InviteToGroup400ErrorCode[keyof typeof InviteToGroup400ErrorCode];
+
+
+export const InviteToGroup400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type InviteToGroup400Error = {
+  code: InviteToGroup400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type InviteToGroup400 = {
+  error: InviteToGroup400Error;
+};
+
+export type InviteToGroup401ErrorCode = typeof InviteToGroup401ErrorCode[keyof typeof InviteToGroup401ErrorCode];
+
+
+export const InviteToGroup401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type InviteToGroup401Error = {
+  code: InviteToGroup401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type InviteToGroup401 = {
+  error: InviteToGroup401Error;
+};
+
+export type InviteToGroup403ErrorCode = typeof InviteToGroup403ErrorCode[keyof typeof InviteToGroup403ErrorCode];
+
+
+export const InviteToGroup403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type InviteToGroup403Error = {
+  code: InviteToGroup403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type InviteToGroup403 = {
+  error: InviteToGroup403Error;
+};
+
+export type InviteToGroup404ErrorCode = typeof InviteToGroup404ErrorCode[keyof typeof InviteToGroup404ErrorCode];
+
+
+export const InviteToGroup404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type InviteToGroup404Error = {
+  code: InviteToGroup404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type InviteToGroup404 = {
+  error: InviteToGroup404Error;
+};
+
+export type InviteToGroup429ErrorCode = typeof InviteToGroup429ErrorCode[keyof typeof InviteToGroup429ErrorCode];
+
+
+export const InviteToGroup429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type InviteToGroup429Error = {
+  code: InviteToGroup429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type InviteToGroup429 = {
+  error: InviteToGroup429Error;
+};
+
+export type InviteToGroup503ErrorCode = typeof InviteToGroup503ErrorCode[keyof typeof InviteToGroup503ErrorCode];
+
+
+export const InviteToGroup503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type InviteToGroup503Error = {
+  code: InviteToGroup503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type InviteToGroup503 = {
+  error: InviteToGroup503Error;
+};
+
+export type JoinGroupBody = {
+  confirmBlocked?: boolean;
+};
+
+export type JoinGroup200 = {
+  conversationId: string;
+  requiresConfirmation: boolean;
+};
+
+export type JoinGroup400ErrorCode = typeof JoinGroup400ErrorCode[keyof typeof JoinGroup400ErrorCode];
+
+
+export const JoinGroup400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type JoinGroup400Error = {
+  code: JoinGroup400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type JoinGroup400 = {
+  error: JoinGroup400Error;
+};
+
+export type JoinGroup401ErrorCode = typeof JoinGroup401ErrorCode[keyof typeof JoinGroup401ErrorCode];
+
+
+export const JoinGroup401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type JoinGroup401Error = {
+  code: JoinGroup401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type JoinGroup401 = {
+  error: JoinGroup401Error;
+};
+
+export type JoinGroup403ErrorCode = typeof JoinGroup403ErrorCode[keyof typeof JoinGroup403ErrorCode];
+
+
+export const JoinGroup403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type JoinGroup403Error = {
+  code: JoinGroup403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type JoinGroup403 = {
+  error: JoinGroup403Error;
+};
+
+export type JoinGroup409ErrorCode = typeof JoinGroup409ErrorCode[keyof typeof JoinGroup409ErrorCode];
+
+
+export const JoinGroup409ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type JoinGroup409Error = {
+  code: JoinGroup409ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type JoinGroup409 = {
+  error: JoinGroup409Error;
+};
+
+export type JoinGroup429ErrorCode = typeof JoinGroup429ErrorCode[keyof typeof JoinGroup429ErrorCode];
+
+
+export const JoinGroup429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type JoinGroup429Error = {
+  code: JoinGroup429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type JoinGroup429 = {
+  error: JoinGroup429Error;
+};
+
+export type JoinGroup503ErrorCode = typeof JoinGroup503ErrorCode[keyof typeof JoinGroup503ErrorCode];
+
+
+export const JoinGroup503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type JoinGroup503Error = {
+  code: JoinGroup503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type JoinGroup503 = {
+  error: JoinGroup503Error;
+};
+
+export type LeaveGroup200 = {
+  conversationId: string;
+};
+
+export type LeaveGroup400ErrorCode = typeof LeaveGroup400ErrorCode[keyof typeof LeaveGroup400ErrorCode];
+
+
+export const LeaveGroup400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type LeaveGroup400Error = {
+  code: LeaveGroup400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type LeaveGroup400 = {
+  error: LeaveGroup400Error;
+};
+
+export type LeaveGroup401ErrorCode = typeof LeaveGroup401ErrorCode[keyof typeof LeaveGroup401ErrorCode];
+
+
+export const LeaveGroup401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type LeaveGroup401Error = {
+  code: LeaveGroup401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type LeaveGroup401 = {
+  error: LeaveGroup401Error;
+};
+
+export type LeaveGroup403ErrorCode = typeof LeaveGroup403ErrorCode[keyof typeof LeaveGroup403ErrorCode];
+
+
+export const LeaveGroup403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type LeaveGroup403Error = {
+  code: LeaveGroup403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type LeaveGroup403 = {
+  error: LeaveGroup403Error;
+};
+
+export type LeaveGroup404ErrorCode = typeof LeaveGroup404ErrorCode[keyof typeof LeaveGroup404ErrorCode];
+
+
+export const LeaveGroup404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type LeaveGroup404Error = {
+  code: LeaveGroup404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type LeaveGroup404 = {
+  error: LeaveGroup404Error;
+};
+
+export type LeaveGroup429ErrorCode = typeof LeaveGroup429ErrorCode[keyof typeof LeaveGroup429ErrorCode];
+
+
+export const LeaveGroup429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type LeaveGroup429Error = {
+  code: LeaveGroup429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type LeaveGroup429 = {
+  error: LeaveGroup429Error;
+};
+
+export type LeaveGroup503ErrorCode = typeof LeaveGroup503ErrorCode[keyof typeof LeaveGroup503ErrorCode];
+
+
+export const LeaveGroup503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type LeaveGroup503Error = {
+  code: LeaveGroup503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type LeaveGroup503 = {
+  error: LeaveGroup503Error;
+};
+
+export type RemoveGroupMember200 = {
+  conversationId: string;
+};
+
+export type RemoveGroupMember400ErrorCode = typeof RemoveGroupMember400ErrorCode[keyof typeof RemoveGroupMember400ErrorCode];
+
+
+export const RemoveGroupMember400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGroupMember400Error = {
+  code: RemoveGroupMember400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGroupMember400 = {
+  error: RemoveGroupMember400Error;
+};
+
+export type RemoveGroupMember401ErrorCode = typeof RemoveGroupMember401ErrorCode[keyof typeof RemoveGroupMember401ErrorCode];
+
+
+export const RemoveGroupMember401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGroupMember401Error = {
+  code: RemoveGroupMember401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGroupMember401 = {
+  error: RemoveGroupMember401Error;
+};
+
+export type RemoveGroupMember403ErrorCode = typeof RemoveGroupMember403ErrorCode[keyof typeof RemoveGroupMember403ErrorCode];
+
+
+export const RemoveGroupMember403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGroupMember403Error = {
+  code: RemoveGroupMember403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGroupMember403 = {
+  error: RemoveGroupMember403Error;
+};
+
+export type RemoveGroupMember404ErrorCode = typeof RemoveGroupMember404ErrorCode[keyof typeof RemoveGroupMember404ErrorCode];
+
+
+export const RemoveGroupMember404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGroupMember404Error = {
+  code: RemoveGroupMember404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGroupMember404 = {
+  error: RemoveGroupMember404Error;
+};
+
+export type RemoveGroupMember429ErrorCode = typeof RemoveGroupMember429ErrorCode[keyof typeof RemoveGroupMember429ErrorCode];
+
+
+export const RemoveGroupMember429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGroupMember429Error = {
+  code: RemoveGroupMember429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGroupMember429 = {
+  error: RemoveGroupMember429Error;
+};
+
+export type RemoveGroupMember503ErrorCode = typeof RemoveGroupMember503ErrorCode[keyof typeof RemoveGroupMember503ErrorCode];
+
+
+export const RemoveGroupMember503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGroupMember503Error = {
+  code: RemoveGroupMember503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGroupMember503 = {
+  error: RemoveGroupMember503Error;
+};
+

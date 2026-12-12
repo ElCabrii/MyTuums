@@ -28,6 +28,11 @@ same way (`src/rest/videos/`: begin `POST /api/v1/videos`, `GET`/`DELETE
 and the web uses it; the `video` router stays for tabs opened before the release
 until `/rpc` is removed. Both call `videoAction`, so the refusals and the `VIDEO_UPLOAD_LIMIT` code have one definition.
 
+Messages and groups follow the same split (`src/rest/messages/`, `message-input.ts`,
+`message-service.ts`): oRPC `message.*` and REST `/api/v1` call one send, with its
+courtesy checks and media staging, and one set of after-commit event publishers.
+`/events/messages` (the MessageHub stream) is unchanged.
+
 ## Runtime model
 
 - **Atomic changes are explicit transactions.** An atomic change is one
