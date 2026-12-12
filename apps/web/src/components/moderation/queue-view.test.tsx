@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createTestQueryClient,
@@ -12,7 +12,11 @@ import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { QueueView } from "@/components/moderation/queue-view";
 import { m } from "@/paraglide/messages.js";
-import { installModerationRest } from "@/test/moderation-rest";
+import { installModerationRest, moderationApi } from "@/test/moderation-rest";
+import { MODERATION_PAGE_SIZE } from "@my-tuums/api/constants";
+import { setTestSession, signedInSession } from "@/test/auth-fixture";
+import { sessionAtom } from "@/atoms/session";
+import { createStore } from "jotai";
 
 // Every query is seeded; an unexpected network call fails loudly.
 installModerationRest();
@@ -260,8 +264,7 @@ describe("QueueView", () => {
         nextCursor: null,
       },
     ]);
-    queryFixtures(queryClient).moderation.case(
-      { targetType: "post", targetId: "post-42" },
+    moderationApi.case.mockResolvedValue(
       makeModerationCaseDetail({ id: "post-42", content: "The flagged post" }),
     );
     await renderWithProviders(<QueueView />, { queryClient, signedInAs: { role: "moderator" } });
@@ -276,6 +279,56 @@ describe("QueueView", () => {
     await user.click(screen.getByRole("button", { name: /Spam/ }));
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText("The flagged post")).toBeInTheDocument();
+    expect(await screen.findByText("The flagged post")).toBeInTheDocument();
+    expect(moderationApi.case).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/api/v1/moderation/cases/post/post-42" }),
+    );
+  });
+
+  it("asks the server for the next page with the cursor the last one returned", async () => {
+    // Answers by cursor rather than by call order, so a refetch cannot consume page two.
+    moderationApi.queue.mockImplementation(({ query }) =>
+      Promise.resolve(
+        query.cursor === "cursor-1"
+          ? {
+              items: [makeModerationCase({ targetType: "post", targetId: "post-2" })],
+              nextCursor: null,
+            }
+          : {
+              items: [makeModerationCase({ targetType: "post", targetId: "post-1" })],
+              nextCursor: "cursor-1",
+            },
+      ),
+    );
+    // The unseeded query starts only once the session is ready, so mount on a
+    // store that already holds it (the same shape as privacy-sections.test.tsx).
+    const session = signedInSession({ role: "moderator" });
+    setTestSession(session);
+    const store = createStore();
+    // SAFETY: the complete session the fake store holds — the queue atom reads
+    // only whether the viewer may fire, never the store identity.
+    store.set(sessionAtom, session as never);
+    await renderWithProviders(<QueueView />, { store, signedInAs: { role: "moderator" } });
+
+    expect(
+      await screen.findByText(m.moderation_queue_open_many({ count: "1+" })),
+    ).toBeInTheDocument();
+    expect(moderationApi.queue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "/api/v1/moderation/cases",
+        query: { limit: String(MODERATION_PAGE_SIZE) },
+      }),
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: m.common_load_more() }));
+
+    await waitFor(() =>
+      expect(moderationApi.queue).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          query: { limit: String(MODERATION_PAGE_SIZE), cursor: "cursor-1" },
+        }),
+      ),
+    );
   });
 });

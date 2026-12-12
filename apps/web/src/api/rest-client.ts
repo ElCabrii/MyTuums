@@ -1,5 +1,6 @@
 import { restErrorSchema } from "@my-tuums/api/rest/contract";
 import type { z } from "zod";
+import { m } from "@/paraglide/messages.js";
 
 /**
  * The one runtime the generated REST client calls (Orval mutator, plan 004
@@ -63,7 +64,11 @@ export let restFetch = async <T>(url: string, options: RequestInit): Promise<T> 
         ? parsed.data.error
         : // A response without the contract's body (a proxy error, say) is
           // still a server-side failure, never a client one.
-          { code: "INTERNAL_SERVER_ERROR", message: response.statusText },
+          // `statusText` is empty over HTTP/2, so fall back to the generic copy.
+          {
+            code: "INTERNAL_SERVER_ERROR",
+            message: response.statusText || m.common_something_went_wrong(),
+          },
     );
   }
   // SAFETY: the generated operation's declared 2xx payload type; contract.ts

@@ -505,7 +505,7 @@ export function moderationQueueQueryOptions() {
         return listModerationCases(input, { signal }).then(hydrateModerationQueuePage);
       },
       initialPageParam:
-        // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
+        // SAFETY: the first page has no cursor; the page-param type comes from `initialPageParam`.
         undefined as string | undefined,
       getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     }),
@@ -524,7 +524,7 @@ export function auditLogQueryOptions() {
         return listModerationActions(input, { signal }).then(hydrateAuditLogPage);
       },
       initialPageParam:
-        // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
+        // SAFETY: the first page has no cursor; the page-param type comes from `initialPageParam`.
         undefined as string | undefined,
       getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     }),

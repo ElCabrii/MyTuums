@@ -285,6 +285,25 @@ describe("TeamView — the account lookup", () => {
     expect(screen.getByRole("button", { name: m.moderation_team_change_role() })).toBeEnabled();
   });
 
+  it("sends the typed lookup, trimmed, as the `q` query", async () => {
+    moderationApi.team.mockResolvedValue({ items: [] });
+    moderationApi.searchUsers.mockResolvedValue({ items: [] });
+    await renderWithProviders(<TeamView />, {
+      queryClient: createTestQueryClient(),
+      signedInAs: { id: "admin-1", role: "admin" },
+    });
+
+    fireEvent.change(screen.getByLabelText(m.moderation_team_search_label()), {
+      target: { value: "  zoe " },
+    });
+
+    await waitFor(() =>
+      expect(moderationApi.searchUsers).toHaveBeenCalledWith(
+        expect.objectContaining({ path: "/api/v1/moderation/users", query: { q: "zoe" } }),
+      ),
+    );
+  });
+
   it("promotes an account picked out of the lookup", async () => {
     moderationApi.setRole.mockResolvedValue({ userId: "user-1", role: "moderator" });
     // Both queries are invalidated by `setRole`'s onSuccess and both are

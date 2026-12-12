@@ -108,31 +108,23 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
             ? m.appeal_invalid_title()
             : m.appeal_error_title()}
         </h1>
-        {appealOpen.error instanceof RestApiError &&
-        appealOpen.error.code === "UNAUTHORIZED" &&
-        isSignedIn ? (
-          <p className="text-muted-foreground text-sm">
-            {appealOpen.error?.message ?? m.appeal_error_body()}
-          </p>
-        ) : (
-          <p className="text-muted-foreground text-sm">
-            {appealOpen.error instanceof RestApiError &&
-            appealOpen.error.code === "UNAUTHORIZED" &&
-            !isSignedIn ? (
-              <>
-                {m.appeal_sign_in()}{" "}
-                <Link
-                  to="/login"
-                  className="text-link hover:text-link/80 underline underline-offset-2"
-                >
-                  {m.auth_log_in()}
-                </Link>
-              </>
-            ) : (
-              (appealOpen.error?.message ?? m.appeal_error_body())
-            )}
-          </p>
-        )}
+        <p className="text-muted-foreground text-sm">
+          {appealOpen.error instanceof RestApiError &&
+          appealOpen.error.code === "UNAUTHORIZED" &&
+          !isSignedIn ? (
+            <>
+              {m.appeal_sign_in()}{" "}
+              <Link
+                to="/login"
+                className="text-link hover:text-link/80 underline underline-offset-2"
+              >
+                {m.auth_log_in()}
+              </Link>
+            </>
+          ) : (
+            appealOpen.error.message || m.appeal_error_body()
+          )}
+        </p>
       </>
     );
   } else if (hasIdentifier) {
