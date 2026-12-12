@@ -133,6 +133,14 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 2026-12-12 — Multipart `POST /api/v1/posts` shares the profile-image PUT's large-body admission (session gate, `RPC_MAX_BODY_BYTES`, the one `largeRpcInFlight` slot), and both refuse a cross-site cookie request before the session lookup — post images need the upload ceiling and one slot bounds memory; the cross-site refusal keeps a forged request from holding the slot — rejected: a second slot or ceiling, and raising the small cap for all REST bodies.
 
+2026-12-12 — Messages and groups are REST at `/api/v1`: `POST /messages` (multipart send; `recipientId` for a direct message, `conversationId` for a group; text, repeated `images` parts, one `voice` file with `voiceDurationMs`, or `videoId`), `GET /conversations`, `GET /conversations/{id}/messages`, `GET /message-requests`, `GET /messages/unread-count`, `GET /users/{userId}/conversation`, `PUT /message-requests/{id}/accept`, `DELETE /message-requests/{id}` (decline), `DELETE /conversations/{id}` (hide), `PUT /conversations/{id}/read-cursor`, `DELETE /messages/{id}`, and for groups `POST /groups`, `PATCH /groups/{id}`, `PUT /groups/{id}/invitations/{userId}`, `PUT`/`DELETE /groups/{id}/members/me` (join with `confirmBlocked`, leave) and `DELETE /groups/{id}/members/{userId}` — plural nouns and repeat-safe verbs per plan 004; a new conversation has no id yet, so the send is one `POST /messages` — rejected: `POST /conversations/{id}/messages` plus a separate direct-send route.
+
+2026-12-12 — Message routes carry oRPC's gates exactly (session, consent, onboarding, the same rate-limit policies and keys, NUL refusal) and no `refuseBanned`: a banned sender is refused inside the shared send with "Your account can't send messages." after the same check order as before, and the group writes refuse an ineligible account themselves — rejected: adding `refuseBanned`, which would change the send's message and let a ban in force block `accept`, `hide` and `markRead` that oRPC allowed.
+
+2026-12-12 — Multipart `POST /api/v1/messages` shares the post upload's large-body admission (session gate, `RPC_MAX_BODY_BYTES`, the one `largeRpcInFlight` slot, cross-site refusal before the session lookup), matched by exact method, path and content type — rejected: a second slot or ceiling.
+
+2026-12-12 — oRPC `message.*` and REST call one `message-service.ts` (send, its media staging and every action's after-commit event) — one implementation keeps the check order and the events from drifting while old tabs still use `/rpc`.
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?

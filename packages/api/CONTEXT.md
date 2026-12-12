@@ -23,6 +23,10 @@ The post surface is also served over REST (`src/rest/posts/`: `contract.ts`,
 `routes.ts`, `wire.ts`) until the web cutover retires `src/routers/posts.ts`; both
 transports share `post-input.ts` (input rules) and `post-service.ts`
 (create/delete), so a rule has one definition.
+Messages and groups follow the same split (`src/rest/messages/`, `message-input.ts`,
+`message-service.ts`): oRPC `message.*` and REST `/api/v1` call one send, with its
+courtesy checks and media staging, and one set of after-commit event publishers.
+`/events/messages` (the MessageHub stream) is unchanged.
 
 ## Runtime model
 

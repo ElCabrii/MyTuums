@@ -1239,6 +1239,70 @@ it("admits only multipart POST /api/v1/posts above the small REST cap, sharing t
   expect((await pending).status).toBe(200);
 });
 
+it("admits only multipart POST /api/v1/messages above the small REST cap, sharing the upload slot", async () => {
+  let notifyStarted!: () => void;
+  let notifyFinished!: () => void;
+  const started = new Promise<void>((resolve) => {
+    notifyStarted = resolve;
+  });
+  const finish = new Promise<void>((resolve) => {
+    notifyFinished = resolve;
+  });
+  const handle = await fixture({
+    async handleRest(request) {
+      if ((await request.arrayBuffer()).byteLength > RPC_SMALL_BODY_BYTES) {
+        notifyStarted();
+        await finish;
+      }
+      return new Response("rest");
+    },
+  });
+  const large = RPC_SMALL_BODY_BYTES + 1;
+  const send = (
+    headers: Record<string, string>,
+    path = "/api/v1/messages",
+    length = large,
+    method = "POST",
+  ) =>
+    request(path, {
+      method,
+      body: "x".repeat(length),
+      headers: { ...headers, "content-length": String(length) },
+    });
+  const multipart = { "content-type": "multipart/form-data; boundary=x" };
+
+  // A JSON send, another path and another method keep the small cap.
+  expect(
+    (await handle(send({ ...sessionCookie, "content-type": "application/json" }))).status,
+  ).toBe(413);
+  expect(
+    (await handle(send({ ...sessionCookie, ...multipart }, "/api/v1/messages/x"))).status,
+  ).toBe(413);
+  expect(
+    (await handle(send({ ...sessionCookie, ...multipart }, "/api/v1/messages", large, "PUT")))
+      .status,
+  ).toBe(413);
+  // A session is required, and the ceiling is the RPC one.
+  expect((await handle(send(multipart))).status).toBe(401);
+  expect(
+    (
+      await handle(
+        send({ ...sessionCookie, ...multipart }, "/api/v1/messages", RPC_MAX_BODY_BYTES + 1),
+      )
+    ).status,
+  ).toBe(413);
+
+  // One large upload at a time, across messages and posts.
+  const pending = handle(send({ ...sessionCookie, ...multipart }));
+  await started;
+  expect((await handle(send({ ...sessionCookie, ...multipart }))).status).toBe(503);
+  expect((await handle(send({ ...sessionCookie, ...multipart }, "/api/v1/posts"))).status).toBe(
+    503,
+  );
+  notifyFinished();
+  expect((await pending).status).toBe(200);
+});
+
 it("refuses a cross-site large REST upload before the session lookup or the upload slot", async () => {
   let lookups = 0;
   let restCalls = 0;
@@ -1266,6 +1330,7 @@ it("refuses a cross-site large REST upload before the session lookup or the uplo
     });
   const targets = [
     ["/api/v1/posts", "POST"],
+    ["/api/v1/messages", "POST"],
     ["/api/v1/me/images/avatar", "PUT"],
   ] as const;
 
@@ -1293,7 +1358,7 @@ it("refuses a cross-site large REST upload before the session lookup or the uplo
       200,
     );
   }
-  expect(lookups).toBe(4);
+  expect(lookups).toBe(6);
 });
 
 it("bounds simultaneous large REST uploads and releases the slot after failure", async () => {
@@ -1604,6 +1669,8 @@ describe("maintenance mode", () => {
       ["/api/v1/me/images/avatar", "PUT"],
       ["/api/v1/me/follow-requests/someone", "DELETE"],
       ["/api/v1/posts", "POST"],
+      ["/api/v1/messages", "POST"],
+      ["/api/v1/conversations/someone/read-cursor", "PUT"],
       ["/api/v1/posts/someone", "PATCH"],
       ["/api/v1/posts/someone", "DELETE"],
       ["/api/v1/posts/someone/likes", "PUT"],
