@@ -45,6 +45,21 @@ export const READ_PROCEDURES = [
   "post.thread",
   "video.pending",
   "video.status",
+  // Production-tab compatibility; retire with the legacy router entries.
+  "me",
+  "game.bySlug",
+  "game.favorites",
+  "game.list",
+  "notification.list",
+  "notification.unreadCount",
+  "push.status",
+  "search.posts",
+  "search.typeahead",
+  "search.users",
+  "user.byUsername",
+  "user.followRequest.list",
+  "user.followers",
+  "user.following",
 ] as const;
 
 /** The procedures that can write a row or an object. */
@@ -86,6 +101,21 @@ export const WRITE_PROCEDURES = [
   "video.begin",
   "video.cancel",
   "video.finish",
+  // Production-tab compatibility; retire with the legacy router entries.
+  "game.favorite",
+  "game.unfavorite",
+  "notification.clearAll",
+  "notification.delete",
+  "notification.markRead",
+  "push.subscribe",
+  "push.unsubscribe",
+  "user.follow",
+  "user.followRequest.accept",
+  "user.followRequest.cancel",
+  "user.followRequest.reject",
+  "user.removeImage",
+  "user.unfollow",
+  "user.uploadImage",
 ] as const;
 
 const READ_SET: ReadonlySet<string> = new Set(READ_PROCEDURES);

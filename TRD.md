@@ -129,6 +129,11 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 - Serve the app and API on one origin to keep cookies and relative media
   paths working without cross-site configuration.
 
+2026-12-12 — Keep the removed oRPC groups (`me`, `user`, `game`, `search`,
+`notification`, `push`) served temporarily at `/rpc` beside their REST
+replacements — production tabs on the pre-REST bundle (`c42a723`) would lose
+unsaved work on a 404 — rejected: forced reload, maintenance 503.
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?
