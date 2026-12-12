@@ -58,6 +58,9 @@ trap 'kill $stub 2>/dev/null; rm -rf "$native_specs"' EXIT
 until [[ -s "$native_specs/port" ]]; do kill -0 $stub || exit 1; sleep 0.1; done
 base="http://127.0.0.1:$(<"$native_specs/port")"
 
+# Host networking lets the container reach the loopback stub, but also every
+# other host-local service and the internet (dependency fetches). Run this only
+# on a developer machine with pinned, official images and repo-owned smoke code.
 smoke() { # <name> <image> <command run in the copy of scripts/native-smoke/<name>>
   echo "== $1: compiling the client and calling it ($2)"
   docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" \

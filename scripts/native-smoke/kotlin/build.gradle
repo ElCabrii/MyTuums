@@ -12,6 +12,8 @@ repositories { maven { url "https://repo1.maven.org/maven2" } }
 // client's sources compile here with the dependencies of its own build.gradle.
 sourceSets.main.kotlin.srcDir '/repo/clients/kotlin/src/main/kotlin'
 
+// Keep these versions in step with the generated clients/kotlin/build.gradle
+// whenever GENERATOR_IMAGE changes.
 dependencies {
     implementation "com.google.code.gson:gson:2.14.0"
     implementation "com.squareup.okhttp3:okhttp:5.4.0"
