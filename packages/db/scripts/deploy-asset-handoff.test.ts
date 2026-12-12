@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { carryForwardAssets } from "./deploy-asset-handoff.js";
+import { assertPinIsLive, carryForwardAssets, rebuildEnv } from "./deploy-asset-handoff.js";
 
 function dist(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "handoff-test-"));
@@ -69,4 +69,54 @@ void test("a rebuild that does not reproduce the old entry is refused", () => {
     rmSync(old, { recursive: true });
     rmSync(staged, { recursive: true });
   }
+});
+
+void test("the rebuild env drops deploy credentials and keeps what a build needs", () => {
+  const env = rebuildEnv({
+    PATH: "/usr/bin",
+    HOME: "/home/runner",
+    CI: "true",
+    PNPM_HOME: "/pnpm",
+    npm_config_store_dir: "/store",
+    XDG_CACHE_HOME: "/cache",
+    VITE_GOOGLE_CLIENT_ID: "public-id",
+    VITE_WEB_ORIGIN: "https://mytuums.com",
+    CLOUDFLARE_API_TOKEN: "x",
+    CLOUDFLARE_ACCOUNT_ID: "x",
+    GITHUB_TOKEN: "x",
+    NODE_AUTH_TOKEN: "x",
+    MIGRATION_DATABASE_URL: "x",
+    BETTER_AUTH_SECRET: "x",
+    DB_PASSWORD: "x",
+    STREAM_API_KEY: "x",
+    github_token: "x",
+  });
+  assert.deepEqual(Object.keys(env).sort(), [
+    "CI",
+    "HOME",
+    "PATH",
+    "PNPM_HOME",
+    "VITE_GOOGLE_CLIENT_ID",
+    "VITE_WEB_ORIGIN",
+    "XDG_CACHE_HOME",
+    "npm_config_store_dir",
+  ]);
+});
+
+const page =
+  (body: string, status = 200) =>
+  () =>
+    Promise.resolve(new Response(body, { status }));
+
+void test("the pin must still be the live release before anything is carried", async () => {
+  await assertPinIsLive(
+    "index-AAAAAAAA.js",
+    page('<script type="module" src="/assets/index-AAAAAAAA.js"></script>'),
+  );
+  const stale = /live bundle is no longer c42a723; update or remove the asset handoff pin/u;
+  await assert.rejects(
+    assertPinIsLive("index-AAAAAAAA.js", page('<script src="/assets/index-NEW00000.js">')),
+    stale,
+  );
+  await assert.rejects(assertPinIsLive("index-AAAAAAAA.js", page("down", 503)), stale);
 });

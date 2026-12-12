@@ -129,6 +129,16 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 - Serve the app and API on one origin to keep cookies and relative media
   paths working without cross-site configuration.
 
+2026-12-12 — Production deploys rebuild the previous release (c42a72389a6f)
+from git, without the deploy's credentials, and ship its content-hashed
+JS/CSS/font chunks alongside the new web build, for 0.9.0 only. They first
+check that the live site still serves that release's entry chunk, and stop
+otherwise. The step is removed right after 0.9.0 ships — Workers Static Assets
+serve only the deployed version's files, so tabs open on the old bundle would
+404 unvisited route chunks — rejected: fetching the files from the live site,
+committing built bundles, version affinity (single version), relying on the
+service worker (caches only visited chunks).
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?

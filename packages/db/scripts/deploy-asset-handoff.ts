@@ -9,10 +9,11 @@ import { join } from "node:path";
  * still open on that build the moment it opens an unvisited route.
  *
  * shortcut: carries forward only the production build of this one commit (the
- * last release before REST) for the one release that retires its `/rpc`
- * clients. Delete this file, its step in `deploy.ts` and `fetch-depth: 0` in
- * the production deploy job once that release's tabs are gone (plan 005); a
- * later release must not extend the chain.
+ * last release before REST), and only while that build is still the live one.
+ * Remove this file, its step in `deploy.ts` and `fetch-depth: 0` in the
+ * production deploy job right after 0.9.0 ships (plan 005): a later deploy,
+ * a hotfix included, would otherwise stop at the live-pin check below, and a
+ * longer chain of releases is not supported.
  */
 export const PREVIOUS_RELEASE = {
   commit: "c42a72389a6f8b12cd351d15bf1364f0d1461253",
@@ -20,6 +21,9 @@ export const PREVIOUS_RELEASE = {
   // proves the rebuild reproduced the live release, not a lookalike.
   entry: "index-BgL2LzHI.js",
 };
+
+// `/` redirects signed-out visitors; the login page is the public HTML shell.
+const LIVE_PAGE = "https://mytuums.com/login";
 
 // Content-hashed, immutable files only: never index.html, the service worker,
 // manifests or source maps, whose names carry no hash.
@@ -42,25 +46,72 @@ export function carryForwardAssets(oldDist: string, staged: string, entry: strin
   return carried;
 }
 
+/** Variables a rebuild of old code must never see: credentials of this deploy. */
+const secretName = /^CLOUDFLARE_|TOKEN|SECRET|PASSWORD|DATABASE_URL|_KEY$/iu;
+
+/** The deploy's environment minus anything credential-like; `VITE_*` build inputs stay. */
+export function rebuildEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => name.startsWith("VITE_") || !secretName.test(name)),
+  );
+}
+
+/** Read-only check that production still serves the pinned release (the files come from git). */
+export async function assertPinIsLive(
+  entry: string,
+  fetchLive: typeof fetch = fetch,
+): Promise<void> {
+  const response = await fetchLive(LIVE_PAGE, {
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
+  });
+  const html = response.ok ? await response.text() : "";
+  if (!html.includes(`/assets/${entry}`)) {
+    throw new Error(
+      `The live bundle is no longer ${PREVIOUS_RELEASE.commit.slice(0, 7)}; ` +
+        "update or remove the asset handoff pin " +
+        `(${LIVE_PAGE} answered ${response.status} without /assets/${entry}).`,
+    );
+  }
+}
+
 /** Stage the new web build plus the previous release's hashed chunks. */
-export function stageAssetHandoff(root: string, dist: string, staged: string): void {
+export async function stageAssetHandoff(
+  root: string,
+  dist: string,
+  staged: string,
+  fetchLive: typeof fetch = fetch,
+): Promise<void> {
+  await assertPinIsLive(PREVIOUS_RELEASE.entry, fetchLive);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "inherit" });
   const old = mkdtempSync(join(tmpdir(), "mytuums-previous-release-"));
+  let added = false;
   try {
     git("worktree", "add", "--detach", old, PREVIOUS_RELEASE.commit);
-    // The old checkout uses its own lockfile; the new build's env (VITE_*) is inherited.
-    const pnpm = (...args: string[]) => execFileSync("pnpm", args, { cwd: old, stdio: "inherit" });
+    added = true;
+    // The old checkout uses its own lockfile and sees no deploy credentials.
+    const env = rebuildEnv(process.env);
+    const pnpm = (...args: string[]) =>
+      execFileSync("pnpm", args, { cwd: old, stdio: "inherit", env });
     pnpm("install", "--frozen-lockfile", "--filter", "@my-tuums/web...");
     pnpm("--filter", "@my-tuums/web", "build");
     cpSync(dist, staged, { recursive: true });
     const carried = carryForwardAssets(join(old, "apps/web/dist"), staged, PREVIOUS_RELEASE.entry);
     console.log(`Carried ${carried.length} hashed assets from ${PREVIOUS_RELEASE.commit}.`);
   } finally {
+    // Cleanup must never replace the error that got us here.
     try {
-      git("worktree", "remove", "--force", old);
+      if (added) git("worktree", "remove", "--force", old);
     } catch {
-      rmSync(old, { recursive: true, force: true });
-      git("worktree", "prune");
+      console.warn(`Could not remove the previous-release worktree ${old}.`);
+    }
+    rmSync(old, { recursive: true, force: true });
+    if (added) {
+      try {
+        git("worktree", "prune");
+      } catch {
+        console.warn("Could not prune git worktrees.");
+      }
     }
   }
 }

@@ -299,8 +299,7 @@ export function pgDeploySteps(input: PgDeployInput, stagedAssets: string): PgDep
       ? [
           {
             description: `stage the production web build with the hashed assets of ${PREVIOUS_RELEASE.commit.slice(0, 7)}`,
-            run: () =>
-              Promise.resolve(stageAssetHandoff(root, join(root, "apps/web/dist"), stagedAssets)),
+            run: () => stageAssetHandoff(root, join(root, "apps/web/dist"), stagedAssets),
           },
         ]
       : []),

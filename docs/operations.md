@@ -147,9 +147,13 @@ production deploy also stages the new web build together with the hashed
 `assets/` chunks (JS, CSS, fonts) of the previous release, rebuilt from its
 pinned commit in `packages/db/scripts/deploy-asset-handoff.ts`, and passes that
 directory to `wrangler deploy --assets`. Tabs still open on the old bundle can
-then load routes they had not visited. It refuses, before any write, unless the
-rebuild reproduces that release's entry chunk. The production job therefore
-checks out full history. Remove the step with the old `/rpc` API.
+then load routes they had not visited. Before any write it refuses unless
+`https://mytuums.com/login` still references that release's entry chunk (the
+files themselves come only from the git rebuild, never from the live site) and
+the rebuild, which runs without the deploy's credentials, reproduces that entry.
+The production job therefore checks out full history. Remove the step, its
+file and `fetch-depth: 0` right after 0.9.0 ships: any later production deploy,
+a hotfix included, stops at the live-pin check.
 
 The owner creates the app login in the PlanetScale console under Settings >
 Roles > New role, with **no** inherited permissions: `pg_read_all_data` or
