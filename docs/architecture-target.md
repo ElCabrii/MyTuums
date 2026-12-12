@@ -1,7 +1,8 @@
 # Target architecture
 
 Where the backend is going. The Hono HTTP layer (plan 001) and the Postgres
-move (plans 002 and 003) are done; the REST move is not. Today's system is in
+move (plans 002 and 003) and the REST move (plans 004 and 005) are done; only
+removing the old `/rpc` mount and the native apps (plan 006) remain. Today's system is in
 [architecture.md](architecture.md), and the work is in [the plans](../plans/README.md).
 Delete this page when the last plan is done.
 
@@ -15,8 +16,8 @@ features.
 
 | Part            | Today                                                        | Target                                                                     |
 | --------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| API             | oRPC at `/rpc`                                               | REST at `/api/v1`, described by an OpenAPI file                            |
-| Web API client  | oRPC client                                                  | client generated from the OpenAPI file                                     |
+| API             | ~~oRPC at `/rpc`~~ **done** (mount kept for pre-REST tabs)   | REST at `/api/v1`, described by an OpenAPI file — done                     |
+| Web API client  | ~~oRPC client~~ **done**                                     | client generated from the OpenAPI file — done                              |
 | Database        | ~~D1 (SQLite)~~ **done**                                     | Postgres on PlanetScale through its PgBouncer pool (port 6432, TLS) — done |
 | Local database  | ~~local D1~~ **done**                                        | Postgres in Docker — done                                                  |
 | Everything else | Workers, R2, Stream, Workflows, Durable Objects, Better Auth | same                                                                       |
