@@ -1239,6 +1239,63 @@ it("admits only multipart POST /api/v1/posts above the small REST cap, sharing t
   expect((await pending).status).toBe(200);
 });
 
+it("refuses a cross-site large REST upload before the session lookup or the upload slot", async () => {
+  let lookups = 0;
+  let restCalls = 0;
+  const handle = await fixture({
+    resolveSession: () => {
+      lookups += 1;
+      return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+    },
+    handleRest: () => {
+      restCalls += 1;
+      return Promise.resolve(new Response("rest"));
+    },
+  });
+  const large = RPC_SMALL_BODY_BYTES + 1;
+  const upload = (path: string, method: string, headers: Record<string, string>) =>
+    request(path, {
+      method,
+      body: "x".repeat(large),
+      headers: {
+        ...sessionCookie,
+        "content-type": "multipart/form-data; boundary=x",
+        "content-length": String(large),
+        ...headers,
+      },
+    });
+  const targets = [
+    ["/api/v1/posts", "POST"],
+    ["/api/v1/me/images/avatar", "PUT"],
+  ] as const;
+
+  const crossSiteHeaders: Record<string, string>[] = [
+    { origin: "https://other.example.test" },
+    { "sec-fetch-site": "cross-site" },
+    { "sec-fetch-site": "same-site" },
+  ];
+  for (const headers of crossSiteHeaders) {
+    for (const [path, method] of targets) {
+      const response = await handle(upload(path, method, headers));
+      expect(response.status, `${method} ${path}`).toBe(403);
+      expect(await response.json()).toMatchObject({
+        error: { code: "FORBIDDEN", message: "Cross-origin writes are not allowed." },
+      });
+    }
+  }
+  expect(lookups).toBe(0);
+  expect(restCalls).toBe(0);
+
+  // The same origin, and a client that sends neither header, still upload.
+  for (const [path, method] of targets) {
+    expect((await handle(upload(path, method, { origin }))).status).toBe(200);
+    expect((await handle(upload(path, method, { "sec-fetch-site": "same-origin" }))).status).toBe(
+      200,
+    );
+  }
+  expect(lookups).toBe(4);
+});
+
 it("bounds simultaneous large REST uploads and releases the slot after failure", async () => {
   let notifyStarted!: () => void;
   let notifyFinished!: () => void;

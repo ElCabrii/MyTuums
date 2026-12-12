@@ -11396,7 +11396,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -11546,7 +11546,8 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 128
             },
             "required": true,
             "name": "userId",
@@ -11839,7 +11840,8 @@
           },
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 128
             },
             "required": false,
             "name": "authorId",
@@ -12139,7 +12141,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -12606,7 +12608,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -12857,7 +12859,7 @@
             }
           },
           "403": {
-            "description": "Write not allowed",
+            "description": "Not the post's author, or consent, onboarding, ban or cross-origin refusal",
             "content": {
               "application/json": {
                 "schema": {
@@ -12903,7 +12905,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -13175,7 +13177,7 @@
             }
           },
           "403": {
-            "description": "Write not allowed",
+            "description": "Not the post's author, or consent, onboarding, ban or cross-origin refusal",
             "content": {
               "application/json": {
                 "schema": {
@@ -13221,7 +13223,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -13776,7 +13778,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -14123,7 +14125,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -14538,7 +14540,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -14859,7 +14861,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -15182,7 +15184,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -15503,7 +15505,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -15822,7 +15824,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
@@ -16139,7 +16141,7 @@
             }
           },
           "404": {
-            "description": "No such post, or hidden",
+            "description": "No such post, or one the caller cannot see",
             "content": {
               "application/json": {
                 "schema": {
