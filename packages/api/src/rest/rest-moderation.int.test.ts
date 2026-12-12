@@ -75,7 +75,7 @@ function send(
   });
 }
 
-function json(method: string, body: Record<string, unknown>): RequestInit {
+function json(method: string, body: Record<string, string | number>): RequestInit {
   if (method === "GET") return { method };
   return { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
 }
@@ -366,7 +366,7 @@ describe("reports, blocks and the case file", () => {
     const [reporter, other] = await Promise.all([withRole("user"), withRole("user")]);
     const [{ id: postId }] = await seedPosts(other.id, 1);
 
-    for (const _ of [1, 2]) {
+    for (let repeat = 0; repeat < 2; repeat += 1) {
       expect(
         await success(
           send(
@@ -400,7 +400,7 @@ describe("reports, blocks and the case file", () => {
     );
 
     const block = `/api/v1/me/blocks/${other.id}`;
-    for (const _ of [1, 2]) {
+    for (let repeat = 0; repeat < 2; repeat += 1) {
       expect(await success(send(block, { method: "PUT" }, reporter), blockResultSchema)).toEqual({
         userId: other.id,
         blocked: true,
@@ -411,7 +411,7 @@ describe("reports, blocks and the case file", () => {
       wire(await call(moderationRouter.listBlocked, undefined, { context: contextFor(reporter) })),
     );
     expect(blocked.items.map((item) => item.id)).toEqual([other.id]);
-    for (const _ of [1, 2]) {
+    for (let repeat = 0; repeat < 2; repeat += 1) {
       expect(await success(send(block, { method: "DELETE" }, reporter), blockResultSchema)).toEqual(
         {
           userId: other.id,
@@ -460,7 +460,7 @@ describe("reports, blocks and the case file", () => {
     expect(queue.nextCursor).not.toBeNull();
     const next = await success(
       send(
-        `${moderation}/cases?${new URLSearchParams({ cursor: queue.nextCursor ?? "" })}`,
+        `${moderation}/cases?${new URLSearchParams({ cursor: queue.nextCursor ?? "" }).toString()}`,
         {},
         moderator,
       ),
@@ -570,7 +570,7 @@ describe("staff actions", () => {
     );
 
     const restoration = `${moderation}/posts/${postId}/restorations`;
-    for (const _ of [1, 2]) {
+    for (let repeat = 0; repeat < 2; repeat += 1) {
       expect(
         await success(send(restoration, json("POST", {}), moderator), restorePostResultSchema),
       ).toEqual({

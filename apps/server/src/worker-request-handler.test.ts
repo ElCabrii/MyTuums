@@ -1070,6 +1070,40 @@ it("bounds /api/v1 bodies with the small-request cap in the REST error format", 
   expect(calls).toBe(0);
 });
 
+it("keeps the REST appeal body small, declared, and open to a signed-out caller", async () => {
+  let sessionLookups = 0;
+  const received: string[] = [];
+  const handle = await fixture({
+    resolveSession: () => {
+      sessionLookups += 1;
+      return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+    },
+    async handleRest(request) {
+      received.push(await request.text());
+      return Response.json({ route: "rest" });
+    },
+  });
+  const appeal = (init: RequestInit) => request("/api/v1/appeals", { method: "POST", ...init });
+
+  // A body without a declared length is refused, like /rpc/moderation/appealOpen.
+  expect((await handle(appeal({ body: "{}" }))).status).toBe(411);
+  const oversized = await handle(
+    appeal({ body: "{}", headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) } }),
+  );
+  expect(oversized.status).toBe(413);
+  expect(await oversized.json()).toEqual({
+    error: { code: "PAYLOAD_TOO_LARGE", message: "Payload too large." },
+  });
+  expect(received).toEqual([]);
+
+  // A small declared body passes with no session lookup: no cookie, no session.
+  expect((await handle(appeal({ body: "{}", headers: { "content-length": "2" } }))).status).toBe(
+    200,
+  );
+  expect(received).toEqual(["{}"]);
+  expect(sessionLookups).toBe(0);
+});
+
 it("admits only a profile-image PUT above the small REST cap, after a session check", async () => {
   let lookups = 0;
   const received: number[] = [];

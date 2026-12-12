@@ -133,6 +133,12 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 2026-12-12 — Multipart `POST /api/v1/posts` shares the profile-image PUT's large-body admission (session gate, `RPC_MAX_BODY_BYTES`, the one `largeRpcInFlight` slot), and both refuse a cross-site cookie request before the session lookup — post images need the upload ceiling and one slot bounds memory; the cross-site refusal keeps a forged request from holding the slot — rejected: a second slot or ceiling, and raising the small cap for all REST bodies.
 
+2026-12-12 — Moderation and appeals are twenty REST routes at `/api/v1`: `POST /reports`, `GET`/`PUT`/`DELETE /me/blocks[/{userId}]`, `POST /appeals`, `GET /appeals/previews`, `POST /appeals/{appealId}/reviews`, and under `/moderation` the cases (list, one, `…/resolutions`), `posts/{postId}/removals|restorations`, `link-card-purges`, `users/{userId}/suspensions|bans|unbans|role-changes`, `team-members`, `users?q=` and `actions` (the audit log) — the actions that refuse a repeat (remove, ban, unban, role change, resolve, review) are `POST` to a plural noun, only block/unblock are `PUT`/`DELETE` — rejected: `PUT`/`DELETE` for non-idempotent actions, `GET` carrying the appeal token for the preview's body.
+
+2026-12-12 — `POST /api/v1/appeals` is the one signed-out moderation route: no session middleware, the emailed HMAC token in the body, the same `report:appeal:<nonce|actionId>` budget as `moderation.appealOpen`, and the Worker answers 411 for a lengthless body and 413 above the small cap, as it does for `/rpc` — rejected: a session gate (a banned user could not appeal), an IP-keyed budget.
+
+2026-12-12 — Moderation REST routes keep the oRPC gate order and add no `refuseBanned` (a ban revokes every session, so the check could never fire and a banned appellant must still be heard); the three unpaginated lists (blocks, team, user search) keep `{ items }` with no `nextCursor`, and the audit log `details` names its five typed fields (the untyped `messageTargetId` is no longer echoed) — rejected: new pagination or fields the contract never carried.
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?

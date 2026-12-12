@@ -51,6 +51,7 @@ export const WORKER_BODY_READ_TIMEOUT_MS = 120_000;
 export const WORKER_LARGE_RPC_CAPACITY = 1;
 const clientAddress = z.union([z.ipv4(), z.ipv6()]);
 const appealPath = "/rpc/moderation/appealOpen";
+const restAppealPath = "/api/v1/appeals";
 
 function hasSessionCookie(request: Request): boolean {
   return (
@@ -476,6 +477,9 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
       /^multipart\/form-data(?:;|$)/i.test(request.headers.get("content-type") ?? "");
     if (!profileImageUpload && !postUpload) {
       if (declared !== null && declared > RPC_SMALL_BODY_BYTES) return payloadTooLarge(c);
+      // The signed-out appeal needs a declared length, as it does on /rpc.
+      if (c.req.path === restAppealPath && request.body !== null && declared === null)
+        return reply(411, "Length required");
       const bounded = await boundedRequest(request, RPC_SMALL_BODY_BYTES);
       return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
     }
