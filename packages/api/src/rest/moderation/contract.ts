@@ -4,7 +4,6 @@ import {
   CURSOR_MAX_ENCODED_LENGTH,
   MODERATION_PAGE_SIZE,
   MODERATION_PAGE_SIZE_MAX,
-  SEARCH_QUERY_MAX_LENGTH,
 } from "../../constants.js";
 import { messageReportSnapshot } from "../../message-report.js";
 import {
@@ -19,6 +18,7 @@ import {
   reasonInput,
   reportInput,
   roleInput,
+  searchUsersInput,
   suspensionInput,
   userIdInput,
 } from "../../moderation-inputs.js";
@@ -449,7 +449,7 @@ export const searchModerationUsersRoute = createRoute({
   path: "/api/v1/moderation/users",
   operationId: "searchModerationUsers",
   tags,
-  request: { query: z.object({ q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH) }) },
+  request: { query: searchUsersInput },
   responses: {
     200: jsonResponse(searchUsersResultSchema, "Accounts by handle or name, banned ones included"),
     ...readErrors,

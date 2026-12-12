@@ -479,7 +479,10 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
       if (declared !== null && declared > RPC_SMALL_BODY_BYTES) return payloadTooLarge(c);
       // The signed-out appeal needs a declared length, as it does on /rpc.
       if (c.req.path === restAppealPath && request.body !== null && declared === null)
-        return reply(411, "Length required");
+        return Response.json(
+          restErrorBody(new AppError("BAD_REQUEST", { message: "Length required." })),
+          { status: 411 },
+        );
       const bounded = await boundedRequest(request, RPC_SMALL_BODY_BYTES);
       return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
     }

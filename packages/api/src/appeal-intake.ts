@@ -57,8 +57,6 @@ async function fromRemovedPostStub(
     .limit(1);
   if (!removal) throw new AppError("NOT_FOUND", { message: "This post has no removal to appeal." });
 
-  await args.charge?.(`appeal:${removal.id}`);
-
   const [target] = await db
     .select({ authorId: post.authorId })
     .from(post)
@@ -68,6 +66,9 @@ async function fromRemovedPostStub(
   if (target.authorId !== args.sessionUserId) {
     throw new AppError("FORBIDDEN", { message: "You can only appeal your own posts." });
   }
+  // Charged only once the caller is the author, so a stranger who knows a
+  // removed post's id cannot spend the author's budget.
+  await args.charge?.(`appeal:${removal.id}`);
   return {
     actionId: removal.id,
     appellantId: args.sessionUserId,

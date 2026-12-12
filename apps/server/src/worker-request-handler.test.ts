@@ -1086,7 +1086,11 @@ it("keeps the REST appeal body small, declared, and open to a signed-out caller"
   const appeal = (init: RequestInit) => request("/api/v1/appeals", { method: "POST", ...init });
 
   // A body without a declared length is refused, like /rpc/moderation/appealOpen.
-  expect((await handle(appeal({ body: "{}" }))).status).toBe(411);
+  const lengthless = await handle(appeal({ body: "{}" }));
+  expect(lengthless.status).toBe(411);
+  expect(await lengthless.json()).toEqual({
+    error: { code: "BAD_REQUEST", message: "Length required." },
+  });
   const oversized = await handle(
     appeal({ body: "{}", headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) } }),
   );

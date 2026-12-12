@@ -553,6 +553,19 @@ describe("staff actions", () => {
       .where(eq(post.id, postId));
     expect(removedAt).not.toBeNull();
     await failure(send(removal, json("POST", { reason: "spam" }), moderator), 400, "BAD_REQUEST");
+    // Length counts UTF-16 units, as on oRPC: 501 emoji is 1002 units, over the 1000 cap.
+    await failure(
+      send(removal, json("POST", { reason: "😀".repeat(501) }), moderator),
+      400,
+      "BAD_REQUEST",
+    );
+    await expect(
+      call(
+        moderationRouter.removePost,
+        { postId, reason: "😀".repeat(501) },
+        { context: contextFor(moderator) },
+      ),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await failure(
       send(removal, json("POST", { reason: "bad\u0000" }), moderator),
       400,
