@@ -15,6 +15,7 @@ import {
   type StreamService,
 } from "@my-tuums/api/cloudflare-app";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
+import { createWorkerRest } from "@my-tuums/api/rest/server";
 import { createAccessVerifier } from "../src/access.js";
 import { createPublicHeadTransform } from "../src/public-heads.js";
 import { createWorkerDocumentTransform } from "../src/worker-document.js";
@@ -107,6 +108,8 @@ export async function createWorkerApplicationPg(
     },
     handleAuth: (request) => auth.handler(request),
     handleRpc: createWorkerApiPg(session, services, (event) => console.error(event)),
+    // One shared session lookup per request serves /rpc and /api/v1 alike.
+    handleRest: createWorkerRest(session, services, (event) => console.error(event)),
     async resolveMedia(key, viewerId, request, waitUntil) {
       if (!key.startsWith("videos/")) return images(key, viewerId, request, waitUntil);
       const media = await resolveVideoMedia(db, options.stream, key, viewerId, (event) =>

@@ -1,6 +1,7 @@
 import { getClientIp } from "@my-tuums/auth/client-ip";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
-import { ORPCError, os } from "@orpc/server";
+import { os } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { z } from "zod";
 import {
   hasCompletedOnboarding,
@@ -75,25 +76,19 @@ export function containsNul(input: InputTree | undefined, depth = 0): boolean {
 
 /**
  * The procedures whose D1 answer to a NUL inside `q` is "no matches" rather
- * than a refusal: the search surfaces, the two `q`-filtered feeds. They keep
- * that D1 answer and therefore use the unguarded bases; every other procedure
- * carries `noNulInput`.
+ * than a refusal: the two `q`-filtered feeds. They keep that D1 answer and
+ * therefore use the unguarded bases; every other procedure carries
+ * `noNulInput`. The search surfaces are REST, outside this router, and handle
+ * a NUL query in their own handlers.
  */
-export const NUL_QUERY_PROCEDURES = [
-  "search.typeahead",
-  "search.users",
-  "search.posts",
-  "post.list",
-  "game.list",
-  "moderation.searchUsers",
-] as const;
+export const NUL_QUERY_PROCEDURES = ["post.list", "moderation.searchUsers"] as const;
 
 export const noNulInput = os.$context<Context>().middleware((options) => {
   // SAFETY: oRPC stores the schema-validated input on the middleware options;
   // the base middleware's type omits the input generic.
   const input = (options as { input?: InputTree }).input;
   if (containsNul(input)) {
-    throw new ORPCError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
+    throw new AppError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
   }
   return options.next();
 });
@@ -136,7 +131,7 @@ export function rateLimit(policy: RateLimitPolicy) {
     );
 
     if (!result.allowed) {
-      throw new ORPCError("TOO_MANY_REQUESTS", {
+      throw new AppError("TOO_MANY_REQUESTS", {
         message: "You're doing that too fast. Try again in a moment.",
         data: { retryAfterSeconds: result.retryAfterSeconds },
       });
@@ -181,7 +176,7 @@ export async function rateLimitCapability(
   const result = await context.rateLimiter.consume(`${policy.name}:${key}`, policy);
 
   if (!result.allowed) {
-    throw new ORPCError("TOO_MANY_REQUESTS", {
+    throw new AppError("TOO_MANY_REQUESTS", {
       message: "You're doing that too fast. Try again in a moment.",
       data: { retryAfterSeconds: result.retryAfterSeconds },
     });
@@ -196,7 +191,7 @@ export async function rateLimitCapability(
  */
 export const protectedProcedure = base
   .use(({ context, next }) => {
-    if (!context.session?.user) throw new ORPCError("UNAUTHORIZED");
+    if (!context.session?.user) throw new AppError("UNAUTHORIZED");
     return next({ context: { ...context, user: context.session.user } });
   })
   /**
@@ -228,7 +223,7 @@ export const protectedProcedure = base
    */
   .use(({ context, next }) => {
     if (!hasCurrentLegalConsent(context.user)) {
-      throw new ORPCError("FORBIDDEN", { message: LEGAL_CONSENT_REQUIRED_MESSAGE });
+      throw new AppError("FORBIDDEN", { message: LEGAL_CONSENT_REQUIRED_MESSAGE });
     }
     return next();
   })
@@ -256,7 +251,7 @@ export const protectedProcedure = base
    */
   .use(({ context, next }) => {
     if (!hasCompletedOnboarding(context.user)) {
-      throw new ORPCError("FORBIDDEN", { message: ONBOARDING_REQUIRED_MESSAGE });
+      throw new AppError("FORBIDDEN", { message: ONBOARDING_REQUIRED_MESSAGE });
     }
     return next();
   });
@@ -282,10 +277,10 @@ export const publicReadProcedure = base.use(({ context, next }) => {
   const user = context.session?.user;
   if (user) {
     if (!hasCurrentLegalConsent(user)) {
-      throw new ORPCError("FORBIDDEN", { message: LEGAL_CONSENT_REQUIRED_MESSAGE });
+      throw new AppError("FORBIDDEN", { message: LEGAL_CONSENT_REQUIRED_MESSAGE });
     }
     if (!hasCompletedOnboarding(user)) {
-      throw new ORPCError("FORBIDDEN", { message: ONBOARDING_REQUIRED_MESSAGE });
+      throw new AppError("FORBIDDEN", { message: ONBOARDING_REQUIRED_MESSAGE });
     }
   }
   return next({ context: { ...context, user } });
@@ -305,7 +300,7 @@ export function publicRateLimit(policy: RateLimitPolicy) {
 
     const result = await context.rateLimiter.consume(`${policy.name}:${key}`, policy);
     if (!result.allowed) {
-      throw new ORPCError("TOO_MANY_REQUESTS", {
+      throw new AppError("TOO_MANY_REQUESTS", {
         message: "You're doing that too fast. Try again in a moment.",
         data: { retryAfterSeconds: result.retryAfterSeconds },
       });
@@ -333,7 +328,7 @@ export function publicRateLimit(policy: RateLimitPolicy) {
 function requireRole(minRole: UserRole) {
   return protectedProcedure.use(({ context, next }) => {
     if (!roleAtLeast(context.user.role ?? "user", minRole)) {
-      throw new ORPCError("FORBIDDEN");
+      throw new AppError("FORBIDDEN");
     }
     return next();
   });

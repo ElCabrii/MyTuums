@@ -1,12 +1,13 @@
-import { closeDb } from "./testing/runtime.js";
+import { closeDb, db } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 import { call } from "@orpc/server";
 
 import { follow } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Context } from "./context.js";
 import { appRouter } from "./router.js";
 import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import { followUser, unfollowUser } from "./follow-lifecycle.js";
+import { getProfileByUsername, listFollowers, listFollowing } from "./users.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -21,10 +22,10 @@ afterAll(async () => {
   await closeDb();
 });
 
-/** Walks `user.followers` to exhaustion via `nextCursor`, collecting every follower id it returns. */
+/** Walks `listFollowers` to exhaustion via `nextCursor`, collecting every follower id it returns. */
 async function walkAllFollowerIds(
   username: string,
-  context: Context,
+  viewerId: string,
   limit?: number,
 ): Promise<string[]> {
   const ids: string[] = [];
@@ -32,7 +33,7 @@ async function walkAllFollowerIds(
   let pages = 0;
 
   do {
-    const page = await call(appRouter.user.followers, { username, cursor, limit }, { context });
+    const page = await listFollowers(db, { username, viewerId, cursor, limit });
     ids.push(...page.items.map((i) => i.id));
     cursor = page.nextCursor ?? undefined;
     pages += 1;
@@ -45,9 +46,9 @@ async function walkAllFollowerIds(
 describe("user.follow / user.unfollow", () => {
   it("rejects following yourself — the handler guard is a courtesy on top of the follow_not_self CHECK constraint, which is the actual invariant (see the raw-insert test below)", async () => {
     const me = await createTestUser();
-    await expect(
-      call(appRouter.user.follow, { userId: me.id }, { context: contextFor(me) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(followUser(me.context.db, me.id, me.id)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
   });
 
   it("the follow_not_self CHECK constraint rejects a self-follow row even when the handler guard is bypassed entirely", async () => {
@@ -59,11 +60,7 @@ describe("user.follow / user.unfollow", () => {
 
   it("unfollowing yourself is a legitimate no-op — deliberately NOT symmetric with follow's self-check", async () => {
     const me = await createTestUser();
-    const result = await call(
-      appRouter.user.unfollow,
-      { userId: me.id },
-      { context: contextFor(me) },
-    );
+    const result = await unfollowUser(me.context.db, me.id, me.id);
     expect(result.viewerIsFollowing).toBe(false);
   });
 
@@ -71,16 +68,8 @@ describe("user.follow / user.unfollow", () => {
     const follower = await createTestUser();
     const target = await createTestUser();
 
-    const first = await call(
-      appRouter.user.follow,
-      { userId: target.id },
-      { context: contextFor(follower) },
-    );
-    const second = await call(
-      appRouter.user.follow,
-      { userId: target.id },
-      { context: contextFor(follower) },
-    );
+    const first = await followUser(follower.context.db, follower.id, target.id);
+    const second = await followUser(follower.context.db, follower.id, target.id);
 
     expect(first.followerCount).toBe(1);
     expect(second.followerCount).toBe(1);
@@ -88,11 +77,11 @@ describe("user.follow / user.unfollow", () => {
 
   it("follow/unfollow of an unknown user is NOT_FOUND", async () => {
     const follower = await createTestUser();
+    await expect(followUser(follower.context.db, follower.id, randomUUID())).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
     await expect(
-      call(appRouter.user.follow, { userId: randomUUID() }, { context: contextFor(follower) }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(
-      call(appRouter.user.unfollow, { userId: randomUUID() }, { context: contextFor(follower) }),
+      unfollowUser(follower.context.db, follower.id, randomUUID()),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -100,18 +89,16 @@ describe("user.follow / user.unfollow", () => {
     const follower = await createTestUser();
     const target = await createTestUser();
 
-    await call(appRouter.user.follow, { userId: target.id }, { context: contextFor(follower) });
+    await followUser(follower.context.db, follower.id, target.id);
 
-    const targetProfile = await call(
-      appRouter.user.byUsername,
-      { username: target.session.user.username! },
-      { context: contextFor(follower) },
-    );
-    const followerProfile = await call(
-      appRouter.user.byUsername,
-      { username: follower.session.user.username! },
-      { context: contextFor(follower) },
-    );
+    const targetProfile = await getProfileByUsername(follower.context.db, {
+      username: target.session.user.username!,
+      viewerId: follower.id,
+    });
+    const followerProfile = await getProfileByUsername(follower.context.db, {
+      username: follower.session.user.username!,
+      viewerId: follower.id,
+    });
 
     expect(targetProfile.followerCount).toBe(1);
     expect(followerProfile.followingCount).toBe(1);
@@ -124,20 +111,18 @@ describe("user.followers / user.following", () => {
     const followerOfHub = await createTestUser();
     const followedByHub = await createTestUser();
 
-    await call(appRouter.user.follow, { userId: hub.id }, { context: contextFor(followerOfHub) });
-    await call(appRouter.user.follow, { userId: followedByHub.id }, { context: contextFor(hub) });
+    await followUser(followerOfHub.context.db, followerOfHub.id, hub.id);
+    await followUser(hub.context.db, hub.id, followedByHub.id);
 
     const hubUsername = hub.session.user.username!;
-    const followers = await call(
-      appRouter.user.followers,
-      { username: hubUsername },
-      { context: contextFor(hub) },
-    );
-    const following = await call(
-      appRouter.user.following,
-      { username: hubUsername },
-      { context: contextFor(hub) },
-    );
+    const followers = await listFollowers(hub.context.db, {
+      username: hubUsername,
+      viewerId: hub.id,
+    });
+    const following = await listFollowing(hub.context.db, {
+      username: hubUsername,
+      viewerId: hub.id,
+    });
 
     expect(followers.items.map((i) => i.id)).toEqual([followerOfHub.id]);
     expect(following.items.map((i) => i.id)).toEqual([followedByHub.id]);
@@ -146,18 +131,10 @@ describe("user.followers / user.following", () => {
   it("followers/following for an unknown handle is NOT_FOUND", async () => {
     const viewer = await createTestUser();
     await expect(
-      call(
-        appRouter.user.followers,
-        { username: "nobodyusesthishandle" },
-        { context: contextFor(viewer) },
-      ),
+      listFollowers(viewer.context.db, { username: "nobodyusesthishandle", viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(
-      call(
-        appRouter.user.following,
-        { username: "nobodyusesthishandle" },
-        { context: contextFor(viewer) },
-      ),
+      listFollowing(viewer.context.db, { username: "nobodyusesthishandle", viewerId: viewer.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -166,18 +143,10 @@ describe("user.followers / user.following", () => {
     const hubUsername = hub.session.user.username!;
 
     await expect(
-      call(
-        appRouter.user.followers,
-        { username: hubUsername, cursor: "garbage" },
-        { context: contextFor(hub) },
-      ),
+      listFollowers(hub.context.db, { username: hubUsername, cursor: "garbage", viewerId: hub.id }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
-      call(
-        appRouter.user.following,
-        { username: hubUsername, cursor: "garbage" },
-        { context: contextFor(hub) },
-      ),
+      listFollowing(hub.context.db, { username: hubUsername, cursor: "garbage", viewerId: hub.id }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
@@ -190,7 +159,7 @@ describe("user.followers / user.following", () => {
       .insert(follow)
       .values(followers.map((f) => ({ followerId: f.id, followingId: hub.id, createdAt: tiedAt })));
 
-    const ids = await walkAllFollowerIds(hub.session.user.username!, contextFor(hub), 1);
+    const ids = await walkAllFollowerIds(hub.session.user.username!, hub.id, 1);
 
     expect(ids).toHaveLength(3);
     expect(new Set(ids)).toEqual(new Set(followers.map((f) => f.id)));
@@ -208,14 +177,14 @@ describe("user.followers / user.following", () => {
     const followerA = await createTestUser();
     const followerB = await createTestUser();
 
-    await call(appRouter.user.follow, { userId: hub.id }, { context: contextFor(followerA) });
-    await call(appRouter.user.follow, { userId: hub.id }, { context: contextFor(followerB) });
+    await followUser(followerA.context.db, followerA.id, hub.id);
+    await followUser(followerB.context.db, followerB.id, hub.id);
 
-    const followPage = await call(
-      appRouter.user.followers,
-      { username: hub.session.user.username!, limit: 1 },
-      { context: contextFor(followerA) },
-    );
+    const followPage = await listFollowers(followerA.context.db, {
+      username: hub.session.user.username!,
+      limit: 1,
+      viewerId: followerA.id,
+    });
     expect(followPage.nextCursor).not.toBeNull();
 
     await expect(

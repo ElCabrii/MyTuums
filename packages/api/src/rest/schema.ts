@@ -1,0 +1,24 @@
+import { z } from "zod";
+import { APP_ERROR_CODES } from "./codes.js";
+
+export const isoDateTime = z.iso.datetime();
+export const gameMentionsSchema = z.record(z.string(), z.string());
+
+export const pageOf = <Item extends z.ZodType>(item: Item) =>
+  z.object({ items: z.array(item), nextCursor: z.string().nullable() });
+
+export const restErrorCodeSchema = z.enum(APP_ERROR_CODES);
+export const restErrorBodySchema = z.object({
+  code: restErrorCodeSchema,
+  message: z.string(),
+  details: z.unknown().optional(),
+});
+export const restErrorSchema = z.object({ error: restErrorBodySchema });
+
+export function jsonResponse<Schema extends z.ZodType>(schema: Schema, description: string) {
+  return { content: { "application/json": { schema } }, description };
+}
+
+export function errorResponse(description: string) {
+  return jsonResponse(restErrorSchema, description);
+}

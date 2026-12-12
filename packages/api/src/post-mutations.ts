@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { withTransactionRetry, type PgTx } from "./transactions.js";
@@ -34,22 +34,22 @@ export async function editPost(db: PgDatabase, authorId: string, postId: string,
   return withTransactionRetry(() =>
     db.transaction(async (tx) => {
       const target = await lockPostForEdit(tx, postId);
-      if (!target) throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+      if (!target) throw new AppError("NOT_FOUND", { message: "Post not found." });
       if (target.author_id !== authorId) {
-        throw new ORPCError("FORBIDDEN", { message: "You can only edit your own posts." });
+        throw new AppError("FORBIDDEN", { message: "You can only edit your own posts." });
       }
       if (target.removed_at) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: "This post was removed by a moderator and can no longer be edited.",
         });
       }
       if (target.deleted_at) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: "This post was deleted and can no longer be edited.",
         });
       }
       if (content.length === 0 && !target.has_attachment) {
-        throw new ORPCError("BAD_REQUEST", { message: "Post cannot be empty." });
+        throw new AppError("BAD_REQUEST", { message: "Post cannot be empty." });
       }
 
       // Equal text is an idempotent no-op: no history row, no restamp.
@@ -91,12 +91,12 @@ export async function deletePost(db: PgDatabase, authorId: string, postId: strin
         where id = ${postId}
         for no key update`);
       const target = locked.rows[0];
-      if (!target) throw new ORPCError("NOT_FOUND", { message: "Post not found." });
+      if (!target) throw new AppError("NOT_FOUND", { message: "Post not found." });
       if (target.author_id !== authorId) {
-        throw new ORPCError("FORBIDDEN", { message: "You can only delete your own posts." });
+        throw new AppError("FORBIDDEN", { message: "You can only delete your own posts." });
       }
       if (target.removed_at) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: "This post was removed by a moderator and can no longer be deleted.",
         });
       }
@@ -110,7 +110,7 @@ export async function deletePost(db: PgDatabase, authorId: string, postId: strin
         returning deleted_at`);
       const deletedAt = exercised.rows[0]?.deleted_at ?? target.deleted_at;
       if (!deletedAt) {
-        throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to delete post." });
+        throw new AppError("INTERNAL_SERVER_ERROR", { message: "Failed to delete post." });
       }
 
       // The deletion trigger on post_attachment retains the storage obligation.

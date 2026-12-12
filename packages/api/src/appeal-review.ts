@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { appeal, moderationAction, post } from "@my-tuums/db/schema";
@@ -110,33 +110,33 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
     .innerJoin(moderationAction, eq(moderationAction.id, appeal.actionId))
     .where(eq(appeal.id, args.appealId))
     .limit(1);
-  if (!pre) throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+  if (!pre) throw new AppError("NOT_FOUND", { message: "This appeal doesn't exist." });
   if (pre.status !== "open") {
-    throw new ORPCError("BAD_REQUEST", { message: "This appeal has already been resolved." });
+    throw new AppError("BAD_REQUEST", { message: "This appeal has already been resolved." });
   }
   if (pre.actionActorId === args.actorId) {
-    throw new ORPCError("FORBIDDEN", { message: "You can't review your own action." });
+    throw new AppError("FORBIDDEN", { message: "You can't review your own action." });
   }
   if (pre.appellantId === args.actorId) {
-    throw new ORPCError("FORBIDDEN", { message: "You can't review your own appeal." });
+    throw new AppError("FORBIDDEN", { message: "You can't review your own appeal." });
   }
-  if (!roleAtLeast(pre.reviewerRole ?? "user", "moderator")) throw new ORPCError("FORBIDDEN");
+  if (!roleAtLeast(pre.reviewerRole ?? "user", "moderator")) throw new AppError("FORBIDDEN");
   if (!canManageRole(pre.reviewerRole ?? "user", pre.subjectRole ?? "user")) {
-    throw new ORPCError("FORBIDDEN");
+    throw new AppError("FORBIDDEN");
   }
   if (args.outcome === "overturned" && pre.targetType === "post") {
     await refuseIfAuthorDeleted(db, pre.targetId);
   }
   if (!pre.latest) {
-    throw new ORPCError("BAD_REQUEST", {
+    throw new AppError("BAD_REQUEST", {
       message: "A newer moderation action has superseded this one.",
     });
   }
   if (!APPEALABLE_ACTIONS.some((code) => code === pre.action)) {
-    throw new ORPCError("BAD_REQUEST", { message: "This action can't be overturned." });
+    throw new AppError("BAD_REQUEST", { message: "This action can't be overturned." });
   }
   if (args.outcome === "overturned" && !pre.current) {
-    throw new ORPCError("BAD_REQUEST", {
+    throw new AppError("BAD_REQUEST", {
       message: "There's nothing left to overturn — this action was already undone.",
     });
   }
@@ -161,7 +161,7 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
           .innerJoin(moderationAction, eq(moderationAction.id, appeal.actionId))
           .where(eq(appeal.id, args.appealId))
           .limit(1);
-        if (!before) throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+        if (!before) throw new AppError("NOT_FOUND", { message: "This appeal doesn't exist." });
         const subjectId =
           before.targetType === "user"
             ? before.targetId
@@ -173,16 +173,16 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
                   .limit(1)
               )[0]?.authorId;
         if (!subjectId) {
-          throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+          throw new AppError("NOT_FOUND", { message: "This appeal doesn't exist." });
         }
         // Lock users first; a post target locks next, then the appeal.
         const locked = await lockUserState(tx, [args.actorId, before.appellantId, subjectId]);
         const actor = locked.byId.get(args.actorId);
         const subject = locked.byId.get(subjectId);
         if (!actor) {
-          throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
+          throw new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
         }
-        if (!roleAtLeast(actor.role ?? "user", "moderator")) throw new ORPCError("FORBIDDEN");
+        if (!roleAtLeast(actor.role ?? "user", "moderator")) throw new AppError("FORBIDDEN");
 
         let postRow: {
           id: string;
@@ -201,7 +201,7 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
             .from(post)
             .where(eq(post.id, before.targetId))
             .for("no key update");
-          if (!row) throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+          if (!row) throw new AppError("NOT_FOUND", { message: "This appeal doesn't exist." });
           if (row.deletedAt && args.outcome === "overturned") {
             throw new AuthorDeletedDuringReview(row.id);
           }
@@ -218,34 +218,34 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
           .where(eq(appeal.id, args.appealId))
           .for("no key update");
         if (!lockedAppeal) {
-          throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+          throw new AppError("NOT_FOUND", { message: "This appeal doesn't exist." });
         }
         if (lockedAppeal.status !== "open") {
-          throw new ORPCError("BAD_REQUEST", {
+          throw new AppError("BAD_REQUEST", {
             message: "This appeal has already been resolved.",
           });
         }
         const action = await actionRow(tx, lockedAppeal.actionId);
-        if (!action) throw new ORPCError("NOT_FOUND", { message: "This appeal doesn't exist." });
+        if (!action) throw new AppError("NOT_FOUND", { message: "This appeal doesn't exist." });
         if (action.actorId === args.actorId) {
-          throw new ORPCError("FORBIDDEN", { message: "You can't review your own action." });
+          throw new AppError("FORBIDDEN", { message: "You can't review your own action." });
         }
         if (lockedAppeal.appellantId === args.actorId) {
-          throw new ORPCError("FORBIDDEN", { message: "You can't review your own appeal." });
+          throw new AppError("FORBIDDEN", { message: "You can't review your own appeal." });
         }
         if (!canManageRole(actor.role ?? "user", subject?.role ?? "user")) {
-          throw new ORPCError("FORBIDDEN");
+          throw new AppError("FORBIDDEN");
         }
         if (!action.latest) {
-          throw new ORPCError("BAD_REQUEST", {
+          throw new AppError("BAD_REQUEST", {
             message: "A newer moderation action has superseded this one.",
           });
         }
         if (!APPEALABLE_ACTIONS.some((code) => code === action.action)) {
-          throw new ORPCError("BAD_REQUEST", { message: "This action can't be overturned." });
+          throw new AppError("BAD_REQUEST", { message: "This action can't be overturned." });
         }
         if (args.outcome === "overturned" && !action.current) {
-          throw new ORPCError("BAD_REQUEST", {
+          throw new AppError("BAD_REQUEST", {
             message: "There's nothing left to overturn — this action was already undone.",
           });
         }
@@ -256,7 +256,7 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
           const targetUserId = action.targetType === "user" ? action.targetId : subjectId;
           const details = roleChangeDetails(action.details);
           if (action.action === "post_removed") {
-            if (!postRow) throw new ORPCError("BAD_REQUEST");
+            if (!postRow) throw new AppError("BAD_REQUEST");
             const inverse = await moderatePostTx(
               tx,
               {
@@ -271,7 +271,7 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
               locked.byId,
             );
             if (!inverse.changed) {
-              throw new ORPCError("BAD_REQUEST", {
+              throw new AppError("BAD_REQUEST", {
                 message: "There's nothing left to overturn — this action was already undone.",
               });
             }
@@ -293,7 +293,7 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
             inverseActionId = inverse.actionId;
           } else {
             if (!details || !canManageRole(actor.role ?? "user", details.oldRole)) {
-              throw new ORPCError("FORBIDDEN");
+              throw new AppError("FORBIDDEN");
             }
             const inverse = await moderateUserTx(
               tx,
@@ -335,7 +335,7 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
           .where(and(eq(appeal.id, args.appealId), eq(appeal.status, "open")))
           .returning({ id: appeal.id });
         if (!resolved[0]) {
-          throw new ORPCError("BAD_REQUEST", {
+          throw new AppError("BAD_REQUEST", {
             message: "This appeal has already been resolved.",
           });
         }
@@ -357,7 +357,7 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
   } catch (error) {
     if (error instanceof AuthorDeletedDuringReview) {
       await withdrawDeletedPostAppeals(db, error.postId);
-      throw new ORPCError("BAD_REQUEST", {
+      throw new AppError("BAD_REQUEST", {
         message: "This post was deleted by its author and can no longer be moderated.",
       });
     }

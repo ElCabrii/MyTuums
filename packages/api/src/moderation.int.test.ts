@@ -51,6 +51,7 @@ import {
   userTarget,
   seedBatch,
 } from "./testing/harness.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -478,7 +479,7 @@ describe("block and unblock", () => {
       const b = await createTestUser();
       await anonContext.db.update(user).set({ isPrivate }).where(eq(user.id, b.id));
       const [following, blocking] = await Promise.allSettled([
-        call(appRouter.user.follow, { userId: b.id }, { context: contextFor(a) }),
+        followUser(a.context.db, a.id, b.id),
         call(appRouter.moderation.block, { userId: b.id }, { context: contextFor(a) }),
       ]);
       expect(blocking).toMatchObject({ status: "fulfilled", value: { blocked: true } });
@@ -496,9 +497,10 @@ describe("block and unblock", () => {
           .from(followRequest)
           .where(and(eq(followRequest.requesterId, a.id), eq(followRequest.targetId, b.id))),
       ).toEqual([]);
-      await expect(
-        call(appRouter.user.follow, { userId: b.id }, { context: contextFor(a) }),
-      ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "You can't follow this user." });
+      await expect(followUser(a.context.db, a.id, b.id)).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: "You can't follow this user.",
+      });
     },
   );
 

@@ -285,11 +285,14 @@ afterAll(async () => {
 });
 
 async function openReports() {
+  // SQLite's GROUP BY sorted by the grouped columns; pin the same order so
+  // Postgres's HashAggregate never changes which open report `pick()` chooses.
   return db
     .select({ targetType: d1Report.targetType, targetId: d1Report.targetId })
     .from(d1Report)
     .where(sql`${d1Report.resolvedAt} is null`)
-    .groupBy(d1Report.targetType, d1Report.targetId);
+    .groupBy(d1Report.targetType, d1Report.targetId)
+    .orderBy(d1Report.targetType, d1Report.targetId);
 }
 
 async function randomWrite(round: number, seed = 0) {

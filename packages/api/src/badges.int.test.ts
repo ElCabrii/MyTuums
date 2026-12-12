@@ -20,6 +20,8 @@ import {
   setUserBan,
   truncateAll,
 } from "./testing/harness.js";
+import { getProfileByUsername } from "./users.js";
+import { followUser } from "./follow-lifecycle.js";
 
 /**
  * The badge system's integration pins (issue #308), over the three surfaces
@@ -128,11 +130,10 @@ describe("join-badge stamping at sign-up (issue #308)", () => {
     expect(await stampedRows(subject)).toEqual([{ badge: "super_early_access" }]);
 
     const viewer = await createTestUser();
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username },
-      { context: contextFor(viewer) },
-    );
+    const profile = await getProfileByUsername(viewer.context.db, {
+      username: username,
+      viewerId: viewer.id,
+    });
     expect(profile.badges).toEqual(["super_early_access"]);
   });
 
@@ -159,11 +160,11 @@ describe("user.follow badge stamping (issue #308)", () => {
     expect(await stampedRows(subject)).toEqual([]);
 
     const first = await createTestUser();
-    await call(appRouter.user.follow, { userId: subject }, { context: contextFor(first) });
+    await followUser(first.context.db, first.id, subject);
     expect(await stampedRows(subject)).toEqual([{ badge: "popular" }]);
 
     // The retried follow: idempotent for the follow, so it must be for the badge.
-    await call(appRouter.user.follow, { userId: subject }, { context: contextFor(first) });
+    await followUser(first.context.db, first.id, subject);
     expect(await stampedRows(subject)).toEqual([{ badge: "popular" }]);
 
     // Followers recede strictly below the threshold. An achievement once
@@ -177,7 +178,7 @@ describe("user.follow badge stamping (issue #308)", () => {
 
     const viewer = await createTestUser();
     const profile = () =>
-      call(appRouter.user.byUsername, { username }, { context: contextFor(viewer) });
+      getProfileByUsername(viewer.context.db, { username: username, viewerId: viewer.id });
     expect((await profile()).followerCount).toBe(999);
     expect((await profile()).badges).toEqual(["popular"]);
 
@@ -185,8 +186,8 @@ describe("user.follow badge stamping (issue #308)", () => {
     // insert conflicts, and the row count stays at one.
     const second = await createTestUser();
     const third = await createTestUser();
-    await call(appRouter.user.follow, { userId: subject }, { context: contextFor(second) });
-    await call(appRouter.user.follow, { userId: subject }, { context: contextFor(third) });
+    await followUser(second.context.db, second.id, subject);
+    await followUser(third.context.db, third.id, subject);
     expect(await stampedRows(subject)).toEqual([{ badge: "popular" }]);
 
     // The next threshold upgrades in place: "popular" becomes "rising_star",
@@ -194,7 +195,7 @@ describe("user.follow badge stamping (issue #308)", () => {
     const surge = await seedBareUsers(9_001);
     await seedFollows(surge, subject);
     const fourth = await createTestUser();
-    await call(appRouter.user.follow, { userId: subject }, { context: contextFor(fourth) });
+    await followUser(fourth.context.db, fourth.id, subject);
     expect(await stampedRows(subject)).toEqual([{ badge: "rising_star" }]);
     expect((await profile()).badges).toEqual(["rising_star"]);
 
@@ -207,7 +208,7 @@ describe("user.follow badge stamping (issue #308)", () => {
         and(eq(follow.followingId, subject), textIn(follow.followerId, surge.slice(0, 8_994))),
       );
     const fifth = await createTestUser();
-    await call(appRouter.user.follow, { userId: subject }, { context: contextFor(fifth) });
+    await followUser(fifth.context.db, fifth.id, subject);
     expect(await stampedRows(subject)).toEqual([{ badge: "rising_star" }]);
   });
 });
@@ -255,11 +256,10 @@ describe("post.like badge stamping (issue #308)", () => {
       .select({ username: user.username })
       .from(user)
       .where(eq(user.id, author));
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username: authorHandle[0].username! },
-      { context: contextFor(viewer) },
-    );
+    const profile = await getProfileByUsername(viewer.context.db, {
+      username: authorHandle[0].username!,
+      viewerId: viewer.id,
+    });
     expect(profile.badges).toEqual(["trendy"]);
 
     // Likes receding below the trendy threshold keep the upgrade — an
@@ -294,11 +294,10 @@ describe("founder badge grant (issue #308)", () => {
     expect(await stampedRows(founder)).toEqual([{ badge: "founder" }]);
 
     const viewer = await createTestUser();
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username },
-      { context: contextFor(viewer) },
-    );
+    const profile = await getProfileByUsername(viewer.context.db, {
+      username: username,
+      viewerId: viewer.id,
+    });
     // A bare fixture carries no other badge, so founder is the whole display set.
     expect(profile.badges).toEqual(["founder"]);
 
@@ -349,11 +348,10 @@ describe("founder badge grant (issue #308)", () => {
     const viewer = await createTestUser();
 
     await setUserBan(founder[0].userId, { reason: "test", expiresAt: null });
-    const profile = await call(
-      appRouter.user.byUsername,
-      { username: handle[0].username! },
-      { context: contextFor(viewer) },
-    );
+    const profile = await getProfileByUsername(viewer.context.db, {
+      username: handle[0].username!,
+      viewerId: viewer.id,
+    });
 
     expect(profile.suspended).toBe(true);
     expect(profile.badges).toEqual([]);

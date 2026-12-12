@@ -15,12 +15,12 @@ for (const [orientation, width, height] of [
     if (!post) throw new Error("seedPosts returned no row");
     // Supply playback metadata at the HTTP boundary: this regression exercises
     // real fullscreen layout without depending on a bucket or an encoder.
-    await page.route("**/rpc/post/thread", async (route) => {
+    await page.route(`**/api/v1/posts/${post.id}`, async (route) => {
       const response = await route.fetch();
       expect(response.ok()).toBe(true);
-      // SAFETY: a successful real post.thread response carries this post envelope.
-      const body = (await response.json()) as { json: { post: { attachments: unknown[] } } };
-      body.json.post.attachments = [
+      // SAFETY: a successful real thread response carries this post envelope.
+      const body = (await response.json()) as { post: { attachments: unknown[] } };
+      body.post.attachments = [
         {
           id: "fullscreen-fixture",
           position: 0,

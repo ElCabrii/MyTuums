@@ -9,8 +9,8 @@ import {
   VIDEO_MAX_BYTES,
   VIDEO_MAX_DURATION_SECONDS,
 } from "@my-tuums/api/constants";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc, orpc, type SearchTypeahead } from "@/lib/orpc";
+import type { SearchTypeahead } from "@/lib/orpc";
+import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
 import type { VideoPreflightVerdict } from "@/lib/video-preflight";
 import { makeUserSummary } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
@@ -18,9 +18,6 @@ import { ComposerForm } from "@/components/composer-form";
 import { installTestPostAttachment } from "@/lib/media";
 import { videoDraftAtomFamily } from "@/atoms/video-upload";
 import { m } from "@/paraglide/messages.js";
-
-const fakeClient = { search: { typeahead: vi.fn() } };
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 
 /**
  * jsdom decodes no video, so the real preflight would only ever time out.
@@ -209,7 +206,6 @@ describe("ComposerForm", () => {
       games: [],
       posts: [],
     };
-    fakeClient.search.typeahead.mockResolvedValue(payload);
     const onValueChange = vi.fn();
     const queryClient = (
       await renderComposer({
@@ -218,7 +214,7 @@ describe("ComposerForm", () => {
         mentionScope: "mention-keyboard",
       })
     ).queryClient;
-    queryClient.setQueryData(orpc.search.typeahead.queryKey({ input: { q: "al" } }), payload);
+    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, {
@@ -260,17 +256,13 @@ describe("ComposerForm", () => {
       games: [],
       posts: [],
     };
-    fakeClient.search.typeahead.mockResolvedValue(payload);
     const onValueChange = vi.fn();
     const rendered = await renderComposer({
       value: "before @alworld after",
       onValueChange,
       mentionScope: "mention-arrows-tab",
     });
-    rendered.queryClient.setQueryData(
-      orpc.search.typeahead.queryKey({ input: { q: "al" } }),
-      payload,
-    );
+    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, {
@@ -304,12 +296,8 @@ describe("ComposerForm", () => {
       games: [],
       posts: [],
     };
-    fakeClient.search.typeahead.mockResolvedValue(payload);
     const rendered = await renderComposer({ value: "@al", mentionScope: "mention-anchor" });
-    rendered.queryClient.setQueryData(
-      orpc.search.typeahead.queryKey({ input: { q: "al" } }),
-      payload,
-    );
+    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, { target: { value: "@al", selectionStart: 3, selectionEnd: 3 } });
@@ -338,12 +326,8 @@ describe("ComposerForm", () => {
       games: [],
       posts: [],
     };
-    fakeClient.search.typeahead.mockResolvedValue(payload);
     const rendered = await renderComposer({ value: "@al", mentionScope: "mention-escape" });
-    rendered.queryClient.setQueryData(
-      orpc.search.typeahead.queryKey({ input: { q: "al" } }),
-      payload,
-    );
+    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, { target: { value: "@al", selectionStart: 3, selectionEnd: 3 } });
@@ -356,14 +340,13 @@ describe("ComposerForm", () => {
   });
 
   it("does not render an empty mention popup when no account matches", async () => {
-    fakeClient.search.typeahead.mockResolvedValue({ users: [], games: [], posts: [] });
     const queryClient = (
       await renderComposer({
         value: "@zz",
         mentionScope: "mention-empty",
       })
     ).queryClient;
-    queryClient.setQueryData(orpc.search.typeahead.queryKey({ input: { q: "zz" } }), {
+    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "zz" }), {
       users: [],
       games: [],
       posts: [],
@@ -673,7 +656,6 @@ describe("ComposerForm game tags (issue #314, Q4)", () => {
       ],
       posts: [],
     };
-    fakeClient.search.typeahead.mockResolvedValue(payload);
     const onValueChange = vi.fn();
     // The typeahead procedure is session-gated, so its query stays idle
     // until the session is ready (issue #353) — render signed in.
@@ -685,13 +667,11 @@ describe("ComposerForm game tags (issue #314, Q4)", () => {
       },
       true,
     );
-    rendered.queryClient.setQueryData(
-      orpc.search.typeahead.queryKey({ input: { q: "wow" } }),
-      payload,
-    );
+    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "w" }), payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
-    // Caret after `#wo` (index 10).
+    // The caret at index 10 sits after `#w`; the hashtag token is the text
+    // so far after the marker, exactly as `#hades` at 3 is `ha`.
     fireEvent.change(textarea, {
       target: { value: "raiding #wow tonight", selectionStart: 10, selectionEnd: 10 },
     });
@@ -714,12 +694,8 @@ describe("ComposerForm game tags (issue #314, Q4)", () => {
       games: [],
       posts: [],
     };
-    fakeClient.search.typeahead.mockResolvedValue(payload);
     const rendered = await renderComposer({ value: "@wow", mentionScope: "game-tag-mention" });
-    rendered.queryClient.setQueryData(
-      orpc.search.typeahead.queryKey({ input: { q: "wow" } }),
-      payload,
-    );
+    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "wow" }), payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, { target: { value: "@wow", selectionStart: 4, selectionEnd: 4 } });

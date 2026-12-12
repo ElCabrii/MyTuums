@@ -18,7 +18,7 @@ import {
   twoFactorPasswordAtom,
   twoFactorSetupAtom,
 } from "@/atoms/two-factor";
-import { orpc } from "@/lib/orpc";
+import { blockedUsersQueryOptions } from "@/lib/query-definitions";
 import { AccountSettingsPage } from "@/components/account-settings-page";
 import { m } from "@/paraglide/messages.js";
 
@@ -28,7 +28,7 @@ function seededSettingsClient() {
     { providerId: "credential", accountId: "credential-1" },
   ]);
   queryClient.setQueryData(passkeysQueryKey, []);
-  queryClient.setQueryData(orpc.moderation.listBlocked.queryKey(), { items: [] });
+  queryClient.setQueryData(blockedUsersQueryOptions().queryKey, { items: [] });
   return queryClient;
 }
 

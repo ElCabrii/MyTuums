@@ -210,32 +210,17 @@ it("reports the trips for every message and notification call", async () => {
     );
     await pair(
       "notifications page",
-      () =>
-        call(
-          appRouter.notification.list,
-          { limit: 20 },
-          { context: { ...contextFor(bob, createRateLimiter()), db: d1Db } },
-        ),
+      () => listNotifications(d1Db, { viewerId: bob.id, limit: 20 }),
       () => listNotifications(pgCounter.db, { viewerId: bob.id, limit: 20 }),
     );
     await pair(
       "notifications badge",
-      () =>
-        call(
-          appRouter.notification.unreadCount,
-          {},
-          { context: { ...contextFor(bob, createRateLimiter()), db: d1Db } },
-        ),
+      () => unreadNotificationCount(d1Db, bob.id),
       () => unreadNotificationCount(pgCounter.db, bob.id),
     );
     await pair(
       "notifications mark read",
-      () =>
-        call(
-          appRouter.notification.markRead,
-          {},
-          { context: { ...contextFor(bob, createRateLimiter()), db: d1Db } },
-        ),
+      () => markNotificationsRead(d1Db, bob.id),
       () => markNotificationsRead(pgCounter.db, bob.id),
     );
 

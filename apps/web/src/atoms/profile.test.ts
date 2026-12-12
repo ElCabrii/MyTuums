@@ -2,20 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient } from "@tanstack/react-query";
-import { ORPCError } from "@orpc/client";
+import { installTestRestFetch, RestApiError } from "@/api/rest-client";
+import type { ProfileData } from "@/lib/orpc";
 
-const fakeClient = { user: { byUsername: vi.fn() } };
+const byUsername = vi.fn<() => Promise<ProfileData>>();
 
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+installTestRestFetch((url: string) =>
+  url.includes("/api/v1/users/") ? byUsername() : Promise.reject(new Error(`unexpected ${url}`)),
+);
 
 import { profileAtomFamily } from "@/atoms/profile";
 import { sessionAtom } from "@/atoms/session";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { makeProfile } from "@/test/factories";
 
 beforeEach(() => {
-  fakeClient.user.byUsername.mockReset();
+  byUsername.mockReset();
 });
 
 describe("profileAtomFamily", () => {
@@ -27,8 +29,8 @@ describe("profileAtomFamily", () => {
     expect(profileAtomFamily("alice")).not.toBe(profileAtomFamily("bob"));
   });
 
-  it("resolves data from the wired-up oRPC client", async () => {
-    fakeClient.user.byUsername.mockResolvedValue({ id: "u1", username: "carol" });
+  it("resolves data from the wired-up REST client", async () => {
+    byUsername.mockResolvedValue(makeProfile({ id: "u1", username: "carol" }));
 
     // Product queries stay idle until the session is ready (issue #353) —
     // drive a complete session and pre-seed the store with it so the atom
@@ -48,12 +50,15 @@ describe("profileAtomFamily", () => {
     unsub();
   });
 
-  // The whole point of spreading `retry` in AFTER `orpc.user.byUsername.queryOptions()`:
+  // The whole point of spreading `retry` in AFTER the generated query options:
   // a 404'd handle must not be retried. If the spread order were reversed,
-  // oRPC's own trailing spread would silently clobber this back to the
-  // client's default (3 retries), and this test would see 4 calls instead of 1.
+  // the generated options' trailing spread would silently clobber this back
+  // to the client's default (3 retries), and this test would see 4 calls
+  // instead of 1.
   it("does not retry a 404 — a handle that doesn't exist won't start existing", async () => {
-    fakeClient.user.byUsername.mockRejectedValue(new ORPCError("NOT_FOUND"));
+    byUsername.mockRejectedValue(
+      new RestApiError(404, { code: "NOT_FOUND", message: "No such user" }),
+    );
 
     // Same ready-session pre-seed as above — without it the query never
     // fires; with a mid-test flip it would fire twice and read as a retry.
@@ -68,7 +73,7 @@ describe("profileAtomFamily", () => {
 
     await vi.waitFor(() => expect(store.get(atom).isError).toBe(true));
 
-    expect(fakeClient.user.byUsername).toHaveBeenCalledTimes(1);
+    expect(byUsername).toHaveBeenCalledTimes(1);
 
     unsub();
   });

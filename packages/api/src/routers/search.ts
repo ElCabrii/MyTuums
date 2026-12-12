@@ -9,11 +9,8 @@ import { RATE_LIMITS } from "../rate-limit.js";
 import { protectedProcedure, rateLimit } from "../procedures.js";
 import { searchPosts, searchTypeahead, searchUsers } from "../search.js";
 
-/**
- * The `search` procedure group on Postgres: typeahead, users, posts. Inputs,
- * rate limits and the NUL no-match answer are D1's; the database work is the
- * folded Postgres search.
- */
+// shortcut: legacy oRPC bridge for pre-REST tabs, remove once production tabs are on the REST bundle
+/** Compatibility procedures for the production bundle predating REST. */
 export const searchRouter = {
   /** The header dropdown: up to 5 matching profiles and 3 matching games. */
   typeahead: protectedProcedure
@@ -39,7 +36,7 @@ export const searchRouter = {
 
   /**
    * Pages posts matching a query, newest first. Neither tombstone is a result,
-   * replies are excluded, and the visibility filter is D1's.
+   * replies are excluded, and visibility is checked for the viewer.
    */
   posts: protectedProcedure
     .use(rateLimit(RATE_LIMITS.search))

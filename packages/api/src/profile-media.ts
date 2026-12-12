@@ -1,9 +1,9 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { user } from "@my-tuums/db/schema";
 import type { AllowedImageType, ImageKind } from "./constants.js";
-import { imageObjectKey, mediaPathFor } from "./image.js";
+import { imageObjectKey, mediaPathFor, type ImageRejection } from "./image.js";
 import type { ObjectStorage } from "./object-storage.js";
 import { beginMediaUpload, cleanupMediaIntents } from "./media-intents.js";
 import type { PgTx } from "./transactions.js";
@@ -17,10 +17,21 @@ import { withTransactionRetry } from "./transactions.js";
  * transaction.
  */
 
+/**
+ * The refusal strings the avatar/banner upload answers with, mapped at the
+ * render boundary. Shared by the oRPC procedure and the REST route so one
+ * rejection reason can never read two ways.
+ */
+export const IMAGE_REJECTION_MESSAGES = {
+  type: "That image format isn't supported. Use a PNG, JPEG, WebP or GIF.",
+  size: "That image is too large.",
+  content: "That file doesn't look like an image.",
+} satisfies Record<ImageRejection, string>;
+
 /** The upload procedures' refusal when this environment has no bucket, as D1. */
 export function requireStorage(context: { storage: ObjectStorage | null }): ObjectStorage {
   if (!context.storage) {
-    throw new ORPCError("NOT_IMPLEMENTED", {
+    throw new AppError("NOT_IMPLEMENTED", {
       message: "Image uploads aren't configured on this server.",
     });
   }
@@ -79,7 +90,7 @@ export async function replaceProfileMedia(
       // leaving two stored files with no record to reap them (D1 keeps the
       // record).
       if (!(await claimUpload(tx, uploadId))) {
-        throw new ORPCError("CONFLICT", {
+        throw new AppError("CONFLICT", {
           message: "The image upload expired or the account no longer exists.",
         });
       }
@@ -93,7 +104,7 @@ export async function replaceProfileMedia(
         .where(eq(user.id, userId))
         .returning({ id: user.id });
       if (rows.length === 0) {
-        throw new ORPCError("CONFLICT", {
+        throw new AppError("CONFLICT", {
           message: "The image upload expired or the account no longer exists.",
         });
       }

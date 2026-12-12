@@ -28,10 +28,6 @@ export const MAINTENANCE_RETRY_AFTER_SECONDS = 60;
  * new procedure is blocked during maintenance until someone classifies it.
  */
 export const READ_PROCEDURES = [
-  "me",
-  "game.bySlug",
-  "game.favorites",
-  "game.list",
   "message.conversationWith",
   "message.conversations",
   "message.requests",
@@ -44,11 +40,18 @@ export const READ_PROCEDURES = [
   "moderation.queue",
   "moderation.searchUsers",
   "moderation.team",
-  "notification.list",
-  "notification.unreadCount",
   "post.linkCard",
   "post.list",
   "post.thread",
+  "video.pending",
+  "video.status",
+  // shortcut: legacy oRPC bridge for pre-REST tabs; retire with the legacy router entries.
+  "me",
+  "game.bySlug",
+  "game.favorites",
+  "game.list",
+  "notification.list",
+  "notification.unreadCount",
   "push.status",
   "search.posts",
   "search.typeahead",
@@ -57,14 +60,10 @@ export const READ_PROCEDURES = [
   "user.followRequest.list",
   "user.followers",
   "user.following",
-  "video.pending",
-  "video.status",
 ] as const;
 
 /** The procedures that can write a row or an object. */
 export const WRITE_PROCEDURES = [
-  "game.favorite",
-  "game.unfavorite",
   "message.accept",
   "message.createGroup",
   "message.decline",
@@ -90,9 +89,6 @@ export const WRITE_PROCEDURES = [
   "moderation.suspendUser",
   "moderation.unbanUser",
   "moderation.unblock",
-  "notification.clearAll",
-  "notification.delete",
-  "notification.markRead",
   "post.bookmark",
   "post.create",
   "post.delete",
@@ -102,6 +98,15 @@ export const WRITE_PROCEDURES = [
   "post.unbookmark",
   "post.unlike",
   "post.unrepost",
+  "video.begin",
+  "video.cancel",
+  "video.finish",
+  // shortcut: legacy oRPC bridge for pre-REST tabs; retire with the legacy router entries.
+  "game.favorite",
+  "game.unfavorite",
+  "notification.clearAll",
+  "notification.delete",
+  "notification.markRead",
   "push.subscribe",
   "push.unsubscribe",
   "user.follow",
@@ -111,9 +116,6 @@ export const WRITE_PROCEDURES = [
   "user.removeImage",
   "user.unfollow",
   "user.uploadImage",
-  "video.begin",
-  "video.cancel",
-  "video.finish",
 ] as const;
 
 const READ_SET: ReadonlySet<string> = new Set(READ_PROCEDURES);

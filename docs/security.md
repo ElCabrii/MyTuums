@@ -46,11 +46,12 @@ URLs remain disabled.
 | Paths in `SIGNED_OUT_PATHS`   | the auth and legal pages, plus `/verify-email` and `/appeal`                   |
 | `/post/<id>` permalinks       | the app's public read surface (0.4.0) — see below                              |
 | `/games` and `/games/<slug>`  | public game directory pages                                                    |
+| `GET /api/v1/games*`          | public game catalog reads (REST, plan 004)                                     |
 | `/media/*`                    | session-optional; every key is still authorized per viewer                     |
 | The branding page             | `about.mytuums.com` — a separate Worker with built SPA assets                  |
-| `game.list`/`game.bySlug`     | public game catalog reads                                                      |
 | Static assets                 | anything with a file extension — the SPA cannot boot otherwise                 |
 | `moderation.appealOpen` (RPC) | capability-gated, not session-gated — see below                                |
+| `POST /api/v1/appeals`        | the REST appeal intake: the same capability proof and budget — see below       |
 | `post.thread`/`post.list`     | session-optional reads; `list` admits an anonymous caller only on              |
 | (reply modes)/`post.linkCard` | its `parentId`/`continuationRootId` modes — the permalink's halves             |
 
@@ -92,10 +93,17 @@ along — now does real work keeping the subdomain HTTPS-only, which is intended
 
 This is the only session-optional mutation. A banned or suspended user cannot
 sign in, so the appeal link in their notification email must work signed out.
-The public game and post reads listed above use `publicReadProcedure` instead.
+The public post reads listed above use `publicReadProcedure` instead, and the
+REST game routes apply the same gates through
+`packages/api/src/rest/middleware.ts`.
 
 `packages/api/src/procedures.ts` exports `baseProcedure` for this single
-procedure. It is not unguarded — it is **capability-gated**:
+procedure, and `POST /api/v1/appeals` (`packages/api/src/rest/moderation/`) is
+its REST twin: no session middleware, only the NUL refusal. Both call
+`openAppeal` with the same `report:appeal:<nonce|actionId>` budget, so the limit
+is shared between the two surfaces, and the Worker refuses a lengthless or
+oversized body on both (411/413). It is not unguarded — it is
+**capability-gated**:
 
 - The link carries an HMAC-SHA256 token signed with `APPEAL_TOKEN_SECRET`
   (`packages/api/src/appeal-token.ts`): base64url payload, `.`, signature.
@@ -505,7 +513,7 @@ Visibility filtering is centralised in `packages/api/src/visibility.ts` so
 banned, blocked or private content cannot leak through a surface that forgot
 to filter. A blocked profile reads as "no such user" — the same response as a handle that
 never existed, so the block itself does not leak. A banned profile resolves so
-the UI can show a suspension stub, but `user.byUsername` redacts its authored
+the UI can show a suspension stub, but `getProfileByUsername` redacts its authored
 profile fields, relationship counts and viewer relationship state first. A
 private profile still resolves for everyone so the client can render the
 locked notice; its posts, replies, follower/following lists, search rows and

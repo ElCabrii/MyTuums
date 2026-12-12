@@ -2,27 +2,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 import { blockDialogAtom, reportDialogAtom } from "@/atoms/dialog-targets";
 import { createTestQueryClient, makeProfile } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { ProfileLayout } from "@/components/profile-layout";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installModerationRest, moderationApi } from "@/test/moderation-rest";
+import type { Profile } from "@/lib/orpc";
 
-const fakeClient = {
-  user: {
-    byUsername: vi.fn(),
-    follow: vi.fn(),
-    unfollow: vi.fn(),
-  },
-  moderation: { unbanUser: vi.fn() },
-  game: { favorites: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+// Profiles, the favorites rail, the follow lists and the moderation actions are
+// REST: profile URLs answer with the test's own mock, every list with an empty
+// page, and moderation URLs with `moderationApi`.
+const byUsername = vi.fn<(url: string) => Promise<Profile>>();
+installModerationRest((url: string) => {
+  if (url.includes("/favorite-games") || url.includes("/followers") || url.includes("/following")) {
+    return Promise.resolve({ items: [], nextCursor: null });
+  }
+  return byUsername(url);
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -48,12 +47,15 @@ describe("ProfileLayout query states", () => {
     });
 
     expect(screen.queryByRole("heading", { name: "@pending" })).not.toBeInTheDocument();
-    expect(fakeClient.user.byUsername).not.toHaveBeenCalled();
+    expect(byUsername).not.toHaveBeenCalled();
   });
 
   it("renders the not-found stub for a missing handle", async () => {
     const queryClient = createTestQueryClient();
-    await queryFixtures(queryClient).profile.error("missing", new ORPCError("NOT_FOUND"));
+    await queryFixtures(queryClient).profile.error(
+      "missing",
+      new RestApiError(404, { code: "NOT_FOUND", message: "No such user." }),
+    );
 
     await renderWithProviders(<ProfileLayout />, {
       queryClient,
@@ -72,7 +74,7 @@ describe("ProfileLayout query states", () => {
       username: "recovered",
       displayUsername: "Recovered",
     });
-    fakeClient.user.byUsername.mockResolvedValue(recovered);
+    byUsername.mockResolvedValue(recovered);
     const queryClient = createTestQueryClient();
     await queryFixtures(queryClient).profile.error("recovered", new Error("temporary failure"));
     await renderWithProviders(<ProfileLayout />, {
@@ -86,10 +88,7 @@ describe("ProfileLayout query states", () => {
 
     expect(await screen.findByRole("heading", { name: "Recovered" })).toBeInTheDocument();
     await waitFor(() =>
-      expect(fakeClient.user.byUsername).toHaveBeenCalledWith(
-        { username: "recovered" },
-        expect.anything(),
-      ),
+      expect(byUsername).toHaveBeenCalledWith(expect.stringContaining("/api/v1/users/recovered")),
     );
   });
 });
@@ -194,8 +193,8 @@ describe("ProfileLayout role and ownership gates", () => {
       suspended: true,
     });
     const recovered = makeProfile({ ...suspended, suspended: false });
-    fakeClient.moderation.unbanUser.mockResolvedValue({ userId: suspended.id, unbanned: true });
-    fakeClient.user.byUsername.mockResolvedValue(recovered);
+    moderationApi.unbanUser.mockResolvedValue({ userId: suspended.id, unbanned: true });
+    byUsername.mockResolvedValue(recovered);
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).profile.data("suspended", suspended);
     await renderWithProviders(<ProfileLayout />, {
@@ -208,9 +207,10 @@ describe("ProfileLayout role and ownership gates", () => {
     await user.click(screen.getByRole("button", { name: m.moderation_unban() }));
 
     await waitFor(() =>
-      expect(fakeClient.moderation.unbanUser).toHaveBeenCalledWith(
-        { userId: suspended.id },
-        expect.anything(),
+      expect(moderationApi.unbanUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: `/api/v1/moderation/users/${suspended.id}/unbans`,
+        }),
       ),
     );
   });

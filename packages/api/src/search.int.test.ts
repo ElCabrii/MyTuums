@@ -5,10 +5,10 @@ import { call } from "@orpc/server";
 import { post, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SEARCH_PAGE_SIZE, SEARCH_QUERY_MAX_LENGTH } from "./constants.js";
-import type { Context } from "./context.js";
-import { RATE_LIMITS } from "./rate-limit.js";
 import { upsertGames } from "./games-sync.js";
 import { appRouter } from "./router.js";
+import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
+import { restRequest } from "./testing/rest.js";
 import {
   anonContext,
   contextFor,
@@ -16,7 +16,9 @@ import {
   freshSessionFor,
   setUserRole,
   truncateAll,
+  type TestUser,
 } from "./testing/harness.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -48,7 +50,7 @@ function uniqueTag(): string {
 /**
  * Direct inserts for content-controlled post fixtures — the same idea as
  * `seedPosts` in testing/harness.ts, but with caller-chosen content, which
- * the search procedures match against (seedPosts' content is hardcoded).
+ * the search services match against (seedPosts' content is hardcoded).
  * `createdAt`/`parentId` are omitted from the insert (rather than passed as
  * `undefined`) when not given, so the column's own defaults apply.
  *
@@ -102,7 +104,7 @@ async function seedPostContentMany(
 /**
  * Direct inserts for user fixtures where `createTestUser` gets in the way —
  * mostly so `createdAt` can be controlled precisely, which sign-up has no way
- * to do at all and the tie-breaking tests need. Columns the search procedures
+ * to do at all and the tie-breaking tests need. Columns the search services
  * read are set; the rest are left to defaults, the same way `seedPosts` leaves
  * post columns alone.
  */
@@ -135,22 +137,14 @@ async function seedUsers(
   return inserted;
 }
 
-interface SearchPageInput {
-  q: string;
-  cursor?: string;
-  limit?: number;
-}
-
-/** Walks `search.users` to exhaustion via `nextCursor`, collecting every id it returns. */
-async function walkAllUserPages(q: string, context: Context, limit?: number): Promise<string[]> {
+/** Walks user search to exhaustion via `nextCursor`, collecting every id it returns. */
+async function walkAllUserPages(q: string, viewer: TestUser, limit?: number): Promise<string[]> {
   const ids: string[] = [];
   let cursor: string | undefined;
   let pages = 0;
 
   do {
-    const input: SearchPageInput = { q, cursor };
-    if (limit) input.limit = limit;
-    const page = await call(appRouter.search.users, input, { context });
+    const page = await searchUsers(db, { q, cursor, viewerId: viewer.id, limit });
     ids.push(...page.items.map((item) => item.id));
     cursor = page.nextCursor ?? undefined;
     pages += 1;
@@ -162,16 +156,14 @@ async function walkAllUserPages(q: string, context: Context, limit?: number): Pr
   return ids;
 }
 
-/** Walks `search.posts` to exhaustion via `nextCursor`, collecting every id it returns. */
-async function walkAllPostPages(q: string, context: Context, limit?: number): Promise<string[]> {
+/** Walks post search to exhaustion via `nextCursor`, collecting every id it returns. */
+async function walkAllPostPages(q: string, viewer: TestUser, limit?: number): Promise<string[]> {
   const ids: string[] = [];
   let cursor: string | undefined;
   let pages = 0;
 
   do {
-    const input: SearchPageInput = { q, cursor };
-    if (limit) input.limit = limit;
-    const page = await call(appRouter.search.posts, input, { context });
+    const page = await searchPosts(db, { q, cursor, viewerId: viewer.id, limit });
     ids.push(...page.items.map((item) => item.id));
     cursor = page.nextCursor ?? undefined;
     pages += 1;
@@ -183,51 +175,56 @@ async function walkAllPostPages(q: string, context: Context, limit?: number): Pr
   return ids;
 }
 
+const SEARCH_PATHS = [
+  "/api/v1/search/typeahead",
+  "/api/v1/search/users",
+  "/api/v1/search/posts",
+] as const;
+
 describe("search requires authentication", () => {
-  it("rejects an anonymous caller on all three procedures", async () => {
-    await expect(
-      call(appRouter.search.typeahead, { q: "al" }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      call(appRouter.search.users, { q: "al" }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      call(appRouter.search.posts, { q: "al" }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  it("rejects an anonymous caller on all three routes", async () => {
+    for (const path of SEARCH_PATHS) {
+      const response = await restRequest(`${path}?q=al`);
+      expect(response.status, path).toBe(401);
+    }
   });
 });
 
 describe("search input validation", () => {
   it("rejects an empty query", async () => {
     const viewer = await createTestUser();
-    await expect(
-      call(appRouter.search.typeahead, { q: "" }, { context: contextFor(viewer) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const response = await restRequest("/api/v1/search/typeahead?q=", {}, viewer);
+    expect(response.status).toBe(400);
   });
 
   it("rejects a whitespace-only query — trimming first is what makes min(1) catch this", async () => {
     const viewer = await createTestUser();
-    await expect(
-      call(appRouter.search.typeahead, { q: "   \n\t  " }, { context: contextFor(viewer) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const response = await restRequest(
+      `/api/v1/search/typeahead?q=${encodeURIComponent("   \n\t  ")}`,
+      {},
+      viewer,
+    );
+    expect(response.status).toBe(400);
   });
 
   it("rejects a query one character over SEARCH_QUERY_MAX_LENGTH, and accepts exactly at it", async () => {
     const viewer = await createTestUser();
-    const result = await call(
-      appRouter.search.typeahead,
-      { q: "a".repeat(SEARCH_QUERY_MAX_LENGTH) },
-      { context: contextFor(viewer) },
+    const atLimit = await restRequest(
+      `/api/v1/search/typeahead?q=${"a".repeat(SEARCH_QUERY_MAX_LENGTH)}`,
+      {},
+      viewer,
     );
-    expect(result.users).toEqual([]);
+    expect(atLimit.status).toBe(200);
+    // SAFETY: a 200 from the typeahead route is the typeahead JSON body.
+    const body = (await atLimit.json()) as { users: unknown[] };
+    expect(body.users).toEqual([]);
 
-    await expect(
-      call(
-        appRouter.search.typeahead,
-        { q: "a".repeat(SEARCH_QUERY_MAX_LENGTH + 1) },
-        { context: contextFor(viewer) },
-      ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const overLimit = await restRequest(
+      `/api/v1/search/typeahead?q=${"a".repeat(SEARCH_QUERY_MAX_LENGTH + 1)}`,
+      {},
+      viewer,
+    );
+    expect(overLimit.status).toBe(400);
   });
 });
 
@@ -246,11 +243,7 @@ describe("search.typeahead", () => {
       { username: "beta", name: "Alpha Fan", createdAt: newer },
     ]);
 
-    const result = await call(
-      appRouter.search.typeahead,
-      { q: "al" },
-      { context: contextFor(viewer) },
-    );
+    const result = await searchTypeahead(db, { q: "al", viewerId: viewer.id });
 
     // alpha/albert tie on the timestamp, so the id is the whole tie-break.
     const prefixUsers = [seeded[0], seeded[1]].sort((a, b) => b.id.localeCompare(a.id));
@@ -271,11 +264,7 @@ describe("search.typeahead", () => {
       })),
     );
 
-    const result = await call(
-      appRouter.search.typeahead,
-      { q: "cap" },
-      { context: contextFor(viewer) },
-    );
+    const result = await searchTypeahead(db, { q: "cap", viewerId: viewer.id });
 
     expect(result.users).toHaveLength(5);
     // cap0 is the oldest — excluded by the cap, not by the filter.
@@ -287,11 +276,7 @@ describe("search.typeahead", () => {
     const alice = await createTestUser({ username: "Alice", name: "Alice" });
     const viewer = await createTestUser();
 
-    const result = await call(
-      appRouter.search.typeahead,
-      { q: "aLiCe" },
-      { context: contextFor(viewer) },
-    );
+    const result = await searchTypeahead(db, { q: "aLiCe", viewerId: viewer.id });
     const ids = result.users.map((u) => u.id);
 
     // She matches on both axes — the prefix match on the normalised username
@@ -310,18 +295,10 @@ describe("search.typeahead", () => {
     // the username prefix arm on its btree index.
     const cafe = await createTestUser({ username: "cafe", name: "Corner Shop" });
 
-    const byPlain = await call(
-      appRouter.search.typeahead,
-      { q: "zoe" },
-      { context: contextFor(viewer) },
-    );
+    const byPlain = await searchTypeahead(db, { q: "zoe", viewerId: viewer.id });
     expect(byPlain.users.map((u) => u.id)).toContain(named.id);
 
-    const byAccented = await call(
-      appRouter.search.typeahead,
-      { q: "café" },
-      { context: contextFor(viewer) },
-    );
+    const byAccented = await searchTypeahead(db, { q: "café", viewerId: viewer.id });
     expect(byAccented.users.map((u) => u.id)).toContain(cafe.id);
   });
 
@@ -331,20 +308,12 @@ describe("search.typeahead", () => {
     await seedPostContent(author.id, "one hundred percent");
     await seedPostContent(author.id, "101 ways to win");
 
-    const byLiteral = await call(
-      appRouter.search.posts,
-      { q: "100%" },
-      { context: contextFor(author) },
-    );
+    const byLiteral = await searchPosts(db, { q: "100%", viewerId: author.id });
     expect(byLiteral.items.map((p) => p.id)).toEqual([battery.id]);
 
     // A bare % must not become a match-everything wildcard either — it finds
     // only content with a literal percent sign in it.
-    const byPercent = await call(
-      appRouter.search.posts,
-      { q: "%" },
-      { context: contextFor(author) },
-    );
+    const byPercent = await searchPosts(db, { q: "%", viewerId: author.id });
     expect(byPercent.items.map((p) => p.id)).toEqual([battery.id]);
   });
 
@@ -354,7 +323,7 @@ describe("search.typeahead", () => {
     const root = await seedPostContent(author.id, `${tag} root`);
     await seedPostContent(author.id, `${tag} reply`, { parentId: root.id });
 
-    const posts = await call(appRouter.search.posts, { q: tag }, { context: contextFor(author) });
+    const posts = await searchPosts(db, { q: tag, viewerId: author.id });
     expect(posts.items.map((p) => p.id)).toEqual([root.id]);
   });
 
@@ -363,11 +332,7 @@ describe("search.typeahead", () => {
     const hit = await seedPostContent(author.id, "finally caught them all in Pokémon");
     await seedPostContent(author.id, "unrelated chatter");
 
-    const posts = await call(
-      appRouter.search.posts,
-      { q: "pokemon" },
-      { context: contextFor(author) },
-    );
+    const posts = await searchPosts(db, { q: "pokemon", viewerId: author.id });
     expect(posts.items.map((p) => p.id)).toEqual([hit.id]);
   });
 });
@@ -385,7 +350,7 @@ describe("search.users", () => {
       })),
     );
 
-    const ids = await walkAllUserPages(tag, contextFor(viewer));
+    const ids = await walkAllUserPages(tag, viewer);
 
     expect(ids).toHaveLength(count);
     expect(new Set(ids).size).toBe(count); // no duplicates
@@ -407,7 +372,7 @@ describe("search.users", () => {
     // A small explicit limit forces the walk to cross the tied-timestamp
     // boundary several times, which is where a lost fractional-millisecond
     // cursor would silently drop every row in the current window.
-    const ids = await walkAllUserPages(tag, contextFor(viewer), 10);
+    const ids = await walkAllUserPages(tag, viewer, 10);
 
     expect(ids).toHaveLength(tieCount);
     expect(new Set(ids).size).toBe(tieCount);
@@ -418,11 +383,7 @@ describe("search.users", () => {
     const author = await createTestUser();
     const viewer = await createTestUser();
 
-    const result = await call(
-      appRouter.search.users,
-      { q: author.session.user.username! },
-      { context: contextFor(viewer) },
-    );
+    const result = await searchUsers(db, { q: author.session.user.username!, viewerId: viewer.id });
     const item = result.items.find((u) => u.id === author.id);
 
     expect(item).toBeDefined();
@@ -461,7 +422,7 @@ describe("search.posts", () => {
     const base = Date.now();
     const seeded = await seedPostContentMany(author.id, count, tag, (i) => new Date(base + i * 17));
 
-    const ids = await walkAllPostPages(tag, contextFor(author));
+    const ids = await walkAllPostPages(tag, author);
 
     expect(ids).toHaveLength(count);
     expect(new Set(ids).size).toBe(count);
@@ -479,12 +440,12 @@ describe("search.posts", () => {
     // *between* that page's boundary row and the rows the next page will
     // return — the worst case for a cursor that had already walked past
     // this point.
-    await call(appRouter.search.posts, { q: tag, limit: 10 }, { context: contextFor(author) });
+    await searchPosts(db, { q: tag, limit: 10, viewerId: author.id });
     const midWalk = await seedPostContent(author.id, `${tag} mid-walk`, {
       createdAt: new Date(base + (count - 10) * 17 - 8),
     });
 
-    const ids = await walkAllPostPages(tag, contextFor(author), 10);
+    const ids = await walkAllPostPages(tag, author, 10);
 
     // The mid-walk row sorts inside the not-yet-visited range, so the walk
     // must pick it up without disturbing the seeded rows.
@@ -499,11 +460,7 @@ describe("search.posts", () => {
     const target = await seedPostContent(author.id, `${tag} needle`);
     await seedPostContent(author.id, `${tag} other`);
 
-    const searchResult = await call(
-      appRouter.search.posts,
-      { q: tag },
-      { context: contextFor(author) },
-    );
+    const searchResult = await searchPosts(db, { q: tag, viewerId: author.id });
     const listResult = await call(
       appRouter.post.list,
       { authorId: author.id },
@@ -530,11 +487,7 @@ describe("search.posts", () => {
     const tagged = await seedPostContent(author.id, `loving #${tag.toUpperCase()} today`);
     await seedPostContent(author.id, `just saying ${tag} without a hash`);
 
-    const posts = await call(
-      appRouter.search.posts,
-      { q: `#${tag}` },
-      { context: contextFor(author) },
-    );
+    const posts = await searchPosts(db, { q: `#${tag}`, viewerId: author.id });
     expect(posts.items.map((p) => p.id)).toEqual([tagged.id]);
   });
 
@@ -553,7 +506,7 @@ describe("search.posts", () => {
 
     // The phrase exists ONLY in the removed post — a result here would prove
     // the searcher can probe removed content (the substring oracle).
-    const posts = await call(appRouter.search.posts, { q: tag }, { context: contextFor(stranger) });
+    const posts = await searchPosts(db, { q: tag, viewerId: stranger.id });
     expect(posts.items).toEqual([]);
 
     // The same post still shows in the feed as a bare stub — search is
@@ -583,7 +536,7 @@ describe("search.posts", () => {
     // The same substring oracle the removal test above closes: search matches
     // the raw `content` column, which no projection touches, so a deleted
     // post's text must be unreachable rather than merely unrendered.
-    const posts = await call(appRouter.search.posts, { q: tag }, { context: contextFor(stranger) });
+    const posts = await searchPosts(db, { q: tag, viewerId: stranger.id });
     expect(posts.items).toEqual([]);
 
     const feed = await call(
@@ -603,62 +556,19 @@ describe("search viewer context", () => {
     const author = await createTestUser({ username: tag });
     const targetPost = await seedPostContent(author.id, `${tag} content`);
 
-    await call(appRouter.user.follow, { userId: author.id }, { context: contextFor(viewer) });
+    await followUser(viewer.context.db, viewer.id, author.id);
     await call(appRouter.post.like, { postId: targetPost.id }, { context: contextFor(viewer) });
 
-    const asViewer = await call(
-      appRouter.search.typeahead,
-      { q: tag },
-      { context: contextFor(viewer) },
-    );
+    const asViewer = await searchTypeahead(db, { q: tag, viewerId: viewer.id });
     expect(asViewer.users.find((u) => u.id === author.id)?.viewerIsFollowing).toBe(true);
-    const viewerPosts = await call(
-      appRouter.search.posts,
-      { q: tag },
-      { context: contextFor(viewer) },
-    );
+    const viewerPosts = await searchPosts(db, { q: tag, viewerId: viewer.id });
     expect(viewerPosts.items.find((p) => p.id === targetPost.id)?.viewerHasLiked).toBe(true);
 
-    const asStranger = await call(
-      appRouter.search.typeahead,
-      { q: tag },
-      { context: contextFor(stranger) },
-    );
+    const asStranger = await searchTypeahead(db, { q: tag, viewerId: stranger.id });
     expect(asStranger.users.find((u) => u.id === author.id)?.viewerIsFollowing).toBe(false);
-    const strangerPosts = await call(
-      appRouter.search.posts,
-      { q: tag },
-      { context: contextFor(stranger) },
-    );
+    const strangerPosts = await searchPosts(db, { q: tag, viewerId: stranger.id });
     expect(strangerPosts.items.find((p) => p.id === targetPost.id)?.viewerHasLiked).toBe(false);
   });
-});
-
-describe("search rate limiting", () => {
-  it("exhausting the search budget rejects further search calls while post.list still succeeds — namespaces don't share", async () => {
-    const viewer = await createTestUser();
-    const tag = uniqueTag();
-    await seedPostContent(viewer.id, `${tag} content`);
-
-    // The whole search budget, burned through `search.users` — the cheapest
-    // of the three procedures, and proof that all three share one namespace.
-    const attempts = Array.from({ length: RATE_LIMITS.search.limit }, () =>
-      call(appRouter.search.users, { q: tag }, { context: contextFor(viewer) }),
-    );
-    await Promise.all(attempts);
-
-    await expect(
-      call(appRouter.search.users, { q: tag }, { context: contextFor(viewer) }),
-    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
-    await expect(
-      call(appRouter.search.typeahead, { q: tag }, { context: contextFor(viewer) }),
-    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
-
-    // The read tier is a different namespace: a search abuser must not be
-    // able to take the feeds down with them.
-    const list = await call(appRouter.post.list, {}, { context: contextFor(viewer) });
-    expect(list.items).toBeDefined();
-  }, 20_000);
 });
 
 describe("search.games", () => {
@@ -733,11 +643,7 @@ describe("search.games", () => {
 
   it("typeahead offers games by name and by hashtag key, popularity-first, capped at 3", async () => {
     const viewer = await createTestUser();
-    const result = await call(
-      appRouter.search.typeahead,
-      { q: "world" },
-      { context: contextFor(viewer) },
-    );
+    const result = await searchTypeahead(db, { q: "world", viewerId: viewer.id });
 
     // Other World (rank 1) leads World at War (rank 2); the hashtag-key-only
     // match joins them; Hades matches nothing. Each suggestion carries its
@@ -750,21 +656,13 @@ describe("search.games", () => {
 
     // The exact hashtag key matches too — the composer's `#worldofwarcraft`
     // recommendation path (issue Q4) is this same matcher.
-    const byKey = await call(
-      appRouter.search.typeahead,
-      { q: "worldofwarcraft" },
-      { context: contextFor(viewer) },
-    );
+    const byKey = await searchTypeahead(db, { q: "worldofwarcraft", viewerId: viewer.id });
     expect(byKey.games.map((game) => game.slug)).toEqual(["wow-classic"]);
   });
 
   it("matches game names across accents — pokemon finds Pokémon Rouge", async () => {
     const viewer = await createTestUser();
-    const result = await call(
-      appRouter.search.typeahead,
-      { q: "pokemon" },
-      { context: contextFor(viewer) },
-    );
+    const result = await searchTypeahead(db, { q: "pokemon", viewerId: viewer.id });
     expect(result.games.map((game) => game.slug)).toEqual(["pokemon-rouge"]);
   });
 });

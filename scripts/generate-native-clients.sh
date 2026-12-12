@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Plan 004 done-when: generate Swift, Kotlin and Rust clients from
+# packages/api/openapi.json with openapi-generator in Docker, compile each one in
+# its official image, and call it over loopback (a missing game's typed 404, and
+# an image upload's part MIME types). Linux Docker host only; not run in CI — it
+# needs Docker and network.
+#
+# Stop rule (plan 004): if a generated client cannot handle the API's uploads
+# or errors, stop and report instead of patching around it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Published 2026-11-26, older than the repo's 7-day minimum release age.
+GENERATOR_IMAGE="openapitools/openapi-generator-cli:v7.28.0"
+OUT="clients"
+SPEC="packages/api/openapi.json"
+
+echo "== checking the OpenAPI file is current"
+pnpm openapi:check
+bash scripts/test-native-openapi.sh
+
+# Earlier runs may have left root-owned files, so clean through Docker.
+mkdir -p "$OUT"
+docker run --rm -v "$PWD/$OUT:/out" alpine:latest sh -c 'rm -rf /out/* /out/.[!.]* 2>/dev/null || true'
+native_specs=$(mktemp -d "$PWD/$OUT/.spec.XXXXXX")
+trap 'rm -rf "$native_specs"' EXIT
+# The generator runs as our UID/GID, so it can read the temporary directory.
+jq --arg target swift -f scripts/native-openapi.jq "$SPEC" > "$native_specs/swift.json"
+jq --arg target rust -f scripts/native-openapi.jq "$SPEC" > "$native_specs/rust.json"
+
+echo "== generating Swift, Kotlin and Rust clients from $SPEC"
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$native_specs:/spec:ro" \
+  -v "$PWD/$OUT:/out" \
+  "$GENERATOR_IMAGE" generate \
+  -g swift6 -i /spec/swift.json -o /out/swift \
+  --additional-properties packageName=MyTuumsClient,library=urlsession
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/$SPEC:/spec/openapi.json:ro" \
+  -v "$PWD/$OUT:/out" \
+  "$GENERATOR_IMAGE" generate \
+  -g kotlin -i /spec/openapi.json -o /out/kotlin \
+  --additional-properties library=jvm-okhttp4,serializationLibrary=gson,enumPropertyNaming=UPPERCASE
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$native_specs:/spec:ro" \
+  -v "$PWD/$OUT:/out" \
+  "$GENERATOR_IMAGE" generate \
+  -g rust -i /spec/rust.json -o /out/rust \
+  --additional-properties packageName=mytuums_client,library=reqwest,supportAsync=false
+
+# Each smoke program builds its client from the generated sources, then calls
+# it against a loopback stub (scripts/native-smoke/stub.ts). The containers run
+# as us on the host network, from a copy of the smoke project under /tmp, so no
+# root-owned build output reaches the checkout.
+pnpm exec tsx scripts/native-smoke/stub.ts > "$native_specs/port" &
+stub=$!
+trap 'kill $stub 2>/dev/null; rm -rf "$native_specs"' EXIT
+until [[ -s "$native_specs/port" ]]; do kill -0 $stub || exit 1; sleep 0.1; done
+base="http://127.0.0.1:$(<"$native_specs/port")"
+
+# Host networking lets the container reach the loopback stub, but also every
+# other host-local service and the internet (dependency fetches). Run this only
+# on a developer machine with pinned, official images and repo-owned smoke code.
+smoke() { # <name> <image> <command run in the copy of scripts/native-smoke/<name>>
+  echo "== $1: compiling the client and calling it ($2)"
+  docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" \
+    -e HOME=/tmp/home -e GRADLE_USER_HOME=/tmp/gradle -e CARGO_HOME=/tmp/cargo -e CARGO_TARGET_DIR=/tmp/target \
+    "$2" sh -c "mkdir /tmp/home && cp -r /repo/scripts/native-smoke/$1 /tmp/smoke && cd /tmp/smoke && $3"
+}
+smoke swift swift:6.4 "swift run --scratch-path /tmp/build smoke $base"
+smoke kotlin gradle:8.14-jdk17 "gradle run --no-daemon --console=plain --quiet --args=$base"
+smoke rust rust:1.100 "cargo run --quiet -- $base"
+
+echo "== all three native clients generated, compiled and exercised: $OUT/{swift,kotlin,rust}"

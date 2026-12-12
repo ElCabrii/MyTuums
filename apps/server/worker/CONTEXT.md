@@ -16,11 +16,12 @@ the fixed production origin. The entrypoint supplies auth/RPC/media services and
 assets from validated Worker bindings. Local fixtures do not configure hosted
 Access policies or prove hosted behavior; release checks provide that evidence.
 
-Reuse one handler per isolate/environment. It permits one upload-sized RPC at a
-time, while small RPCs remain independent. Both declared and actual bytes are
-bounded before framework parsing; anonymous large/lengthless bodies are refused.
-Reading a `/rpc` body, large or small, has a total 120-second deadline: a stalled
-upload answers 408, cancels the reader and always frees the large-upload slot
+Reuse one handler per isolate/environment. It permits one upload-sized RPC, multipart
+profile-image PUT, multipart post creation, or multipart message send at a time, while small bodies remain independent.
+Both declared and actual bytes are bounded before framework parsing; anonymous
+large/lengthless bodies are refused. Reading a `/rpc` body, large or small, has a
+total 120-second deadline: a stalled upload answers 408, cancels the reader and
+always frees the large-upload slot
 (the cancel is not awaited, so a reader whose `cancel()` never settles cannot
 delay the answer). The deadline covers reading only, not the handler's work.
 Auth receives a lazy stream capped at 1 MiB and no read deadline, because Better
@@ -174,6 +175,16 @@ diagnostics. It is never deployed and does not prove hosted Email Service delive
 context from the current auth session for each request. Keep the CSRF plugin
 paired with the frontend client. It must run behind the HTTP boundary's Access,
 origin, identity and body-admission gates; it does not duplicate those gates.
+`@my-tuums/api/rest/server` (`createWorkerRest`) binds the REST surface at
+`/api/v1` the same way — one shared session lookup, the same services and the
+same content-free failure logging — with the shared gates (session, consent,
+onboarding, roles, rate limits, NUL, maintenance, cookie-write CSRF) as Hono
+middleware in `packages/api/src/rest/middleware.ts`. REST bodies keep the small
+cap except the multipart profile-image `PUT /api/v1/me/images/{kind}`, the
+multipart `POST /api/v1/posts`, and the multipart `POST /api/v1/messages`, which share `/rpc`'s session-gated large-body
+admission, ceiling and exclusive slot.
+The contract in `packages/api/src/rest/contract.ts` is the web-importable half;
+the OpenAPI file is generated from it.
 A request-level oRPC interceptor logs one content-free `api_failed` event for an
 unexpected procedure failure — request ID, matched procedure path, error class
 name and, only when it looks like one, a database code. Messages, stacks,

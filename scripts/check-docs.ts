@@ -165,6 +165,8 @@ const GENERATED_PATHS = [
   "packages/db/drizzle-d1",
   "packages/db/drizzle-pg",
   "pnpm-lock.yaml",
+  // openapi-generator output for the native clients (scripts/generate-native-clients.sh)
+  "clients",
 ];
 
 /** Paths a document may legitimately mention although a fresh clone has no such file. */
@@ -216,6 +218,7 @@ const SKIP_DIRS = new Set([
   "test-results",
   "playwright-report",
   ".auth",
+  "clients",
 ]);
 
 /** Every file under `dir`, skipping build output, dependencies and generated trees. */

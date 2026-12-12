@@ -21,7 +21,11 @@ export default tseslint.config(
       "**/.wrangler/**",
       "apps/web/src/paraglide/**",
       "apps/branding/src/paraglide/**",
+      // Orval output (pnpm --filter @my-tuums/web api:generate) — generator-owned.
+      "apps/web/src/api/generated/**",
       "packages/db/drizzle/**",
+      // openapi-generator output for the native clients (scripts/generate-native-clients.sh)
+      "clients/**",
       "e2e/test-results/**",
       "e2e/playwright-report/**",
     ],
@@ -112,14 +116,12 @@ export default tseslint.config(
           ],
           patterns: [
             {
-              group: [
-                "@my-tuums/api/*",
-                "!@my-tuums/api/constants",
-                "!@my-tuums/api/badges",
-                "!@my-tuums/api/dimensions",
-                "!@my-tuums/api/post-image",
-                "!@my-tuums/api/roles",
-              ],
+              // A regex, not a glob: `no-restricted-imports` matches globs with
+              // gitignore semantics, and `@my-tuums/api/*` also matches the
+              // `rest` directory, so `!@my-tuums/api/rest/contract` could never
+              // re-include it. The lookahead names the same allowlist.
+              regex:
+                "^@my-tuums/api/(?!constants$|badges$|dimensions$|post-image$|roles$|rest/contract$).*",
               message: "apps/web may import only the browser-safe API subpaths.",
             },
             {
@@ -157,6 +159,42 @@ export default tseslint.config(
                 "node:*",
                 "cloudflare:*",
               ],
+              message: "Browser-safe modules must not import server, database or runtime packages.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // The REST contract is the web-importable half of packages/api/src/rest
+  // (the web may import `@my-tuums/api/rest/contract`); codes.ts is its one
+  // dependency. Unlike the block above, this one re-allows
+  // `@my-tuums/auth/rules` — account rules are browser-safe themselves — so
+  // the shared locale list keeps its single definition. The server half of
+  // rest/ (middleware.ts, server.ts) is deliberately not listed here and
+  // stays server-only.
+  {
+    files: ["packages/api/src/rest/codes.ts", "packages/api/src/rest/contract.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@my-tuums/*/**",
+                "!@my-tuums/auth/rules",
+                "drizzle-orm",
+                "drizzle-orm/*",
+                "better-auth",
+                "better-auth/*",
+                "node:*",
+                "cloudflare:*",
+              ],
+              message: "Browser-safe modules must not import server, database or runtime packages.",
+            },
+            {
+              regex: "^@my-tuums/[^/]+$",
               message: "Browser-safe modules must not import server, database or runtime packages.",
             },
           ],

@@ -11,7 +11,10 @@ test("mobile messages have no invisible delete target and require a hold then an
   const text = `Hold to act ${Date.now()}`;
   await page.getByRole("textbox", { name: "Write a message" }).fill(text);
   const sent = page.waitForResponse(
-    (response) => response.url().includes("/message/send") && response.ok(),
+    (response) =>
+      new URL(response.url()).pathname === "/api/v1/messages" &&
+      response.request().method() === "POST" &&
+      response.ok(),
   );
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await sent;
@@ -75,7 +78,10 @@ test("mobile messages have no invisible delete target and require a hold then an
   await page.waitForTimeout(1_500);
   await end();
   const deleted = page.waitForResponse(
-    (response) => response.url().includes("/message/deleteMessage") && response.ok(),
+    (response) =>
+      new URL(response.url()).pathname.startsWith("/api/v1/messages/") &&
+      response.request().method() === "DELETE" &&
+      response.ok(),
   );
   await actions.getByRole("button", { name: "Delete message", exact: true }).click();
   await deleted;

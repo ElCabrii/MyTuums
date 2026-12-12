@@ -1,5 +1,5 @@
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
-import { orpc } from "@/lib/orpc";
+import { deletePost } from "@/api/generated/api";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
 
 /**
@@ -12,7 +12,7 @@ import { POST_CACHE_KEYS } from "@/lib/post-cache";
  */
 
 /**
- * `post.delete` as a mutation atom. No optimistic patch and no rollback,
+ * `DELETE /api/v1/posts/{id}` as a mutation atom. No optimistic patch and no rollback,
  * unlike like/follow: the server turns the post into a tombstone, which
  * changes its content, its `deleted` flag and its presence in search results
  * at once — more than the entity-scoped patch in `lib/post-cache.ts` is
@@ -25,11 +25,12 @@ import { POST_CACHE_KEYS } from "@/lib/post-cache";
  */
 export const deletePostAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.post.delete.mutationOptions({
+  return {
+    mutationFn: ({ postId }: { postId: string }) => deletePost(postId),
     onSuccess: () => {
       for (const queryKey of POST_CACHE_KEYS) {
         void queryClient.invalidateQueries({ queryKey });
       }
     },
-  });
+  };
 });

@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/server";
 import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@my-tuums/auth/rules";
 import { z } from "zod";
 import {
@@ -7,7 +6,8 @@ import {
   FOLLOW_PAGE_SIZE_MAX,
   IMAGE_KINDS,
 } from "../constants.js";
-import { acceptImage, type ImageRejection } from "../image.js";
+import { AppError } from "../errors.js";
+import { acceptImage } from "../image.js";
 import { RATE_LIMITS } from "../rate-limit.js";
 import {
   cancelFollowRequest,
@@ -15,7 +15,12 @@ import {
   rejectFollowRequest,
   unfollowUser,
 } from "../follow-lifecycle.js";
-import { removeProfileMedia, replaceProfileMedia, requireStorage } from "../profile-media.js";
+import {
+  IMAGE_REJECTION_MESSAGES,
+  removeProfileMedia,
+  replaceProfileMedia,
+  requireStorage,
+} from "../profile-media.js";
 import { guardedProtectedProcedure, rateLimit } from "../procedures.js";
 import {
   acceptRequestAndReport,
@@ -25,27 +30,14 @@ import {
   listFollowRequests,
 } from "../users.js";
 
-/**
- * The `user` procedure group on Postgres: byUsername, uploadImage, removeImage,
- * follow, unfollow, followers, following and the follow-request inbox. The
- * input schemas, rate limits, checks and responses are D1's; only the
- * database work is Postgres.
- */
-
 const usernameInput = z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MAX_LENGTH);
 
-/** The same refusal strings as D1 (`../users.ts`), mapped at the render boundary. */
-const IMAGE_REJECTIONS = {
-  type: "That image format isn't supported. Use a PNG, JPEG, WebP or GIF.",
-  size: "That image is too large.",
-  content: "That file doesn't look like an image.",
-} satisfies Record<ImageRejection, string>;
-
+// shortcut: legacy oRPC bridge for pre-REST tabs, remove once production tabs are on the REST bundle
+/** Compatibility procedures for the production bundle predating REST. */
 export const userRouter = {
   /**
-   * One user's public profile by handle, through the same privacy boundary and
-   * redaction as D1. A blocked pair answers NOT_FOUND; a banned account
-   * resolves to its stub with authored fields zeroed.
+   * One user's public profile by handle. A blocked pair answers NOT_FOUND;
+   * a banned account resolves to its stub with authored fields zeroed.
    */
   byUsername: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.read))
@@ -75,16 +67,16 @@ export const userRouter = {
         "original",
       );
       if (!originalVerdict.ok || !originalVerdict.type) {
-        throw new ORPCError("BAD_REQUEST", {
-          message: IMAGE_REJECTIONS[originalVerdict.reason ?? "type"],
+        throw new AppError("BAD_REQUEST", {
+          message: IMAGE_REJECTION_MESSAGES[originalVerdict.reason ?? "type"],
         });
       }
 
       const displayBytes = new Uint8Array(await input.display.arrayBuffer());
       const displayVerdict = acceptImage(displayBytes, input.display.type, input.kind, "display");
       if (!displayVerdict.ok || !displayVerdict.type) {
-        throw new ORPCError("BAD_REQUEST", {
-          message: IMAGE_REJECTIONS[displayVerdict.reason ?? "type"],
+        throw new AppError("BAD_REQUEST", {
+          message: IMAGE_REJECTION_MESSAGES[displayVerdict.reason ?? "type"],
         });
       }
 

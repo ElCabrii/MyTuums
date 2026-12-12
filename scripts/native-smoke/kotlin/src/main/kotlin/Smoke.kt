@@ -1,0 +1,34 @@
+import java.io.File
+import kotlin.system.exitProcess
+import org.openapitools.client.apis.GamesApi
+import org.openapitools.client.apis.UsersApi
+import org.openapitools.client.infrastructure.ClientError
+import org.openapitools.client.infrastructure.ClientException
+import org.openapitools.client.infrastructure.Serializer
+import org.openapitools.client.models.ApiV1GamesGet400Response
+
+fun check(ok: Boolean, what: String) {
+    println((if (ok) "ok   " else "FAIL ") + what)
+    if (!ok) exitProcess(1)
+}
+
+fun main(args: Array<String>) {
+    val base = args[0]
+    try {
+        GamesApi(base).apiV1GamesSlugGet("missing")
+        check(false, "kotlin: a 404 throws")
+    } catch (e: ClientException) {
+        val body = Serializer.gson.fromJson((e.response as ClientError<*>).body as String, ApiV1GamesGet400Response::class.java).error
+        check(e.statusCode == 404, "kotlin: status 404")
+        check(body.code == org.openapitools.client.models.ApiV1GamesGet400ResponseError.Code.NOT_FOUND, "kotlin: code NOT_FOUND")
+        check(body.message == "No such game", "kotlin: message")
+        check(body.details.toString() == "{slug=missing}", "kotlin: details")
+    }
+
+    val dir = kotlin.io.path.createTempDirectory().toFile()
+    val original = File(dir, "original.png").apply { writeBytes(byteArrayOf(-119, 80, 78, 71)) }
+    val display = File(dir, "display.jpg").apply { writeBytes(byteArrayOf(-1, -40, -1)) }
+    val stored = UsersApi(base).apiV1MeImagesKindPut(UsersApi.KindApiV1MeImagesKindPut.AVATAR, original, display)
+    check(stored.originalUrl == "image/png", "kotlin: original part is image/png")
+    check(stored.url == "image/jpeg", "kotlin: display part is image/jpeg")
+}

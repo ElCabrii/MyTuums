@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/server";
 import { LOCALE_PREFERENCES, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@my-tuums/auth/rules";
 import { z } from "zod";
 import {
@@ -8,6 +7,7 @@ import {
   GAMES_PAGE_SIZE_MAX,
   SEARCH_QUERY_MAX_LENGTH,
 } from "../constants.js";
+import { AppError } from "../errors.js";
 import { RATE_LIMITS } from "../rate-limit.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "../games.js";
 import {
@@ -18,9 +18,8 @@ import {
   rateLimit,
 } from "../procedures.js";
 
-/**
- * The `game` procedure group: the public directory's two reads.
- */
+// shortcut: legacy oRPC bridge for pre-REST tabs, remove once production tabs are on the REST bundle
+/** Compatibility procedures for the production bundle predating REST. */
 export const gameRouter = {
   /**
    * One game's public page data, resolved by URL slug. NOT_FOUND for an
@@ -40,7 +39,7 @@ export const gameRouter = {
         ...input,
         viewerId: context.user?.id ?? null,
       });
-      if (!row) throw new ORPCError("NOT_FOUND", { message: "No such game." });
+      if (!row) throw new AppError("NOT_FOUND", { message: "No such game." });
       return row;
     }),
 

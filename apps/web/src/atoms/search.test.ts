@@ -2,12 +2,15 @@ import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient } from "@tanstack/react-query";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installTestRestFetch } from "@/api/rest-client";
 
-const fakeClient = { search: { typeahead: vi.fn(), users: vi.fn(), posts: vi.fn() } };
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+// The typeahead now calls the generated REST operation (plan 005 step 3), so
+// the transport seam records requests instead of an oRPC fake procedure.
+const typeaheadRequests: string[] = [];
+installTestRestFetch((url: string) => {
+  typeaheadRequests.push(url);
+  return Promise.resolve({ users: [], games: [], posts: [] });
+});
 
 import {
   clearSearchFamilies,
@@ -125,7 +128,7 @@ describe("search input debounce", () => {
 
 describe("typeaheadAtom", () => {
   beforeEach(() => {
-    fakeClient.search.typeahead.mockReset();
+    typeaheadRequests.length = 0;
     // Self-contained regardless of test order — the debounce describe above
     // leaves fake timers behind until its own afterEach runs.
     vi.useRealTimers();
@@ -135,7 +138,7 @@ describe("typeaheadAtom", () => {
     const store = freshStore();
     const unsub = store.sub(typeaheadAtom, () => {});
 
-    expect(fakeClient.search.typeahead).not.toHaveBeenCalled();
+    expect(typeaheadRequests).toHaveLength(0);
     expect(store.get(typeaheadAtom).isPending).toBe(true);
     expect(store.get(typeaheadAtom).fetchStatus).toBe("idle");
 
@@ -147,10 +150,10 @@ describe("typeaheadAtom", () => {
     const unsub = store.sub(typeaheadAtom, () => {});
 
     store.set(setSearchQueryAtom, "alice");
-    expect(fakeClient.search.typeahead).not.toHaveBeenCalled();
+    expect(typeaheadRequests).toHaveLength(0);
 
     await vi.waitFor(() => {
-      expect(fakeClient.search.typeahead).toHaveBeenCalledWith({ q: "alice" }, expect.anything());
+      expect(typeaheadRequests).toContain("/api/v1/search/typeahead?q=alice");
     });
 
     unsub();

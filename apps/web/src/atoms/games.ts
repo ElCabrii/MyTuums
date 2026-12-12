@@ -8,11 +8,15 @@ import {
 } from "jotai-tanstack-query";
 import { store } from "@/lib/store";
 import { protectedProductReadyAtom, publicReadReadyAtom } from "@/atoms/query-readiness";
-import { orpc, type GamePageData } from "@/lib/orpc";
+import { deleteApiV1MeFavoriteGamesSlug, putApiV1MeFavoriteGamesSlug } from "@/api/generated/api";
+import type { PutApiV1MeFavoriteGamesSlug200 } from "@/api/generated/model";
+import { type GamePageData } from "@/lib/orpc";
 import {
   gameFavoritesQueryOptions,
+  gameListQueryKeyPrefix,
   gameListQueryOptions,
   gameQueryOptions,
+  profileFavoritesQueryKeyPrefix,
   type GameListParams,
 } from "@/lib/query-definitions";
 
@@ -94,28 +98,24 @@ interface FavoriteContext {
   snapshot: GamePageSnapshot | undefined;
 }
 
-interface FavoriteResult {
-  slug: string;
-  favoriteCount: number;
-  viewerHasFavoritedGame: boolean;
-}
+/** The favorite pair's answer — the authoritative count both directions return. */
+type FavoriteResult = PutApiV1MeFavoriteGamesSlug200;
 
-/** A captured `game.bySlug` cache entry — enough to undo an optimistic patch. */
+/** A captured `GET /api/v1/games/{slug}` cache entry — enough to undo an optimistic patch. */
 interface GamePageSnapshot {
   key: readonly unknown[];
   data: GamePageData;
 }
 
 function toggleFavoriteMutationAtom(slug: string, direction: "favorite" | "unfavorite") {
-  // Explicit type parameters: inference does not flow the variables/context
-  // types back out through the spread of oRPC's `mutationOptions()`.
   return atomWithMutation<FavoriteResult, { slug: string }, Error, FavoriteContext>((get) => {
     const queryClient = get(queryClientAtom);
-    const procedure = direction === "favorite" ? orpc.game.favorite : orpc.game.unfavorite;
+    const request =
+      direction === "favorite" ? putApiV1MeFavoriteGamesSlug : deleteApiV1MeFavoriteGamesSlug;
     const favorited = direction === "favorite";
 
     return {
-      ...procedure.mutationOptions(),
+      mutationFn: ({ slug: target }: { slug: string }) => request(target),
 
       // Both directions share one scope id, so a quick favorite-then-
       // unfavorite applies in click order and the UI settles on the user's
@@ -162,8 +162,8 @@ function toggleFavoriteMutationAtom(slug: string, direction: "favorite" | "unfav
               }
             : current,
         );
-        void queryClient.invalidateQueries({ queryKey: orpc.game.favorites.key() });
-        void queryClient.invalidateQueries({ queryKey: orpc.game.list.key() });
+        void queryClient.invalidateQueries({ queryKey: profileFavoritesQueryKeyPrefix });
+        void queryClient.invalidateQueries({ queryKey: gameListQueryKeyPrefix });
       },
 
       onError: (

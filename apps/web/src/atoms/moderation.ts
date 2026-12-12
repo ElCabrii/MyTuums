@@ -8,22 +8,59 @@ import {
   atomWithQuery,
   queryClientAtom,
 } from "jotai-tanstack-query";
-import type { QueryClient } from "@tanstack/react-query";
-import { orpc, retryUnlessClientError } from "@/lib/orpc";
+import type { MutationOptions, QueryClient } from "@tanstack/react-query";
+import {
+  banUser,
+  blockUser,
+  openAppeal,
+  removePost,
+  report,
+  resolveModerationCase,
+  restorePost,
+  reviewAppeal,
+  setUserRole,
+  suspendUser,
+  unbanUser,
+  unblockUser,
+} from "@/api/generated/api";
+import type {
+  OpenAppealBody,
+  ReportBody,
+  ResolveModerationCaseBody,
+  ReviewAppealBody,
+  SetUserRoleBody,
+  SuspendUserBody,
+} from "@/api/generated/model";
 import { FOLLOW_CACHE_KEYS } from "@/lib/follow-cache";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
 import {
   appealPreviewQueryOptions,
   auditLogQueryOptions,
+  blockedUsersKeyPrefix,
+  blockedUsersQueryOptions,
   type CaseRef,
+  moderationAuditLogKeyPrefix,
+  moderationCaseKeyPrefix,
   moderationCaseQueryOptions,
+  moderationQueueKeyPrefix,
   moderationQueueQueryOptions,
+  moderationTeamKeyPrefix,
+  moderationUserSearchKeyPrefix,
+  searchTypeaheadQueryKeyPrefix,
   teamQueryOptions,
   teamSearchQueryOptions,
 } from "@/lib/query-definitions";
 import { debounceMs } from "@/atoms/search";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { isSignedInAtom } from "@/atoms/session";
+
+/**
+ * Types a REST mutation's error as `Error` — a bare options object would infer
+ * `{}` and hide `.message` from the dialogs' error lines.
+ */
+function restMutation<TData, TVariables>(options: MutationOptions<TData, Error, TVariables>) {
+  return options;
+}
 
 /**
  * A reference to a moderation case target — what the queue rows hold, what the
@@ -168,8 +205,7 @@ export const teamSearchAtom = atomWithQuery((get) => {
  * with the QueryClient on sign-out like every other non-family query.
  */
 export const blockedUsersAtom = atomWithQuery((get) => ({
-  ...orpc.moderation.listBlocked.queryOptions(),
-  retry: retryUnlessClientError,
+  ...blockedUsersQueryOptions(),
   enabled: get(protectedProductReadyAtom),
 }));
 
@@ -265,9 +301,9 @@ export const resetRoleFormEffect = atomEffect((get, set) => {
  * the queue or the open case. The prefix keys cover the family entries.
  */
 function invalidateModerationQueries(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({ queryKey: orpc.moderation.queue.key() });
-  void queryClient.invalidateQueries({ queryKey: orpc.moderation.case.key() });
-  void queryClient.invalidateQueries({ queryKey: orpc.moderation.auditLog.key() });
+  void queryClient.invalidateQueries({ queryKey: moderationQueueKeyPrefix });
+  void queryClient.invalidateQueries({ queryKey: moderationCaseKeyPrefix });
+  void queryClient.invalidateQueries({ queryKey: moderationAuditLogKeyPrefix });
 }
 
 /**
@@ -293,8 +329,8 @@ function invalidateModerationQueries(queryClient: QueryClient): void {
 const VISIBILITY_CACHE_KEYS = [
   ...POST_CACHE_KEYS,
   ...FOLLOW_CACHE_KEYS,
-  orpc.search.typeahead.key(),
-  orpc.moderation.listBlocked.key(),
+  searchTypeaheadQueryKeyPrefix,
+  blockedUsersKeyPrefix,
 ];
 
 function invalidateVisibilityCaches(queryClient: QueryClient): void {
@@ -317,7 +353,8 @@ function invalidatePostCaches(queryClient: QueryClient): void {
 /** Reports a post or user for one of the stable reason codes (issue #38). */
 export const reportAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.report.mutationOptions({
+  return restMutation({
+    mutationFn: (body: ReportBody) => report(body),
     onSuccess: () => {
       // A report writes `report` rows, not `moderation_action` rows — it
       // moves the queue (a new case, or a resolved one reopens) and any
@@ -332,7 +369,8 @@ export const reportAtom = atomWithMutation((get) => {
 /** Blocks a user: their posts leave the viewer's feeds and both follows are severed. */
 export const blockAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.block.mutationOptions({
+  return restMutation({
+    mutationFn: ({ userId }: { userId: string }) => blockUser(userId),
     onSuccess: () => invalidateVisibilityCaches(queryClient),
   });
 });
@@ -340,7 +378,8 @@ export const blockAtom = atomWithMutation((get) => {
 /** Unblocks a user — the mirror of {@link blockAtom}, same cache sweep. */
 export const unblockAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.unblock.mutationOptions({
+  return restMutation({
+    mutationFn: ({ userId }: { userId: string }) => unblockUser(userId),
     onSuccess: () => invalidateVisibilityCaches(queryClient),
   });
 });
@@ -348,7 +387,9 @@ export const unblockAtom = atomWithMutation((get) => {
 /** Removes a post and stamps its open reports `actioned`. */
 export const removePostAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.removePost.mutationOptions({
+  return restMutation({
+    mutationFn: ({ postId, reason }: { postId: string; reason: string }) =>
+      removePost(postId, { reason }),
     onSuccess: () => {
       // The tombstone rewrites the post for every viewer (content nulls, the
       // stub appears), so every cached copy in feeds, threads and post search
@@ -362,7 +403,8 @@ export const removePostAtom = atomWithMutation((get) => {
 /** Restores a removed post — the removal's own inverse, and the appeal-overturn path. */
 export const restorePostAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.restorePost.mutationOptions({
+  return restMutation({
+    mutationFn: ({ postId }: { postId: string }) => restorePost(postId, {}),
     onSuccess: () => {
       invalidatePostCaches(queryClient);
       invalidateModerationQueries(queryClient);
@@ -373,7 +415,9 @@ export const restorePostAtom = atomWithMutation((get) => {
 /** Resolves a case without acting on the target: stamps reports, emails reporters. */
 export const resolveAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.resolve.mutationOptions({
+  return restMutation({
+    mutationFn: ({ targetType, targetId, ...body }: ResolveModerationCaseBody & CaseRef) =>
+      resolveModerationCase(targetType, targetId, body),
     onSuccess: () => invalidateModerationQueries(queryClient),
   });
 });
@@ -381,7 +425,9 @@ export const resolveAtom = atomWithMutation((get) => {
 /** Suspends a user for a set duration, ending their sessions. */
 export const suspendUserAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.suspendUser.mutationOptions({
+  return restMutation({
+    mutationFn: ({ userId, ...body }: SuspendUserBody & { userId: string }) =>
+      suspendUser(userId, body),
     onSuccess: () => {
       invalidateModerationQueries(queryClient);
       // The suspension hides the target from every viewer (`effectivelyBanned`
@@ -395,7 +441,9 @@ export const suspendUserAtom = atomWithMutation((get) => {
 /** Bans a user indefinitely (staff). */
 export const banUserAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.banUser.mutationOptions({
+  return restMutation({
+    mutationFn: ({ userId, reason }: { userId: string; reason: string }) =>
+      banUser(userId, { reason }),
     onSuccess: () => {
       invalidateModerationQueries(queryClient);
       // A ban is `effectivelyBanned` app-wide — the same predicate family a
@@ -408,7 +456,8 @@ export const banUserAtom = atomWithMutation((get) => {
 /** Lifts a suspension or ban (staff). */
 export const unbanUserAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.unbanUser.mutationOptions({
+  return restMutation({
+    mutationFn: ({ userId }: { userId: string }) => unbanUser(userId, {}),
     onSuccess: () => {
       invalidateModerationQueries(queryClient);
       // Lifting the sentence brings the content back app-wide — the inverse
@@ -421,14 +470,16 @@ export const unbanUserAtom = atomWithMutation((get) => {
 /** Changes a team member's role (rank-checked by the server). */
 export const setRoleAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.setRole.mutationOptions({
+  return restMutation({
+    mutationFn: ({ userId, role }: SetUserRoleBody & { userId: string }) =>
+      setUserRole(userId, { role }),
     onSuccess: () => {
       // The roster changes with the role; so does any lookup result showing
       // the role that just changed, which is where a promotion is picked from
       // in the first place. The swing is itself an audit row, so the shared
       // moderation sweep covers the log (issue #50).
-      void queryClient.invalidateQueries({ queryKey: orpc.moderation.team.key() });
-      void queryClient.invalidateQueries({ queryKey: orpc.moderation.searchUsers.key() });
+      void queryClient.invalidateQueries({ queryKey: moderationTeamKeyPrefix });
+      void queryClient.invalidateQueries({ queryKey: moderationUserSearchKeyPrefix });
       invalidateModerationQueries(queryClient);
     },
   });
@@ -471,11 +522,12 @@ export const appealPreviewFamily = atomFamily((key: string) =>
  */
 export const appealOpenAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.moderation.appealOpen.mutationOptions({
+  return restMutation({
+    mutationFn: (body: OpenAppealBody) => openAppeal(body),
     onSuccess: () => {
       // The queue merges open appeals, so a successful submission must refetch
       // it (a no-op for a signed-out submitter with nothing mounted).
-      void queryClient.invalidateQueries({ queryKey: orpc.moderation.queue.key() });
+      void queryClient.invalidateQueries({ queryKey: moderationQueueKeyPrefix });
     },
   });
 });
@@ -507,8 +559,10 @@ export const resetAppealReasonEffect = atomEffect((get, set) => {
 export const appealReviewFamily = atomFamily((appealId: string) =>
   atomWithMutation((get) => {
     const queryClient = get(queryClientAtom);
-    return orpc.moderation.appealReview.mutationOptions({
+    return restMutation({
       mutationKey: ["moderation", "appealReview", appealId],
+      mutationFn: ({ appealId: id, ...body }: ReviewAppealBody & { appealId: string }) =>
+        reviewAppeal(id, body),
       onSuccess: () => {
         // An overturn reverses one of three actions, and the result only says
         // "overturned" — not which — so sweep the union of the three inverses'
@@ -516,7 +570,7 @@ export const appealReviewFamily = atomFamily((appealId: string) =>
         // suspension/ban (the user's content comes back app-wide → the full
         // visibility sweep), or a role change (the roster changes → team).
         invalidateVisibilityCaches(queryClient);
-        void queryClient.invalidateQueries({ queryKey: orpc.moderation.team.key() });
+        void queryClient.invalidateQueries({ queryKey: moderationTeamKeyPrefix });
         invalidateModerationQueries(queryClient);
       },
     });

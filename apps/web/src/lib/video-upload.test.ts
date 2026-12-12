@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { uploadVideo } from "./video-upload";
-import { client, installTestClient } from "./orpc";
+import { installTestRestFetch, restFetch } from "@/api/rest-client";
 
-const originalClient = client;
-const rpc = { begin: vi.fn(), status: vi.fn(), finish: vi.fn() };
+const originalRestFetch = restFetch;
+const rest = {
+  begin: vi.fn<() => Promise<object>>(),
+  status: vi.fn<() => Promise<object>>(),
+  finish: vi.fn<() => Promise<object>>(),
+};
 const chunkBytes = 8 * 1024 * 1024;
 const videoId = "11111111-1111-4111-8111-111111111111";
 const url = "https://upload.videodelivery.net/tus/synthetic";
@@ -61,18 +65,23 @@ class UploadRequest {
 }
 
 beforeEach(() => {
-  installTestClient({ video: rpc });
+  installTestRestFetch((path: string, options: RequestInit = {}) => {
+    if (path === "/api/v1/videos") return rest.begin();
+    if (path === `/api/v1/videos/${videoId}/finish`) return rest.finish();
+    if (path === `/api/v1/videos/${videoId}`) return rest.status();
+    throw new Error(`Unexpected request ${options.method ?? "GET"} ${path}`);
+  });
   offset = 0;
   loseNextAck = false;
   patches = [];
   file = new File([new Uint8Array(chunkBytes * 2 + 3)], "video.mp4", { type: "video/mp4" });
-  rpc.begin.mockReset().mockResolvedValue({ id: videoId });
-  rpc.status
+  rest.begin.mockReset().mockResolvedValue({ id: videoId });
+  rest.status
     .mockReset()
     .mockImplementation(() =>
       Promise.resolve({ id: videoId, state: "uploading", uploadUrl: url, byteSize: file.size }),
     );
-  rpc.finish.mockReset().mockResolvedValue({ id: videoId, state: "uploaded" });
+  rest.finish.mockReset().mockResolvedValue({ id: videoId, state: "uploaded" });
   vi.stubGlobal("XMLHttpRequest", UploadRequest);
   vi.stubGlobal("fetch", (_url: string, options: RequestInit) => {
     expect(options.method).toBe("HEAD");
@@ -84,7 +93,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  installTestClient(originalClient);
+  installTestRestFetch(originalRestFetch);
   vi.unstubAllGlobals();
 });
 
@@ -111,7 +120,7 @@ it("resumes after a lost PATCH acknowledgement from the provider-confirmed offse
     { offset: chunkBytes * 2, size: 3 },
   ]);
   expect(progress.at(-1)).toBe(file.size);
-  expect(rpc.finish).toHaveBeenCalledOnce();
+  expect(rest.finish).toHaveBeenCalledOnce();
 });
 
 it("retains the allocated ID if cancellation arrives during upload creation", async () => {

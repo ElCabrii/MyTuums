@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { LEGAL_CONSENT_REQUIRED_MESSAGE, LEGAL_VERSION } from "@my-tuums/auth/rules";
 import type { Context } from "./context.js";
-import { RATE_LIMITS } from "./rate-limit.js";
+import { RATE_LIMITS, createRateLimiter } from "./rate-limit.js";
 import { appRouter } from "./router.js";
 import {
   anonContext,
@@ -17,6 +17,7 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
+import { restRequest } from "./testing/rest.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -82,19 +83,25 @@ describe("rate limiting", () => {
     const author = await createTestUser();
     const [victimPost] = await seedPosts(author.id, 1);
 
-    const attempts = Array.from({ length: RATE_LIMITS.follow.limit }, () =>
-      call(appRouter.user.follow, { userId: target.id }, { context: contextFor(actor) }),
-    );
-    await Promise.all(attempts);
+    // One limiter for both surfaces: the REST follow route and the oRPC like
+    // share the same instance, so this proves the namespace split, not a
+    // separately-fresh budget.
+    const limiter = createRateLimiter();
+    const follow = () =>
+      restRequest(`/api/v1/users/${target.id}/follow`, { method: "PUT" }, actor, {
+        rateLimiter: limiter,
+      });
 
-    await expect(
-      call(appRouter.user.follow, { userId: target.id }, { context: contextFor(actor) }),
-    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    await Promise.all(Array.from({ length: RATE_LIMITS.follow.limit }, follow));
+
+    const denied = await follow();
+    expect(denied.status).toBe(429);
+    expect(await denied.json()).toMatchObject({ error: { code: "TOO_MANY_REQUESTS" } });
 
     const likeResult = await call(
       appRouter.post.like,
       { postId: victimPost.id },
-      { context: contextFor(actor) },
+      { context: contextFor(actor, limiter) },
     );
     expect(likeResult.viewerHasLiked).toBe(true);
   }, 20_000);

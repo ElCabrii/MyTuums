@@ -2,27 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc, orpc, type PostListPage } from "@/lib/orpc";
+import type { PostListPage } from "@/lib/orpc";
+import { postListQueryKeyPrefix } from "@/lib/query-definitions";
+import { installTestRestFetch } from "@/api/rest-client";
 
-const fakeClient = {
-  user: {
-    byUsername: vi.fn(),
-    followers: vi.fn(),
-    following: vi.fn(),
-    followRequest: {
-      list: vi.fn(),
-      cancel: vi.fn(),
-      accept: vi.fn(),
-      reject: vi.fn(),
-    },
-  },
-  notification: { list: vi.fn(), unreadCount: vi.fn() },
-  search: { users: vi.fn() },
-  post: { list: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+const cancelRequest = vi.fn<() => Promise<{ userId: string; cancelled: true }>>();
+installTestRestFetch(() => cancelRequest());
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -42,7 +27,7 @@ describe("cancelFollowRequestAtom", () => {
     const store = createStore();
     const queryClient = new QueryClient();
     store.set(queryClientAtom, queryClient);
-    const rankedKey = orpc.post.list.key({ input: { limit: 20, feed: "discover", ranked: true } });
+    const rankedKey = [...postListQueryKeyPrefix, { limit: 20, feed: "discover", ranked: true }];
     queryClient.setQueryData<InfiniteData<PostListPage>>(rankedKey, {
       pages: [
         makePostListPage({
@@ -61,7 +46,7 @@ describe("cancelFollowRequestAtom", () => {
       pageParams: [undefined],
     });
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
-    fakeClient.user.followRequest.cancel.mockResolvedValue({ targetId: "target-1" });
+    cancelRequest.mockResolvedValue({ userId: "target-1", cancelled: true });
 
     const unsub = store.sub(cancelFollowRequestAtom, () => {});
     store.get(cancelFollowRequestAtom).mutate({ targetId: "target-1" });
@@ -80,7 +65,7 @@ describe("cancelFollowRequestAtom", () => {
     // The ranked feed itself is never invalidated for a withdrawn request —
     // neither its exact entry nor the shared post.list prefix.
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: rankedKey });
-    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: orpc.post.list.key() });
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: postListQueryKeyPrefix });
 
     unsub();
   });

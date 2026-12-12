@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
@@ -407,7 +407,7 @@ export async function getModerationCase(
 ) {
   await requireRole(db, viewerId, "moderator");
   if ((await caseSubjectId(db, args.targetType, args.targetId)) === viewerId) {
-    throw new ORPCError("FORBIDDEN", { message: "You can't resolve a case about yourself." });
+    throw new AppError("FORBIDDEN", { message: "You can't resolve a case about yourself." });
   }
   const reports = await db
     .select({
@@ -448,7 +448,7 @@ export async function getModerationCase(
   const target = await (async () => {
     if (args.targetType === "message") {
       if (reports.length === 0) {
-        throw new ORPCError("NOT_FOUND", { message: "This message doesn't exist." });
+        throw new AppError("NOT_FOUND", { message: "This message doesn't exist." });
       }
       const [row] = await db
         .select({
@@ -508,7 +508,7 @@ export async function getModerationCase(
         .innerJoin(user, eq(user.id, post.authorId))
         .where(eq(post.id, args.targetId))
         .limit(1);
-      if (!targetPost) throw new ORPCError("NOT_FOUND", { message: "This post doesn't exist." });
+      if (!targetPost) throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
       const history = await caseEditHistory(db, args.targetId);
       const quoted = targetPost.quoted;
       const quotedHistory = quoted ? await caseEditHistory(db, quoted.id) : EMPTY_CASE_HISTORY;
@@ -530,7 +530,7 @@ export async function getModerationCase(
         .from(user)
         .where(eq(user.id, args.targetId))
         .limit(1);
-      if (!targetUser) throw new ORPCError("NOT_FOUND", { message: "This account doesn't exist." });
+      if (!targetUser) throw new AppError("NOT_FOUND", { message: "This account doesn't exist." });
       return { kind: "user" as const, ...targetUser };
     }
   })();
@@ -563,18 +563,18 @@ export async function resolveModerationCase(
   await requireRole(db, args.actorId, "moderator");
   const subject = await caseSubjectId(db, args.targetType, args.targetId);
   if (subject === args.actorId) {
-    throw new ORPCError("FORBIDDEN", { message: "You can't resolve a case about yourself." });
+    throw new AppError("FORBIDDEN", { message: "You can't resolve a case about yourself." });
   }
   // A post's author can be gone; its reports must still be closable.
   if (!subject && args.targetType === "message") {
-    throw new ORPCError("NOT_FOUND", { message: "This message doesn't exist." });
+    throw new AppError("NOT_FOUND", { message: "This message doesn't exist." });
   }
 
   const result = await withTransactionRetry(() =>
     db.transaction(async (tx) => {
       const locked = await lockUserState(tx, subject ? [args.actorId, subject] : [args.actorId]);
       if (!roleAtLeast(locked.byId.get(args.actorId)?.role ?? "user", "moderator")) {
-        throw new ORPCError("FORBIDDEN");
+        throw new AppError("FORBIDDEN");
       }
       const lockedReports = await tx.execute<{ reporter_id: string }>(sql`
         select reporter_id from report
@@ -582,7 +582,7 @@ export async function resolveModerationCase(
           and resolved_at is null
         for update`);
       if (lockedReports.rows.length === 0) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: "This case has no open reports to resolve.",
         });
       }
@@ -639,7 +639,7 @@ export async function resolveModerationCase(
         )
         .returning({ reporterId: report.reporterId });
       if (stamped.length !== lockedReports.rows.length) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new AppError("BAD_REQUEST", {
           message: "This case has no open reports to resolve.",
         });
       }

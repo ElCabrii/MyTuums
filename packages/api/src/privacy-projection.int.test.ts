@@ -1,6 +1,7 @@
 import { call } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./router.js";
+import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import {
   contextFor,
   createTestUser,
@@ -10,9 +11,15 @@ import {
   truncateAll,
 } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
+import { restRequest } from "./testing/rest.js";
 import { upsertGames } from "./games-sync.js";
+import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "./games.js";
+import { listNotifications, unreadNotificationCount } from "./notifications.js";
+import { pushStatus } from "./push.js";
 import { user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
+import { followUser } from "./follow-lifecycle.js";
+import { getProfileByUsername, listFollowers, listFollowing, listFollowRequests } from "./users.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -74,11 +81,7 @@ describe("messaging and notification projections", () => {
         { conversationId: sent.conversationId },
         { context: contextFor(alice) },
       ),
-      aliceNotifications: await call(
-        appRouter.notification.list,
-        { limit: 20 },
-        { context: contextFor(alice) },
-      ),
+      aliceNotifications: await listNotifications(db, { viewerId: alice.id, limit: 20 }),
     };
 
     // The fixtures must actually describe the other account, or the absence
@@ -131,13 +134,13 @@ describe("every group's main read projection", () => {
 
     // Relationships, content and moderation state, so each read below has a
     // populated answer rather than passing on an empty object.
-    await call(appRouter.user.follow, { userId: bob.id }, { context: contextFor(alice) });
-    await call(appRouter.user.follow, { userId: alice.id }, { context: contextFor(bob) });
+    await followUser(alice.context.db, alice.id, bob.id);
+    await followUser(bob.context.db, bob.id, alice.id);
     const [alicePost] = await seedPosts(alice.id, 1);
     const [carolPost] = await seedPosts(carol.id, 1);
     const [bobPost] = await seedPosts(bob.id, 1);
     await call(appRouter.post.like, { postId: alicePost.id }, { context: contextFor(bob) });
-    await call(appRouter.game.favorite, { slug: "privacy-game" }, { context: contextFor(alice) });
+    await setGameFavorite(db, "privacy-game", alice.id, true);
 
     const direct = await call(
       appRouter.message.send,
@@ -168,7 +171,7 @@ describe("every group's main read projection", () => {
     );
     // A pending follow request for a private account.
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, erin.id));
-    await call(appRouter.user.follow, { userId: erin.id }, { context: contextFor(carol) });
+    await followUser(carol.context.db, carol.id, erin.id);
 
     const emails = [alice, bob, carol, dave, erin, staffAccount].map(
       (account) => account.session.user.email,
@@ -185,63 +188,45 @@ describe("every group's main read projection", () => {
         { postId: alicePost.id },
         { context: contextFor(alice) },
       ),
-      "user.byUsername": await call(
-        appRouter.user.byUsername,
-        { username: bob.session.user.username! },
-        { context: contextFor(alice) },
-      ),
-      "user.followers": await call(
-        appRouter.user.followers,
-        { username: alice.session.user.username! },
-        { context: contextFor(alice) },
-      ),
-      "user.following": await call(
-        appRouter.user.following,
-        { username: alice.session.user.username! },
-        { context: contextFor(alice) },
-      ),
-      "user.followRequest.list": await call(
-        appRouter.user.followRequest.list,
-        {},
-        { context: contextFor(erin) },
-      ),
-      "game.list": await call(appRouter.game.list, {}, { context: contextFor(alice) }),
-      "game.bySlug": await call(
-        appRouter.game.bySlug,
-        { slug: "privacy-game" },
-        { context: contextFor(alice) },
-      ),
-      "game.favorites": await call(
-        appRouter.game.favorites,
-        { username: alice.session.user.username! },
-        { context: contextFor(alice) },
-      ),
-      "search.typeahead": await call(
-        appRouter.search.typeahead,
-        { q: bob.session.user.username! },
-        { context: contextFor(alice) },
-      ),
-      "search.users": await call(
-        appRouter.search.users,
-        { q: bob.session.user.username! },
-        { context: contextFor(alice) },
-      ),
-      "search.posts": await call(
-        appRouter.search.posts,
-        { q: "seed post" },
-        { context: contextFor(alice) },
-      ),
-      "notification.list": await call(
-        appRouter.notification.list,
-        {},
-        { context: contextFor(alice) },
-      ),
-      "notification.unreadCount": await call(
-        appRouter.notification.unreadCount,
-        {},
-        { context: contextFor(alice) },
-      ),
-      "push.status": await call(appRouter.push.status, {}, { context: contextFor(alice) }),
+      "user.byUsername": await getProfileByUsername(alice.context.db, {
+        username: bob.session.user.username!,
+        viewerId: alice.id,
+      }),
+      "user.followers": await listFollowers(alice.context.db, {
+        username: alice.session.user.username!,
+        viewerId: alice.id,
+      }),
+      "user.following": await listFollowing(alice.context.db, {
+        username: alice.session.user.username!,
+        viewerId: alice.id,
+      }),
+      "user.followRequest.list": await listFollowRequests(erin.context.db, { viewerId: erin.id }),
+      "game.list": await listGames(db, { sort: "popularity", limit: 20 }),
+      "game.bySlug": (await getGameBySlug(db, {
+        slug: "privacy-game",
+        locale: "en",
+        viewerId: alice.id,
+      }))!,
+      "game.favorites": await listGameFavorites(db, {
+        username: alice.session.user.username!,
+        viewerId: alice.id,
+      }),
+      "search.typeahead": await searchTypeahead(db, {
+        q: bob.session.user.username!,
+        viewerId: alice.id,
+      }),
+      "search.users": await searchUsers(db, {
+        q: bob.session.user.username!,
+        viewerId: alice.id,
+      }),
+      "search.posts": await searchPosts(db, { q: "seed post", viewerId: alice.id }),
+      "notification.list": await listNotifications(db, { viewerId: alice.id }),
+      "notification.unreadCount": await unreadNotificationCount(db, alice.id),
+      "push.status": await pushStatus(db, {
+        viewerId: alice.id,
+        sessionId: alice.session.session.id,
+        publicKey: null,
+      }),
       "message.conversations": await call(
         appRouter.message.conversations,
         {},
@@ -327,9 +312,12 @@ describe("every group's main read projection", () => {
       expect(serialized, procedure).not.toMatch(/"email(Verified)?":/);
     }
 
-    // The one deliberate exception: `me` is the caller's own record, and its
-    // email is the point (see router.int.test.ts).
-    const me = await call(appRouter.me, undefined, { context: contextFor(alice) });
+    // The one deliberate exception: `/api/v1/me` is the caller's own record,
+    // and its email is the point (see rest/rest-users.int.test.ts).
+    const meResponse = await restRequest("/api/v1/me", {}, alice);
+    expect(meResponse.status).toBe(200);
+    // SAFETY: the route's 200 body is the caller's own session user.
+    const me = (await meResponse.json()) as { email: string };
     expect(me.email).toBe(alice.session.user.email);
     const serializedMe = JSON.stringify(me);
     for (const email of emails.filter((email) => email !== alice.session.user.email)) {

@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { post, postRepost, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appRouter } from "./router.js";
+import { searchPosts } from "./search.js";
 import {
   contextFor,
   createTestUser,
@@ -15,6 +16,7 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -245,7 +247,7 @@ describe("reposts in feeds", () => {
     const viewer = await createTestUser();
     const [a, b, c] = await seedPosts(author.id, 3);
 
-    await call(appRouter.user.follow, { userId: followed.id }, { context: contextFor(viewer) });
+    await followUser(viewer.context.db, viewer.id, followed.id);
     const at = new Date(Date.now() + 60_000);
     await seedRepost(a.id, followed.id, at);
     await seedRepost(b.id, stranger.id, at);
@@ -486,7 +488,7 @@ describe("quote posts", () => {
     const [feed, thread, search, profile] = await Promise.all([
       call(appRouter.post.list, {}, { context: contextFor(viewer) }),
       call(appRouter.post.thread, { postId: created.id }, { context: contextFor(viewer) }),
-      call(appRouter.search.posts, { q: "look at this" }, { context: contextFor(viewer) }),
+      searchPosts(db, { q: "look at this", viewerId: viewer.id }),
       call(appRouter.post.list, { authorId: quoter.id }, { context: contextFor(viewer) }),
     ]);
 

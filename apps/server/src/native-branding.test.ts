@@ -138,7 +138,12 @@ it("serves the built branding site only after Access, including real static asse
     expect(await head.text()).toBe("");
     const robots = await runtime.dispatchFetch(`${origin}/robots.txt`, { headers });
     expect(await robots.text()).toContain("Disallow: /");
-    for (const path of ["/unknown", "/api/auth/get-session", "/rpc/me", "/assets/missing.js"])
+    for (const path of [
+      "/unknown",
+      "/api/auth/get-session",
+      "/rpc/post/list",
+      "/assets/missing.js",
+    ])
       expect((await runtime.dispatchFetch(`${origin}${path}`, { headers })).status).toBe(404);
     expect(
       (await runtime.dispatchFetch(origin, { method: "POST", headers, body: "ignored" })).status,

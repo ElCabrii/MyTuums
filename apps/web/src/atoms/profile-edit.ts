@@ -4,7 +4,8 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import { type ImageKind } from "@my-tuums/api/constants";
 import { BIO_MAX_LENGTH } from "@my-tuums/auth/rules";
 import { authClient } from "@/lib/auth-client";
-import { client, orpc } from "@/lib/orpc";
+import { deleteApiV1MeImagesKind, putApiV1MeImagesKind } from "@/api/generated/api";
+import { profileQueryKey } from "@/lib/query-definitions";
 import { createDisplayVariant, ImageError, type Crop } from "@/lib/media";
 import { refreshSession } from "@/lib/session-sync";
 import { validateBio, validateDisplayName } from "@/lib/auth-validation";
@@ -83,7 +84,7 @@ const invalidateOwnProfileAtom = atom(null, (get) => {
   if (!handle) return;
 
   void get(queryClientAtom).invalidateQueries({
-    queryKey: orpc.user.byUsername.key({ input: { username: handle } }),
+    queryKey: profileQueryKey(handle),
   });
 });
 
@@ -162,7 +163,7 @@ export const uploadImageAtom = atom(
     set(imageUploadingAtom, kind);
     try {
       const display = await createDisplayVariant(file, kind, crop);
-      await client.user.uploadImage({ kind, original: file, display });
+      await putApiV1MeImagesKind(kind, { original: file, display });
 
       await refreshSession();
       set(invalidateOwnProfileAtom);
@@ -189,7 +190,7 @@ export const removeImageAtom = atom(null, async (_get, set, kind: ImageKind): Pr
   set(authErrorAtom, null);
   set(imageUploadingAtom, kind);
   try {
-    await client.user.removeImage({ kind });
+    await deleteApiV1MeImagesKind(kind);
 
     await refreshSession();
     set(invalidateOwnProfileAtom);

@@ -3,29 +3,15 @@ import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { InfiniteQueryObserver, QueryClient, type InfiniteData } from "@tanstack/react-query";
 
-// The mock mirrors the real client's procedure tree — the post-cache sweep in
-// `updatePostEverywhere` walks `orpc.post.list`/`orpc.search.posts` keys, so a
-// missing group here throws inside every bookmark mutation.
-const fakeClient = {
-  post: {
-    bookmark: vi.fn(),
-    unbookmark: vi.fn(),
-    like: vi.fn(),
-    unlike: vi.fn(),
-    list: vi.fn(),
-    thread: vi.fn(),
-  },
-  search: { typeahead: vi.fn(), users: vi.fn(), posts: vi.fn() },
-};
+// The post routes are REST (plan 005 area 4): the transport seam answers the
+// generated operations the atoms call, one mock per route.
+installPostRest();
 
-installTestOrpc(createTanstackQueryUtils(fakeClient));
-
-import { orpc, type Post, type PostListPage } from "@/lib/orpc";
-import { postListQueryOptions } from "@/lib/query-definitions";
+import type { Post, PostListPage } from "@/lib/orpc";
+import { postListQueryKeyPrefix, postListQueryOptions } from "@/lib/query-definitions";
 import { readCachedPost } from "@/lib/post-cache";
 import { clearBookmarkFamilies, toggleBookmarkAtomFamily } from "@/atoms/bookmark";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installPostRest, postRest } from "@/test/post-rest";
 
 function makePost(overrides: Partial<Post> & { id: string }): Post {
   return {
@@ -73,7 +59,7 @@ function freshStoreWithPost(post: Post) {
   const store = createStore();
   const queryClient = new QueryClient();
   store.set(queryClientAtom, queryClient);
-  queryClient.setQueryData(orpc.post.list.key({ input: { limit: 20 } }), feedPage([post]));
+  queryClient.setQueryData([...postListQueryKeyPrefix, { limit: 20 }], feedPage([post]));
   return { store, queryClient };
 }
 
@@ -84,11 +70,11 @@ describe("toggleBookmarkAtomFamily", () => {
       const saved = makePost({ id: "pending-bookmark", viewerHasBookmarked: true });
       const { store, queryClient } = freshStoreWithPost({ ...saved, viewerHasBookmarked: false });
       let resolveSave!: (value: { postId: string; viewerHasBookmarked: boolean }) => void;
-      const save = new Promise((resolve) => {
+      const save = new Promise<{ postId: string; viewerHasBookmarked: boolean }>((resolve) => {
         resolveSave = resolve;
       });
       let resolveFirstRead!: (value: PostListPage) => void;
-      const firstRead = new Promise((resolve) => {
+      const firstRead = new Promise<PostListPage>((resolve) => {
         resolveFirstRead = resolve;
       });
       const emptyPage: PostListPage = {
@@ -97,8 +83,8 @@ describe("toggleBookmarkAtomFamily", () => {
         gameMentions: {},
         ranking: null,
       };
-      fakeClient.post.bookmark.mockReturnValue(save);
-      fakeClient.post.list.mockReturnValueOnce(firstRead).mockResolvedValue({
+      postRest.bookmark.mockReturnValue(save);
+      postRest.bookmarks.mockReturnValueOnce(firstRead).mockResolvedValue({
         ...emptyPage,
         items: [saved],
       });
@@ -135,7 +121,7 @@ describe("toggleBookmarkAtomFamily", () => {
     const { store, queryClient } = freshStoreWithPost(
       makePost({ id: "post-1", viewerHasBookmarked: false, likeCount: 4 }),
     );
-    fakeClient.post.bookmark.mockImplementation(() => new Promise(() => {}));
+    postRest.bookmark.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleBookmarkAtomFamily("post-1"));
 
@@ -152,7 +138,7 @@ describe("toggleBookmarkAtomFamily", () => {
   // the callback fires regardless of what is mounted.
   it("rolls back a rejected mutation", async () => {
     const { store, queryClient } = freshStoreWithPost(makePost({ id: "post-1" }));
-    fakeClient.post.bookmark.mockRejectedValue(new Error("network down"));
+    postRest.bookmark.mockRejectedValue(new Error("network down"));
 
     store.set(toggleBookmarkAtomFamily("post-1"));
     expect(readCachedPost(queryClient, "post-1")?.viewerHasBookmarked).toBe(true);
@@ -166,13 +152,13 @@ describe("toggleBookmarkAtomFamily", () => {
     const { store, queryClient } = freshStoreWithPost(makePost({ id: "post-1" }));
 
     let resolveBookmark!: (value: { postId: string; viewerHasBookmarked: boolean }) => void;
-    fakeClient.post.bookmark.mockImplementation(
+    postRest.bookmark.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveBookmark = resolve;
         }),
     );
-    fakeClient.post.unbookmark.mockImplementation(() => new Promise(() => {}));
+    postRest.unbookmark.mockImplementation(() => new Promise(() => {}));
 
     // Click bookmark, then unbookmark before the first round trip resolves.
     // Both share `scope: { id: "post-bookmark:post-1" }`, so they queue; the
@@ -181,17 +167,17 @@ describe("toggleBookmarkAtomFamily", () => {
     store.set(toggleBookmarkAtomFamily("post-1"));
     expect(readCachedPost(queryClient, "post-1")?.viewerHasBookmarked).toBe(false);
 
-    await vi.waitFor(() => expect(fakeClient.post.bookmark).toHaveBeenCalled());
+    await vi.waitFor(() => expect(postRest.bookmark).toHaveBeenCalled());
     resolveBookmark({ postId: "post-1", viewerHasBookmarked: true });
 
-    await vi.waitFor(() => expect(fakeClient.post.unbookmark).toHaveBeenCalled());
+    await vi.waitFor(() => expect(postRest.unbookmark).toHaveBeenCalled());
     expect(readCachedPost(queryClient, "post-1")?.viewerHasBookmarked).toBe(false);
   });
 
   it("reads the direction from the cache, so a burst of clicks alternates", () => {
     const { store, queryClient } = freshStoreWithPost(makePost({ id: "post-1" }));
-    fakeClient.post.bookmark.mockImplementation(() => new Promise(() => {}));
-    fakeClient.post.unbookmark.mockImplementation(() => new Promise(() => {}));
+    postRest.bookmark.mockImplementation(() => new Promise(() => {}));
+    postRest.unbookmark.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleBookmarkAtomFamily("post-1"));
     expect(readCachedPost(queryClient, "post-1")?.viewerHasBookmarked).toBe(true);
@@ -215,7 +201,7 @@ describe("toggleBookmarkAtomFamily", () => {
     // `.key()` form lacks, and the row removal matches exactly the key the
     // bookmarks page's atom registers.
     const bookmarksKey = postListQueryOptions({ feed: "bookmarks" }).queryKey;
-    const homeKey = orpc.post.list.key({ input: { limit: 20 } });
+    const homeKey = [...postListQueryKeyPrefix, { limit: 20 }];
     // Seeded as a literal: the options-typed key carries the exact page-param
     // type, which the `feedPage` helper's wider annotation does not satisfy.
     queryClient.setQueryData(bookmarksKey, {
@@ -224,7 +210,7 @@ describe("toggleBookmarkAtomFamily", () => {
     });
     queryClient.setQueryData(homeKey, feedPage([saved]));
 
-    fakeClient.post.unbookmark.mockResolvedValue({ postId: "post-1", viewerHasBookmarked: false });
+    postRest.unbookmark.mockResolvedValue({ postId: "post-1", viewerHasBookmarked: false });
 
     store.set(toggleBookmarkAtomFamily("post-1"));
 
@@ -260,7 +246,7 @@ describe("toggleBookmarkAtomFamily", () => {
       pageParams: [undefined],
     });
 
-    fakeClient.post.bookmark.mockResolvedValue({ postId: "post-1", viewerHasBookmarked: true });
+    postRest.bookmark.mockResolvedValue({ postId: "post-1", viewerHasBookmarked: true });
 
     store.set(toggleBookmarkAtomFamily("post-1"));
 

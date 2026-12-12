@@ -1,10 +1,9 @@
-import { call } from "@orpc/server";
 import { game, gameSummaryTranslation } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
+import { getGameBySlug } from "./games.js";
 import { translateGameSummaries } from "./game-translations.js";
-import { appRouter } from "./router.js";
-import { anonContext, truncateAll } from "./testing/harness.js";
+import { truncateAll } from "./testing/harness.js";
 import { db } from "./testing/runtime.js";
 
 beforeEach(truncateAll);
@@ -23,8 +22,11 @@ async function seed(summaries: (string | null)[]) {
   }
 }
 
-const read = (locale: "en" | "fr" = "fr") =>
-  call(appRouter.game.bySlug, { slug: "game-1", locale }, { context: anonContext });
+const read = async (locale: "en" | "fr" = "fr") => {
+  const page = await getGameBySlug(db, { slug: "game-1", locale, viewerId: null });
+  if (!page) throw new Error("seeded game missing");
+  return page;
+};
 
 it("serves French only for the current source and reuses translations on unchanged syncs", async () => {
   await seed(["Explore the world."]);
@@ -36,9 +38,8 @@ it("serves French only for the current source and reuses translations on unchang
   });
   expect((await read()).summary).toBe("Explorez le monde.");
   expect((await read("en")).summary).toBe("Explore the world.");
-  expect(
-    (await call(appRouter.game.bySlug, { slug: "game-1" }, { context: anonContext })).summary,
-  ).toBe("Explore the world.");
+  const defaultLocale = await getGameBySlug(db, { slug: "game-1", locale: "en", viewerId: null });
+  expect(defaultLocale?.summary).toBe("Explore the world.");
   const replay = await translateGameSummaries({
     db,
     afterGameId: 0,

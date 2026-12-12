@@ -9,13 +9,14 @@ import { EditPostDialog } from "@/components/edit-post-dialog";
 import { m } from "@/paraglide/messages.js";
 import { installTestOrpc } from "@/lib/orpc";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
+import { installPostRest, postRest } from "@/test/post-rest";
 
 const fakeClient = {
-  post: { edit: vi.fn(), list: vi.fn(), thread: vi.fn() },
   search: { posts: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+installPostRest();
 
 /**
  * The card hands the atom a snapshot of the post as it rendered — text and
@@ -32,7 +33,7 @@ beforeEach(() => {
 
 describe("EditPostDialog", () => {
   it("prefills the target's text, submits the edited content, and closes once the server confirms", async () => {
-    fakeClient.post.edit.mockResolvedValue({
+    postRest.edit.mockResolvedValue({
       postId: "post-1",
       content: "fixed typo",
       editedAt: new Date(),
@@ -52,16 +53,15 @@ describe("EditPostDialog", () => {
     await user.click(screen.getByRole("button", { name: m.post_edit_submit() }));
 
     await waitFor(() =>
-      expect(fakeClient.post.edit).toHaveBeenCalledWith(
-        { postId: "post-1", content: "fixed typo" },
-        expect.anything(),
+      expect(postRest.edit).toHaveBeenCalledWith(
+        expect.objectContaining({ params: { postId: "post-1" }, body: { content: "fixed typo" } }),
       ),
     );
     await waitFor(() => expect(store.get(editPostDialogAtom)).toBeNull());
   });
 
   it("can save the text down to empty on a post that carries images — the cross-field rule against server state", async () => {
-    fakeClient.post.edit.mockResolvedValue({
+    postRest.edit.mockResolvedValue({
       postId: "post-1",
       content: "",
       editedAt: new Date(),
@@ -82,9 +82,8 @@ describe("EditPostDialog", () => {
     await user.click(submit);
 
     await waitFor(() =>
-      expect(fakeClient.post.edit).toHaveBeenCalledWith(
-        { postId: "post-1", content: "" },
-        expect.anything(),
+      expect(postRest.edit).toHaveBeenCalledWith(
+        expect.objectContaining({ params: { postId: "post-1" }, body: { content: "" } }),
       ),
     );
   });
@@ -99,11 +98,11 @@ describe("EditPostDialog", () => {
     await user.clear(textarea);
 
     expect(screen.getByRole("button", { name: m.post_edit_submit() })).toBeDisabled();
-    expect(fakeClient.post.edit).not.toHaveBeenCalled();
+    expect(postRest.edit).not.toHaveBeenCalled();
   });
 
   it("refetches every cached copy of the post — feeds, threads and post search", async () => {
-    fakeClient.post.edit.mockResolvedValue({
+    postRest.edit.mockResolvedValue({
       postId: "post-1",
       content: "fixed typo",
       editedAt: new Date(),
@@ -131,7 +130,7 @@ describe("EditPostDialog", () => {
   });
 
   it("stays open with the server's refusal when the save fails — the card behind it still shows the old text", async () => {
-    fakeClient.post.edit.mockRejectedValue(
+    postRest.edit.mockRejectedValue(
       new Error("This post was removed by a moderator and can no longer be edited."),
     );
     const store = createStore();
@@ -141,7 +140,7 @@ describe("EditPostDialog", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: m.post_edit_submit() }));
 
-    // The server's own message, not the generic one: every refusal `post.edit`
+    // The server's own message, not the generic one: every refusal the edit route
     // makes has a distinct reason, and the dialog is the only place it can be
     // said. Asserted through the message key rather than the raw string: the
     // alert must route through `localizeEditPostError`, or the refusal renders

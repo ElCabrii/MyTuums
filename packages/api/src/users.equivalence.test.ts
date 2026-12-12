@@ -24,7 +24,13 @@ import {
   type TestUser,
 } from "./testing/harness.js";
 import { appRouter } from "./router.js";
-import { getProfileByUsername, listFollowers, listFollowing, listFollowRequests } from "./users.js";
+import {
+  getProfileByUsername,
+  listFollowers,
+  listFollowing,
+  listFollowRequests,
+  acceptRequestAndReport,
+} from "./users.js";
 import { listBlockedUsers, blockUser, unblockUser } from "./moderation.js";
 import { searchTypeahead, searchUsers } from "./search.js";
 import {
@@ -472,45 +478,35 @@ describe("write results and their effects", () => {
 
     await compare(
       "follow public",
-      () => call(appRouter.user.follow, { userId: ben.id }, { context: contextFor(ann) }),
+      () => followUser(ann.context.db, ann.id, ben.id),
       () => followUser(pgDatabase, ann.id, ben.id),
     );
     await compare(
       "follow public again",
-      () => call(appRouter.user.follow, { userId: ben.id }, { context: contextFor(ann) }),
+      () => followUser(ann.context.db, ann.id, ben.id),
       () => followUser(pgDatabase, ann.id, ben.id),
     );
     await compare(
       "unfollow",
-      () => call(appRouter.user.unfollow, { userId: ben.id }, { context: contextFor(ann) }),
+      () => unfollowUser(ann.context.db, ann.id, ben.id),
       () => unfollowUser(pgDatabase, ann.id, ben.id),
     );
 
     await setPrivateBoth(ben.id, true);
     await compare(
       "request a private account",
-      () => call(appRouter.user.follow, { userId: ben.id }, { context: contextFor(ann) }),
+      () => followUser(ann.context.db, ann.id, ben.id),
       () => followUser(pgDatabase, ann.id, ben.id),
     );
     await compare(
       "cancel the request",
-      () =>
-        call(
-          appRouter.user.followRequest.cancel,
-          { targetId: ben.id },
-          { context: contextFor(ann) },
-        ),
+      () => cancelFollowRequest(ann.context.db, ann.id, ben.id),
       () => cancelFollowRequest(pgDatabase, ann.id, ben.id),
     );
     await outcome(() => followUser(pgDatabase, ann.id, ben.id));
     await compare(
       "accept the request",
-      () =>
-        call(
-          appRouter.user.followRequest.accept,
-          { requesterId: ann.id },
-          { context: contextFor(ben) },
-        ),
+      () => acceptRequestAndReport(ben.context.db, { requesterId: ann.id, targetId: ben.id }),
       async () => {
         const followerCount = await acceptFollowRequest(pgDatabase, ann.id, ben.id);
         const [backEdge] = await pgDatabase
@@ -531,12 +527,7 @@ describe("write results and their effects", () => {
     await outcome(() => followUser(pgDatabase, ann.id, ben.id));
     await compare(
       "reject the request",
-      () =>
-        call(
-          appRouter.user.followRequest.reject,
-          { requesterId: ann.id },
-          { context: contextFor(ben) },
-        ),
+      () => rejectFollowRequest(ben.context.db, ben.id, ann.id),
       () => rejectFollowRequest(pgDatabase, ben.id, ann.id),
     );
 
@@ -547,7 +538,7 @@ describe("write results and their effects", () => {
     );
     await compare(
       "follow across a block",
-      () => call(appRouter.user.follow, { userId: ben.id }, { context: contextFor(ann) }),
+      () => followUser(ann.context.db, ann.id, ben.id),
       () => followUser(pgDatabase, ann.id, ben.id),
     );
     await compare(
@@ -558,23 +549,23 @@ describe("write results and their effects", () => {
 
     await compare(
       "follow self",
-      () => call(appRouter.user.follow, { userId: ann.id }, { context: contextFor(ann) }),
+      () => followUser(ann.context.db, ann.id, ann.id),
       () => followUser(pgDatabase, ann.id, ann.id),
     );
     const missing = detId("missing-user");
     await compare(
       "follow unknown",
-      () => call(appRouter.user.follow, { userId: missing }, { context: contextFor(ann) }),
+      () => followUser(ann.context.db, ann.id, missing),
       () => followUser(pgDatabase, ann.id, missing),
     );
     await compare(
       "unfollow unknown",
-      () => call(appRouter.user.unfollow, { userId: missing }, { context: contextFor(ann) }),
+      () => unfollowUser(ann.context.db, ann.id, missing),
       () => unfollowUser(pgDatabase, ann.id, missing),
     );
     await compare(
       "unfollow self",
-      () => call(appRouter.user.unfollow, { userId: ann.id }, { context: contextFor(ann) }),
+      () => unfollowUser(ann.context.db, ann.id, ann.id),
       () => unfollowUser(pgDatabase, ann.id, ann.id),
     );
     await compare(
@@ -617,11 +608,9 @@ describe("database trips per call", () => {
       await runPair(
         "user.byUsername",
         (database) =>
-          call(
-            appRouter.user.byUsername,
-            { username: target.username },
-            { context: { ...contextFor(viewer), db: database } },
-          ).then(() => undefined),
+          getProfileByUsername(database, { username: target.username, viewerId: viewer.id }).then(
+            () => undefined,
+          ),
         async (database) => {
           await getProfileByUsername(database, { username: target.username, viewerId: viewer.id });
         },
@@ -629,11 +618,11 @@ describe("database trips per call", () => {
       await runPair(
         "user.followers",
         (database) =>
-          call(
-            appRouter.user.followers,
-            { username: target.username, limit: 2 },
-            { context: { ...contextFor(viewer), db: database } },
-          ).then(() => undefined),
+          listFollowers(database, {
+            username: target.username,
+            limit: 2,
+            viewerId: viewer.id,
+          }).then(() => undefined),
         async (database) => {
           await listFollowers(database, {
             username: target.username,
@@ -645,11 +634,11 @@ describe("database trips per call", () => {
       await runPair(
         "user.following",
         (database) =>
-          call(
-            appRouter.user.following,
-            { username: target.username, limit: 2 },
-            { context: { ...contextFor(viewer), db: database } },
-          ).then(() => undefined),
+          listFollowing(database, {
+            username: target.username,
+            limit: 2,
+            viewerId: viewer.id,
+          }).then(() => undefined),
         async (database) => {
           await listFollowing(database, {
             username: target.username,
@@ -661,35 +650,27 @@ describe("database trips per call", () => {
       await runPair(
         "followRequest.list",
         (database) =>
-          call(
-            appRouter.user.followRequest.list,
-            { limit: 2 },
-            { context: { ...contextFor(accounts.ivy), db: database } },
-          ).then(() => undefined),
+          listFollowRequests(database, { viewerId: accounts.ivy.id, limit: 2 }).then(
+            () => undefined,
+          ),
         async (database) => {
           await listFollowRequests(database, { viewerId: accounts.ivy.id, limit: 2 });
         },
       );
       await runPair(
         "search.users",
-        (database) =>
-          call(
-            appRouter.search.users,
-            { q: "eq", limit: 2 },
-            { context: { ...contextFor(viewer), db: database } },
-          ).then(() => undefined),
+        async (database) => {
+          await searchUsers(database, { q: "eq", viewerId: viewer.id, limit: 2 });
+        },
         async (database) => {
           await searchUsers(database, { q: "eq", viewerId: viewer.id, limit: 2 });
         },
       );
       await runPair(
         "search.typeahead",
-        (database) =>
-          call(
-            appRouter.search.typeahead,
-            { q: "eq" },
-            { context: { ...contextFor(viewer), db: database } },
-          ).then(() => undefined),
+        async (database) => {
+          await searchTypeahead(database, { q: "eq", viewerId: viewer.id });
+        },
         async (database) => {
           await searchTypeahead(database, { q: "eq", viewerId: viewer.id });
         },
@@ -709,11 +690,7 @@ describe("database trips per call", () => {
       await runPair(
         "user.follow",
         (database) =>
-          call(
-            appRouter.user.follow,
-            { userId: accounts.gina.id },
-            { context: { ...contextFor(accounts.cafe), db: database } },
-          ).then(() => undefined),
+          followUser(database, accounts.cafe.id, accounts.gina.id).then(() => undefined),
         async (database) => {
           await followUser(database, accounts.cafe.id, accounts.gina.id);
         },
@@ -721,11 +698,7 @@ describe("database trips per call", () => {
       await runPair(
         "user.unfollow",
         (database) =>
-          call(
-            appRouter.user.unfollow,
-            { userId: accounts.gina.id },
-            { context: { ...contextFor(accounts.cafe), db: database } },
-          ).then(() => undefined),
+          unfollowUser(database, accounts.cafe.id, accounts.gina.id).then(() => undefined),
         async (database) => {
           await unfollowUser(database, accounts.cafe.id, accounts.gina.id);
         },

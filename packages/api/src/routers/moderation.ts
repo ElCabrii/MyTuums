@@ -1,18 +1,16 @@
-import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import {
-  LINK_CARD_URL_MAX_LENGTH,
-  MODERATION_NOTE_MAX_LENGTH,
-  POST_REPORT_REASONS,
-  SEARCH_QUERY_MAX_LENGTH,
-  SUSPENSION_MAX_SECONDS,
-  SUSPENSION_MIN_SECONDS,
-  USER_REPORT_REASONS,
-} from "../constants.js";
-import { noteInput, queueInput } from "../moderation-inputs.js";
+  linkCardPurgeInput,
+  noteInput,
+  queueInput,
+  reasonInput,
+  reportInput,
+  roleInput,
+  searchUsersInput,
+  suspensionInput,
+  userIdInput,
+} from "../moderation-inputs.js";
 import { RATE_LIMITS } from "../rate-limit.js";
-import { roleAtLeast, roleRank, USER_ROLES } from "../roles.js";
-import { textInput } from "../text-input.js";
 import {
   banUser,
   removePost,
@@ -48,35 +46,6 @@ import {
  * Postgres layer.
  */
 
-const reportInput = z.discriminatedUnion("targetType", [
-  z.object({
-    targetType: z.literal("post"),
-    targetId: z.uuid(),
-    reason: z.enum(POST_REPORT_REASONS),
-  }),
-  z.object({
-    targetType: z.literal("user"),
-    targetId: z.string().min(1),
-    reason: z.enum(USER_REPORT_REASONS),
-  }),
-  z.object({
-    targetType: z.literal("message"),
-    targetId: z.uuid(),
-    reason: z.enum(POST_REPORT_REASONS),
-  }),
-]);
-
-const suspensionInput = z.object({
-  userId: z.string().min(1),
-  reason: textInput(z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH)),
-  durationSeconds: z.number().int().min(SUSPENSION_MIN_SECONDS).max(SUSPENSION_MAX_SECONDS),
-});
-
-const linkCardPurgeInput = z.object({
-  url: z.url({ protocol: /^https?$/ }).max(LINK_CARD_URL_MAX_LENGTH),
-  reason: textInput(z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH)),
-});
-
 export const moderationRouter = {
   ...queueRouter,
   ...appealsRouter,
@@ -97,13 +66,13 @@ export const moderationRouter = {
   /** Blocks a user: severs the follow edge in both directions, silently. */
   block: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.block))
-    .input(z.object({ userId: z.string().min(1) }))
+    .input(z.object({ userId: userIdInput }))
     .handler(({ input, context }) => blockUser(context.db, context.user.id, input.userId)),
 
   /** Unblocks a user. Silent and idempotent, like the block. */
   unblock: guardedProtectedProcedure
     .use(rateLimit(RATE_LIMITS.block))
-    .input(z.object({ userId: z.string().min(1) }))
+    .input(z.object({ userId: userIdInput }))
     .handler(({ input, context }) => unblockUser(context.db, context.user.id, input.userId)),
 
   /** The viewer's blocked users, newest block first. */
@@ -114,12 +83,7 @@ export const moderationRouter = {
   /** Removes a post: tombstone, report stamps, audit row, then the email. */
   removePost: guardedModeratorProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
-    .input(
-      z.object({
-        postId: z.uuid(),
-        reason: textInput(z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH)),
-      }),
-    )
+    .input(z.object({ postId: z.uuid(), reason: reasonInput }))
     .handler(async ({ input, context }) => {
       await removePost(context, {
         postId: input.postId,
@@ -175,12 +139,7 @@ export const moderationRouter = {
   /** Bans a user permanently — a suspension without an expiry. Staff+ gate. */
   banUser: guardedStaffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
-    .input(
-      z.object({
-        userId: z.string().min(1),
-        reason: textInput(z.string().trim().min(1).max(MODERATION_NOTE_MAX_LENGTH)),
-      }),
-    )
+    .input(z.object({ userId: userIdInput, reason: reasonInput }))
     .handler(async ({ input, context }) => {
       await banUser(context, {
         userId: input.userId,
@@ -194,7 +153,7 @@ export const moderationRouter = {
   /** Unbans or unsuspends a user; the rank guard lives in the effect. */
   unbanUser: guardedStaffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
-    .input(z.object({ userId: z.string().min(1), note: noteInput }))
+    .input(z.object({ userId: userIdInput, note: noteInput }))
     .handler(async ({ input, context }) => {
       await unbanUser(context, {
         userId: input.userId,
@@ -208,14 +167,8 @@ export const moderationRouter = {
   /** Changes a user's role; granting staff or admin stays admin-only. */
   setRole: guardedStaffProcedure
     .use(rateLimit(RATE_LIMITS.moderate))
-    .input(z.object({ userId: z.string().min(1), role: z.enum(USER_ROLES) }))
+    .input(z.object({ userId: userIdInput, role: roleInput }))
     .handler(async ({ input, context }) => {
-      if (
-        roleRank(input.role) >= roleRank("staff") &&
-        !roleAtLeast(context.user.role ?? "user", "admin")
-      ) {
-        throw new ORPCError("FORBIDDEN");
-      }
       await setRole(context, {
         userId: input.userId,
         actorId: context.user.id,
@@ -233,7 +186,7 @@ export const moderationRouter = {
   /** Finds accounts by handle or name for staff, banned accounts included. */
   searchUsers: staffProcedure
     .use(rateLimit(RATE_LIMITS.search))
-    .input(z.object({ q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH) }))
+    .input(searchUsersInput)
     .handler(({ input, context }) => searchModerationUsers(context.db, input.q, context.user.id)),
 
   /** The audit log: every moderation action, newest first, keyset-paginated. */

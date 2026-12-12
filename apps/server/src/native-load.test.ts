@@ -30,7 +30,7 @@ function mixed(index: number, base: Awaited<ReturnType<typeof createPgWorker>>, 
       return base.fetchOrigin("https://refused.example/");
     default: {
       const body = JSON.stringify({ json: {} });
-      return base.fetch("/rpc/me", {
+      return base.fetch("/rpc/message/unreadCount", {
         method: "POST",
         headers: {
           "content-type": "application/json",

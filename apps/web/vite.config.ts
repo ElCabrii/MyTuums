@@ -160,6 +160,14 @@ export default defineConfig({
         target: rpcTarget,
         changeOrigin: true,
       },
+      // The REST surface (plan 004). Same-origin in production; in dev the
+      // server's cross-origin write check compares the browser's Origin
+      // (`http://localhost:5173`) with its local WEB_ORIGIN, so the proxy must
+      // pass the request through with that Origin intact.
+      "/api/v1": {
+        target: rpcTarget,
+        changeOrigin: true,
+      },
       // Stored media. Paths are kept relative (`/media/<key>`), so the browser
       // requests them here with its session cookie; the local Worker
       // authorizes each key for that viewer and streams the bytes from its R2

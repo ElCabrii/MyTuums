@@ -11,22 +11,19 @@ import { authClient } from "@/lib/auth-client";
 import { createDisplayVariant } from "@/lib/media";
 import { ProfileSection } from "@/components/settings/profile-section";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestClient, installTestOrpc, orpc, type SearchTypeahead } from "@/lib/orpc";
+import type { SearchTypeahead } from "@/lib/orpc";
+import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
 import { installTestDisplayVariant } from "@/lib/media";
+import { installTestRestFetch } from "@/api/rest-client";
 
-const fakeClient = {
-  user: {
-    uploadImage: vi.fn(() => Promise.resolve()),
-    removeImage: vi.fn(() => Promise.resolve()),
-  },
-  search: {
-    typeahead: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
-installTestClient(fakeClient);
+const uploadImage = vi.fn(() =>
+  Promise.resolve({ kind: "avatar", url: "/media/a.webp", originalUrl: "/media/a.orig.webp" }),
+);
+const removeImage = vi.fn(() => Promise.resolve({ kind: "avatar", url: null }));
+const restFetch = vi.fn((_url: string, init?: RequestInit) =>
+  init?.method === "PUT" ? uploadImage() : removeImage(),
+);
+installTestRestFetch(restFetch);
 installTestDisplayVariant(vi.fn((file: File) => Promise.resolve(file)));
 
 const originalCreateImageBitmap = globalThis.createImageBitmap;
@@ -158,9 +155,8 @@ describe("ProfileSection", () => {
       games: [],
       posts: [],
     };
-    fakeClient.search.typeahead.mockResolvedValue(payload);
     const { queryClient } = await renderWithProviders(<ProfileSection />, { signedInAs: true });
-    queryClient.setQueryData(orpc.search.typeahead.queryKey({ input: { q: "al" } }), payload);
+    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
 
     const bio = screen.getByLabelText(m.auth_field_bio());
     fireEvent.change(bio, { target: { value: "@al", selectionStart: 3, selectionEnd: 3 } });
@@ -191,21 +187,25 @@ describe("ProfileSection", () => {
     const banner = new File(["banner"], "banner.jpg", { type: "image/jpeg" });
 
     await pickAndApply(user, m.settings_avatar_label(), avatar);
-    await waitFor(() =>
-      expect(fakeClient.user.uploadImage).toHaveBeenCalledWith({
-        kind: "avatar",
-        original: avatar,
-        display,
-      }),
-    );
+    await waitFor(() => expect(uploadImage).toHaveBeenCalledTimes(1));
+    const [avatarUrl, avatarInit] = restFetch.mock.calls.at(-1)!;
+    expect(avatarUrl).toContain("/api/v1/me/images/avatar");
+    expect(avatarInit?.method).toBe("PUT");
+    // SAFETY: the component sends the two files as a FormData PUT body.
+    const avatarBody = avatarInit?.body as FormData;
+    expect(avatarBody).toBeInstanceOf(FormData);
+    expect(avatarBody.get("original")).toBe(avatar);
+    expect(avatarBody.get("display")).toBe(display);
+
     await pickAndApply(user, m.settings_banner_label(), banner);
-    await waitFor(() =>
-      expect(fakeClient.user.uploadImage).toHaveBeenCalledWith({
-        kind: "banner",
-        original: banner,
-        display,
-      }),
-    );
+    await waitFor(() => expect(uploadImage).toHaveBeenCalledTimes(2));
+    const [bannerUrl, bannerInit] = restFetch.mock.calls.at(-1)!;
+    expect(bannerUrl).toContain("/api/v1/me/images/banner");
+    expect(bannerInit?.method).toBe("PUT");
+    // SAFETY: the component sends the two files as a FormData PUT body.
+    const bannerBody = bannerInit?.body as FormData;
+    expect(bannerBody.get("original")).toBe(banner);
+    expect(bannerBody.get("display")).toBe(display);
 
     // The crop the editor committed is what the display variant was baked
     // from — this is the whole of issue #151's persistence story, since the
@@ -226,10 +226,12 @@ describe("ProfileSection", () => {
         name: m.settings_image_remove_label({ label: m.settings_banner_label() }),
       }),
     );
-    await waitFor(() => {
-      expect(fakeClient.user.removeImage).toHaveBeenCalledWith({ kind: "avatar" });
-      expect(fakeClient.user.removeImage).toHaveBeenCalledWith({ kind: "banner" });
-    });
+    await waitFor(() => expect(removeImage).toHaveBeenCalledTimes(2));
+    const removals = restFetch.mock.calls.filter(([, init]) => init?.method === "DELETE");
+    expect(removals.map(([url]) => url)).toEqual([
+      expect.stringContaining("/api/v1/me/images/avatar"),
+      expect.stringContaining("/api/v1/me/images/banner"),
+    ]);
   });
 
   it("refuses a file the server would reject without opening the crop editor", async () => {
@@ -253,7 +255,7 @@ describe("ProfileSection", () => {
     expect(
       screen.queryByRole("button", { name: m.settings_image_crop_apply() }),
     ).not.toBeInTheDocument();
-    expect(fakeClient.user.uploadImage).not.toHaveBeenCalled();
+    expect(uploadImage).not.toHaveBeenCalled();
   });
 
   it("refuses a decompression bomb before the editor can decode it", async () => {

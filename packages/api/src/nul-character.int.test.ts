@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { call } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
-import { closeDb } from "./testing/runtime.js";
+import { closeDb, db } from "./testing/runtime.js";
+import { listGames } from "./games.js";
 import { appRouter } from "./router.js";
+import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import {
   anonContext,
   contextFor,
@@ -114,21 +116,27 @@ describe("the NUL character in free text", () => {
     const viewer = await createTestUser();
     const query = "seed\u0000post";
 
-    await expect(
-      call(appRouter.search.typeahead, { q: query }, { context: contextFor(viewer) }),
-    ).resolves.toEqual({ users: [], games: [], posts: [] });
-    await expect(
-      call(appRouter.search.users, { q: query }, { context: contextFor(viewer) }),
-    ).resolves.toEqual({ items: [], nextCursor: null });
-    await expect(
-      call(appRouter.search.posts, { q: query }, { context: contextFor(viewer) }),
-    ).resolves.toEqual({ items: [], nextCursor: null, gameMentions: {} });
+    await expect(searchTypeahead(db, { q: query, viewerId: viewer.id })).resolves.toEqual({
+      users: [],
+      games: [],
+      posts: [],
+    });
+    await expect(searchUsers(db, { q: query, viewerId: viewer.id })).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    await expect(searchPosts(db, { q: query, viewerId: viewer.id })).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+      gameMentions: {},
+    });
     await expect(
       call(appRouter.post.list, { q: query }, { context: contextFor(viewer) }),
     ).resolves.toMatchObject({ items: [], nextCursor: null });
-    await expect(
-      call(appRouter.game.list, { q: query }, { context: contextFor(viewer) }),
-    ).resolves.toEqual({ items: [], nextCursor: null });
+    await expect(listGames(db, { sort: "popularity", q: query, limit: 20 })).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
 
     const moderatorAccount = await createTestUser();
     await setUserRole(moderatorAccount.id, "staff");

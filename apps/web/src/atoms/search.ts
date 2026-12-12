@@ -2,7 +2,9 @@ import { atom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithInfiniteQuery, atomWithQuery } from "jotai-tanstack-query";
 import { keepPreviousData } from "@tanstack/react-query";
-import { orpc, retryUnlessClientError, type SearchTypeahead } from "@/lib/orpc";
+import { retryUnlessClientError, type SearchTypeahead } from "@/lib/orpc";
+import { getApiV1SearchTypeahead, getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
+import { hydrateSearchTypeahead } from "@/api/rest-dates";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { searchPostsQueryOptions, searchUsersQueryOptions } from "@/lib/query-definitions";
 
@@ -54,21 +56,12 @@ export const resetSearchAtomsAtom = atom(null, (_get, set) => {
 /** The query options shared by the header and composer mention lookups. */
 export function typeaheadQueryOptions(q: string) {
   const normalized = q.trim();
-  if (!normalized) {
-    // Keep the disabled atom safe for small component tests and signed-out
-    // chrome that do not install the full search client. Calling into oRPC to
-    // build an unused query would still dereference `search.typeahead` before
-    // TanStack Query has a chance to honour `enabled: false`.
-    return {
-      queryKey: ["search.typeahead", "disabled"],
-      queryFn: (): Promise<SearchTypeahead> => Promise.resolve({ users: [], games: [], posts: [] }),
-      enabled: false,
-      retry: false,
-    };
-  }
-
   return {
-    ...orpc.search.typeahead.queryOptions({ input: { q: normalized } }),
+    queryKey: getGetApiV1SearchTypeaheadQueryKey({ q: normalized }),
+    queryFn: ({ signal }: { signal: AbortSignal }): Promise<SearchTypeahead> =>
+      getApiV1SearchTypeahead({ q: normalized }, { signal }).then(hydrateSearchTypeahead),
+    // An empty query keeps the atom disabled; a generated fetch is safe to
+    // build without a client, so the disabled branch needs no special key.
     enabled: normalized.length > 0,
     retry: retryUnlessClientError,
     // Every debounced keystroke lands on a fresh query key; without the

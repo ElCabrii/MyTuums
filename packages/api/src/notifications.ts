@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
@@ -14,6 +14,7 @@ import {
   NOTIFICATION_PAGE_SIZE,
   NOTIFICATION_PAGE_SIZE_MAX,
   CURSOR_MAX_ENCODED_LENGTH,
+  NOTIFICATION_TYPES,
 } from "./constants.js";
 import { createCursorCodec } from "./cursor.js";
 import { keysetPage } from "./pagination.js";
@@ -51,16 +52,7 @@ const listInput = z.object({
   limit: z.number().int().min(1).max(NOTIFICATION_PAGE_SIZE_MAX).default(NOTIFICATION_PAGE_SIZE),
 });
 
-export const NOTIFICATION_TYPES = [
-  "like",
-  "reply",
-  "repost",
-  "quote",
-  "follow",
-  "follow_request",
-  "moderation",
-  "video_failed",
-] as const;
+export { NOTIFICATION_TYPES };
 
 /** One of the eight notification type codes. */
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -197,7 +189,7 @@ export async function deleteNotification(
     .delete(notification)
     .where(and(eq(notification.id, id), eq(notification.recipientId, viewerId)))
     .returning({ id: notification.id });
-  if (deleted.length === 0) throw new ORPCError("NOT_FOUND");
+  if (deleted.length === 0) throw new AppError("NOT_FOUND");
   return { success: true as const, id };
 }
 

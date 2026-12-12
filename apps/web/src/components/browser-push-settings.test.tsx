@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { installTestClient } from "@/lib/orpc";
+import { installTestRestFetch } from "@/api/rest-client";
 import { renderWithProviders } from "@/test/render";
 import { BrowserPushSettings } from "./browser-push-settings";
 import { m } from "@/paraglide/messages.js";
@@ -14,18 +14,15 @@ let browserSubscription: {
   unsubscribe: () => Promise<boolean>;
   options: { applicationServerKey: ArrayBuffer };
 } | null;
-const fakeClient = {
-  push: {
-    status: vi.fn(() => Promise.resolve({ publicKey, endpoint: serverEndpoint })),
-    subscribe: vi.fn(() => {
-      serverEndpoint = endpoint;
-      return Promise.resolve({ enabled: true });
-    }),
-    unsubscribe: vi.fn(() => {
-      serverEndpoint = null;
-      return Promise.resolve({ enabled: false });
-    }),
-  },
+// Push is REST now (plan 005 step 3): the transport seam answers
+// GET/PUT/DELETE /api/v1/push/subscription.
+const pushApi = {
+  status: vi.fn<() => Promise<{ publicKey: string; endpoint: string | null }>>(),
+  subscribe:
+    vi.fn<
+      (body: { endpoint: string; applicationServerKey: string }) => Promise<{ enabled: true }>
+    >(),
+  unsubscribe: vi.fn<() => Promise<{ enabled: false }>>(),
 };
 const notificationApi = {
   permission: "default",
@@ -59,7 +56,26 @@ beforeEach(() => {
   serverEndpoint = null;
   browserSubscription = null;
   notificationApi.permission = "default";
-  installTestClient(fakeClient);
+  pushApi.status.mockImplementation(() => Promise.resolve({ publicKey, endpoint: serverEndpoint }));
+  pushApi.subscribe.mockImplementation((body) => {
+    serverEndpoint = body.endpoint;
+    return Promise.resolve({ enabled: true });
+  });
+  pushApi.unsubscribe.mockImplementation(() => {
+    serverEndpoint = null;
+    return Promise.resolve({ enabled: false });
+  });
+  installTestRestFetch((url: string, options: RequestInit = {}) => {
+    if (url !== "/api/v1/push/subscription") throw new Error(`Unexpected request ${url}`);
+    const method = options.method ?? "GET";
+    if (method === "PUT")
+      return pushApi.subscribe(
+        // SAFETY: the generated operation always sends JSON.stringify's string.
+        JSON.parse(options.body as string) as { endpoint: string; applicationServerKey: string },
+      );
+    if (method === "DELETE") return pushApi.unsubscribe();
+    return pushApi.status();
+  });
   vi.stubGlobal("isSecureContext", true);
   vi.stubGlobal("PushManager", class {});
   vi.stubGlobal("Notification", notificationApi);
@@ -81,7 +97,7 @@ it("only requests permission on opt-in and turns delivery off for this browser",
   expect(notificationApi.requestPermission).not.toHaveBeenCalled();
   await user.click(enable);
   const disable = await screen.findByRole("button", { name: m.push_disable() });
-  expect(fakeClient.push.subscribe).toHaveBeenCalledWith({
+  expect(pushApi.subscribe).toHaveBeenCalledWith({
     endpoint,
     applicationServerKey: publicKey,
   });
@@ -109,7 +125,7 @@ it("guides unsupported browsers without offering a broken toggle", async () => {
 });
 
 it("keeps enable available after subscription persistence fails", async () => {
-  fakeClient.push.subscribe.mockRejectedValueOnce(new Error("offline"));
+  pushApi.subscribe.mockRejectedValueOnce(new Error("offline"));
   const user = userEvent.setup();
   await renderWithProviders(<BrowserPushSettings />, { signedInAs: true });
   const enable = screen.getByRole("button", { name: m.push_enable() });

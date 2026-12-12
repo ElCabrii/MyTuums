@@ -54,14 +54,7 @@ describe("the central NUL input check", () => {
   });
 
   it("names exactly the procedures that keep D1's no-match answer for a NUL query", () => {
-    expect(NUL_QUERY_PROCEDURES).toEqual([
-      "search.typeahead",
-      "search.users",
-      "search.posts",
-      "post.list",
-      "game.list",
-      "moderation.searchUsers",
-    ]);
+    expect(NUL_QUERY_PROCEDURES).toEqual(["post.list", "moderation.searchUsers"]);
   });
 
   it("refuses a NUL on every base", async () => {
@@ -71,8 +64,8 @@ describe("the central NUL input check", () => {
     const moderator = await freshSessionFor(moderatorAccount);
     const cases = [
       [appRouter.moderation.appealOpen, { token: "a".repeat(40), reason: NUL }, anonContext],
-      [appRouter.user.follow, { userId: NUL }, contextFor(member)],
-      [appRouter.game.bySlug, { slug: NUL }, anonContext],
+      [appRouter.post.create, { content: NUL }, contextFor(member)],
+      [appRouter.post.thread, { postId: NUL }, anonContext],
       [
         appRouter.moderation.removePost,
         { postId: crypto.randomUUID(), reason: NUL },

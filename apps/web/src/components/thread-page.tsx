@@ -1,6 +1,6 @@
 import { getRouteApi, Link, useLocation } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 import { AlertCircle, ArrowLeft, FileQuestion, MoreHorizontal } from "lucide-react";
 import { THREAD_ANCESTOR_MAX } from "@my-tuums/api/constants";
 import { Button } from "@/components/ui/button";
@@ -90,7 +90,7 @@ export function ThreadPage() {
     // offers a "Try again" that can never succeed. This is the same 4xx
     // boundary `retryUnlessClientError` uses to decide not to retry.
     const unreachable =
-      threadQuery.error instanceof ORPCError &&
+      threadQuery.error instanceof RestApiError &&
       threadQuery.error.status >= 400 &&
       threadQuery.error.status < 500;
 

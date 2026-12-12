@@ -32,6 +32,10 @@
       "types": "./src/distributed-rate-limit.ts",
       "default": "./src/distributed-rate-limit.ts"
     },
+    "./errors": {
+      "types": "./src/errors.ts",
+      "default": "./src/errors.ts"
+    },
     "./games-fixture": {
       "types": "./src/games-fixture.ts",
       "default": "./src/games-fixture.ts"
@@ -80,6 +84,18 @@
       "types": "./src/rate-limit.ts",
       "default": "./src/rate-limit.ts"
     },
+    "./rest/contract": {
+      "types": "./src/rest/contract.ts",
+      "default": "./src/rest/contract.ts"
+    },
+    "./rest/csrf": {
+      "types": "./src/rest/csrf.ts",
+      "default": "./src/rest/csrf.ts"
+    },
+    "./rest/server": {
+      "types": "./src/rest/server.ts",
+      "default": "./src/rest/server.ts"
+    },
     "./roles": {
       "types": "./src/roles.ts",
       "default": "./src/roles.ts"
@@ -100,13 +116,17 @@
     "games:seed": "tsx scripts/seed-games.ts",
     "games:add": "tsx scripts/add-game.ts",
     "generate:case-folding": "tsx scripts/generate-case-folding.ts",
-    "generate:search-folding": "tsx scripts/generate-search-folding.ts"
+    "generate:search-folding": "tsx scripts/generate-search-folding.ts",
+    "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "openapi:check": "tsx scripts/generate-openapi.ts --check"
   },
   "dependencies": {
+    "@hono/zod-openapi": "1.6.3",
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
     "@orpc/server": "^1.5.0",
     "drizzle-orm": "^0.45.2",
+    "hono": "4.13.22",
     "undici": "^7.30.1",
     "zod": "catalog:"
   },

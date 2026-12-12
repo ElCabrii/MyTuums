@@ -22,6 +22,7 @@ import { reconcileMedia } from "./reconcile-media.js";
 import type { Context } from "./context.js";
 import { deletePost } from "./post-mutations.js";
 import { appRouter } from "./router.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeEach(truncateAll);
 afterAll(closeDb);
@@ -274,7 +275,7 @@ it("the daily inventory keeps every committed media object and deletes only orph
 
   // 3. A message image and a voice note, through the real procedure.
   const recipient = await createTestUser();
-  await call(appRouter.user.follow, { userId: owner.id }, { context: contextFor(recipient) });
+  await followUser(recipient.context.db, recipient.id, owner.id);
   await call(
     appRouter.message.send,
     {

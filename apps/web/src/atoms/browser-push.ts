@@ -6,7 +6,11 @@ import {
   decodePushKey,
   supportsBrowserPush,
 } from "@/lib/browser-push";
-import { client } from "@/lib/orpc";
+import {
+  deleteApiV1PushSubscription,
+  getApiV1PushSubscription,
+  putApiV1PushSubscription,
+} from "@/api/generated/api";
 
 const queryKey = ["browser-push"];
 
@@ -18,7 +22,7 @@ export const browserPushAtom = atomWithQuery((get) => ({
       return { supported: false, enabled: false, permission: "default", publicKey: null } as const;
     const [registration, configuration] = await Promise.all([
       browserPushRegistration(),
-      client.push.status({}, { signal }),
+      getApiV1PushSubscription({ signal }),
     ]);
     const subscription = await registration?.pushManager.getSubscription();
     return {
@@ -42,7 +46,7 @@ export const toggleBrowserPushAtom = atomWithMutation((get) => ({
     if (!registration?.active) throw new Error("Service worker unavailable.");
     let subscription = await registration.pushManager.getSubscription();
     if (!enable) {
-      await client.push.unsubscribe({});
+      await deleteApiV1PushSubscription();
       await subscription?.unsubscribe();
       for (const notification of await registration.getNotifications({ tag: "mytuums-inbox" }))
         notification.close();
@@ -65,7 +69,7 @@ export const toggleBrowserPushAtom = atomWithMutation((get) => ({
       userVisibleOnly: true,
       applicationServerKey,
     });
-    await client.push.subscribe({
+    await putApiV1PushSubscription({
       endpoint: subscription.endpoint,
       applicationServerKey: publicKey,
     });

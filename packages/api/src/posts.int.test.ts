@@ -1,4 +1,4 @@
-import { closeDb } from "./testing/runtime.js";
+import { closeDb, db } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 import { call } from "@orpc/server";
 import { and, desc, eq, isNull } from "drizzle-orm";
@@ -17,6 +17,7 @@ import type { Context } from "./context.js";
 import { readMediaReferences } from "./media-intents.js";
 import { reconcileMedia } from "./reconcile-media.js";
 import { appRouter } from "./router.js";
+import { searchPosts } from "./search.js";
 import {
   anonContext,
   contextFor,
@@ -28,6 +29,7 @@ import {
   testStorageObjects,
   truncateAll,
 } from "./testing/harness.js";
+import { followUser } from "./follow-lifecycle.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -524,7 +526,7 @@ describe("post.delete", () => {
       expect(feed.items.some((item) => item.id === target.id)).toBe(false);
     }
 
-    await call(appRouter.user.follow, { userId: author.id }, { context: contextFor(viewer) });
+    await followUser(viewer.context.db, viewer.id, author.id);
     const following = await call(
       appRouter.post.list,
       { feed: "following" },
@@ -823,11 +825,7 @@ describe("post.edit", () => {
 
     // Search matches the raw `content` column, so the edited text is what it
     // finds; the thread carries the same row.
-    const search = await call(
-      appRouter.search.posts,
-      { q: "zebra" },
-      { context: contextFor(viewer) },
-    );
+    const search = await searchPosts(db, { q: "zebra", viewerId: viewer.id });
     expect(search.items.some((p) => p.id === older.id)).toBe(true);
     const thread = await call(
       appRouter.post.thread,
@@ -1563,7 +1561,7 @@ describe("post.list", () => {
     const followed = await createTestUser();
     const stranger = await createTestUser();
 
-    await call(appRouter.user.follow, { userId: followed.id }, { context: contextFor(viewer) });
+    await followUser(viewer.context.db, viewer.id, followed.id);
 
     const [ownPost] = await seedPosts(viewer.id, 1);
     const [followedPost] = await seedPosts(followed.id, 1);

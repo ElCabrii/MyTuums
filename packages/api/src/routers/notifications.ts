@@ -14,7 +14,8 @@ import {
 } from "../notifications.js";
 import { guardedProtectedProcedure, rateLimit } from "../procedures.js";
 
-/** The notification procedure group on Postgres: list, badge, read, delete. */
+// shortcut: legacy oRPC bridge for pre-REST tabs, remove once production tabs are on the REST bundle
+/** Compatibility procedures for the production bundle predating REST. */
 export const notificationRouter = {
   /** Pages the caller's notifications, newest first. */
   list: guardedProtectedProcedure

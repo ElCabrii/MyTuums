@@ -201,7 +201,7 @@ menu; the navigation bar has no standalone theme button.
 - Follows are the same shape: `follow` / `unfollow`, with follower and
   following lists. A private account (issue #328, toggled in settings) does
   not gain followers directly — `follow` creates a pending `follow_request`
-  instead, the owner is notified, and `followRequest.accept` converts it into
+  instead, the owner is notified, and accepting the request converts it into
   the edge (rejecting or cancelling deletes it). The profile button reads
   Follow / Requested / Following from `viewerIsFollowing` + `hasRequested`.
 - The home feeds start with ranked recommendations. **For you** (everyone),
@@ -468,7 +468,7 @@ one dependency-free module shared by server and browser
 (`@my-tuums/api/badges`).
 
 - **Follower tiers** (`popular` >1k, `rising_star` >10k, `star` >100k,
-  `superstar` >1M, `supernova` >10M followers): stamped inside `user.follow`'s
+  `superstar` >1M, `supernova` >10M followers): stamped inside the follow write's
   transaction by the follow that first passes the threshold, raised to the
   next tier by whichever follow passes it, and kept even if followers unfollow
   and the count recedes.

@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { and, desc, eq, not, sql, type AnyColumn } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { follow, followRequest, user, userBadge } from "@my-tuums/db/schema";
@@ -95,7 +95,7 @@ const usernameInput = z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MA
 function parseUsername(raw: string): string {
   const result = usernameInput.safeParse(raw);
   if (!result.success) {
-    throw new ORPCError("BAD_REQUEST", { message: "Invalid username." });
+    throw new AppError("BAD_REQUEST", { message: "Invalid username." });
   }
   return result.data;
 }
@@ -111,7 +111,7 @@ async function resolveGraphTarget(
     .where(and(eq(user.username, normalizeUsername(username)), not(invisibleUser(viewerId))))
     .limit(1);
 
-  if (!found) throw new ORPCError("NOT_FOUND", { message: "No such user." });
+  if (!found) throw new AppError("NOT_FOUND", { message: "No such user." });
   return found;
 }
 
@@ -165,7 +165,7 @@ export async function getProfileByUsername(
     .where(and(eq(user.username, normalizeUsername(parsed)), not(invisibleUser(args.viewerId))))
     .limit(1);
 
-  if (!found) throw new ORPCError("NOT_FOUND", { message: "No such user." });
+  if (!found) throw new AppError("NOT_FOUND", { message: "No such user." });
 
   const { stampedBadges: stamped, ...profile } = found;
 

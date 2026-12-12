@@ -1,10 +1,9 @@
 import { closeDb, db } from "./testing/runtime.js";
-import { call } from "@orpc/server";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
-import { appRouter } from "./router.js";
-import { anonContext, contextFor, createTestUser, truncateAll } from "./testing/harness.js";
+import { getGameBySlug, listGames, setGameFavorite } from "./games.js";
+import { createTestUser, truncateAll } from "./testing/harness.js";
 
 /**
  * The public game directory's reads (issue #314, stage 2), against the real
@@ -69,11 +68,7 @@ async function walkAll(
   let cursor: string | undefined;
   let pages = 0;
   do {
-    const page = await call(
-      appRouter.game.list,
-      { sort, limit: 2, cursor },
-      { context: anonContext },
-    );
+    const page = await listGames(db, { sort, limit: 2, cursor });
     seen.push(...page.items.map((item) => item.igdbId));
     cursor = page.nextCursor ?? undefined;
     pages += 1;
@@ -82,9 +77,10 @@ async function walkAll(
   return seen;
 }
 
-describe("game.bySlug", () => {
+describe("the game page read", () => {
   it("returns exactly the game page's projection — widening it must fail here first", async () => {
-    const result = await call(appRouter.game.bySlug, { slug: "game-2" }, { context: anonContext });
+    const result = await getGameBySlug(db, { slug: "game-2", locale: "en", viewerId: null });
+    if (!result) throw new Error("seeded game missing");
 
     expect(Object.keys(result).sort()).toEqual(
       [
@@ -104,33 +100,30 @@ describe("game.bySlug", () => {
     expect(result).toMatchObject({ slug: "game-2", name: "Alpha", firstReleaseYear: 1999 });
   });
 
-  it("answers NOT_FOUND for an unknown slug — anonymous caller, no session demanded", async () => {
-    await expect(
-      call(appRouter.game.bySlug, { slug: "no-such-game" }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  it("answers null for an unknown slug — anonymous caller, no session demanded", async () => {
+    expect(
+      await getGameBySlug(db, { slug: "no-such-game", locale: "en", viewerId: null }),
+    ).toBeNull();
   });
 
   it("answers the favorite read model per viewer, with a public count", async () => {
     const [favoriter, other] = await Promise.all([createTestUser(), createTestUser()]);
-    // Write through the procedure: the count is denormalized on the row, so
+    // Write through the service: the count is denormalized on the row, so
     // a direct insert would not move it.
-    await call(appRouter.game.favorite, { slug: "game-2" }, { context: contextFor(favoriter) });
+    await setGameFavorite(db, "game-2", favoriter.id, true);
 
-    const asFavoriter = await call(
-      appRouter.game.bySlug,
-      { slug: "game-2" },
-      { context: contextFor(favoriter) },
-    );
-    const asOther = await call(
-      appRouter.game.bySlug,
-      { slug: "game-2" },
-      { context: contextFor(other) },
-    );
-    const asAnonymous = await call(
-      appRouter.game.bySlug,
-      { slug: "game-2" },
-      { context: anonContext },
-    );
+    const asFavoriter = await getGameBySlug(db, {
+      slug: "game-2",
+      locale: "en",
+      viewerId: favoriter.id,
+    });
+    const asOther = await getGameBySlug(db, { slug: "game-2", locale: "en", viewerId: other.id });
+    const asAnonymous = await getGameBySlug(db, {
+      slug: "game-2",
+      locale: "en",
+      viewerId: null,
+    });
+    if (!asFavoriter || !asOther || !asAnonymous) throw new Error("seeded game missing");
 
     expect(asFavoriter.viewerHasFavoritedGame).toBe(true);
     expect(asOther.viewerHasFavoritedGame).toBe(false);
@@ -142,7 +135,7 @@ describe("game.bySlug", () => {
   });
 });
 
-describe("game.list", () => {
+describe("the game list", () => {
   it("walks each sort's own total order exactly once — ties by id, nulls at the end", async () => {
     // (rank, id) ASC, unranked last: Alpha(1), Midway(2), Zelda(3, id 1),
     // Omega(3, id 7), Delta(4), Gamma(5), Beta(null).
@@ -212,11 +205,7 @@ describe("game.list", () => {
       now,
     );
 
-    const page = await call(
-      appRouter.game.list,
-      { sort: "upcoming", limit: 50 },
-      { context: anonContext },
-    );
+    const page = await listGames(db, { sort: "upcoming", limit: 50 });
     const slugs = page.items.map((item) => item.slug);
     // TBA (900 hypes) leads dated-future (500); the released row's 9999
     // hypes buy it nothing — unreleased-only means unreleased-only.
@@ -227,24 +216,20 @@ describe("game.list", () => {
   });
 
   it("refuses a cursor minted under a different sort as malformed", async () => {
-    const firstPage = await call(
-      appRouter.game.list,
-      { sort: "popularity", limit: 2 },
-      { context: anonContext },
-    );
+    const firstPage = await listGames(db, { sort: "popularity", limit: 2 });
     expect(firstPage.nextCursor).toBeTruthy();
 
     await expect(
-      call(
-        appRouter.game.list,
-        { sort: "name", limit: 2, cursor: firstPage.nextCursor ?? undefined },
-        { context: anonContext },
-      ),
+      listGames(db, {
+        sort: "name",
+        limit: 2,
+        cursor: firstPage.nextCursor ?? undefined,
+      }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("serves an anonymous caller — the public directory's whole point", async () => {
-    const page = await call(appRouter.game.list, { limit: 3 }, { context: anonContext });
+    const page = await listGames(db, { sort: "popularity", limit: 3 });
     expect(page.items).toHaveLength(3);
     expect(page.nextCursor).toBeTruthy();
   });
@@ -287,24 +272,20 @@ describe("game.list", () => {
       now,
     );
 
-    const byName = await call(appRouter.game.list, { q: "world" }, { context: anonContext });
+    const byName = await listGames(db, { sort: "popularity", q: "world", limit: 20 });
     expect(byName.items.map((item) => item.slug)).toEqual(["unrelated", "world-at-war"]);
 
     // The hashtag-key half: `worldofwarcraft` finds the game whose NAME does
     // not match at all.
-    const byKey = await call(
-      appRouter.game.list,
-      { q: "worldofwarcraft" },
-      { context: anonContext },
-    );
+    const byKey = await listGames(db, {
+      sort: "popularity",
+      q: "worldofwarcraft",
+      limit: 20,
+    });
     expect(byKey.items.map((item) => item.slug)).toEqual(["unrelated"]);
 
     // A query over a different sort keeps that sort's order.
-    const sorted = await call(
-      appRouter.game.list,
-      { q: "world", sort: "name" },
-      { context: anonContext },
-    );
+    const sorted = await listGames(db, { sort: "name", q: "world", limit: 20 });
     expect(sorted.items.map((item) => item.slug)).toEqual(["unrelated", "world-at-war"]);
   });
 });

@@ -2,53 +2,43 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
+import { installTestRestFetch } from "@/api/rest-client";
 
+// The follow/unfollow calls are REST now: the fake transport routes by method
+// to the two mocks the tests drive.
 const fakeClient = {
-  user: {
-    follow: vi.fn(),
-    unfollow: vi.fn(),
-    byUsername: vi.fn(),
-    followers: vi.fn(),
-    following: vi.fn(),
-  },
-  post: { list: vi.fn() },
-  // The follow-cache sweep now also walks `orpc.search.users.key()`, so a
-  // missing group here throws inside every follow mutation — mirroring the
-  // `search` group like.test.ts already carries.
-  search: { typeahead: vi.fn(), users: vi.fn(), posts: vi.fn() },
+  follow: vi.fn<() => Promise<FollowResult>>(),
+  unfollow: vi.fn<() => Promise<FollowResult>>(),
 };
 
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+installTestRestFetch((_url: string, init?: RequestInit) =>
+  init?.method === "PUT" ? fakeClient.follow() : fakeClient.unfollow(),
+);
 
-// The fake client is module-scoped and shared across tests; reset every mock
+// The fakes are module-scoped and shared across tests; reset every mock
 // before each test so an implementation set by one test can't leak into the
 // next (order-independence).
 beforeEach(() => {
-  fakeClient.user.follow.mockReset();
-  fakeClient.user.unfollow.mockReset();
-  fakeClient.user.byUsername.mockReset();
-  fakeClient.user.followers.mockReset();
-  fakeClient.user.following.mockReset();
-  fakeClient.post.list.mockReset();
-  fakeClient.search.typeahead.mockReset();
-  fakeClient.search.users.mockReset();
-  fakeClient.search.posts.mockReset();
+  fakeClient.follow.mockReset();
+  fakeClient.unfollow.mockReset();
 });
 
 import {
-  orpc,
   type Profile,
   type SearchUser,
   type SearchUsersPage,
   type UserListPage,
   type UserSummary,
 } from "@/lib/orpc";
-import { readCachedIsFollowing } from "@/lib/follow-cache";
-import { postListQueryOptions } from "@/lib/query-definitions";
+import { readCachedIsFollowing, type FollowResult } from "@/lib/follow-cache";
+import {
+  followersQueryKey,
+  postListQueryOptions,
+  profileQueryKey,
+  searchUsersQueryOptions,
+} from "@/lib/query-definitions";
 import { clearFollowFamilies, toggleFollowAtomFamily } from "@/atoms/follow";
 import { sessionAtom } from "@/atoms/session";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
 
 function makeProfile(overrides: Partial<Profile> & { id: string; username: string }): Profile {
   return {
@@ -74,8 +64,7 @@ function makeProfile(overrides: Partial<Profile> & { id: string; username: strin
 // `Profile["username"]` is nullable (BetterAuth only fills it once the
 // username plugin has normalised one), but every fixture here sets it — the
 // coercion keeps the call sites free of non-null assertions.
-const profileKey = (username: string | null) =>
-  orpc.user.byUsername.key({ input: { username: username ?? "" } });
+const profileKey = (username: string | null) => profileQueryKey(username ?? "");
 
 function makeSearchUser(
   overrides: Partial<SearchUser> & { id: string; username: string },
@@ -145,7 +134,7 @@ describe("toggleFollowAtomFamily", () => {
         viewerIsFollowing: false,
       }),
     );
-    fakeClient.user.follow.mockImplementation(() => new Promise(() => {}));
+    fakeClient.follow.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleFollowAtomFamily("target-1"));
 
@@ -167,7 +156,7 @@ describe("toggleFollowAtomFamily", () => {
         viewerIsFollowing: false,
       }),
     );
-    fakeClient.user.follow.mockRejectedValue(new Error("network down"));
+    fakeClient.follow.mockRejectedValue(new Error("network down"));
 
     store.set(toggleFollowAtomFamily("target-1"));
     expect(queryClient.getQueryData<Profile>(profileKey("target"))?.viewerIsFollowing).toBe(true);
@@ -195,13 +184,13 @@ describe("toggleFollowAtomFamily", () => {
       followerCount: number;
       viewerIsFollowing: boolean;
     }) => void;
-    fakeClient.user.follow.mockImplementation(
+    fakeClient.follow.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveFollow = resolve;
         }),
     );
-    fakeClient.user.unfollow.mockImplementation(() => new Promise(() => {}));
+    fakeClient.unfollow.mockImplementation(() => new Promise(() => {}));
 
     // Follow, then unfollow before the round trip resolves. Same scope means
     // unfollow's mutationFn cannot run until follow's settles.
@@ -211,10 +200,10 @@ describe("toggleFollowAtomFamily", () => {
 
     // The mutationFn call is deferred past a microtask boundary, so
     // `resolveFollow` only exists once the promise executor has actually run.
-    await vi.waitFor(() => expect(fakeClient.user.follow).toHaveBeenCalled());
+    await vi.waitFor(() => expect(fakeClient.follow).toHaveBeenCalled());
     resolveFollow({ userId: "target-1", followerCount: 6, viewerIsFollowing: true });
 
-    await vi.waitFor(() => expect(fakeClient.user.unfollow).toHaveBeenCalled());
+    await vi.waitFor(() => expect(fakeClient.unfollow).toHaveBeenCalled());
     expect(queryClient.getQueryData<Profile>(profileKey("target"))?.viewerIsFollowing).toBe(false);
   });
 
@@ -222,7 +211,7 @@ describe("toggleFollowAtomFamily", () => {
     const { store, queryClient } = freshStoreWithTarget(
       makeProfile({ id: "target-1", username: "target" }),
     );
-    fakeClient.user.follow.mockImplementation(() => new Promise(() => {}));
+    fakeClient.follow.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleFollowAtomFamily("target-1"));
 
@@ -252,27 +241,27 @@ describe("toggleFollowAtomFamily", () => {
       isPending: false,
     } as never);
     queryClient.setQueryData(
-      orpc.search.users.key({ input: { q: "target", limit: 20 } }),
+      searchUsersQueryOptions("target").queryKey,
       searchUsersPage([
         makeSearchUser({ id: "target-1", username: "target", viewerIsFollowing: true }),
       ]),
     );
-    fakeClient.user.follow.mockClear();
-    fakeClient.user.unfollow.mockClear();
-    fakeClient.user.unfollow.mockImplementation(() => new Promise(() => {}));
+    fakeClient.follow.mockClear();
+    fakeClient.unfollow.mockClear();
+    fakeClient.unfollow.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleFollowAtomFamily("target-1"));
 
-    await vi.waitFor(() => expect(fakeClient.user.unfollow).toHaveBeenCalled());
-    expect(fakeClient.user.follow).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(fakeClient.unfollow).toHaveBeenCalled());
+    expect(fakeClient.follow).not.toHaveBeenCalled();
   });
 
   it("reads the follow direction from the cache, so a burst of clicks alternates", () => {
     const { store, queryClient } = freshStoreWithTarget(
       makeProfile({ id: "target-1", username: "target", viewerIsFollowing: false }),
     );
-    fakeClient.user.follow.mockImplementation(() => new Promise(() => {}));
-    fakeClient.user.unfollow.mockImplementation(() => new Promise(() => {}));
+    fakeClient.follow.mockImplementation(() => new Promise(() => {}));
+    fakeClient.unfollow.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleFollowAtomFamily("target-1"));
     expect(readCachedIsFollowing(queryClient, "target-1")).toBe(true);
@@ -299,11 +288,11 @@ describe("toggleFollowAtomFamily", () => {
         viewerIsFollowing: false,
       }),
     );
-    fakeClient.user.follow.mockImplementation(() => new Promise(() => {}));
+    fakeClient.follow.mockImplementation(() => new Promise(() => {}));
 
     // Seed a follower list holding the target (not yet followed), then start a
     // refetch that stays in flight until we resolve it with pre-click state.
-    const followersKey = orpc.user.followers.key({ input: { username: "someone" } });
+    const followersKey = followersQueryKey("someone");
     let resolveStaleRefetch!: (page: InfiniteData<UserListPage>) => void;
     const staleRefetch = new Promise<InfiniteData<UserListPage>>((resolve) => {
       resolveStaleRefetch = resolve;
@@ -352,9 +341,9 @@ describe("toggleFollowAtomFamily", () => {
         viewerIsFollowing: false,
       }),
     );
-    fakeClient.user.follow.mockRejectedValue(new Error("network down"));
+    fakeClient.follow.mockRejectedValue(new Error("network down"));
 
-    const followersKey = orpc.user.followers.key({ input: { username: "someone" } });
+    const followersKey = followersQueryKey("someone");
     let resolveStaleRefetch!: (page: InfiniteData<UserListPage>) => void;
     const staleRefetch = new Promise<InfiniteData<UserListPage>>((resolve) => {
       resolveStaleRefetch = resolve;
@@ -404,9 +393,9 @@ describe("toggleFollowAtomFamily", () => {
         viewerIsFollowing: false,
       }),
     );
-    fakeClient.user.follow.mockImplementation(() => new Promise(() => {}));
+    fakeClient.follow.mockImplementation(() => new Promise(() => {}));
 
-    const searchKey = orpc.search.users.key({ input: { q: "target", limit: 20 } });
+    const searchKey = searchUsersQueryOptions("target").queryKey;
     let resolveStaleRefetch!: (page: InfiniteData<SearchUsersPage>) => void;
     const staleRefetch = new Promise<InfiniteData<SearchUsersPage>>((resolve) => {
       resolveStaleRefetch = resolve;
@@ -457,7 +446,7 @@ describe("toggleFollowAtomFamily", () => {
     queryClient.setQueryData(globalKey, { pages: [], pageParams: [] });
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
     const resetSpy = vi.spyOn(queryClient, "resetQueries");
-    fakeClient.user.follow.mockResolvedValue({
+    fakeClient.follow.mockResolvedValue({
       userId: "target-1",
       followerCount: 1,
       viewerIsFollowing: true,
@@ -486,7 +475,7 @@ describe("toggleFollowAtomFamily", () => {
       makeProfile({ id: "target-1", username: "target", viewerIsFollowing: false }),
     );
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
-    fakeClient.user.follow.mockRejectedValue(new Error("network down"));
+    fakeClient.follow.mockRejectedValue(new Error("network down"));
 
     store.set(toggleFollowAtomFamily("target-1"));
 
@@ -514,7 +503,7 @@ describe("toggleFollowAtomFamily", () => {
         hasRequested: false,
       }),
     );
-    fakeClient.user.follow.mockResolvedValue({
+    fakeClient.follow.mockResolvedValue({
       userId: "target-1",
       followerCount: 5,
       viewerIsFollowing: false,
@@ -553,19 +542,19 @@ describe("toggleFollowAtomFamily", () => {
       viewerIsFollowing: boolean;
       requested: boolean;
     }) => void;
-    fakeClient.user.follow.mockImplementation(
+    fakeClient.follow.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveFollow = resolve;
         }),
     );
-    fakeClient.user.unfollow.mockImplementation(() => new Promise(() => {}));
+    fakeClient.unfollow.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleFollowAtomFamily("target-1"));
     store.set(toggleFollowAtomFamily("target-1"));
     expect(queryClient.getQueryData<Profile>(profileKey("target"))?.viewerIsFollowing).toBe(false);
 
-    await vi.waitFor(() => expect(fakeClient.user.follow).toHaveBeenCalled());
+    await vi.waitFor(() => expect(fakeClient.follow).toHaveBeenCalled());
     resolveFollow({
       userId: "target-1",
       followerCount: 5,
@@ -573,7 +562,7 @@ describe("toggleFollowAtomFamily", () => {
       requested: true,
     });
 
-    await vi.waitFor(() => expect(fakeClient.user.unfollow).toHaveBeenCalled());
+    await vi.waitFor(() => expect(fakeClient.unfollow).toHaveBeenCalled());
     expect(queryClient.getQueryData<Profile>(profileKey("target"))?.viewerIsFollowing).toBe(false);
     expect(queryClient.getQueryData<Profile>(profileKey("target"))?.hasRequested).toBe(false);
   });
@@ -594,7 +583,7 @@ describe("toggleFollowAtomFamily", () => {
     queryClient.setQueryData(followingKey, { pages: [], pageParams: [] });
     queryClient.setQueryData(rankedFollowingKey, { pages: [], pageParams: [] });
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
-    fakeClient.user.follow.mockResolvedValue({
+    fakeClient.follow.mockResolvedValue({
       userId: "target-1",
       followerCount: 0,
       viewerIsFollowing: false,

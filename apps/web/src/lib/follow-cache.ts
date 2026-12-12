@@ -1,12 +1,13 @@
 import type { InfiniteData, Query, QueryClient, QueryKey } from "@tanstack/react-query";
-import {
-  orpc,
-  type PostListPage,
-  type Profile,
-  type SearchUsersPage,
-  type UserListPage,
-} from "@/lib/orpc";
+import type { PostListPage, Profile, SearchUsersPage, UserListPage } from "@/lib/orpc";
 import { getPageRanking } from "@/lib/ranking";
+import {
+  followersQueryKeyPrefix,
+  followingQueryKeyPrefix,
+  postListQueryKeyPrefix,
+  profileQueryKeyPrefix,
+  searchUsersQueryKeyPrefix,
+} from "@/lib/query-definitions";
 
 /** What `follow`/`unfollow` return: the person's id and the authoritative follow state. */
 export interface FollowResult {
@@ -34,10 +35,10 @@ export interface FollowResult {
  * cache means updating both this array and the sweep that writes it.
  */
 export const FOLLOW_CACHE_KEYS = [
-  orpc.user.byUsername.key(),
-  orpc.user.followers.key(),
-  orpc.user.following.key(),
-  orpc.search.users.key(),
+  profileQueryKeyPrefix,
+  followersQueryKeyPrefix,
+  followingQueryKeyPrefix,
+  searchUsersQueryKeyPrefix,
 ];
 
 /**
@@ -54,7 +55,7 @@ export function readCachedIsFollowing(queryClient: QueryClient, userId: string):
   const fromProfile = cachedProfile(queryClient, userId);
   if (fromProfile) return fromProfile.viewerIsFollowing;
 
-  const fromList = [orpc.user.followers.key(), orpc.user.following.key()]
+  const fromList = [followersQueryKeyPrefix, followingQueryKeyPrefix]
     .flatMap((key) => queryClient.getQueriesData<InfiniteData<UserListPage>>({ queryKey: key }))
     .flatMap(([, data]) => data?.pages ?? [])
     .flatMap((page) => page.items)
@@ -63,7 +64,7 @@ export function readCachedIsFollowing(queryClient: QueryClient, userId: string):
   if (fromList) return fromList.viewerIsFollowing;
 
   const fromSearch = queryClient
-    .getQueriesData<InfiniteData<SearchUsersPage>>({ queryKey: orpc.search.users.key() })
+    .getQueriesData<InfiniteData<SearchUsersPage>>({ queryKey: searchUsersQueryKeyPrefix })
     .flatMap(([, data]) => data?.pages ?? [])
     .flatMap((page) => page.items)
     .find((item) => item.id === userId)?.viewerIsFollowing;
@@ -71,7 +72,7 @@ export function readCachedIsFollowing(queryClient: QueryClient, userId: string):
 
   return (
     queryClient
-      .getQueriesData<InfiniteData<PostListPage>>({ queryKey: orpc.post.list.key() })
+      .getQueriesData<InfiniteData<PostListPage>>({ queryKey: postListQueryKeyPrefix })
       .flatMap(([, data]) => data?.pages ?? [])
       .flatMap((page) => getPageRanking(page)?.suggestions ?? [])
       .find((item) => item.id === userId)?.viewerIsFollowing ?? false
@@ -81,7 +82,7 @@ export function readCachedIsFollowing(queryClient: QueryClient, userId: string):
 /** Finds a cached profile by user id — `byUsername` entries are keyed by username, so the match is a scan. */
 function cachedProfile(queryClient: QueryClient, userId: string): Profile | undefined {
   return queryClient
-    .getQueriesData<Profile>({ queryKey: orpc.user.byUsername.key() })
+    .getQueriesData<Profile>({ queryKey: profileQueryKeyPrefix })
     .find(([, data]) => data?.id === userId)?.[1];
 }
 
@@ -98,7 +99,7 @@ function setFollowFlagInListCaches(
   userId: string,
   viewerIsFollowing: boolean,
 ): void {
-  for (const key of [orpc.user.followers.key(), orpc.user.following.key()]) {
+  for (const key of [followersQueryKeyPrefix, followingQueryKeyPrefix]) {
     queryClient.setQueriesData<InfiniteData<UserListPage>>({ queryKey: key }, (cached) =>
       cached
         ? {
@@ -127,7 +128,7 @@ function setFollowFlagInSearchCaches(
   viewerIsFollowing: boolean,
 ): void {
   queryClient.setQueriesData<InfiniteData<SearchUsersPage>>(
-    { queryKey: orpc.search.users.key() },
+    { queryKey: searchUsersQueryKeyPrefix },
     (cached) =>
       cached
         ? {
@@ -171,7 +172,7 @@ function setFollowFlagInRankedSuggestions(
   hasRequested?: boolean,
 ): void {
   queryClient.setQueriesData<InfiniteData<PostListPage>>(
-    { queryKey: orpc.post.list.key() },
+    { queryKey: postListQueryKeyPrefix },
     (cached) =>
       cached
         ? {
@@ -215,7 +216,7 @@ export function patchFollowState(
     following,
   }: { userId: string; viewerId: string | undefined; following: boolean },
 ): void {
-  queryClient.setQueriesData<Profile>({ queryKey: orpc.user.byUsername.key() }, (cached) => {
+  queryClient.setQueriesData<Profile>({ queryKey: profileQueryKeyPrefix }, (cached) => {
     if (!cached) return cached;
 
     if (cached.id === userId) {
@@ -299,7 +300,7 @@ export interface SuggestionRowSnapshot {
 function snapshotSuggestionRows(queryClient: QueryClient, userId: string): SuggestionRowSnapshot[] {
   const rows: SuggestionRowSnapshot[] = [];
   const entries = queryClient.getQueriesData<InfiniteData<PostListPage>>({
-    queryKey: orpc.post.list.key(),
+    queryKey: postListQueryKeyPrefix,
   });
   for (const [queryKey, data] of entries) {
     for (const page of data?.pages ?? []) {
@@ -384,7 +385,7 @@ export function beginFollowPatch(
     void queryClient.cancelQueries({ queryKey });
   }
   void queryClient.cancelQueries({
-    queryKey: orpc.post.list.key(),
+    queryKey: postListQueryKeyPrefix,
     predicate: queryHoldsSuggestions,
   });
   const snapshot = snapshotFollowCaches(queryClient, { userId, viewerId, following });
@@ -440,7 +441,7 @@ export function snapshotFollowCaches(
  * after the snapshot is a fresh server read and must not be adjusted.
  */
 export function restoreFollowCaches(queryClient: QueryClient, snapshot: FollowSnapshot): void {
-  queryClient.setQueriesData<Profile>({ queryKey: orpc.user.byUsername.key() }, (cached) => {
+  queryClient.setQueriesData<Profile>({ queryKey: profileQueryKeyPrefix }, (cached) => {
     if (!cached) return cached;
 
     if (cached.id === snapshot.userId) {
@@ -499,7 +500,7 @@ export function withdrawSuggestionRequest(queryClient: QueryClient, userId: stri
  * true, which the response corrects back to false alongside it.
  */
 export function reconcileFollow(queryClient: QueryClient, result: FollowResult): void {
-  queryClient.setQueriesData<Profile>({ queryKey: orpc.user.byUsername.key() }, (cached) => {
+  queryClient.setQueriesData<Profile>({ queryKey: profileQueryKeyPrefix }, (cached) => {
     if (!cached || cached.id !== result.userId) return cached;
     const next: Profile = {
       ...cached,
@@ -516,7 +517,7 @@ export function reconcileFollow(queryClient: QueryClient, result: FollowResult):
   // flips the row to Requested without waiting for a refetch.
   if (result.requested !== undefined) {
     const hasRequested = result.requested;
-    for (const key of [orpc.user.followers.key(), orpc.user.following.key()]) {
+    for (const key of [followersQueryKeyPrefix, followingQueryKeyPrefix]) {
       queryClient.setQueriesData<InfiniteData<UserListPage>>({ queryKey: key }, (cached) =>
         cached
           ? {
@@ -534,7 +535,7 @@ export function reconcileFollow(queryClient: QueryClient, result: FollowResult):
       );
     }
     queryClient.setQueriesData<InfiniteData<SearchUsersPage>>(
-      { queryKey: orpc.search.users.key() },
+      { queryKey: searchUsersQueryKeyPrefix },
       (cached) =>
         cached
           ? {

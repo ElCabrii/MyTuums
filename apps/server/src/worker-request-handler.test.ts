@@ -47,6 +47,7 @@ async function fixture(overrides: Partial<WorkerRequestDependencies> = {}) {
         ip: request.headers.get("x-mytuums-client-ip"),
       });
     },
+    handleRest: () => Promise.resolve(null),
     resolveMedia: (key, viewer) => Promise.resolve(new Response(`${key}:${viewer}`)),
     streamMessageEvents: () =>
       Promise.resolve(
@@ -1002,6 +1003,437 @@ it("never serves the web page for an unknown /api or /rpc path, signed in or not
   }
 });
 
+it("routes /api/v1 to the REST handler behind Access, with the request id and response headers", async () => {
+  const seen: { requestId: string; method: string; path: string }[] = [];
+  const handle = await fixture({
+    handleRest(request, requestId) {
+      seen.push({ requestId, method: request.method, path: new URL(request.url).pathname });
+      return Promise.resolve(Response.json({ route: "rest" }));
+    },
+  });
+  for (const path of ["/api/v1", "/api/v1/games", "/api/v1/me/favorite-games/game-2"]) {
+    const response = await handle(
+      request(path, { method: path.endsWith("game-2") ? "PUT" : "GET" }),
+    );
+    expect(response.status, path).toBe(200);
+    expect(await response.json(), path).toEqual({ route: "rest" });
+    expect(response.headers.get("x-request-id"), path).toBeTruthy();
+    expect(seen.at(-1)?.path, path).toBe(path);
+    expect(seen.at(-1)?.requestId, path).toBe(response.headers.get("x-request-id"));
+  }
+  // No Access token: the REST surface is behind the same admission as /rpc.
+  const denied = await handle(
+    request("/api/v1/games", { headers: { "cf-access-jwt-assertion": "" } }),
+  );
+  expect(denied.status).toBe(404);
+});
+
+it("bounds /api/v1 bodies with the small-request cap in the REST error format", async () => {
+  let calls = 0;
+  const handle = await fixture({
+    handleRest() {
+      calls += 1;
+      return Promise.resolve(Response.json({ route: "rest" }));
+    },
+  });
+  const envelope = {
+    error: { code: "PAYLOAD_TOO_LARGE", message: "Payload too large." },
+  };
+
+  // A declared length over the cap is refused before any read.
+  const declared = await handle(
+    request("/api/v1/me/favorite-games/game-2", {
+      method: "PUT",
+      body: "x",
+      headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
+    }),
+  );
+  expect(declared.status).toBe(413);
+  expect(await declared.json()).toEqual(envelope);
+
+  // A streamed body with no declared length is capped while reading.
+  const streamed = await handle(
+    new Request(new URL("/api/v1/me/favorite-games/game-2", origin), {
+      method: "PUT",
+      headers: accessHeaders,
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(RPC_SMALL_BODY_BYTES + 1));
+          controller.close();
+        },
+      }),
+      duplex: "half",
+    }),
+  );
+  expect(streamed.status).toBe(413);
+  expect(await streamed.json()).toEqual(envelope);
+  expect(calls).toBe(0);
+});
+
+it("keeps the REST appeal body small, declared, and open to a signed-out caller", async () => {
+  let sessionLookups = 0;
+  const received: string[] = [];
+  const handle = await fixture({
+    resolveSession: () => {
+      sessionLookups += 1;
+      return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+    },
+    async handleRest(request) {
+      received.push(await request.text());
+      return Response.json({ route: "rest" });
+    },
+  });
+  const appeal = (init: RequestInit) => request("/api/v1/appeals", { method: "POST", ...init });
+
+  // A body without a declared length is refused, like /rpc/moderation/appealOpen.
+  const lengthless = await handle(appeal({ body: "{}" }));
+  expect(lengthless.status).toBe(411);
+  expect(await lengthless.json()).toEqual({
+    error: { code: "BAD_REQUEST", message: "Length required." },
+  });
+  const oversized = await handle(
+    appeal({ body: "{}", headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) } }),
+  );
+  expect(oversized.status).toBe(413);
+  expect(await oversized.json()).toEqual({
+    error: { code: "PAYLOAD_TOO_LARGE", message: "Payload too large." },
+  });
+  expect(received).toEqual([]);
+
+  // A small declared body passes with no session lookup: no cookie, no session.
+  expect((await handle(appeal({ body: "{}", headers: { "content-length": "2" } }))).status).toBe(
+    200,
+  );
+  expect(received).toEqual(["{}"]);
+  expect(sessionLookups).toBe(0);
+});
+
+it("admits only a profile-image PUT above the small REST cap, after a session check", async () => {
+  let lookups = 0;
+  const received: number[] = [];
+  const handle = await fixture({
+    resolveSession: () => {
+      lookups += 1;
+      return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+    },
+    async handleRest(request) {
+      received.push((await request.arrayBuffer()).byteLength);
+      return Response.json({ route: "rest" });
+    },
+  });
+
+  // A small image PUT is not gated by the worker; the REST app checks it.
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: "{}",
+          headers: { "content-length": "2" },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(lookups).toBe(0);
+
+  // An upload-sized one is admitted with a live session, up to the RPC ceiling.
+  const large = "x".repeat(RPC_SMALL_BODY_BYTES + 1);
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: large,
+          headers: { ...sessionCookie, "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(lookups).toBe(1);
+  expect(received.at(-1)).toBe(large.length);
+
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/banner", {
+          method: "PUT",
+          body: "x".repeat(RPC_MAX_BODY_BYTES),
+          headers: { ...sessionCookie, "content-length": String(RPC_MAX_BODY_BYTES) },
+        }),
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/banner", {
+          method: "PUT",
+          body: "x",
+          headers: { ...sessionCookie, "content-length": String(RPC_MAX_BODY_BYTES + 1) },
+        }),
+      )
+    ).status,
+  ).toBe(413);
+
+  // Only PUT earns the large path: a DELETE image body stays small-capped.
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "DELETE",
+          body: large,
+          headers: { ...sessionCookie, "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(413);
+
+  // No session cookie and a stale session both refuse before dispatch.
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: large,
+          headers: { "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(401);
+  const stale = await fixture({ resolveSession: () => Promise.resolve({ kind: "anonymous" }) });
+  expect(
+    (
+      await stale(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: large,
+          headers: { ...sessionCookie, "content-length": String(large.length) },
+        }),
+      )
+    ).status,
+  ).toBe(401);
+});
+
+it("admits only multipart POST /api/v1/posts above the small REST cap, sharing the upload slot", async () => {
+  let notifyStarted!: () => void;
+  let notifyFinished!: () => void;
+  const started = new Promise<void>((resolve) => {
+    notifyStarted = resolve;
+  });
+  const finish = new Promise<void>((resolve) => {
+    notifyFinished = resolve;
+  });
+  const handle = await fixture({
+    async handleRest(request) {
+      if ((await request.arrayBuffer()).byteLength > RPC_SMALL_BODY_BYTES) {
+        notifyStarted();
+        await finish;
+      }
+      return new Response("rest");
+    },
+  });
+  const large = RPC_SMALL_BODY_BYTES + 1;
+  const post = (headers: Record<string, string>, path = "/api/v1/posts", length = large) =>
+    request(path, {
+      method: "POST",
+      body: "x".repeat(length),
+      headers: { ...headers, "content-length": String(length) },
+    });
+  const multipart = { "content-type": "multipart/form-data; boundary=x" };
+
+  // Anything but a multipart post is small-capped; so is a multipart POST elsewhere.
+  expect(
+    (await handle(post({ ...sessionCookie, "content-type": "application/json" }))).status,
+  ).toBe(413);
+  expect((await handle(post({ ...sessionCookie, ...multipart }, "/api/v1/posts/x"))).status).toBe(
+    413,
+  );
+  // A session is required, and the ceiling is the RPC one.
+  expect((await handle(post(multipart))).status).toBe(401);
+  expect(
+    (
+      await handle(
+        post({ ...sessionCookie, ...multipart }, "/api/v1/posts", RPC_MAX_BODY_BYTES + 1),
+      )
+    ).status,
+  ).toBe(413);
+
+  // One large upload at a time across profile images and posts.
+  const pending = handle(post({ ...sessionCookie, ...multipart }));
+  await started;
+  expect((await handle(post({ ...sessionCookie, ...multipart }))).status).toBe(503);
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: "x".repeat(large),
+          headers: { ...sessionCookie, "content-length": String(large) },
+        }),
+      )
+    ).status,
+  ).toBe(503);
+  notifyFinished();
+  expect((await pending).status).toBe(200);
+});
+
+it("admits only multipart POST /api/v1/messages above the small REST cap, sharing the upload slot", async () => {
+  let notifyStarted!: () => void;
+  let notifyFinished!: () => void;
+  const started = new Promise<void>((resolve) => {
+    notifyStarted = resolve;
+  });
+  const finish = new Promise<void>((resolve) => {
+    notifyFinished = resolve;
+  });
+  const handle = await fixture({
+    async handleRest(request) {
+      if ((await request.arrayBuffer()).byteLength > RPC_SMALL_BODY_BYTES) {
+        notifyStarted();
+        await finish;
+      }
+      return new Response("rest");
+    },
+  });
+  const large = RPC_SMALL_BODY_BYTES + 1;
+  const send = (
+    headers: Record<string, string>,
+    path = "/api/v1/messages",
+    length = large,
+    method = "POST",
+  ) =>
+    request(path, {
+      method,
+      body: "x".repeat(length),
+      headers: { ...headers, "content-length": String(length) },
+    });
+  const multipart = { "content-type": "multipart/form-data; boundary=x" };
+
+  // A JSON send, another path and another method keep the small cap.
+  expect(
+    (await handle(send({ ...sessionCookie, "content-type": "application/json" }))).status,
+  ).toBe(413);
+  expect(
+    (await handle(send({ ...sessionCookie, ...multipart }, "/api/v1/messages/x"))).status,
+  ).toBe(413);
+  expect(
+    (await handle(send({ ...sessionCookie, ...multipart }, "/api/v1/messages", large, "PUT")))
+      .status,
+  ).toBe(413);
+  // A session is required, and the ceiling is the RPC one.
+  expect((await handle(send(multipart))).status).toBe(401);
+  expect(
+    (
+      await handle(
+        send({ ...sessionCookie, ...multipart }, "/api/v1/messages", RPC_MAX_BODY_BYTES + 1),
+      )
+    ).status,
+  ).toBe(413);
+
+  // One large upload at a time, across messages and posts.
+  const pending = handle(send({ ...sessionCookie, ...multipart }));
+  await started;
+  expect((await handle(send({ ...sessionCookie, ...multipart }))).status).toBe(503);
+  expect((await handle(send({ ...sessionCookie, ...multipart }, "/api/v1/posts"))).status).toBe(
+    503,
+  );
+  notifyFinished();
+  expect((await pending).status).toBe(200);
+});
+
+it("refuses a cross-site large REST upload before the session lookup or the upload slot", async () => {
+  let lookups = 0;
+  let restCalls = 0;
+  const handle = await fixture({
+    resolveSession: () => {
+      lookups += 1;
+      return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+    },
+    handleRest: () => {
+      restCalls += 1;
+      return Promise.resolve(new Response("rest"));
+    },
+  });
+  const large = RPC_SMALL_BODY_BYTES + 1;
+  const upload = (path: string, method: string, headers: Record<string, string>) =>
+    request(path, {
+      method,
+      body: "x".repeat(large),
+      headers: {
+        ...sessionCookie,
+        "content-type": "multipart/form-data; boundary=x",
+        "content-length": String(large),
+        ...headers,
+      },
+    });
+  const targets = [
+    ["/api/v1/posts", "POST"],
+    ["/api/v1/messages", "POST"],
+    ["/api/v1/me/images/avatar", "PUT"],
+  ] as const;
+
+  const crossSiteHeaders: Record<string, string>[] = [
+    { origin: "https://other.example.test" },
+    { "sec-fetch-site": "cross-site" },
+    { "sec-fetch-site": "same-site" },
+  ];
+  for (const headers of crossSiteHeaders) {
+    for (const [path, method] of targets) {
+      const response = await handle(upload(path, method, headers));
+      expect(response.status, `${method} ${path}`).toBe(403);
+      expect(await response.json()).toMatchObject({
+        error: { code: "FORBIDDEN", message: "Cross-origin writes are not allowed." },
+      });
+    }
+  }
+  expect(lookups).toBe(0);
+  expect(restCalls).toBe(0);
+
+  // The same origin, and a client that sends neither header, still upload.
+  for (const [path, method] of targets) {
+    expect((await handle(upload(path, method, { origin }))).status).toBe(200);
+    expect((await handle(upload(path, method, { "sec-fetch-site": "same-origin" }))).status).toBe(
+      200,
+    );
+  }
+  expect(lookups).toBe(6);
+});
+
+it("bounds simultaneous large REST uploads and releases the slot after failure", async () => {
+  let notifyStarted!: () => void;
+  let notifyFinished!: () => void;
+  const started = new Promise<void>((resolve) => {
+    notifyStarted = resolve;
+  });
+  const finish = new Promise<void>((resolve) => {
+    notifyFinished = resolve;
+  });
+  const handle = await fixture({
+    async handleRest(request) {
+      if ((await request.arrayBuffer()).byteLength > RPC_SMALL_BODY_BYTES) {
+        notifyStarted();
+        await finish;
+        throw new Error("synthetic upload failure");
+      }
+      return new Response("small rest");
+    },
+  });
+  const upload = () =>
+    request("/api/v1/me/images/avatar", {
+      method: "PUT",
+      body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+      headers: { ...sessionCookie, "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
+    });
+  const pending = handle(upload());
+  await started;
+  expect((await handle(upload())).status).toBe(503);
+  expect((await handle(request("/api/v1/me"))).status).toBe(200);
+  notifyFinished();
+  expect((await pending).status).toBe(500);
+  // The slot is free again after the failure.
+  expect((await handle(upload())).status).toBe(500);
+});
+
 it("hands media its key decoded once and otherwise exactly as sent", async () => {
   const seen: string[] = [];
   const ranges: (string | null)[] = [];
@@ -1232,6 +1664,7 @@ describe("maintenance mode", () => {
   it("answers 503 for every write and never reaches its handler", async () => {
     let rpcCalls = 0;
     let authCalls = 0;
+    let restCalls = 0;
     const handle = await fixture({
       writesBlocked: true,
       handleRpc() {
@@ -1242,9 +1675,13 @@ describe("maintenance mode", () => {
         authCalls += 1;
         return Promise.resolve(new Response("auth"));
       },
+      handleRest() {
+        restCalls += 1;
+        return Promise.resolve(new Response("rest"));
+      },
     });
 
-    for (const path of ["/rpc/post/create", "/rpc/message/send", "/rpc/push/subscribe"]) {
+    for (const path of ["/rpc/post/create", "/rpc/message/send"]) {
       const response = await handle(request(path, { method: "POST", body: "{}" }));
       expect(response.status, path).toBe(503);
       expect(response.headers.get("retry-after"), path).toBe(
@@ -1262,6 +1699,39 @@ describe("maintenance mode", () => {
     expect(
       (await handle(request("/rpc/future/write", { method: "POST", body: "{}" }))).status,
     ).toBe(503);
+
+    // Every unsafe REST method is a write, refused before a body byte is
+    // buffered — including the large multipart profile upload.
+    for (const [path, method] of [
+      ["/api/v1/users/someone/follow", "PUT"],
+      ["/api/v1/me/images/avatar", "PUT"],
+      ["/api/v1/me/follow-requests/someone", "DELETE"],
+      ["/api/v1/posts", "POST"],
+      ["/api/v1/messages", "POST"],
+      ["/api/v1/conversations/someone/read-cursor", "PUT"],
+      ["/api/v1/posts/someone", "PATCH"],
+      ["/api/v1/posts/someone", "DELETE"],
+      ["/api/v1/posts/someone/likes", "PUT"],
+      ["/api/v1/posts/someone/bookmarks", "DELETE"],
+      ["/api/v1/feeds/global/snapshots", "POST"],
+      ["/api/v1/link-cards", "POST"],
+    ] as const) {
+      const response = await handle(request(path, { method, body: "not read" }));
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get("retry-after"), path).toBe(
+        String(MAINTENANCE_RETRY_AFTER_SECONDS),
+      );
+      expect(await response.json(), path).toMatchObject({
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: maintenanceMessage,
+          details: {
+            reason: "writes-blocked",
+            retryAfterSeconds: MAINTENANCE_RETRY_AFTER_SECONDS,
+          },
+        },
+      });
+    }
 
     for (const path of [
       "/api/auth/sign-in/email",
@@ -1282,14 +1752,20 @@ describe("maintenance mode", () => {
 
     expect(rpcCalls).toBe(0);
     expect(authCalls).toBe(0);
+    expect(restCalls).toBe(0);
   });
 
   it("keeps every read working", async () => {
-    const handle = await fixture({ writesBlocked: true });
+    const handle = await fixture({
+      writesBlocked: true,
+      handleRest: () => Promise.resolve(Response.json({ route: "rest" })),
+    });
     for (const path of [
-      "/rpc/me",
+      "/rpc/message/unreadCount",
       "/rpc/post/list",
-      "/rpc/search/typeahead",
+      "/api/v1/me",
+      "/api/v1/users/native",
+      "/api/v1/users/native/followers",
       "/api/auth/get-session",
       "/media/posts/1.jpg",
       "/login",

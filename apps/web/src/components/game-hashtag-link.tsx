@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 import { gamePageAtomFamily } from "@/atoms/games";
 import { GameCover } from "@/components/game-cover";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -66,7 +66,8 @@ function GameHoverCardContent({ slug }: { slug: string }) {
   }
 
   if (gameQuery.isError || !gameQuery.data) {
-    const isNotFound = gameQuery.error instanceof ORPCError && gameQuery.error.code === "NOT_FOUND";
+    const isNotFound =
+      gameQuery.error instanceof RestApiError && gameQuery.error.code === "NOT_FOUND";
 
     return (
       <p className="text-muted-foreground text-sm" role="status">
