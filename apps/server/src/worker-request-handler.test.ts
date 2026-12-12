@@ -1176,6 +1176,69 @@ it("admits only a profile-image PUT above the small REST cap, after a session ch
   ).toBe(401);
 });
 
+it("admits only multipart POST /api/v1/posts above the small REST cap, sharing the upload slot", async () => {
+  let notifyStarted!: () => void;
+  let notifyFinished!: () => void;
+  const started = new Promise<void>((resolve) => {
+    notifyStarted = resolve;
+  });
+  const finish = new Promise<void>((resolve) => {
+    notifyFinished = resolve;
+  });
+  const handle = await fixture({
+    async handleRest(request) {
+      if ((await request.arrayBuffer()).byteLength > RPC_SMALL_BODY_BYTES) {
+        notifyStarted();
+        await finish;
+      }
+      return new Response("rest");
+    },
+  });
+  const large = RPC_SMALL_BODY_BYTES + 1;
+  const post = (headers: Record<string, string>, path = "/api/v1/posts", length = large) =>
+    request(path, {
+      method: "POST",
+      body: "x".repeat(length),
+      headers: { ...headers, "content-length": String(length) },
+    });
+  const multipart = { "content-type": "multipart/form-data; boundary=x" };
+
+  // Anything but a multipart post is small-capped; so is a multipart POST elsewhere.
+  expect(
+    (await handle(post({ ...sessionCookie, "content-type": "application/json" }))).status,
+  ).toBe(413);
+  expect((await handle(post({ ...sessionCookie, ...multipart }, "/api/v1/posts/x"))).status).toBe(
+    413,
+  );
+  // A session is required, and the ceiling is the RPC one.
+  expect((await handle(post(multipart))).status).toBe(401);
+  expect(
+    (
+      await handle(
+        post({ ...sessionCookie, ...multipart }, "/api/v1/posts", RPC_MAX_BODY_BYTES + 1),
+      )
+    ).status,
+  ).toBe(413);
+
+  // One large upload at a time across profile images and posts.
+  const pending = handle(post({ ...sessionCookie, ...multipart }));
+  await started;
+  expect((await handle(post({ ...sessionCookie, ...multipart }))).status).toBe(503);
+  expect(
+    (
+      await handle(
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
+          body: "x".repeat(large),
+          headers: { ...sessionCookie, "content-length": String(large) },
+        }),
+      )
+    ).status,
+  ).toBe(503);
+  notifyFinished();
+  expect((await pending).status).toBe(200);
+});
+
 it("bounds simultaneous large REST uploads and releases the slot after failure", async () => {
   let notifyStarted!: () => void;
   let notifyFinished!: () => void;
@@ -1483,6 +1546,13 @@ describe("maintenance mode", () => {
       ["/api/v1/users/someone/follow", "PUT"],
       ["/api/v1/me/images/avatar", "PUT"],
       ["/api/v1/me/follow-requests/someone", "DELETE"],
+      ["/api/v1/posts", "POST"],
+      ["/api/v1/posts/someone", "PATCH"],
+      ["/api/v1/posts/someone", "DELETE"],
+      ["/api/v1/posts/someone/likes", "PUT"],
+      ["/api/v1/posts/someone/bookmarks", "DELETE"],
+      ["/api/v1/feeds/global/snapshots", "POST"],
+      ["/api/v1/link-cards", "POST"],
     ] as const) {
       const response = await handle(request(path, { method, body: "not read" }));
       expect(response.status, path).toBe(503);

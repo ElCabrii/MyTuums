@@ -18,7 +18,15 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
 } from "../constants.js";
 import { pushEndpoint, webPushPublicKey } from "../web-push.js";
-import { APP_ERROR_CODES } from "./codes.js";
+import {
+  postAttachmentSchema,
+  postAuthorSchema,
+  postRoutes,
+  searchPostItemSchema,
+} from "./posts/contract.js";
+import { errorResponse, isoDateTime, jsonResponse, pageOf } from "./schema.js";
+export { restErrorCodeSchema, restErrorBodySchema, restErrorSchema } from "./schema.js";
+export { searchPostItemSchema } from "./posts/contract.js";
 
 /**
  * The REST contract (plan 004 step 1): route definitions and zod schemas
@@ -40,10 +48,6 @@ const slugParam = z.object({
 const usernameParam = z.object({
   username: z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MAX_LENGTH),
 });
-
-/** Every list is `{ items, nextCursor }`; `nextCursor` is null on the last page. */
-const pageOf = <Item extends z.ZodType>(item: Item) =>
-  z.object({ items: z.array(item), nextCursor: z.string().nullable() });
 
 export const gameCardSchema = z.object({
   igdbId: z.number().int(),
@@ -88,9 +92,6 @@ export const favoriteGameItemSchema = z.object({
 export const gamesPageSchema = pageOf(gameCardSchema);
 export const favoriteGamesPageSchema = pageOf(favoriteGameItemSchema);
 
-/** An instant on the wire: oRPC serialises `Date` as its ISO 8601 string. */
-const isoDateTime = z.iso.datetime();
-
 /** The search account card — `publicUserColumns` plus the viewer's follow state. */
 export const searchUserItemSchema = z.object({
   id: z.string(),
@@ -122,88 +123,6 @@ export const searchTypeaheadSchema = z.object({
   posts: z.array(z.unknown()).max(0),
 });
 
-const previewAuthorSchema = z.object({
-  id: z.string(),
-  name: z.string().nullable(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-});
-
-const postAuthorSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-});
-
-const postVideoSchema = z.object({
-  duration: z.number().nullable(),
-  posterUrl: z.string(),
-  previewUrl: z.string(),
-  captionUrl: z.string().nullable(),
-  captionLanguage: z.string().nullable(),
-});
-
-const postAttachmentSchema = z.object({
-  id: z.string(),
-  url: z.string(),
-  position: z.number().int(),
-  contentType: z.string(),
-  byteSize: z.number().int(),
-  width: z.number().int(),
-  height: z.number().int(),
-  video: postVideoSchema.optional(),
-});
-
-const postParentSchema = z.object({
-  id: z.string(),
-  excerpt: z.string().nullable(),
-  truncated: z.boolean(),
-  removed: z.boolean(),
-  author: previewAuthorSchema,
-});
-
-const postQuoteSchema = z.object({
-  id: z.string(),
-  content: z.string().nullable(),
-  removed: z.boolean(),
-  deleted: z.boolean(),
-  removedReason: z.string().nullable(),
-  attachments: z.array(postAttachmentSchema),
-  author: previewAuthorSchema,
-});
-
-/** One searched post — exactly `postSelection`'s projection, dates as ISO text. */
-export const searchPostItemSchema = z.object({
-  id: z.string(),
-  content: z.string().nullable(),
-  removed: z.boolean(),
-  deleted: z.boolean(),
-  removedReason: z.string().nullable(),
-  unavailable: z.boolean(),
-  private: z.boolean(),
-  createdAt: isoDateTime,
-  editedAt: isoDateTime.nullable(),
-  parentId: z.string().nullable(),
-  parent: postParentSchema.nullable(),
-  parentPrivate: z.boolean(),
-  quotedPostId: z.string().nullable(),
-  quoted: postQuoteSchema.nullable(),
-  quotedPrivate: z.boolean(),
-  attachments: z.array(postAttachmentSchema),
-  author: postAuthorSchema,
-  likeCount: z.number().int(),
-  replyCount: z.number().int(),
-  repostCount: z.number().int(),
-  viewerHasLiked: z.boolean(),
-  viewerHasReposted: z.boolean(),
-  viewerHasBookmarked: z.boolean(),
-  /** Search never attributes a repost; the field stays for projection parity. */
-  repostedBy: z.null(),
-});
-
 export const searchUsersPageSchema = pageOf(searchUserItemSchema);
 
 export const searchPostsPageSchema = z.object({
@@ -212,27 +131,6 @@ export const searchPostsPageSchema = z.object({
   /** Hashtag key to game slug, for the links inside the results. */
   gameMentions: z.record(z.string(), z.string()),
 });
-
-/** The one error code list, as a schema, so clients and tests read the same options. */
-export const restErrorCodeSchema = z.enum(APP_ERROR_CODES);
-
-/** The one error body: `{ code, message, details }` (clients read `code`). */
-export const restErrorBodySchema = z.object({
-  code: restErrorCodeSchema,
-  message: z.string(),
-  details: z.unknown().optional(),
-});
-
-/** The one error shape: `{ error: { code, message, details } }`. */
-export const restErrorSchema = z.object({ error: restErrorBodySchema });
-
-function jsonResponse<Schema extends z.ZodType>(schema: Schema, description: string) {
-  return { content: { "application/json": { schema } }, description };
-}
-
-function errorResponse(description: string) {
-  return { content: { "application/json": { schema: restErrorSchema } }, description };
-}
 
 export const gameListQuerySchema = z.object({
   sort: z.enum(["popularity", "name", "year", "favorites", "upcoming"]).default("popularity"),
@@ -982,4 +880,5 @@ export const restRoutes = [
   acceptFollowRequestRoute,
   rejectFollowRequestRoute,
   cancelFollowRequestRoute,
+  ...postRoutes,
 ] as const;

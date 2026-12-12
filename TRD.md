@@ -121,6 +121,16 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
   shared web and future native clients.
 - Preserve the single-origin application architecture.
 
+2026-12-12 — Post REST contract (plan 005 area 4), additive beside oRPC:
+
+- Ranked feeds are snapshot resources: `POST /api/v1/feeds/{feed}/snapshots`
+  builds one, `GET` resumes it by cursor or snapshot id, so GET never writes.
+- The link card is `GET /api/v1/link-cards` (cache only, public) and
+  `POST` (fetch on a miss, signed-in only), replacing one oRPC call that
+  fetched or not by session.
+- Reactions are idempotent `PUT`/`DELETE` pairs; multipart `POST /api/v1/posts`
+  shares the profile-image large-body admission and slot.
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?

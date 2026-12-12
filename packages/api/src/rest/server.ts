@@ -26,7 +26,6 @@ import {
   markNotificationsRead,
   unreadNotificationCount,
 } from "../notifications.js";
-import type { PostAttachment } from "../post-media.js";
 import {
   IMAGE_REJECTION_MESSAGES,
   removeProfileMedia,
@@ -88,6 +87,8 @@ import {
   requireSignedIn,
   type RestEnv,
 } from "./middleware.js";
+import { registerPostRoutes } from "./posts/routes.js";
+import { wireAttachment, wirePost } from "./posts/wire.js";
 
 /**
  * The server half of the REST surface (plan 004 step 5): the contract's
@@ -175,8 +176,6 @@ export function restOnError(error: Error, c: HonoContext<RestEnv>) {
 
 /** The search row shapes the handlers project; derived, never redeclared. */
 type SearchUser = Awaited<ReturnType<typeof searchUsers>>["items"][number];
-type SearchPost = Awaited<ReturnType<typeof searchPosts>>["items"][number];
-type PreviewAuthor = NonNullable<SearchPost["parent"]>["author"];
 
 /** The account card: every `publicUserColumns` field plus the viewer's state. */
 function wireSearchUser(item: SearchUser) {
@@ -192,95 +191,6 @@ function wireSearchUser(item: SearchUser) {
     isPrivate: item.isPrivate,
     viewerIsFollowing: item.viewerIsFollowing,
     hasRequested: item.hasRequested,
-  };
-}
-
-function wirePreviewAuthor(author: PreviewAuthor) {
-  return {
-    id: author.id,
-    name: author.name,
-    username: author.username,
-    displayUsername: author.displayUsername,
-    image: author.image,
-  };
-}
-
-function wireAttachment(attachment: PostAttachment) {
-  const wire = {
-    id: attachment.id,
-    url: attachment.url,
-    position: attachment.position,
-    contentType: attachment.contentType,
-    byteSize: attachment.byteSize,
-    width: attachment.width,
-    height: attachment.height,
-  };
-  const video = attachment.video;
-  return video
-    ? {
-        ...wire,
-        video: {
-          duration: video.duration,
-          posterUrl: video.posterUrl,
-          previewUrl: video.previewUrl,
-          captionUrl: video.captionUrl,
-          captionLanguage: video.captionLanguage,
-        },
-      }
-    : wire;
-}
-
-/** One searched post, every projection field named, its dates as ISO text. */
-function wireSearchPost(item: SearchPost) {
-  return {
-    id: item.id,
-    content: item.content,
-    removed: item.removed,
-    deleted: item.deleted,
-    removedReason: item.removedReason,
-    unavailable: item.unavailable,
-    private: item.private,
-    createdAt: item.createdAt.toISOString(),
-    editedAt: item.editedAt?.toISOString() ?? null,
-    parentId: item.parentId,
-    parent: item.parent
-      ? {
-          id: item.parent.id,
-          excerpt: item.parent.excerpt,
-          truncated: item.parent.truncated,
-          removed: item.parent.removed,
-          author: wirePreviewAuthor(item.parent.author),
-        }
-      : null,
-    parentPrivate: item.parentPrivate,
-    quotedPostId: item.quotedPostId,
-    quoted: item.quoted
-      ? {
-          id: item.quoted.id,
-          content: item.quoted.content,
-          removed: item.quoted.removed,
-          deleted: item.quoted.deleted,
-          removedReason: item.quoted.removedReason,
-          attachments: item.quoted.attachments.map(wireAttachment),
-          author: wirePreviewAuthor(item.quoted.author),
-        }
-      : null,
-    quotedPrivate: item.quotedPrivate,
-    attachments: item.attachments.map(wireAttachment),
-    author: {
-      id: item.author.id,
-      name: item.author.name,
-      username: item.author.username,
-      displayUsername: item.author.displayUsername,
-      image: item.author.image,
-    },
-    likeCount: item.likeCount,
-    replyCount: item.replyCount,
-    repostCount: item.repostCount,
-    viewerHasLiked: item.viewerHasLiked,
-    viewerHasReposted: item.viewerHasReposted,
-    viewerHasBookmarked: item.viewerHasBookmarked,
-    repostedBy: null,
   };
 }
 
@@ -665,7 +575,7 @@ export function createRestApp() {
     });
     return c.json(
       {
-        items: page.items.map(wireSearchPost),
+        items: page.items.map((item) => ({ ...wirePost(item), repostedBy: null })),
         nextCursor: page.nextCursor,
         gameMentions: page.gameMentions,
       },
@@ -919,6 +829,8 @@ export function createRestApp() {
     const result = await cancelFollowRequest(c.get("services").db, user.id, targetId);
     return c.json({ userId: result.userId, cancelled: result.cancelled }, 200);
   });
+
+  registerPostRoutes(app);
 
   // Unknown /api/v1 paths answer in the same error format, not the SPA's 404.
   app.all("*", (c) =>

@@ -1,0 +1,68 @@
+import { z } from "zod";
+import {
+  CURSOR_MAX_ENCODED_LENGTH,
+  GAME_SLUG_MAX_LENGTH,
+  LINK_CARD_URL_MAX_LENGTH,
+  POST_ATTACHMENT_MAX_COUNT,
+  POST_MAX_LENGTH,
+  POST_PAGE_SIZE,
+  POST_PAGE_SIZE_MAX,
+  SEARCH_QUERY_MAX_LENGTH,
+} from "./constants.js";
+
+// Keep the same UTF-16 length as the composer.
+export const postContent = z
+  .string()
+  .trim()
+  .max(POST_MAX_LENGTH)
+  .refine((value) => value.length <= POST_MAX_LENGTH);
+
+export const postFiles = z.array(z.instanceof(File)).max(POST_ATTACHMENT_MAX_COUNT).default([]);
+
+export const createPostFields = {
+  content: postContent,
+  parentId: z.uuid().optional(),
+  quotedPostId: z.uuid().optional(),
+  attachments: postFiles,
+  videoId: z.uuid().optional(),
+  isPrivate: z.boolean().optional(),
+};
+export const createPostInput = z.object(createPostFields);
+
+export function checkPostCreate(
+  { content, parentId, quotedPostId, attachments, videoId }: z.output<typeof createPostInput>,
+  ctx: z.RefinementCtx,
+) {
+  if (!content && !attachments.length && !videoId) {
+    ctx.addIssue({ code: "custom", message: "Post cannot be empty.", path: ["content"] });
+  }
+  if (parentId && quotedPostId) {
+    ctx.addIssue({
+      code: "custom",
+      message: "A reply cannot also be a quote.",
+      path: ["quotedPostId"],
+    });
+  }
+  if (videoId && attachments.length) {
+    ctx.addIssue({
+      code: "custom",
+      message: "A post can contain one video or up to four images.",
+      path: ["attachments"],
+    });
+  }
+}
+
+export const postListPageInput = {
+  cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
+  limit: z.number().int().min(1).max(POST_PAGE_SIZE_MAX).default(POST_PAGE_SIZE),
+};
+
+export const postFeedFilters = {
+  q: z.string().trim().min(1).max(SEARCH_QUERY_MAX_LENGTH).optional(),
+  gameSlug: z.string().trim().min(1).max(GAME_SLUG_MAX_LENGTH).optional(),
+};
+
+export const postKind = z.enum(["posts", "replies", "all", "shares"]);
+export const linkCardInput = z.object({
+  url: z.url({ protocol: /^https?$/ }).max(LINK_CARD_URL_MAX_LENGTH),
+});

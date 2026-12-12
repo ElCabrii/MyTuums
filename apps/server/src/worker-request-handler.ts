@@ -454,14 +454,17 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
 
   // The REST surface (plan 004): same Access admission, request scope and
   // response headers as /rpc; the reserved-/api 404 below still catches
-  // every other /api path. Only a profile-image PUT crosses the small-body
-  // cap; it shares /rpc's large-body session gate and concurrency slot.
+  // every other /api path. Uploads share /rpc's large-body session gate and slot.
   const serveRest = async (c: Context<HttpEnv>) => {
     const request = c.req.raw;
     const declared = c.get("declared");
     const profileImageUpload =
       c.req.method === "PUT" && c.req.path.startsWith("/api/v1/me/images/");
-    if (!profileImageUpload) {
+    const postUpload =
+      c.req.method === "POST" &&
+      c.req.path === "/api/v1/posts" &&
+      /^multipart\/form-data(?:;|$)/i.test(request.headers.get("content-type") ?? "");
+    if (!profileImageUpload && !postUpload) {
       if (declared !== null && declared > RPC_SMALL_BODY_BYTES) return payloadTooLarge(c);
       const bounded = await boundedRequest(request, RPC_SMALL_BODY_BYTES);
       return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
