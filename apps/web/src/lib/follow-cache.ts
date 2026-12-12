@@ -1,15 +1,10 @@
 import type { InfiniteData, Query, QueryClient, QueryKey } from "@tanstack/react-query";
-import {
-  orpc,
-  type PostListPage,
-  type Profile,
-  type SearchUsersPage,
-  type UserListPage,
-} from "@/lib/orpc";
+import type { PostListPage, Profile, SearchUsersPage, UserListPage } from "@/lib/orpc";
 import { getPageRanking } from "@/lib/ranking";
 import {
   followersQueryKeyPrefix,
   followingQueryKeyPrefix,
+  postListQueryKeyPrefix,
   profileQueryKeyPrefix,
   searchUsersQueryKeyPrefix,
 } from "@/lib/query-definitions";
@@ -77,7 +72,7 @@ export function readCachedIsFollowing(queryClient: QueryClient, userId: string):
 
   return (
     queryClient
-      .getQueriesData<InfiniteData<PostListPage>>({ queryKey: orpc.post.list.key() })
+      .getQueriesData<InfiniteData<PostListPage>>({ queryKey: postListQueryKeyPrefix })
       .flatMap(([, data]) => data?.pages ?? [])
       .flatMap((page) => getPageRanking(page)?.suggestions ?? [])
       .find((item) => item.id === userId)?.viewerIsFollowing ?? false
@@ -177,7 +172,7 @@ function setFollowFlagInRankedSuggestions(
   hasRequested?: boolean,
 ): void {
   queryClient.setQueriesData<InfiniteData<PostListPage>>(
-    { queryKey: orpc.post.list.key() },
+    { queryKey: postListQueryKeyPrefix },
     (cached) =>
       cached
         ? {
@@ -305,7 +300,7 @@ export interface SuggestionRowSnapshot {
 function snapshotSuggestionRows(queryClient: QueryClient, userId: string): SuggestionRowSnapshot[] {
   const rows: SuggestionRowSnapshot[] = [];
   const entries = queryClient.getQueriesData<InfiniteData<PostListPage>>({
-    queryKey: orpc.post.list.key(),
+    queryKey: postListQueryKeyPrefix,
   });
   for (const [queryKey, data] of entries) {
     for (const page of data?.pages ?? []) {
@@ -390,7 +385,7 @@ export function beginFollowPatch(
     void queryClient.cancelQueries({ queryKey });
   }
   void queryClient.cancelQueries({
-    queryKey: orpc.post.list.key(),
+    queryKey: postListQueryKeyPrefix,
     predicate: queryHoldsSuggestions,
   });
   const snapshot = snapshotFollowCaches(queryClient, { userId, viewerId, following });

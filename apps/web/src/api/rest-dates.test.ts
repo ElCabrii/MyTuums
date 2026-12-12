@@ -8,18 +8,29 @@ import type {
   GetApiV1SearchUsers200,
   GetApiV1UsersUsername200,
   GetApiV1UsersUsernameFollowers200,
+  GetPostThread200,
+  PostReplyPage,
 } from "@/api/generated/model";
 import {
   hydrateFollowListPage,
   hydrateFollowRequestPage,
   hydrateMe,
   hydrateNotificationListPage,
+  hydratePostPage,
   hydrateProfile,
   hydrateSearchPostsPage,
   hydrateSearchTypeahead,
   hydrateSearchUsersPage,
+  hydrateThread,
 } from "@/api/rest-dates";
-import { makeNotification, makePost, makeProfile, makeUserSummary } from "@/test/factories";
+import {
+  makeNotification,
+  makePost,
+  makePostListPage,
+  makeProfile,
+  makeThread,
+  makeUserSummary,
+} from "@/test/factories";
 
 describe("account and profile date hydration", () => {
   it("revives every nullable date on the caller's account", () => {
@@ -166,5 +177,77 @@ describe("notification date hydration", () => {
     expect(hydrated.items[0]?.targetPostDeletedAt).toBeInstanceOf(Date);
     expect(hydrated.items[1]?.targetPostDeletedAt).toBeNull();
     expect(hydrated.nextCursor).toBe("cursor-1");
+  });
+});
+
+describe("post page and thread date hydration", () => {
+  const reposted = makePost({
+    id: "reposted",
+    editedAt: new Date("2026-04-05T00:00:00.000Z"),
+    repostedBy: {
+      id: "reposter",
+      name: "R",
+      username: "r",
+      displayUsername: "r",
+      image: null,
+      repostedAt: new Date("2026-04-06T00:00:00.000Z"),
+    },
+  });
+
+  it("revives every post date, including a repost event and an inline reply branch", () => {
+    // SAFETY: the JSON round trip every REST response makes writes the dates
+    // as ISO text, which is exactly what the wire type declares.
+    const page = JSON.parse(
+      JSON.stringify(
+        makePostListPage({
+          items: [
+            reposted,
+            makePost({ id: "plain", createdAt: new Date("2026-04-04T00:00:00.000Z") }),
+          ],
+          nextCursor: "next",
+          continuations: [
+            { rootPostId: "plain", items: [makePost({ id: "branch" })], nextCursor: null },
+          ],
+        }),
+      ),
+    ) as PostReplyPage;
+
+    const hydrated = hydratePostPage(page);
+
+    expect(hydrated.items[0]?.editedAt).toEqual(new Date("2026-04-05T00:00:00.000Z"));
+    expect(hydrated.items[0]?.repostedBy?.repostedAt).toEqual(new Date("2026-04-06T00:00:00.000Z"));
+    expect(hydrated.items[1]?.createdAt).toEqual(new Date("2026-04-04T00:00:00.000Z"));
+    expect(hydrated.items[1]?.editedAt).toBeNull();
+    expect(hydrated.items[1]?.repostedBy).toBeNull();
+    expect(hydrated.nextCursor).toBe("next");
+    const branch = "continuations" in hydrated ? hydrated.continuations[0]?.items[0] : undefined;
+    expect(branch?.createdAt).toBeInstanceOf(Date);
+  });
+
+  it("adds no continuations key to a page the server sent without one", () => {
+    // SAFETY: as above — the wire shape of a chronological page.
+    const { items, nextCursor, gameMentions, ranking } = JSON.parse(
+      JSON.stringify(makePostListPage({ items: [makePost()] })),
+    ) as PostReplyPage;
+    const wire: PostReplyPage = { items, nextCursor, gameMentions, ranking };
+
+    expect("continuations" in hydratePostPage(wire)).toBe(false);
+  });
+
+  it("revives the focused post and every ancestor of a thread", () => {
+    // SAFETY: the same JSON round trip for the thread payload.
+    const thread = JSON.parse(
+      JSON.stringify(
+        makeThread({
+          post: makePost({ createdAt: new Date("2026-05-01T00:00:00.000Z") }),
+          ancestors: [makePost({ createdAt: new Date("2026-04-30T00:00:00.000Z") })],
+        }),
+      ),
+    ) as GetPostThread200;
+
+    const hydrated = hydrateThread(thread);
+
+    expect(hydrated.post.createdAt).toEqual(new Date("2026-05-01T00:00:00.000Z"));
+    expect(hydrated.ancestors[0]?.createdAt).toEqual(new Date("2026-04-30T00:00:00.000Z"));
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 import {
   flattenFeedPages,
   getFeedRanking,
@@ -72,7 +72,8 @@ describe("isSnapshotExpiredError", () => {
   it("matches the invalid-ranking resume refusal", () => {
     expect(
       isSnapshotExpiredError(
-        new ORPCError("BAD_REQUEST", {
+        new RestApiError(400, {
+          code: "BAD_REQUEST",
           message: "This ranking is no longer valid. Refresh the feed to build a new one.",
         }),
       ),
@@ -82,7 +83,8 @@ describe("isSnapshotExpiredError", () => {
   it("does not treat unrelated ranking validation as snapshot expiry", () => {
     expect(
       isSnapshotExpiredError(
-        new ORPCError("BAD_REQUEST", {
+        new RestApiError(400, {
+          code: "BAD_REQUEST",
           message: "Ranked feeds cannot be combined with scoping filters.",
         }),
       ),
@@ -90,14 +92,16 @@ describe("isSnapshotExpiredError", () => {
   });
 
   it("ignores an ordinary BAD_REQUEST that names no ranking", () => {
-    expect(isSnapshotExpiredError(new ORPCError("BAD_REQUEST", { message: "Bad input." }))).toBe(
-      false,
-    );
+    expect(
+      isSnapshotExpiredError(new RestApiError(400, { code: "BAD_REQUEST", message: "Bad input." })),
+    ).toBe(false);
   });
 
   it("ignores server errors and transport failures", () => {
     expect(
-      isSnapshotExpiredError(new ORPCError("INTERNAL_SERVER_ERROR", { message: "Down." })),
+      isSnapshotExpiredError(
+        new RestApiError(500, { code: "INTERNAL_SERVER_ERROR", message: "Down." }),
+      ),
     ).toBe(false);
     expect(isSnapshotExpiredError(new Error("network down"))).toBe(false);
     expect(isSnapshotExpiredError(null)).toBe(false);

@@ -17,7 +17,6 @@ import { m } from "@/paraglide/messages.js";
 // without the test client swapped in — the same module-level convention
 // every other dialog suite follows (see delete-post-dialog.test.tsx).
 const fakeClient = {
-  post: { list: vi.fn(), thread: vi.fn() },
   search: { posts: vi.fn() },
 };
 

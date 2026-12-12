@@ -5,9 +5,9 @@ import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { z } from "zod";
-import type { ApiServices } from "../context.js";
+import type { ApiServices, Context } from "../context.js";
 import { removePostEffect } from "../moderation-actions.js";
-import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
+import { RATE_LIMITS, type RateLimitPolicy, type RateLimiter } from "../rate-limit.js";
 import { moderationRouter } from "../routers/moderation.js";
 import {
   anonContext,
@@ -308,6 +308,195 @@ describe("opening an appeal", () => {
     expect(restored.removedAt).toBeNull();
     const [row] = await anonContext.db.select({ status: appeal.status }).from(appeal);
     expect(row.status).toBe("overturned");
+  });
+});
+
+describe("the per-account budgets", () => {
+  it("spend the same policy and key as the oRPC leaf, on every route", async () => {
+    const [member, moderator, staff] = await Promise.all([
+      withRole("user"),
+      withRole("moderator"),
+      withRole("staff"),
+    ]);
+    const id = randomUUID();
+    const other = member.id;
+    const cases = `${moderation}/cases/post/${id}`;
+    interface BudgetRoute {
+      as: TestUser;
+      policy: RateLimitPolicy;
+      rest: [string, string, Record<string, string | number>?];
+      orpc: (context: Context) => Promise<object>;
+    }
+    const table = {
+      report: {
+        as: member,
+        policy: RATE_LIMITS.report,
+        rest: ["POST", "/api/v1/reports", { targetType: "post", targetId: id, reason: "spam" }],
+        orpc: (context) =>
+          call(
+            moderationRouter.report,
+            { targetType: "post", targetId: id, reason: "spam" },
+            { context },
+          ),
+      },
+      listBlocked: {
+        as: member,
+        policy: RATE_LIMITS.block,
+        rest: ["GET", "/api/v1/me/blocks"],
+        orpc: (context) => call(moderationRouter.listBlocked, undefined, { context }),
+      },
+      blockUser: {
+        as: member,
+        policy: RATE_LIMITS.block,
+        rest: ["PUT", `/api/v1/me/blocks/${staff.id}`],
+        orpc: (context) => call(moderationRouter.block, { userId: staff.id }, { context }),
+      },
+      unblockUser: {
+        as: member,
+        policy: RATE_LIMITS.block,
+        rest: ["DELETE", `/api/v1/me/blocks/${staff.id}`],
+        orpc: (context) => call(moderationRouter.unblock, { userId: staff.id }, { context }),
+      },
+      previewAppeal: {
+        as: member,
+        policy: RATE_LIMITS.read,
+        rest: ["GET", `${appeals}/previews?postId=${id}`],
+        orpc: (context) => call(moderationRouter.appealPreview, { postId: id }, { context }),
+      },
+      reviewAppeal: {
+        as: moderator,
+        policy: RATE_LIMITS.moderate,
+        rest: ["POST", `${appeals}/${id}/reviews`, { outcome: "upheld" }],
+        orpc: (context) =>
+          call(moderationRouter.appealReview, { appealId: id, outcome: "upheld" }, { context }),
+      },
+      listModerationCases: {
+        as: moderator,
+        policy: RATE_LIMITS.moderate,
+        rest: ["GET", `${moderation}/cases`],
+        orpc: (context) => call(moderationRouter.queue, {}, { context }),
+      },
+      getModerationCase: {
+        as: moderator,
+        policy: RATE_LIMITS.moderate,
+        rest: ["GET", cases],
+        orpc: (context) =>
+          call(moderationRouter.case, { targetType: "post", targetId: id }, { context }),
+      },
+      resolveModerationCase: {
+        as: moderator,
+        policy: RATE_LIMITS.moderate,
+        rest: ["POST", `${cases}/resolutions`, { outcome: "dismissed" }],
+        orpc: (context) =>
+          call(
+            moderationRouter.resolve,
+            { targetType: "post", targetId: id, outcome: "dismissed" },
+            { context },
+          ),
+      },
+      removePost: {
+        as: moderator,
+        policy: RATE_LIMITS.moderate,
+        rest: ["POST", `${moderation}/posts/${id}/removals`, { reason: "spam" }],
+        orpc: (context) =>
+          call(moderationRouter.removePost, { postId: id, reason: "spam" }, { context }),
+      },
+      restorePost: {
+        as: moderator,
+        policy: RATE_LIMITS.moderate,
+        rest: ["POST", `${moderation}/posts/${id}/restorations`, {}],
+        orpc: (context) => call(moderationRouter.restorePost, { postId: id }, { context }),
+      },
+      purgeLinkCard: {
+        as: moderator,
+        policy: RATE_LIMITS.moderate,
+        rest: ["POST", `${moderation}/link-card-purges`, { url: "https://x.test/", reason: "r" }],
+        orpc: (context) =>
+          call(
+            moderationRouter.purgeLinkCard,
+            { url: "https://x.test/", reason: "r" },
+            { context },
+          ),
+      },
+      suspendUser: {
+        as: moderator,
+        policy: RATE_LIMITS.moderate,
+        rest: [
+          "POST",
+          `${moderation}/users/${other}/suspensions`,
+          { reason: "r", durationSeconds: 3600 },
+        ],
+        orpc: (context) =>
+          call(
+            moderationRouter.suspendUser,
+            { userId: other, reason: "r", durationSeconds: 3600 },
+            { context },
+          ),
+      },
+      banUser: {
+        as: staff,
+        policy: RATE_LIMITS.moderate,
+        rest: ["POST", `${moderation}/users/${id}/bans`, { reason: "r" }],
+        orpc: (context) => call(moderationRouter.banUser, { userId: id, reason: "r" }, { context }),
+      },
+      unbanUser: {
+        as: staff,
+        policy: RATE_LIMITS.moderate,
+        rest: ["POST", `${moderation}/users/${id}/unbans`, {}],
+        orpc: (context) => call(moderationRouter.unbanUser, { userId: id }, { context }),
+      },
+      setUserRole: {
+        as: staff,
+        policy: RATE_LIMITS.moderate,
+        rest: ["POST", `${moderation}/users/${id}/role-changes`, { role: "moderator" }],
+        orpc: (context) =>
+          call(moderationRouter.setRole, { userId: id, role: "moderator" }, { context }),
+      },
+      listModerationTeam: {
+        as: staff,
+        policy: RATE_LIMITS.moderate,
+        rest: ["GET", `${moderation}/team-members`],
+        orpc: (context) => call(moderationRouter.team, undefined, { context }),
+      },
+      searchModerationUsers: {
+        as: staff,
+        policy: RATE_LIMITS.search,
+        rest: ["GET", `${moderation}/users?q=a`],
+        orpc: (context) => call(moderationRouter.searchUsers, { q: "a" }, { context }),
+      },
+      listModerationActions: {
+        as: staff,
+        policy: RATE_LIMITS.moderate,
+        rest: ["GET", `${moderation}/actions`],
+        orpc: (context) => call(moderationRouter.auditLog, {}, { context }),
+      },
+    } satisfies Record<string, BudgetRoute>;
+    expect(Object.keys(table).sort()).toEqual(
+      moderationRoutes
+        .map((route) => route.operationId)
+        .filter((name) => name !== "openAppeal")
+        .sort(),
+    );
+
+    for (const [name, entry] of Object.entries(table)) {
+      const consumed: { key: string; policy: RateLimitPolicy }[] = [];
+      const recording: RateLimiter = {
+        consume: (key, policy) => {
+          consumed.push({ key, policy });
+          return anonContext.rateLimiter.consume(key, policy);
+        },
+      };
+      const [method, path, body] = entry.rest;
+      await send(path, body ? json(method, body) : { method }, entry.as, {
+        rateLimiter: recording,
+      });
+      const expected = [{ key: `${entry.policy.name}:user:${entry.as.id}`, policy: entry.policy }];
+      expect(consumed, `${name} on REST`).toEqual(expected);
+
+      consumed.length = 0;
+      await entry.orpc({ ...contextFor(entry.as), rateLimiter: recording }).catch(() => undefined);
+      expect(consumed, `${name} on oRPC`).toEqual(expected);
+    }
   });
 });
 

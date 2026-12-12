@@ -7,6 +7,9 @@ relationships, private messaging, game discovery and moderation.
 
 The current client is the web application. Native clients are planned.
 
+The approved baseline is `main` at `c42a723`, before REST. The API
+contract below tracks the migration on the release/0.9.0 branch.
+
 ## Stack
 
 - Node 24, pnpm 12, Turborepo, strict TypeScript.
@@ -17,14 +20,13 @@ The current client is the web application. Native clients are planned.
 
 Intentional deviations from the default stack:
 
-- oRPC currently supplies the typed API. The documented migration
-  target is REST/OpenAPI, not Connect/Protobuf.
+- REST/OpenAPI is replacing oRPC, not introducing Connect/Protobuf.
 - Direct PlanetScale PgBouncer connections replace Hyperdrive
   because measured preview latency was substantially lower.
 - Server-sent events through Durable Objects provide message
   invalidation rather than WebSockets.
-- Sessions are database-backed without a cookie cache, allowing
-  immediate revocation. Durable Objects provide hosted rate limits.
+- Sessions are database-backed without a cookie cache. Durable Objects
+  provide hosted rate limits.
 
 ## Architecture
 
@@ -44,14 +46,18 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 
 ## API contract
 
-- /rpc: current typed oRPC application API.
-- /api/auth/*: Better Auth HTTP endpoints.
-- /media/*: authorized media delivery.
-- /events/messages: authenticated SSE invalidations.
-- /live and /health: operational health endpoints.
+- `/api/v1`: games, search, notifications, push, accounts, users and follows
+  use Hono routes and a generated OpenAPI client.
+- `/rpc`: posts and feeds, videos, messages and moderation still use oRPC;
+  the pre-REST `me`, `user`, `game`, `search`, `notification` and `push`
+  groups are also served there temporarily for already-open tabs.
+- `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
+- `/media/*`: authorized media delivery.
+- `/events/messages`: authenticated SSE invalidations.
+- `/live` and `/health`: operational health endpoints.
 
-The planned replacement is /api/v1 with generated OpenAPI clients.
-See docs/architecture-target.md.
+See `packages/api/openapi.json` for the REST contract and
+`docs/architecture-target.md` for the migration target.
 
 ## Data model
 
@@ -95,7 +101,9 @@ Never share destructive maintenance targets across environments.
 - English and French localization.
 - Accessible, responsive web interfaces.
 - Bounded resource usage and paginated collections.
-- Immediate session revocation and private media authorization.
+- Enforce revocation at the next session check. Open message streams
+  reauthorize on reconnect, at most ten minutes after opening.
+- Authorize private media per request.
 - No production credentials or resources in automated tests.
 
 ## Testing & verification
@@ -103,7 +111,8 @@ Never share destructive maintenance targets across environments.
 Vitest unit, integration and native Worker tests.
 Playwright HTTP and browser journeys against isolated resources.
 
-- pnpm verify:fast — fast development checks.
+- pnpm docs:check — documentation checks.
+- pnpm verify:fast — branch CI, including builds that require Docker.
 - pnpm verify — standard CI verification, including Postgres.
 - pnpm verify:full — standard verification plus E2E.
 
@@ -116,10 +125,26 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 - Retain Hono and Postgres as the implemented backend foundation.
 - Retain direct PgBouncer rather than Hyperdrive based on latency.
 - Retain database-backed sessions rather than cached sessions
-  to preserve immediate revocation.
+  to enforce revocation on the next session check.
 - Record REST/OpenAPI as the existing migration target for
-  shared web and future native clients.
-- Preserve the single-origin application architecture.
+  shared web and future native clients rather than maintaining separate APIs.
+- Serve the app and API on one origin to keep cookies and relative media
+  paths working without cross-site configuration.
+
+2026-12-12 — Keep the removed oRPC groups (`me`, `user`, `game`, `search`,
+`notification`, `push`) served temporarily at `/rpc` beside their REST
+replacements — production tabs on the pre-REST bundle (`c42a723`) would lose
+unsaved work on a 404 — rejected: forced reload, maintenance 503.
+
+2026-12-12 — Production deploys rebuild the previous release (c42a72389a6f)
+from git, without the deploy's credentials, and ship its content-hashed
+JS/CSS/font chunks alongside the new web build, for 0.9.0 only. They first
+check that the live site still serves that release's entry chunk, and stop
+otherwise. The step is removed right after 0.9.0 ships — Workers Static Assets
+serve only the deployed version's files, so tabs open on the old bundle would
+404 unvisited route chunks — rejected: fetching the files from the live site,
+committing built bundles, version affinity (single version), relying on the
+service worker (caches only visited chunks).
 
 2026-12-12 — Ranked feeds are snapshot resources: `POST /api/v1/feeds/{feed}/snapshots` builds one and `GET` resumes it by cursor or snapshot id; the POST answers 503 in maintenance mode, and the web falls back to the chronological feed — building a snapshot inserts rows, so a GET would write and maintenance would let a write through, as oRPC did by classifying `post.list` as a read — rejected: classifying the POST as a read.
 
@@ -133,7 +158,17 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 2026-12-12 — Multipart `POST /api/v1/posts` shares the profile-image PUT's large-body admission (session gate, `RPC_MAX_BODY_BYTES`, the one `largeRpcInFlight` slot), and both refuse a cross-site cookie request before the session lookup — post images need the upload ceiling and one slot bounds memory; the cross-site refusal keeps a forged request from holding the slot — rejected: a second slot or ceiling, and raising the small cap for all REST bodies.
 
-2026-12-12 — Moderation and appeals are twenty REST routes at `/api/v1`: `POST /reports`, `GET`/`PUT`/`DELETE /me/blocks[/{userId}]`, `POST /appeals`, `GET /appeals/previews`, `POST /appeals/{appealId}/reviews`, and under `/moderation` the cases (list, one, `…/resolutions`), `posts/{postId}/removals|restorations`, `link-card-purges`, `users/{userId}/suspensions|bans|unbans|role-changes`, `team-members`, `users?q=` and `actions` (the audit log) — the route rules reserve `PUT`/`DELETE` for calls that are safe to repeat, and every action except block/unblock refuses a repeat, so they are `POST` to a plural noun; the preview is a `GET` so it stays a read in maintenance mode — rejected: `PUT`/`DELETE` for non-idempotent actions, a `GET` with a request body, a `POST` for the preview.
+2026-12-12 — Video REST contract (plan 005 area 5): `POST /api/v1/videos` begins an upload, `GET`/`DELETE /api/v1/videos/{videoId}` read or cancel it, `POST .../finish` confirms the bytes, and `GET /api/v1/me/pending-videos` returns `{ items, nextCursor: null }`; outputs keep the `video.*` fields and the `VIDEO_UPLOAD_LIMIT` details code, and dates stay ISO text, unhydrated because no web code reads them — plural-noun paths per plan 004, a page-shaped list so a cursor can be added without breaking native clients, and the tus upload still goes straight to Stream — rejected: a bare array for pending videos, a verb path for cancel, a `rest-dates.ts` hydrator nothing would use.
+
+2026-12-12 — Messages and groups are REST at `/api/v1`: `POST /messages` (multipart send; `recipientId` for a direct message, `conversationId` for a group; text, repeated `images` parts, one `voice` file with `voiceDurationMs`, or `videoId`), `GET /conversations`, `GET /conversations/{id}/messages`, `GET /message-requests`, `GET /messages/unread-count`, `GET /users/{userId}/conversation`, `PUT /message-requests/{id}/accept`, `DELETE /message-requests/{id}` (decline), `DELETE /conversations/{id}` (hide), `PUT /conversations/{id}/read-cursor`, `DELETE /messages/{id}`, and for groups `POST /groups`, `PATCH /groups/{id}`, `PUT /groups/{id}/invitations/{userId}`, `PUT`/`DELETE /groups/{id}/members/me` (join with `confirmBlocked`, leave) and `DELETE /groups/{id}/members/{userId}` — plural nouns and `PUT`/`DELETE` pairs per plan 004, except accept, decline and join, which keep oRPC's answer to a repeat (404 or 409) and so are not repeat-safe — parity exceptions; a new conversation has no id yet, so the send is one `POST /messages` — rejected: `POST /conversations/{id}/messages` plus a separate direct-send route.
+
+2026-12-12 — Message routes carry oRPC's gates exactly (session, consent, onboarding, the same rate-limit policies and keys, NUL refusal) and no `refuseBanned`: a banned sender is refused inside the shared send with "Your account can't send messages." after the same check order as before, and the group writes refuse an ineligible account themselves — rejected: adding `refuseBanned`, which would change the send's message and let a ban in force block `accept`, `hide` and `markRead` that oRPC allowed.
+
+2026-12-12 — Multipart `POST /api/v1/messages` shares the post upload's large-body admission (session gate, `RPC_MAX_BODY_BYTES`, the one `largeRpcInFlight` slot, cross-site refusal before the session lookup), matched by exact method, path and content type — rejected: a second slot or ceiling.
+
+2026-12-12 — oRPC `message.*` and REST call one `message-service.ts` (send, its media staging and every action's after-commit event) — one implementation keeps the check order and the events from drifting while old tabs still use `/rpc`.
+
+2026-12-12 — Moderation and appeals are twenty REST routes at `/api/v1`: `POST /reports`, `GET`/`PUT`/`DELETE /me/blocks[/{userId}]`, `POST /appeals`, `GET /appeals/previews`, `POST /appeals/{appealId}/reviews`, and under `/moderation` the cases (list, one, `…/resolutions`), `posts/{postId}/removals|restorations`, `link-card-purges`, `users/{userId}/suspensions|bans|unbans|role-changes`, `team-members`, `users?q=` and `actions` (the audit log) — one consistent `POST`-to-a-plural-noun scheme covers creates and named actions, including the repeat-safe ones (`POST /reports` and `restorations` answer the same on a repeat); only block/unblock are `PUT`/`DELETE`, because they are state toggles; the preview is a `GET` so it stays a read in maintenance mode — rejected: `PUT`/`DELETE` for named actions (several refuse a repeat), a `GET` with a request body, a `POST` for the preview.
 
 2026-12-12 — `POST /api/v1/appeals` is the one signed-out moderation route: no session middleware, the emailed HMAC token in the body, the same `report:appeal:<nonce|actionId>` budget as `moderation.appealOpen` (charged for a removed-post appeal only after the caller is proven the author), and the Worker answers 411 (REST error envelope) for a lengthless body and 413 above the small cap, as it does for `/rpc` — a banned user cannot sign in, so the link must work without a session, and one shared budget keeps the two surfaces from doubling the allowance — rejected: a session gate, an IP-keyed budget, a separate REST budget.
 

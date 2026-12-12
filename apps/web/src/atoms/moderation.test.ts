@@ -1,15 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The sweeps invalidate the post feeds' prefixes (`orpc.post.list.key()`, …),
-// which are still oRPC keys — the fake only has to expose those accessors.
-const fakeClient = {
-  post: { list: vi.fn(), thread: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 installModerationRest();
 
-import { orpc, type BlockedUser } from "@/lib/orpc";
+import type { BlockedUser } from "@/lib/orpc";
 import { moderationApi } from "@/test/moderation-rest";
 import {
   blockedUsersKeyPrefix,
@@ -19,10 +12,12 @@ import {
   moderationTeamKeyPrefix,
   followersQueryKeyPrefix,
   followingQueryKeyPrefix,
+  postListQueryKeyPrefix,
   profileQueryKeyPrefix,
   searchPostsQueryKeyPrefix,
   searchTypeaheadQueryKeyPrefix,
   searchUsersQueryKeyPrefix,
+  threadQueryKeyPrefix,
 } from "@/lib/query-definitions";
 import {
   appealReviewFamily,
@@ -39,8 +34,6 @@ import { store as singletonStore } from "@/lib/store";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
 import { sessionAtom } from "@/atoms/session";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
 import { installModerationRest } from "@/test/moderation-rest";
 
 function makeBlockedUser(overrides: Partial<BlockedUser> & { id: string }): BlockedUser {
@@ -164,8 +157,8 @@ describe("moderation action cache sweeps", () => {
         moderationQueueKeyPrefix,
         moderationCaseKeyPrefix,
         moderationAuditLogKeyPrefix,
-        orpc.post.list.key(),
-        orpc.post.thread.key(),
+        postListQueryKeyPrefix,
+        threadQueryKeyPrefix,
         searchPostsQueryKeyPrefix,
         searchUsersQueryKeyPrefix,
         searchTypeaheadQueryKeyPrefix,
@@ -205,8 +198,8 @@ describe("moderation action cache sweeps", () => {
         moderationCaseKeyPrefix,
         moderationAuditLogKeyPrefix,
         moderationTeamKeyPrefix,
-        orpc.post.list.key(),
-        orpc.post.thread.key(),
+        postListQueryKeyPrefix,
+        threadQueryKeyPrefix,
         searchPostsQueryKeyPrefix,
         searchUsersQueryKeyPrefix,
         searchTypeaheadQueryKeyPrefix,

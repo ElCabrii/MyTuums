@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 import {
-  orpc,
   type PostListPage,
   type Profile,
   type SearchUser,
@@ -12,6 +11,7 @@ import {
 import {
   followersQueryKey,
   followingQueryKey,
+  postListQueryKeyPrefix,
   profileQueryKey,
   searchUsersQueryOptions,
 } from "@/lib/query-definitions";
@@ -148,7 +148,7 @@ describe("patchFollowState", () => {
 
   it("flips viewerIsFollowing on matching ranked suggestion rows, leaving the post items alone", () => {
     const queryClient = new QueryClient();
-    const rankedKey = orpc.post.list.key({ input: { limit: 20, feed: "discover", ranked: true } });
+    const rankedKey = [...postListQueryKeyPrefix, { limit: 20, feed: "discover", ranked: true }];
     queryClient.setQueryData<InfiniteData<PostListPage>>(
       rankedKey,
       suggestionPages([
@@ -246,7 +246,7 @@ describe("readCachedIsFollowing", () => {
   it("falls back to the ranked suggestion rows when the person appears only there", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData<InfiniteData<PostListPage>>(
-      orpc.post.list.key({ input: { limit: 20, feed: "discover", ranked: true } }),
+      [...postListQueryKeyPrefix, { limit: 20, feed: "discover", ranked: true }],
       suggestionPages([
         makeRankSuggestion({ id: "target-1", username: "target", viewerIsFollowing: true }),
       ]),
@@ -394,7 +394,7 @@ describe("reconcileFollow", () => {
   // a suggestion row that said "not following" with a pending request.
   it("rollback restores each suggestion row's own values, preserving hasRequested", () => {
     const queryClient = new QueryClient();
-    const rankedKey = orpc.post.list.key({ input: { limit: 20, feed: "discover", ranked: true } });
+    const rankedKey = [...postListQueryKeyPrefix, { limit: 20, feed: "discover", ranked: true }];
     queryClient.setQueryData<InfiniteData<PostListPage>>(
       rankedKey,
       suggestionPages([
@@ -438,7 +438,7 @@ describe("reconcileFollow", () => {
 
   it("flips a suggestion row to Requested on a private-target response", () => {
     const queryClient = new QueryClient();
-    const rankedKey = orpc.post.list.key({ input: { limit: 20, feed: "discover", ranked: true } });
+    const rankedKey = [...postListQueryKeyPrefix, { limit: 20, feed: "discover", ranked: true }];
     queryClient.setQueryData<InfiniteData<PostListPage>>(
       rankedKey,
       suggestionPages([
@@ -469,7 +469,7 @@ describe("reconcileFollow", () => {
 describe("queryHoldsSuggestions", () => {
   it("matches a feed entry carrying suggestion rows", () => {
     const queryClient = new QueryClient();
-    const rankedKey = orpc.post.list.key({ input: { limit: 20, feed: "discover", ranked: true } });
+    const rankedKey = [...postListQueryKeyPrefix, { limit: 20, feed: "discover", ranked: true }];
     queryClient.setQueryData<InfiniteData<PostListPage>>(
       rankedKey,
       suggestionPages([makeRankSuggestion({ id: "target-1", username: "target" })]),
@@ -482,12 +482,12 @@ describe("queryHoldsSuggestions", () => {
 
   it("ignores chronological feeds and empty suggestion blocks", () => {
     const queryClient = new QueryClient();
-    const chronoKey = orpc.post.list.key({ input: { limit: 20 } });
+    const chronoKey = [...postListQueryKeyPrefix, { limit: 20 }];
     queryClient.setQueryData<InfiniteData<PostListPage>>(chronoKey, {
       pages: [makePostListPage()],
       pageParams: [undefined],
     });
-    const rankedKey = orpc.post.list.key({ input: { limit: 20, feed: "discover", ranked: true } });
+    const rankedKey = [...postListQueryKeyPrefix, { limit: 20, feed: "discover", ranked: true }];
     queryClient.setQueryData<InfiniteData<PostListPage>>(rankedKey, suggestionPages([]));
 
     const chrono = queryClient.getQueryCache().find({ queryKey: chronoKey });
@@ -502,7 +502,7 @@ describe("queryHoldsSuggestions", () => {
 describe("withdrawSuggestionRequest", () => {
   it("flips a requested suggestion row back to Follow without touching the feed order", () => {
     const queryClient = new QueryClient();
-    const rankedKey = orpc.post.list.key({ input: { limit: 20, feed: "discover", ranked: true } });
+    const rankedKey = [...postListQueryKeyPrefix, { limit: 20, feed: "discover", ranked: true }];
     queryClient.setQueryData<InfiniteData<PostListPage>>(
       rankedKey,
       suggestionPages([

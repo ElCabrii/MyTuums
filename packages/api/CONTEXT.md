@@ -22,8 +22,18 @@ endpoints and the account/users/follows surface are REST, not router groups.
 The post surface is also served over REST (`src/rest/posts/`: `contract.ts`,
 `routes.ts`, `wire.ts`) until the web cutover retires `src/routers/posts.ts`; both
 transports share `post-input.ts` (input rules) and `post-service.ts`
-(create/delete), so a rule has one definition. Moderation and appeals are
-served the same way (`src/rest/moderation/`: twenty routes; the inputs live in
+(create/delete), so a rule has one definition. The video lifecycle is served the
+same way (`src/rest/videos/`: begin `POST /api/v1/videos`, `GET`/`DELETE
+/api/v1/videos/{videoId}`, `POST .../finish`, `GET /api/v1/me/pending-videos`)
+and the web uses it; the `video` router stays for tabs opened before the release
+until `/rpc` is removed. Both call `videoAction`, so the refusals and the `VIDEO_UPLOAD_LIMIT` code have one definition.
+
+Messages and groups follow the same split (`src/rest/messages/`, `message-input.ts`,
+`message-service.ts`): oRPC `message.*` and REST `/api/v1` call one send, with its
+courtesy checks and media staging, and one set of after-commit event publishers.
+`/events/messages` (the MessageHub stream) is unchanged.
+
+Moderation and appeals are served the same way (`src/rest/moderation/`: twenty routes; the inputs live in
 `moderation-inputs.ts`, shared with `src/routers/moderation*.ts`, and
 `POST /api/v1/appeals` is the signed-out write).
 
@@ -298,7 +308,7 @@ served the same way (`src/rest/moderation/`: twenty routes; the inputs live in
   stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, so a
   saved card with an image is never swapped for one without. A refused address,
   port, redirect or size is never `unavailable`.
-- **Three unfinished video uploads per account.** `video.begin`'s insert counts
+- **Three unfinished video uploads per account.** `begin`'s insert counts
   live `uploading` rows in the same statement (`VIDEO_MAX_UNFINISHED_UPLOADS`),
   so concurrent requests cannot pass it; refusal is `TOO_MANY_REQUESTS` before
   Stream is contacted.

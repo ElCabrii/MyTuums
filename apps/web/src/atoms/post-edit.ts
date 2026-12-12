@@ -1,5 +1,5 @@
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
-import { orpc } from "@/lib/orpc";
+import { editPost } from "@/api/generated/api";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
 
 /**
@@ -13,7 +13,7 @@ import { POST_CACHE_KEYS } from "@/lib/post-cache";
  */
 
 /**
- * `post.edit` as a mutation atom. No optimistic patch and no rollback, like
+ * `PATCH /api/v1/posts/{id}` as a mutation atom. No optimistic patch and no rollback, like
  * `deletePostAtom`: the success path invalidates the caches that hold copies
  * of the row (the dialog blocks the user, so there is no rapid-toggle race
  * worth patching around), and the failure path leaves the card's text alone —
@@ -23,13 +23,19 @@ import { POST_CACHE_KEYS } from "@/lib/post-cache";
  * moderation removals invalidate, because all three rewrite a cached row's
  * text-bearing fields.
  */
-export const editPostAtom = atomWithMutation((get) => {
+interface EditVariables {
+  postId: string;
+  content: string;
+}
+
+export const editPostAtom = atomWithMutation<unknown, EditVariables, Error>((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.post.edit.mutationOptions({
+  return {
+    mutationFn: ({ postId, content }: EditVariables) => editPost(postId, { content }),
     onSuccess: () => {
       for (const queryKey of POST_CACHE_KEYS) {
         void queryClient.invalidateQueries({ queryKey });
       }
     },
-  });
+  };
 });

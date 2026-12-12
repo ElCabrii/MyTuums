@@ -3,27 +3,15 @@ import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 
-// Mirrors the real client's procedure tree the post-cache sweep walks, plus
-// the repost pair this suite exercises.
-const fakeClient = {
-  post: {
-    like: vi.fn(),
-    unlike: vi.fn(),
-    repost: vi.fn(),
-    unrepost: vi.fn(),
-    list: vi.fn(),
-    thread: vi.fn(),
-  },
-  search: { typeahead: vi.fn(), users: vi.fn(), posts: vi.fn() },
-};
+// The post routes are REST (plan 005 area 4): the transport seam answers the
+// generated operations the atoms call, one mock per route.
+installPostRest();
 
-installTestOrpc(createTanstackQueryUtils(fakeClient));
-
-import { orpc, type Post, type PostListPage } from "@/lib/orpc";
+import type { Post, PostListPage } from "@/lib/orpc";
+import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { readCachedPost } from "@/lib/post-cache";
 import { clearRepostFamilies, toggleRepostAtomFamily } from "@/atoms/repost";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installPostRest, postRest } from "@/test/post-rest";
 
 function makePost(overrides: Partial<Post> & { id: string }): Post {
   return {
@@ -71,7 +59,7 @@ function freshStoreWithPost(post: Post) {
   const store = createStore();
   const queryClient = new QueryClient();
   store.set(queryClientAtom, queryClient);
-  queryClient.setQueryData(orpc.post.list.key({ input: { limit: 20 } }), feedPage([post]));
+  queryClient.setQueryData([...postListQueryKeyPrefix, { limit: 20 }], feedPage([post]));
   return { store, queryClient };
 }
 
@@ -80,7 +68,7 @@ describe("toggleRepostAtomFamily", () => {
     const { store, queryClient } = freshStoreWithPost(
       makePost({ id: "post-1", viewerHasReposted: false, repostCount: 4 }),
     );
-    fakeClient.post.repost.mockImplementation(() => new Promise(() => {}));
+    postRest.repost.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleRepostAtomFamily("post-1"));
 
@@ -93,7 +81,7 @@ describe("toggleRepostAtomFamily", () => {
     const { store, queryClient } = freshStoreWithPost(
       makePost({ id: "post-1", viewerHasReposted: false, repostCount: 4 }),
     );
-    fakeClient.post.repost.mockRejectedValue(new Error("network down"));
+    postRest.repost.mockRejectedValue(new Error("network down"));
 
     store.set(toggleRepostAtomFamily("post-1"));
     expect(readCachedPost(queryClient, "post-1")?.viewerHasReposted).toBe(true);
@@ -108,8 +96,8 @@ describe("toggleRepostAtomFamily", () => {
     const { store, queryClient } = freshStoreWithPost(
       makePost({ id: "post-1", viewerHasReposted: false }),
     );
-    fakeClient.post.repost.mockImplementation(() => new Promise(() => {}));
-    fakeClient.post.unrepost.mockImplementation(() => new Promise(() => {}));
+    postRest.repost.mockImplementation(() => new Promise(() => {}));
+    postRest.unrepost.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleRepostAtomFamily("post-1"));
     expect(readCachedPost(queryClient, "post-1")?.viewerHasReposted).toBe(true);
@@ -122,7 +110,7 @@ describe("toggleRepostAtomFamily", () => {
     const { store, queryClient } = freshStoreWithPost(
       makePost({ id: "post-1", viewerHasReposted: false, repostCount: 1 }),
     );
-    fakeClient.post.repost.mockResolvedValue({
+    postRest.repost.mockResolvedValue({
       postId: "post-1",
       repostCount: 7,
       viewerHasReposted: true,
@@ -137,9 +125,11 @@ describe("toggleRepostAtomFamily", () => {
     // A repost event belongs at the top of the home feeds at its own
     // timestamp; success invalidates rather than splices.
     await vi.waitFor(() => {
-      expect(queryClient.isFetching({ queryKey: orpc.post.list.key() })).toBeGreaterThanOrEqual(0);
+      expect(queryClient.isFetching({ queryKey: postListQueryKeyPrefix })).toBeGreaterThanOrEqual(
+        0,
+      );
     });
-    const listKey = orpc.post.list.key({ input: { limit: 20 } });
+    const listKey = [...postListQueryKeyPrefix, { limit: 20 }];
     expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
   });
 
@@ -152,7 +142,7 @@ describe("toggleRepostAtomFamily", () => {
     const { store, queryClient } = freshStoreWithPost(
       makePost({ id: "post-1", viewerHasReposted: true, repostCount: 5 }),
     );
-    fakeClient.post.unrepost.mockResolvedValue({
+    postRest.unrepost.mockResolvedValue({
       postId: "post-1",
       repostCount: 3,
       viewerHasReposted: false,
@@ -166,13 +156,13 @@ describe("toggleRepostAtomFamily", () => {
       expect(readCachedPost(queryClient, "post-1")?.repostCount).toBe(3);
     });
 
-    const listKey = orpc.post.list.key({ input: { limit: 20 } });
+    const listKey = [...postListQueryKeyPrefix, { limit: 20 }];
     expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
   });
 
   it("scopes the mutation to the post only, shared by both directions", () => {
     const { store, queryClient } = freshStoreWithPost(makePost({ id: "post-1" }));
-    fakeClient.post.repost.mockImplementation(() => new Promise(() => {}));
+    postRest.repost.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleRepostAtomFamily("post-1"));
 

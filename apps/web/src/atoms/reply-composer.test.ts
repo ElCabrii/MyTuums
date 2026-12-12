@@ -3,12 +3,12 @@ import { createStore } from "jotai";
 
 const fakeClient = {
   video: { pending: vi.fn().mockResolvedValue([]), cancel: vi.fn() },
-  post: { create: vi.fn(), list: vi.fn(), thread: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+installPostRest();
 
-import { orpc } from "@/lib/orpc";
+import { postListQueryKeyPrefix, threadQueryKeyPrefix } from "@/lib/query-definitions";
 import {
   clearReplyFamilies,
   createReplyAtomFamily,
@@ -21,6 +21,7 @@ import { store as singletonStore } from "@/lib/store";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { installTestOrpc } from "@/lib/orpc";
+import { installPostRest, postRest } from "@/test/post-rest";
 import { installInMemoryStorage } from "@/test/memory-storage";
 
 // The "nothing is written" assertion below reads `localStorage.length`, so
@@ -29,7 +30,7 @@ import { installInMemoryStorage } from "@/test/memory-storage";
 installInMemoryStorage();
 
 beforeEach(() => {
-  fakeClient.post.create.mockReset();
+  postRest.create.mockReset();
 });
 
 afterEach(() => {
@@ -60,12 +61,12 @@ describe("replyDraftAtomFamily", () => {
 });
 
 describe("createReplyAtomFamily", () => {
-  it("tracks pending state, clears the draft, and invalidates post.list + post.thread on success", async () => {
+  it("tracks pending state, clears the draft, and invalidates the post lists + threads on success", async () => {
     singletonStore.set(replyDraftAtomFamily("parent-1"), "a reply");
     const invalidateSpy = vi.spyOn(singletonQueryClient, "invalidateQueries");
 
     let resolveCreate!: (value: { id: string }) => void;
-    fakeClient.post.create.mockImplementation(
+    postRest.create.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveCreate = resolve;
@@ -83,10 +84,10 @@ describe("createReplyAtomFamily", () => {
     await vi.waitFor(() => expect(singletonStore.get(mutationAtom).isSuccess).toBe(true));
 
     expect(singletonStore.get(replyDraftAtomFamily("parent-1"))).toBe("");
-    // Two prefixes: the reply list / profile feed under `post.list`, and the
+    // Two prefixes: the reply list / profile feed under the post lists, and the
     // parent's (and every ancestor's) `replyCount` under `post.thread`.
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.post.list.key() });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.post.thread.key() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: postListQueryKeyPrefix });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: threadQueryKeyPrefix });
 
     unsub();
   });

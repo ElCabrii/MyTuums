@@ -14,15 +14,16 @@ the app, local development and hosted deployments all run on Postgres.
 
 ## Start here
 
-| File                                 | Why                                                                                                                |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `src/index.ts`                       | `createPgPool`, `createPgDatabase`, `PgDatabase`, `pingDb`; the one int8 parser.                                   |
-| `src/schema/app.ts`                  | The hand-written tables from [the table design](../../docs/postgres-design.md); `src/schema/auth.ts` is generated. |
-| `src/testing/index.ts`               | Guarded `_test` Postgres databases copied from one migrated template.                                              |
-| `src/copy/`                          | The D1-to-Postgres copy plan, checksums, report and load (reads a D1 export).                                      |
-| `drizzle.config.ts`                  | The pg schema and the `drizzle-pg/` output directory.                                                              |
-| `scripts/maintenance-environment.ts` | The guarded local/preview/production targets every maintenance CLI opens.                                          |
-| `scripts/deploy-preview.ts`          | The one deployment implementation (`deploy:preview --target=preview                                                | production`). |
+| File                                 | Why                                                                                                                               |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`                       | `createPgPool`, `createPgDatabase`, `PgDatabase`, `pingDb`; the one int8 parser.                                                  |
+| `src/schema/app.ts`                  | The hand-written tables from [the table design](../../docs/postgres-design.md); `src/schema/auth.ts` is generated.                |
+| `src/testing/index.ts`               | Guarded `_test` Postgres databases copied from one migrated template.                                                             |
+| `src/copy/`                          | The D1-to-Postgres copy plan, checksums, report and load (reads a D1 export).                                                     |
+| `drizzle.config.ts`                  | The pg schema and the `drizzle-pg/` output directory.                                                                             |
+| `scripts/maintenance-environment.ts` | The guarded local/preview/production targets every maintenance CLI opens.                                                         |
+| `scripts/deploy-preview.ts`          | The one deployment implementation (`deploy:preview --target=preview                                                               | production`). |
+| `scripts/deploy-asset-handoff.ts`    | Temporary: rebuilds the pinned previous release and carries its hashed web chunks into the production deploy; remove after 0.9.0. |
 
 ## Change map
 

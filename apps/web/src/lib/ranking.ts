@@ -1,5 +1,5 @@
-import { ORPCError } from "@orpc/client";
 import { RANK_SNAPSHOT_INVALID_MESSAGE } from "@my-tuums/api/constants";
+import { RestApiError } from "@/api/rest-client";
 import type { PostListPage } from "@/lib/orpc";
 
 /**
@@ -51,7 +51,7 @@ export function flattenFeedPages(pages: PostListPage[] | undefined): PostListPag
 /** Invalid snapshot resumes need Refresh, not a retry with the same snapshot. */
 export function isSnapshotExpiredError(error: Error | null): boolean {
   return (
-    error instanceof ORPCError &&
+    error instanceof RestApiError &&
     error.code === "BAD_REQUEST" &&
     error.message === RANK_SNAPSHOT_INVALID_MESSAGE
   );

@@ -1,32 +1,31 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 
-const fakeClient = {
-  message: {
-    send: vi.fn(),
-    conversations: vi.fn(),
-    requests: vi.fn(),
-    thread: vi.fn(),
-    unreadCount: vi.fn(),
-    markRead: vi.fn(),
-    accept: vi.fn(),
-    decline: vi.fn(),
-    hide: vi.fn(),
-    deleteMessage: vi.fn(),
-    conversationWith: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
-
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installTestRestFetch } from "@/api/rest-client";
 import type { ConversationItem } from "@/lib/orpc";
 import { messagesUnreadQueryOptions } from "@/lib/query-definitions";
 import { MessagesPage } from "@/components/messages-page";
 import { renderWithProviders } from "@/test/render";
 import { createTestQueryClient } from "@/test/factories";
 import type { QueryClient } from "@tanstack/react-query";
+
+type RestBody = object;
+// The inbox and badge are REST (plan 005 area 6); fixtures hold `Date`s and
+// the wire carries the ISO text the hydrators revive.
+const api = {
+  conversations: vi.fn<() => Promise<RestBody>>(),
+  unreadCount: vi.fn<() => Promise<RestBody>>(),
+};
+
+installTestRestFetch(async (url: string) => {
+  const path = url.split("?")[0];
+  if (path === "/api/v1/conversations") {
+    // SAFETY: a JSON round trip keeps the shape, with dates as their ISO text.
+    return JSON.parse(JSON.stringify(await api.conversations())) as RestBody;
+  }
+  if (path === "/api/v1/messages/unread-count") return api.unreadCount();
+  throw new Error(`Unexpected request ${url}`);
+});
 
 /**
  * The inbox surface's two badge contracts: each conversation row carries its
@@ -69,7 +68,7 @@ beforeEach(() => {
 });
 
 it("each conversation row shows its own unread count, capped past ninety-nine", async () => {
-  fakeClient.message.conversations.mockResolvedValue({
+  api.conversations.mockResolvedValue({
     items: [
       conversationRow({ conversationId: "c-1", unreadCount: 3 }),
       conversationRow({
@@ -87,7 +86,7 @@ it("each conversation row shows its own unread count, capped past ninety-nine", 
     ],
     nextCursor: null,
   });
-  fakeClient.message.unreadCount.mockResolvedValue({ unreadCount: 123, requestCount: 0 });
+  api.unreadCount.mockResolvedValue({ unreadCount: 123, requestCount: 0 });
 
   await renderPage(createTestQueryClient());
 
@@ -98,11 +97,11 @@ it("each conversation row shows its own unread count, capped past ninety-nine", 
 });
 
 it("the tab title mirrors the unread total and drops the prefix when it clears", async () => {
-  fakeClient.message.conversations.mockResolvedValue({
+  api.conversations.mockResolvedValue({
     items: [conversationRow({ unreadCount: 5 })],
     nextCursor: null,
   });
-  fakeClient.message.unreadCount.mockResolvedValue({ unreadCount: 5, requestCount: 0 });
+  api.unreadCount.mockResolvedValue({ unreadCount: 5, requestCount: 0 });
 
   const { queryClient } = await renderPage(createTestQueryClient());
   await waitFor(() => expect(document.title).toBe("(5) Messages - MyTuums"));

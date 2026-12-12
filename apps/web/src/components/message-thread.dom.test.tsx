@@ -5,26 +5,7 @@ import { createStore } from "jotai";
 import { videoDraftAtomFamily } from "@/atoms/video-upload";
 import { useState, type ReactElement } from "react";
 
-const fakeClient = {
-  message: {
-    send: vi.fn(),
-    conversations: vi.fn(),
-    requests: vi.fn(),
-    thread: vi.fn(),
-    unreadCount: vi.fn(),
-    markRead: vi.fn(),
-    accept: vi.fn(),
-    decline: vi.fn(),
-    hide: vi.fn(),
-    deleteMessage: vi.fn(),
-    conversationWith: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
-
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc, orpc } from "@/lib/orpc";
+import { installTestRestFetch } from "@/api/rest-client";
 import type { MessageItem } from "@/lib/orpc";
 import { messageThreadQueryOptions } from "@/lib/query-definitions";
 import { clearMessageDrafts } from "@/atoms/messages";
@@ -35,6 +16,40 @@ import { createTestQueryClient } from "@/test/factories";
 import { m } from "@/paraglide/messages.js";
 import { createPostAttachment, installTestPostAttachment } from "@/lib/media";
 import type { QueryClient } from "@tanstack/react-query";
+
+type RestBody = object;
+// The pane's reads and writes are REST (plan 005 area 6): the transport seam
+// answers the generated operations by method and path.
+const api = {
+  thread: vi.fn<(conversationId: string) => Promise<RestBody>>(),
+  markRead:
+    vi.fn<(conversationId: string, body: { lastSeenMessageId: string }) => Promise<RestBody>>(),
+  conversationWith: vi.fn<() => Promise<RestBody>>(),
+  unreadCount: vi.fn<() => Promise<RestBody>>(),
+  send: vi.fn<() => Promise<RestBody>>(),
+};
+
+/** Fixtures hold `Date`s; the wire carries the ISO text the hydrators revive. */
+const wire = <Body extends RestBody>(body: Body): Body =>
+  // SAFETY: a JSON round trip keeps the shape, with dates as their ISO text.
+  JSON.parse(JSON.stringify(body)) as Body;
+
+installTestRestFetch(async (url: string, options: RequestInit = {}) => {
+  const method = options.method ?? "GET";
+  const path = url.split("?")[0];
+  const thread = /^\/api\/v1\/conversations\/([^/]+)\/messages$/.exec(path);
+  if (method === "GET" && thread) return wire(await api.thread(thread[1]));
+  const read = /^\/api\/v1\/conversations\/([^/]+)\/read-cursor$/.exec(path);
+  if (method === "PUT" && read) {
+    // SAFETY: `markConversationRead` always sends its JSON body as text.
+    const body = JSON.parse(options.body as string) as { lastSeenMessageId: string };
+    return wire(await api.markRead(read[1], body));
+  }
+  if (method === "GET" && path.endsWith("/conversation")) return api.conversationWith();
+  if (method === "GET" && path === "/api/v1/messages/unread-count") return api.unreadCount();
+  if (method === "POST" && path === "/api/v1/messages") return wire(await api.send());
+  throw new Error(`Unexpected request ${method} ${url}`);
+});
 
 /** The seeded-thread cache shape read back in the first-contact test. */
 type ThreadSeed = {
@@ -74,12 +89,13 @@ function seedThread(
   hidden = false,
   otherUserId = OTHER,
 ) {
-  queryClient.setQueryData(orpc.message.thread.key({ input: { conversationId } }), {
+  queryClient.setQueryData(messageThreadQueryOptions(conversationId).queryKey, {
     pages: [
       {
         conversationId,
         lastReadAt,
         hidden,
+        group: null,
         user: {
           id: otherUserId,
           name: "Other Person",
@@ -115,9 +131,9 @@ function makePane(element: ReactElement) {
 }
 
 beforeEach(() => {
-  fakeClient.message.markRead.mockReset();
-  fakeClient.message.markRead.mockResolvedValue({ lastReadAt: new Date(), advanced: true });
-  fakeClient.message.thread.mockReset();
+  api.markRead.mockReset();
+  api.markRead.mockResolvedValue({ lastReadAt: new Date().toISOString(), advanced: true });
+  api.thread.mockReset();
   // Drafts are module state keyed by recipient — start every test clean.
   clearMessageDrafts();
 });
@@ -137,7 +153,7 @@ it("acknowledges through the newest displayed message even when it is the viewer
   const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
   // Newest first, cursor never set: both rows are unread in principle.
   seedThread(queryClient, "c-1", [ownReply, incoming], null);
-  fakeClient.message.thread.mockResolvedValue({
+  api.thread.mockResolvedValue({
     conversationId: "c-1",
     lastReadAt: null,
     user: { id: OTHER, name: "Other", username: "other", displayUsername: "Other", image: null },
@@ -148,10 +164,7 @@ it("acknowledges through the newest displayed message even when it is the viewer
   await render();
 
   await waitFor(() => {
-    expect(fakeClient.message.markRead).toHaveBeenCalledWith(
-      expect.objectContaining({ conversationId: "c-1", lastSeenMessageId: "own-newest" }),
-      expect.anything(),
-    );
+    expect(api.markRead).toHaveBeenCalledWith("c-1", { lastSeenMessageId: "own-newest" });
   });
 });
 
@@ -166,7 +179,7 @@ it("a hidden thread renders its history with the hidden notice above it", async 
   });
   const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
   seedThread(queryClient, "c-1", [older], null, true);
-  fakeClient.message.thread.mockResolvedValue({
+  api.thread.mockResolvedValue({
     conversationId: "c-1",
     lastReadAt: null,
     hidden: true,
@@ -190,7 +203,7 @@ it("the thread header menu offers hide and reports the other user", async () => 
   const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
   const now = new Date();
   seedThread(queryClient, "c-1", [], now);
-  fakeClient.message.thread.mockResolvedValue({
+  api.thread.mockResolvedValue({
     conversationId: "c-1",
     lastReadAt: now,
     hidden: false,
@@ -223,12 +236,12 @@ it("switching conversations starts from an empty composer — a draft never cros
   // the switcher must still land on an empty composer for a different one.
   seedThread(queryClient, "a", [], now, false, "user-a");
   seedThread(queryClient, "b", [], now, false, "user-b");
-  fakeClient.message.thread.mockImplementation((input: { conversationId: string }) =>
+  api.thread.mockImplementation((conversationId: string) =>
     Promise.resolve({
-      conversationId: input.conversationId,
+      conversationId,
       lastReadAt: now,
       user: {
-        id: input.conversationId === "a" ? "user-a" : "user-b",
+        id: conversationId === "a" ? "user-a" : "user-b",
         name: "Other Person",
         username: "other",
         displayUsername: "Other",
@@ -258,7 +271,7 @@ it("first contact seeds the thread and the draft typed during the move survives 
   // thread's cache is seeded with the sent message (no skeleton
   // round-trip), and text typed around the remount is still in the
   // composer when the thread pane mounts.
-  fakeClient.message.conversationWith.mockResolvedValue({
+  api.conversationWith.mockResolvedValue({
     conversationId: null,
     hidden: false,
     user: {
@@ -269,15 +282,15 @@ it("first contact seeds the thread and the draft typed during the move survives 
       image: null,
     },
   });
-  fakeClient.message.unreadCount.mockResolvedValue({ unreadCount: 0, requestCount: 0 });
-  fakeClient.message.send.mockResolvedValue({
+  api.unreadCount.mockResolvedValue({ unreadCount: 0, requestCount: 0 });
+  api.send.mockResolvedValue({
     id: "server-row",
     conversationId: "c-new",
     senderId: VIEWER,
     body: "first contact",
     createdAt: new Date(),
   });
-  fakeClient.message.thread.mockResolvedValue({
+  api.thread.mockResolvedValue({
     conversationId: "c-new",
     lastReadAt: null,
     user: {
@@ -306,7 +319,7 @@ it("first contact seeds the thread and the draft typed during the move survives 
 
   fireEvent.change(composer(), { target: { value: "first contact" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  await waitFor(() => expect(fakeClient.message.send).toHaveBeenCalled());
+  await waitFor(() => expect(api.send).toHaveBeenCalled());
 
   // The sent message is in the destination thread's cache under the exact
   // key its query mounts with.
@@ -403,7 +416,7 @@ it("renders message media: image thumbnails, a voice player, and the video's pro
     new Date(500),
   );
   // The pane renders from the FETCHED page — the mock returns the items.
-  fakeClient.message.thread.mockResolvedValue({
+  api.thread.mockResolvedValue({
     conversationId: "c-media",
     lastReadAt: new Date(500),
     hidden: false,
@@ -532,7 +545,7 @@ it("renders a failed video attachment as unavailable, not as a player", async ()
     ],
     null,
   );
-  fakeClient.message.thread.mockResolvedValue({
+  api.thread.mockResolvedValue({
     conversationId: "c-failed",
     lastReadAt: null,
     hidden: false,
@@ -603,7 +616,7 @@ it("keeps the caption unsendable until the selected video upload finishes", asyn
   };
   store.set(draftAtom, draft);
   seedThread(queryClient, conversationId, [], null);
-  fakeClient.message.thread.mockResolvedValue({
+  api.thread.mockResolvedValue({
     conversationId,
     lastReadAt: null,
     hidden: false,
@@ -638,7 +651,7 @@ it("locks draft image removal while a selection is still processing", async () =
     const conversationId = "image-lock";
     const queryClient = createTestQueryClient();
     seedThread(queryClient, conversationId, [], null);
-    fakeClient.message.thread.mockResolvedValue({
+    api.thread.mockResolvedValue({
       conversationId,
       lastReadAt: null,
       hidden: false,

@@ -13,6 +13,14 @@ import type {
   GetApiV1UsersUsernameFollowers200,
   GetApiV1UsersUsernameFollowers200ItemsItem,
   GetApiV1UsersUsernameFollowing200,
+  ListConversations200,
+  ListConversations200ItemsItem,
+  ListConversations200ItemsItemLastMessage,
+  ListMessageRequests200,
+  ListMessageRequests200ItemsItem,
+  ListThread200,
+  ListThread200ItemsItem,
+  SendMessage200,
   GetModerationCase200,
   GetModerationCase200AppealsItem,
   GetModerationCase200ReportsItem,
@@ -30,14 +38,23 @@ import type {
   PreviewAppeal200,
   PreviewAppeal200PostAttachmentsItem,
 } from "@/api/generated/model";
-import type { Post } from "@/lib/orpc";
+import type {
+  BookmarkedPost,
+  BookmarkedPostPage,
+  GetPostThread200,
+  PostItem,
+  PostPage,
+  PostReplyPage,
+  RankedPostPage,
+} from "@/api/generated/model";
+import type { Post, PostListPage, Thread } from "@/lib/orpc";
 
 /**
  * The one place REST's ISO date text becomes `Date` (plan 005 step 3). Wire
  * types carry `createdAt`/`editedAt` as strings; every component and cache
  * updater expects the `Date` instances oRPC used to deliver, so each Search,
- * notification, account, profile and follow query maps its payload through
- * here before it reaches the cache.
+ * notification, account, profile, follow, feed and thread query maps its
+ * payload through here before it reaches the cache.
  */
 
 /** The caller's own account with every nullable date revived (plan 005 step 3). */
@@ -104,6 +121,48 @@ export type NotificationListPage = Omit<GetApiV1Notifications200, "items"> & {
   items: NotificationItem[];
 };
 
+/** A message preview with its `createdAt` revived. */
+type LastMessage = Omit<NonNullable<ListConversations200ItemsItemLastMessage>, "createdAt"> & {
+  createdAt: Date;
+};
+
+/** One inbox row with its dates revived. */
+export type ConversationItem = Omit<
+  ListConversations200ItemsItem,
+  "lastMessageAt" | "lastReadAt" | "lastMessage"
+> & { lastMessageAt: Date; lastReadAt: Date | null; lastMessage: LastMessage | null };
+
+/** One page of `GET /api/v1/conversations`, ready for the cache. */
+export type ConversationListPage = Omit<ListConversations200, "items"> & {
+  items: ConversationItem[];
+};
+
+/** One pending request row with its dates revived. */
+export type MessageRequestItem = Omit<
+  ListMessageRequests200ItemsItem,
+  "lastMessageAt" | "lastMessage"
+> & { lastMessageAt: Date; lastMessage: LastMessage | null };
+
+/** One page of `GET /api/v1/message-requests`, ready for the cache. */
+export type MessageRequestPage = Omit<ListMessageRequests200, "items"> & {
+  items: MessageRequestItem[];
+};
+
+/** One thread message with its dates revived. */
+export type MessageItem = Omit<ListThread200ItemsItem, "createdAt" | "deletedAt"> & {
+  createdAt: Date;
+  deletedAt: Date | null;
+};
+
+/** One page of `GET /api/v1/conversations/{id}/messages`: the header plus its messages. */
+export type MessageThread = Omit<ListThread200, "items" | "lastReadAt"> & {
+  items: MessageItem[];
+  lastReadAt: Date | null;
+};
+
+/** A stored message as `POST /api/v1/messages` returns it. */
+export type SentMessage = Omit<SendMessage200, "createdAt"> & { createdAt: Date };
+
 function toDate(iso: string): Date {
   return new Date(iso);
 }
@@ -124,6 +183,49 @@ function hydratePost(item: GetApiV1SearchPosts200ItemsItem): Post {
     editedAt: item.editedAt === null ? null : toDate(item.editedAt),
     repostedBy: null,
   } as Post;
+}
+
+function hydrateFeedPost(item: PostItem | BookmarkedPost): Post {
+  const { repostedBy } = item;
+  // SAFETY: feeds, threads and bookmarks serve `postSelection`'s rows; the
+  // contract's nullable `video.duration` is that projection's `number` at
+  // runtime (the same note as `hydratePost`).
+  return {
+    ...item,
+    createdAt: toDate(item.createdAt),
+    editedAt: item.editedAt === null ? null : toDate(item.editedAt),
+    repostedBy:
+      repostedBy === null ? null : { ...repostedBy, repostedAt: toDate(repostedBy.repostedAt) },
+  } as Post;
+}
+
+/**
+ * One page of any post list: a feed, a ranked snapshot, a profile, a reply
+ * page (its inline continuations included) or the bookmarks.
+ */
+export function hydratePostPage(
+  page: PostPage | RankedPostPage | PostReplyPage | BookmarkedPostPage,
+): PostListPage {
+  const items = page.items.map(hydrateFeedPost);
+  const continuations =
+    "continuations" in page
+      ? page.continuations?.map((branch) => ({
+          ...branch,
+          items: branch.items.map(hydrateFeedPost),
+        }))
+      : undefined;
+  // SAFETY: `ranking` is `null` on every chronological page and the ranked
+  // block's `expiresAt` stays the text the web already reads; only the
+  // reply branch carries `continuations`, and only when the server sent it.
+  return (continuations ? { ...page, items, continuations } : { ...page, items }) as PostListPage;
+}
+
+export function hydrateThread(thread: GetPostThread200): Thread {
+  return {
+    ...thread,
+    post: hydrateFeedPost(thread.post),
+    ancestors: thread.ancestors.map(hydrateFeedPost),
+  };
 }
 
 export function hydrateMe(me: GetApiV1Me200): Me {
@@ -191,6 +293,54 @@ export function hydrateSearchPostsPage(page: GetApiV1SearchPosts200): SearchPost
   return { ...page, items: page.items.map(hydratePost) };
 }
 
+function hydrateLastMessage(message: ListConversations200ItemsItemLastMessage): LastMessage | null {
+  return message === null ? null : { ...message, createdAt: toDate(message.createdAt) };
+}
+
+export function hydrateConversationListPage(page: ListConversations200): ConversationListPage {
+  return {
+    ...page,
+    items: page.items.map((item) => ({
+      ...item,
+      lastMessageAt: toDate(item.lastMessageAt),
+      lastReadAt: item.lastReadAt === null ? null : toDate(item.lastReadAt),
+      lastMessage: hydrateLastMessage(item.lastMessage),
+    })),
+  };
+}
+
+export function hydrateMessageRequestPage(page: ListMessageRequests200): MessageRequestPage {
+  return {
+    ...page,
+    items: page.items.map((item) => ({
+      ...item,
+      lastMessageAt: toDate(item.lastMessageAt),
+      lastMessage: hydrateLastMessage(item.lastMessage),
+    })),
+  };
+}
+
+export function hydrateMessageThread(page: ListThread200): MessageThread {
+  return {
+    ...page,
+    lastReadAt: page.lastReadAt === null ? null : toDate(page.lastReadAt),
+    items: page.items.map((item) => ({
+      ...item,
+      createdAt: toDate(item.createdAt),
+      deletedAt: item.deletedAt === null ? null : toDate(item.deletedAt),
+    })),
+  };
+}
+
+export function hydrateSentMessage(message: SendMessage200): SentMessage {
+  return { ...message, createdAt: toDate(message.createdAt) };
+}
+
+/** A date-text field the cache holds as `Date` (mark-read and delete answers). */
+export function hydrateOptionalDate(iso: string | null): Date | null {
+  return iso === null ? null : toDate(iso);
+}
+
 /**
  * Moderation and appeals (plan 005 area 7). Every date the oRPC procedures
  * delivered as `Date` is revived here, so the queue, case dialog, audit log,
@@ -208,10 +358,6 @@ type WireEditEntry = { content: string; createdAt: string };
 
 function hydrateEditHistory(history: WireEditEntry[]): EditEntry[] {
   return history.map((entry) => ({ ...entry, createdAt: toDate(entry.createdAt) }));
-}
-
-function toNullableDate(iso: string | null): Date | null {
-  return iso === null ? null : toDate(iso);
 }
 
 function toAttachments(wire: PreviewAppeal200PostAttachmentsItem[]): Attachments {
@@ -264,7 +410,7 @@ function hydrateCasePreview(preview: ListModerationCases200ItemsItemPreview): Ca
   // client as `unknown`; at runtime it is exactly `WireCasePreview | null`.
   const wire = preview as WireCasePreview | null;
   if (wire === null) return null;
-  if (wire.kind === "user") return { ...wire, banExpires: toNullableDate(wire.banExpires) };
+  if (wire.kind === "user") return { ...wire, banExpires: hydrateOptionalDate(wire.banExpires) };
   if (wire.kind === "post") return { ...wire, attachments: toAttachments(wire.attachments) };
   return wire;
 }
@@ -341,22 +487,22 @@ function hydrateCaseTarget(
     return {
       ...target,
       createdAt: toDate(target.createdAt),
-      banExpires: toNullableDate(target.banExpires),
+      banExpires: hydrateOptionalDate(target.banExpires),
     };
   }
   if (target.kind === "message") {
     const { message } = target;
     return {
       ...target,
-      senderBanExpires: toNullableDate(target.senderBanExpires),
+      senderBanExpires: hydrateOptionalDate(target.senderBanExpires),
       message:
         message === null
           ? null
           : {
               ...message,
               createdAt: toDate(message.createdAt),
-              deletedAt: toNullableDate(message.deletedAt),
-              senderBanExpires: toNullableDate(message.senderBanExpires),
+              deletedAt: hydrateOptionalDate(message.deletedAt),
+              senderBanExpires: hydrateOptionalDate(message.senderBanExpires),
             },
     };
   }
@@ -364,8 +510,8 @@ function hydrateCaseTarget(
   return {
     ...target,
     createdAt: toDate(target.createdAt),
-    removedAt: toNullableDate(target.removedAt),
-    editedAt: toNullableDate(target.editedAt),
+    removedAt: hydrateOptionalDate(target.removedAt),
+    editedAt: hydrateOptionalDate(target.editedAt),
     editHistory: hydrateEditHistory(target.editHistory),
     attachments: toAttachments(target.attachments),
     quoted:
@@ -385,7 +531,7 @@ export function hydrateModerationCaseDetail(detail: GetModerationCase200): Moder
     reports: detail.reports.map((report) => ({
       ...report,
       createdAt: toDate(report.createdAt),
-      resolvedAt: toNullableDate(report.resolvedAt),
+      resolvedAt: hydrateOptionalDate(report.resolvedAt),
     })),
     appeals: detail.appeals.map((appeal) => ({ ...appeal, createdAt: toDate(appeal.createdAt) })),
     target: hydrateCaseTarget(detail.target),

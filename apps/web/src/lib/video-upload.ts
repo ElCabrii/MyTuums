@@ -1,4 +1,4 @@
-import { client } from "@/lib/orpc";
+import { beginVideoUpload, finishVideoUpload, getVideoUpload } from "@/api/generated/api";
 import { VIDEO_INPUT_TYPES } from "@my-tuums/api/constants";
 
 /** XHR exposes upload progress without reading a source video into JS memory. */
@@ -75,12 +75,12 @@ export async function uploadVideo(
   if (!videoId) {
     // Retain the response even if cancellation arrives during begin: the
     // caller needs the assigned ID to cancel its durable storage obligation.
-    const session = await client.video.begin({ byteSize: file.size, contentType });
+    const session = await beginVideoUpload({ byteSize: file.size, contentType });
     videoId = session.id;
     options.onSession(videoId);
   }
   signal.throwIfAborted();
-  const status = await client.video.status({ videoId }, { signal });
+  const status = await getVideoUpload(videoId, { signal });
   if (status.byteSize !== file.size) throw new Error("This upload is no longer available.");
   if (status.state === "uploaded") return videoId;
   if (status.state !== "uploading") throw new Error("This upload is no longer available.");
@@ -98,6 +98,6 @@ export async function uploadVideo(
     options.onProgress(bytes);
   }
   signal.throwIfAborted();
-  await client.video.finish({ videoId }, { signal });
+  await finishVideoUpload(videoId, { signal });
   return videoId;
 }
