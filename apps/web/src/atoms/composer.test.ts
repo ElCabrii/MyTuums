@@ -121,6 +121,29 @@ describe("createPostAtom", () => {
     unsub();
   });
 
+  // An images-only post is valid: the generated client still sends the
+  // required `content` part, as an empty string, beside the one file part.
+  it("publishes an images-only post: content sent as an empty string and a single attachments part", async () => {
+    const only = new File(["one"], "only.png", { type: "image/png" });
+    singletonStore.set(composerAttachmentsAtom, [{ id: "image", file: only }]);
+    postRest.create.mockResolvedValue({ id: "post-3", content: "" });
+
+    const unsub = singletonStore.sub(createPostAtom, () => {});
+    // Await this mutation itself: the store keeps the previous test's success.
+    await singletonStore.get(createPostAtom).mutateAsync({ content: "", attachments: [only] });
+
+    expect(postRest.create).toHaveBeenCalledTimes(1);
+    const { body } = postRest.create.mock.calls[0]?.[0] ?? { body: {} };
+    expect(Object.keys(body).sort()).toEqual(["attachments", "content"]);
+    expect(body["content"]).toBe("");
+    const parts = body["attachments"];
+    expect(Array.isArray(parts) && parts.map((part: File) => part.name)).toEqual(["only.png"]);
+    // Success clears the selected image like any other publication.
+    expect(singletonStore.get(composerAttachmentsAtom)).toEqual([]);
+
+    unsub();
+  });
+
   it("surfaces an error and leaves the draft untouched", async () => {
     singletonStore.set(composerDraftAtom, "still typing");
     singletonStore.set(composerPrivacyAtom, true);
