@@ -173,6 +173,21 @@ The router's top-level groups:
 - `video` — native Stream begin/status/finish/cancel and author-only pending submissions
 - `message` — direct and group private messages: `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember`
 - `moderation` — reports, blocks, link-card purge, the queue and cases, the staff actions, the audit log, appeals
+- `me` — legacy caller's own account
+- `user` — legacy profile, images, follows and follow requests
+- `game` — legacy directory, detail and favorites
+- `search` — legacy typeahead, user and post search
+- `notification` — legacy inbox, unread count and read/delete operations
+- `push` — legacy subscription status, subscribe and unsubscribe
+
+The six legacy entries are a temporary compatibility bridge for tabs still
+running production bundle `c42a723`. The release client uses REST for those
+areas. The bridge preserves the old oRPC wire format (including multipart
+profile images), auth and rate limits; only `game.list` and `game.bySlug` are
+signed-out reads among the restored procedures. The existing Worker adapter and
+maintenance gate still apply. The service worker URL and push registration are
+unchanged. Retire the six entries and their maintenance classifications together
+once old tabs can safely refresh without losing unsaved work.
 
 There is deliberately no RPC-level health check; liveness and health are plain
 HTTP at `/live` and `/health`.

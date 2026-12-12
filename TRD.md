@@ -48,7 +48,9 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 
 - `/api/v1`: games, search, notifications, push, accounts, users and follows
   use Hono routes and a generated OpenAPI client.
-- `/rpc`: posts and feeds, videos, messages and moderation still use oRPC.
+- `/rpc`: posts and feeds, videos, messages and moderation still use oRPC;
+  the pre-REST `me`, `user`, `game`, `search`, `notification` and `push`
+  groups are also served there temporarily for already-open tabs.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
 - `/media/*`: authorized media delivery.
 - `/events/messages`: authenticated SSE invalidations.
@@ -128,6 +130,11 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
   shared web and future native clients rather than maintaining separate APIs.
 - Serve the app and API on one origin to keep cookies and relative media
   paths working without cross-site configuration.
+
+2026-12-12 — Keep the removed oRPC groups (`me`, `user`, `game`, `search`,
+`notification`, `push`) served temporarily at `/rpc` beside their REST
+replacements — production tabs on the pre-REST bundle (`c42a723`) would lose
+unsaved work on a 404 — rejected: forced reload, maintenance 503.
 
 ## Open questions
 

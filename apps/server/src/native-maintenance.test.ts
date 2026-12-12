@@ -114,7 +114,7 @@ describe("maintenance mode on Postgres", () => {
   it("answers 503 on every write procedure and changes no row", async () => {
     const before = await tableCounts();
     for (const procedure of WRITE_PROCEDURES) {
-      const response = await rpc(procedure, {});
+      const response = await rpc(procedure.replaceAll(".", "/"), {});
       expect(response.status, procedure).toBe(503);
       const body = orpcBody.parse(await response.json());
       expect(body.json.message, procedure).toBe(MAINTENANCE_MESSAGE);
@@ -167,7 +167,7 @@ describe("maintenance mode on Postgres", () => {
 
   it("keeps every read working", async () => {
     for (const procedure of READ_PROCEDURES) {
-      const response = await rpc(procedure, {});
+      const response = await rpc(procedure.replaceAll(".", "/"), {});
       expect(response.status, procedure).not.toBe(503);
     }
     // A valid input for the most-used reads: they must really answer, not
@@ -272,9 +272,25 @@ describe("maintenance mode on Postgres", () => {
       ["moderation/appealPreview", { postId }],
       ["video/status", { videoId }],
       ["video/pending", {}],
+      // Old open production tabs must still be able to read during maintenance.
+      ["me", {}],
+      ["game/bySlug", { slug: "no-such-game" }],
+      ["game/favorites", { username: me.username }],
+      ["game/list", {}],
+      ["notification/list", {}],
+      ["notification/unreadCount", {}],
+      ["push/status", {}],
+      ["search/posts", { q: "maint" }],
+      ["search/typeahead", { q: "maint" }],
+      ["search/users", { q: "maint" }],
+      ["user/byUsername", { username: me.username }],
+      ["user/followRequest/list", {}],
+      ["user/followers", { username: me.username }],
+      ["user/following", { username: me.username }],
     ];
     for (const [procedure, body] of reads) {
       const response = await rpc(procedure, body);
+      if (procedure === "user/byUsername") expect(response.status).toBe(200);
       // A read may answer 4xx for a missing target, but never the write gate.
       if (response.status === 503) {
         throw new Error(`${procedure} was blocked by the maintenance write gate`);
