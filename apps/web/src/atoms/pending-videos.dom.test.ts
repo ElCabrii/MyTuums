@@ -54,7 +54,7 @@ afterEach(() => {
 
 describe("pending videos polling", () => {
   it("does not poll while nothing is pending", async () => {
-    pendingVideos.mockResolvedValue([]);
+    pendingVideos.mockResolvedValue({ items: [], nextCursor: null });
     const { unsubscribe } = mountPendingVideos();
     await vi.advanceTimersByTimeAsync(0);
     const settled = calls();
@@ -64,7 +64,7 @@ describe("pending videos polling", () => {
   });
 
   it("polls every five seconds while a video is pending, and stops once it publishes", async () => {
-    pendingVideos.mockResolvedValue([pendingItem]);
+    pendingVideos.mockResolvedValue({ items: [pendingItem], nextCursor: null });
     const { unsubscribe } = mountPendingVideos();
     await vi.advanceTimersByTimeAsync(0);
     const settled = calls();
@@ -73,7 +73,7 @@ describe("pending videos polling", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(calls()).toBe(settled + 2);
 
-    pendingVideos.mockResolvedValue([]);
+    pendingVideos.mockResolvedValue({ items: [], nextCursor: null });
     await vi.advanceTimersByTimeAsync(5000);
     const emptied = calls();
     expect(emptied).toBe(settled + 3);
@@ -83,12 +83,12 @@ describe("pending videos polling", () => {
   });
 
   it("restarts polling when a submit invalidates the query", async () => {
-    pendingVideos.mockResolvedValue([]);
+    pendingVideos.mockResolvedValue({ items: [], nextCursor: null });
     const { queryClient, unsubscribe } = mountPendingVideos();
     await vi.advanceTimersByTimeAsync(0);
     const settled = calls();
 
-    pendingVideos.mockResolvedValue([pendingItem]);
+    pendingVideos.mockResolvedValue({ items: [pendingItem], nextCursor: null });
     await queryClient.invalidateQueries({ queryKey: getListPendingVideosQueryKey() });
     expect(calls()).toBe(settled + 1);
     await vi.advanceTimersByTimeAsync(5000);

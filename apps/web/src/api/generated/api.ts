@@ -259,7 +259,7 @@ import type {
   ListFeed403,
   ListFeed429,
   ListFeedParams,
-  ListPendingVideos200Item,
+  ListPendingVideos200,
   ListPendingVideos400,
   ListPendingVideos401,
   ListPendingVideos403,
@@ -4990,9 +4990,9 @@ export const getListPendingVideosUrl = () => {
 /**
  * @summary The caller's submitted videos still processing
  */
-export const listPendingVideos = async ( options?: Parameters<typeof restFetch>[1]): Promise<ListPendingVideos200Item[]> => {
+export const listPendingVideos = async ( options?: Parameters<typeof restFetch>[1]): Promise<ListPendingVideos200> => {
 
-  return restFetch<ListPendingVideos200Item[]>(getListPendingVideosUrl(),
+  return restFetch<ListPendingVideos200>(getListPendingVideosUrl(),
   {
     ...options,
     method: 'GET'

@@ -3,6 +3,7 @@ import { video } from "@my-tuums/db/schema";
 import { beforeEach, expect, it } from "vitest";
 import type { z } from "zod";
 import { VIDEO_MAX_BYTES, VIDEO_MAX_UNFINISHED_UPLOADS } from "../constants.js";
+import type { ApiServices } from "../context.js";
 import type { StreamService } from "../stream.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
 import { restRequest } from "../testing/rest.js";
@@ -11,6 +12,7 @@ import { videoRouter } from "../videos.js";
 import { createVideoUploads } from "../video-uploads.js";
 import { restErrorSchema } from "./contract.js";
 import {
+  type beginVideoUploadBodySchema,
   cancelVideoUploadResultSchema,
   finishVideoUploadResultSchema,
   pendingVideosSchema,
@@ -20,8 +22,10 @@ import {
 } from "./videos/contract.js";
 
 const videos = "/api/v1/videos";
+const defaultBody: BeginBody = { byteSize: 10, contentType: "video/mp4" };
 
-/** A Stream that has already received every byte, so `finish` can succeed. */
+/** Whether Stream has received every byte; `finish` succeeds only once it has. */
+let uploaded = true;
 const stream: StreamService = {
   creatorId: (id) => `mytuums-test:${id}`,
   createUpload: (id) => {
@@ -30,7 +34,7 @@ const stream: StreamService = {
   },
   status: () =>
     Promise.resolve({
-      uploaded: true,
+      uploaded,
       ready: false,
       failed: false,
       duration: -1,
@@ -45,11 +49,20 @@ const stream: StreamService = {
 };
 const videoUploads = createVideoUploads(db, stream, { dispatch: () => Promise.resolve(false) });
 
-function send(path: string, init: RequestInit = {}, account?: TestUser, enabled = true) {
-  return restRequest(path, init, account, { videoUploads: enabled ? videoUploads : null });
+function send(
+  path: string,
+  init: RequestInit = {},
+  account?: TestUser,
+  services: Partial<ApiServices> = {},
+) {
+  return restRequest(path, init, account, { videoUploads, ...services });
 }
 
-function begin(account: TestUser, body: object = { byteSize: 10, contentType: "video/mp4" }) {
+type BeginBody = z.input<typeof beginVideoUploadBodySchema>;
+/** The bad-input cases send what the schema refuses, so the body is widened to the wire. */
+type WireBeginBody = { byteSize: number | string; contentType: string };
+
+function begin(account: TestUser, body: WireBeginBody = defaultBody) {
   return send(
     videos,
     {
@@ -88,6 +101,7 @@ function wire<T>(value: T): T {
 }
 
 beforeEach(async () => {
+  uploaded = true;
   await truncateAll();
   await db.delete(video);
 });
@@ -135,8 +149,9 @@ it("serves the same upload lifecycle as oRPC, named fields only", async () => {
     captionLanguage: null,
   });
   const pending = await success(send("/api/v1/me/pending-videos", {}, owner), pendingVideosSchema);
-  expect(pending).toEqual(wire(await call(videoRouter.pending, {}, { context })));
-  expect(pending).toHaveLength(1);
+  expect(pending.items).toEqual(wire(await call(videoRouter.pending, {}, { context })));
+  expect(pending).toMatchObject({ nextCursor: null });
+  expect(pending.items).toHaveLength(1);
 
   expect(
     await success(
@@ -153,9 +168,10 @@ it("keeps one account's uploads invisible to another", async () => {
   await failure(send(`${videos}/${upload.id}`, {}, other), 404, "NOT_FOUND");
   await failure(send(`${videos}/${upload.id}/finish`, { method: "POST" }, other), 404, "NOT_FOUND");
   await failure(send(`${videos}/${upload.id}`, { method: "DELETE" }, other), 404, "NOT_FOUND");
-  expect(await success(send("/api/v1/me/pending-videos", {}, other), pendingVideosSchema)).toEqual(
-    [],
-  );
+  expect(await success(send("/api/v1/me/pending-videos", {}, other), pendingVideosSchema)).toEqual({
+    items: [],
+    nextCursor: null,
+  });
   expect((await success(send(`${videos}/${upload.id}`, {}, owner), videoStatusSchema)).state).toBe(
     "uploading",
   );
@@ -183,7 +199,7 @@ it("refuses bad input and unavailable uploads in the REST error format", async (
       videos,
       { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
       owner,
-      false,
+      { videoUploads: null },
     ),
     400,
     "BAD_REQUEST",
@@ -197,9 +213,53 @@ it("refuses bad input and unavailable uploads in the REST error format", async (
         body: JSON.stringify({ byteSize: 10, contentType: "video/mp4" }),
       },
       owner,
-      false,
+      { videoUploads: null },
     ),
     503,
     "SERVICE_UNAVAILABLE",
+  );
+});
+
+it("refuses to finish an upload Stream has not fully received", async () => {
+  const owner = await createTestUser();
+  const upload = await success(begin(owner), videoUploadSchema);
+  uploaded = false;
+  const error = await failure(
+    send(`${videos}/${upload.id}/finish`, { method: "POST" }, owner),
+    400,
+    "BAD_REQUEST",
+  );
+  expect(error.message).toBe("The video upload is not complete.");
+  expect((await success(send(`${videos}/${upload.id}`, {}, owner), videoStatusSchema)).state).toBe(
+    "uploading",
+  );
+});
+
+it("pauses the three writes in maintenance and refuses them cross-site", async () => {
+  const owner = await createTestUser();
+  const upload = await success(begin(owner), videoUploadSchema);
+  const writes = [
+    { path: videos, method: "POST", body: JSON.stringify(defaultBody) },
+    { path: `${videos}/${upload.id}/finish`, method: "POST" },
+    { path: `${videos}/${upload.id}`, method: "DELETE" },
+  ];
+  for (const { path, ...init } of writes) {
+    const headers = { "content-type": "application/json" };
+    await failure(
+      send(path, { ...init, headers }, owner, { writesBlocked: true }),
+      503,
+      "SERVICE_UNAVAILABLE",
+    );
+    for (const forged of [{ origin: "https://evil.example" }, { "sec-fetch-site": "cross-site" }])
+      await failure(
+        send(path, { ...init, headers: { ...headers, ...forged } }, owner),
+        403,
+        "FORBIDDEN",
+      );
+  }
+  // Reads stay open in maintenance.
+  await success(
+    send(`${videos}/${upload.id}`, {}, owner, { writesBlocked: true }),
+    videoStatusSchema,
   );
 });

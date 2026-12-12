@@ -17587,45 +17587,58 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string"
-                      },
-                      "videoId": {
-                        "type": "string"
-                      },
-                      "content": {
-                        "type": "string"
-                      },
-                      "parentId": {
-                        "type": "string",
-                        "nullable": true
-                      },
-                      "quotedPostId": {
-                        "type": "string",
-                        "nullable": true
-                      },
-                      "isPrivate": {
-                        "type": "boolean"
-                      },
-                      "createdAt": {
-                        "type": "string",
-                        "format": "date-time"
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "videoId": {
+                            "type": "string"
+                          },
+                          "content": {
+                            "type": "string"
+                          },
+                          "parentId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "quotedPostId": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "isPrivate": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "videoId",
+                          "content",
+                          "parentId",
+                          "quotedPostId",
+                          "isPrivate",
+                          "createdAt"
+                        ]
                       }
                     },
-                    "required": [
-                      "id",
-                      "videoId",
-                      "content",
-                      "parentId",
-                      "quotedPostId",
-                      "isPrivate",
-                      "createdAt"
-                    ]
-                  }
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
                 }
               }
             }

@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES } from "../../constants.js";
-import { errorResponse, isoDateTime, jsonResponse } from "../schema.js";
+import { errorResponse, isoDateTime, jsonResponse, pageOf } from "../schema.js";
 
 /**
  * Plan 005 area 5: the five `video.*` oRPC calls as REST. Outputs name the
@@ -57,7 +57,8 @@ export const pendingVideoSchema = z.object({
   createdAt: isoDateTime,
 });
 
-export const pendingVideosSchema = z.array(pendingVideoSchema);
+/** Unpaged today (`nextCursor` is always null), but shaped as a page so a cursor can be added without breaking clients. */
+export const pendingVideosSchema = pageOf(pendingVideoSchema);
 
 const tags = ["videos"];
 const readErrors = {

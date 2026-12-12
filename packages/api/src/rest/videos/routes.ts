@@ -56,6 +56,6 @@ export function registerVideoRoutes(app: OpenAPIHono<RestEnv>) {
   });
   app.openapi({ ...listPendingVideosRoute, middleware: read }, async (c) => {
     const pending = await videoAction(() => uploads(c).pending(member(c).id));
-    return c.json(pending.map(wirePendingVideo), 200);
+    return c.json({ items: pending.map(wirePendingVideo), nextCursor: null }, 200);
   });
 }

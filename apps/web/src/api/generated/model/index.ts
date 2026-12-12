@@ -8723,7 +8723,7 @@ export type FinishVideoUpload503 = {
   error: FinishVideoUpload503Error;
 };
 
-export type ListPendingVideos200Item = {
+export type ListPendingVideos200ItemsItem = {
   id: string;
   videoId: string;
   content: string;
@@ -8733,6 +8733,12 @@ export type ListPendingVideos200Item = {
   quotedPostId: string | null;
   isPrivate: boolean;
   createdAt: string;
+};
+
+export type ListPendingVideos200 = {
+  items: ListPendingVideos200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
 };
 
 export type ListPendingVideos400ErrorCode = typeof ListPendingVideos400ErrorCode[keyof typeof ListPendingVideos400ErrorCode];

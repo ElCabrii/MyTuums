@@ -6,6 +6,7 @@ import {
   getListPendingVideosQueryOptions,
   listPendingVideos,
 } from "@/api/generated/api";
+import type { ListPendingVideos200 } from "@/api/generated/model";
 import { orpc, retryUnlessClientError } from "@/lib/orpc";
 import {
   notificationUnreadCountQueryKeyPrefix,
@@ -21,12 +22,16 @@ export const pendingVideosAtom = atomWithQuery((get) => {
     retry: retryUnlessClientError,
     // Poll only while something is processing; every submit and cancel path
     // invalidates this key, which restarts the poll (see atoms/composer.ts).
-    refetchInterval: (query: { state: { data?: readonly unknown[] } }) =>
-      query.state.data?.length ? 5000 : false,
+    refetchInterval: (query: { state: { data?: { items: readonly unknown[] } } }) =>
+      query.state.data?.items.length ? 5000 : false,
+    // The cache keeps the wire page; callers read the rows.
+    select: (page: ListPendingVideos200) => page.items,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const previous = queryClient.getQueryData(options.queryKey);
-      const pending = await listPendingVideos({ signal });
-      if (previous?.some((item) => !pending.some((next) => next.videoId === item.videoId))) {
+      const page = await listPendingVideos({ signal });
+      if (
+        previous?.items.some((item) => !page.items.some((next) => next.videoId === item.videoId))
+      ) {
         await Promise.all([
           // Ranked feeds pin a snapshot. Invalidation would fetch that old
           // snapshot again and make the just-published pending card disappear.
@@ -38,7 +43,7 @@ export const pendingVideosAtom = atomWithQuery((get) => {
           queryClient.invalidateQueries({ queryKey: notificationUnreadCountQueryKeyPrefix }),
         ]);
       }
-      return pending;
+      return page;
     },
   };
 });
