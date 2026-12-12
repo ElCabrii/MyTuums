@@ -2,7 +2,8 @@ import { localeFromRequest, type EmailLocale } from "@my-tuums/auth";
 import type { PgDatabase } from "@my-tuums/db";
 import type { AppealTokenSigner } from "./appeal-token.js";
 import type { EmailSender } from "./context.js";
-import type { UserRole } from "./roles.js";
+import { AppError } from "./errors.js";
+import { roleAtLeast, roleRank, type UserRole } from "./roles.js";
 import { deliverModerationEmails } from "./moderation-email.js";
 import { moderatePost, refuseIfAuthorDeleted } from "./moderation-post.js";
 import { moderateUser } from "./moderation-user.js";
@@ -220,6 +221,10 @@ export async function setRole(
   context: ModerationContext,
   args: { userId: string; actorId: string; actorRole: string; role: UserRole },
 ) {
+  // Granting staff or admin stays admin-only, refused before any database work.
+  if (roleRank(args.role) >= roleRank("staff") && !roleAtLeast(args.actorRole, "admin")) {
+    throw new AppError("FORBIDDEN");
+  }
   const { pending } = await setRoleEffect(context, args, true);
   await sendPending(context, pending);
 }

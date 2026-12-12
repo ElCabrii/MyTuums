@@ -87,6 +87,7 @@ import {
   requireSignedIn,
   type RestEnv,
 } from "./middleware.js";
+import { registerModerationRoutes } from "./moderation/routes.js";
 import { registerPostRoutes } from "./posts/routes.js";
 import { wireAttachment, wirePost } from "./posts/wire.js";
 
@@ -831,6 +832,7 @@ export function createRestApp() {
   });
 
   registerPostRoutes(app);
+  registerModerationRoutes(app);
 
   // Unknown /api/v1 paths answer in the same error format, not the SPA's 404.
   app.all("*", (c) =>

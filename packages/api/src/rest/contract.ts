@@ -18,6 +18,7 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
 } from "../constants.js";
 import { pushEndpoint, webPushPublicKey } from "../web-push.js";
+import { moderationRoutes } from "./moderation/contract.js";
 import {
   postAttachmentSchema,
   postAuthorSchema,
@@ -881,4 +882,5 @@ export const restRoutes = [
   rejectFollowRequestRoute,
   cancelFollowRequestRoute,
   ...postRoutes,
+  ...moderationRoutes,
 ] as const;
