@@ -23,7 +23,7 @@ import {
   userIdInput,
 } from "../../moderation-inputs.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf } from "../schema.js";
-import { postAttachmentSchema } from "../posts/contract.js";
+import { postAttachmentSchema, postAuthorSchema } from "../posts/contract.js";
 
 /**
  * The moderation and appeals REST surface (plan 005 area 7). The inputs are
@@ -33,13 +33,7 @@ import { postAttachmentSchema } from "../posts/contract.js";
 
 const tags = ["moderation"];
 
-const userCard = z.object({
-  id: z.string(),
-  name: z.string(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-});
+const userCard = postAuthorSchema;
 const rosterUser = userCard.extend({ role: z.string().nullable() });
 const blockedUser = userCard.extend({
   bio: z.string().nullable(),

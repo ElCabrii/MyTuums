@@ -3,7 +3,7 @@ import type { PostAttachment } from "../../post-media.js";
 import type { createPost } from "../../post-service.js";
 import type { getThread, listPosts, PreviewAuthor, RankingMetadata } from "../../posts.js";
 
-function wireAuthor<Name extends string | null>(author: PreviewAuthor & { name: Name }) {
+export function wireAuthor<Name extends string | null>(author: PreviewAuthor & { name: Name }) {
   return {
     id: author.id,
     name: author.name,
