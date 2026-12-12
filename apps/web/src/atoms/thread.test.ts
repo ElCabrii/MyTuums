@@ -2,16 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient } from "@tanstack/react-query";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 
-const fakeClient = { post: { thread: vi.fn() } };
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+installPostRest();
 
 import { clearThreadFamily, threadAtomFamily } from "@/atoms/thread";
 import { sessionAtom } from "@/atoms/session";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installPostRest, postRest } from "@/test/post-rest";
+import { makePost, makeThread } from "@/test/factories";
 import {
   patchTestSessionUser,
   setTestSession,
@@ -20,7 +18,7 @@ import {
 } from "@/test/auth-fixture";
 
 beforeEach(() => {
-  fakeClient.post.thread.mockReset();
+  postRest.thread.mockReset();
 });
 
 describe("threadAtomFamily", () => {
@@ -30,16 +28,12 @@ describe("threadAtomFamily", () => {
     const queryClient = new QueryClient();
     store.set(queryClientAtom, queryClient);
     const unsubscribeSession = store.sub(sessionAtom, () => {});
-    fakeClient.post.thread.mockResolvedValue({
-      post: { id: "held-post" },
-      ancestors: [],
-      truncated: false,
-    });
+    postRest.thread.mockResolvedValue(makeThread({ post: makePost({ id: "held-post" }) }));
     const thread = threadAtomFamily("held-post");
     const unsubscribe = store.sub(thread, () => {});
     try {
       await queryClient.invalidateQueries();
-      expect(fakeClient.post.thread).not.toHaveBeenCalled();
+      expect(postRest.thread).not.toHaveBeenCalled();
       const ready = signedInSession().data;
       if (!ready) throw new Error("Expected a signed-in fixture");
       patchTestSessionUser(ready.user);
@@ -59,18 +53,14 @@ describe("threadAtomFamily", () => {
     expect(threadAtomFamily("post-1")).not.toBe(threadAtomFamily("post-2"));
   });
 
-  it("resolves data from the wired-up oRPC client", async () => {
+  it("resolves data from the REST thread route", async () => {
     // A settled signed-out session: the permalink thread is a public read
     // (issue #353), so it fires without a viewer rather than staying idle.
     // The store is pre-seeded with the same object so the mount-time sync is
     // a no-op instead of a pending→anonymous transition that fires twice.
     const session = signedOutSession();
     setTestSession(session);
-    fakeClient.post.thread.mockResolvedValue({
-      post: { id: "post-1", content: "hi" },
-      ancestors: [],
-      truncated: false,
-    });
+    postRest.thread.mockResolvedValue(makeThread({ post: makePost({ id: "post-1" }) }));
 
     const store = createStore();
     store.set(queryClientAtom, new QueryClient());
@@ -82,7 +72,7 @@ describe("threadAtomFamily", () => {
     const unsub = store.sub(atom, () => {});
 
     await vi.waitFor(() => expect(store.get(atom).data?.post.id).toBe("post-1"));
-    expect(fakeClient.post.thread).toHaveBeenCalledTimes(1);
+    expect(postRest.thread).toHaveBeenCalledTimes(1);
 
     unsub();
   });
@@ -94,7 +84,9 @@ describe("threadAtomFamily", () => {
     // not from the readiness gate holding the query back.
     const session = signedOutSession();
     setTestSession(session);
-    fakeClient.post.thread.mockRejectedValue(new ORPCError("NOT_FOUND"));
+    postRest.thread.mockRejectedValue(
+      new RestApiError(404, { code: "NOT_FOUND", message: "No such post" }),
+    );
 
     const store = createStore();
     store.set(queryClientAtom, new QueryClient());
@@ -106,7 +98,7 @@ describe("threadAtomFamily", () => {
     const unsub = store.sub(atom, () => {});
 
     await vi.waitFor(() => expect(store.get(atom).isError).toBe(true));
-    expect(fakeClient.post.thread).toHaveBeenCalledTimes(1);
+    expect(postRest.thread).toHaveBeenCalledTimes(1);
 
     unsub();
   });

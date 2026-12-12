@@ -2,7 +2,7 @@ import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
 import { store } from "@/lib/store";
-import { orpc } from "@/lib/orpc";
+import { likePost, unlikePost } from "@/api/generated/api";
 import {
   beginPostPatch,
   readCachedPost,
@@ -66,16 +66,15 @@ const SNAPSHOT_SCOPE: PostSnapshotScope = "like";
  * the pair.
  */
 function toggleMutationAtom(postId: string, direction: "like" | "unlike") {
-  // Explicit type parameters: the options are built by spreading oRPC's
-  // `mutationOptions()`, and inference does not flow the variables/context
-  // types back out through that spread.
+  // Explicit type parameters: the result is the generated payload, and the
+  // variables/context types are this module's own.
   return atomWithMutation<LikeResult, LikeVariables, Error, LikeContext>((get) => {
     const queryClient = get(queryClientAtom);
-    const procedure = direction === "like" ? orpc.post.like : orpc.post.unlike;
+    const request = direction === "like" ? likePost : unlikePost;
     const liked = direction === "like";
 
     return {
-      ...procedure.mutationOptions(),
+      mutationFn: (variables: LikeVariables) => request(variables.postId),
 
       // Both directions share one scope id, which is what makes them run in
       // serial (TanStack queues same-scope mutations). Without it the two

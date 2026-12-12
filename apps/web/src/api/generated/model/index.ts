@@ -8028,6 +8028,854 @@ export type UnbookmarkPost503 = {
   error: UnbookmarkPost503Error;
 };
 
+export type BeginVideoUploadBodyContentType = typeof BeginVideoUploadBodyContentType[keyof typeof BeginVideoUploadBodyContentType];
+
+
+export const BeginVideoUploadBodyContentType = {
+  'video/mp4': 'video/mp4',
+  'video/quicktime': 'video/quicktime',
+  'video/webm': 'video/webm',
+} as const;
+
+export type BeginVideoUploadBody = {
+  /**
+     * @minimum 1
+     * @maximum 100000000
+     */
+  byteSize: number;
+  contentType: BeginVideoUploadBodyContentType;
+};
+
+export type BeginVideoUpload200 = {
+  id: string;
+  byteSize: number;
+  expiresAt: string;
+};
+
+export type BeginVideoUpload400ErrorCode = typeof BeginVideoUpload400ErrorCode[keyof typeof BeginVideoUpload400ErrorCode];
+
+
+export const BeginVideoUpload400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type BeginVideoUpload400Error = {
+  code: BeginVideoUpload400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type BeginVideoUpload400 = {
+  error: BeginVideoUpload400Error;
+};
+
+export type BeginVideoUpload401ErrorCode = typeof BeginVideoUpload401ErrorCode[keyof typeof BeginVideoUpload401ErrorCode];
+
+
+export const BeginVideoUpload401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type BeginVideoUpload401Error = {
+  code: BeginVideoUpload401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type BeginVideoUpload401 = {
+  error: BeginVideoUpload401Error;
+};
+
+export type BeginVideoUpload403ErrorCode = typeof BeginVideoUpload403ErrorCode[keyof typeof BeginVideoUpload403ErrorCode];
+
+
+export const BeginVideoUpload403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type BeginVideoUpload403Error = {
+  code: BeginVideoUpload403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type BeginVideoUpload403 = {
+  error: BeginVideoUpload403Error;
+};
+
+export type BeginVideoUpload429ErrorCode = typeof BeginVideoUpload429ErrorCode[keyof typeof BeginVideoUpload429ErrorCode];
+
+
+export const BeginVideoUpload429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type BeginVideoUpload429Error = {
+  code: BeginVideoUpload429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type BeginVideoUpload429 = {
+  error: BeginVideoUpload429Error;
+};
+
+export type BeginVideoUpload503ErrorCode = typeof BeginVideoUpload503ErrorCode[keyof typeof BeginVideoUpload503ErrorCode];
+
+
+export const BeginVideoUpload503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type BeginVideoUpload503Error = {
+  code: BeginVideoUpload503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type BeginVideoUpload503 = {
+  error: BeginVideoUpload503Error;
+};
+
+export type GetVideoUpload200State = typeof GetVideoUpload200State[keyof typeof GetVideoUpload200State];
+
+
+export const GetVideoUpload200State = {
+  uploading: 'uploading',
+  uploaded: 'uploaded',
+  queued: 'queued',
+  processing: 'processing',
+  ready: 'ready',
+  published: 'published',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  deleted: 'deleted',
+} as const;
+
+export type GetVideoUpload200 = {
+  id: string;
+  state: GetVideoUpload200State;
+  byteSize: number;
+  expiresAt: string;
+  /** @nullable */
+  postId: string | null;
+  /** @nullable */
+  uploadUrl: string | null;
+};
+
+export type GetVideoUpload400ErrorCode = typeof GetVideoUpload400ErrorCode[keyof typeof GetVideoUpload400ErrorCode];
+
+
+export const GetVideoUpload400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetVideoUpload400Error = {
+  code: GetVideoUpload400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetVideoUpload400 = {
+  error: GetVideoUpload400Error;
+};
+
+export type GetVideoUpload401ErrorCode = typeof GetVideoUpload401ErrorCode[keyof typeof GetVideoUpload401ErrorCode];
+
+
+export const GetVideoUpload401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetVideoUpload401Error = {
+  code: GetVideoUpload401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetVideoUpload401 = {
+  error: GetVideoUpload401Error;
+};
+
+export type GetVideoUpload403ErrorCode = typeof GetVideoUpload403ErrorCode[keyof typeof GetVideoUpload403ErrorCode];
+
+
+export const GetVideoUpload403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetVideoUpload403Error = {
+  code: GetVideoUpload403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetVideoUpload403 = {
+  error: GetVideoUpload403Error;
+};
+
+export type GetVideoUpload404ErrorCode = typeof GetVideoUpload404ErrorCode[keyof typeof GetVideoUpload404ErrorCode];
+
+
+export const GetVideoUpload404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetVideoUpload404Error = {
+  code: GetVideoUpload404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetVideoUpload404 = {
+  error: GetVideoUpload404Error;
+};
+
+export type GetVideoUpload429ErrorCode = typeof GetVideoUpload429ErrorCode[keyof typeof GetVideoUpload429ErrorCode];
+
+
+export const GetVideoUpload429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetVideoUpload429Error = {
+  code: GetVideoUpload429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetVideoUpload429 = {
+  error: GetVideoUpload429Error;
+};
+
+export type GetVideoUpload503ErrorCode = typeof GetVideoUpload503ErrorCode[keyof typeof GetVideoUpload503ErrorCode];
+
+
+export const GetVideoUpload503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetVideoUpload503Error = {
+  code: GetVideoUpload503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetVideoUpload503 = {
+  error: GetVideoUpload503Error;
+};
+
+export type CancelVideoUpload200 = {
+  videoId: string;
+};
+
+export type CancelVideoUpload400ErrorCode = typeof CancelVideoUpload400ErrorCode[keyof typeof CancelVideoUpload400ErrorCode];
+
+
+export const CancelVideoUpload400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CancelVideoUpload400Error = {
+  code: CancelVideoUpload400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CancelVideoUpload400 = {
+  error: CancelVideoUpload400Error;
+};
+
+export type CancelVideoUpload401ErrorCode = typeof CancelVideoUpload401ErrorCode[keyof typeof CancelVideoUpload401ErrorCode];
+
+
+export const CancelVideoUpload401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CancelVideoUpload401Error = {
+  code: CancelVideoUpload401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CancelVideoUpload401 = {
+  error: CancelVideoUpload401Error;
+};
+
+export type CancelVideoUpload403ErrorCode = typeof CancelVideoUpload403ErrorCode[keyof typeof CancelVideoUpload403ErrorCode];
+
+
+export const CancelVideoUpload403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CancelVideoUpload403Error = {
+  code: CancelVideoUpload403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CancelVideoUpload403 = {
+  error: CancelVideoUpload403Error;
+};
+
+export type CancelVideoUpload404ErrorCode = typeof CancelVideoUpload404ErrorCode[keyof typeof CancelVideoUpload404ErrorCode];
+
+
+export const CancelVideoUpload404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CancelVideoUpload404Error = {
+  code: CancelVideoUpload404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CancelVideoUpload404 = {
+  error: CancelVideoUpload404Error;
+};
+
+export type CancelVideoUpload429ErrorCode = typeof CancelVideoUpload429ErrorCode[keyof typeof CancelVideoUpload429ErrorCode];
+
+
+export const CancelVideoUpload429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CancelVideoUpload429Error = {
+  code: CancelVideoUpload429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CancelVideoUpload429 = {
+  error: CancelVideoUpload429Error;
+};
+
+export type CancelVideoUpload503ErrorCode = typeof CancelVideoUpload503ErrorCode[keyof typeof CancelVideoUpload503ErrorCode];
+
+
+export const CancelVideoUpload503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CancelVideoUpload503Error = {
+  code: CancelVideoUpload503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CancelVideoUpload503 = {
+  error: CancelVideoUpload503Error;
+};
+
+export type FinishVideoUpload200State = typeof FinishVideoUpload200State[keyof typeof FinishVideoUpload200State];
+
+
+export const FinishVideoUpload200State = {
+  uploading: 'uploading',
+  uploaded: 'uploaded',
+  queued: 'queued',
+  processing: 'processing',
+  ready: 'ready',
+  published: 'published',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  deleted: 'deleted',
+} as const;
+
+export type FinishVideoUpload200 = {
+  id: string;
+  state: FinishVideoUpload200State;
+};
+
+export type FinishVideoUpload400ErrorCode = typeof FinishVideoUpload400ErrorCode[keyof typeof FinishVideoUpload400ErrorCode];
+
+
+export const FinishVideoUpload400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type FinishVideoUpload400Error = {
+  code: FinishVideoUpload400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type FinishVideoUpload400 = {
+  error: FinishVideoUpload400Error;
+};
+
+export type FinishVideoUpload401ErrorCode = typeof FinishVideoUpload401ErrorCode[keyof typeof FinishVideoUpload401ErrorCode];
+
+
+export const FinishVideoUpload401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type FinishVideoUpload401Error = {
+  code: FinishVideoUpload401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type FinishVideoUpload401 = {
+  error: FinishVideoUpload401Error;
+};
+
+export type FinishVideoUpload403ErrorCode = typeof FinishVideoUpload403ErrorCode[keyof typeof FinishVideoUpload403ErrorCode];
+
+
+export const FinishVideoUpload403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type FinishVideoUpload403Error = {
+  code: FinishVideoUpload403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type FinishVideoUpload403 = {
+  error: FinishVideoUpload403Error;
+};
+
+export type FinishVideoUpload404ErrorCode = typeof FinishVideoUpload404ErrorCode[keyof typeof FinishVideoUpload404ErrorCode];
+
+
+export const FinishVideoUpload404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type FinishVideoUpload404Error = {
+  code: FinishVideoUpload404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type FinishVideoUpload404 = {
+  error: FinishVideoUpload404Error;
+};
+
+export type FinishVideoUpload429ErrorCode = typeof FinishVideoUpload429ErrorCode[keyof typeof FinishVideoUpload429ErrorCode];
+
+
+export const FinishVideoUpload429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type FinishVideoUpload429Error = {
+  code: FinishVideoUpload429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type FinishVideoUpload429 = {
+  error: FinishVideoUpload429Error;
+};
+
+export type FinishVideoUpload503ErrorCode = typeof FinishVideoUpload503ErrorCode[keyof typeof FinishVideoUpload503ErrorCode];
+
+
+export const FinishVideoUpload503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type FinishVideoUpload503Error = {
+  code: FinishVideoUpload503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type FinishVideoUpload503 = {
+  error: FinishVideoUpload503Error;
+};
+
+export type ListPendingVideos200ItemsItem = {
+  id: string;
+  videoId: string;
+  content: string;
+  /** @nullable */
+  parentId: string | null;
+  /** @nullable */
+  quotedPostId: string | null;
+  isPrivate: boolean;
+  createdAt: string;
+};
+
+export type ListPendingVideos200 = {
+  items: ListPendingVideos200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+};
+
+export type ListPendingVideos400ErrorCode = typeof ListPendingVideos400ErrorCode[keyof typeof ListPendingVideos400ErrorCode];
+
+
+export const ListPendingVideos400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListPendingVideos400Error = {
+  code: ListPendingVideos400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListPendingVideos400 = {
+  error: ListPendingVideos400Error;
+};
+
+export type ListPendingVideos401ErrorCode = typeof ListPendingVideos401ErrorCode[keyof typeof ListPendingVideos401ErrorCode];
+
+
+export const ListPendingVideos401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListPendingVideos401Error = {
+  code: ListPendingVideos401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListPendingVideos401 = {
+  error: ListPendingVideos401Error;
+};
+
+export type ListPendingVideos403ErrorCode = typeof ListPendingVideos403ErrorCode[keyof typeof ListPendingVideos403ErrorCode];
+
+
+export const ListPendingVideos403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListPendingVideos403Error = {
+  code: ListPendingVideos403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListPendingVideos403 = {
+  error: ListPendingVideos403Error;
+};
+
+export type ListPendingVideos429ErrorCode = typeof ListPendingVideos429ErrorCode[keyof typeof ListPendingVideos429ErrorCode];
+
+
+export const ListPendingVideos429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListPendingVideos429Error = {
+  code: ListPendingVideos429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListPendingVideos429 = {
+  error: ListPendingVideos429Error;
+};
+
+export type ListPendingVideos503ErrorCode = typeof ListPendingVideos503ErrorCode[keyof typeof ListPendingVideos503ErrorCode];
+
+
+export const ListPendingVideos503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListPendingVideos503Error = {
+  code: ListPendingVideos503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListPendingVideos503 = {
+  error: ListPendingVideos503Error;
+};
+
 export type SendMessageBody = {
   /**
      * @minLength 1

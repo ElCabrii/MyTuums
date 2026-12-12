@@ -25,6 +25,7 @@ import {
   postRoutes,
   searchPostItemSchema,
 } from "./posts/contract.js";
+import { videoRoutes } from "./videos/contract.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf } from "./schema.js";
 export { restErrorCodeSchema, restErrorBodySchema, restErrorSchema } from "./schema.js";
 export { searchPostItemSchema } from "./posts/contract.js";
@@ -882,5 +883,7 @@ export const restRoutes = [
   rejectFollowRequestRoute,
   cancelFollowRequestRoute,
   ...postRoutes,
+  ...videoRoutes,
+
   ...messageRoutes,
 ] as const;

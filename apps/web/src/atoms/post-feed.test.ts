@@ -2,19 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
-import { ORPCError } from "@orpc/client";
 import { RANK_SNAPSHOT_INVALID_MESSAGE } from "@my-tuums/api/constants";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc, type PostListPage } from "@/lib/orpc";
+import { RestApiError } from "@/api/rest-client";
+import type { PostListPage } from "@/lib/orpc";
+import { installPostRest, postRest, resetPostRest } from "@/test/post-rest";
 
-const fakeClient = { post: { list: vi.fn(), thread: vi.fn(), linkCard: vi.fn() } };
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+// The post routes are REST (plan 005 area 4): the transport seam answers the
+// generated operations, so these suites read what the web sent on the wire.
+installPostRest();
 
 beforeEach(() => {
-  fakeClient.post.list.mockReset();
-  fakeClient.post.thread.mockReset();
-  fakeClient.post.linkCard.mockReset();
+  resetPostRest();
 });
 
 afterEach(() => {
@@ -171,10 +169,12 @@ describe("post-feed ranked keys (issue #305)", () => {
 });
 
 describe("ranked snapshot continuity (issue #305)", () => {
-  interface ListInput {
-    cursor?: string;
-    snapshotId?: string;
-  }
+  const maintenance = () =>
+    new RestApiError(503, {
+      code: "SERVICE_UNAVAILABLE",
+      message: "Writes are paused",
+      details: { reason: "writes-blocked", retryAfterSeconds: 60 },
+    });
 
   it("resumes the cached first page's snapshot on refetch instead of minting a new order", async () => {
     const { store, queryClient } = freshStoreWithClient();
@@ -182,54 +182,84 @@ describe("ranked snapshot continuity (issue #305)", () => {
     // (issue #353) and stay idle without one.
     establishSession(store, signedInSession());
     const params: PostFeedParams = { feed: "global", ranked: true };
-    const seenInputs: ListInput[] = [];
-    fakeClient.post.list.mockImplementation((input: ListInput) => {
-      seenInputs.push(input);
-      if (input.cursor) {
-        return Promise.resolve(
-          makePostListPage({
-            nextCursor: null,
-            ranking: makeRanking({ snapshotId: "snapshot-1", suggestions: [] }),
-          }),
-        );
-      }
-      if (input.snapshotId === "snapshot-1") {
-        return Promise.resolve(
-          makePostListPage({
-            items: [makePost({ content: "same order" })],
-            nextCursor: null,
-            ranking: makeRanking({ snapshotId: "snapshot-1", suggestions: [] }),
-          }),
-        );
-      }
-      return Promise.resolve(
-        makePostListPage({
-          items: [makePost({ content: "first order" })],
-          nextCursor: null,
-          ranking: makeRanking({ snapshotId: "snapshot-1", suggestions: [] }),
-        }),
-      );
-    });
+    postRest.snapshot.mockResolvedValue(
+      makePostListPage({
+        items: [makePost({ content: "first order" })],
+        nextCursor: null,
+        ranking: makeRanking({ snapshotId: "snapshot-1", suggestions: [] }),
+      }),
+    );
+    postRest.rankedRead.mockResolvedValue(
+      makePostListPage({
+        items: [makePost({ content: "same order" })],
+        nextCursor: null,
+        ranking: makeRanking({ snapshotId: "snapshot-1", suggestions: [] }),
+      }),
+    );
 
     const atom = postFeedAtom(params);
     const unsub = store.sub(atom, () => {});
     await vi.waitFor(() => {
       expect(store.get(atom).data?.pages[0]?.items[0]?.content).toBe("first order");
     });
-    expect(fakeClient.post.list).toHaveBeenCalledTimes(1);
-    // The first request carries no snapshot — the server mints the order.
-    expect(seenInputs[0]?.snapshotId).toBeUndefined();
+    // The first request mints the order: a snapshot POST, no resume.
+    expect(postRest.snapshot).toHaveBeenCalledTimes(1);
+    expect(postRest.snapshot.mock.calls[0]?.[0]).toMatchObject({
+      params: { feed: "global" },
+      body: { limit: 20 },
+    });
+    expect(postRest.rankedRead).not.toHaveBeenCalled();
 
     await store.get(atom).refetch();
     await vi.waitFor(() => {
       expect(store.get(atom).data?.pages[0]?.items[0]?.content).toBe("same order");
     });
-    expect(fakeClient.post.list).toHaveBeenCalledTimes(2);
-    expect(seenInputs[1]?.snapshotId).toBe("snapshot-1");
+    expect(postRest.snapshot).toHaveBeenCalledTimes(1);
+    expect(postRest.rankedRead).toHaveBeenCalledTimes(1);
+    expect(postRest.rankedRead.mock.calls[0]?.[0]).toMatchObject({
+      params: { feed: "global" },
+      query: { snapshotId: "snapshot-1" },
+    });
     // The resume reused the same cache entry — no forked second query.
     expect(
       queryClient.getQueryCache().findAll({ queryKey: postListQueryOptions(params).queryKey }),
     ).toHaveLength(1);
+
+    unsub();
+  });
+
+  it("sends the pinned snapshot with every cursor page and the filters with the mint", async () => {
+    const { store } = freshStoreWithClient();
+    establishSession(store, signedInSession());
+    postRest.snapshot.mockResolvedValue(
+      makePostListPage({
+        items: [makePost({ content: "page one" })],
+        nextCursor: "c1",
+        ranking: makeRanking({ snapshotId: "snapshot-1", suggestions: [] }),
+      }),
+    );
+    postRest.rankedRead.mockResolvedValue(
+      makePostListPage({
+        items: [makePost({ content: "page two" })],
+        nextCursor: null,
+        ranking: makeRanking({ snapshotId: "snapshot-1", suggestions: [] }),
+      }),
+    );
+
+    const atom = postFeedAtom({ feed: "discover", q: " zelda ", gameSlug: "hades" });
+    const unsub = store.sub(atom, () => {});
+    await vi.waitFor(() => expect(store.get(atom).data?.pages).toHaveLength(1));
+    expect(postRest.snapshot.mock.calls[0]?.[0]).toMatchObject({
+      params: { feed: "discover" },
+      body: { limit: 20, q: "zelda", gameSlug: "hades" },
+    });
+
+    await store.get(atom).fetchNextPage();
+    await vi.waitFor(() => expect(store.get(atom).data?.pages).toHaveLength(2));
+    expect(postRest.rankedRead.mock.calls[0]?.[0]).toMatchObject({
+      params: { feed: "discover" },
+      query: { cursor: "c1", snapshotId: "snapshot-1" },
+    });
 
     unsub();
   });
@@ -245,24 +275,21 @@ describe("ranked snapshot continuity (issue #305)", () => {
     establishSession(store, signedInSession());
     const params: PostFeedParams = { feed: "global", ranked: true };
     const key = postFeedKey(params);
-    const seenInputs: ListInput[] = [];
     let resolveStalePage2!: (page: PostListPage) => void;
-    let mintedSnapshots = 0;
-    fakeClient.post.list.mockImplementation((input: ListInput) => {
-      seenInputs.push(input);
-      if (input.cursor) {
-        return new Promise<PostListPage>((resolve) => {
+    postRest.rankedRead.mockImplementation(
+      () =>
+        new Promise<PostListPage>((resolve) => {
           resolveStalePage2 = resolve;
-        });
-      }
-      mintedSnapshots += 1;
-      const snapshotId = input.snapshotId ?? `snapshot-${mintedSnapshots}`;
-      const content = input.snapshotId ? "resumed" : mintedSnapshots === 1 ? "s1a" : "s2a";
+        }),
+    );
+    let minted = 0;
+    postRest.snapshot.mockImplementation(() => {
+      minted += 1;
       return Promise.resolve(
         makePostListPage({
-          items: [makePost({ content })],
-          nextCursor: mintedSnapshots === 1 && !input.snapshotId ? "c1" : null,
-          ranking: makeRanking({ snapshotId, suggestions: [] }),
+          items: [makePost({ content: minted === 1 ? "s1a" : "s2a" })],
+          nextCursor: minted === 1 ? "c1" : null,
+          ranking: makeRanking({ snapshotId: `snapshot-${minted}`, suggestions: [] }),
         }),
       );
     });
@@ -276,7 +303,10 @@ describe("ranked snapshot continuity (issue #305)", () => {
     // Page two of the old snapshot starts loading and stays in flight.
     void store.get(atom).fetchNextPage?.();
     await vi.waitFor(() => {
-      expect(seenInputs.some((seen) => seen.cursor === "c1")).toBe(true);
+      expect(postRest.rankedRead.mock.calls[0]?.[0].query).toMatchObject({
+        cursor: "c1",
+        snapshotId: "snapshot-1",
+      });
     });
 
     // A neighbouring feed is seeded so Refresh must prove its scope: only
@@ -295,7 +325,7 @@ describe("ranked snapshot continuity (issue #305)", () => {
     await vi.waitFor(() => {
       expect(store.get(atom).data?.pages[0]?.items[0]?.content).toBe("s2a");
     });
-    expect(seenInputs.at(-1)?.snapshotId).toBeUndefined();
+    expect(postRest.snapshot).toHaveBeenCalledTimes(2);
     expect(store.get(atom).data?.pages).toHaveLength(1);
     expect(
       queryClient.getQueryData<InfiniteData<PostListPage>>(neighbourKey)?.pages[0]?.items[0]
@@ -324,8 +354,8 @@ describe("ranked snapshot continuity (issue #305)", () => {
   // the server (this `node`-project test has no `window`), which would make
   // a missing `retry` rule pass by accident instead of by contract.
   it("does not retry an expired snapshot BAD_REQUEST", async () => {
-    fakeClient.post.list.mockRejectedValue(
-      new ORPCError("BAD_REQUEST", { message: RANK_SNAPSHOT_INVALID_MESSAGE }),
+    postRest.snapshot.mockRejectedValue(
+      new RestApiError(400, { code: "BAD_REQUEST", message: RANK_SNAPSHOT_INVALID_MESSAGE }),
     );
 
     const store = createStore();
@@ -338,9 +368,179 @@ describe("ranked snapshot continuity (issue #305)", () => {
     const unsub = store.sub(atom, () => {});
 
     await vi.waitFor(() => expect(store.get(atom).isError).toBe(true));
-    expect(fakeClient.post.list).toHaveBeenCalledTimes(1);
+    expect(postRest.snapshot).toHaveBeenCalledTimes(1);
 
     unsub();
+  });
+
+  // Maintenance blocks every unsafe route, and minting a snapshot is a POST,
+  // while chronological reads still work: the ranked feeds degrade to the
+  // chronological feed instead of an error page. The cursor pages that follow
+  // a snapshot-less first page stay chronological too.
+  it.each([
+    ["global", "global"],
+    ["following", "following"],
+    ["discover", "global"],
+  ] as const)(
+    "falls back to the chronological %s feed when the snapshot POST meets maintenance, discover to global",
+    async (scope, chronologicalFeed) => {
+      const { store } = freshStoreWithClient();
+      establishSession(store, signedInSession());
+      postRest.snapshot.mockRejectedValue(maintenance());
+      postRest.feed.mockImplementation((call) =>
+        Promise.resolve(
+          makePostListPage({
+            items: [makePost({ content: call.query.cursor ? "older" : "newest" })],
+            nextCursor: call.query.cursor ? null : "c1",
+          }),
+        ),
+      );
+
+      const atom = postFeedAtom({ feed: scope, q: "zelda", ranked: true });
+      const unsub = store.sub(atom, () => {});
+      await vi.waitFor(() => {
+        expect(store.get(atom).data?.pages[0]?.items[0]?.content).toBe("newest");
+      });
+      expect(store.get(atom).isError).toBe(false);
+      expect(postRest.feed.mock.calls[0]?.[0]).toMatchObject({
+        params: { feed: chronologicalFeed },
+        query: { limit: "20", q: "zelda" },
+      });
+      // No snapshot, so the next page must not claim one.
+      expect(store.get(atom).data?.pages[0]?.ranking).toBeNull();
+
+      await store.get(atom).fetchNextPage();
+      await vi.waitFor(() => expect(store.get(atom).data?.pages).toHaveLength(2));
+      expect(postRest.rankedRead).not.toHaveBeenCalled();
+      expect(postRest.feed.mock.calls[1]?.[0]).toMatchObject({
+        params: { feed: chronologicalFeed },
+        query: { cursor: "c1" },
+      });
+
+      unsub();
+    },
+  );
+
+  it("shows the error state, not the chronological feed, for any other 503", async () => {
+    const store = createStore();
+    store.set(queryClientAtom, new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } }));
+    establishSession(store, signedInSession());
+    postRest.snapshot.mockRejectedValue(
+      new RestApiError(503, { code: "SERVICE_UNAVAILABLE", message: "Try later" }),
+    );
+
+    const atom = postFeedAtom({ feed: "global", ranked: true });
+    const unsub = store.sub(atom, () => {});
+    await vi.waitFor(() => expect(store.get(atom).isError).toBe(true));
+    expect(postRest.feed).not.toHaveBeenCalled();
+
+    unsub();
+  });
+});
+
+describe("post-list routes", () => {
+  const readyStore = () => {
+    const { store } = freshStoreWithClient();
+    establishSession(store, signedInSession());
+    return store;
+  };
+
+  it("reads the chronological feed with its filters and hydrates the dates", async () => {
+    const store = readyStore();
+    postRest.feed.mockResolvedValue(
+      makePostListPage({
+        items: [
+          makePost({
+            content: "wire",
+            // SAFETY: the wire carries ISO text; hydration is what turns it into a Date.
+            createdAt: "2026-02-03T04:05:06.000Z" as never,
+            repostedBy: {
+              id: "reposter",
+              name: "R",
+              username: "r",
+              displayUsername: "r",
+              image: null,
+              // SAFETY: the wire text, as above.
+              repostedAt: "2026-02-04T00:00:00.000Z" as never,
+            },
+          }),
+        ],
+      }),
+    );
+
+    const atom = postFeedAtom({ feed: "following", includeReplies: true });
+    const unsub = store.sub(atom, () => {});
+    await vi.waitFor(() => expect(store.get(atom).data?.pages).toHaveLength(1));
+
+    expect(postRest.feed.mock.calls[0]?.[0]).toMatchObject({
+      params: { feed: "following" },
+      query: { limit: "20", includeReplies: "true" },
+    });
+    const post = store.get(atom).data?.pages[0]?.items[0];
+    expect(post?.createdAt).toEqual(new Date("2026-02-03T04:05:06.000Z"));
+    expect(post?.repostedBy?.repostedAt).toEqual(new Date("2026-02-04T00:00:00.000Z"));
+
+    unsub();
+  });
+
+  it.each([
+    [{ kind: "shares" as const }, { kind: "shares" }],
+    [{ kind: "replies" as const }, { kind: "replies" }],
+    [
+      { kind: "both" as const, includeReposts: true },
+      { includeReplies: "true", includeReposts: "true" },
+    ],
+  ])("reads a profile through the user's posts route: %o", async (feedParams, query) => {
+    const store = readyStore();
+    postRest.userPosts.mockResolvedValue(makePostListPage());
+
+    const atom = postFeedAtom({ feed: "global", authorId: "user-9", ...feedParams });
+    const unsub = store.sub(atom, () => {});
+    await vi.waitFor(() => expect(postRest.userPosts).toHaveBeenCalledTimes(1));
+
+    expect(postRest.userPosts.mock.calls[0]?.[0]).toMatchObject({
+      params: { userId: "user-9" },
+      query: { limit: "20", ...query },
+    });
+    expect(postRest.feed).not.toHaveBeenCalled();
+
+    unsub();
+  });
+
+  it("reads the saved list and a reply list with its inline continuations", async () => {
+    const store = readyStore();
+    postRest.bookmarks.mockResolvedValue(makePostListPage({ items: [makePost()] }));
+    postRest.replies.mockResolvedValue(
+      makePostListPage({
+        items: [makePost()],
+        continuations: [
+          {
+            rootPostId: "reply-1",
+            items: [makePost({ content: "branch" })],
+            nextCursor: "branch-cursor",
+          },
+        ],
+      }),
+    );
+
+    const saved = postFeedAtom({ feed: "bookmarks" });
+    const replies = postFeedAtom({ feed: "global", parentId: "post-1" });
+    const unsubscribe = [store.sub(saved, () => {}), store.sub(replies, () => {})];
+    await vi.waitFor(() => {
+      expect(store.get(saved).data?.pages).toHaveLength(1);
+      expect(store.get(replies).data?.pages).toHaveLength(1);
+    });
+
+    expect(postRest.bookmarks.mock.calls[0]?.[0].query).toEqual({ limit: "20" });
+    expect(postRest.replies.mock.calls[0]?.[0]).toMatchObject({
+      params: { postId: "post-1" },
+      query: { limit: "20" },
+    });
+    const page = store.get(replies).data?.pages[0];
+    expect(page && "continuations" in page && page.continuations[0]?.items[0]?.content).toBe(
+      "branch",
+    );
+    for (const stop of unsubscribe) stop();
   });
 });
 
@@ -403,8 +603,8 @@ describe("query readiness (issue #353)", () => {
       store.set(queryClientAtom, queryClient);
       establishSession(store, blocked);
       const signals: AbortSignal[] = [];
-      fakeClient.post.list.mockImplementation((_input, { signal }: { signal: AbortSignal }) => {
-        signals.push(signal);
+      postRest.feed.mockImplementation(({ signal }) => {
+        if (signal) signals.push(signal);
         return Promise.resolve(
           makePostListPage({ items: [makePost({ content: "ready" })], nextCursor: null }),
         );
@@ -416,7 +616,7 @@ describe("query readiness (issue #353)", () => {
         // the server would only answer FORBIDDEN.
         await queryClient.invalidateQueries();
         await new Promise((resolve) => setTimeout(resolve, 25));
-        expect(fakeClient.post.list).not.toHaveBeenCalled();
+        expect(postRest.feed).not.toHaveBeenCalled();
 
         const ready = signedInSession().data;
         if (!ready) throw new Error("Expected a signed-in fixture");
@@ -434,42 +634,25 @@ describe("query readiness (issue #353)", () => {
     },
   );
 
-  // The signed-out control: the permalink surface (`post.thread`, the
-  // direct-reply mode of `post.list`, the continuation mode and `post.linkCard`)
-  // stays available to an anonymous reader while the protected global feed —
-  // the same procedure behind a session gate — stays idle.
+  // The signed-out control: the permalink surface (the thread, the reply
+  // list, its continuations and the cached link card) stays available to an
+  // anonymous reader while the protected global feed stays idle.
   it("keeps signed-out public thread/reply/continuation/link-card reads available while the protected global feed stays idle", async () => {
     const store = createStore();
     const queryClient = createTestQueryClient();
     store.set(queryClientAtom, queryClient);
     establishSession(store, signedOutSession());
-    interface FeedListInput {
-      parentId?: string;
-      continuationRootId?: string;
-      cursor?: string;
-    }
-    const seenInputs: FeedListInput[] = [];
-    fakeClient.post.list.mockImplementation((input: FeedListInput) => {
-      seenInputs.push(input);
-      if (input.continuationRootId) {
-        return Promise.resolve(
-          makePostListPage({
-            items: [makePost({ content: "continuation" })],
-            nextCursor: null,
-          }),
-        );
-      }
-      if (input.parentId) {
-        return Promise.resolve(
-          makePostListPage({ items: [makePost({ content: "reply" })], nextCursor: null }),
-        );
-      }
-      return Promise.resolve(
-        makePostListPage({ items: [makePost({ content: "global" })], nextCursor: null }),
-      );
-    });
-    fakeClient.post.thread.mockResolvedValue(makeThread({ post: makePost({ id: "post-1" }) }));
-    fakeClient.post.linkCard.mockResolvedValue({ card: null });
+    postRest.continuation.mockResolvedValue(
+      makePostListPage({ items: [makePost({ content: "continuation" })], nextCursor: null }),
+    );
+    postRest.replies.mockResolvedValue(
+      makePostListPage({ items: [makePost({ content: "reply" })], nextCursor: null }),
+    );
+    postRest.feed.mockResolvedValue(
+      makePostListPage({ items: [makePost({ content: "global" })], nextCursor: null }),
+    );
+    postRest.thread.mockResolvedValue(makeThread({ post: makePost({ id: "post-1" }) }));
+    postRest.linkCard.mockResolvedValue({ card: null });
 
     const threadAtom = threadAtomFamily("post-1");
     // The thread page's reply list rides the direct-reply mode of the same
@@ -492,14 +675,18 @@ describe("query readiness (issue #353)", () => {
         expect(store.get(continuationAtom).data?.pages[0]?.items[0]?.content).toBe("continuation");
         expect(store.get(cardAtom).data).toEqual({ card: null });
       });
-      expect(fakeClient.post.thread).toHaveBeenCalledTimes(1);
-      expect(fakeClient.post.linkCard).toHaveBeenCalledTimes(1);
-      expect(seenInputs.filter((seen) => seen.parentId === "post-1")).toHaveLength(1);
-      expect(seenInputs.filter((seen) => seen.continuationRootId === "post-1")).toHaveLength(1);
-      // No bare-global request: the protected feed never fires anonymously.
-      expect(seenInputs.filter((seen) => !seen.parentId && !seen.continuationRootId)).toHaveLength(
-        0,
-      );
+      expect(postRest.thread).toHaveBeenCalledTimes(1);
+      expect(postRest.linkCard).toHaveBeenCalledTimes(1);
+      // A signed-out miss only reads the cache: fetching a page needs a session.
+      expect(postRest.resolveLinkCard).not.toHaveBeenCalled();
+      expect(postRest.replies).toHaveBeenCalledTimes(1);
+      expect(postRest.continuation).toHaveBeenCalledTimes(1);
+      expect(postRest.continuation.mock.calls[0]?.[0]).toMatchObject({
+        params: { postId: "post-1" },
+        query: { limit: "20", cursor: "cursor-1" },
+      });
+      // No feed request: the protected feed never fires anonymously.
+      expect(postRest.feed).not.toHaveBeenCalled();
       expect(store.get(globalAtom).data).toBeUndefined();
       expect(store.get(globalAtom).fetchStatus).toBe("idle");
     } finally {
@@ -517,7 +704,7 @@ describe("query readiness (issue #353)", () => {
     const queryClient = createTestQueryClient();
     store.set(queryClientAtom, queryClient);
     establishSession(store, viewer);
-    fakeClient.post.list.mockResolvedValue(
+    postRest.feed.mockResolvedValue(
       makePostListPage({ items: [makePost({ content: "held" })], nextCursor: null }),
     );
     const atom = postFeedAtom({ feed: "global" });
@@ -526,12 +713,12 @@ describe("query readiness (issue #353)", () => {
       await vi.waitFor(() => {
         expect(store.get(atom).data?.pages[0]?.items[0]?.content).toBe("held");
       });
-      const calls = fakeClient.post.list.mock.calls.length;
+      const calls = postRest.feed.mock.calls.length;
 
       setTestSession({ ...viewer, isRefetching: true });
       setTestSession(viewer);
       await new Promise((resolve) => setTimeout(resolve, 25));
-      expect(fakeClient.post.list.mock.calls.length).toBe(calls);
+      expect(postRest.feed.mock.calls.length).toBe(calls);
       expect(store.get(atom).data?.pages[0]?.items[0]?.content).toBe("held");
     } finally {
       unsub();

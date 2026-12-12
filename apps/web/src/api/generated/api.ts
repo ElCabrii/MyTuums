@@ -32,6 +32,13 @@ import type {
   AcceptMessageRequest404,
   AcceptMessageRequest429,
   AcceptMessageRequest503,
+  BeginVideoUpload200,
+  BeginVideoUpload400,
+  BeginVideoUpload401,
+  BeginVideoUpload403,
+  BeginVideoUpload429,
+  BeginVideoUpload503,
+  BeginVideoUploadBody,
   BookmarkPost200,
   BookmarkPost400,
   BookmarkPost401,
@@ -40,6 +47,13 @@ import type {
   BookmarkPost429,
   BookmarkPost503,
   BookmarkedPostPage,
+  CancelVideoUpload200,
+  CancelVideoUpload400,
+  CancelVideoUpload401,
+  CancelVideoUpload403,
+  CancelVideoUpload404,
+  CancelVideoUpload429,
+  CancelVideoUpload503,
   CreateFeedSnapshot400,
   CreateFeedSnapshot401,
   CreateFeedSnapshot403,
@@ -145,6 +159,13 @@ import type {
   EditPost429,
   EditPost503,
   EditPostBody,
+  FinishVideoUpload200,
+  FinishVideoUpload400,
+  FinishVideoUpload401,
+  FinishVideoUpload403,
+  FinishVideoUpload404,
+  FinishVideoUpload429,
+  FinishVideoUpload503,
   GetApiV1Games200,
   GetApiV1Games400,
   GetApiV1Games429,
@@ -252,6 +273,13 @@ import type {
   GetPostThread403,
   GetPostThread404,
   GetPostThread429,
+  GetVideoUpload200,
+  GetVideoUpload400,
+  GetVideoUpload401,
+  GetVideoUpload403,
+  GetVideoUpload404,
+  GetVideoUpload429,
+  GetVideoUpload503,
   HideConversation200,
   HideConversation400,
   HideConversation401,
@@ -310,6 +338,12 @@ import type {
   ListMessageRequests403,
   ListMessageRequests429,
   ListMessageRequestsParams,
+  ListPendingVideos200,
+  ListPendingVideos400,
+  ListPendingVideos401,
+  ListPendingVideos403,
+  ListPendingVideos429,
+  ListPendingVideos503,
   ListPostReplies400,
   ListPostReplies403,
   ListPostReplies429,
@@ -4746,6 +4780,424 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUnbookmarkPostMutationOptions(options), queryClient);
     }
+
+export const getBeginVideoUploadUrl = () => {
+
+
+
+
+  return `/api/v1/videos`
+}
+
+/**
+ * @summary Reserve a resumable video upload
+ */
+export const beginVideoUpload = async (beginVideoUploadBody: BeginVideoUploadBody, options?: Parameters<typeof restFetch>[1]): Promise<BeginVideoUpload200> => {
+
+  return restFetch<BeginVideoUpload200>(getBeginVideoUploadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(beginVideoUploadBody)
+  }
+);}
+
+
+
+
+
+export const getBeginVideoUploadMutationKey = () => ['beginVideoUpload'] as const;
+
+export const getBeginVideoUploadMutationOptions = <TError = ErrorType<BeginVideoUpload400 | BeginVideoUpload401 | BeginVideoUpload403 | BeginVideoUpload429 | BeginVideoUpload503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof beginVideoUpload>>, TError,BeginVideoUploadMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof beginVideoUpload>>, TError,BeginVideoUploadMutationVariables, TContext> => {
+
+const mutationKey = getBeginVideoUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof beginVideoUpload>>, BeginVideoUploadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  beginVideoUpload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BeginVideoUploadMutationResult = NonNullable<Awaited<ReturnType<typeof beginVideoUpload>>>
+    export type BeginVideoUploadMutationBody = BeginVideoUploadBody
+    export type BeginVideoUploadMutationError = ErrorType<BeginVideoUpload400 | BeginVideoUpload401 | BeginVideoUpload403 | BeginVideoUpload429 | BeginVideoUpload503>
+    export type BeginVideoUploadMutationVariables = {data: BeginVideoUploadBody}
+
+    /** @summary Reserve a resumable video upload */
+export const useBeginVideoUpload = <TError = ErrorType<BeginVideoUpload400 | BeginVideoUpload401 | BeginVideoUpload403 | BeginVideoUpload429 | BeginVideoUpload503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof beginVideoUpload>>, TError,BeginVideoUploadMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof beginVideoUpload>>,
+        TError,
+        BeginVideoUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBeginVideoUploadMutationOptions(options), queryClient);
+    }
+
+export const getGetVideoUploadUrl = (videoId: string,) => {
+
+
+
+
+  return `/api/v1/videos/${videoId}`
+}
+
+/**
+ * @summary One of the caller's uploads and its resumable capability
+ */
+export const getVideoUpload = async (videoId: string, options?: Parameters<typeof restFetch>[1]): Promise<GetVideoUpload200> => {
+
+  return restFetch<GetVideoUpload200>(getGetVideoUploadUrl(videoId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVideoUploadQueryKey = (videoId: string,) => {
+    return [
+    `/api/v1/videos/${videoId}`
+    ] as const;
+    }
+
+
+export const getGetVideoUploadQueryOptions = <TData = Awaited<ReturnType<typeof getVideoUpload>>, TError = ErrorType<GetVideoUpload400 | GetVideoUpload401 | GetVideoUpload403 | GetVideoUpload404 | GetVideoUpload429 | GetVideoUpload503>>(videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoUpload>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVideoUploadQueryKey(videoId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVideoUpload>>> = ({ signal }) => getVideoUpload(videoId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: videoId !== null && videoId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVideoUpload>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVideoUploadQueryResult = NonNullable<Awaited<ReturnType<typeof getVideoUpload>>>
+export type GetVideoUploadQueryError = ErrorType<GetVideoUpload400 | GetVideoUpload401 | GetVideoUpload403 | GetVideoUpload404 | GetVideoUpload429 | GetVideoUpload503>
+
+
+/** @summary One of the caller's uploads and its resumable capability */
+export function useGetVideoUpload<TData = Awaited<ReturnType<typeof getVideoUpload>>, TError = ErrorType<GetVideoUpload400 | GetVideoUpload401 | GetVideoUpload403 | GetVideoUpload404 | GetVideoUpload429 | GetVideoUpload503>>(
+ videoId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoUpload>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVideoUpload>>,
+          TError,
+          Awaited<ReturnType<typeof getVideoUpload>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One of the caller's uploads and its resumable capability */
+export function useGetVideoUpload<TData = Awaited<ReturnType<typeof getVideoUpload>>, TError = ErrorType<GetVideoUpload400 | GetVideoUpload401 | GetVideoUpload403 | GetVideoUpload404 | GetVideoUpload429 | GetVideoUpload503>>(
+ videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoUpload>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVideoUpload>>,
+          TError,
+          Awaited<ReturnType<typeof getVideoUpload>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One of the caller's uploads and its resumable capability */
+export function useGetVideoUpload<TData = Awaited<ReturnType<typeof getVideoUpload>>, TError = ErrorType<GetVideoUpload400 | GetVideoUpload401 | GetVideoUpload403 | GetVideoUpload404 | GetVideoUpload429 | GetVideoUpload503>>(
+ videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoUpload>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary One of the caller's uploads and its resumable capability */
+export function useGetVideoUpload<TData = Awaited<ReturnType<typeof getVideoUpload>>, TError = ErrorType<GetVideoUpload400 | GetVideoUpload401 | GetVideoUpload403 | GetVideoUpload404 | GetVideoUpload429 | GetVideoUpload503>>(
+ videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVideoUpload>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVideoUploadQueryOptions(videoId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCancelVideoUploadUrl = (videoId: string,) => {
+
+
+
+
+  return `/api/v1/videos/${videoId}`
+}
+
+/**
+ * @summary Cancel an unpublished upload or pending video
+ */
+export const cancelVideoUpload = async (videoId: string, options?: Parameters<typeof restFetch>[1]): Promise<CancelVideoUpload200> => {
+
+  return restFetch<CancelVideoUpload200>(getCancelVideoUploadUrl(videoId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getCancelVideoUploadMutationKey = () => ['cancelVideoUpload'] as const;
+
+export const getCancelVideoUploadMutationOptions = <TError = ErrorType<CancelVideoUpload400 | CancelVideoUpload401 | CancelVideoUpload403 | CancelVideoUpload404 | CancelVideoUpload429 | CancelVideoUpload503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelVideoUpload>>, TError,CancelVideoUploadMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelVideoUpload>>, TError,CancelVideoUploadMutationVariables, TContext> => {
+
+const mutationKey = getCancelVideoUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelVideoUpload>>, CancelVideoUploadMutationVariables> = (props) => {
+          const {videoId} = props ?? {};
+
+          return  cancelVideoUpload(videoId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelVideoUploadMutationResult = NonNullable<Awaited<ReturnType<typeof cancelVideoUpload>>>
+
+    export type CancelVideoUploadMutationError = ErrorType<CancelVideoUpload400 | CancelVideoUpload401 | CancelVideoUpload403 | CancelVideoUpload404 | CancelVideoUpload429 | CancelVideoUpload503>
+    export type CancelVideoUploadMutationVariables = {videoId: string}
+
+    /** @summary Cancel an unpublished upload or pending video */
+export const useCancelVideoUpload = <TError = ErrorType<CancelVideoUpload400 | CancelVideoUpload401 | CancelVideoUpload403 | CancelVideoUpload404 | CancelVideoUpload429 | CancelVideoUpload503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelVideoUpload>>, TError,CancelVideoUploadMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelVideoUpload>>,
+        TError,
+        CancelVideoUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelVideoUploadMutationOptions(options), queryClient);
+    }
+
+export const getFinishVideoUploadUrl = (videoId: string,) => {
+
+
+
+
+  return `/api/v1/videos/${videoId}/finish`
+}
+
+/**
+ * @summary Confirm the bytes reached Stream
+ */
+export const finishVideoUpload = async (videoId: string, options?: Parameters<typeof restFetch>[1]): Promise<FinishVideoUpload200> => {
+
+  return restFetch<FinishVideoUpload200>(getFinishVideoUploadUrl(videoId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getFinishVideoUploadMutationKey = () => ['finishVideoUpload'] as const;
+
+export const getFinishVideoUploadMutationOptions = <TError = ErrorType<FinishVideoUpload400 | FinishVideoUpload401 | FinishVideoUpload403 | FinishVideoUpload404 | FinishVideoUpload429 | FinishVideoUpload503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof finishVideoUpload>>, TError,FinishVideoUploadMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof finishVideoUpload>>, TError,FinishVideoUploadMutationVariables, TContext> => {
+
+const mutationKey = getFinishVideoUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof finishVideoUpload>>, FinishVideoUploadMutationVariables> = (props) => {
+          const {videoId} = props ?? {};
+
+          return  finishVideoUpload(videoId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FinishVideoUploadMutationResult = NonNullable<Awaited<ReturnType<typeof finishVideoUpload>>>
+
+    export type FinishVideoUploadMutationError = ErrorType<FinishVideoUpload400 | FinishVideoUpload401 | FinishVideoUpload403 | FinishVideoUpload404 | FinishVideoUpload429 | FinishVideoUpload503>
+    export type FinishVideoUploadMutationVariables = {videoId: string}
+
+    /** @summary Confirm the bytes reached Stream */
+export const useFinishVideoUpload = <TError = ErrorType<FinishVideoUpload400 | FinishVideoUpload401 | FinishVideoUpload403 | FinishVideoUpload404 | FinishVideoUpload429 | FinishVideoUpload503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof finishVideoUpload>>, TError,FinishVideoUploadMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof finishVideoUpload>>,
+        TError,
+        FinishVideoUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getFinishVideoUploadMutationOptions(options), queryClient);
+    }
+
+export const getListPendingVideosUrl = () => {
+
+
+
+
+  return `/api/v1/me/pending-videos`
+}
+
+/**
+ * @summary The caller's submitted videos still processing
+ */
+export const listPendingVideos = async ( options?: Parameters<typeof restFetch>[1]): Promise<ListPendingVideos200> => {
+
+  return restFetch<ListPendingVideos200>(getListPendingVideosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPendingVideosQueryKey = () => {
+    return [
+    `/api/v1/me/pending-videos`
+    ] as const;
+    }
+
+
+export const getListPendingVideosQueryOptions = <TData = Awaited<ReturnType<typeof listPendingVideos>>, TError = ErrorType<ListPendingVideos400 | ListPendingVideos401 | ListPendingVideos403 | ListPendingVideos429 | ListPendingVideos503>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingVideos>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPendingVideosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPendingVideos>>> = ({ signal }) => listPendingVideos({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPendingVideos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPendingVideosQueryResult = NonNullable<Awaited<ReturnType<typeof listPendingVideos>>>
+export type ListPendingVideosQueryError = ErrorType<ListPendingVideos400 | ListPendingVideos401 | ListPendingVideos403 | ListPendingVideos429 | ListPendingVideos503>
+
+
+/** @summary The caller's submitted videos still processing */
+export function useListPendingVideos<TData = Awaited<ReturnType<typeof listPendingVideos>>, TError = ErrorType<ListPendingVideos400 | ListPendingVideos401 | ListPendingVideos403 | ListPendingVideos429 | ListPendingVideos503>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingVideos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPendingVideos>>,
+          TError,
+          Awaited<ReturnType<typeof listPendingVideos>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The caller's submitted videos still processing */
+export function useListPendingVideos<TData = Awaited<ReturnType<typeof listPendingVideos>>, TError = ErrorType<ListPendingVideos400 | ListPendingVideos401 | ListPendingVideos403 | ListPendingVideos429 | ListPendingVideos503>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingVideos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPendingVideos>>,
+          TError,
+          Awaited<ReturnType<typeof listPendingVideos>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The caller's submitted videos still processing */
+export function useListPendingVideos<TData = Awaited<ReturnType<typeof listPendingVideos>>, TError = ErrorType<ListPendingVideos400 | ListPendingVideos401 | ListPendingVideos403 | ListPendingVideos429 | ListPendingVideos503>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingVideos>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary The caller's submitted videos still processing */
+export function useListPendingVideos<TData = Awaited<ReturnType<typeof listPendingVideos>>, TError = ErrorType<ListPendingVideos400 | ListPendingVideos401 | ListPendingVideos403 | ListPendingVideos429 | ListPendingVideos503>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPendingVideos>>, TError, TData>>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPendingVideosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getSendMessageUrl = () => {
 
