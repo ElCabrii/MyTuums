@@ -495,3 +495,27 @@ it("repeats PUT and DELETE reactions without drift, creates quotes, and refuses 
     "FORBIDDEN",
   );
 });
+
+it("refuses writes from a user whose ban is in force (a deliberate change from oRPC) but still lets them read", async () => {
+  const [banned, author] = await Promise.all([createTestUser(), createTestUser()]);
+  const [{ id: postId }] = await seedPosts(author.id, 1);
+  await db.update(user).set({ banned: true, banExpires: null }).where(eq(user.id, banned.id));
+  const message = "Your account is banned.";
+
+  for (const [path, init] of [
+    [posts, { method: "POST", body: form("hello") }],
+    [`${posts}/${postId}/likes`, { method: "PUT" }],
+  ] as const) {
+    const response = await send(path, init, banned);
+    expect(response.status, path).toBe(403);
+    expect(restErrorSchema.parse(await response.json()).error).toMatchObject({
+      code: "FORBIDDEN",
+      message,
+    });
+  }
+  expect(await db.select({ id: post.id }).from(post)).toEqual([{ id: postId }]);
+
+  await success(send(`${posts}/${postId}`, {}, banned), threadSchema);
+  await success(send("/api/v1/feeds/global", {}, banned), postPageSchema);
+  await success(send("/api/v1/me/bookmarks", {}, banned), bookmarkedPostPageSchema);
+});

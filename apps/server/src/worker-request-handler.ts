@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ORPCError } from "@orpc/server";
 import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
 import { AppError, restErrorBody } from "@my-tuums/api/errors";
+import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "@my-tuums/api/rest/csrf";
 import {
   isWriteProcedure,
   MAINTENANCE_MESSAGE,
@@ -104,6 +105,15 @@ function addScriptNonce(policy: string): string {
 interface HttpEnv {
   Bindings: { waitUntil: ((promise: Promise<unknown>) => void) | undefined };
   Variables: { requestId: string; declared: number | null };
+}
+
+/** A cross-site cookie write must not reach the session lookup or hold the large-upload slot. */
+function crossSiteUpload(request: Request, origin: string): Response | null {
+  if (!hasSessionCookie(request) || !isCrossSiteWrite(request.headers, origin)) return null;
+  return Response.json(
+    restErrorBody(new AppError("FORBIDDEN", { message: CROSS_SITE_WRITE_MESSAGE })),
+    { status: 403 },
+  );
 }
 
 function payloadTooLarge(c: Context<HttpEnv>): Response {
@@ -474,6 +484,8 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     const unknownLength = request.body !== null && declared === null;
     const large = unknownLength || (declared !== null && declared > RPC_SMALL_BODY_BYTES);
     if (large) {
+      const crossSite = crossSiteUpload(request, origin);
+      if (crossSite) return crossSite;
       const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
       if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
       if (largeRpcInFlight >= WORKER_LARGE_RPC_CAPACITY) return reply(503, "Server busy");

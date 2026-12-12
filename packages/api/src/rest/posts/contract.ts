@@ -1,5 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { POST_ATTACHMENT_MAX_COUNT, POST_PAGE_SIZE, POST_PAGE_SIZE_MAX } from "../../constants.js";
+import {
+  CURSOR_ID_MAX_LENGTH,
+  POST_ATTACHMENT_MAX_COUNT,
+  POST_PAGE_SIZE,
+  POST_PAGE_SIZE_MAX,
+} from "../../constants.js";
 import {
   checkPostCreate,
   createPostFields,
@@ -173,7 +178,7 @@ const page = z.object({
 const rankParams = z.object({ feed: z.enum(["global", "following", "discover"]) });
 const feedParams = z.object({ feed: z.enum(["global", "following"]) });
 const postIdParam = z.object({ postId: z.uuid() });
-const userIdParam = z.object({ userId: z.string().min(1) });
+const userIdParam = z.object({ userId: z.string().min(1).max(CURSOR_ID_MAX_LENGTH) });
 const booleanText = z
   .stringbool({ truthy: ["true"], falsy: ["false"] })
   .openapi({ type: "boolean" });
@@ -220,12 +225,17 @@ const readErrors = {
   429: errorResponse("Rate limited"),
 };
 const memberErrors = { ...readErrors, 401: errorResponse("Not signed in") };
-const notFound = { 404: errorResponse("No such post, or hidden") };
+const notFound = { 404: errorResponse("No such post, or one the caller cannot see") };
 const writeErrors = {
   ...memberErrors,
   ...notFound,
   403: errorResponse("Write not allowed"),
   503: errorResponse("Writes paused or service unavailable"),
+};
+/** Edit and delete: someone else's visible post is 403, not 404 (oRPC parity). */
+const ownPostErrors = {
+  ...writeErrors,
+  403: errorResponse("Not the post's author, or consent, onboarding, ban or cross-origin refusal"),
 };
 
 export const listFeedRoute = createRoute({
@@ -281,7 +291,10 @@ export const listPostRepliesRoute = createRoute({
   path: "/api/v1/posts/{postId}/replies",
   operationId: "listPostReplies",
   tags,
-  request: { params: postIdParam, query: page.extend({ authorId: z.string().optional() }) },
+  request: {
+    params: postIdParam,
+    query: page.extend({ authorId: z.string().max(CURSOR_ID_MAX_LENGTH).optional() }),
+  },
   responses: {
     200: jsonResponse(replyPageSchema, "Direct replies and initial continuation slices"),
     ...readErrors,
@@ -366,7 +379,7 @@ export const editPostRoute = createRoute({
     params: postIdParam,
     body: { ...jsonResponse(z.object({ content: postContent }), "New text"), required: true },
   },
-  responses: { 200: jsonResponse(editPostResultSchema, "Edited text"), ...writeErrors },
+  responses: { 200: jsonResponse(editPostResultSchema, "Edited text"), ...ownPostErrors },
 });
 export const deletePostRoute = createRoute({
   method: "delete",
@@ -374,7 +387,7 @@ export const deletePostRoute = createRoute({
   operationId: "deletePost",
   tags,
   request: { params: postIdParam },
-  responses: { 200: jsonResponse(deletePostResultSchema, "Post tombstone"), ...writeErrors },
+  responses: { 200: jsonResponse(deletePostResultSchema, "Post tombstone"), ...ownPostErrors },
 });
 
 function reactionRoute<
