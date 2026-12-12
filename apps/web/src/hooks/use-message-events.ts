@@ -3,9 +3,14 @@ import { z } from "zod";
 import { useEffect } from "react";
 import { useAtomValue } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
-import { orpc } from "@/lib/orpc";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
-import { messagesUnreadQueryOptions } from "@/lib/query-definitions";
+import {
+  conversationsQueryKeyPrefix,
+  isMessageThreadKey,
+  messageRequestsQueryKeyPrefix,
+  messageThreadKeyPrefix,
+  messagesUnreadQueryOptions,
+} from "@/lib/query-definitions";
 
 const conversationEventSchema = z.object({ conversationId: z.uuid() });
 const BASE_RETRY_MS = 5_000;
@@ -49,16 +54,17 @@ export function useMessageEvents(): void {
     const invalidate = (queryKey: readonly unknown[]) =>
       void queryClient.invalidateQueries({ queryKey });
     const lists = () => {
-      invalidate(orpc.message.conversations.key());
+      invalidate(conversationsQueryKeyPrefix);
       invalidate(messagesUnreadQueryOptions().queryKey);
     };
-    const requests = () => invalidate(orpc.message.requests.key());
-    const thread = (conversationId: string) =>
-      invalidate(orpc.message.thread.key({ input: { conversationId } }));
+    const requests = () => invalidate(messageRequestsQueryKeyPrefix);
+    const thread = (conversationId: string) => invalidate(messageThreadKeyPrefix(conversationId));
     const refreshEverything = () => {
       lists();
       requests();
-      invalidate(orpc.message.thread.key());
+      void queryClient.invalidateQueries({
+        predicate: (query) => isMessageThreadKey(query.queryKey),
+      });
     };
     const parseConversationId = (event: MessageEvent<string>): string | null => {
       try {
@@ -91,7 +97,7 @@ export function useMessageEvents(): void {
         if (conversationId === null) return;
         clearGroupDraft(conversationId);
         void queryClient.resetQueries({
-          queryKey: orpc.message.thread.key({ input: { conversationId } }),
+          queryKey: messageThreadKeyPrefix(conversationId),
         });
         refreshEverything();
       });

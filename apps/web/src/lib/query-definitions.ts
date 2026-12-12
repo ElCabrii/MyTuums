@@ -29,6 +29,14 @@ import {
   getGetApiV1SearchPostsQueryKey,
   getGetApiV1SearchUsersQueryKey,
   getGetApiV1UsersUsernameFavoriteGamesQueryKey,
+  getGetConversationWithUserQueryOptions,
+  getGetMessageUnreadCountQueryOptions,
+  getListConversationsQueryKey,
+  getListMessageRequestsQueryKey,
+  getListThreadQueryKey,
+  listConversations,
+  listMessageRequests,
+  listThread,
 } from "@/api/generated/api";
 import type {
   GetApiV1GamesParams,
@@ -38,11 +46,17 @@ import type {
   GetApiV1SearchUsersParams,
   GetApiV1UsersUsernameFavoriteGamesParams,
   GetApiV1UsersUsernameFollowersParams,
+  ListConversationsParams,
+  ListMessageRequestsParams,
+  ListThreadParams,
 } from "@/api/generated/model";
 import {
   hydrateFollowListPage,
+  hydrateConversationListPage,
   hydrateFollowRequestPage,
   hydrateMe,
+  hydrateMessageRequestPage,
+  hydrateMessageThread,
   hydrateNotificationListPage,
   hydrateProfile,
   hydrateSearchPostsPage,
@@ -522,19 +536,44 @@ export function teamQueryOptions() {
   };
 }
 
-interface PagedMessageInput {
-  limit: number;
-  cursor?: string;
+/**
+ * The REST key prefixes the message surfaces read, patch and invalidate. The
+ * generated keys start with the route path, so a bare path matches every page
+ * and every query string. A thread's path embeds its conversation id, so "all
+ * threads" is a predicate (`isMessageThreadKey`), not a prefix.
+ */
+export const conversationsQueryKeyPrefix = ["/api/v1/conversations"] as const;
+export const messageRequestsQueryKeyPrefix = ["/api/v1/message-requests"] as const;
+
+/** The key prefix of ONE conversation's thread query, every page and param set. */
+export function messageThreadKeyPrefix(conversationId: string) {
+  return getListThreadQueryKey(conversationId);
+}
+
+const threadKeyPattern = /^\/api\/v1\/conversations\/[^/]+\/messages$/;
+const messageKeyPattern =
+  /^\/api\/v1\/(?:conversations|message-requests|messages\/unread-count|users\/[^/]+\/conversation)(?:\/|$)/;
+
+/** Every thread query, whichever conversation. */
+export function isMessageThreadKey(queryKey: readonly unknown[]): boolean {
+  return threadKeyPattern.test(String(queryKey[0]));
+}
+
+/** Every private-message query: inbox, requests, threads, badge, conversation lookups. */
+export function isMessageQueryKey(queryKey: readonly unknown[]): boolean {
+  return messageKeyPattern.test(String(queryKey[0]));
 }
 
 /** The viewer's active conversations, newest activity first (issue #408). */
 export function conversationsQueryOptions() {
+  const params: ListConversationsParams = { limit: MESSAGE_PAGE_SIZE };
   return {
-    ...orpc.message.conversations.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedMessageInput = { limit: MESSAGE_PAGE_SIZE };
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: getListConversationsQueryKey(params),
+      queryFn: ({ pageParam, signal }) => {
+        const input: ListConversationsParams = { ...params };
+        if (pageParam) input.cursor = pageParam;
+        return listConversations(input, { signal }).then(hydrateConversationListPage);
       },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
@@ -547,12 +586,14 @@ export function conversationsQueryOptions() {
 
 /** Pending message requests — first contact from people the viewer does not follow. */
 export function messageRequestsQueryOptions() {
+  const params: ListMessageRequestsParams = { limit: MESSAGE_PAGE_SIZE };
   return {
-    ...orpc.message.requests.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedMessageInput = { limit: MESSAGE_PAGE_SIZE };
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: getListMessageRequestsQueryKey(params),
+      queryFn: ({ pageParam, signal }) => {
+        const input: ListMessageRequestsParams = { ...params };
+        if (pageParam) input.cursor = pageParam;
+        return listMessageRequests(input, { signal }).then(hydrateMessageRequestPage);
       },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
@@ -565,15 +606,14 @@ export function messageRequestsQueryOptions() {
 
 /** One conversation's messages, newest first — the thread pane's data. */
 export function messageThreadQueryOptions(conversationId: string) {
+  const params: ListThreadParams = { limit: MESSAGE_PAGE_SIZE };
   return {
-    ...orpc.message.thread.infiniteOptions({
-      input: (cursor: string | undefined) => {
-        const input: PagedMessageInput & { conversationId: string } = {
-          conversationId,
-          limit: MESSAGE_PAGE_SIZE,
-        };
-        if (cursor) input.cursor = cursor;
-        return input;
+    ...infiniteQueryOptions({
+      queryKey: getListThreadQueryKey(conversationId, params),
+      queryFn: ({ pageParam, signal }) => {
+        const input: ListThreadParams = { ...params };
+        if (pageParam) input.cursor = pageParam;
+        return listThread(conversationId, input, { signal }).then(hydrateMessageThread);
       },
       initialPageParam:
         // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
@@ -591,7 +631,7 @@ export function messageThreadQueryOptions(conversationId: string) {
  */
 export function messagesUnreadQueryOptions() {
   return {
-    ...orpc.message.unreadCount.queryOptions({ input: {} }),
+    ...getGetMessageUnreadCountQueryOptions(),
     retry: retryUnlessClientError,
   };
 }
@@ -602,7 +642,7 @@ export function messagesUnreadQueryOptions() {
  */
 export function conversationWithQueryOptions(userId: string) {
   return {
-    ...orpc.message.conversationWith.queryOptions({ input: { userId } }),
+    ...getGetConversationWithUserQueryOptions(userId),
     retry: retryUnlessClientError,
   };
 }
