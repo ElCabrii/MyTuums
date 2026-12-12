@@ -1,3 +1,4 @@
+import { getListPendingVideosQueryKey } from "@/api/generated/api";
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 import { jsonStorage } from "@/lib/json-storage";
@@ -86,7 +87,7 @@ export const createPostAtom = atomWithMutation((get) => {
       // guess where to splice it in.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: orpc.post.list.key() }),
-        queryClient.invalidateQueries({ queryKey: orpc.video.pending.key() }),
+        queryClient.invalidateQueries({ queryKey: getListPendingVideosQueryKey() }),
       ]);
     },
   });

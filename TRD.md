@@ -133,6 +133,13 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 2026-12-12 — Multipart `POST /api/v1/posts` shares the profile-image PUT's large-body admission (session gate, `RPC_MAX_BODY_BYTES`, the one `largeRpcInFlight` slot), and both refuse a cross-site cookie request before the session lookup — post images need the upload ceiling and one slot bounds memory; the cross-site refusal keeps a forged request from holding the slot — rejected: a second slot or ceiling, and raising the small cap for all REST bodies.
 
+2026-12-12 — Video REST contract (plan 005 area 5), additive beside oRPC:
+
+- `POST /api/v1/videos` reserves a tus upload, `GET`/`DELETE /api/v1/videos/{videoId}`
+  read or cancel it, `POST .../finish` confirms the bytes, `GET /api/v1/me/pending-videos`
+  lists submitted videos. Same outputs as `video.*`, same `VIDEO_UPLOAD_LIMIT`
+  details code on the 429; the tus upload still goes straight to Stream.
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?

@@ -1,15 +1,20 @@
 import { atomWithMutation, atomWithQuery, queryClientAtom } from "jotai-tanstack-query";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
+import {
+  cancelVideoUpload,
+  getListPendingVideosQueryKey,
+  getListPendingVideosQueryOptions,
+  listPendingVideos,
+} from "@/api/generated/api";
 import { orpc, retryUnlessClientError } from "@/lib/orpc";
 import {
   notificationUnreadCountQueryKeyPrefix,
   notificationsQueryKeyPrefix,
 } from "@/lib/query-definitions";
-import type { QueryFunctionContext } from "@tanstack/react-query";
 
 export const pendingVideosAtom = atomWithQuery((get) => {
   const queryClient = get(queryClientAtom);
-  const options = orpc.video.pending.queryOptions({ input: {} });
+  const options = getListPendingVideosQueryOptions();
   return {
     ...options,
     enabled: get(protectedProductReadyAtom),
@@ -18,9 +23,9 @@ export const pendingVideosAtom = atomWithQuery((get) => {
     // invalidates this key, which restarts the poll (see atoms/composer.ts).
     refetchInterval: (query: { state: { data?: readonly unknown[] } }) =>
       query.state.data?.length ? 5000 : false,
-    queryFn: async (context: QueryFunctionContext<typeof options.queryKey>) => {
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const previous = queryClient.getQueryData(options.queryKey);
-      const pending = await options.queryFn(context);
+      const pending = await listPendingVideos({ signal });
       if (previous?.some((item) => !pending.some((next) => next.videoId === item.videoId))) {
         await Promise.all([
           // Ranked feeds pin a snapshot. Invalidation would fetch that old
@@ -40,7 +45,8 @@ export const pendingVideosAtom = atomWithQuery((get) => {
 
 export const cancelPendingVideoAtom = atomWithMutation((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.video.cancel.mutationOptions({
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.video.pending.key() }),
-  });
+  return {
+    mutationFn: ({ videoId }: { videoId: string }) => cancelVideoUpload(videoId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPendingVideosQueryKey() }),
+  };
 });

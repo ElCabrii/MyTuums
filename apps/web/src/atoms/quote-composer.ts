@@ -1,3 +1,4 @@
+import { getListPendingVideosQueryKey } from "@/api/generated/api";
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
 import { atom } from "jotai";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
@@ -46,7 +47,7 @@ export const createQuoteAtom = atomWithMutation((get) => {
       // its position depends on server ordering — refetch rather than splice.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: orpc.post.list.key() }),
-        queryClient.invalidateQueries({ queryKey: orpc.video.pending.key() }),
+        queryClient.invalidateQueries({ queryKey: getListPendingVideosQueryKey() }),
       ]);
     },
   });

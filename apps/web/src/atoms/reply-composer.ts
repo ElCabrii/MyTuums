@@ -1,3 +1,4 @@
+import { getListPendingVideosQueryKey } from "@/api/generated/api";
 import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
@@ -60,7 +61,7 @@ export const createReplyAtomFamily = atomFamily((parentId: string) =>
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: orpc.post.list.key() }),
           queryClient.invalidateQueries({ queryKey: orpc.post.thread.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.video.pending.key() }),
+          queryClient.invalidateQueries({ queryKey: getListPendingVideosQueryKey() }),
         ]);
       },
     });
