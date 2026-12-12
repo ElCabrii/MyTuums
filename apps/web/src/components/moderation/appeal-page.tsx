@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { Link, getRouteApi } from "@tanstack/react-router";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 import { APPEAL_REASON_MAX_LENGTH, APPEAL_REASON_MIN_LENGTH } from "@my-tuums/api/constants";
 import {
   appealOpenAtom,
@@ -104,11 +104,11 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
     cardContent = (
       <>
         <h1 className="text-xl font-bold tracking-tight">
-          {appealOpen.error instanceof ORPCError && appealOpen.error.code === "BAD_REQUEST"
+          {appealOpen.error instanceof RestApiError && appealOpen.error.code === "BAD_REQUEST"
             ? m.appeal_invalid_title()
             : m.appeal_error_title()}
         </h1>
-        {appealOpen.error instanceof ORPCError &&
+        {appealOpen.error instanceof RestApiError &&
         appealOpen.error.code === "UNAUTHORIZED" &&
         isSignedIn ? (
           <p className="text-muted-foreground text-sm">
@@ -116,7 +116,7 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
           </p>
         ) : (
           <p className="text-muted-foreground text-sm">
-            {appealOpen.error instanceof ORPCError &&
+            {appealOpen.error instanceof RestApiError &&
             appealOpen.error.code === "UNAUTHORIZED" &&
             !isSignedIn ? (
               <>

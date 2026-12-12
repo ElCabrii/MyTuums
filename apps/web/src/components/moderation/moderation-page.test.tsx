@@ -6,31 +6,10 @@ import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { ModerationPage } from "@/components/moderation/moderation-page";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installModerationRest } from "@/test/moderation-rest";
 
-// Every mutation atom `CaseDialog` reads unconditionally on mount, plus the
-// three queries this page's tabs can open — none are ever actually called
-// (nothing here opens a case or clicks an action), but `createTanstackQueryUtils`'s
-// proxy still needs a defined value at each path segment to build a key or a
-// mutation's options object without throwing (see case-dialog.test.tsx).
-const fakeClient = {
-  moderation: {
-    queue: vi.fn(),
-    case: vi.fn(),
-    auditLog: vi.fn(),
-    team: vi.fn(),
-    removePost: vi.fn(),
-    restorePost: vi.fn(),
-    resolve: vi.fn(),
-    suspendUser: vi.fn(),
-    banUser: vi.fn(),
-    unbanUser: vi.fn(),
-    appealReview: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+// Every query is seeded; an unexpected network call fails loudly.
+installModerationRest();
 
 beforeEach(() => {
   vi.clearAllMocks();

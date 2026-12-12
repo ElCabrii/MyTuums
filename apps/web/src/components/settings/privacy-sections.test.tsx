@@ -10,27 +10,14 @@ import { authPendingAtom } from "@/atoms/auth";
 import { sessionAtom } from "@/atoms/session";
 import { linkedAccountsQueryKey } from "@/atoms/linked-accounts";
 import { authClient } from "@/lib/auth-client";
-import { orpc, type BlockedUser } from "@/lib/orpc";
+import type { BlockedUser } from "@/lib/orpc";
+import { blockedUsersQueryOptions } from "@/lib/query-definitions";
 import { BlockedUsersSection } from "@/components/settings/blocked-users-section";
 import { LinkedAccountsSection } from "@/components/settings/linked-accounts-section";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installModerationRest, moderationApi } from "@/test/moderation-rest";
 
-const fakeClient = {
-  post: { list: vi.fn(), thread: vi.fn() },
-  search: { posts: vi.fn(), users: vi.fn(), typeahead: vi.fn() },
-  user: { followers: vi.fn(), following: vi.fn(), byUsername: vi.fn() },
-  moderation: {
-    listBlocked: vi.fn(),
-    unblock: vi.fn(),
-    queue: vi.fn(),
-    case: vi.fn(),
-    auditLog: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+installModerationRest();
 
 function makeBlockedUser(overrides: Partial<BlockedUser> & { id: string }): BlockedUser {
   return {
@@ -151,7 +138,7 @@ describe("BlockedUsersSection", () => {
 
   it("renders loading, a retryable error, and the empty result", async () => {
     const loadingClient = createTestQueryClient();
-    queryFixtures(loadingClient).query.loading(orpc.moderation.listBlocked.queryKey());
+    queryFixtures(loadingClient).query.loading(blockedUsersQueryOptions().queryKey);
     const loading = await renderWithProviders(<BlockedUsersSection />, {
       queryClient: loadingClient,
       store: readyStore(),
@@ -160,10 +147,10 @@ describe("BlockedUsersSection", () => {
     expect(screen.getByText(m.settings_blocked_loading())).toBeInTheDocument();
     loading.unmount();
 
-    fakeClient.moderation.listBlocked.mockResolvedValueOnce({ items: [] });
+    moderationApi.listBlocked.mockResolvedValueOnce({ items: [] });
     const errorClient = createTestQueryClient();
     await queryFixtures(errorClient).query.error(
-      orpc.moderation.listBlocked.queryKey(),
+      blockedUsersQueryOptions().queryKey,
       new Error("temporary failure"),
     );
     await renderWithProviders(<BlockedUsersSection />, {
@@ -179,15 +166,15 @@ describe("BlockedUsersSection", () => {
 
   it("renders linked and handle-less rows, unblocks the exact target, and locks every row", async () => {
     let release!: () => void;
-    fakeClient.moderation.unblock.mockImplementationOnce(
+    moderationApi.unblockUser.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           release = () => resolve({ userId: "linked-1", blocked: false });
         }),
     );
-    fakeClient.moderation.listBlocked.mockResolvedValue({ items: [] });
+    moderationApi.listBlocked.mockResolvedValue({ items: [] });
     const queryClient = createTestQueryClient();
-    queryClient.setQueryData(orpc.moderation.listBlocked.queryKey(), {
+    queryClient.setQueryData(blockedUsersQueryOptions().queryKey, {
       items: [
         makeBlockedUser({
           id: "linked-1",
@@ -212,9 +199,8 @@ describe("BlockedUsersSection", () => {
     await user.click(buttons[0]);
 
     await waitFor(() => {
-      expect(fakeClient.moderation.unblock).toHaveBeenCalledWith(
-        { userId: "linked-1" },
-        expect.anything(),
+      expect(moderationApi.unblockUser).toHaveBeenCalledWith(
+        expect.objectContaining({ path: "/api/v1/me/blocks/linked-1" }),
       );
       for (const button of buttons) expect(button).toBeDisabled();
     });

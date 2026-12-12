@@ -1,32 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// `unblockAtom`'s success sweep reads every cache prefix it invalidates
-// (`orpc.post.list.key()`, the REST Search and follow prefixes, …) — the fake
-// mirrors the full sweep surface.
+// The sweeps invalidate the post feeds' prefixes (`orpc.post.list.key()`, …),
+// which are still oRPC keys — the fake only has to expose those accessors.
 const fakeClient = {
   post: { list: vi.fn(), thread: vi.fn() },
-  moderation: {
-    listBlocked: vi.fn(),
-    unblock: vi.fn(),
-    banUser: vi.fn(),
-    resolve: vi.fn(),
-    report: vi.fn(),
-    appealReview: vi.fn(),
-    // The `invalidateModerationQueries` prefix keys (`queue`/`case`/
-    // `auditLog`) and the `team` key are read by the sweeps under test, so
-    // the fake must expose them like every other accessor the onSuccess
-    // paths touch.
-    queue: vi.fn(),
-    case: vi.fn(),
-    auditLog: vi.fn(),
-    team: vi.fn(),
-  },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+installModerationRest();
 
 import { orpc, type BlockedUser } from "@/lib/orpc";
+import { moderationApi } from "@/test/moderation-rest";
 import {
+  blockedUsersKeyPrefix,
+  moderationAuditLogKeyPrefix,
+  moderationCaseKeyPrefix,
+  moderationQueueKeyPrefix,
+  moderationTeamKeyPrefix,
   followersQueryKeyPrefix,
   followingQueryKeyPrefix,
   profileQueryKeyPrefix,
@@ -51,6 +41,7 @@ import { sessionAtom } from "@/atoms/session";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { installTestOrpc } from "@/lib/orpc";
+import { installModerationRest } from "@/test/moderation-rest";
 
 function makeBlockedUser(overrides: Partial<BlockedUser> & { id: string }): BlockedUser {
   return {
@@ -92,7 +83,7 @@ describe("blockedUsersAtom", () => {
   });
 
   it("loads the viewer's blocked users through the shared query client", async () => {
-    fakeClient.moderation.listBlocked.mockResolvedValue({
+    moderationApi.listBlocked.mockResolvedValue({
       items: [makeBlockedUser({ id: "blocked-1" })],
     });
 
@@ -106,10 +97,10 @@ describe("blockedUsersAtom", () => {
   });
 
   it("unblocking sweeps the blocked list — the cached row is invalidated, not patched", async () => {
-    fakeClient.moderation.listBlocked.mockResolvedValue({
+    moderationApi.listBlocked.mockResolvedValue({
       items: [makeBlockedUser({ id: "blocked-1" })],
     });
-    fakeClient.moderation.unblock.mockResolvedValue({ userId: "blocked-1", blocked: false });
+    moderationApi.unblockUser.mockResolvedValue({ userId: "blocked-1", blocked: false });
 
     const unsub = singletonStore.sub(blockedUsersAtom, () => {});
     await vi.waitFor(() => {
@@ -127,22 +118,19 @@ describe("blockedUsersAtom", () => {
     // clears the row server-side, so the mounted list has to refetch rather
     // than be patched (the same reason every viewer-scoped cache is swept).
     await vi.waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.moderation.listBlocked.key() }),
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: blockedUsersKeyPrefix }),
     );
     // The profile cache is swept too: blocking from the profile kebab severs
     // the follow server-side, and the page being viewed must not keep lying
     // about follow state (issue #38 review).
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: profileQueryKeyPrefix });
-    // The transport call carries the input first and an oRPC operation
-    // context second — the input is the contract, the context is plumbing.
-    expect(fakeClient.moderation.unblock).toHaveBeenCalledWith(
-      { userId: "blocked-1" },
-      expect.anything(),
+    expect(moderationApi.unblockUser).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/api/v1/me/blocks/blocked-1" }),
     );
 
     // And the invalidation actually refetches the mounted list — the row the
     // settings page renders is gone without any manual refresh.
-    await vi.waitFor(() => expect(fakeClient.moderation.listBlocked).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(moderationApi.listBlocked).toHaveBeenCalledTimes(2));
 
     unsub();
     mutationUnsub();
@@ -151,7 +139,7 @@ describe("blockedUsersAtom", () => {
 
 describe("moderation action cache sweeps", () => {
   it("banning sweeps the same visibility caches a block does — the moderator's own feeds must drop the target (issue #50)", async () => {
-    fakeClient.moderation.banUser.mockResolvedValue({ userId: "bad-actor", banned: true });
+    moderationApi.banUser.mockResolvedValue({ userId: "bad-actor", banned: true });
 
     const invalidateSpy = vi.spyOn(singletonQueryClient, "invalidateQueries");
     const mutationUnsub = singletonStore.sub(banUserAtom, () => {});
@@ -160,10 +148,10 @@ describe("moderation action cache sweeps", () => {
     // The moderation sweep first — wait for any one of its keys, then the
     // rest of the calls are already synchronous.
     await vi.waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.moderation.queue.key() }),
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: moderationQueueKeyPrefix }),
     );
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.moderation.case.key() });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.moderation.auditLog.key() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: moderationCaseKeyPrefix });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: moderationAuditLogKeyPrefix });
 
     // The point of the shared helper: a ban hides the target from EVERY
     // viewer (`effectivelyBanned`), so the acting moderator's feeds, search
@@ -173,9 +161,9 @@ describe("moderation action cache sweeps", () => {
     const swept = new Set(invalidateSpy.mock.calls.map(([args]) => args!.queryKey));
     expect(swept).toEqual(
       new Set([
-        orpc.moderation.queue.key(),
-        orpc.moderation.case.key(),
-        orpc.moderation.auditLog.key(),
+        moderationQueueKeyPrefix,
+        moderationCaseKeyPrefix,
+        moderationAuditLogKeyPrefix,
         orpc.post.list.key(),
         orpc.post.thread.key(),
         searchPostsQueryKeyPrefix,
@@ -184,7 +172,7 @@ describe("moderation action cache sweeps", () => {
         followersQueryKeyPrefix,
         followingQueryKeyPrefix,
         profileQueryKeyPrefix,
-        orpc.moderation.listBlocked.key(),
+        blockedUsersKeyPrefix,
       ]),
     );
 
@@ -192,7 +180,7 @@ describe("moderation action cache sweeps", () => {
   });
 
   it("overturning an appeal sweeps the union of all three inverses — post, visibility, and team (issue #50)", async () => {
-    fakeClient.moderation.appealReview.mockResolvedValue({
+    moderationApi.reviewAppeal.mockResolvedValue({
       appealId: "appeal-1",
       status: "overturned",
     });
@@ -204,7 +192,7 @@ describe("moderation action cache sweeps", () => {
       .mutate({ appealId: "appeal-1", outcome: "overturned" });
 
     await vi.waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.moderation.queue.key() }),
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: moderationQueueKeyPrefix }),
     );
 
     // The result only says "overturned", not which action was reversed, so
@@ -213,10 +201,10 @@ describe("moderation action cache sweeps", () => {
     const swept = new Set(invalidateSpy.mock.calls.map(([args]) => args!.queryKey));
     expect(swept).toEqual(
       new Set([
-        orpc.moderation.queue.key(),
-        orpc.moderation.case.key(),
-        orpc.moderation.auditLog.key(),
-        orpc.moderation.team.key(),
+        moderationQueueKeyPrefix,
+        moderationCaseKeyPrefix,
+        moderationAuditLogKeyPrefix,
+        moderationTeamKeyPrefix,
         orpc.post.list.key(),
         orpc.post.thread.key(),
         searchPostsQueryKeyPrefix,
@@ -225,7 +213,7 @@ describe("moderation action cache sweeps", () => {
         followersQueryKeyPrefix,
         followingQueryKeyPrefix,
         profileQueryKeyPrefix,
-        orpc.moderation.listBlocked.key(),
+        blockedUsersKeyPrefix,
       ]),
     );
 
@@ -233,7 +221,7 @@ describe("moderation action cache sweeps", () => {
   });
 
   it("resolving a case invalidates the audit log — the action wrote a `case_resolved` row (issue #50)", async () => {
-    fakeClient.moderation.resolve.mockResolvedValue({
+    moderationApi.resolve.mockResolvedValue({
       targetType: "post",
       targetId: "post-1",
       resolved: 1,
@@ -246,16 +234,16 @@ describe("moderation action cache sweeps", () => {
       .mutate({ targetType: "post", targetId: "post-1", outcome: "dismissed" });
 
     await vi.waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.moderation.auditLog.key() }),
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: moderationAuditLogKeyPrefix }),
     );
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.moderation.queue.key() });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.moderation.case.key() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: moderationQueueKeyPrefix });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: moderationCaseKeyPrefix });
 
     mutationUnsub();
   });
 
   it("reporting refreshes the reporter's own queue (issue #50)", async () => {
-    fakeClient.moderation.report.mockResolvedValue({ reported: true });
+    moderationApi.report.mockResolvedValue({ reported: true });
 
     const invalidateSpy = vi.spyOn(singletonQueryClient, "invalidateQueries");
     const mutationUnsub = singletonStore.sub(reportAtom, () => {});
@@ -264,7 +252,7 @@ describe("moderation action cache sweeps", () => {
       .mutate({ targetType: "post", targetId: "post-1", reason: "spam" });
 
     await vi.waitFor(() =>
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orpc.moderation.queue.key() }),
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: moderationQueueKeyPrefix }),
     );
 
     mutationUnsub();

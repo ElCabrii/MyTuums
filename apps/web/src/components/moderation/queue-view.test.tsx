@@ -12,30 +12,10 @@ import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { QueueView } from "@/components/moderation/queue-view";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installModerationRest } from "@/test/moderation-rest";
 
-// None of these are actually invoked in this file — the row-click test only
-// opens the dialog, it never clicks an action — but `CaseBody` reads every
-// mutation atom unconditionally on mount (`useAtomValue`, not lazily), and
-// `createTanstackQueryUtils`'s proxy indexes into the fake client one path
-// segment at a time, so a missing segment throws before mount even finishes
-// (see case-dialog.test.tsx's fuller version of this comment).
-const fakeClient = {
-  moderation: {
-    queue: vi.fn(),
-    case: vi.fn(),
-    removePost: vi.fn(),
-    restorePost: vi.fn(),
-    resolve: vi.fn(),
-    suspendUser: vi.fn(),
-    banUser: vi.fn(),
-    unbanUser: vi.fn(),
-    appealReview: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+// Every query is seeded; an unexpected network call fails loudly.
+installModerationRest();
 
 beforeEach(() => {
   vi.clearAllMocks();

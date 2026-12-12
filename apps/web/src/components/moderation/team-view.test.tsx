@@ -9,21 +9,9 @@ import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { TeamView } from "@/components/moderation/team-view";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installModerationRest, moderationApi } from "@/test/moderation-rest";
 
-const fakeClient = {
-  moderation: {
-    team: vi.fn(),
-    setRole: vi.fn(),
-    searchUsers: vi.fn(),
-    queue: vi.fn(),
-    case: vi.fn(),
-    auditLog: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
+installModerationRest();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -131,7 +119,7 @@ describe("TeamView — rank gating on Change role", () => {
 
 describe("TeamView — set-role dialog", () => {
   it("keeps a failed role change visible for retry", async () => {
-    fakeClient.moderation.setRole.mockRejectedValue(new Error("Role change refused"));
+    moderationApi.setRole.mockRejectedValue(new Error("Role change refused"));
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).moderation.team([
       makeTeamMember({ id: "mod-1", username: "mod1", role: "moderator" }),
@@ -149,11 +137,11 @@ describe("TeamView — set-role dialog", () => {
   });
 
   it("submits the picked role for the opened member and closes the dialog", async () => {
-    fakeClient.moderation.setRole.mockResolvedValue({ userId: "mod-1", role: "staff" });
+    moderationApi.setRole.mockResolvedValue({ userId: "mod-1", role: "staff" });
     // `setRole`'s `onSuccess` invalidates `moderation.team` (`atoms/moderation.ts`), and unlike
     // the other files here the team query IS actively mounted, so this actually refetches —
     // an unstubbed resolution here logs React Query's "query data cannot be undefined" warning.
-    fakeClient.moderation.team.mockResolvedValue({ items: [] });
+    moderationApi.team.mockResolvedValue({ items: [] });
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).moderation.team([
       makeTeamMember({
@@ -187,9 +175,11 @@ describe("TeamView — set-role dialog", () => {
     await user.click(submit);
 
     await waitFor(() =>
-      expect(fakeClient.moderation.setRole).toHaveBeenCalledWith(
-        { userId: "mod-1", role: "staff" },
-        expect.anything(),
+      expect(moderationApi.setRole).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/moderation/users/mod-1/role-changes",
+          body: { role: "staff" },
+        }),
       ),
     );
     await waitFor(() =>
@@ -219,7 +209,7 @@ describe("TeamView — set-role dialog", () => {
     await user.click(await screen.findByRole("button", { name: m.moderation_team_change_role() }));
 
     expect(screen.getByRole("button", { name: m.moderation_set_role_submit() })).toBeDisabled();
-    expect(fakeClient.moderation.setRole).not.toHaveBeenCalled();
+    expect(moderationApi.setRole).not.toHaveBeenCalled();
   });
 
   it("offers a staff viewer only roles below their rank other than the target's current role", async () => {
@@ -296,11 +286,11 @@ describe("TeamView — the account lookup", () => {
   });
 
   it("promotes an account picked out of the lookup", async () => {
-    fakeClient.moderation.setRole.mockResolvedValue({ userId: "user-1", role: "moderator" });
+    moderationApi.setRole.mockResolvedValue({ userId: "user-1", role: "moderator" });
     // Both queries are invalidated by `setRole`'s onSuccess and both are
     // mounted here, so both actually refetch (see the roster test above).
-    fakeClient.moderation.team.mockResolvedValue({ items: [] });
-    fakeClient.moderation.searchUsers.mockResolvedValue({ items: [] });
+    moderationApi.team.mockResolvedValue({ items: [] });
+    moderationApi.searchUsers.mockResolvedValue({ items: [] });
     const queryClient = createTestQueryClient();
     queryFixtures(queryClient).moderation.teamSearch("zoe", [
       makeTeamMember({
@@ -344,9 +334,11 @@ describe("TeamView — the account lookup", () => {
     await user.click(screen.getByRole("button", { name: m.moderation_set_role_submit() }));
 
     await waitFor(() =>
-      expect(fakeClient.moderation.setRole).toHaveBeenCalledWith(
-        { userId: "user-1", role: "moderator" },
-        expect.anything(),
+      expect(moderationApi.setRole).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/moderation/users/user-1/role-changes",
+          body: { role: "moderator" },
+        }),
       ),
     );
   });
