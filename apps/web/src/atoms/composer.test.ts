@@ -3,10 +3,10 @@ import { createStore } from "jotai";
 
 const fakeClient = {
   video: { pending: vi.fn().mockResolvedValue([]), cancel: vi.fn() },
-  post: { create: vi.fn(), list: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+installPostRest();
 
 import {
   composerDraftAtom,
@@ -23,6 +23,7 @@ import { store as singletonStore } from "@/lib/store";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { installTestOrpc } from "@/lib/orpc";
+import { installPostRest, postRest } from "@/test/post-rest";
 import { installInMemoryStorage } from "@/test/memory-storage";
 
 const STORAGE_KEY = "my-tuums.composer-draft";
@@ -32,7 +33,7 @@ const STORAGE_KEY = "my-tuums.composer-draft";
 installInMemoryStorage();
 
 beforeEach(() => {
-  fakeClient.post.create.mockReset();
+  postRest.create.mockReset();
 });
 
 afterEach(() => {
@@ -71,7 +72,7 @@ describe("createPostAtom", () => {
     ]);
 
     let resolveCreate!: (value: { id: string; content: string }) => void;
-    fakeClient.post.create.mockImplementation(
+    postRest.create.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveCreate = resolve;
@@ -93,13 +94,40 @@ describe("createPostAtom", () => {
     unsub();
   });
 
+  // The wire contract (plan 005 area 4): one multipart part per image, in
+  // the order the person arranged them, beside the text parts.
+  it("sends the images as repeated ordered attachments parts, with video and privacy as text", async () => {
+    const first = new File(["one"], "first.png", { type: "image/png" });
+    const second = new File(["two"], "second.png", { type: "image/png" });
+    postRest.create.mockResolvedValue({ id: "post-2", content: "two images" });
+
+    const unsub = singletonStore.sub(createPostAtom, () => {});
+    singletonStore.get(createPostAtom).mutate({
+      content: "two images",
+      attachments: [first, second],
+      isPrivate: false,
+      parentId: "parent-1",
+    });
+
+    await vi.waitFor(() => expect(singletonStore.get(createPostAtom).isSuccess).toBe(true));
+    const { body } = postRest.create.mock.calls[0]?.[0] ?? { body: {} };
+    expect(body).toMatchObject({ content: "two images", isPrivate: "false", parentId: "parent-1" });
+    const parts = body["attachments"];
+    expect(Array.isArray(parts) && parts.map((part: File) => part.name)).toEqual([
+      "first.png",
+      "second.png",
+    ]);
+
+    unsub();
+  });
+
   it("surfaces an error and leaves the draft untouched", async () => {
     singletonStore.set(composerDraftAtom, "still typing");
     singletonStore.set(composerPrivacyAtom, true);
     const attachments = [{ id: "image", file: new File(["image"], "draft.png") }];
     singletonStore.set(composerAttachmentsAtom, attachments);
 
-    fakeClient.post.create.mockRejectedValue(new Error("boom"));
+    postRest.create.mockRejectedValue(new Error("boom"));
 
     const unsub = singletonStore.sub(createPostAtom, () => {});
     singletonStore.get(createPostAtom).mutate({ content: "still typing" });

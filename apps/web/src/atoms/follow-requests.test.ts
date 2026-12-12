@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
-import { orpc, type PostListPage } from "@/lib/orpc";
+import type { PostListPage } from "@/lib/orpc";
+import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { installTestRestFetch } from "@/api/rest-client";
 
 const cancelRequest = vi.fn<() => Promise<{ userId: string; cancelled: true }>>();
@@ -26,7 +27,7 @@ describe("cancelFollowRequestAtom", () => {
     const store = createStore();
     const queryClient = new QueryClient();
     store.set(queryClientAtom, queryClient);
-    const rankedKey = orpc.post.list.key({ input: { limit: 20, feed: "discover", ranked: true } });
+    const rankedKey = [...postListQueryKeyPrefix, { limit: 20, feed: "discover", ranked: true }];
     queryClient.setQueryData<InfiniteData<PostListPage>>(rankedKey, {
       pages: [
         makePostListPage({
@@ -64,7 +65,7 @@ describe("cancelFollowRequestAtom", () => {
     // The ranked feed itself is never invalidated for a withdrawn request —
     // neither its exact entry nor the shared post.list prefix.
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: rankedKey });
-    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: orpc.post.list.key() });
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: postListQueryKeyPrefix });
 
     unsub();
   });

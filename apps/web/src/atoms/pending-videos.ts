@@ -4,6 +4,8 @@ import { orpc, retryUnlessClientError } from "@/lib/orpc";
 import {
   notificationUnreadCountQueryKeyPrefix,
   notificationsQueryKeyPrefix,
+  postListQueryKeyPrefix,
+  threadQueryKeyPrefix,
 } from "@/lib/query-definitions";
 import type { QueryFunctionContext } from "@tanstack/react-query";
 
@@ -25,8 +27,8 @@ export const pendingVideosAtom = atomWithQuery((get) => {
         await Promise.all([
           // Ranked feeds pin a snapshot. Invalidation would fetch that old
           // snapshot again and make the just-published pending card disappear.
-          queryClient.resetQueries({ queryKey: orpc.post.list.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.post.thread.key() }),
+          queryClient.resetQueries({ queryKey: postListQueryKeyPrefix }),
+          queryClient.invalidateQueries({ queryKey: threadQueryKeyPrefix }),
           // A published video can arrive as a notification; both REST keys
           // (list and badge) sit under separate paths, so sweep each.
           queryClient.invalidateQueries({ queryKey: notificationsQueryKeyPrefix }),

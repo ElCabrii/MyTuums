@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // must exist for their query keys to be built.
 const fakeClient = {
   video: { pending: vi.fn(), cancel: vi.fn() },
-  post: { list: vi.fn(), thread: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));

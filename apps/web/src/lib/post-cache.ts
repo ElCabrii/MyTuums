@@ -1,6 +1,11 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
-import { orpc, type Post, type PostListPage, type SearchPostsPage, type Thread } from "@/lib/orpc";
-import { postListQueryOptions, searchPostsQueryKeyPrefix } from "@/lib/query-definitions";
+import type { Post, PostListPage, SearchPostsPage, Thread } from "@/lib/orpc";
+import {
+  postListQueryKeyPrefix,
+  postListQueryOptions,
+  searchPostsQueryKeyPrefix,
+  threadQueryKeyPrefix,
+} from "@/lib/query-definitions";
 
 /**
  * The caches this module writes, listed once so the pre-patch cancel has a
@@ -16,8 +21,8 @@ import { postListQueryOptions, searchPostsQueryKeyPrefix } from "@/lib/query-def
  * cache means updating both this array and the sweep that writes it.
  */
 export const POST_CACHE_KEYS = [
-  orpc.post.list.key(),
-  orpc.post.thread.key(),
+  postListQueryKeyPrefix,
+  threadQueryKeyPrefix,
   searchPostsQueryKeyPrefix,
 ];
 
@@ -73,12 +78,12 @@ export interface PostSnapshot {
 
 function feedQueries(queryClient: QueryClient): CachedFeeds {
   return queryClient.getQueriesData<InfiniteData<PostListPage>>({
-    queryKey: orpc.post.list.key(),
+    queryKey: postListQueryKeyPrefix,
   });
 }
 
 function threadQueries(queryClient: QueryClient): CachedThreads {
-  return queryClient.getQueriesData<Thread>({ queryKey: orpc.post.thread.key() });
+  return queryClient.getQueriesData<Thread>({ queryKey: threadQueryKeyPrefix });
 }
 
 function searchPostsQueries(queryClient: QueryClient): CachedSearchPosts {
@@ -176,7 +181,7 @@ export function updatePostEverywhere(
   update: (post: Post) => Post,
 ): void {
   queryClient.setQueriesData<InfiniteData<PostListPage>>(
-    { queryKey: orpc.post.list.key() },
+    { queryKey: postListQueryKeyPrefix },
     (cached) =>
       cached
         ? {
@@ -186,7 +191,7 @@ export function updatePostEverywhere(
         : cached,
   );
 
-  queryClient.setQueriesData<Thread>({ queryKey: orpc.post.thread.key() }, (cached) =>
+  queryClient.setQueriesData<Thread>({ queryKey: threadQueryKeyPrefix }, (cached) =>
     cached
       ? {
           ...cached,

@@ -3,7 +3,10 @@ import { atomWithStorage } from "jotai/utils";
 import { jsonStorage } from "@/lib/json-storage";
 import { z } from "zod";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
+import { createPost } from "@/api/generated/api";
+import type { CreatePostBody } from "@/api/generated/model";
 import { orpc } from "@/lib/orpc";
+import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { clearVideoDraft } from "@/atoms/video-upload";
 
@@ -64,7 +67,7 @@ export function clearComposerPrivacy(): void {
 }
 
 /**
- * `post.create` as a mutation atom. Unlike like/follow this has no `scope`,
+ * `POST /api/v1/posts` as a mutation atom. Unlike like/follow this has no `scope`,
  * no optimistic update, and no rollback.
  *
  * `onSuccess` can't reach `set` — `atomWithMutation`'s `getOptions` is only
@@ -73,9 +76,10 @@ export function clearComposerPrivacy(): void {
  * one store; a component in scope should reset through its provider-bound
  * `set` instead (see `resetAppealReasonEffect` in `atoms/moderation.ts`).
  */
-export const createPostAtom = atomWithMutation((get) => {
+export const createPostAtom = atomWithMutation<unknown, CreatePostBody, Error>((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.post.create.mutationOptions({
+  return {
+    mutationFn: (body: CreatePostBody) => createPost(body),
     onSuccess: async () => {
       store.set(composerDraftAtom, "");
       clearComposerAttachments();
@@ -85,9 +89,9 @@ export const createPostAtom = atomWithMutation((get) => {
       // its position depends on server ordering — refetch rather than
       // guess where to splice it in.
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: orpc.post.list.key() }),
+        queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix }),
         queryClient.invalidateQueries({ queryKey: orpc.video.pending.key() }),
       ]);
     },
-  });
+  };
 });
