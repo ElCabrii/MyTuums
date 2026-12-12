@@ -48,7 +48,9 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 
 - `/api/v1`: games, search, notifications, push, accounts, users and follows
   use Hono routes and a generated OpenAPI client.
-- `/rpc`: posts and feeds, videos, messages and moderation still use oRPC.
+- `/rpc`: posts and feeds, videos, messages and moderation still use oRPC;
+  the pre-REST `me`, `user`, `game`, `search`, `notification` and `push`
+  groups are also served there temporarily for already-open tabs.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
 - `/media/*`: authorized media delivery.
 - `/events/messages`: authenticated SSE invalidations.

@@ -143,7 +143,8 @@ describe("the session gate", () => {
     // public-read leaves serve the two anonymous page families: `post.thread`
     // and the reply modes of `post.list` render the public post permalink
     // (0.4.0), and `post.linkCard` renders the cards that thread's posts
-    // carry. `game.bySlug` and `game.list` are the old public game directory;
+    // carry. shortcut: legacy oRPC bridge, remove with it — `game.bySlug`
+    // and `game.list` are the old public game directory;
     // its favorites are session-gated.
     const sessionless = new Set([
       "moderation.appealOpen",

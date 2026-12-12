@@ -45,7 +45,7 @@ export const READ_PROCEDURES = [
   "post.thread",
   "video.pending",
   "video.status",
-  // Production-tab compatibility; retire with the legacy router entries.
+  // shortcut: legacy oRPC bridge for pre-REST tabs; retire with the legacy router entries.
   "me",
   "game.bySlug",
   "game.favorites",
@@ -101,7 +101,7 @@ export const WRITE_PROCEDURES = [
   "video.begin",
   "video.cancel",
   "video.finish",
-  // Production-tab compatibility; retire with the legacy router entries.
+  // shortcut: legacy oRPC bridge for pre-REST tabs; retire with the legacy router entries.
   "game.favorite",
   "game.unfavorite",
   "notification.clearAll",
