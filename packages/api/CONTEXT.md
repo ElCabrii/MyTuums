@@ -19,6 +19,10 @@ browser-safe subpaths plus the type-only `AppRouter`.
 `pnpm docs:check` compares that list with `docs/architecture.md`. The
 notifications inbox, browser push, the public game directory, the search
 endpoints and the account/users/follows surface are REST, not router groups.
+The post surface is also served over REST (`src/rest/posts/`: `contract.ts`,
+`routes.ts`, `wire.ts`) until the web cutover retires `src/routers/posts.ts`; both
+transports share `post-input.ts` (input rules) and `post-service.ts`
+(create/delete), so a rule has one definition.
 
 ## Runtime model
 

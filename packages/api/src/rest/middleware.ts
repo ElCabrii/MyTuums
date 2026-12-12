@@ -14,6 +14,7 @@ import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "../mainten
 import { containsNul } from "../procedures.js";
 import type { RateLimitPolicy } from "../rate-limit.js";
 import { roleAtLeast, type UserRole } from "../roles.js";
+import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "./csrf.js";
 
 /**
  * The shared REST rules as Hono middleware (plan 004 step 2). Each one calls
@@ -94,15 +95,8 @@ export function csrfProtection(): MiddlewareHandler<RestEnv> {
         ?.split(";")
         .some((part) => SESSION_COOKIE.test(part.trim())) ?? false;
     if (!cookieAuthenticated) return next();
-    const origin = c.req.header("origin");
-    if (origin !== undefined && origin !== c.get("services").webOrigin) {
-      throw new AppError("FORBIDDEN", { message: "Cross-origin writes are not allowed." });
-    }
-    // Browsers send this even when `Origin` is withheld; a non-browser client
-    // sends neither, so it keeps working.
-    const fetchSite = c.req.header("sec-fetch-site")?.toLowerCase();
-    if (fetchSite === "cross-site" || fetchSite === "same-site") {
-      throw new AppError("FORBIDDEN", { message: "Cross-origin writes are not allowed." });
+    if (isCrossSiteWrite(c.req.raw.headers, c.get("services").webOrigin)) {
+      throw new AppError("FORBIDDEN", { message: CROSS_SITE_WRITE_MESSAGE });
     }
     return next();
   };

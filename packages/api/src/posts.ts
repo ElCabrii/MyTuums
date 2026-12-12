@@ -837,7 +837,48 @@ function pageTextsForMentions(page: {
   return texts;
 }
 
-/** The chronological list modes and the thread: everything except ranked. */
+export async function listBookmarkedPosts(
+  db: PgDatabase,
+  { viewerId, cursor, limit }: { viewerId: string; cursor: string | undefined; limit: number },
+) {
+  const selection = { ...postSelection(viewerId), bookmarkedAt: postBookmark.createdAt };
+  const page = await keysetPage({
+    codec: postCursor,
+    cursor,
+    limit,
+    selection,
+    createdAt: postBookmark.createdAt,
+    createdAtField: "bookmarkedAt",
+    id: post.id,
+    idField: "id",
+    fetchPage: (cursorFilter) =>
+      db
+        .select(selection)
+        .from(post)
+        .innerJoin(user, eq(user.id, post.authorId))
+        .innerJoin(
+          postBookmark,
+          and(eq(postBookmark.postId, post.id), eq(postBookmark.userId, viewerId)),
+        )
+        .where(
+          and(
+            isNull(post.deletedAt),
+            not(invisibleAuthor(viewerId)),
+            not(privatePostHidden(viewerId)),
+            cursorFilter,
+          ),
+        )
+        .orderBy(desc(postBookmark.createdAt), desc(post.id))
+        .limit(limit + 1),
+  });
+  return {
+    ...page,
+    gameMentions: await gameMentionsFor(db, pageTextsForMentions(page)),
+    ranking: null,
+  };
+}
+
+/** The shared chronological, reply and ranked list implementations. */
 export async function listPosts(
   db: PgDatabase,
   // `now` is for tests. It is not part of PostListInput: a visitor must never set the clock.
@@ -1033,46 +1074,7 @@ export async function listPosts(
 
   if (input.feed === "bookmarks") {
     if (!viewerId) throw new AppError("UNAUTHORIZED");
-    const bookmarkSelection = {
-      ...postSelection(viewerId),
-      bookmarkedAt: postBookmark.createdAt,
-    };
-
-    const bookmarkPage = await keysetPage({
-      codec: postCursor,
-      cursor: input.cursor,
-      limit,
-      selection: bookmarkSelection,
-      createdAt: postBookmark.createdAt,
-      createdAtField: "bookmarkedAt",
-      id: post.id,
-      idField: "id",
-      fetchPage: (cursorFilter) =>
-        db
-          .select(bookmarkSelection)
-          .from(post)
-          .innerJoin(user, eq(user.id, post.authorId))
-          .innerJoin(
-            postBookmark,
-            and(eq(postBookmark.postId, post.id), eq(postBookmark.userId, viewerId)),
-          )
-          .where(
-            and(
-              isNull(post.deletedAt),
-              not(invisibleAuthor(viewerId)),
-              not(privatePostHidden(viewerId)),
-              cursorFilter,
-            ),
-          )
-          .orderBy(desc(postBookmark.createdAt), desc(post.id))
-          .limit(limit + 1),
-    });
-
-    return {
-      ...bookmarkPage,
-      gameMentions: await gameMentionsFor(db, pageTextsForMentions(bookmarkPage)),
-      ranking: null,
-    };
+    return listBookmarkedPosts(db, { viewerId, cursor: input.cursor, limit });
   }
 
   const kind = input.kind ?? (input.includeReplies ? "all" : "posts");
