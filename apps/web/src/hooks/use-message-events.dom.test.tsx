@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "@testing-library/react";
+import type { QueryKey } from "@tanstack/react-query";
 import { renderWithProviders } from "@/test/render";
 import { useMessageEvents } from "@/hooks/use-message-events";
 import { messageDraftFor, setMessageDraft } from "@/atoms/messages";
-import { orpc } from "@/lib/orpc";
-import { messagesUnreadQueryOptions } from "@/lib/query-definitions";
+import {
+  conversationsQueryKeyPrefix,
+  conversationsQueryOptions,
+  messageRequestsQueryOptions,
+  messageThreadQueryOptions,
+  messagesUnreadQueryOptions,
+} from "@/lib/query-definitions";
 
 /**
  * The message-event subscription contract (issue #408): one EventSource for
@@ -87,14 +93,15 @@ describe("useMessageEvents", () => {
     const threadA = "00000000-0000-4000-8000-00000000000a";
     const threadB = "00000000-0000-4000-8000-00000000000b";
     const keys = {
-      conversations: orpc.message.conversations.key(),
-      requests: orpc.message.requests.key(),
+      conversations: conversationsQueryOptions().queryKey,
+      requests: messageRequestsQueryOptions().queryKey,
       unread: messagesUnreadQueryOptions().queryKey,
-      threadA: orpc.message.thread.key({ input: { conversationId: threadA } }),
-      threadB: orpc.message.thread.key({ input: { conversationId: threadB } }),
+      threadA: messageThreadQueryOptions(threadA).queryKey,
+      threadB: messageThreadQueryOptions(threadB).queryKey,
     };
     const seed = () => {
-      for (const key of Object.values(keys)) queryClient.setQueryData(key, { seeded: true });
+      for (const key of Object.values<QueryKey>(keys))
+        queryClient.setQueryData(key, { seeded: true });
     };
     const invalidated = () =>
       Object.entries(keys)
@@ -155,7 +162,7 @@ describe("useMessageEvents", () => {
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
     act(() => constructors[1].emit("open"));
     expect(invalidateSpy.mock.calls.map(([options]) => options?.queryKey)).toContainEqual(
-      orpc.message.conversations.key(),
+      conversationsQueryKeyPrefix,
     );
 
     // The open reset the backoff; two failures without an open double it.
@@ -194,8 +201,8 @@ describe("useMessageEvents", () => {
   it("revocation erases the affected group cache and draft without clearing another conversation", async () => {
     const { queryClient } = await renderProbe();
     const conversationId = "00000000-0000-4000-8000-000000000001";
-    const key = orpc.message.thread.key({ input: { conversationId } });
-    const otherKey = orpc.message.thread.key({ input: { conversationId: "other" } });
+    const key: QueryKey = messageThreadQueryOptions(conversationId).queryKey;
+    const otherKey: QueryKey = messageThreadQueryOptions("other").queryKey;
     queryClient.setQueryData(key, { privateText: "Removed group" });
     queryClient.setQueryData(otherKey, { privateText: "Other group" });
     setMessageDraft(`group:${conversationId}`, "Unsent private draft");

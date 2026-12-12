@@ -1,11 +1,19 @@
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
-import { client, orpc } from "@/lib/orpc";
+import {
+  createGroup,
+  inviteToGroup,
+  joinGroup,
+  leaveGroup,
+  removeGroupMember,
+  renameGroup,
+} from "@/api/generated/api";
+import { isMessageQueryKey, messageThreadKeyPrefix } from "@/lib/query-definitions";
 import { viewerIdAtom } from "@/atoms/session";
 import { revokeMessageAccess, setMessageDraft } from "@/atoms/messages";
 import { clearVideoDraft } from "@/atoms/video-upload";
 
 /** One group command, with viewer-owned completion just like direct-message mutations. */
-type GroupCommand =
+export type GroupCommand =
   | { action: "create"; name: string; recipientIds: string[] }
   | { action: "invite"; conversationId: string; userId: string }
   | { action: "join"; conversationId: string; confirmBlocked?: boolean }
@@ -26,17 +34,19 @@ export const groupCommandAtom = atomWithMutation<
     ): Promise<{ conversationId: string; requiresConfirmation?: boolean }> => {
       switch (command.action) {
         case "create":
-          return client.message.createGroup(command);
+          return createGroup({ name: command.name, recipientIds: command.recipientIds });
         case "invite":
-          return client.message.invite(command);
+          return inviteToGroup(command.conversationId, command.userId);
         case "join":
-          return client.message.join(command);
+          return joinGroup(command.conversationId, {
+            confirmBlocked: command.confirmBlocked ?? false,
+          });
         case "rename":
-          return client.message.renameGroup(command);
+          return renameGroup(command.conversationId, { name: command.name });
         case "leave":
-          return client.message.leaveGroup(command);
+          return leaveGroup(command.conversationId);
         case "remove":
-          return client.message.removeMember(command);
+          return removeGroupMember(command.conversationId, command.userId);
       }
     },
     onMutate: () => ({ viewerId: get(viewerIdAtom) }),
@@ -52,11 +62,11 @@ export const groupCommandAtom = atomWithMutation<
         (command.action === "remove" && command.userId === context.viewerId)
       ) {
         clearGroupDraft(result.conversationId);
-        void queryClient.resetQueries({
-          queryKey: orpc.message.thread.key({ input: { conversationId: result.conversationId } }),
-        });
+        void queryClient.resetQueries({ queryKey: messageThreadKeyPrefix(result.conversationId) });
       }
-      void queryClient.invalidateQueries({ queryKey: orpc.message.key() });
+      void queryClient.invalidateQueries({
+        predicate: (query) => isMessageQueryKey(query.queryKey),
+      });
     },
   };
 });

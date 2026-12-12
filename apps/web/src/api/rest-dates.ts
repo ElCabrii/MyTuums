@@ -13,6 +13,14 @@ import type {
   GetApiV1UsersUsernameFollowers200,
   GetApiV1UsersUsernameFollowers200ItemsItem,
   GetApiV1UsersUsernameFollowing200,
+  ListConversations200,
+  ListConversations200ItemsItem,
+  ListConversations200ItemsItemLastMessage,
+  ListMessageRequests200,
+  ListMessageRequests200ItemsItem,
+  ListThread200,
+  ListThread200ItemsItem,
+  SendMessage200,
 } from "@/api/generated/model";
 import type {
   BookmarkedPost,
@@ -96,6 +104,48 @@ export type NotificationItem = Omit<
 export type NotificationListPage = Omit<GetApiV1Notifications200, "items"> & {
   items: NotificationItem[];
 };
+
+/** A message preview with its `createdAt` revived. */
+type LastMessage = Omit<NonNullable<ListConversations200ItemsItemLastMessage>, "createdAt"> & {
+  createdAt: Date;
+};
+
+/** One inbox row with its dates revived. */
+export type ConversationItem = Omit<
+  ListConversations200ItemsItem,
+  "lastMessageAt" | "lastReadAt" | "lastMessage"
+> & { lastMessageAt: Date; lastReadAt: Date | null; lastMessage: LastMessage | null };
+
+/** One page of `GET /api/v1/conversations`, ready for the cache. */
+export type ConversationListPage = Omit<ListConversations200, "items"> & {
+  items: ConversationItem[];
+};
+
+/** One pending request row with its dates revived. */
+export type MessageRequestItem = Omit<
+  ListMessageRequests200ItemsItem,
+  "lastMessageAt" | "lastMessage"
+> & { lastMessageAt: Date; lastMessage: LastMessage | null };
+
+/** One page of `GET /api/v1/message-requests`, ready for the cache. */
+export type MessageRequestPage = Omit<ListMessageRequests200, "items"> & {
+  items: MessageRequestItem[];
+};
+
+/** One thread message with its dates revived. */
+export type MessageItem = Omit<ListThread200ItemsItem, "createdAt" | "deletedAt"> & {
+  createdAt: Date;
+  deletedAt: Date | null;
+};
+
+/** One page of `GET /api/v1/conversations/{id}/messages`: the header plus its messages. */
+export type MessageThread = Omit<ListThread200, "items" | "lastReadAt"> & {
+  items: MessageItem[];
+  lastReadAt: Date | null;
+};
+
+/** A stored message as `POST /api/v1/messages` returns it. */
+export type SentMessage = Omit<SendMessage200, "createdAt"> & { createdAt: Date };
 
 function toDate(iso: string): Date {
   return new Date(iso);
@@ -225,4 +275,52 @@ export function hydrateSearchUsersPage(page: GetApiV1SearchUsers200): SearchUser
 
 export function hydrateSearchPostsPage(page: GetApiV1SearchPosts200): SearchPostsPage {
   return { ...page, items: page.items.map(hydratePost) };
+}
+
+function hydrateLastMessage(message: ListConversations200ItemsItemLastMessage): LastMessage | null {
+  return message === null ? null : { ...message, createdAt: toDate(message.createdAt) };
+}
+
+export function hydrateConversationListPage(page: ListConversations200): ConversationListPage {
+  return {
+    ...page,
+    items: page.items.map((item) => ({
+      ...item,
+      lastMessageAt: toDate(item.lastMessageAt),
+      lastReadAt: item.lastReadAt === null ? null : toDate(item.lastReadAt),
+      lastMessage: hydrateLastMessage(item.lastMessage),
+    })),
+  };
+}
+
+export function hydrateMessageRequestPage(page: ListMessageRequests200): MessageRequestPage {
+  return {
+    ...page,
+    items: page.items.map((item) => ({
+      ...item,
+      lastMessageAt: toDate(item.lastMessageAt),
+      lastMessage: hydrateLastMessage(item.lastMessage),
+    })),
+  };
+}
+
+export function hydrateMessageThread(page: ListThread200): MessageThread {
+  return {
+    ...page,
+    lastReadAt: page.lastReadAt === null ? null : toDate(page.lastReadAt),
+    items: page.items.map((item) => ({
+      ...item,
+      createdAt: toDate(item.createdAt),
+      deletedAt: item.deletedAt === null ? null : toDate(item.deletedAt),
+    })),
+  };
+}
+
+export function hydrateSentMessage(message: SendMessage200): SentMessage {
+  return { ...message, createdAt: toDate(message.createdAt) };
+}
+
+/** A date-text field the cache holds as `Date` (mark-read and delete answers). */
+export function hydrateOptionalDate(iso: string | null): Date | null {
+  return iso === null ? null : toDate(iso);
 }
