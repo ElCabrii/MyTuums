@@ -18,7 +18,6 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { installTestOrpc } from "@/lib/orpc";
 
 const fakeClient = {
-  post: { list: vi.fn(), thread: vi.fn() },
   search: { posts: vi.fn(), users: vi.fn(), typeahead: vi.fn() },
   user: { followers: vi.fn(), following: vi.fn(), byUsername: vi.fn() },
   moderation: {

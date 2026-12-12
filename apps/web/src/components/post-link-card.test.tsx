@@ -9,14 +9,8 @@ import { PostLinkCard } from "@/components/post-link-card";
 
 // The card component never calls the transport in these tests: the query's
 // answer is seeded straight into the cache, which is the only thing the
-// component reads. `linkCard` exists on the fake so the query *key* can be
-// derived the same way production derives it.
+// component reads; the key comes from the production options helper.
 const fakeClient = {
-  post: {
-    linkCard: vi.fn(() => Promise.resolve({ card: null })),
-    list: vi.fn(),
-    thread: vi.fn(),
-  },
   search: { users: vi.fn(), posts: vi.fn() },
   user: { byUsername: vi.fn() },
 };
@@ -29,7 +23,7 @@ const URL = "https://example.com/articles/1";
 function seedCard(queryClient: QueryClient, answer: { card: LinkCard | null }): void {
   // The options helper's own key, same as `query-fixtures.ts`: it carries the
   // query-type marker the atom's observer reads under.
-  queryClient.setQueryData(linkCardQueryOptions(URL).queryKey, answer);
+  queryClient.setQueryData(linkCardQueryOptions(URL, true).queryKey, answer);
 }
 
 describe("PostLinkCard", () => {

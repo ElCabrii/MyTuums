@@ -213,15 +213,16 @@ a component:
 - Every server-data atom wraps a typed query definition through
   `jotai-tanstack-query`: the oRPC utils for the RPC surface, and the client
   generated from `packages/api/openapi.json` (`apps/web/src/api/generated`, one
-  mutator in `apps/web/src/api/rest-client.ts`) for the games REST surface.
+  mutator in `apps/web/src/api/rest-client.ts`) for the REST surface (games,
+  search, notifications, account, follows, posts and feeds).
   `apps/web/src/atoms/post-feed.ts` is the house style.
 - Router-touching work (gates, redirects) lives in `apps/web/src/hooks`, never
   in an atom: importing the router from an atom creates a cycle through
   `main.tsx`.
 
-oRPC embeds the whole input object in query keys, so the conditional spreads in
-the feed and user-list atoms are what keep the global feed's key bare — and the
-optimistic like/follow sweeps in `apps/web/src/lib/post-cache.ts` match on
+The post-list query key embeds its whole input object, so the conditional
+spreads in `postListQueryOptions` are what keep the global feed's key bare — and
+the optimistic like/follow sweeps in `apps/web/src/lib/post-cache.ts` match on
 those exact prefixes.
 
 ## Auth and sessions

@@ -1,7 +1,10 @@
 import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
+import { createPost } from "@/api/generated/api";
+import type { CreatePostBody } from "@/api/generated/model";
 import { orpc } from "@/lib/orpc";
+import { postListQueryKeyPrefix, threadQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import type { ComposerAttachment } from "./composer.js";
@@ -26,7 +29,7 @@ export const replyAttachmentsAtomFamily = atomFamily<string, PrimitiveAtom<Compo
 );
 
 /**
- * `post.create` scoped to one parent. Like `createPostAtom` this has no
+ * `POST /api/v1/posts` scoped to one parent. Like `createPostAtom` this has no
  * `scope` and no optimistic patch — there is no existing row to flip, and a
  * synthesised reply would need a server-assigned id and a position in a
  * keyset-ordered list to be spliced correctly.
@@ -38,10 +41,11 @@ export const replyAttachmentsAtomFamily = atomFamily<string, PrimitiveAtom<Compo
  * through its provider-bound `set` (see `resetAppealReasonEffect`).
  */
 export const createReplyAtomFamily = atomFamily((parentId: string) =>
-  atomWithMutation((get) => {
+  atomWithMutation<unknown, CreatePostBody, Error>((get) => {
     const queryClient = get(queryClientAtom);
 
-    return orpc.post.create.mutationOptions({
+    return {
+      mutationFn: (body: CreatePostBody) => createPost(body),
       onSuccess: async () => {
         store.set(replyDraftAtomFamily(parentId), "");
         store.set(replyAttachmentsAtomFamily(parentId), []);
@@ -49,21 +53,21 @@ export const createReplyAtomFamily = atomFamily((parentId: string) =>
 
         // Two prefixes, because a reply lands in two different caches:
         //
-        // - `post.list` holds the reply list under this parent, and the
+        // - the post lists hold the reply list under this parent, and the
         //   author's profile feed (which opts into replies).
-        // - `post.thread` holds the parent's own `replyCount`, and the same
+        // - the thread cache holds the parent's own `replyCount`, and the same
         //   count on every ancestor above it if this reply is itself nested.
         //
         // Invalidate rather than splice, for the same reason as
         // `createPostAtom`: where the new row belongs is server-ordered, and
         // guessing means guessing a cursor position.
         await Promise.all([
-          queryClient.invalidateQueries({ queryKey: orpc.post.list.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.post.thread.key() }),
+          queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix }),
+          queryClient.invalidateQueries({ queryKey: threadQueryKeyPrefix }),
           queryClient.invalidateQueries({ queryKey: orpc.video.pending.key() }),
         ]);
       },
-    });
+    };
   }),
 );
 

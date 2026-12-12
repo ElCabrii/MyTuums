@@ -27,7 +27,7 @@ test.describe("liking a post", () => {
     const gate = new Promise<void>((resolve) => {
       releaseResponse = resolve;
     });
-    await page.route("**/rpc/post/like", async (route) => {
+    await page.route(`**/api/v1/posts/${seeded.id}/likes`, async (route) => {
       await gate;
       await route.continue();
     });
@@ -47,7 +47,7 @@ test.describe("liking a post", () => {
 
     releaseResponse();
     // Reconciles from the response rather than an invalidate+refetch
-    // (post.like returns the authoritative count) — should already agree.
+    // (the like route returns the authoritative count) — should already agree.
     await expect(unlikeButton).toHaveAttribute("aria-pressed", "true");
     await expect(unlikeButton).toContainText("1");
   });
@@ -68,7 +68,9 @@ test.describe("liking a post", () => {
 
     let likeResponses = 0;
     const finalLike = page.waitForResponse((response) => {
-      if (new URL(response.url()).pathname !== "/rpc/post/like") return false;
+      if (new URL(response.url()).pathname !== `/api/v1/posts/${seeded.id}/likes`) return false;
+      // The unlike is a DELETE on the same path; only the PUTs count as likes.
+      if (response.request().method() !== "PUT") return false;
       likeResponses += 1;
       return likeResponses === 2;
     });

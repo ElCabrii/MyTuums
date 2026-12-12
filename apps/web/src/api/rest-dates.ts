@@ -14,14 +14,23 @@ import type {
   GetApiV1UsersUsernameFollowers200ItemsItem,
   GetApiV1UsersUsernameFollowing200,
 } from "@/api/generated/model";
-import type { Post } from "@/lib/orpc";
+import type {
+  BookmarkedPost,
+  BookmarkedPostPage,
+  GetPostThread200,
+  PostItem,
+  PostPage,
+  PostReplyPage,
+  RankedPostPage,
+} from "@/api/generated/model";
+import type { Post, PostListPage, Thread } from "@/lib/orpc";
 
 /**
  * The one place REST's ISO date text becomes `Date` (plan 005 step 3). Wire
  * types carry `createdAt`/`editedAt` as strings; every component and cache
  * updater expects the `Date` instances oRPC used to deliver, so each Search,
- * notification, account, profile and follow query maps its payload through
- * here before it reaches the cache.
+ * notification, account, profile, follow, feed and thread query maps its
+ * payload through here before it reaches the cache.
  */
 
 /** The caller's own account with every nullable date revived (plan 005 step 3). */
@@ -108,6 +117,49 @@ function hydratePost(item: GetApiV1SearchPosts200ItemsItem): Post {
     editedAt: item.editedAt === null ? null : toDate(item.editedAt),
     repostedBy: null,
   } as Post;
+}
+
+function hydrateFeedPost(item: PostItem | BookmarkedPost): Post {
+  const { repostedBy } = item;
+  // SAFETY: feeds, threads and bookmarks serve `postSelection`'s rows; the
+  // contract's nullable `video.duration` is that projection's `number` at
+  // runtime (the same note as `hydratePost`).
+  return {
+    ...item,
+    createdAt: toDate(item.createdAt),
+    editedAt: item.editedAt === null ? null : toDate(item.editedAt),
+    repostedBy:
+      repostedBy === null ? null : { ...repostedBy, repostedAt: toDate(repostedBy.repostedAt) },
+  } as Post;
+}
+
+/**
+ * One page of any post list: a feed, a ranked snapshot, a profile, a reply
+ * page (its inline continuations included) or the bookmarks.
+ */
+export function hydratePostPage(
+  page: PostPage | RankedPostPage | PostReplyPage | BookmarkedPostPage,
+): PostListPage {
+  const items = page.items.map(hydrateFeedPost);
+  const continuations =
+    "continuations" in page
+      ? page.continuations?.map((branch) => ({
+          ...branch,
+          items: branch.items.map(hydrateFeedPost),
+        }))
+      : undefined;
+  // SAFETY: `ranking` is `null` on every chronological page and the ranked
+  // block's `expiresAt` stays the text the web already reads; only the
+  // reply branch carries `continuations`, and only when the server sent it.
+  return (continuations ? { ...page, items, continuations } : { ...page, items }) as PostListPage;
+}
+
+export function hydrateThread(thread: GetPostThread200): Thread {
+  return {
+    ...thread,
+    post: hydrateFeedPost(thread.post),
+    ancestors: thread.ancestors.map(hydrateFeedPost),
+  };
 }
 
 export function hydrateMe(me: GetApiV1Me200): Me {
