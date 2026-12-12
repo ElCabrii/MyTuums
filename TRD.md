@@ -136,6 +136,16 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 replacements — production tabs on the pre-REST bundle (`c42a723`) would lose
 unsaved work on a 404 — rejected: forced reload, maintenance 503.
 
+2026-12-12 — Production deploys rebuild the previous release (c42a72389a6f)
+from git, without the deploy's credentials, and ship its content-hashed
+JS/CSS/font chunks alongside the new web build, for 0.9.0 only. They first
+check that the live site still serves that release's entry chunk, and stop
+otherwise. The step is removed right after 0.9.0 ships — Workers Static Assets
+serve only the deployed version's files, so tabs open on the old bundle would
+404 unvisited route chunks — rejected: fetching the files from the live site,
+committing built bundles, version affinity (single version), relying on the
+service worker (caches only visited chunks).
+
 2026-12-12 — Ranked feeds are snapshot resources: `POST /api/v1/feeds/{feed}/snapshots` builds one and `GET` resumes it by cursor or snapshot id; the POST answers 503 in maintenance mode, and the web falls back to the chronological feed — building a snapshot inserts rows, so a GET would write and maintenance would let a write through, as oRPC did by classifying `post.list` as a read — rejected: classifying the POST as a read.
 
 2026-12-12 — The link card is `GET /api/v1/link-cards` (cache only, public) plus `POST /api/v1/link-cards` (fetches on a miss, signed in) — one oRPC call fetched or not depending on the session, and a GET must not write or dial out — rejected: one GET whose side effects depend on the session.
