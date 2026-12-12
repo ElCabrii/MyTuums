@@ -142,6 +142,15 @@ MIGRATION_DATABASE_URL=... pnpm --filter @my-tuums/db deploy:preview --target=pr
 pnpm --filter @my-tuums/db deploy:preview --target=preview --dry-run
 ```
 
+Workers Static Assets serve only the deployed version's own files, so a
+production deploy also stages the new web build together with the hashed
+`assets/` chunks (JS, CSS, fonts) of the previous release, rebuilt from its
+pinned commit in `packages/db/scripts/deploy-asset-handoff.ts`, and passes that
+directory to `wrangler deploy --assets`. Tabs still open on the old bundle can
+then load routes they had not visited. It refuses, before any write, unless the
+rebuild reproduces that release's entry chunk. The production job therefore
+checks out full history. Remove the step with the old `/rpc` API.
+
 The owner creates the app login in the PlanetScale console under Settings >
 Roles > New role, with **no** inherited permissions: `pg_read_all_data` or
 `pg_write_all_data` would bypass the grants and let the app write the identity

@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { mkdtempDisposableSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import pg from "pg";
@@ -6,6 +9,7 @@ import { z } from "zod";
 import { unstable_readConfig } from "wrangler";
 import { waitForLinkFetcher } from "./link-fetcher-ready.js";
 import { waitForHealthy } from "./deploy-health.js";
+import { PREVIOUS_RELEASE, stageAssetHandoff } from "./deploy-asset-handoff.js";
 import {
   currentCheckSuite,
   requireDeploymentBranch,
@@ -267,9 +271,15 @@ function writeBucketMarker(input: PgDeployInput): void {
   );
 }
 
-export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
+export function pgDeploySteps(input: PgDeployInput, stagedAssets: string): PgDeployStep[] {
   assertMigrationTarget(input.target, input.migrationTarget, input.environment);
   const target = input.target;
+  const appDeploy = workerDeployArgs(
+    "@my-tuums/server",
+    `wrangler.${target}.jsonc`,
+    input.maintenance,
+  );
+  if (target === "production") appDeploy.push("--assets", stagedAssets);
 
   const steps: PgDeployStep[] = [
     {
@@ -285,6 +295,15 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
       run: () => Promise.resolve(checkDatabaseSecret(target, "jobs")),
     },
     { description: "pnpm build", run: () => Promise.resolve(pnpm(["build"])) },
+    ...(target === "production"
+      ? [
+          {
+            description: `stage the production web build with the hashed assets of ${PREVIOUS_RELEASE.commit.slice(0, 7)}`,
+            run: () =>
+              Promise.resolve(stageAssetHandoff(root, join(root, "apps/web/dist"), stagedAssets)),
+          },
+        ]
+      : []),
     {
       description: `pnpm --filter @my-tuums/link-fetcher exec wrangler deploy --config wrangler.${target}.jsonc`,
       run: () =>
@@ -340,11 +359,8 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
         ),
     },
     {
-      description: `pnpm ${workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, input.maintenance).join(" ")}`,
-      run: () =>
-        Promise.resolve(
-          pnpm(workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, input.maintenance)),
-        ),
+      description: `pnpm ${appDeploy.join(" ")}`,
+      run: () => Promise.resolve(pnpm(appDeploy)),
     },
   ];
 
@@ -458,7 +474,11 @@ export async function runPgDeploy(options: {
     migrationTarget,
     maintenance,
   };
-  const steps = pgDeploySteps(input);
+  using stagedAssets =
+    target === "production" && !dryRun
+      ? mkdtempDisposableSync(join(tmpdir(), "mytuums-rest-handoff-"))
+      : undefined;
+  const steps = pgDeploySteps(input, stagedAssets?.path ?? "<staged-web-assets>");
   if (dryRun) {
     for (const step of steps) console.log(`[dry-run] ${step.description}`);
     return;
