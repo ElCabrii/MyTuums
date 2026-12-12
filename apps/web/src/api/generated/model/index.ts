@@ -5724,6 +5724,7 @@ export type ListPostRepliesParams = {
    * @maximum 50
    */
   limit?: number;
+  /** @maxLength 128 */
   authorId?: string;
 };
 
