@@ -9,7 +9,12 @@ import {
 export const sendMessageFields = {
   recipientId: z.string().min(1).optional(),
   conversationId: z.uuid().optional(),
-  body: z.string().trim().max(MESSAGE_BODY_MAX_LENGTH),
+  // `.max` counts code points; the composer and oRPC count UTF-16 units.
+  body: z
+    .string()
+    .trim()
+    .max(MESSAGE_BODY_MAX_LENGTH)
+    .refine((value) => value.length <= MESSAGE_BODY_MAX_LENGTH),
   images: z.array(z.instanceof(File)).max(MESSAGE_IMAGE_MAX_COUNT).default([]),
   voice: z.instanceof(File).optional(),
   voiceDurationMs: z

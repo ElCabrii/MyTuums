@@ -3,6 +3,7 @@ import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { messageAttachment } from "@my-tuums/db/schema";
 import { beforeEach, expect, it } from "vitest";
 import type { z } from "zod";
+import { MESSAGE_VOICE_MAX_DURATION_MS } from "../constants.js";
 import { followUser } from "../follow-lifecycle.js";
 import { appRouter } from "../router.js";
 import type { RateLimiter } from "../rate-limit.js";
@@ -257,6 +258,66 @@ it("keeps the send checks and their order, all before a byte is stored", async (
     "That file doesn't look like an image.",
   );
   expect(testStorageObjects.size).toBe(0);
+});
+
+it("refuses media past its limits with a 400 and stores nothing", async () => {
+  const { sender, recipient } = await followedPair();
+  const to = { recipientId: recipient.id };
+  const fakeAudio = new File([PNG], "fake.webm", { type: "audio/webm" });
+
+  await failure(
+    send(sender, { ...to, images: [1, 2, 3, 4, 5].map((n) => png(`${n}.png`)) }),
+    400,
+    "BAD_REQUEST",
+  );
+  await failure(
+    send(sender, { ...to, voice: fakeAudio, voiceDurationMs: "1000" }),
+    400,
+    "BAD_REQUEST",
+    "That file doesn't look like a voice message.",
+  );
+  await failure(
+    send(sender, {
+      ...to,
+      voice: voice(),
+      voiceDurationMs: String(MESSAGE_VOICE_MAX_DURATION_MS + 2001),
+    }),
+    400,
+    "BAD_REQUEST",
+  );
+  expect(testStorageObjects.size).toBe(0);
+  expect(await db.select().from(messageAttachment)).toEqual([]);
+});
+
+it("counts text length in UTF-16 units, as oRPC does", async () => {
+  const { sender, recipient } = await followedPair();
+  const to = { recipientId: recipient.id };
+  // 2000 emoji are 2000 code points but 4000 units: over the 2000-unit limit.
+  await failure(send(sender, { ...to, body: "😀".repeat(2000) }), 400, "BAD_REQUEST");
+  await failure(send(sender, { ...to, body: "😀".repeat(1001) }), 400, "BAD_REQUEST");
+  await success(send(sender, { ...to, body: "a".repeat(2000) }), sentMessageSchema);
+  await success(send(sender, { ...to, body: "😀".repeat(1000) }), sentMessageSchema);
+
+  // 80 emoji are 160 units: over the 80-unit group name limit.
+  const name = "😀".repeat(80);
+  await failure(
+    restRequest(`${root}/groups`, json("POST", { name, recipientIds: [recipient.id] }), sender),
+    400,
+    "BAD_REQUEST",
+  );
+  const { conversationId } = await success(
+    restRequest(
+      `${root}/groups`,
+      json("POST", { name: "😀".repeat(40), recipientIds: [recipient.id] }),
+      sender,
+    ),
+    conversationRefSchema,
+  );
+  await failure(
+    restRequest(`${root}/groups/${conversationId}`, json("PATCH", { name }), sender),
+    400,
+    "BAD_REQUEST",
+  );
 });
 
 it("answers the message actions like oRPC and publishes the same events", async () => {

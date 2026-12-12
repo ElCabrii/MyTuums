@@ -146,7 +146,12 @@ const pageQuery = z.object({
 const conversationParam = z.object({ conversationId: z.uuid() });
 const userIdValue = z.string().min(1).max(CURSOR_ID_MAX_LENGTH);
 const memberParams = conversationParam.extend({ userId: userIdValue });
-const groupName = z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH);
+const groupName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(GROUP_NAME_MAX_LENGTH)
+  .refine((value) => value.length <= GROUP_NAME_MAX_LENGTH); // UTF-16 units, as oRPC counts
 
 /** One send: text, up to four images, a voice note or a video id; never two kinds. */
 const sendForm = z
