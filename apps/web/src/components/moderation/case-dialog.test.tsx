@@ -33,7 +33,6 @@ import { installTestOrpc } from "@/lib/orpc";
  * into a thrown error instead of a recorded review.
  */
 const fakeClient = {
-  post: { list: vi.fn(), thread: vi.fn() },
   search: { posts: vi.fn(), users: vi.fn(), typeahead: vi.fn() },
   user: { followers: vi.fn(), following: vi.fn(), byUsername: vi.fn() },
   moderation: {

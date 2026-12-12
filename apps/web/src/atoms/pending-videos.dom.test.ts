@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The publication handler resets feed and thread queries, so those routers
-// must exist for their query keys to be built.
-const fakeClient = { post: { list: vi.fn(), thread: vi.fn() } };
 const pendingVideos = vi.fn<() => Promise<object>>();
 
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 installTestRestFetch((url: string) => {
   if (url === "/api/v1/me/pending-videos") return pendingVideos();
   throw new Error(`Unexpected request ${url}`);
@@ -18,8 +14,6 @@ import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { createTestQueryClient } from "@/test/factories";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
 
 const pendingItem = {
   id: "p1",

@@ -2,7 +2,8 @@ import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
 import { store } from "@/lib/store";
-import { orpc } from "@/lib/orpc";
+import { repostPost, unrepostPost } from "@/api/generated/api";
+import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import {
   beginPostPatch,
   readCachedPost,
@@ -52,11 +53,11 @@ const SNAPSHOT_SCOPE: PostSnapshotScope = "repost";
 function toggleMutationAtom(postId: string, direction: "repost" | "unrepost") {
   return atomWithMutation<RepostResult, RepostVariables, Error, RepostContext>((get) => {
     const queryClient = get(queryClientAtom);
-    const procedure = direction === "repost" ? orpc.post.repost : orpc.post.unrepost;
+    const request = direction === "repost" ? repostPost : unrepostPost;
     const reposted = direction === "repost";
 
     return {
-      ...procedure.mutationOptions(),
+      mutationFn: (variables: RepostVariables) => request(variables.postId),
 
       // One scope id per post shared by both directions, so a quick
       // repost-then-unrepost applies in order and the server's final state is
@@ -89,7 +90,7 @@ function toggleMutationAtom(postId: string, direction: "repost" | "unrepost") {
         // reposted" card at the top of the viewer's own home feed) takes an
         // event out that no cached page knows is gone. Refetch rather than
         // splice in either direction.
-        void queryClient.invalidateQueries({ queryKey: orpc.post.list.key() });
+        void queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix });
       },
 
       onError: (_error: Error, _variables: RepostVariables, context: RepostContext | undefined) => {

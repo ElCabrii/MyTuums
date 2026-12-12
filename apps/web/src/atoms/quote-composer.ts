@@ -1,14 +1,15 @@
-import { getListPendingVideosQueryKey } from "@/api/generated/api";
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
 import { atom } from "jotai";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
-import { orpc } from "@/lib/orpc";
+import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
+import type { CreatePostBody } from "@/api/generated/model";
+import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import type { ComposerAttachment } from "./composer.js";
 
 /**
- * The quote composer (issue #261): the in-memory draft and `post.create`
+ * The quote composer (issue #261): the in-memory draft and the create
  * mutation. Its lightweight target lives in `dialog-targets.ts`.
  *
  * The dialog target holds the whole `Post` row, not just an id, because the
@@ -26,7 +27,7 @@ export const quoteDraftAtom = atom("");
 export const quoteAttachmentsAtom = atom<ComposerAttachment[]>([]);
 
 /**
- * `post.create` with `quotedPostId`. Like the reply composer there is no
+ * `POST /api/v1/posts` with `quotedPostId`. Like the reply composer there is no
  * optimistic patch: the new quote's position in a keyset-ordered feed is
  * server-owned, and the dialog is a deliberate flow, not a rapid toggle.
  *
@@ -34,9 +35,10 @@ export const quoteAttachmentsAtom = atom<ComposerAttachment[]>([]);
  * store (the same contract `createPostAtom` documents: `atomWithMutation`'s
  * options factory is handed a `Getter` only).
  */
-export const createQuoteAtom = atomWithMutation((get) => {
+export const createQuoteAtom = atomWithMutation<unknown, CreatePostBody, Error>((get) => {
   const queryClient = get(queryClientAtom);
-  return orpc.post.create.mutationOptions({
+  return {
+    mutationFn: (body: CreatePostBody) => createPost(body),
     onSuccess: async () => {
       store.set(quoteDraftAtom, "");
       store.set(quoteAttachmentsAtom, []);
@@ -46,11 +48,11 @@ export const createQuoteAtom = atomWithMutation((get) => {
       // A new quote is a post in the home feeds and the author's profile;
       // its position depends on server ordering — refetch rather than splice.
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: orpc.post.list.key() }),
+        queryClient.invalidateQueries({ queryKey: postListQueryKeyPrefix }),
         queryClient.invalidateQueries({ queryKey: getListPendingVideosQueryKey() }),
       ]);
     },
-  });
+  };
 });
 
 /** Drops the dialog's own state after sign-out. See `clearViewerState`. */

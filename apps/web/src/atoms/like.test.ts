@@ -3,32 +3,16 @@ import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 
-// The mock mirrors the real client's procedure tree — the post-cache sweep in
-// `updatePostEverywhere` walks the `orpc.post.list` key, and the
-// like×bookmark rollback test below needs the bookmark pair, so a missing
-// group here throws inside every like mutation. Search is REST now, so its
-// keys are static prefixes. The REST transport is the seam (plan 005 step 3):
-// the atoms call the generated favorites pair, which calls `restFetch`.
-const fakeClient = {
-  post: {
-    like: vi.fn(),
-    unlike: vi.fn(),
-    bookmark: vi.fn(),
-    unbookmark: vi.fn(),
-    list: vi.fn(),
-    thread: vi.fn(),
-  },
-};
+// The post routes are REST (plan 005 area 4): the transport seam answers the
+// generated operations the atoms call, one mock per route.
+installPostRest();
 
-installTestOrpc(createTanstackQueryUtils(fakeClient));
-
-import { orpc, type Post, type PostListPage, type SearchPostsPage } from "@/lib/orpc";
+import type { Post, PostListPage, SearchPostsPage } from "@/lib/orpc";
 import { readCachedPost } from "@/lib/post-cache";
-import { searchPostsQueryOptions } from "@/lib/query-definitions";
+import { postListQueryKeyPrefix, searchPostsQueryOptions } from "@/lib/query-definitions";
 import { clearLikeFamilies, toggleLikeAtomFamily } from "@/atoms/like";
 import { toggleBookmarkAtomFamily } from "@/atoms/bookmark";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
+import { installPostRest, postRest } from "@/test/post-rest";
 
 function makePost(overrides: Partial<Post> & { id: string }): Post {
   return {
@@ -85,7 +69,7 @@ function freshStoreWithPost(post: Post) {
   const store = createStore();
   const queryClient = new QueryClient();
   store.set(queryClientAtom, queryClient);
-  queryClient.setQueryData(orpc.post.list.key({ input: { limit: 20 } }), feedPage([post]));
+  queryClient.setQueryData([...postListQueryKeyPrefix, { limit: 20 }], feedPage([post]));
   return { store, queryClient };
 }
 
@@ -94,7 +78,7 @@ describe("toggleLikeAtomFamily", () => {
     const { store, queryClient } = freshStoreWithPost(
       makePost({ id: "post-1", viewerHasLiked: false, likeCount: 2 }),
     );
-    fakeClient.post.like.mockImplementation(() => new Promise(() => {})); // never resolves in this test
+    postRest.like.mockImplementation(() => new Promise(() => {})); // never resolves in this test
 
     store.set(toggleLikeAtomFamily("post-1"));
 
@@ -119,7 +103,7 @@ describe("toggleLikeAtomFamily", () => {
     const { store, queryClient } = freshStoreWithPost(
       makePost({ id: "post-1", viewerHasLiked: false, likeCount: 2 }),
     );
-    fakeClient.post.like.mockRejectedValue(new Error("network down"));
+    postRest.like.mockRejectedValue(new Error("network down"));
 
     store.set(toggleLikeAtomFamily("post-1"));
     expect(readCachedPost(queryClient, "post-1")?.viewerHasLiked).toBe(true);
@@ -140,13 +124,13 @@ describe("toggleLikeAtomFamily", () => {
       likeCount: number;
       viewerHasLiked: boolean;
     }) => void;
-    fakeClient.post.like.mockImplementation(
+    postRest.like.mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveLike = resolve;
         }),
     );
-    fakeClient.post.unlike.mockImplementation(() => new Promise(() => {}));
+    postRest.unlike.mockImplementation(() => new Promise(() => {}));
 
     // Click like, then click unlike before the first round trip resolves.
     // Both mutations share `scope: { id: "post-like:post-1" }`, so they queue
@@ -161,20 +145,20 @@ describe("toggleLikeAtomFamily", () => {
     // The mutationFn call itself is deferred past a microtask boundary (see
     // the comment on the synchronous-patch test above), so `resolveLike` only
     // exists once the promise executor has actually run.
-    await vi.waitFor(() => expect(fakeClient.post.like).toHaveBeenCalled());
+    await vi.waitFor(() => expect(postRest.like).toHaveBeenCalled());
     resolveLike({ postId: "post-1", likeCount: 3, viewerHasLiked: true });
 
     // Once the like settles, the queued unlike is released and its
     // mutationFn finally runs — waiting for that call is a reliable signal
     // that the like's onSuccess has already had its chance to (not) reconcile.
-    await vi.waitFor(() => expect(fakeClient.post.unlike).toHaveBeenCalled());
+    await vi.waitFor(() => expect(postRest.unlike).toHaveBeenCalled());
     expect(readCachedPost(queryClient, "post-1")?.viewerHasLiked).toBe(false);
     expect(readCachedPost(queryClient, "post-1")?.likeCount).toBe(2);
   });
 
   it("scopes the mutation to the post only, with no viewer identity in it", () => {
     const { store, queryClient } = freshStoreWithPost(makePost({ id: "post-1" }));
-    fakeClient.post.like.mockImplementation(() => new Promise(() => {}));
+    postRest.like.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleLikeAtomFamily("post-1"));
 
@@ -199,14 +183,14 @@ describe("toggleLikeAtomFamily", () => {
       searchPostsQueryOptions("hello").queryKey,
       searchPage([makePost({ id: "search-only-1", viewerHasLiked: true, likeCount: 9 })]),
     );
-    fakeClient.post.like.mockClear();
-    fakeClient.post.unlike.mockClear();
-    fakeClient.post.unlike.mockImplementation(() => new Promise(() => {}));
+    postRest.like.mockClear();
+    postRest.unlike.mockClear();
+    postRest.unlike.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleLikeAtomFamily("search-only-1"));
 
-    await vi.waitFor(() => expect(fakeClient.post.unlike).toHaveBeenCalled());
-    expect(fakeClient.post.like).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(postRest.unlike).toHaveBeenCalled());
+    expect(postRest.like).not.toHaveBeenCalled();
   });
 
   // Like and bookmark mutate the SAME cached row under different mutation
@@ -222,13 +206,13 @@ describe("toggleLikeAtomFamily", () => {
     );
 
     let rejectLike!: (error: Error) => void;
-    fakeClient.post.like.mockImplementation(
+    postRest.like.mockImplementation(
       () =>
         new Promise((_resolve, reject) => {
           rejectLike = reject;
         }),
     );
-    fakeClient.post.bookmark.mockImplementation(() => new Promise(() => {}));
+    postRest.bookmark.mockImplementation(() => new Promise(() => {}));
 
     // Like first (its snapshot sees viewerHasBookmarked: false), then the
     // bookmark click flips the same cached row while the like is in flight.
@@ -238,7 +222,7 @@ describe("toggleLikeAtomFamily", () => {
 
     // The mutationFn call is deferred past a microtask boundary, so wait for
     // the promise executor to have run before rejecting it.
-    await vi.waitFor(() => expect(fakeClient.post.like).toHaveBeenCalled());
+    await vi.waitFor(() => expect(postRest.like).toHaveBeenCalled());
     rejectLike(new Error("network down"));
 
     await vi.waitFor(() => {
@@ -252,8 +236,8 @@ describe("toggleLikeAtomFamily", () => {
     const { store, queryClient } = freshStoreWithPost(
       makePost({ id: "post-1", viewerHasLiked: false }),
     );
-    fakeClient.post.like.mockImplementation(() => new Promise(() => {}));
-    fakeClient.post.unlike.mockImplementation(() => new Promise(() => {}));
+    postRest.like.mockImplementation(() => new Promise(() => {}));
+    postRest.unlike.mockImplementation(() => new Promise(() => {}));
 
     store.set(toggleLikeAtomFamily("post-1"));
     expect(readCachedPost(queryClient, "post-1")?.viewerHasLiked).toBe(true);

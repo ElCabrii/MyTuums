@@ -1,0 +1,22 @@
+buildscript {
+    repositories { maven { url "https://repo1.maven.org/maven2" } }
+    dependencies { classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.0" }
+}
+
+apply plugin: 'kotlin'
+apply plugin: 'application'
+
+repositories { maven { url "https://repo1.maven.org/maven2" } }
+
+// /repo is where scripts/generate-native-clients.sh mounts the checkout; the
+// client's sources compile here with the dependencies of its own build.gradle.
+sourceSets.main.kotlin.srcDir '/repo/clients/kotlin/src/main/kotlin'
+
+// Keep these versions in step with the generated clients/kotlin/build.gradle
+// whenever GENERATOR_IMAGE changes.
+dependencies {
+    implementation "com.google.code.gson:gson:2.14.0"
+    implementation "com.squareup.okhttp3:okhttp:5.4.0"
+}
+
+application { mainClass = 'SmokeKt' }

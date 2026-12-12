@@ -7,6 +7,9 @@ relationships, private messaging, game discovery and moderation.
 
 The current client is the web application. Native clients are planned.
 
+The approved baseline is `main` at `c42a723`, before REST. The API
+contract below tracks the migration on the release/0.9.0 branch.
+
 ## Stack
 
 - Node 24, pnpm 12, Turborepo, strict TypeScript.
@@ -17,14 +20,13 @@ The current client is the web application. Native clients are planned.
 
 Intentional deviations from the default stack:
 
-- oRPC currently supplies the typed API. The documented migration
-  target is REST/OpenAPI, not Connect/Protobuf.
+- REST/OpenAPI is replacing oRPC, not introducing Connect/Protobuf.
 - Direct PlanetScale PgBouncer connections replace Hyperdrive
   because measured preview latency was substantially lower.
 - Server-sent events through Durable Objects provide message
   invalidation rather than WebSockets.
-- Sessions are database-backed without a cookie cache, allowing
-  immediate revocation. Durable Objects provide hosted rate limits.
+- Sessions are database-backed without a cookie cache. Durable Objects
+  provide hosted rate limits.
 
 ## Architecture
 
@@ -44,14 +46,18 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 
 ## API contract
 
-- /rpc: current typed oRPC application API.
-- /api/auth/*: Better Auth HTTP endpoints.
-- /media/*: authorized media delivery.
-- /events/messages: authenticated SSE invalidations.
-- /live and /health: operational health endpoints.
+- `/api/v1`: games, search, notifications, push, accounts, users and follows
+  use Hono routes and a generated OpenAPI client.
+- `/rpc`: posts and feeds, videos, messages and moderation still use oRPC;
+  the pre-REST `me`, `user`, `game`, `search`, `notification` and `push`
+  groups are also served there temporarily for already-open tabs.
+- `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
+- `/media/*`: authorized media delivery.
+- `/events/messages`: authenticated SSE invalidations.
+- `/live` and `/health`: operational health endpoints.
 
-The planned replacement is /api/v1 with generated OpenAPI clients.
-See docs/architecture-target.md.
+See `packages/api/openapi.json` for the REST contract and
+`docs/architecture-target.md` for the migration target.
 
 ## Data model
 
@@ -95,7 +101,9 @@ Never share destructive maintenance targets across environments.
 - English and French localization.
 - Accessible, responsive web interfaces.
 - Bounded resource usage and paginated collections.
-- Immediate session revocation and private media authorization.
+- Enforce revocation at the next session check. Open message streams
+  reauthorize on reconnect, at most ten minutes after opening.
+- Authorize private media per request.
 - No production credentials or resources in automated tests.
 
 ## Testing & verification
@@ -103,7 +111,8 @@ Never share destructive maintenance targets across environments.
 Vitest unit, integration and native Worker tests.
 Playwright HTTP and browser journeys against isolated resources.
 
-- pnpm verify:fast — fast development checks.
+- pnpm docs:check — documentation checks.
+- pnpm verify:fast — branch CI, including builds that require Docker.
 - pnpm verify — standard CI verification, including Postgres.
 - pnpm verify:full — standard verification plus E2E.
 
@@ -116,10 +125,26 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 - Retain Hono and Postgres as the implemented backend foundation.
 - Retain direct PgBouncer rather than Hyperdrive based on latency.
 - Retain database-backed sessions rather than cached sessions
-  to preserve immediate revocation.
+  to enforce revocation on the next session check.
 - Record REST/OpenAPI as the existing migration target for
-  shared web and future native clients.
-- Preserve the single-origin application architecture.
+  shared web and future native clients rather than maintaining separate APIs.
+- Serve the app and API on one origin to keep cookies and relative media
+  paths working without cross-site configuration.
+
+2026-12-12 — Keep the removed oRPC groups (`me`, `user`, `game`, `search`,
+`notification`, `push`) served temporarily at `/rpc` beside their REST
+replacements — production tabs on the pre-REST bundle (`c42a723`) would lose
+unsaved work on a 404 — rejected: forced reload, maintenance 503.
+
+2026-12-12 — Production deploys rebuild the previous release (c42a72389a6f)
+from git, without the deploy's credentials, and ship its content-hashed
+JS/CSS/font chunks alongside the new web build, for 0.9.0 only. They first
+check that the live site still serves that release's entry chunk, and stop
+otherwise. The step is removed right after 0.9.0 ships — Workers Static Assets
+serve only the deployed version's files, so tabs open on the old bundle would
+404 unvisited route chunks — rejected: fetching the files from the live site,
+committing built bundles, version affinity (single version), relying on the
+service worker (caches only visited chunks).
 
 2026-12-12 — Ranked feeds are snapshot resources: `POST /api/v1/feeds/{feed}/snapshots` builds one and `GET` resumes it by cursor or snapshot id; the POST answers 503 in maintenance mode, and the web falls back to the chronological feed — building a snapshot inserts rows, so a GET would write and maintenance would let a write through, as oRPC did by classifying `post.list` as a read — rejected: classifying the POST as a read.
 

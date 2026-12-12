@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { ORPCError } from "@orpc/client";
 import { partialMatchKey } from "@tanstack/react-query";
-import { orpc, retryUnlessClientError } from "@/lib/orpc";
+import { RestApiError } from "@/api/rest-client";
+import { retryUnlessClientError } from "@/lib/orpc";
 import {
   followersQueryKey,
   followersQueryKeyPrefix,
+  linkCardQueryOptions,
+  postListQueryKeyPrefix,
   postListQueryOptions,
   profileQueryKey,
   profileQueryKeyPrefix,
   unreadNotificationCountQueryOptions,
   notificationsListQueryOptions,
   replyContinuationQueryOptions,
+  threadQueryKeyPrefix,
+  threadQueryOptions,
 } from "@/lib/query-definitions";
 
 describe("retryUnlessClientError", () => {
@@ -23,6 +28,9 @@ describe("retryUnlessClientError", () => {
     const { retry } = options();
     expect(retry(0, new ORPCError("UNAUTHORIZED"))).toBe(false);
     expect(retry(0, new ORPCError("FORBIDDEN"))).toBe(false);
+    expect(retry(0, new RestApiError(404, { code: "NOT_FOUND", message: "No such post" }))).toBe(
+      false,
+    );
     expect(retry(0, new ORPCError("INTERNAL_SERVER_ERROR"))).toBe(true);
     expect(retry(1, new Error("network down"))).toBe(true);
     expect(retry(2, new Error("network down"))).toBe(false);
@@ -48,25 +56,25 @@ describe("retryUnlessClientError", () => {
 });
 
 /**
- * oRPC embeds the whole input object in the query key, so an "always pass
+ * The post-list key embeds its whole input object, so an "always pass
  * `feed: 'global'`" cleanup would silently fork every cache entry the
  * optimistic-like sweeps in `lib/post-cache.ts` depend on (see CONTEXT.md).
- * These pin the exact shapes the conditional spreads in `atoms/post-feed.ts`
- * and `atoms/user-list.ts` are protecting.
+ * These pin the exact shapes the conditional spreads in
+ * `postListQueryOptions` are protecting.
  */
 describe("query key shapes", () => {
+  const keyOf = (params: Parameters<typeof postListQueryOptions>[0]) =>
+    postListQueryOptions(params).queryKey;
+
   it("the global feed input carries no feed key at all", () => {
-    const key = orpc.post.list.key({ input: { limit: 20 } });
-    // SAFETY: the key tuple is [scope, input state]; the test only inspects
-    // the input member, so the rest is left structurally unconstrained.
-    const [, state] = key as [unknown, { input?: { feed?: unknown } }];
-    expect(state.input).not.toHaveProperty("feed");
+    const [, input] = keyOf({ feed: "global" });
+    expect(input).not.toHaveProperty("feed");
   });
 
   it("global, following, and author-scoped feeds are different keys", () => {
-    const global = orpc.post.list.key({ input: { limit: 20 } });
-    const following = orpc.post.list.key({ input: { limit: 20, feed: "following" } });
-    const byAuthor = orpc.post.list.key({ input: { limit: 20, authorId: "author-1" } });
+    const global = keyOf({ feed: "global" });
+    const following = keyOf({ feed: "following" });
+    const byAuthor = keyOf({ feed: "global", authorId: "author-1" });
 
     expect(global).not.toEqual(following);
     expect(global).not.toEqual(byAuthor);
@@ -76,15 +84,26 @@ describe("query key shapes", () => {
   // The prefix relationship is what every optimistic sweep in `lib/post-cache.ts`
   // and `lib/follow-cache.ts` depends on: `getQueriesData({ queryKey: prefix })`
   // uses this exact partial-match algorithm, not a literal array `startsWith`.
-  it("orpc.post.list.key() with no input is a partial-match prefix of every scoped variant", () => {
-    const prefix = orpc.post.list.key();
-    const global = orpc.post.list.key({ input: { limit: 20 } });
-    const following = orpc.post.list.key({ input: { limit: 20, feed: "following" } });
-    const byAuthor = orpc.post.list.key({ input: { limit: 20, authorId: "author-1" } });
+  it("postListQueryKeyPrefix is a partial-match prefix of every list variant", () => {
+    const prefix = postListQueryKeyPrefix;
+    const global = keyOf({ feed: "global" });
 
     expect(partialMatchKey(global, prefix)).toBe(true);
-    expect(partialMatchKey(following, prefix)).toBe(true);
-    expect(partialMatchKey(byAuthor, prefix)).toBe(true);
+    expect(partialMatchKey(keyOf({ feed: "following" }), prefix)).toBe(true);
+    expect(partialMatchKey(keyOf({ feed: "global", authorId: "author-1" }), prefix)).toBe(true);
+    expect(partialMatchKey(keyOf({ feed: "global", parentId: "post-1" }), prefix)).toBe(true);
+    expect(partialMatchKey(replyContinuationQueryOptions("post-1", "c").queryKey, prefix)).toBe(
+      true,
+    );
+    // The saved list narrows by its discriminator while threads and cards stay out.
+    expect(partialMatchKey(global, keyOf({ feed: "bookmarks" }))).toBe(false);
+    expect(partialMatchKey(keyOf({ feed: "bookmarks" }), keyOf({ feed: "bookmarks" }))).toBe(true);
+    expect(partialMatchKey(threadQueryOptions("post-1").queryKey, prefix)).toBe(false);
+    expect(partialMatchKey(threadQueryOptions("post-1").queryKey, threadQueryKeyPrefix)).toBe(true);
+    expect(partialMatchKey(global, threadQueryKeyPrefix)).toBe(false);
+    expect(partialMatchKey(linkCardQueryOptions("https://a.test", true).queryKey, prefix)).toBe(
+      false,
+    );
 
     // Not reflexive by accident — a more specific key is not a prefix of a
     // less specific one.
