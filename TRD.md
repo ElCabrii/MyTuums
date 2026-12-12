@@ -46,18 +46,19 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 
 ## API contract
 
-- `/api/v1`: games, search, notifications, push, accounts, users and follows
-  use Hono routes and a generated OpenAPI client.
-- `/rpc`: posts and feeds, videos, messages and moderation still use oRPC;
-  the pre-REST `me`, `user`, `game`, `search`, `notification` and `push`
-  groups are also served there temporarily for already-open tabs.
+- `/api/v1`: every application area (games, search, notifications, push,
+  accounts, users, follows, posts and feeds, videos, messages and groups,
+  moderation and appeals) uses Hono routes and the generated OpenAPI client.
+- `/rpc`: the oRPC routers stay mounted, unused by the current web bundle,
+  only so tabs opened on a pre-REST bundle keep working; remove them in a
+  later release.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
 - `/media/*`: authorized media delivery.
 - `/events/messages`: authenticated SSE invalidations.
 - `/live` and `/health`: operational health endpoints.
 
 See `packages/api/openapi.json` for the REST contract and
-`docs/architecture-target.md` for the migration target.
+`docs/architecture-target.md` for what remains (native apps, `/rpc` removal).
 
 ## Data model
 
