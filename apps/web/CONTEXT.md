@@ -3,8 +3,9 @@
 ## Responsibility
 
 The React 19 + Vite SPA: every page, every piece of client state, and all
-translated copy. It talks to the API through the oRPC client and to
-better-auth through its React client. In production the server serves this
+translated copy. It talks to the API through the generated REST client
+(`/api/v1`) and, for the areas not yet migrated (messages, moderation, video),
+the oRPC client, and to better-auth through its React client. In production the server serves this
 app's build from the same origin.
 
 ## Start here
@@ -13,6 +14,7 @@ app's build from the same origin.
 | ------------------------ | ------------------------------------------------------------------ |
 | `src/lib/store.ts`       | The one Jotai store, and why it is hydrated at module scope.       |
 | `src/lib/orpc.ts`        | The oRPC client, the shared response types, the retry rule.        |
+| `src/api/rest-dates.ts`  | Where REST's ISO date text becomes `Date`, for every REST payload. |
 | `src/atoms/post-feed.ts` | The house style for a server-data atom family.                     |
 | `src/routes/__root.tsx`  | App chrome, the session gate, and the no-flash first paint.        |
 | `src/main.tsx`           | Where the single router, store and QueryClient are wired together. |
@@ -24,7 +26,7 @@ app's build from the same origin.
 | Add a page                                                  | `src/routes/<name>.tsx` (thin wrapper)                                                                                                           | the page body in `src/components/`; the signed-out allowlist (`isSignedOutPath`) if it must work signed out; a stub in `src/test/route-tree.tsx` (checked by the canonical inventory test in `route-tree.test.ts`)                                                                                                                                                                                                                                                                                        |
 | Add client state                                            | `src/atoms/<concern>.ts`                                                                                                                         | its `.test.ts` sibling                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Read server data                                            | a new `atomWithQuery` / `atomWithInfiniteQuery` in `src/atoms/`                                                                                  | `src/lib/query-definitions.ts`; `src/lib/orpc.ts` for response types                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Change a REST-backed surface (games)                        | `src/lib/query-definitions.ts` + the atom                                                                                                        | `orval.config.ts`, then `pnpm --filter @my-tuums/web api:generate` after `pnpm openapi:generate`; `src/api/rest-client.ts` owns cookies and `RestApiError`                                                                                                                                                                                                                                                                                                                                                |
+| Change a REST-backed surface (games, posts, feeds)          | `src/lib/query-definitions.ts` + the atom                                                                                                        | `orval.config.ts`, then `pnpm --filter @my-tuums/web api:generate` after `pnpm openapi:generate`; `src/api/rest-client.ts` owns cookies and `RestApiError`                                                                                                                                                                                                                                                                                                                                                |
 | Add a mutation with optimism                                | `src/atoms/<concern>.ts`                                                                                                                         | use `beginFollowPatch` / `beginPostPatch` in `src/lib/follow-cache.ts` / `post-cache.ts` — they own their cache inventory, cancellation and snapshot; roll back via `restoreFollowCaches` / `restorePosts`                                                                                                                                                                                                                                                                                                |
 | Add a UI component                                          | `pnpm --filter @my-tuums/web exec shadcn add <component>`                                                                                        | never hand-write into `src/components/ui`                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Add or change copy                                          | `messages/en.json`, `messages/fr.json`                                                                                                           | recompile; never touch `src/paraglide`                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -126,8 +128,8 @@ app's build from the same origin.
   can split a shared observer mid-scroll. Cleanup happens in
   `src/atoms/session-teardown.ts`, where nothing is mounted.
 - **The conditional spreads in `src/lib/query-definitions.ts` are
-  load-bearing.** oRPC embeds the whole input
-  object in the query key; those spreads keep the global feed's key bare, and
+  load-bearing.** The post-list key embeds the whole input
+  object (`[postListQueryKeyPrefix, input]`); those spreads keep the global feed's key bare, and
   the optimistic sweeps match on exactly those prefixes. "Cleaning them up"
   forks every cache entry silently.
 - **Sign-out clears the QueryClient and sweeps every family.** Cached rows
@@ -152,7 +154,7 @@ app's build from the same origin.
   mutation-level `onError` — per-call callbacks never fire for write-only
   atoms read with `useSetAtom`. `src/atoms/repost.ts` is the same contract again
   (the file points back at `src/atoms/like.ts` for the reasoning), with one
-  addition: success in either direction invalidates the `post.list` queries,
+  addition: success in either direction invalidates the post-list queries,
   because a repost is a feed _event_ whose position is server-ordered — a new
   one lands at the top of the home feeds, and an unrepost removes one from
   them.
@@ -242,7 +244,7 @@ app's build from the same origin.
   fetcher — search engines and non-JS unfurlers included — to `/login before
 any of it could be served. Post permalinks are the public exception
 (0.4.0): the shell reaches an anonymous fetcher with a server-injected
-head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block inside the`app-head-fallback-start/end`markers), and the thread renders through the anonymous read modes of`post.thread`/`post.list` with the action bar replaced by a sign-in link.
+head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block inside the`app-head-fallback-start/end`markers), and the thread renders through the anonymous thread, reply and continuation routes with the action bar replaced by a sign-in link.
 - **`src/index.css` owns scrollbars globally.** Its Firefox properties and
   WebKit pseudo-elements style the viewport and every nested overflow surface
   from the existing theme variables, so components should not introduce their
@@ -253,9 +255,11 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   Paraglide's locale in the request and cache key, including preloads and favorite
   updates. The API returns a current French translation or the English source.
   Locale changes use the existing document reload behavior.
-- **Games are REST, everything else is oRPC (plan 004 step 7).** The five game
-  calls go through the generated client in `src/api/generated` and its one
-  mutator `src/api/rest-client.ts`: same-origin cookies, and every failure as
+- **Games, posts and feeds are REST (plan 004 step 7, plan 005 area 4).** The
+  game calls and every post call (feeds, ranked snapshots, profile posts, threads,
+  replies and continuations, bookmarks, link cards, create, edit, delete, and the
+  like/repost/bookmark pairs) go through the generated client in
+  `src/api/generated` and its one mutator `src/api/rest-client.ts`: same-origin cookies, and every failure as
   the typed `RestApiError` that `retryUnlessClientError` reads. Never edit the
   generated tree; run `pnpm --filter @my-tuums/web api:generate` after
   `pnpm openapi:generate`. The oRPC game procedures are gone; this client is
@@ -263,7 +267,9 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 - **A link preview card belongs to its URL, not to the viewer (issue #260).**
   `PostCard` asks `firstLinkUrl` (exported by `linked-text.tsx`, the same
   scanner that renders the inline links) for the first URL only, and
-  `linkCardAtom` (`src/atoms/link-card.ts`) queries `post.linkCard` per URL —
+  `linkCardAtom` (`src/atoms/link-card.ts`) asks per URL — a public cached `GET
+/link-cards`, then, for a signed-in viewer's miss only, `POST /link-cards` to have
+  the page fetched (the viewer state rides in the key) — is
   deliberately absent from the sign-out sweep, because no field in a card is
   viewer-relative. `PostLinkCard` renders nothing for a pending, failed or
   card-less URL: the plain inline link is the whole fallback. A redacted post
@@ -277,20 +283,24 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   Its draft is in-memory: one dialog, bounded lifetime, nothing to evict from
   `localStorage`.
 - **Permalink reply grouping reads the continuation embedded in each direct
-  `post.list({ parentId })` page.** `ThreadReplyFeed` renders the flat direct
-  page and its connected branch without recursive indentation;
-  `replyContinuationAtom` resumes capped branches through the
-  `continuationRootId` mode of the same procedure/cache prefix.
+  reply page (`GET /posts/{id}/replies`).** `ThreadReplyFeed` renders the flat
+  direct page and its connected branch without recursive indentation;
+  `replyContinuationAtom` resumes capped branches through
+  `GET /posts/{id}/replies/continuation`, under the same post-list cache prefix.
 - **Ranked feeds pin their snapshot in the cache, not in the key (issue
   #305).** `postFeedAtom` forces `feed: "discover"` to ranked and drops the
   flag beside any author/reply/repost/activity scoping, so a ranked global
   feed never shares a cache entry with its chronological twin while unrankable
   params never fork one. The family key carries a `|k` segment for ranked
   params only — unranked seven-segment keys are byte-identical to before. The
-  input builder reads the cached first page's `snapshotId` at fetch time
-  (never subscribed) and sends it on first pages and cursor pages alike, while
-  the query key stays snapshot-free so the optimistic sweeps keep matching;
-  Refresh (`refreshRankedFeedAtomFamily`) resets exactly that feed's query so
+  query function reads the cached first page's `snapshotId` at fetch time
+  (never subscribed): no snapshot means `POST /feeds/{feed}/snapshots` mints
+  one, a pinned one is resumed with `GET .../snapshots` on the first page and
+  every cursor page alike, while the query key stays snapshot-free so the
+  optimistic sweeps keep matching. While writes are paused the snapshot POST
+  answers 503 `writes-blocked`; every ranked feed then falls back to its
+  chronological feed (Discover to the global one) and its cursor pages stay
+  chronological, since a page with no snapshot has none to resume. Refresh (`refreshRankedFeedAtomFamily`) resets exactly that feed's query so
   the next fetch mints a new snapshot. `RankedFeed` owns the Refresh control,
   the expiry auto-recovery (an expired snapshot with retained rows resets
   itself once — the same reset Refresh performs; the recovery card is the

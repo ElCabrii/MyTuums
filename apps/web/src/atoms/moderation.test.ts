@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // `unblockAtom`'s success sweep reads every cache prefix it invalidates
-// (`orpc.post.list.key()`, the REST Search and follow prefixes, …) — the fake
+// (`postListQueryKeyPrefix`, the REST Search and follow prefixes, …) — the fake
 // mirrors the full sweep surface.
 const fakeClient = {
-  post: { list: vi.fn(), thread: vi.fn() },
   moderation: {
     listBlocked: vi.fn(),
     unblock: vi.fn(),
@@ -29,10 +28,12 @@ import { orpc, type BlockedUser } from "@/lib/orpc";
 import {
   followersQueryKeyPrefix,
   followingQueryKeyPrefix,
+  postListQueryKeyPrefix,
   profileQueryKeyPrefix,
   searchPostsQueryKeyPrefix,
   searchTypeaheadQueryKeyPrefix,
   searchUsersQueryKeyPrefix,
+  threadQueryKeyPrefix,
 } from "@/lib/query-definitions";
 import {
   appealReviewFamily,
@@ -176,8 +177,8 @@ describe("moderation action cache sweeps", () => {
         orpc.moderation.queue.key(),
         orpc.moderation.case.key(),
         orpc.moderation.auditLog.key(),
-        orpc.post.list.key(),
-        orpc.post.thread.key(),
+        postListQueryKeyPrefix,
+        threadQueryKeyPrefix,
         searchPostsQueryKeyPrefix,
         searchUsersQueryKeyPrefix,
         searchTypeaheadQueryKeyPrefix,
@@ -217,8 +218,8 @@ describe("moderation action cache sweeps", () => {
         orpc.moderation.case.key(),
         orpc.moderation.auditLog.key(),
         orpc.moderation.team.key(),
-        orpc.post.list.key(),
-        orpc.post.thread.key(),
+        postListQueryKeyPrefix,
+        threadQueryKeyPrefix,
         searchPostsQueryKeyPrefix,
         searchUsersQueryKeyPrefix,
         searchTypeaheadQueryKeyPrefix,

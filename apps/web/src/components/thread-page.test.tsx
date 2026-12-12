@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ORPCError } from "@orpc/client";
+import { RestApiError } from "@/api/rest-client";
 import { THREAD_ANCESTOR_MAX } from "@my-tuums/api/constants";
 import { createTestQueryClient, makePost, makeThread } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
@@ -10,19 +10,14 @@ import { ThreadPage } from "@/components/thread-page";
 import { m } from "@/paraglide/messages.js";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { installTestOrpc } from "@/lib/orpc";
+import { installPostRest, postRest } from "@/test/post-rest";
 
 const fakeClient = {
   video: { pending: vi.fn().mockResolvedValue([]), cancel: vi.fn() },
-  post: {
-    thread: vi.fn(),
-    list: vi.fn(),
-    create: vi.fn(),
-    like: vi.fn(),
-    unlike: vi.fn(),
-  },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+installPostRest();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,14 +39,20 @@ describe("ThreadPage query states", () => {
     });
 
     expect(screen.queryByRole("heading", { name: m.post_title() })).not.toBeInTheDocument();
-    expect(fakeClient.post.thread).not.toHaveBeenCalled();
+    expect(postRest.thread).not.toHaveBeenCalled();
   });
 
-  it.each(["BAD_REQUEST", "NOT_FOUND"] as const)(
-    "renders the unavailable card without a retry action for %s",
-    async (code) => {
+  it.each([
+    [400, "BAD_REQUEST"],
+    [404, "NOT_FOUND"],
+  ] as const)(
+    "renders the unavailable card without a retry action for %s %s",
+    async (status, code) => {
       const queryClient = createTestQueryClient();
-      await queryFixtures(queryClient).thread.error("missing-post", new ORPCError(code));
+      await queryFixtures(queryClient).thread.error(
+        "missing-post",
+        new RestApiError(status, { code, message: "Unavailable" }),
+      );
 
       await renderWithProviders(<ThreadPage />, {
         queryClient,
@@ -68,7 +69,7 @@ describe("ThreadPage query states", () => {
   it("retries a transient error and renders the recovered thread", async () => {
     const post = makePost({ id: "network-post", content: "Recovered thread", replyCount: 0 });
     const recovered = makeThread({ post });
-    fakeClient.post.thread.mockResolvedValue(recovered);
+    postRest.thread.mockResolvedValue(recovered);
     const queryClient = createTestQueryClient();
     await queryFixtures(queryClient).thread.error("network-post", new Error("network unavailable"));
     queryFixtures(queryClient).postList.data(
@@ -89,9 +90,8 @@ describe("ThreadPage query states", () => {
 
     expect(await screen.findByText("Recovered thread")).toBeInTheDocument();
     await waitFor(() =>
-      expect(fakeClient.post.thread).toHaveBeenCalledWith(
-        { postId: "network-post" },
-        expect.anything(),
+      expect(postRest.thread).toHaveBeenCalledWith(
+        expect.objectContaining({ params: { postId: "network-post" } }),
       ),
     );
   });
@@ -256,7 +256,7 @@ describe("ThreadPage successful rendering", () => {
       parentId: embedded.id,
       content: "Loaded in place",
     });
-    fakeClient.post.list.mockResolvedValue({
+    postRest.continuation.mockResolvedValue({
       items: [loaded],
       nextCursor: null,
       gameMentions: {},
@@ -296,13 +296,11 @@ describe("ThreadPage successful rendering", () => {
 
     expect(await screen.findByText("Loaded in place")).toBeInTheDocument();
     await waitFor(() =>
-      expect(fakeClient.post.list).toHaveBeenCalledWith(
-        {
-          limit: 20,
-          continuationRootId: directReply.id,
-          cursor: "branch-cursor",
-        },
-        expect.anything(),
+      expect(postRest.continuation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: { postId: directReply.id },
+          query: { limit: "20", cursor: "branch-cursor" },
+        }),
       ),
     );
     expect(

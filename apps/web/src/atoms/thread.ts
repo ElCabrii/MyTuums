@@ -14,7 +14,7 @@ import { threadQueryOptions } from "@/lib/query-definitions";
  * different atoms. Cleanup happens at sign-out instead.
  *
  * The post's *replies* are not here — they are paginated, and
- * `postFeedAtom({ parentId })` serves them off `post.list` so they share the
+ * `postFeedAtom({ parentId })` serves them off the post lists so they share the
  * feed cache the optimistic-like sweep already covers.
  */
 export const threadAtomFamily = atomFamily((postId: string) =>

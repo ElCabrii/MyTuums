@@ -6,17 +6,18 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { composerDraftAtom, composerPrivacyAtom } from "@/atoms/composer";
 import { PostComposer } from "@/components/post-composer";
 import { installTestOrpc } from "@/lib/orpc";
+import { installPostRest, postRest } from "@/test/post-rest";
 import { renderWithProviders } from "@/test/render";
 import { m } from "@/paraglide/messages.js";
 
 const fakeClient = {
   video: { pending: vi.fn().mockResolvedValue([]), cancel: vi.fn() },
-  post: { create: vi.fn(), list: vi.fn() },
 };
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+installPostRest();
 
 beforeEach(() => {
-  fakeClient.post.create.mockReset();
+  postRest.create.mockReset();
 });
 
 describe("post visibility (issue #350)", () => {
@@ -25,7 +26,7 @@ describe("post visibility (issue #350)", () => {
     const store = createStore();
     store.set(composerDraftAtom, "A draft");
     let rejectCreate!: (error: Error) => void;
-    fakeClient.post.create.mockImplementation(
+    postRest.create.mockImplementation(
       () =>
         new Promise((_resolve, reject) => {
           rejectCreate = reject;
@@ -48,14 +49,13 @@ describe("post visibility (issue #350)", () => {
     expect(trigger).toHaveAccessibleName(
       m.composer_visibility_trigger({ audience: m.composer_private_label() }),
     );
-    expect(fakeClient.post.create).not.toHaveBeenCalled();
+    expect(postRest.create).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: m.post_action() }));
     await waitFor(() => expect(trigger).toBeDisabled());
-    expect(fakeClient.post.create.mock.calls[0]?.[0]).toEqual({
+    expect(postRest.create.mock.calls[0]?.[0].body).toEqual({
       content: "A draft",
-      attachments: [],
-      isPrivate: true,
+      isPrivate: "true",
     });
     rejectCreate(new Error("Publication failed"));
     await screen.findByRole("alert");
@@ -69,11 +69,10 @@ describe("post visibility (issue #350)", () => {
     await user.click(screen.getByRole("radio", { name: m.composer_public_label() }));
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: m.post_action() }));
-    await waitFor(() => expect(fakeClient.post.create).toHaveBeenCalledTimes(2));
-    expect(fakeClient.post.create.mock.calls[1]?.[0]).toEqual({
+    await waitFor(() => expect(postRest.create).toHaveBeenCalledTimes(2));
+    expect(postRest.create.mock.calls[1]?.[0].body).toEqual({
       content: "A draft",
-      attachments: [],
-      isPrivate: false,
+      isPrivate: "false",
     });
     rejectCreate(new Error("Publication failed"));
     await waitFor(() => expect(trigger).not.toBeDisabled());
@@ -84,7 +83,7 @@ describe("post visibility (issue #350)", () => {
     const store = createStore();
     store.set(composerDraftAtom, "Private account draft");
     store.set(composerPrivacyAtom, false);
-    fakeClient.post.create.mockRejectedValue(new Error("Publication failed"));
+    postRest.create.mockRejectedValue(new Error("Publication failed"));
     await renderWithProviders(<PostComposer />, { store, signedInAs: { isPrivate: true } });
 
     await user.click(
@@ -100,10 +99,9 @@ describe("post visibility (issue #350)", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: m.post_action() }));
     await screen.findByRole("alert");
-    expect(fakeClient.post.create.mock.calls[0]?.[0]).toEqual({
+    expect(postRest.create.mock.calls[0]?.[0].body).toEqual({
       content: "Private account draft",
-      attachments: [],
-      isPrivate: true,
+      isPrivate: "true",
     });
   });
 });

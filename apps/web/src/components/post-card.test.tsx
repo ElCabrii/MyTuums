@@ -6,7 +6,9 @@ import { createStore } from "jotai";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { makeAuthor, makePost } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
-import { installTestOrpc, orpc } from "@/lib/orpc";
+import { installTestOrpc } from "@/lib/orpc";
+import { postListQueryKeyPrefix } from "@/lib/query-definitions";
+import { installPostRest, postRest, resetPostRest } from "@/test/post-rest";
 import { quoteDialogAtom, deletePostDialogAtom, editPostDialogAtom } from "@/atoms/dialog-targets";
 import { shareDialogAtom } from "@/atoms/share-dialog";
 
@@ -21,34 +23,29 @@ import { formatDateTime, formatRelativeTime } from "@/lib/format";
 // transport to toggle this exact post" without a network round trip jsdom
 // has no server to answer.
 const fakeClient = {
-  post: {
-    like: vi.fn(() => Promise.resolve({ postId: "", likeCount: 0, viewerHasLiked: true })),
-    unlike: vi.fn(() => Promise.resolve({ postId: "", likeCount: 0, viewerHasLiked: false })),
-    // A URL-bearing post mounts the link preview card query (issue #260);
-    // answering "no card" keeps those fixtures about the inline link itself.
-    linkCard: vi.fn(() => Promise.resolve({ card: null })),
-    repost: vi.fn(() => Promise.resolve({ postId: "", repostCount: 0, viewerHasReposted: true })),
-    unrepost: vi.fn(() =>
-      Promise.resolve({ postId: "", repostCount: 0, viewerHasReposted: false }),
-    ),
-    bookmark: vi.fn(() =>
-      Promise.resolve({ postId: "", repostCount: 0, viewerHasBookmarked: true }),
-    ),
-    unbookmark: vi.fn(() =>
-      Promise.resolve({ postId: "", repostCount: 0, viewerHasBookmarked: false }),
-    ),
-    list: vi.fn(),
-    thread: vi.fn(),
-  },
   search: { users: vi.fn(), posts: vi.fn() },
   user: { byUsername: vi.fn() },
 };
 
 installTestOrpc(createTanstackQueryUtils(fakeClient));
+installPostRest();
+
+/** The reaction routes answer with the state the click asked for. */
+function answerReactions(): void {
+  postRest.like.mockResolvedValue({ postId: "", likeCount: 0, viewerHasLiked: true });
+  postRest.unlike.mockResolvedValue({ postId: "", likeCount: 0, viewerHasLiked: false });
+  postRest.repost.mockResolvedValue({ postId: "", repostCount: 0, viewerHasReposted: true });
+  postRest.unrepost.mockResolvedValue({ postId: "", repostCount: 0, viewerHasReposted: false });
+  postRest.bookmark.mockResolvedValue({ postId: "", viewerHasBookmarked: true });
+  postRest.unbookmark.mockResolvedValue({ postId: "", viewerHasBookmarked: false });
+  // A URL-bearing post mounts the link preview card query (issue #260);
+  // answering "no card" keeps those fixtures about the inline link itself.
+  postRest.linkCard.mockResolvedValue({ card: null });
+}
 
 /** Seeds the post into the list cache, which is where the like atom reads the current state from. */
 function seedPostCache(queryClient: QueryClient, post: ReturnType<typeof makePost>): void {
-  queryClient.setQueryData(orpc.post.list.key({ input: { limit: 20 } }), {
+  queryClient.setQueryData([...postListQueryKeyPrefix, { limit: 20 }], {
     pages: [{ items: [post], nextCursor: null }],
     pageParams: [undefined],
   });
@@ -57,6 +54,8 @@ function seedPostCache(queryClient: QueryClient, post: ReturnType<typeof makePos
 describe("PostCard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetPostRest();
+    answerReactions();
     // A test that stubs globals for one render (the quoted-video player)
     // unstubbed here so the stub cannot leak into the next test.
     vi.unstubAllGlobals();
@@ -76,7 +75,9 @@ describe("PostCard", () => {
       await user.click(likeButton);
 
       await waitFor(() =>
-        expect(fakeClient.post.unlike).toHaveBeenCalledWith({ postId: post.id }, expect.anything()),
+        expect(postRest.unlike).toHaveBeenCalledWith(
+          expect.objectContaining({ params: { postId: post.id } }),
+        ),
       );
     });
 
@@ -106,9 +107,8 @@ describe("PostCard", () => {
       await user.click(bookmarkButton);
 
       await waitFor(() =>
-        expect(fakeClient.post.unbookmark).toHaveBeenCalledWith(
-          { postId: post.id },
-          expect.anything(),
+        expect(postRest.unbookmark).toHaveBeenCalledWith(
+          expect.objectContaining({ params: { postId: post.id } }),
         ),
       );
     });
@@ -596,9 +596,8 @@ describe("PostCard", () => {
       );
 
       await waitFor(() =>
-        expect(fakeClient.post.unrepost).toHaveBeenCalledWith(
-          { postId: post.id },
-          expect.anything(),
+        expect(postRest.unrepost).toHaveBeenCalledWith(
+          expect.objectContaining({ params: { postId: post.id } }),
         ),
       );
     });
@@ -735,7 +734,7 @@ describe("PostCard", () => {
       // redacted original has null content, hence no first URL, so no
       // `linkCard` probe is ever mounted for it — the card cannot leak what
       // the redaction took away.
-      expect(fakeClient.post.linkCard).not.toHaveBeenCalled();
+      expect(postRest.linkCard).not.toHaveBeenCalled();
     });
 
     it("offers the original author the appeal path from a removed quoted-post stub", async () => {
