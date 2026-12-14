@@ -175,6 +175,8 @@ service worker (caches only visited chunks).
 
 2026-12-12 — Moderation REST routes keep the oRPC gate order and add no `refuseBanned`; the three unpaginated lists (blocks, team, user search) keep `{ items }` with no `nextCursor`; the audit log `details` names its five typed fields (the untyped `messageTargetId` is no longer echoed) — a ban revokes every session so the check could never fire and a banned appellant must still be heard, and a response must not gain a field the contract never carried — rejected: `refuseBanned` on moderation routes, new pagination, echoing untyped `details`.
 
+2026-12-14 — Remove the one-release asset handoff — 0.9.0 is live and the step's live-pin check would block every later production deploy — rejected: re-pinning to the 0.9.0 bundle (no further bundle swap needs it).
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?
