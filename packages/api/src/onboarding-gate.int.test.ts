@@ -1,4 +1,4 @@
-import { api } from "./testing/api.js";
+import { formRequest, restRequest } from "./testing/rest.js";
 import { auth, closeDb } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 
@@ -9,11 +9,11 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   anonContext,
-  contextFor,
   createTestUser,
   freshSessionFor,
   sessionHeaders,
   truncateAll,
+  type TestUser,
 } from "./testing/harness.js";
 
 beforeAll(async () => {
@@ -25,10 +25,13 @@ afterAll(async () => {
   await closeDb();
 });
 
+const createPost = (caller: TestUser) =>
+  restRequest("/api/v1/posts", formRequest({ content: "hello" }), caller);
+
 /**
  * The server half of the onboarding rule (finding 3).
  *
- * `protectedProcedure` refuses a session whose account never claimed a handle
+ * the write routes refuse a session whose account never claimed a handle
  * or declared a date of birth — OAuth/passkey sign-ups land with neither, and
  * the client-side `/welcome` redirect is a courtesy anyone can skip. These
  * tests prove the refusal happens at the procedure boundary, that the legal
@@ -36,11 +39,12 @@ afterAll(async () => {
  * that the one surface an incomplete account must be able to reach — the
  * `/welcome` claim through `auth.api.updateUser` — is untouched by the gate.
  */
-describe("protectedProcedure onboarding gate", () => {
+describe("onboarding gate", () => {
   it("admits a completed account", async () => {
     const author = await createTestUser();
-    const created = await api.post.create(contextFor(author), { content: "hello" });
-    expect(created.content).toBe("hello");
+    const created = await createPost(author);
+    expect(created.status).toBe(200);
+    expect(await created.json()).toMatchObject({ content: "hello" });
   });
 
   it("refuses a session whose account never declared a date of birth", async () => {
@@ -50,9 +54,11 @@ describe("protectedProcedure onboarding gate", () => {
     // a real request would mint a fresh session from the row, so re-fetch it.
     const stale = await freshSessionFor(incomplete);
 
-    await expect(
-      api.post.create(contextFor(stale), { content: "hello" }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN", message: ONBOARDING_REQUIRED_MESSAGE });
+    const refused = await createPost(stale);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({
+      error: { code: "FORBIDDEN", message: ONBOARDING_REQUIRED_MESSAGE },
+    });
   });
 
   it("refuses a session that never claimed a handle", async () => {
@@ -60,9 +66,11 @@ describe("protectedProcedure onboarding gate", () => {
     await anonContext.db.update(user).set({ username: null }).where(eq(user.id, incomplete.id));
     const stale = await freshSessionFor(incomplete);
 
-    await expect(
-      api.post.create(contextFor(stale), { content: "hello" }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN", message: ONBOARDING_REQUIRED_MESSAGE });
+    const refused = await createPost(stale);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({
+      error: { code: "FORBIDDEN", message: ONBOARDING_REQUIRED_MESSAGE },
+    });
   });
 
   it("refuses an under-15 date of birth even when the row bypassed the write hook", async () => {
@@ -76,14 +84,16 @@ describe("protectedProcedure onboarding gate", () => {
       .where(eq(user.id, underage.id));
     const stale = await freshSessionFor(underage);
 
-    await expect(
-      api.post.create(contextFor(stale), { content: "hello" }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN", message: ONBOARDING_REQUIRED_MESSAGE });
+    const refused = await createPost(stale);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({
+      error: { code: "FORBIDDEN", message: ONBOARDING_REQUIRED_MESSAGE },
+    });
   });
 
   it("lets an incomplete account finish onboarding and immediately pass the gate", async () => {
     // The `/welcome` claim runs through `authClient.updateUser`, which is
-    // outside oRPC — so it must remain reachable to exactly the sessions the
+    // outside the gated routes — so it must remain reachable to exactly the sessions the
     // gate refuses. Claim both missing fields, re-fetch the session, and the
     // same RPC that was forbidden now succeeds.
     const incomplete = await createTestUser();
@@ -101,7 +111,8 @@ describe("protectedProcedure onboarding gate", () => {
     });
 
     const completed = await freshSessionFor(incomplete);
-    const created = await api.post.create(contextFor(completed), { content: "hello" });
-    expect(created.content).toBe("hello");
+    const created = await createPost(completed);
+    expect(created.status).toBe(200);
+    expect(await created.json()).toMatchObject({ content: "hello" });
   });
 });
