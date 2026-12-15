@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { ApiServices, Context, SessionUser } from "../context.js";
 import { AppError } from "../errors.js";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "../maintenance.js";
-import { containsNul } from "../procedures.js";
+import { containsNul } from "../input-guards.js";
 import type { RateLimitPolicy } from "../rate-limit.js";
 import { roleAtLeast, type UserRole } from "../roles.js";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "./csrf.js";
