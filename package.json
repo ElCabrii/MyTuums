@@ -19,6 +19,7 @@
     "docs:check": "tsx scripts/check-docs.ts",
     "verify:fast": "pnpm build && pnpm lint && pnpm typecheck && pnpm format:check && pnpm docs:check && pnpm test:fast && pnpm --filter @my-tuums/db db:check && pnpm test:native-openapi",
     "verify": "pnpm build && pnpm lint && pnpm typecheck && pnpm format:check && pnpm docs:check && pnpm test:unit && pnpm --filter @my-tuums/db db:check && pnpm db:test:setup && pnpm test:integration && pnpm openapi:check && pnpm test:native-openapi",
+    "verify:ci": "pnpm build && pnpm lint && pnpm typecheck && pnpm format:check && pnpm docs:check && pnpm test:unit && pnpm --filter @my-tuums/db db:check && pnpm openapi:check && pnpm test:native-openapi",
     "verify:full": "pnpm verify && pnpm test:e2e",
     "test": "turbo run test",
     "test:unit": "turbo run test:unit --concurrency=1",
