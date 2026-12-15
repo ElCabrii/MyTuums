@@ -10,7 +10,7 @@ import { renderWithProviders } from "@/test/render";
 import { ProfileLayout } from "@/components/profile-layout";
 import { m } from "@/paraglide/messages.js";
 import { installModerationRest, moderationApi } from "@/test/moderation-rest";
-import type { Profile } from "@/lib/orpc";
+import type { Profile } from "@/lib/api-types";
 
 // Profiles, the favorites rail, the follow lists and the moderation actions are
 // REST: profile URLs answer with the test's own mock, every list with an empty

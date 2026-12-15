@@ -15,7 +15,7 @@ one they skip.
 | **PR**        | `pnpm verify`      | Docker, local workerd/Postgres/R2                            | before you call the work done                             |
 | **full**      | `pnpm verify:full` | `verify`'s needs plus Chromium                               | before a release, or when a change crosses the browser    |
 
-`pnpm verify` is byte-for-byte what CI's `Verify` job runs. Narrower still
+CI's `Verify` job runs `pnpm verify:ci`, which is `pnpm verify` without the Postgres suites; the `Postgres suites` job runs those, so together they cover `pnpm verify`. Narrower still
 while iterating: `pnpm --filter @my-tuums/web exec vitest run src/atoms/like.test.ts`.
 
 `verify:fast` runs builds, static checks, migration metadata checks and

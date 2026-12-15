@@ -58,9 +58,9 @@ to the owning context.
   the compiler API. Do not collapse them until those tools support the
   TypeScript 7 API.
 - **One origin in production.** The server serves the built SPA, because
-  `apps/web/src/lib/orpc.ts` resolves `/rpc` against `window.location.origin`
+  `apps/web/src/api/rest-client.ts` resolves requests against `window.location.origin`
   and uploaded images are stored as relative `/media/` paths. Split them
-  across origins and RPC and every image break together.
+  across origins and the API calls and every image break together.
 - **The signed-out allowlist has exactly one definition.**
   `packages/api/src/constants.ts` owns `SIGNED_OUT_PATHS` (exact paths) and
   the `/post/` and `/games/` prefix rules behind `isSignedOutPath`; the server's page gate

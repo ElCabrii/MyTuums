@@ -3,10 +3,8 @@ import { setTestSession } from "@/test/auth-fixture";
 import { renderWithProviders } from "@/test/render";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { Header } from "@/components/header";
 import { authClient } from "@/lib/auth-client";
-import { installTestOrpc } from "@/lib/orpc";
 import { createTestQueryClient } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";
 import { installTestRestFetch } from "@/api/rest-client";
@@ -19,8 +17,7 @@ import { m } from "@/paraglide/messages.js";
  * `e2e/tests/specs/welcome.spec.ts` pins on the live stack.
  */
 
-// The header's unread badge is REST now (plan 005 step 3); the oRPC fake
-// below keeps the messages count — still oRPC — off the network.
+// The header's unread badge is REST: the seam below answers it off the network.
 const unreadCountCalls: string[] = [];
 installTestRestFetch((url: string) => {
   if (url === "/api/v1/notifications/unread-count") {
@@ -29,14 +26,6 @@ installTestRestFetch((url: string) => {
   }
   throw new Error(`Unexpected request ${url}`);
 });
-
-const fakeClient = {
-  message: {
-    unreadCount: vi.fn(),
-  },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 
 const signedOutSession = {
   data: null,

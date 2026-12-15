@@ -2,25 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { makeAuthor, makePost } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
-import { installTestOrpc } from "@/lib/orpc";
 import { shareDialogAtom } from "@/atoms/share-dialog";
 import { ShareDialog } from "@/components/share-dialog";
 import { SITE_ORIGIN } from "@/lib/document-head";
 import { m } from "@/paraglide/messages.js";
-
-// The dialog itself runs no queries and no mutations, but the module graph
-// reaches `lib/orpc`'s real client (ProfileLink → router, the session atoms
-// `renderWithProviders` mounts), and this suite's `user.click`s go dead
-// without the test client swapped in — the same module-level convention
-// every other dialog suite follows (see delete-post-dialog.test.tsx).
-const fakeClient = {
-  search: { posts: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 
 /**
  * jsdom ships no writable clipboard, so `defineProperty` is the only way to

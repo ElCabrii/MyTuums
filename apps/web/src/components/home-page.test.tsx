@@ -16,15 +16,8 @@ import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { HomePage } from "@/components/home-page";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
 import { installPostRest, postListReads, postRest } from "@/test/post-rest";
 
-const fakeClient = {
-  video: { pending: vi.fn().mockResolvedValue([]), cancel: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 installPostRest();
 
 beforeEach(() => {

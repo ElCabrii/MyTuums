@@ -21,7 +21,7 @@ import {
   messagesUnreadQueryOptions,
 } from "@/lib/query-definitions";
 import type { SendMessage200 } from "@/api/generated/model";
-import type { ConversationItem, MessageItem } from "@/lib/orpc";
+import type { ConversationItem, MessageItem } from "@/lib/api-types";
 
 // The message calls are REST (plan 005 area 6): the transport seam answers
 // the generated operations, so each mock sees the real method, path and body.

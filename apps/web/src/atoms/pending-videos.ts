@@ -7,7 +7,7 @@ import {
   listPendingVideos,
 } from "@/api/generated/api";
 import type { ListPendingVideos200 } from "@/api/generated/model";
-import { retryUnlessClientError } from "@/lib/orpc";
+import { retryUnlessClientError } from "@/lib/api-types";
 import {
   notificationUnreadCountQueryKeyPrefix,
   notificationsQueryKeyPrefix,

@@ -81,7 +81,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { reasonBadgeVariant, reasonLabel, roleLabel } from "@/components/moderation/labels";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatDateTime, formatJoinDate, formatRelativeTime } from "@/lib/format";
-import type { ModerationCaseDetail } from "@/lib/orpc";
+import type { ModerationCaseDetail } from "@/lib/api-types";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";

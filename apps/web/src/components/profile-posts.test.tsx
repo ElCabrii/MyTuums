@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
@@ -9,17 +9,8 @@ import { ProfilePosts } from "@/components/profile-posts";
 import { sessionAtom } from "@/atoms/session";
 import { setTestSession, signedInSession } from "@/test/auth-fixture";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
 import { installPostRest, postListReads } from "@/test/post-rest";
 
-const fakeClient = {
-  video: { pending: vi.fn().mockResolvedValue([]), cancel: vi.fn() },
-  user: { byUsername: vi.fn() },
-  search: { typeahead: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 installPostRest();
 
 /**

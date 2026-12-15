@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SearchTypeahead, SearchUser } from "@/lib/orpc";
+import type { SearchTypeahead, SearchUser } from "@/lib/api-types";
 import { nextHighlight, suggestionRows } from "@/lib/search-suggestions";
 
 function makeUser(overrides: Partial<SearchUser> & { id: string }): SearchUser {

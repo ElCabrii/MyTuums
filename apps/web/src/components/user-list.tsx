@@ -6,7 +6,7 @@ import { FollowButton } from "@/components/follow-button";
 import { PaginatedState } from "@/components/paginated-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { userListAtom, type FollowDirection } from "@/atoms/user-list";
-import type { SearchUser, UserSummary } from "@/lib/orpc";
+import type { SearchUser, UserSummary } from "@/lib/api-types";
 import type { RankingSuggestion } from "@/lib/ranking";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";

@@ -220,7 +220,7 @@ describe("post page and thread date hydration", () => {
     expect(hydrated.items[1]?.editedAt).toBeNull();
     expect(hydrated.items[1]?.repostedBy).toBeNull();
     expect(hydrated.nextCursor).toBe("next");
-    const branch = "continuations" in hydrated ? hydrated.continuations[0]?.items[0] : undefined;
+    const branch = hydrated.continuations?.[0]?.items[0];
     expect(branch?.createdAt).toBeInstanceOf(Date);
   });
 

@@ -9,7 +9,7 @@ import {
   VIDEO_MAX_BYTES,
   VIDEO_MAX_DURATION_SECONDS,
 } from "@my-tuums/api/constants";
-import type { SearchTypeahead } from "@/lib/orpc";
+import type { SearchTypeahead } from "@/lib/api-types";
 import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
 import type { VideoPreflightVerdict } from "@/lib/video-preflight";
 import { makeUserSummary } from "@/test/factories";
