@@ -10,7 +10,7 @@ import { store } from "@/lib/store";
 import { protectedProductReadyAtom, publicReadReadyAtom } from "@/atoms/query-readiness";
 import { deleteApiV1MeFavoriteGamesSlug, putApiV1MeFavoriteGamesSlug } from "@/api/generated/api";
 import type { PutApiV1MeFavoriteGamesSlug200 } from "@/api/generated/model";
-import { type GamePageData } from "@/lib/orpc";
+import { type GamePageData } from "@/lib/api-types";
 import {
   gameFavoritesQueryOptions,
   gameListQueryKeyPrefix,

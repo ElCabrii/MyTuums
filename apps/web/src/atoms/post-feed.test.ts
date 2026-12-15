@@ -4,7 +4,7 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 import { RANK_SNAPSHOT_INVALID_MESSAGE } from "@my-tuums/api/constants";
 import { RestApiError } from "@/api/rest-client";
-import type { PostListPage } from "@/lib/orpc";
+import type { PostListPage } from "@/lib/api-types";
 import { installPostRest, postRest, resetPostRest } from "@/test/post-rest";
 
 // The post routes are REST (plan 005 area 4): the transport seam answers the
@@ -537,9 +537,7 @@ describe("post-list routes", () => {
       query: { limit: "20" },
     });
     const page = store.get(replies).data?.pages[0];
-    expect(page && "continuations" in page && page.continuations[0]?.items[0]?.content).toBe(
-      "branch",
-    );
+    expect(page?.continuations?.[0]?.items[0]?.content).toBe("branch");
     for (const stop of unsubscribe) stop();
   });
 });

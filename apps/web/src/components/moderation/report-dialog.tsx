@@ -20,7 +20,7 @@ import {
 import { reasonLabel } from "@/components/moderation/labels";
 import { MessageAttachments } from "@/components/message-attachments";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
-import type { MessageAttachment, Post } from "@/lib/orpc";
+import type { MessageAttachment, Post } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
 /**

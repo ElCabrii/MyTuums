@@ -197,7 +197,7 @@ select translate(casefold(public.unaccent('public.unaccent'::regdictionary, valu
 
 Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position(public.mytuums_search_fold($1) in public.mytuums_search_fold(column)) > 0` is the only search predicate. Never build a `LIKE` pattern from visitor text.
 
-**Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`. `games.equivalence.test.ts` runs one fixture through both implementations and compares whole pages.
+**Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`.
 
 ## Copying the data
 

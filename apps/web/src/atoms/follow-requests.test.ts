@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
-import type { PostListPage } from "@/lib/orpc";
+import type { PostListPage } from "@/lib/api-types";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { installTestRestFetch } from "@/api/rest-client";
 

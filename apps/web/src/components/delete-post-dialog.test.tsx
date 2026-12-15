@@ -7,16 +7,9 @@ import { deletePostDialogAtom } from "@/atoms/dialog-targets";
 import { renderWithProviders } from "@/test/render";
 import { DeletePostDialog } from "@/components/delete-post-dialog";
 import { m } from "@/paraglide/messages.js";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
 import { installPostRest, postRest } from "@/test/post-rest";
 
-const fakeClient = {
-  search: { posts: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 installPostRest();
 
 beforeEach(() => {

@@ -12,7 +12,7 @@ import {
   type TeamMember,
   type Thread,
   type UserSummary,
-} from "@/lib/orpc";
+} from "@/lib/api-types";
 import type { RankingMetadata, RankingSuggestion } from "@/lib/ranking";
 
 /**

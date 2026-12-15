@@ -6,7 +6,7 @@ import { videoDraftAtomFamily } from "@/atoms/video-upload";
 import { useState, type ReactElement } from "react";
 
 import { installTestRestFetch } from "@/api/rest-client";
-import type { MessageItem } from "@/lib/orpc";
+import type { MessageItem } from "@/lib/api-types";
 import { messageThreadQueryOptions } from "@/lib/query-definitions";
 import { clearMessageDrafts } from "@/atoms/messages";
 import { reportDialogAtom } from "@/atoms/dialog-targets";

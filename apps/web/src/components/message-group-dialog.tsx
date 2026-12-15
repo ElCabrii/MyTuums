@@ -18,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { ConversationItem, SearchTypeahead } from "@/lib/orpc";
+import type { ConversationItem, SearchTypeahead } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
 type Person = SearchTypeahead["users"][number];

@@ -34,7 +34,7 @@ import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
-import type { ModerationCase } from "@/lib/orpc";
+import type { ModerationCase } from "@/lib/api-types";
 
 /**
  * The moderation queue — one row per open case, newest report first, with an

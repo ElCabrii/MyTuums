@@ -1,4 +1,4 @@
-import type { ConversationItem } from "@/lib/orpc";
+import type { ConversationItem } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
 /** The inbox and request list use the same media-only and tombstone labels. */

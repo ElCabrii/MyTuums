@@ -95,7 +95,7 @@ the owner's call (STOP gate below).
 
 ### Step 3: Apply the owner's decision 3
 
-(a) needs nothing beyond Steps 1–2 (copy and date). (b): set `LEGAL_VERSION` in `packages/auth/src/rules.ts` and the expectation in `packages/api/src/account-rules.test.ts:345` to the new date; plan 003 must be merged first, because `packages/api/src/moderation.random.d1.json` records the old version and its replay suite would fail. (c): STOP and report — a notice or email is outside this plan.
+(a) needs nothing beyond Steps 1–2 (copy and date). (b): set `LEGAL_VERSION` in `packages/auth/src/rules.ts` and the expectation in `packages/api/src/account-rules.test.ts:345` to the new date; plan 003 must be merged first, because the moderation.random D1 fixture (deleted by 003) records the old version and its replay suite would fail. (c): STOP and report — a notice or email is outside this plan.
 
 **Verify**: `pnpm --filter @my-tuums/web paraglide && pnpm --filter @my-tuums/web typecheck && pnpm --filter @my-tuums/web test:unit` → all pass; `pnpm format:check` → clean.
 

@@ -25,8 +25,9 @@ gates and the operator fallback are in
 
 ## Change map
 
-- Add repository-wide checks to `../package.json`'s `verify` script.
-- Keep `verify:fast` and `verify` aligned on their shared checks; `verify:fast`
+- Add repository-wide checks to `../package.json`'s `verify` script, and to
+  `verify:ci` unless they need Postgres.
+- Keep `verify:fast`, `verify:ci` and `verify` aligned on their shared checks; `verify:fast`
   swaps the heavy suites for `test:fast` (composition in
   [TESTING_STRATEGY.md](../TESTING_STRATEGY.md#verification-levels)).
 - Change browser setup in the `e2e` job and `../e2e/CONTEXT.md` together.
@@ -39,7 +40,8 @@ gates and the operator fallback are in
 
 - Every action is pinned to a full commit SHA. Checkout uses
   `persist-credentials: false`; CI needs only `contents: read` and `checks: read`.
-- `Verify` runs exactly `pnpm verify`, including Worker artifact and native
+- `Verify` runs `pnpm verify:ci` (`pnpm verify` minus the Postgres suites, which
+  the `Postgres suites` job owns), including Worker artifact and native
   Workflow checks. Builds precede lint/typecheck because Vite generates sources.
 - Branch filters select the two workflows. Do not replace these filters with
   skipped jobs sharing the required check names: a newer skipped result on the

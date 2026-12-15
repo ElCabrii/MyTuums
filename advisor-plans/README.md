@@ -12,13 +12,13 @@ would have blocked every later production deploy, was removed in PR #475.
 
 ## Execution order & status
 
-| Plan                                                     | Title                                                                    | Priority | Effort | Depends on                  | Status |
-| -------------------------------------------------------- | ------------------------------------------------------------------------ | -------- | ------ | --------------------------- | ------ |
-| [001](001-ci-run-postgres-suites-once.md)                | Run the Postgres suites once per `main` CI run                           | P1       | S      | —                           | TODO   |
-| [002](002-privacy-policy-name-the-database-processor.md) | Privacy policy and legal notice name the real database and its processor | P1       | S      | owner decisions in the plan | TODO   |
-| [003](003-delete-d1-replay-suites.md)                    | Delete the frozen D1 replay suites and their 25 MB of fixtures           | P2       | S      | —                           | TODO   |
-| [004](004-web-drop-orpc-client.md)                       | Remove the dead oRPC client from the web app; REST-derived post types    | P2       | M      | —                           | TODO   |
-| [005](005-retire-the-rpc-bridge.md)                      | Retire the `/rpc` bridge and the oRPC layer (two PRs)                    | P3       | L      | 004; not before 2026-12-28  | TODO   |
+| Plan                                                     | Title                                                                    | Priority | Effort | Depends on                  | Status      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------ | -------- | ------ | --------------------------- | ----------- |
+| [001](001-ci-run-postgres-suites-once.md)                | Run the Postgres suites once per `main` CI run                           | P1       | S      | —                           | DONE (#477) |
+| [002](002-privacy-policy-name-the-database-processor.md) | Privacy policy and legal notice name the real database and its processor | P1       | S      | owner decisions in the plan | DONE (#478) |
+| [003](003-delete-d1-replay-suites.md)                    | Delete the frozen D1 replay suites and their 25 MB of fixtures           | P2       | S      | —                           | DONE (#481) |
+| [004](004-web-drop-orpc-client.md)                       | Remove the dead oRPC client from the web app; REST-derived post types    | P2       | M      | —                           | DONE (#479) |
+| [005](005-retire-the-rpc-bridge.md)                      | Retire the `/rpc` bridge and the oRPC layer (two PRs)                    | P3       | L      | 004; not before 2026-12-28  | TODO        |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 

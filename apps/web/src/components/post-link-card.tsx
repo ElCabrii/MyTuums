@@ -1,6 +1,6 @@
 import { useAtomValue } from "jotai";
 import { linkCardAtom } from "@/atoms/link-card";
-import type { LinkCard } from "@/lib/orpc";
+import type { LinkCard } from "@/lib/api-types";
 
 /**
  * The link preview card for a post's first URL (issue #260): domain, title,

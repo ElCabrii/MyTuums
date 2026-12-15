@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 
-const fakeClient = {
-  video: { pending: vi.fn().mockResolvedValue([]), cancel: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 installPostRest();
 
 import { postListQueryKeyPrefix, threadQueryKeyPrefix } from "@/lib/query-definitions";
@@ -19,8 +14,6 @@ import {
 // store the draft-clearing side effect is observable on.
 import { store as singletonStore } from "@/lib/store";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { installTestOrpc } from "@/lib/orpc";
 import { installPostRest, postRest } from "@/test/post-rest";
 import { installInMemoryStorage } from "@/test/memory-storage";
 

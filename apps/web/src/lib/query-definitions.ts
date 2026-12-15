@@ -16,7 +16,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
-import { retryUnlessClientError, type PostListPage } from "@/lib/orpc";
+import { retryUnlessClientError, type PostListPage } from "@/lib/api-types";
 import { z } from "zod";
 import { RestApiError } from "@/api/rest-client";
 import {
