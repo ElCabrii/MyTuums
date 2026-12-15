@@ -68,7 +68,7 @@ export type Thread = Omit<GetPostThread200, "post" | "ancestors"> & {
   post: Post;
   ancestors: Post[];
 };
-export type LinkCard = GetLinkCard200Card;
+export type LinkCard = NonNullable<GetLinkCard200Card>;
 
 /**
  * The one place REST's ISO date text becomes `Date` (plan 005 step 3). Wire
@@ -360,7 +360,7 @@ export function hydrateOptionalDate(iso: string | null): Date | null {
 /** The minimal account card every moderation payload embeds. */
 type UserCard = NonNullable<ListModerationActions200ItemsItemActor>;
 
-/** `Post["attachments"]`, which the contract's nullable `video.duration` widens. */
+/** The attachment rows every post projection carries. */
 type Attachments = Post["attachments"];
 
 type EditEntry = { content: string; createdAt: Date };
