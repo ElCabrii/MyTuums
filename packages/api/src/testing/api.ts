@@ -104,6 +104,7 @@ function member(context: Context) {
 
 function actor(context: Context) {
   const user = caller(context);
+  // SAFETY: the admin plugin writes one of USER_ROLES; only a row inserted outside it holds NULL.
   return { actorId: user.id, actorRole: (user.role ?? "user") as UserRole };
 }
 

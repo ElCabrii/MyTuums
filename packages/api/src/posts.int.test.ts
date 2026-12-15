@@ -2,6 +2,7 @@ import { api } from "./testing/api.js";
 import { closeDb, db } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
 
 import { post, postAttachment, postEdit, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -219,11 +220,9 @@ describe("post.create", () => {
       author,
     );
     expect(response.status).toBe(200);
-    const created = (await response.json()) as {
-      id: string;
-      content: string;
-      attachments: unknown[];
-    };
+    const created = z
+      .object({ id: z.string(), content: z.string(), attachments: z.array(z.unknown()) })
+      .parse(await response.json());
 
     // Whitespace is not persisted as fake content — the column reads "".
     expect(created.content).toBe("");
@@ -1369,7 +1368,7 @@ describe("post.list", () => {
       viewer,
     );
     expect(accepted.status).toBe(200);
-    const page = (await accepted.json()) as { items: unknown[] };
+    const page = z.object({ items: z.array(z.unknown()) }).parse(await accepted.json());
     expect(page.items.length).toBeLessThanOrEqual(POST_PAGE_SIZE_MAX);
   });
 });

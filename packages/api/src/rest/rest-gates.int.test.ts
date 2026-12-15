@@ -1,6 +1,7 @@
 import { LEGAL_CONSENT_REQUIRED_MESSAGE, ONBOARDING_REQUIRED_MESSAGE } from "@my-tuums/auth/rules";
 import { post, user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createRateLimiter, RATE_LIMITS } from "../rate-limit.js";
@@ -104,9 +105,14 @@ describe("rate limiting", () => {
 
     const refused = await publish("one too many", alice, limiter);
     expect(refused.status).toBe(429);
-    const body = (await refused.json()) as {
-      error: { code: string; details: { retryAfterSeconds: number } };
-    };
+    const body = z
+      .object({
+        error: z.object({
+          code: z.string(),
+          details: z.object({ retryAfterSeconds: z.number() }),
+        }),
+      })
+      .parse(await refused.json());
     expect(body.error.code).toBe("TOO_MANY_REQUESTS");
     expect(body.error.details.retryAfterSeconds).toBeGreaterThan(0);
 

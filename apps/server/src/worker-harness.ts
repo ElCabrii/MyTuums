@@ -156,15 +156,10 @@ export async function createPgWorker(
       return runtime.dispatchFetch(`https://mytuums.com${path}`, init);
     },
     /** A multipart request as a browser sends it: a Request sets the boundary, dispatch gets its bytes. */
-    async fetchForm(
-      path: string,
-      headers: Record<string, string>,
-      body: FormData,
-      method = "POST",
-    ) {
-      const request = new Request(`https://mytuums.com${path}`, { method, headers, body });
+    async fetchForm(path: string, headers: Record<string, string>, body: FormData) {
+      const request = new Request(`https://mytuums.com${path}`, { method: "POST", headers, body });
       return runtime.dispatchFetch(`https://mytuums.com${path}`, {
-        method,
+        method: "POST",
         headers: Object.fromEntries(request.headers),
         body: new Uint8Array(await request.arrayBuffer()),
       });

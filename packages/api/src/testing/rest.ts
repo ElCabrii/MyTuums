@@ -51,8 +51,10 @@ export function restRequest(
   );
 }
 
+type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
+
 /** A JSON body for `restRequest`. */
-export function jsonRequest(method: string, body: unknown): RequestInit {
+export function jsonRequest(method: string, body: Json): RequestInit {
   return { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
 }
 
