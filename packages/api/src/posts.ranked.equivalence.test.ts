@@ -352,7 +352,7 @@ afterAll(async () => {
 
 type Observed = ObservedRankEntry[];
 
-/** The ORPC code behind a refusal; these fixtures reject only with ORPCError. */
+/** The error code behind a refusal; these fixtures reject only with AppError. */
 function errorCode(result: PromiseRejectedResult | Json): string | undefined {
   // SAFETY: refusals carry an oRPC `code`; the fixture stores the same shape as JSON.
   const reason = (result as { reason?: unknown }).reason ?? result;

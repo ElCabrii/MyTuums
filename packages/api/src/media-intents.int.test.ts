@@ -1,4 +1,4 @@
-import { call } from "@orpc/server";
+import { api } from "./testing/api.js";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { mediaIntent, user, post, postAttachment, linkCard } from "@my-tuums/db/schema";
@@ -21,7 +21,6 @@ import { reconcileMedia } from "./reconcile-media.js";
 
 import type { Context } from "./context.js";
 import { deletePost } from "./post-mutations.js";
-import { appRouter } from "./router.js";
 import { followUser } from "./follow-lifecycle.js";
 
 beforeEach(truncateAll);
@@ -276,18 +275,12 @@ it("the daily inventory keeps every committed media object and deletes only orph
   // 3. A message image and a voice note, through the real procedure.
   const recipient = await createTestUser();
   await followUser(recipient.context.db, recipient.id, owner.id);
-  await call(
-    appRouter.message.send,
-    {
+  await api.message.send(contextFor(owner), {
       recipientId: recipient.id,
       body: "photo",
       images: [new File([png], "a.png", { type: "image/png" })],
-    },
-    { context: contextFor(owner) },
-  );
-  await call(
-    appRouter.message.send,
-    {
+    });
+  await api.message.send(contextFor(owner), {
       recipientId: recipient.id,
       body: "listen",
       voice: new File(
@@ -296,9 +289,7 @@ it("the daily inventory keeps every committed media object and deletes only orph
         { type: "audio/webm" },
       ),
       voiceDurationMs: 4200,
-    },
-    { context: contextFor(owner) },
-  );
+    });
 
   // 4. A committed link-card image.
   const cardKey = `link-cards/${crypto.randomUUID()}.png`;

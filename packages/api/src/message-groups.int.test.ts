@@ -1,8 +1,7 @@
-import { call } from "@orpc/server";
+import { api } from "./testing/api.js";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { conversationParticipant, messageAttachment, user, userBlock } from "@my-tuums/db/schema";
-import { appRouter } from "./router.js";
 import { canViewMessageMedia } from "./message-media.js";
 import {
   contextFor,
@@ -22,43 +21,35 @@ it("invitations expose metadata only; joining restores full history and keeps on
   const a = contextFor(await createTestUser());
   const b = contextFor(await createTestUser());
   const c = contextFor(await createTestUser());
-  const { conversationId } = await call(
-    appRouter.message.createGroup,
-    { name: "Friends", recipientIds: [b.session!.user.id, c.session!.user.id] },
-    { context: a },
-  );
-  const old = await call(
-    appRouter.message.send,
-    { conversationId, body: "Before you joined" },
-    { context: a },
-  );
-  const requests = await call(appRouter.message.requests, {}, { context: b });
+  const { conversationId } = await api.message.createGroup(a, { name: "Friends", recipientIds: [b.session!.user.id, c.session!.user.id] });
+  const old = await api.message.send(a, { conversationId, body: "Before you joined" });
+  const requests = await api.message.requests(b);
   expect(requests.items[0]).toMatchObject({
     conversationId,
     lastMessage: null,
     group: { name: "Friends" },
   });
-  expect(await call(appRouter.message.unreadCount, {}, { context: b })).toEqual({
+  expect(await api.message.unreadCount(b)).toEqual({
     unreadCount: 0,
     requestCount: 1,
   });
   await expect(
-    call(appRouter.message.thread, { conversationId }, { context: b }),
+    api.message.thread(b, { conversationId }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(
-    call(appRouter.message.send, { conversationId, body: "Bypass join" }, { context: b }),
+    api.message.send(b, { conversationId, body: "Bypass join" }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(
-    call(appRouter.message.accept, { conversationId }, { context: b }),
+    api.message.accept(b, { conversationId }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  await call(appRouter.message.join, { conversationId }, { context: b });
-  await call(appRouter.message.join, { conversationId }, { context: c });
+  await api.message.join(b, { conversationId });
+  await api.message.join(c, { conversationId });
   expect(
-    (await call(appRouter.message.thread, { conversationId }, { context: b })).items[0].id,
+    (await api.message.thread(b, { conversationId })).items[0].id,
   ).toBe(old.id);
-  expect((await call(appRouter.message.conversations, {}, { context: b })).items).toHaveLength(1);
-  await call(appRouter.message.send, { conversationId, body: "Hello all" }, { context: c });
-  expect((await call(appRouter.message.unreadCount, {}, { context: b })).unreadCount).toBe(1);
+  expect((await api.message.conversations(b)).items).toHaveLength(1);
+  await api.message.send(c, { conversationId, body: "Hello all" });
+  expect((await api.message.unreadCount(b)).unreadCount).toBe(1);
   expect(
     new Set(
       recordedMessageEvents
@@ -79,40 +70,32 @@ it("a blocked member requires explicit confirmation in either direction; shared 
   await a.db
     .insert(userBlock)
     .values({ blockerId: a.session!.user.id, blockedId: b.session!.user.id });
-  const { conversationId } = await call(
-    appRouter.message.createGroup,
-    { name: "Shared space", recipientIds: [b.session!.user.id] },
-    { context: a },
-  );
-  expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(0);
-  expect(await call(appRouter.message.join, { conversationId }, { context: b })).toMatchObject({
+  const { conversationId } = await api.message.createGroup(a, { name: "Shared space", recipientIds: [b.session!.user.id] });
+  expect((await api.message.requests(b)).items).toHaveLength(0);
+  expect(await api.message.join(b, { conversationId })).toMatchObject({
     requiresConfirmation: true,
   });
   await expect(
-    call(appRouter.message.thread, { conversationId }, { context: b }),
+    api.message.thread(b, { conversationId }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  await call(appRouter.message.join, { conversationId, confirmBlocked: true }, { context: b });
-  await call(appRouter.message.send, { conversationId, body: "Group only" }, { context: b });
+  await api.message.join(b, { conversationId, confirmBlocked: true });
+  await api.message.send(b, { conversationId, body: "Group only" });
   expect(
-    (await call(appRouter.message.thread, { conversationId }, { context: a })).items[0].body,
+    (await api.message.thread(a, { conversationId })).items[0].body,
   ).toBe("Group only");
   await expect(
-    call(appRouter.message.send, { recipientId: a.session!.user.id, body: "DM" }, { context: b }),
+    api.message.send(b, { recipientId: a.session!.user.id, body: "DM" }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
 });
 
 it("the last member leaving retires the group's pending invitations from requests", async () => {
   const a = contextFor(await createTestUser());
   const b = contextFor(await createTestUser());
-  const { conversationId } = await call(
-    appRouter.message.createGroup,
-    { name: "Short lived", recipientIds: [b.session!.user.id] },
-    { context: a },
-  );
-  expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(1);
-  await call(appRouter.message.leaveGroup, { conversationId }, { context: a });
-  expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(0);
-  expect(await call(appRouter.message.unreadCount, {}, { context: b })).toEqual({
+  const { conversationId } = await api.message.createGroup(a, { name: "Short lived", recipientIds: [b.session!.user.id] });
+  expect((await api.message.requests(b)).items).toHaveLength(1);
+  await api.message.leaveGroup(a, { conversationId });
+  expect((await api.message.requests(b)).items).toHaveLength(0);
+  expect(await api.message.unreadCount(b)).toEqual({
     unreadCount: 0,
     requestCount: 0,
   });
@@ -126,13 +109,9 @@ it("an invitation from a blocked inviter is hidden from the invitee, whichever s
       ? [b.session!.user.id, a.session!.user.id]
       : [a.session!.user.id, b.session!.user.id];
     await a.db.insert(userBlock).values({ blockerId, blockedId });
-    await call(
-      appRouter.message.createGroup,
-      { name: "Hidden invite", recipientIds: [b.session!.user.id] },
-      { context: a },
-    );
-    expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(0);
-    expect(await call(appRouter.message.unreadCount, {}, { context: b })).toEqual({
+    await api.message.createGroup(a, { name: "Hidden invite", recipientIds: [b.session!.user.id] });
+    expect((await api.message.requests(b)).items).toHaveLength(0);
+    expect(await api.message.unreadCount(b)).toEqual({
       unreadCount: 0,
       requestCount: 0,
     });
@@ -146,19 +125,11 @@ it("an invitation from an unblocked member still shows when another member is bl
   await b.db
     .insert(userBlock)
     .values({ blockerId: b.session!.user.id, blockedId: c.session!.user.id });
-  const { conversationId } = await call(
-    appRouter.message.createGroup,
-    { name: "Mixed", recipientIds: [c.session!.user.id] },
-    { context: a },
-  );
-  await call(appRouter.message.join, { conversationId }, { context: c });
-  await call(
-    appRouter.message.invite,
-    { conversationId, userId: b.session!.user.id },
-    { context: a },
-  );
-  expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(1);
-  expect(await call(appRouter.message.join, { conversationId }, { context: b })).toMatchObject({
+  const { conversationId } = await api.message.createGroup(a, { name: "Mixed", recipientIds: [c.session!.user.id] });
+  await api.message.join(c, { conversationId });
+  await api.message.invite(a, { conversationId, userId: b.session!.user.id });
+  expect((await api.message.requests(b)).items).toHaveLength(1);
+  expect(await api.message.join(b, { conversationId })).toMatchObject({
     requiresConfirmation: true,
   });
 });
@@ -166,17 +137,9 @@ it("an invitation from an unblocked member still shows when another member is bl
 it("any member can rename and remove the creator; removal revokes text/media/report access and reinvitation restores all history", async () => {
   const a = contextFor(await createTestUser());
   const b = contextFor(await createTestUser());
-  const { conversationId } = await call(
-    appRouter.message.createGroup,
-    { name: "Original", recipientIds: [b.session!.user.id] },
-    { context: a },
-  );
-  await call(appRouter.message.join, { conversationId }, { context: b });
-  const sent = await call(
-    appRouter.message.send,
-    { conversationId, body: "Keep history" },
-    { context: b },
-  );
+  const { conversationId } = await api.message.createGroup(a, { name: "Original", recipientIds: [b.session!.user.id] });
+  await api.message.join(b, { conversationId });
+  const sent = await api.message.send(b, { conversationId, body: "Keep history" });
   const key = `messages/${sent.id}/photo.png`;
   await a.db.insert(messageAttachment).values({
     id: crypto.randomUUID(),
@@ -187,39 +150,27 @@ it("any member can rename and remove the creator; removal revokes text/media/rep
     byteSize: 10,
   });
   expect(await canViewMessageMedia(a.db, key, a.session!.user.id)).toBe(true);
-  await call(appRouter.message.renameGroup, { conversationId, name: "Renamed" }, { context: b });
-  await call(
-    appRouter.message.removeMember,
-    { conversationId, userId: a.session!.user.id },
-    { context: b },
-  );
-  expect((await call(appRouter.message.conversations, {}, { context: a })).items).toHaveLength(0);
+  await api.message.renameGroup(b, { conversationId, name: "Renamed" });
+  await api.message.removeMember(b, { conversationId, userId: a.session!.user.id });
+  expect((await api.message.conversations(a)).items).toHaveLength(0);
   expect(await canViewMessageMedia(a.db, key, a.session!.user.id)).toBe(false);
   await expect(
-    call(
-      appRouter.moderation.report,
-      { targetType: "message", targetId: sent.id, reason: "harassment" },
-      { context: a },
-    ),
+    api.moderation.report(a, { targetType: "message", targetId: sent.id, reason: "harassment" }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(
-    call(appRouter.message.thread, { conversationId }, { context: a }),
+    api.message.thread(a, { conversationId }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(
-    call(appRouter.message.send, { conversationId, body: "No" }, { context: a }),
+    api.message.send(a, { conversationId, body: "No" }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(
-    call(appRouter.message.hide, { conversationId }, { context: a }),
+    api.message.hide(a, { conversationId }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(
-    call(
-      appRouter.message.markRead,
-      { conversationId, lastSeenMessageId: sent.id },
-      { context: a },
-    ),
+    api.message.markRead(a, { conversationId, lastSeenMessageId: sent.id }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(
-    call(appRouter.message.invite, { conversationId, userId: a.session!.user.id }, { context: b }),
+    api.message.invite(b, { conversationId, userId: a.session!.user.id }),
   ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
   await a.db
     .update(conversationParticipant)
@@ -230,37 +181,29 @@ it("any member can rename and remove the creator; removal revokes text/media/rep
         eq(conversationParticipant.userId, a.session!.user.id),
       ),
     );
-  await call(appRouter.message.send, { conversationId, body: "While absent" }, { context: b });
-  await call(
-    appRouter.message.invite,
-    { conversationId, userId: a.session!.user.id },
-    { context: b },
-  );
+  await api.message.send(b, { conversationId, body: "While absent" });
+  await api.message.invite(b, { conversationId, userId: a.session!.user.id });
   expect(await canViewMessageMedia(a.db, key, a.session!.user.id)).toBe(false);
-  await call(appRouter.message.join, { conversationId }, { context: a });
+  await api.message.join(a, { conversationId });
   expect(
-    (await call(appRouter.message.thread, { conversationId }, { context: a })).items.map(
+    (await api.message.thread(a, { conversationId })).items.map(
       (row) => row.body,
     ),
   ).toEqual(["While absent", "Keep history"]);
   expect(await canViewMessageMedia(a.db, key, a.session!.user.id)).toBe(true);
-  await call(appRouter.message.leaveGroup, { conversationId }, { context: a });
+  await api.message.leaveGroup(a, { conversationId });
   await expect(
-    call(appRouter.message.renameGroup, { conversationId, name: "No" }, { context: a }),
+    api.message.renameGroup(a, { conversationId, name: "No" }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
 });
 
 it("concurrent joins cannot exceed ten members, and account deletion preserves the group", async () => {
   const a = contextFor(await createTestUser());
   const people = await Promise.all(Array.from({ length: 10 }, () => createTestUser()));
-  const { conversationId } = await call(
-    appRouter.message.createGroup,
-    { name: "Ten", recipientIds: people.slice(0, 9).map((p) => p.id) },
-    { context: a },
-  );
-  await call(appRouter.message.invite, { conversationId, userId: people[9].id }, { context: a });
+  const { conversationId } = await api.message.createGroup(a, { name: "Ten", recipientIds: people.slice(0, 9).map((p) => p.id) });
+  await api.message.invite(a, { conversationId, userId: people[9].id });
   const results = await Promise.allSettled(
-    people.map((p) => call(appRouter.message.join, { conversationId }, { context: contextFor(p) })),
+    people.map((p) => api.message.join(contextFor(p), { conversationId })),
   );
   expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(9);
   const members = await a.db
@@ -276,7 +219,7 @@ it("concurrent joins cannot exceed ten members, and account deletion preserves t
   await a.db.delete(user).where(eq(user.id, a.session!.user.id));
   const survivor = people.find((p) => members.some((m) => m.userId === p.id))!;
   expect(
-    (await call(appRouter.message.thread, { conversationId }, { context: contextFor(survivor) }))
+    (await api.message.thread(contextFor(survivor), { conversationId }))
       .group?.name,
   ).toBe("Ten");
 });
@@ -285,46 +228,30 @@ it("pending invitations are idempotent and decline cooldown applies to every inv
   const a = contextFor(await createTestUser());
   const b = contextFor(await createTestUser());
   const c = contextFor(await createTestUser());
-  const { conversationId } = await call(
-    appRouter.message.createGroup,
-    { name: "Quiet invitations", recipientIds: [b.session!.user.id, c.session!.user.id] },
-    { context: a },
-  );
+  const { conversationId } = await api.message.createGroup(a, { name: "Quiet invitations", recipientIds: [b.session!.user.id, c.session!.user.id] });
   const events = recordedMessageEvents.length;
-  await call(
-    appRouter.message.invite,
-    { conversationId, userId: b.session!.user.id },
-    { context: a },
-  );
+  await api.message.invite(a, { conversationId, userId: b.session!.user.id });
   expect(recordedMessageEvents).toHaveLength(events);
-  await call(appRouter.message.join, { conversationId }, { context: c });
-  await call(appRouter.message.decline, { conversationId }, { context: b });
+  await api.message.join(c, { conversationId });
+  await api.message.decline(b, { conversationId });
   await expect(
-    call(appRouter.message.invite, { conversationId, userId: b.session!.user.id }, { context: c }),
+    api.message.invite(c, { conversationId, userId: b.session!.user.id }),
   ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
-  expect((await call(appRouter.message.requests, {}, { context: b })).items).toHaveLength(0);
+  expect((await api.message.requests(b)).items).toHaveLength(0);
 });
 
 it("invitation budgets count recipients across groups rather than creation requests", async () => {
   const a = contextFor(await createTestUser());
   const people = await Promise.all(Array.from({ length: 9 }, () => createTestUser()));
   for (let batch = 0; batch < 3; batch++) {
-    await call(
-      appRouter.message.createGroup,
-      { name: `Batch ${batch}`, recipientIds: people.map((p) => p.id) },
-      { context: a },
-    );
+    await api.message.createGroup(a, { name: `Batch ${batch}`, recipientIds: people.map((p) => p.id) });
     await a.db
       .update(conversationParticipant)
       .set({ invitedAt: new Date(Date.now() - 3_600_001) })
       .where(eq(conversationParticipant.invitedBy, a.session!.user.id));
   }
   await expect(
-    call(
-      appRouter.message.createGroup,
-      { name: "Too many", recipientIds: people.map((p) => p.id) },
-      { context: a },
-    ),
+    api.message.createGroup(a, { name: "Too many", recipientIds: people.map((p) => p.id) }),
   ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });
 
@@ -332,20 +259,12 @@ it("tells the removed member and the remaining members when someone is removed",
   const a = contextFor(await createTestUser());
   const b = contextFor(await createTestUser());
   const c = contextFor(await createTestUser());
-  const { conversationId } = await call(
-    appRouter.message.createGroup,
-    { name: "Removal events", recipientIds: [b.session!.user.id, c.session!.user.id] },
-    { context: a },
-  );
-  await call(appRouter.message.join, { conversationId }, { context: b });
-  await call(appRouter.message.join, { conversationId }, { context: c });
+  const { conversationId } = await api.message.createGroup(a, { name: "Removal events", recipientIds: [b.session!.user.id, c.session!.user.id] });
+  await api.message.join(b, { conversationId });
+  await api.message.join(c, { conversationId });
   recordedMessageEvents.length = 0;
 
-  await call(
-    appRouter.message.removeMember,
-    { conversationId, userId: b.session!.user.id },
-    { context: a },
-  );
+  await api.message.removeMember(a, { conversationId, userId: b.session!.user.id });
 
   expect(
     recordedMessageEvents

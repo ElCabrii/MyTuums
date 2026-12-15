@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PgDatabase } from "@my-tuums/db";
 import * as pgSchema from "@my-tuums/db/schema";
@@ -59,9 +59,9 @@ async function build(db: PgDatabase, viewerId: string, q: string | undefined = u
   });
 }
 
-/** The ORPC code behind a refusal; these fixtures reject only with ORPCError. */
+/** The error code behind a refusal; these fixtures reject only with AppError. */
 function errorCode(result: PromiseRejectedResult): string | undefined {
-  // SAFETY: the fixture's refusals are ORPCError values, whose `code` is a string.
+  // SAFETY: the fixture's refusals are AppError values, whose `code` is a string.
   return (result.reason as { code?: string }).code;
 }
 
@@ -124,7 +124,7 @@ describe("ranked writers", () => {
         ]);
         for (const result of settled) {
           if (result.status === "rejected") {
-            expect(result.reason, `round ${round}`).toBeInstanceOf(ORPCError);
+            expect(result.reason, `round ${round}`).toBeInstanceOf(AppError);
           }
         }
         expect(await snapshotCount(id), `round ${round}`).toBe(0);
@@ -203,7 +203,7 @@ describe("ranked writers", () => {
           two.db.execute(sql`delete from feed_rank_snapshot where id = ${snapshot.id}`),
         ]);
         if (settled[0]?.status === "rejected") {
-          expect(settled[0].reason).toBeInstanceOf(ORPCError);
+          expect(settled[0].reason).toBeInstanceOf(AppError);
           expect(errorCode(settled[0])).toBe("BAD_REQUEST");
         }
         const rows = await pgDb.pool.query("select 1 from feed_rank_snapshot where id = $1", [

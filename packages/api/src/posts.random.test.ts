@@ -1,8 +1,8 @@
+import { api } from "./testing/api.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { eq, getTableName, sql } from "drizzle-orm";
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import {
   follow as d1Follow,
   notification as d1Notification,
@@ -27,7 +27,6 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 import { createRateLimiter } from "./rate-limit.js";
 import { getThread, listPosts, type PostListInput } from "./posts.js";
 import { searchPosts } from "./search.js";
@@ -329,7 +328,7 @@ async function settle<T>(run: () => Promise<T>): Promise<Outcome<T>> {
   try {
     return { ok: true, value: await run() };
   } catch (error) {
-    return { ok: false, code: error instanceof ORPCError ? String(error.code) : undefined };
+    return { ok: false, code: error instanceof AppError ? String(error.code) : undefined };
   }
 }
 
@@ -357,11 +356,7 @@ async function randomWrite(round: number): Promise<void> {
 
   if (action === "like" || action === "unlike") {
     const d1 = await settle(() =>
-      call(
-        action === "like" ? appRouter.post.like : appRouter.post.unlike,
-        { postId: target },
-        { context: d1ContextForActor },
-      ),
+      (action === "like" ? api.post.like : api.post.unlike)(d1ContextForActor, { postId: target }),
     );
     const count = await settle(() =>
       action === "like"
@@ -375,11 +370,7 @@ async function randomWrite(round: number): Promise<void> {
 
   if (action === "repost" || action === "unrepost") {
     const d1 = await settle(() =>
-      call(
-        action === "repost" ? appRouter.post.repost : appRouter.post.unrepost,
-        { postId: target },
-        { context: d1ContextForActor },
-      ),
+      (action === "repost" ? api.post.repost : api.post.unrepost)(d1ContextForActor, { postId: target }),
     );
     const count = await settle(() =>
       action === "repost"
@@ -393,11 +384,7 @@ async function randomWrite(round: number): Promise<void> {
 
   if (action === "bookmark" || action === "unbookmark") {
     const d1 = await settle(() =>
-      call(
-        action === "bookmark" ? appRouter.post.bookmark : appRouter.post.unbookmark,
-        { postId: target },
-        { context: d1ContextForActor },
-      ),
+      (action === "bookmark" ? api.post.bookmark : api.post.unbookmark)(d1ContextForActor, { postId: target }),
     );
     const offered = await settle(() =>
       action === "bookmark"
@@ -414,7 +401,7 @@ async function randomWrite(round: number): Promise<void> {
   if (action === "edit") {
     const content = `${MARKER} edited ${randomUUID()}`;
     const d1 = await settle(() =>
-      call(appRouter.post.edit, { postId: target, content }, { context: d1ContextForActor }),
+      api.post.edit(d1ContextForActor, { postId: target, content }),
     );
     const offered = await settle(() => editPost(pgDatabase, actor.id, target, content));
     expectSameOutcome(d1, offered, label);
@@ -427,7 +414,7 @@ async function randomWrite(round: number): Promise<void> {
 
   if (action === "delete") {
     const d1 = await settle(() =>
-      call(appRouter.post.delete, { postId: target }, { context: d1ContextForActor }),
+      api.post.delete(d1ContextForActor, { postId: target }),
     );
     const offered = await settle(() => deletePost(pgDatabase, actor.id, target));
     expectSameOutcome(d1, offered, label);
@@ -443,7 +430,7 @@ async function randomWrite(round: number): Promise<void> {
   if (parent) createInput.parentId = parent;
   if (quoted) createInput.quotedPostId = quoted;
   const d1 = await settle(() =>
-    call(appRouter.post.create, createInput, { context: d1ContextForActor }),
+    api.post.create(d1ContextForActor, createInput),
   );
   const postId = d1.ok ? d1.value.id : planned;
   const offered = await settle(() =>
@@ -678,7 +665,7 @@ describe("random post comparison", () => {
       for (const input of modes) {
         if (!viewer && !input.parentId) continue;
         const d1Pages = await walk((cursor) =>
-          call(appRouter.post.list, { ...input, cursor }, { context: d1Context(viewer) }),
+          api.post.list(d1Context(viewer), { ...input, cursor }),
         );
         const pgPages = await walk((cursor) =>
           listPosts(pgDatabase, { ...input, cursor, viewerId: viewer?.id ?? null }),
@@ -690,7 +677,7 @@ describe("random post comparison", () => {
     for (const postId of postIds) {
       for (const viewer of [...users, null]) {
         const [d1, offered] = await Promise.allSettled([
-          call(appRouter.post.thread, { postId }, { context: d1Context(viewer) }),
+          api.post.thread(d1Context(viewer), { postId }),
           getThread(pgDatabase, { postId, viewerId: viewer?.id ?? null }),
         ]);
         if (d1.status === "fulfilled" && offered.status === "fulfilled") {

@@ -1,4 +1,4 @@
-import { call } from "@orpc/server";
+import { api } from "./testing/api.js";
 import { feedRankSnapshot, post, postLike, postRepost } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it } from "vitest";
@@ -7,7 +7,6 @@ import {
   FEED_RANK_SNAPSHOT_TTL_MS,
   SEARCH_QUERY_MAX_LENGTH,
 } from "./constants.js";
-import { appRouter } from "./router.js";
 import { db, closeDb } from "./testing/runtime.js";
 import {
   contextFor,
@@ -42,7 +41,7 @@ it("rolls back snapshot creation and the global sweep if the viewer's trim fails
     );
   }
   const build = () =>
-    call(appRouter.post.list, { feed: "global", ranked: true }, { context: contextFor(viewer) });
+    api.post.list(contextFor(viewer), { feed: "global", ranked: true });
   // Abort after the batch has inserted its snapshot and swept other viewers.
   const undo = await failWrites("delete on feed_rank_snapshot");
   try {
@@ -66,7 +65,7 @@ it("enforces the viewer cap across simultaneous D1 snapshot builds", async () =>
   const viewer = await createTestUser();
   const results = await Promise.all(
     Array.from({ length: 16 }, () =>
-      call(appRouter.post.list, { feed: "global", ranked: true }, { context: contextFor(viewer) }),
+      api.post.list(contextFor(viewer), { feed: "global", ranked: true }),
     ),
   );
   const builtIds = new Set(results.map((result) => result.ranking?.snapshotId));
@@ -95,18 +94,10 @@ it.each([
       .returning({ id: post.id });
     await db.insert(postRepost).values({ postId: reposted.id, userId: viewer.id });
     const context = contextFor(viewer);
-    const first = await call(
-      appRouter.post.list,
-      { feed: "discover", ranked: true, q: query },
-      { context },
-    );
+    const first = await api.post.list(context, { feed: "discover", ranked: true, q: query });
     expect(first.items.map((row) => row.id).sort()).toEqual([authored.id, reposted.id].sort());
     expect(first.ranking?.suggestions.map((row) => row.id)).toEqual([author.id]);
-    const chronological = await call(
-      appRouter.post.list,
-      { feed: "global", q: query },
-      { context },
-    );
+    const chronological = await api.post.list(context, { feed: "global", q: query });
     // Chronological feeds retain the original and its repost as separate events.
     expect(chronological.items.map((row) => row.id).sort()).toEqual(
       [authored.id, reposted.id, reposted.id].sort(),
@@ -116,11 +107,7 @@ it.each([
       .update(post)
       .set({ content: "The filter no longer matches" })
       .where(eq(post.authorId, author.id));
-    const resumed = await call(
-      appRouter.post.list,
-      { feed: "discover", ranked: true, q: query, snapshotId: first.ranking?.snapshotId },
-      { context },
-    );
+    const resumed = await api.post.list(context, { feed: "discover", ranked: true, q: query, snapshotId: first.ranking?.snapshotId });
     expect(resumed.items).toEqual([]);
     expect(resumed.ranking?.suggestions).toEqual([]);
   },
@@ -145,11 +132,7 @@ it("reads the full 200-row like and reply history within D1's binding limit", as
         ]),
     );
   }
-  const page = await call(
-    appRouter.post.list,
-    { feed: "global", ranked: true, limit: 1 },
-    { context: contextFor(viewer) },
-  );
+  const page = await api.post.list(contextFor(viewer), { feed: "global", ranked: true, limit: 1 });
   expect(page.ranking?.hasInterests).toBe(true);
   const [snapshot] = await db.select().from(feedRankSnapshot);
   expect(snapshot.items).toHaveLength(FEED_RANK_HISTORY_LIMIT);

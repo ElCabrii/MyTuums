@@ -1,5 +1,5 @@
+import { api } from "./testing/api.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { follow, post, postAttachment, video } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
@@ -9,7 +9,6 @@ import {
   truncateAll,
   videoPlaybackColumns,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 import { postAttachmentsSelection } from "./post-media.js";
 
 beforeEach(truncateAll);
@@ -41,14 +40,10 @@ describe("D1 post read contracts", () => {
       })),
     );
     const read = () =>
-      call(
-        appRouter.post.list,
-        {
+      api.post.list(contextFor(viewer), {
           authorId: viewer.id,
           includeReplies: true,
-        },
-        { context: contextFor(viewer) },
-      );
+        });
     const publicRead = await read();
     expect(publicRead.items.find((row) => row.id === replyId)).toMatchObject({
       removed: false,
@@ -177,11 +172,7 @@ describe("D1 post read contracts", () => {
       })
       .returning({ id: postAttachment.id });
 
-    const read = await call(
-      appRouter.post.list,
-      { authorId: viewer.id },
-      { context: contextFor(viewer) },
-    );
+    const read = await api.post.list(contextFor(viewer), { authorId: viewer.id });
     // `quoted` is `any` through the JSON-decoder projection, so it stays
     // inline in the assertions — binding it to a name would trip the
     // no-unsafe-assignment lint the same way a real consumer would deserve.
@@ -207,11 +198,7 @@ describe("D1 post read contracts", () => {
     // The shared aggregate's tombstone rule rides along unchanged: a removed
     // original keeps its rows for restore but renders none.
     await db.update(post).set({ removedAt: new Date() }).where(eq(post.id, originalId));
-    const removedRead = await call(
-      appRouter.post.list,
-      { authorId: viewer.id },
-      { context: contextFor(viewer) },
-    );
+    const removedRead = await api.post.list(contextFor(viewer), { authorId: viewer.id });
     expect(removedRead.items.find((row) => row.id === quoteId)?.quoted).toMatchObject({
       removed: true,
       attachments: [],

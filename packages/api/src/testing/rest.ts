@@ -50,3 +50,20 @@ export function restRequest(
     }),
   );
 }
+
+/** A JSON body for `restRequest`. */
+export function jsonRequest(method: string, body: unknown): RequestInit {
+  return { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+}
+
+/** A multipart body for `restRequest`; an array value becomes repeated parts. */
+export function formRequest(
+  fields: Record<string, string | File | readonly File[]>,
+  method = "POST",
+): RequestInit {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    for (const part of Array.isArray(value) ? value : [value]) data.append(key, part);
+  }
+  return { method, body: data };
+}

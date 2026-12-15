@@ -1,5 +1,5 @@
+import { api } from "./testing/api.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { and, eq, sql } from "drizzle-orm";
 import { notification, postLike, userBadge } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
@@ -13,7 +13,6 @@ import {
   stampBadgeTier,
   truncateAll,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 import { POST_LIKE_BADGE_TIERS } from "./badges.js";
 
 beforeEach(truncateAll);
@@ -28,8 +27,8 @@ describe("atomic D1 reactions", () => {
       const [target] = await seedPosts(author.id, 1);
       const add = (context = contextFor(actor)) =>
         kind === "like"
-          ? call(appRouter.post.like, { postId: target.id }, { context })
-          : call(appRouter.post.repost, { postId: target.id }, { context });
+          ? api.post.like(context, { postId: target.id })
+          : api.post.repost(context, { postId: target.id });
       await Promise.all(Array.from({ length: 8 }, () => add()));
       const notices = () =>
         db
@@ -38,9 +37,9 @@ describe("atomic D1 reactions", () => {
           .where(and(eq(notification.postId, target.id), eq(notification.type, kind)));
       expect(await notices()).toHaveLength(1);
       if (kind === "like")
-        await call(appRouter.post.unlike, { postId: target.id }, { context: contextFor(actor) });
+        await api.post.unlike(contextFor(actor), { postId: target.id });
       else
-        await call(appRouter.post.unrepost, { postId: target.id }, { context: contextFor(actor) });
+        await api.post.unrepost(contextFor(actor), { postId: target.id });
       await add();
       expect(await notices()).toHaveLength(2);
       await add(contextFor(author));
@@ -63,7 +62,7 @@ describe("atomic D1 reactions", () => {
     );
     await insertLikes(db, target.id, ids);
     const add = () =>
-      call(appRouter.post.like, { postId: target.id }, { context: contextFor(actor) });
+      api.post.like(contextFor(actor), { postId: target.id });
     const undoBadge = await failWrites("insert on user_badge");
     try {
       await expect(add()).rejects.toThrow();
@@ -85,7 +84,7 @@ describe("atomic D1 reactions", () => {
       .from(userBadge)
       .where(and(eq(userBadge.userId, author.id), eq(userBadge.badge, "noticed")));
     expect(earned).toHaveLength(1);
-    await call(appRouter.post.unlike, { postId: target.id }, { context: contextFor(actor) });
+    await api.post.unlike(contextFor(actor), { postId: target.id });
     await add();
     expect(
       await db
@@ -106,7 +105,7 @@ describe("atomic D1 reactions", () => {
         count: sql<number>`10001`,
       }),
     ]);
-    await call(appRouter.post.unlike, { postId: target.id }, { context: contextFor(actor) });
+    await api.post.unlike(contextFor(actor), { postId: target.id });
     await add();
     expect(
       await db

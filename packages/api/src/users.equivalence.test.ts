@@ -1,8 +1,8 @@
+import { api } from "./testing/api.js";
 import { readFileSync } from "node:fs";
 import { detId } from "./testing/det.js";
 import { isFixtureNow } from "./testing/fixture-clock.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   follow as d1Follow,
@@ -23,7 +23,6 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 import {
   getProfileByUsername,
   listFollowers,
@@ -533,7 +532,7 @@ describe("write results and their effects", () => {
 
     await compare(
       "block",
-      () => call(appRouter.moderation.block, { userId: ann.id }, { context: contextFor(ben) }),
+      () => api.moderation.block(contextFor(ben), { userId: ann.id }),
       () => blockUser(pgDatabase, ben.id, ann.id),
     );
     await compare(
@@ -543,7 +542,7 @@ describe("write results and their effects", () => {
     );
     await compare(
       "unblock",
-      () => call(appRouter.moderation.unblock, { userId: ann.id }, { context: contextFor(ben) }),
+      () => api.moderation.unblock(contextFor(ben), { userId: ann.id }),
       () => unblockUser(pgDatabase, ben.id, ann.id),
     );
 
@@ -570,7 +569,7 @@ describe("write results and their effects", () => {
     );
     await compare(
       "block self",
-      () => call(appRouter.moderation.block, { userId: ann.id }, { context: contextFor(ann) }),
+      () => api.moderation.block(contextFor(ann), { userId: ann.id }),
       () => blockUser(pgDatabase, ann.id, ann.id),
     );
   });
@@ -678,11 +677,7 @@ describe("database trips per call", () => {
       await runPair(
         "moderation.listBlocked",
         (database) =>
-          call(
-            appRouter.moderation.listBlocked,
-            {},
-            { context: { ...contextFor(accounts.alice), db: database } },
-          ).then(() => undefined),
+          api.moderation.listBlocked({ ...contextFor(accounts.alice), db: database }).then(() => undefined),
         async (database) => {
           await listBlockedUsers(database, accounts.alice.id);
         },

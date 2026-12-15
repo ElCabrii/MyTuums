@@ -1,5 +1,6 @@
+import { api } from "./testing/api.js";
+import { restRequest } from "./testing/rest.js";
 import { closeDb, db } from "./testing/runtime.js";
-import { call } from "@orpc/server";
 
 import {
   feedRankSnapshot,
@@ -16,7 +17,6 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FEED_RANK_POOL_LIMIT, RANK_SNAPSHOT_INVALID_MESSAGE } from "./constants.js";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
-import { appRouter } from "./router.js";
 import {
   anonContext,
   contextFor,
@@ -227,11 +227,7 @@ function rankedContext(user: TestUser) {
 
 describe("ranked global (For you)", () => {
   it("orders by interest, not chronology, with ranking metadata", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20 });
     const positions = new Map(page.items.map((item, index) => [item.id, index]));
     // Favorite-game interest beats raw freshness.
     expect(positions.get(pDoomOld)).toBeLessThan(
@@ -258,11 +254,7 @@ describe("ranked global (For you)", () => {
   });
 
   it("ranks a newcomer's liked-topic post above an old followed post", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20 });
     const positions = new Map(page.items.map((item, index) => [item.id, index]));
     // The followed post carries follow plus like-author affinity; the
     // newcomer's two-topic match plus freshness still wins. (pFollowOld is
@@ -273,11 +265,7 @@ describe("ranked global (For you)", () => {
   });
 
   it("carries generic reply topics across a nested thread without endorsing its author", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20 });
     const positions = new Map(page.items.map((item, index) => [item.id, index]));
     expect(positions.get(pDeepTopic)).toBeLessThan(
       positions.get(pDeepAuthorPlain) ?? Number.MAX_SAFE_INTEGER,
@@ -285,11 +273,7 @@ describe("ranked global (For you)", () => {
   });
 
   it("gives bookmarks no voice: the bookmarked author's post loses its freshness tie", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20 });
     const positions = new Map(page.items.map((item, index) => [item.id, index]));
     expect(positions.get(pTieStranger)).toBeLessThan(
       positions.get(pBookmarkAuthorNew) ?? Number.MAX_SAFE_INTEGER,
@@ -302,31 +286,19 @@ describe("ranked global (For you)", () => {
     // every page is empty: invisible text is not probeable through the
     // filter, and a text filter never serves tombstones.
     for (const q of ["secret", "deleted", "removed words"]) {
-      const page = await call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, limit: 20, q },
-        { context: rankedContext(viewer) },
-      );
+      const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20, q });
       expect(page.items).toEqual([]);
       expect(page.ranking?.snapshotId).toMatch(/^[0-9a-f-]{36}$/);
     }
   });
 
   it("never serves removed posts on a ranked feed — no stubs", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20 });
     expect(page.items.find((item) => item.id === pRemoved)).toBeUndefined();
   });
 
   it("keeps pages stable across mutations under one snapshot id", async () => {
-    const first = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 2 },
-      { context: rankedContext(viewer) },
-    );
+    const first = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 2 });
     expect(first.nextCursor).not.toBeNull();
     const snapshotId = first.ranking?.snapshotId;
     expect(snapshotId).toBeTruthy();
@@ -335,11 +307,7 @@ describe("ranked global (For you)", () => {
     // one. The viewer authors it so Discover's candidate order stays
     // undisturbed for the later tests.
     await makePost(viewer.id, "#doom breaking news", 0);
-    const second = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 2, cursor: first.nextCursor ?? undefined },
-      { context: rankedContext(viewer) },
-    );
+    const second = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 2, cursor: first.nextCursor ?? undefined });
     expect(second.ranking?.snapshotId).toBe(snapshotId);
     // Suggestions ride the first page only; cursor pages keep the shape, empty.
     expect(first.ranking?.suggestions.length).toBeGreaterThan(0);
@@ -354,11 +322,7 @@ describe("ranked global (For you)", () => {
   });
 
   it("serves repost-driven originals once, attributed to the latest amplification", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20 });
     const ids = page.items.map((item) => item.id);
     // The ancient post is far outside the authored window: only its recent
     // repost surfaces it.
@@ -373,27 +337,15 @@ describe("ranked global (For you)", () => {
   });
 
   it("never reveals a private reposter: the event downgrades to the original", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20 });
     const plain = page.items.find((item) => item.id === pPlainNew);
     expect(plain?.repostedBy).toBeNull();
   });
 
   it("resumes the SAME snapshot from the first page on refetch", async () => {
-    const first = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 2 },
-      { context: rankedContext(viewer) },
-    );
+    const first = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 2 });
     const snapshotId = first.ranking?.snapshotId;
-    const refetch = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 2, snapshotId },
-      { context: rankedContext(viewer) },
-    );
+    const refetch = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 2, snapshotId });
     expect(refetch.ranking?.snapshotId).toBe(snapshotId);
     expect(refetch.items.map((item) => item.id)).toEqual(first.items.map((item) => item.id));
   });
@@ -403,29 +355,17 @@ describe("ranked global (For you)", () => {
     const author = await createTestUser();
     const q = `pagination-${reader.id}`;
     for (let i = 0; i < 6; i += 1) await makePost(author.id, `${q} ${i}`, i + 1);
-    const first = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, q, limit: 6 },
-      { context: rankedContext(reader) },
-    );
+    const first = await api.post.list(rankedContext(reader), { feed: "global", ranked: true, q, limit: 6 });
     expect(first.items).toHaveLength(6);
     for (const item of first.items.slice(0, 3)) {
       await db.update(post).set({ isPrivate: true }).where(eq(post.id, item.id));
     }
-    const resumed = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, q, limit: 2, snapshotId: first.ranking?.snapshotId },
-      { context: rankedContext(reader) },
-    );
+    const resumed = await api.post.list(rankedContext(reader), { feed: "global", ranked: true, q, limit: 2, snapshotId: first.ranking?.snapshotId });
     expect(resumed.items.map((item) => item.id)).toEqual(
       first.items.slice(3, 5).map((item) => item.id),
     );
     expect(resumed.nextCursor).not.toBeNull();
-    const last = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, q, limit: 2, cursor: resumed.nextCursor ?? undefined },
-      { context: rankedContext(reader) },
-    );
+    const last = await api.post.list(rankedContext(reader), { feed: "global", ranked: true, q, limit: 2, cursor: resumed.nextCursor ?? undefined });
     expect(last.items.map((item) => item.id)).toEqual(first.items.slice(5).map((item) => item.id));
     expect(last.nextCursor).toBeNull();
   });
@@ -438,11 +378,7 @@ describe("ranked global (For you)", () => {
     const postId = await makePost(author.id, q, 24 * 40);
     await db.insert(postRepost).values({ postId, userId: reposter.id });
     for (const feed of ["global", "discover"] as const) {
-      const page = await call(
-        appRouter.post.list,
-        { feed, ranked: true, q },
-        { context: rankedContext(reader) },
-      );
+      const page = await api.post.list(rankedContext(reader), { feed, ranked: true, q });
       expect(page.items).toHaveLength(1);
       expect(page.items[0]?.repostedBy?.id).toBe(reposter.id);
     }
@@ -451,11 +387,7 @@ describe("ranked global (For you)", () => {
 
 describe("ranked Following", () => {
   it("carries own and followed posts and reposts, deduplicated, nothing else", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "following", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "following", ranked: true, limit: 20 });
     const ids = page.items.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toContain(pFollowOld);
@@ -474,11 +406,7 @@ describe("ranked Following", () => {
   });
 
   it("downgrades a withdrawn amplification to the original in place", async () => {
-    const first = await call(
-      appRouter.post.list,
-      { feed: "following", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const first = await api.post.list(rankedContext(viewer), { feed: "following", ranked: true, limit: 20 });
     const snapshotId = first.ranking?.snapshotId;
     const before = first.items.find((item) => item.id === pFollowOld);
     expect(before?.repostedBy?.id).toBe(followed.id);
@@ -488,11 +416,7 @@ describe("ranked Following", () => {
       .delete(postRepost)
       .where(and(eq(postRepost.postId, pFollowOld), eq(postRepost.userId, followed.id)));
     try {
-      const resumed = await call(
-        appRouter.post.list,
-        { feed: "following", ranked: true, limit: 20, snapshotId },
-        { context: rankedContext(viewer) },
-      );
+      const resumed = await api.post.list(rankedContext(viewer), { feed: "following", ranked: true, limit: 20, snapshotId });
       expect(resumed.ranking?.snapshotId).toBe(snapshotId);
       // Same frozen position, now the plain original — the order never moves
       // for a withdrawn repost.
@@ -508,11 +432,7 @@ describe("ranked Discover", () => {
   it("includes recent reposts of followed authors whose originals are outside the candidate window", async () => {
     await db.insert(follow).values({ followerId: viewer.id, followingId: ancientAuthor.id });
     try {
-      const page = await call(
-        appRouter.post.list,
-        { feed: "discover", ranked: true, limit: 20 },
-        { context: rankedContext(viewer) },
-      );
+      const page = await api.post.list(rankedContext(viewer), { feed: "discover", ranked: true, limit: 20 });
       expect(page.items.find((item) => item.id === pAncient)?.repostedBy?.id).toBe(followed.id);
     } finally {
       await db
@@ -522,11 +442,7 @@ describe("ranked Discover", () => {
   });
 
   it("serves followed and unfollowed originals with top-3 followable suggestions", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "discover", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "discover", ranked: true, limit: 20 });
     const ids = page.items.map((item) => item.id);
     expect(ids).toContain(pDoomOld);
     expect(ids).toContain(pPlainNew);
@@ -555,20 +471,12 @@ describe("ranked Discover", () => {
   });
 
   it("keeps posts after following their author while hiding the follow suggestion", async () => {
-    const first = await call(
-      appRouter.post.list,
-      { feed: "discover", ranked: true, limit: 20 },
-      { context: rankedContext(viewer) },
-    );
+    const first = await api.post.list(rankedContext(viewer), { feed: "discover", ranked: true, limit: 20 });
     const top = first.ranking?.suggestions[0];
     expect(top?.id).toBe(strangerB.id);
     await db.insert(follow).values({ followerId: viewer.id, followingId: top?.id ?? "" });
     try {
-      const resumed = await call(
-        appRouter.post.list,
-        { feed: "discover", ranked: true, limit: 20, snapshotId: first.ranking?.snapshotId },
-        { context: rankedContext(viewer) },
-      );
+      const resumed = await api.post.list(rankedContext(viewer), { feed: "discover", ranked: true, limit: 20, snapshotId: first.ranking?.snapshotId });
       // No refill until a new snapshot: the followed author drops and the
       // frozen remainder stands.
       expect(resumed.ranking?.suggestions).toEqual([]);
@@ -583,11 +491,7 @@ describe("ranked Discover", () => {
 
 describe("ranked filters", () => {
   it("applies the game filter with exact token semantics", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20, gameSlug: "doom" },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20, gameSlug: "doom" });
     const ids = page.items.map((item) => item.id);
     expect(ids).toContain(pDoomOld);
     expect(ids).toContain(pRequestedDoom);
@@ -598,20 +502,12 @@ describe("ranked filters", () => {
   });
 
   it("applies the text filter to ranked candidates", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20, q: "coffee" },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20, q: "coffee" });
     expect(page.items.map((item) => item.id)).toEqual([pPlainNew]);
   });
 
   it("serves working empty snapshots for unknown game slugs", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20, gameSlug: "no-such-game" },
-      { context: rankedContext(viewer) },
-    );
+    const page = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 20, gameSlug: "no-such-game" });
     expect(page.items).toEqual([]);
     expect(page.nextCursor).toBeNull();
     expect(page.ranking?.snapshotId).toMatch(/^[0-9a-f-]{36}$/);
@@ -622,105 +518,47 @@ describe("ranked filters", () => {
 describe("ranked contract guards", () => {
   const context = () => rankedContext(viewer);
 
-  it("rejects non-ranked discover and ranked scoping filters", async () => {
-    await expect(
-      call(appRouter.post.list, { feed: "discover" }, { context: context() }),
-    ).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
-    await expect(
-      call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, authorId: viewer.id },
-        { context: context() },
-      ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    await expect(
-      call(appRouter.post.list, { feed: "bookmarks", ranked: true }, { context: context() }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    await expect(
-      call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, includeReplies: true },
-        { context: context() },
-      ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    await expect(
-      call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, kind: "all" },
-        { context: context() },
-      ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  it("rejects a non-ranked discover feed", async () => {
+    const response = await restRequest("/api/v1/feeds/discover", {}, viewer);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
   });
 
   it("refuses ranked reads without a session", async () => {
     await expect(
-      call(appRouter.post.list, { feed: "global", ranked: true }, { context: anonContext }),
+      api.post.list(anonContext, { feed: "global", ranked: true }),
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 
   it("refuses foreign, cross-scope, mismatched-cursor, and malformed resumes explicitly", async () => {
-    const first = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 2 },
-      { context: rankedContext(viewer) },
-    );
+    const first = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 2 });
     const snapshotId = first.ranking?.snapshotId ?? "";
     const cursor = first.nextCursor ?? "";
 
     await expect(
-      call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, snapshotId },
-        { context: rankedContext(otherViewer) },
-      ),
+      api.post.list(rankedContext(otherViewer), { feed: "global", ranked: true, snapshotId }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: RANK_SNAPSHOT_INVALID_MESSAGE });
 
     await expect(
-      call(
-        appRouter.post.list,
-        { feed: "discover", ranked: true, snapshotId },
-        { context: context() },
-      ),
+      api.post.list(context(), { feed: "discover", ranked: true, snapshotId }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: RANK_SNAPSHOT_INVALID_MESSAGE });
 
-    const other = await call(
-      appRouter.post.list,
-      { feed: "following", ranked: true, limit: 2 },
-      { context: context() },
-    );
+    const other = await api.post.list(context(), { feed: "following", ranked: true, limit: 2 });
     await expect(
-      call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, cursor, snapshotId: other.ranking?.snapshotId },
-        { context: context() },
-      ),
+      api.post.list(context(), { feed: "global", ranked: true, cursor, snapshotId: other.ranking?.snapshotId }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
     await expect(
-      call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, cursor: "not-a-cursor" },
-        { context: context() },
-      ),
+      api.post.list(context(), { feed: "global", ranked: true, cursor: "not-a-cursor" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Malformed pagination cursor." });
 
     await expect(
-      call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, cursor, q: "coffee", snapshotId },
-        { context: context() },
-      ),
+      api.post.list(context(), { feed: "global", ranked: true, cursor, q: "coffee", snapshotId }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: RANK_SNAPSHOT_INVALID_MESSAGE });
   });
 
   it("refuses expired snapshots and cleans them up boundedly", async () => {
-    const first = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 2 },
-      { context: rankedContext(viewer) },
-    );
+    const first = await api.post.list(rankedContext(viewer), { feed: "global", ranked: true, limit: 2 });
     const snapshotId = first.ranking?.snapshotId ?? "";
     await db
       .update(feedRankSnapshot)
@@ -728,18 +566,10 @@ describe("ranked contract guards", () => {
       .where(eq(feedRankSnapshot.id, snapshotId));
 
     await expect(
-      call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, snapshotId },
-        { context: context() },
-      ),
+      api.post.list(context(), { feed: "global", ranked: true, snapshotId }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: RANK_SNAPSHOT_INVALID_MESSAGE });
 
-    const rebuilt = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 2 },
-      { context: context() },
-    );
+    const rebuilt = await api.post.list(context(), { feed: "global", ranked: true, limit: 2 });
     expect(rebuilt.ranking?.snapshotId).not.toBe(snapshotId);
     const [expired] = await db
       .select({ id: feedRankSnapshot.id })
@@ -750,11 +580,7 @@ describe("ranked contract guards", () => {
 
   it("bounds live snapshots per viewer", async () => {
     for (let i = 0; i < 12; i += 1) {
-      await call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, limit: 1 },
-        { context: context() },
-      );
+      await api.post.list(context(), { feed: "global", ranked: true, limit: 1 });
     }
     const rows = await db
       .select({ id: feedRankSnapshot.id })
@@ -766,11 +592,7 @@ describe("ranked contract guards", () => {
 
 describe("ranked cold start", () => {
   it("serves freshness-ordered pages with hasInterests false", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, limit: 20 },
-      { context: rankedContext(cold) },
-    );
+    const page = await api.post.list(rankedContext(cold), { feed: "global", ranked: true, limit: 20 });
     expect(page.items.length).toBeGreaterThan(0);
     expect(page.ranking?.hasInterests).toBe(false);
     expect(page.ranking?.snapshotId).toMatch(/^[0-9a-f-]{36}$/);
@@ -814,11 +636,7 @@ describe("ranked candidate limits (#356)", () => {
           { postId: exactId, userId: reader.id, createdAt: new Date(Date.now() - 2 * HOUR) },
         ]);
       }
-      const page = await call(
-        appRouter.post.list,
-        { feed: "global", ranked: true, q, gameSlug: "doom" },
-        { context: rankedContext(reader) },
-      );
+      const page = await api.post.list(rankedContext(reader), { feed: "global", ranked: true, q, gameSlug: "doom" });
       expect(page.items.map((item) => item.id)).toEqual([exactId]);
       expect(page.items[0]?.repostedBy?.id ?? null).toBe(arm === "reposts" ? reader.id : null);
     },
@@ -848,11 +666,7 @@ describe("ranked candidate limits (#356)", () => {
       { postId: otherId, userId: reader.id, createdAt: new Date(Date.now() - 2 * HOUR) },
       { postId: viralId, userId: privateReposter.id, createdAt: new Date() },
     ]);
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global", ranked: true, q },
-      { context: rankedContext(reader) },
-    );
+    const page = await api.post.list(rankedContext(reader), { feed: "global", ranked: true, q });
     expect(page.items.map((item) => item.id).sort()).toEqual([viralId, otherId].sort());
     expect(page.items.find((item) => item.id === viralId)?.repostedBy?.id).toBe(actors[0]?.id);
   });

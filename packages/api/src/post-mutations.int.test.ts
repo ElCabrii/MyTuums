@@ -1,4 +1,4 @@
-import { call } from "@orpc/server";
+import { api } from "./testing/api.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { post, postAttachment, postEdit, user, video, videoCleanup } from "@my-tuums/db/schema";
@@ -12,7 +12,6 @@ import {
   truncateAll,
   videoPlaybackColumns,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 
 beforeEach(truncateAll);
 afterAll(truncateAll);
@@ -26,11 +25,7 @@ describe("atomic D1 post mutations", () => {
       .from(post)
       .where(eq(post.id, target.id));
     const edit = () =>
-      call(
-        appRouter.post.edit,
-        { postId: target.id, content: "Replacement" },
-        { context: contextFor(author) },
-      );
+      api.post.edit(contextFor(author), { postId: target.id, content: "Replacement" });
     const undoEdit = await failWrites("insert on post_edit");
     try {
       await expect(edit()).rejects.toThrow();
@@ -82,9 +77,9 @@ describe("atomic D1 post mutations", () => {
       height: 480,
     });
     const remove = () =>
-      call(appRouter.post.delete, { postId: target.id }, { context: contextFor(author) });
+      api.post.delete(contextFor(author), { postId: target.id });
     await expect(
-      call(appRouter.post.delete, { postId: target.id }, { context: contextFor(stranger) }),
+      api.post.delete(contextFor(stranger), { postId: target.id }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(await db.select().from(videoCleanup)).toHaveLength(0);
 

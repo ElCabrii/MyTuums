@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { createAppealTokenSigner } from "./appeal-token.js";
@@ -80,7 +80,7 @@ async function overlap<One, Two>(
   await pause(round % 3);
   const results = await Promise.allSettled([running, second()]);
   for (const result of results) {
-    if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ORPCError);
+    if (result.status === "rejected") expect(result.reason).toBeInstanceOf(AppError);
   }
   return round % 2 === 0 ? results : [results[1], results[0]];
 }
@@ -237,7 +237,7 @@ it("never lets a demoted moderator remove a post or review an appeal", async () 
         [staff],
       );
       expect(late, name).toEqual([]);
-      await expect(act(), name).rejects.toBeInstanceOf(ORPCError);
+      await expect(act(), name).rejects.toBeInstanceOf(AppError);
     }
   }
 }, 60_000);

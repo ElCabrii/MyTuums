@@ -1,9 +1,8 @@
-import { call } from "@orpc/server";
+import { api } from "./testing/api.js";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { conversation, followRequest, user } from "@my-tuums/db/schema";
 import { closeDb, db } from "./testing/runtime.js";
-import { appRouter } from "./router.js";
 import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
 import { followUser } from "./follow-lifecycle.js";
 import { listFollowRequests } from "./users.js";
@@ -58,11 +57,7 @@ describe("keyset page walks", () => {
     const conversations: { id: string; at: number }[] = [];
     for (const [index, at] of TIMES.entries()) {
       const other = await createTestUser();
-      const sent = await call(
-        appRouter.message.send,
-        { recipientId: other.id, body: `to ${index}` },
-        { context: contextFor(viewer) },
-      );
+      const sent = await api.message.send(contextFor(viewer), { recipientId: other.id, body: `to ${index}` });
       await db
         .update(conversation)
         .set({ lastMessageAt: new Date(at) })
@@ -71,11 +66,7 @@ describe("keyset page walks", () => {
     }
 
     const seen = await walkPages(async (cursor) => {
-      const page = await call(
-        appRouter.message.conversations,
-        { cursor, limit: 2 },
-        { context: contextFor(viewer) },
-      );
+      const page = await api.message.conversations(contextFor(viewer), { cursor, limit: 2 });
       return {
         items: page.items.map((item) => ({ id: item.conversationId })),
         nextCursor: page.nextCursor,
@@ -91,11 +82,7 @@ describe("keyset page walks", () => {
     const requests: { id: string; at: number }[] = [];
     for (const [index, at] of TIMES.entries()) {
       const sender = await createTestUser();
-      const sent = await call(
-        appRouter.message.send,
-        { recipientId: viewer.id, body: `request ${index}` },
-        { context: contextFor(sender) },
-      );
+      const sent = await api.message.send(contextFor(sender), { recipientId: viewer.id, body: `request ${index}` });
       await db
         .update(conversation)
         .set({ lastMessageAt: new Date(at) })
@@ -104,11 +91,7 @@ describe("keyset page walks", () => {
     }
 
     const seen = await walkPages(async (cursor) => {
-      const page = await call(
-        appRouter.message.requests,
-        { cursor, limit: 2 },
-        { context: contextFor(viewer) },
-      );
+      const page = await api.message.requests(contextFor(viewer), { cursor, limit: 2 });
       return {
         items: page.items.map((item) => ({ id: item.conversationId })),
         nextCursor: page.nextCursor,

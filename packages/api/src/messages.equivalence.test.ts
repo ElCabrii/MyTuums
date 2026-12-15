@@ -1,8 +1,8 @@
+import { api } from "./testing/api.js";
 import { readFileSync } from "node:fs";
 import { detId } from "./testing/det.js";
 import { isFixtureNow } from "./testing/fixture-clock.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import {
   conversation as d1Conversation,
@@ -30,7 +30,6 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 import { canViewMessageMedia as d1CanViewMessageMedia } from "./message-media.js";
 import {
   buildMessageReportSnapshot as d1BuildSnapshot,
@@ -262,11 +261,7 @@ function send(a: Account, b: Account, body: string) {
   const key = `${a.username}->${b.username}`;
   const conversationId = convIds.get(key) ?? detId(`conv:${key}`);
   convIds.set(key, conversationId);
-  return call(
-    appRouter.message.send,
-    { recipientId: b.id, body, conversationId },
-    { context: contextFor(a) },
-  );
+  return api.message.send(contextFor(a), { recipientId: b.id, body, conversationId });
 }
 
 async function buildFixture() {
@@ -305,17 +300,9 @@ async function buildFixture() {
   await send(bob, kim, "kim hi");
 
   // Attachments: an image group, a voice note and a queued video.
-  const imageMessage = await call(
-    appRouter.message.send,
-    { recipientId: bob.id, body: "photos", images: [pngFile("a.png"), pngFile("b.png")] },
-    { context: contextFor(alice) },
-  );
+  const imageMessage = await api.message.send(contextFor(alice), { recipientId: bob.id, body: "photos", images: [pngFile("a.png"), pngFile("b.png")] });
   reportedMediaMessageId = imageMessage.id;
-  await call(
-    appRouter.message.send,
-    { recipientId: bob.id, body: "voice", voice: voiceFile(), voiceDurationMs: 2400 },
-    { context: contextFor(alice) },
-  );
+  await api.message.send(contextFor(alice), { recipientId: bob.id, body: "voice", voice: voiceFile(), voiceDurationMs: 2400 });
   const videoId = detId("video");
   await db.insert(d1Video).values({
     id: videoId,
@@ -326,11 +313,7 @@ async function buildFixture() {
     streamUid: videoId.replaceAll("-", ""),
     expiresAt: new Date(Date.now() + 3_600_000),
   });
-  const videoMessage = await call(
-    appRouter.message.send,
-    { recipientId: bob.id, body: "video", videoId },
-    { context: contextFor(alice) },
-  );
+  const videoMessage = await api.message.send(contextFor(alice), { recipientId: bob.id, body: "video", videoId });
 
   // A group with every membership state.
   const group = await makeGroup(
@@ -339,59 +322,23 @@ async function buildFixture() {
     [bob.id, carol.id, gina.id, hank.id, ivy.id],
     detId("conv:group-tied"),
   );
-  await call(
-    appRouter.message.join,
-    { conversationId: group.conversationId },
-    { context: contextFor(bob) },
-  );
-  await call(
-    appRouter.message.join,
-    { conversationId: group.conversationId },
-    { context: contextFor(carol) },
-  );
-  await call(
-    appRouter.message.join,
-    { conversationId: group.conversationId },
-    { context: contextFor(gina) },
-  );
-  await call(
-    appRouter.message.join,
-    { conversationId: group.conversationId },
-    { context: contextFor(hank) },
-  );
-  await call(
-    appRouter.message.leaveGroup,
-    { conversationId: group.conversationId },
-    { context: contextFor(gina) },
-  );
-  await call(
-    appRouter.message.removeMember,
-    { conversationId: group.conversationId, userId: hank.id },
-    { context: contextFor(alice) },
-  );
+  await api.message.join(contextFor(bob), { conversationId: group.conversationId });
+  await api.message.join(contextFor(carol), { conversationId: group.conversationId });
+  await api.message.join(contextFor(gina), { conversationId: group.conversationId });
+  await api.message.join(contextFor(hank), { conversationId: group.conversationId });
+  await api.message.leaveGroup(contextFor(gina), { conversationId: group.conversationId });
+  await api.message.removeMember(contextFor(alice), { conversationId: group.conversationId, userId: hank.id });
   const groupMessages: { id: string; body: string }[] = [];
   for (const body of ["g1", "g2", "g3", "g4", "g5", "g6"]) {
-    const sent = await call(
-      appRouter.message.send,
-      { conversationId: group.conversationId, body },
-      { context: contextFor(alice) },
-    );
+    const sent = await api.message.send(contextFor(alice), { conversationId: group.conversationId, body });
     groupMessages.push({ id: sent.id, body });
   }
-  const bobGroup = await call(
-    appRouter.message.send,
-    { conversationId: group.conversationId, body: "g7" },
-    { context: contextFor(bob) },
-  );
+  const bobGroup = await api.message.send(contextFor(bob), { conversationId: group.conversationId, body: "g7" });
   groupMessages.push({ id: bobGroup.id, body: "g7" });
 
   // A group with no joined members left: the pending invitation disappears.
   const emptyGroup = await makeGroup("Empty Group", alice.id, [ivy.id], detId("conv:group-empty"));
-  await call(
-    appRouter.message.leaveGroup,
-    { conversationId: emptyGroup.conversationId },
-    { context: contextFor(alice) },
-  );
+  await api.message.leaveGroup(contextFor(alice), { conversationId: emptyGroup.conversationId });
 
   // Tied direct conversations for the inbox/request page walks.
   const withJack = await send(alice, jack, "jack one");
@@ -403,16 +350,8 @@ async function buildFixture() {
   }
 
   // Tombstone one direct message.
-  await call(
-    appRouter.message.deleteMessage,
-    { messageId: withBob.id },
-    { context: contextFor(alice) },
-  );
-  await call(
-    appRouter.message.deleteMessage,
-    { messageId: groupMessages[1].id },
-    { context: contextFor(alice) },
-  );
+  await api.message.deleteMessage(contextFor(alice), { messageId: withBob.id });
+  await api.message.deleteMessage(contextFor(alice), { messageId: groupMessages[1].id });
 
   // Tied message and conversation times, so page boundaries land inside ties.
   const messageTimes = new Map<string, Date>();

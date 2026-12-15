@@ -1,10 +1,9 @@
+import { api } from "./testing/api.js";
 import { randomUUID } from "node:crypto";
-import { call } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { closeDb, db } from "./testing/runtime.js";
 import { listGames } from "./games.js";
-import { appRouter } from "./router.js";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import {
   anonContext,
@@ -36,20 +35,12 @@ describe("the NUL character in free text", () => {
   it("is refused by post.create and post.edit", async () => {
     const author = await createTestUser();
     await expect(
-      call(appRouter.post.create, { content: NUL_TEXT }, { context: contextFor(author) }),
+      api.post.create(contextFor(author), { content: NUL_TEXT }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: NULL_CHARACTER_MESSAGE });
 
-    const post = await call(
-      appRouter.post.create,
-      { content: "clean words" },
-      { context: contextFor(author) },
-    );
+    const post = await api.post.create(contextFor(author), { content: "clean words" });
     await expect(
-      call(
-        appRouter.post.edit,
-        { postId: post.id, content: NUL_TEXT },
-        { context: contextFor(author) },
-      ),
+      api.post.edit(contextFor(author), { postId: post.id, content: NUL_TEXT }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: NULL_CHARACTER_MESSAGE });
   });
 
@@ -57,38 +48,22 @@ describe("the NUL character in free text", () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
     await expect(
-      call(
-        appRouter.message.send,
-        { recipientId: recipient.id, body: NUL_TEXT },
-        { context: contextFor(sender) },
-      ),
+      api.message.send(contextFor(sender), { recipientId: recipient.id, body: NUL_TEXT }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: NULL_CHARACTER_MESSAGE });
 
     await expect(
-      call(
-        appRouter.message.createGroup,
-        { name: NUL_TEXT, recipientIds: [recipient.id] },
-        { context: contextFor(sender) },
-      ),
+      api.message.createGroup(contextFor(sender), { name: NUL_TEXT, recipientIds: [recipient.id] }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: NULL_CHARACTER_MESSAGE });
 
-    const group = await call(
-      appRouter.message.createGroup,
-      { name: "Clean group", recipientIds: [recipient.id] },
-      { context: contextFor(sender) },
-    );
+    const group = await api.message.createGroup(contextFor(sender), { name: "Clean group", recipientIds: [recipient.id] });
     await expect(
-      call(
-        appRouter.message.renameGroup,
-        { conversationId: group.conversationId, name: NUL_TEXT },
-        { context: contextFor(sender) },
-      ),
+      api.message.renameGroup(contextFor(sender), { conversationId: group.conversationId, name: NUL_TEXT }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: NULL_CHARACTER_MESSAGE });
   });
 
   it("is refused by the appeal reason and every moderator reason or note", async () => {
     await expect(
-      call(appRouter.moderation.appealOpen, { reason: NUL_TEXT }, { context: anonContext }),
+      api.moderation.appealOpen(anonContext, { reason: NUL_TEXT }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: NULL_CHARACTER_MESSAGE });
 
     const moderatorAccount = await createTestUser();
@@ -96,19 +71,11 @@ describe("the NUL character in free text", () => {
     const moderator = await freshSessionFor(moderatorAccount);
 
     await expect(
-      call(
-        appRouter.moderation.removePost,
-        { postId: randomUUID(), reason: NUL_TEXT },
-        { context: contextFor(moderator) },
-      ),
+      api.moderation.removePost(contextFor(moderator), { postId: randomUUID(), reason: NUL_TEXT }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: NULL_CHARACTER_MESSAGE });
 
     await expect(
-      call(
-        appRouter.moderation.resolve,
-        { targetType: "post", targetId: randomUUID(), outcome: "dismissed", note: NUL_TEXT },
-        { context: contextFor(moderator) },
-      ),
+      api.moderation.resolve(contextFor(moderator), { targetType: "post", targetId: randomUUID(), outcome: "dismissed", note: NUL_TEXT }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: NULL_CHARACTER_MESSAGE });
   });
 
@@ -131,7 +98,7 @@ describe("the NUL character in free text", () => {
       gameMentions: {},
     });
     await expect(
-      call(appRouter.post.list, { q: query }, { context: contextFor(viewer) }),
+      api.post.list(contextFor(viewer), { q: query }),
     ).resolves.toMatchObject({ items: [], nextCursor: null });
     await expect(listGames(db, { sort: "popularity", q: query, limit: 20 })).resolves.toEqual({
       items: [],
@@ -142,7 +109,7 @@ describe("the NUL character in free text", () => {
     await setUserRole(moderatorAccount.id, "staff");
     const moderator = await freshSessionFor(moderatorAccount);
     await expect(
-      call(appRouter.moderation.searchUsers, { q: query }, { context: contextFor(moderator) }),
+      api.moderation.searchUsers(contextFor(moderator), { q: query }),
     ).resolves.toEqual({ items: [] });
   });
 
@@ -151,15 +118,11 @@ describe("the NUL character in free text", () => {
     const empty = { items: [], nextCursor: null };
     for (const input of [{ authorId: NUL_TEXT }, { gameSlug: NUL_TEXT }]) {
       await expect(
-        call(appRouter.post.list, input, { context: contextFor(viewer) }),
+        api.post.list(contextFor(viewer), input),
       ).resolves.toMatchObject(empty);
     }
     await expect(
-      call(
-        appRouter.post.list,
-        { parentId: randomUUID(), authorId: NUL_TEXT },
-        { context: anonContext },
-      ),
+      api.post.list(anonContext, { parentId: randomUUID(), authorId: NUL_TEXT }),
     ).resolves.toMatchObject(empty);
   });
 });

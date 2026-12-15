@@ -1,6 +1,5 @@
-import { call } from "@orpc/server";
+import { api } from "./testing/api.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appRouter } from "./router.js";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import {
   contextFor,
@@ -38,49 +37,21 @@ describe("messaging and notification projections", () => {
     const bobEmail = bob.session.user.email;
 
     // A pending request from Alice, accepted by Bob into a conversation.
-    const sent = await call(
-      appRouter.message.send,
-      { recipientId: bob.id, body: "hello" },
-      { context: contextFor(alice) },
-    );
-    const bobRequests = await call(appRouter.message.requests, {}, { context: contextFor(bob) });
-    await call(
-      appRouter.message.accept,
-      { conversationId: sent.conversationId },
-      { context: contextFor(bob) },
-    );
-    await call(
-      appRouter.message.send,
-      { recipientId: alice.id, body: "hi back" },
-      { context: contextFor(bob) },
-    );
+    const sent = await api.message.send(contextFor(alice), { recipientId: bob.id, body: "hello" });
+    const bobRequests = await api.message.requests(contextFor(bob));
+    await api.message.accept(contextFor(bob), { conversationId: sent.conversationId });
+    await api.message.send(contextFor(bob), { recipientId: alice.id, body: "hi back" });
 
     // A notification Bob causes for Alice by liking her post.
     const [alicePost] = await seedPosts(alice.id, 1);
-    await call(appRouter.post.like, { postId: alicePost.id }, { context: contextFor(bob) });
+    await api.post.like(contextFor(bob), { postId: alicePost.id });
 
     const results = {
       bobRequests,
-      bobConversations: await call(
-        appRouter.message.conversations,
-        {},
-        { context: contextFor(bob) },
-      ),
-      bobThread: await call(
-        appRouter.message.thread,
-        { conversationId: sent.conversationId },
-        { context: contextFor(bob) },
-      ),
-      aliceConversations: await call(
-        appRouter.message.conversations,
-        {},
-        { context: contextFor(alice) },
-      ),
-      aliceThread: await call(
-        appRouter.message.thread,
-        { conversationId: sent.conversationId },
-        { context: contextFor(alice) },
-      ),
+      bobConversations: await api.message.conversations(contextFor(bob)),
+      bobThread: await api.message.thread(contextFor(bob), { conversationId: sent.conversationId }),
+      aliceConversations: await api.message.conversations(contextFor(alice)),
+      aliceThread: await api.message.thread(contextFor(alice), { conversationId: sent.conversationId }),
       aliceNotifications: await listNotifications(db, { viewerId: alice.id, limit: 20 }),
     };
 
@@ -139,36 +110,20 @@ describe("every group's main read projection", () => {
     const [alicePost] = await seedPosts(alice.id, 1);
     const [carolPost] = await seedPosts(carol.id, 1);
     const [bobPost] = await seedPosts(bob.id, 1);
-    await call(appRouter.post.like, { postId: alicePost.id }, { context: contextFor(bob) });
+    await api.post.like(contextFor(bob), { postId: alicePost.id });
     await setGameFavorite(db, "privacy-game", alice.id, true);
 
-    const direct = await call(
-      appRouter.message.send,
-      { recipientId: alice.id, body: "direct" },
-      { context: contextFor(bob) },
-    );
-    await call(
-      appRouter.message.send,
-      { recipientId: alice.id, body: "request" },
-      { context: contextFor(carol) },
-    );
-    await call(appRouter.moderation.block, { userId: dave.id }, { context: contextFor(alice) });
-    await call(
-      appRouter.moderation.report,
-      {
+    const direct = await api.message.send(contextFor(bob), { recipientId: alice.id, body: "direct" });
+    await api.message.send(contextFor(carol), { recipientId: alice.id, body: "request" });
+    await api.moderation.block(contextFor(alice), { userId: dave.id });
+    await api.moderation.report(contextFor(bob), {
         targetType: "post",
         targetId: carolPost.id,
         reason: "spam",
-      },
-      { context: contextFor(bob) },
-    );
+      });
     // A second case for the moderator to act on: the audit row exists while
     // the reported post above stays open in the queue.
-    await call(
-      appRouter.moderation.removePost,
-      { postId: bobPost.id, reason: "test removal" },
-      { context: contextFor(staff) },
-    );
+    await api.moderation.removePost(contextFor(staff), { postId: bobPost.id, reason: "test removal" });
     // A pending follow request for a private account.
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, erin.id));
     await followUser(carol.context.db, carol.id, erin.id);
@@ -178,16 +133,8 @@ describe("every group's main read projection", () => {
     );
 
     const results = {
-      "post.list": await call(
-        appRouter.post.list,
-        { feed: "global" },
-        { context: contextFor(alice) },
-      ),
-      "post.thread": await call(
-        appRouter.post.thread,
-        { postId: alicePost.id },
-        { context: contextFor(alice) },
-      ),
+      "post.list": await api.post.list(contextFor(alice), { feed: "global" }),
+      "post.thread": await api.post.thread(contextFor(alice), { postId: alicePost.id }),
       "user.byUsername": await getProfileByUsername(alice.context.db, {
         username: bob.session.user.username!,
         viewerId: alice.id,
@@ -227,57 +174,17 @@ describe("every group's main read projection", () => {
         sessionId: alice.session.session.id,
         publicKey: null,
       }),
-      "message.conversations": await call(
-        appRouter.message.conversations,
-        {},
-        { context: contextFor(alice) },
-      ),
-      "message.requests": await call(
-        appRouter.message.requests,
-        {},
-        { context: contextFor(alice) },
-      ),
-      "message.thread": await call(
-        appRouter.message.thread,
-        { conversationId: direct.conversationId },
-        { context: contextFor(alice) },
-      ),
-      "message.unreadCount": await call(
-        appRouter.message.unreadCount,
-        {},
-        { context: contextFor(alice) },
-      ),
-      "message.conversationWith": await call(
-        appRouter.message.conversationWith,
-        { userId: bob.id },
-        { context: contextFor(alice) },
-      ),
-      "moderation.queue": await call(
-        appRouter.moderation.queue,
-        {},
-        { context: contextFor(staff) },
-      ),
-      "moderation.case": await call(
-        appRouter.moderation.case,
-        { targetType: "post", targetId: carolPost.id },
-        { context: contextFor(staff) },
-      ),
-      "moderation.team": await call(appRouter.moderation.team, {}, { context: contextFor(staff) }),
-      "moderation.searchUsers": await call(
-        appRouter.moderation.searchUsers,
-        { q: bob.session.user.username! },
-        { context: contextFor(staff) },
-      ),
-      "moderation.auditLog": await call(
-        appRouter.moderation.auditLog,
-        {},
-        { context: contextFor(staff) },
-      ),
-      "moderation.listBlocked": await call(
-        appRouter.moderation.listBlocked,
-        {},
-        { context: contextFor(alice) },
-      ),
+      "message.conversations": await api.message.conversations(contextFor(alice)),
+      "message.requests": await api.message.requests(contextFor(alice)),
+      "message.thread": await api.message.thread(contextFor(alice), { conversationId: direct.conversationId }),
+      "message.unreadCount": await api.message.unreadCount(contextFor(alice)),
+      "message.conversationWith": await api.message.conversationWith(contextFor(alice), { userId: bob.id }),
+      "moderation.queue": await api.moderation.queue(contextFor(staff)),
+      "moderation.case": await api.moderation.case(contextFor(staff), { targetType: "post", targetId: carolPost.id }),
+      "moderation.team": await api.moderation.team(contextFor(staff)),
+      "moderation.searchUsers": await api.moderation.searchUsers(contextFor(staff), { q: bob.session.user.username! }),
+      "moderation.auditLog": await api.moderation.auditLog(contextFor(staff)),
+      "moderation.listBlocked": await api.moderation.listBlocked(contextFor(alice)),
     };
 
     // The fixtures describe other people, or the absence assertions below

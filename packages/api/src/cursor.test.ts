@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { CURSOR_MAX_ENCODED_LENGTH } from "./constants.js";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -28,8 +28,8 @@ function captureError(fn: () => void): Error {
 
 function expectMalformedCursor(fn: () => void): void {
   const error = captureError(fn);
-  expect(error).toBeInstanceOf(ORPCError);
-  if (!(error instanceof ORPCError)) throw new Error("expected an ORPCError");
+  expect(error).toBeInstanceOf(AppError);
+  if (!(error instanceof AppError)) throw new Error("expected an AppError");
   expect(error.code).toBe("BAD_REQUEST");
   expect(error.message).toBe("Malformed pagination cursor.");
 }

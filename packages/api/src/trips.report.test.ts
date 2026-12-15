@@ -1,6 +1,6 @@
+import { api } from "./testing/api.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, it } from "vitest";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { createAuth } from "@my-tuums/auth";
 import { user as d1User } from "@my-tuums/db/schema";
@@ -15,7 +15,6 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 import { getThread, listPosts } from "./posts.js";
 import { addPostReaction } from "./post-reactions.js";
 import { canViewPostMedia } from "./post-media.js";
@@ -165,16 +164,8 @@ it("reports statements per request on Postgres", async () => {
     await pair(
       "signed-out post page",
       async () => {
-        await call(
-          appRouter.post.thread,
-          { postId: rootId },
-          { context: { ...anonContext, db: d1Db } },
-        );
-        await call(
-          appRouter.post.list,
-          { parentId: rootId },
-          { context: { ...anonContext, db: d1Db } },
-        );
+        await api.post.thread({ ...anonContext, db: d1Db }, { postId: rootId });
+        await api.post.list({ ...anonContext, db: d1Db }, { parentId: rootId });
       },
       async () => {
         await getThread(pgCounter.db, { postId: rootId, viewerId: null });
@@ -184,31 +175,19 @@ it("reports statements per request on Postgres", async () => {
     await pair(
       "home feed page 1",
       () =>
-        call(
-          appRouter.post.list,
-          { feed: "global", limit: 20 },
-          { context: { ...contextFor(viewer), db: d1Db } },
-        ),
+        api.post.list({ ...contextFor(viewer), db: d1Db }, { feed: "global", limit: 20 }),
       () => listPosts(pgCounter.db, { feed: "global", limit: 20, viewerId: viewer.id }),
     );
     await pair(
       "thread",
       () =>
-        call(
-          appRouter.post.thread,
-          { postId: rootId },
-          { context: { ...contextFor(viewer), db: d1Db } },
-        ),
+        api.post.thread({ ...contextFor(viewer), db: d1Db }, { postId: rootId }),
       () => getThread(pgCounter.db, { postId: rootId, viewerId: viewer.id }),
     );
     await pair(
       "send message",
       () =>
-        call(
-          appRouter.message.send,
-          { recipientId: viewer.id, body: "trip message" },
-          { context: { ...contextFor(author), db: d1Db } },
-        ),
+        api.message.send({ ...contextFor(author), db: d1Db }, { recipientId: viewer.id, body: "trip message" }),
       () =>
         sendMessage(pgCounter.db, {
           senderId: author.id,
@@ -219,11 +198,7 @@ it("reports statements per request on Postgres", async () => {
     await pair(
       "like",
       () =>
-        call(
-          appRouter.post.like,
-          { postId: targetId },
-          { context: { ...contextFor(viewer), db: d1Db } },
-        ),
+        api.post.like({ ...contextFor(viewer), db: d1Db }, { postId: targetId }),
       () => addPostReaction(pgCounter.db, { postId: targetId, actorId: viewer.id, kind: "like" }),
     );
     await pair(

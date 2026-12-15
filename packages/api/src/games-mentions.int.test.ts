@@ -1,12 +1,11 @@
+import { api } from "./testing/api.js";
 import { closeDb, db } from "./testing/runtime.js";
-import { call } from "@orpc/server";
 
 import { post } from "@my-tuums/db/schema";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { extractHashtagKeys, gameMentionsFor } from "./games.js";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
-import { appRouter } from "./router.js";
 import { searchPosts } from "./search.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 
@@ -111,11 +110,7 @@ describe("gameMentionsFor", () => {
 
 describe("the map on post payloads", () => {
   it("rides post.list: resolved slugs present, unresolved tags absent", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(author) },
-    );
+    const page = await api.post.list(contextFor(author), { feed: "global" });
     expect(page.items.map((item) => item.id)).toEqual(
       expect.arrayContaining([doomPostId, hadesPostId]),
     );
@@ -123,20 +118,12 @@ describe("the map on post payloads", () => {
   });
 
   it("rides post.thread over the focused post", async () => {
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: doomPostId },
-      { context: contextFor(author) },
-    );
+    const thread = await api.post.thread(contextFor(author), { postId: doomPostId });
     expect(thread.gameMentions).toEqual({ doom: "game-doom" });
   });
 
   it("rides the reply mode's response alongside its continuations", async () => {
-    const replies = await call(
-      appRouter.post.list,
-      { parentId: doomPostId },
-      { context: contextFor(author) },
-    );
+    const replies = await api.post.list(contextFor(author), { parentId: doomPostId });
     expect(replies.gameMentions).toEqual({ doom: "game-doom" });
   });
 

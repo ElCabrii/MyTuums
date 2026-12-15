@@ -1,13 +1,12 @@
+import { api } from "./testing/api.js";
 import { auth, closeDb } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
-import { call } from "@orpc/server";
 
 import { ONBOARDING_REQUIRED_MESSAGE } from "@my-tuums/auth/rules";
 
 import { user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appRouter } from "./router.js";
 import {
   anonContext,
   contextFor,
@@ -40,11 +39,7 @@ afterAll(async () => {
 describe("protectedProcedure onboarding gate", () => {
   it("admits a completed account", async () => {
     const author = await createTestUser();
-    const created = await call(
-      appRouter.post.create,
-      { content: "hello" },
-      { context: contextFor(author) },
-    );
+    const created = await api.post.create(contextFor(author), { content: "hello" });
     expect(created.content).toBe("hello");
   });
 
@@ -56,7 +51,7 @@ describe("protectedProcedure onboarding gate", () => {
     const stale = await freshSessionFor(incomplete);
 
     await expect(
-      call(appRouter.post.create, { content: "hello" }, { context: contextFor(stale) }),
+      api.post.create(contextFor(stale), { content: "hello" }),
     ).rejects.toMatchObject({ code: "FORBIDDEN", message: ONBOARDING_REQUIRED_MESSAGE });
   });
 
@@ -66,7 +61,7 @@ describe("protectedProcedure onboarding gate", () => {
     const stale = await freshSessionFor(incomplete);
 
     await expect(
-      call(appRouter.post.create, { content: "hello" }, { context: contextFor(stale) }),
+      api.post.create(contextFor(stale), { content: "hello" }),
     ).rejects.toMatchObject({ code: "FORBIDDEN", message: ONBOARDING_REQUIRED_MESSAGE });
   });
 
@@ -82,7 +77,7 @@ describe("protectedProcedure onboarding gate", () => {
     const stale = await freshSessionFor(underage);
 
     await expect(
-      call(appRouter.post.create, { content: "hello" }, { context: contextFor(stale) }),
+      api.post.create(contextFor(stale), { content: "hello" }),
     ).rejects.toMatchObject({ code: "FORBIDDEN", message: ONBOARDING_REQUIRED_MESSAGE });
   });
 
@@ -106,11 +101,7 @@ describe("protectedProcedure onboarding gate", () => {
     });
 
     const completed = await freshSessionFor(incomplete);
-    const created = await call(
-      appRouter.post.create,
-      { content: "hello" },
-      { context: contextFor(completed) },
-    );
+    const created = await api.post.create(contextFor(completed), { content: "hello" });
     expect(created.content).toBe("hello");
   });
 });

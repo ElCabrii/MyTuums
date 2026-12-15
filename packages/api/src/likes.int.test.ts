@@ -1,11 +1,10 @@
+import { api } from "./testing/api.js";
 import { closeDb } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
-import { call } from "@orpc/server";
 
 import { user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appRouter } from "./router.js";
 import { contextFor, createTestUser, seedPosts, truncateAll } from "./testing/harness.js";
 
 beforeAll(async () => {
@@ -25,7 +24,7 @@ describe("post.like / post.unlike", () => {
   it("liking an unknown post is NOT_FOUND", async () => {
     const liker = await createTestUser();
     await expect(
-      call(appRouter.post.like, { postId: randomUUID() }, { context: contextFor(liker) }),
+      api.post.like(contextFor(liker), { postId: randomUUID() }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -34,16 +33,8 @@ describe("post.like / post.unlike", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const first = await call(
-      appRouter.post.like,
-      { postId: target.id },
-      { context: contextFor(liker) },
-    );
-    const second = await call(
-      appRouter.post.like,
-      { postId: target.id },
-      { context: contextFor(liker) },
-    );
+    const first = await api.post.like(contextFor(liker), { postId: target.id });
+    const second = await api.post.like(contextFor(liker), { postId: target.id });
 
     expect(first.likeCount).toBe(1);
     expect(second.likeCount).toBe(1);
@@ -54,11 +45,7 @@ describe("post.like / post.unlike", () => {
     const viewer = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const result = await call(
-      appRouter.post.unlike,
-      { postId: target.id },
-      { context: contextFor(viewer) },
-    );
+    const result = await api.post.unlike(contextFor(viewer), { postId: target.id });
 
     expect(result.viewerHasLiked).toBe(false);
     expect(result.likeCount).toBe(0);
@@ -71,18 +58,14 @@ describe("post.like / post.unlike", () => {
     const stranger = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(alice) });
-    const bobResult = await call(
-      appRouter.post.like,
-      { postId: target.id },
-      { context: contextFor(bob) },
-    );
+    await api.post.like(contextFor(alice), { postId: target.id });
+    const bobResult = await api.post.like(contextFor(bob), { postId: target.id });
     expect(bobResult.likeCount).toBe(2);
 
     const [fromAlice, fromBob, fromStranger] = await Promise.all([
-      call(appRouter.post.thread, { postId: target.id }, { context: contextFor(alice) }),
-      call(appRouter.post.thread, { postId: target.id }, { context: contextFor(bob) }),
-      call(appRouter.post.thread, { postId: target.id }, { context: contextFor(stranger) }),
+      api.post.thread(contextFor(alice), { postId: target.id }),
+      api.post.thread(contextFor(bob), { postId: target.id }),
+      api.post.thread(contextFor(stranger), { postId: target.id }),
     ]);
 
     expect(fromAlice.post.viewerHasLiked).toBe(true);
@@ -95,30 +78,18 @@ describe("post.like / post.unlike", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const likeResult = await call(
-      appRouter.post.like,
-      { postId: target.id },
-      { context: contextFor(liker) },
-    );
+    const likeResult = await api.post.like(contextFor(liker), { postId: target.id });
     const [threadAfterLike, listAfterLike] = await Promise.all([
-      call(appRouter.post.thread, { postId: target.id }, { context: contextFor(liker) }),
-      call(appRouter.post.list, { authorId: author.id }, { context: contextFor(liker) }),
+      api.post.thread(contextFor(liker), { postId: target.id }),
+      api.post.list(contextFor(liker), { authorId: author.id }),
     ]);
     expect(threadAfterLike.post.likeCount).toBe(likeResult.likeCount);
     expect(listAfterLike.items.find((i) => i.id === target.id)!.likeCount).toBe(
       likeResult.likeCount,
     );
 
-    const unlikeResult = await call(
-      appRouter.post.unlike,
-      { postId: target.id },
-      { context: contextFor(liker) },
-    );
-    const threadAfterUnlike = await call(
-      appRouter.post.thread,
-      { postId: target.id },
-      { context: contextFor(liker) },
-    );
+    const unlikeResult = await api.post.unlike(contextFor(liker), { postId: target.id });
+    const threadAfterUnlike = await api.post.thread(contextFor(liker), { postId: target.id });
     expect(threadAfterUnlike.post.likeCount).toBe(unlikeResult.likeCount);
   });
 
@@ -127,12 +98,8 @@ describe("post.like / post.unlike", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
-    const before = await call(
-      appRouter.post.thread,
-      { postId: target.id },
-      { context: contextFor(author) },
-    );
+    await api.post.like(contextFor(liker), { postId: target.id });
+    const before = await api.post.thread(contextFor(author), { postId: target.id });
     expect(before.post.likeCount).toBe(1);
 
     // post_like.user_id references user.id with onDelete: "cascade". Deleting
@@ -141,11 +108,7 @@ describe("post.like / post.unlike", () => {
     // decrement that could paper over a missing cascade in the schema.
     await author.context.db.delete(user).where(eq(user.id, liker.id));
 
-    const after = await call(
-      appRouter.post.thread,
-      { postId: target.id },
-      { context: contextFor(author) },
-    );
+    const after = await api.post.thread(contextFor(author), { postId: target.id });
     expect(after.post.likeCount).toBe(0);
   });
 });

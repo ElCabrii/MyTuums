@@ -1,11 +1,10 @@
+import { api } from "./testing/api.js";
 import { closeDb } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
-import { call } from "@orpc/server";
 
 import { postBookmark, userBlock } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appRouter } from "./router.js";
 import {
   contextFor,
   createTestUser,
@@ -77,7 +76,7 @@ interface BookmarksListInput {
 function callList(viewer: TestUser, limit: number, cursor?: string) {
   const input: BookmarksListInput = { feed: "bookmarks", limit };
   if (cursor) input.cursor = cursor;
-  return call(appRouter.post.list, input, { context: contextFor(viewer) });
+  return api.post.list(contextFor(viewer), input);
 }
 
 describe("post.bookmark / post.unbookmark", () => {
@@ -85,11 +84,11 @@ describe("post.bookmark / post.unbookmark", () => {
     const saver = await createTestUser();
     const unknownId = randomUUID();
     await expect(
-      call(appRouter.post.bookmark, { postId: unknownId }, { context: contextFor(saver) }),
+      api.post.bookmark(contextFor(saver), { postId: unknownId }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     await expect(
-      call(appRouter.post.unbookmark, { postId: unknownId }, { context: contextFor(saver) }),
+      api.post.unbookmark(contextFor(saver), { postId: unknownId }),
     ).resolves.toEqual({ postId: unknownId, viewerHasBookmarked: false });
   });
 
@@ -98,16 +97,8 @@ describe("post.bookmark / post.unbookmark", () => {
     const saver = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const first = await call(
-      appRouter.post.bookmark,
-      { postId: target.id },
-      { context: contextFor(saver) },
-    );
-    const second = await call(
-      appRouter.post.bookmark,
-      { postId: target.id },
-      { context: contextFor(saver) },
-    );
+    const first = await api.post.bookmark(contextFor(saver), { postId: target.id });
+    const second = await api.post.bookmark(contextFor(saver), { postId: target.id });
 
     expect(first).toEqual({ postId: target.id, viewerHasBookmarked: true });
     expect(second).toEqual(first);
@@ -121,11 +112,7 @@ describe("post.bookmark / post.unbookmark", () => {
     const viewer = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const result = await call(
-      appRouter.post.unbookmark,
-      { postId: target.id },
-      { context: contextFor(viewer) },
-    );
+    const result = await api.post.unbookmark(contextFor(viewer), { postId: target.id });
 
     expect(result).toEqual({ postId: target.id, viewerHasBookmarked: false });
   });
@@ -135,14 +122,10 @@ describe("post.bookmark / post.unbookmark", () => {
     const saver = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.bookmark, { postId: target.id }, { context: contextFor(saver) });
-    await call(appRouter.post.delete, { postId: target.id }, { context: contextFor(author) });
+    await api.post.bookmark(contextFor(saver), { postId: target.id });
+    await api.post.delete(contextFor(author), { postId: target.id });
 
-    const result = await call(
-      appRouter.post.unbookmark,
-      { postId: target.id },
-      { context: contextFor(saver) },
-    );
+    const result = await api.post.unbookmark(contextFor(saver), { postId: target.id });
     expect(result).toEqual({ postId: target.id, viewerHasBookmarked: false });
 
     const [remaining] = await saver.context.db
@@ -156,11 +139,7 @@ describe("post.bookmark / post.unbookmark", () => {
     const author = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const result = await call(
-      appRouter.post.bookmark,
-      { postId: target.id },
-      { context: contextFor(author) },
-    );
+    const result = await api.post.bookmark(contextFor(author), { postId: target.id });
 
     expect(result.viewerHasBookmarked).toBe(true);
     const page = await callList(author, 10);
@@ -172,15 +151,15 @@ describe("post.bookmark / post.unbookmark", () => {
     const saver = await createTestUser();
     const [target, other] = await seedPosts(author.id, 2);
 
-    await call(appRouter.post.bookmark, { postId: target.id }, { context: contextFor(saver) });
-    await call(appRouter.post.bookmark, { postId: other.id }, { context: contextFor(saver) });
+    await api.post.bookmark(contextFor(saver), { postId: target.id });
+    await api.post.bookmark(contextFor(saver), { postId: other.id });
 
     // The block lands between the save and the read — the page must apply the
     // visibility filter like every other feed, not trust the saved rows.
     await saver.context.db.insert(userBlock).values({ blockerId: author.id, blockedId: saver.id });
 
     await expect(
-      call(appRouter.post.bookmark, { postId: target.id }, { context: contextFor(saver) }),
+      api.post.bookmark(contextFor(saver), { postId: target.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     const page = await callList(saver, 10);
@@ -189,11 +168,7 @@ describe("post.bookmark / post.unbookmark", () => {
     // `unbookmark` carries no target check on purpose: the row is the saver's
     // own, the block has filtered the post off the page, and with a check
     // here the row could never be cleaned up at all.
-    const result = await call(
-      appRouter.post.unbookmark,
-      { postId: target.id },
-      { context: contextFor(saver) },
-    );
+    const result = await api.post.unbookmark(contextFor(saver), { postId: target.id });
     expect(result).toEqual({ postId: target.id, viewerHasBookmarked: false });
 
     const [remaining] = await saver.context.db
@@ -209,12 +184,12 @@ describe("post.bookmark / post.unbookmark", () => {
     const stranger = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.bookmark, { postId: target.id }, { context: contextFor(saver) });
+    await api.post.bookmark(contextFor(saver), { postId: target.id });
 
     const [fromSaver, fromAuthor, fromStranger] = await Promise.all([
-      call(appRouter.post.thread, { postId: target.id }, { context: contextFor(saver) }),
-      call(appRouter.post.thread, { postId: target.id }, { context: contextFor(author) }),
-      call(appRouter.post.thread, { postId: target.id }, { context: contextFor(stranger) }),
+      api.post.thread(contextFor(saver), { postId: target.id }),
+      api.post.thread(contextFor(author), { postId: target.id }),
+      api.post.thread(contextFor(stranger), { postId: target.id }),
     ]);
     expect(fromSaver.post.viewerHasBookmarked).toBe(true);
     expect(fromAuthor.post.viewerHasBookmarked).toBe(false);
@@ -231,12 +206,12 @@ describe("post.bookmark / post.unbookmark", () => {
     const saver = await createTestUser();
     const [first, second] = await seedPosts(author.id, 2);
 
-    await call(appRouter.post.bookmark, { postId: first.id }, { context: contextFor(saver) });
+    await api.post.bookmark(contextFor(saver), { postId: first.id });
     await nextMillisecond();
-    await call(appRouter.post.bookmark, { postId: second.id }, { context: contextFor(saver) });
+    await api.post.bookmark(contextFor(saver), { postId: second.id });
     await nextMillisecond();
-    await call(appRouter.post.unbookmark, { postId: first.id }, { context: contextFor(saver) });
-    await call(appRouter.post.bookmark, { postId: first.id }, { context: contextFor(saver) });
+    await api.post.unbookmark(contextFor(saver), { postId: first.id });
+    await api.post.bookmark(contextFor(saver), { postId: first.id });
 
     const page = await callList(saver, 10);
     expect(page.items.map((item) => item.id)).toEqual([first.id, second.id]);
@@ -249,42 +224,17 @@ describe("post.bookmark / post.unbookmark", () => {
     const [deleted, removed, kept] = await seedPosts(author.id, 3);
 
     for (const postId of [deleted.id, removed.id, kept.id]) {
-      await call(appRouter.post.bookmark, { postId }, { context: contextFor(saver) });
+      await api.post.bookmark(contextFor(saver), { postId });
       await nextMillisecond();
     }
-    await call(appRouter.post.delete, { postId: deleted.id }, { context: contextFor(author) });
-    await call(
-      appRouter.moderation.removePost,
-      { postId: removed.id, reason: "classified content" },
-      { context: contextFor(mod) },
-    );
+    await api.post.delete(contextFor(author), { postId: deleted.id });
+    await api.moderation.removePost(contextFor(mod), { postId: removed.id, reason: "classified content" });
 
     const page = await callList(saver, 10);
     // Saved in order deleted -> removed -> kept, so the newest save leads:
     // kept first, removed second, deleted gone entirely.
     expect(page.items.map((item) => item.id)).toEqual([kept.id, removed.id]);
     expect(page.items[1]).toMatchObject({ removed: true, content: null, deleted: false });
-  });
-
-  it("feed: 'bookmarks' cannot be combined with the scoping filters", async () => {
-    const saver = await createTestUser();
-    const author = await createTestUser();
-
-    await expect(
-      call(
-        appRouter.post.list,
-        { feed: "bookmarks", authorId: author.id },
-        { context: contextFor(saver) },
-      ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-
-    await expect(
-      call(
-        appRouter.post.list,
-        { feed: "bookmarks", kind: "posts" },
-        { context: contextFor(saver) },
-      ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });
 

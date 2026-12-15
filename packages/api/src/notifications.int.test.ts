@@ -1,3 +1,4 @@
+import { api } from "./testing/api.js";
 import { closeDb, db } from "./testing/runtime.js";
 import {
   clearNotifications,
@@ -6,13 +7,11 @@ import {
   markNotificationsRead,
   unreadNotificationCount,
 } from "./notifications.js";
-import { call } from "@orpc/server";
 import { randomUUID } from "node:crypto";
 
 import { notification, notificationLastSeen, postAttachment, user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appRouter } from "./router.js";
 import {
   contextFor,
   createTestUser,
@@ -61,9 +60,9 @@ describe("notification writes (issue #259)", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
     // The retried like: idempotent for the like, so it must be for the notice.
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
 
     const page = await listFor(author);
     expect(page.items).toHaveLength(1);
@@ -85,7 +84,7 @@ describe("notification writes (issue #259)", () => {
     const author = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(author) });
+    await api.post.like(contextFor(author), { postId: target.id });
 
     expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
@@ -98,17 +97,9 @@ describe("notification writes (issue #259)", () => {
     const replier = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const reply = await call(
-      appRouter.post.create,
-      { content: "a reply", parentId: target.id },
-      { context: contextFor(replier) },
-    );
+    const reply = await api.post.create(contextFor(replier), { content: "a reply", parentId: target.id });
     // A reply is not idempotent input, but one create is one notification.
-    await call(
-      appRouter.post.create,
-      { content: "my own thread", parentId: target.id },
-      { context: contextFor(author) },
-    );
+    await api.post.create(contextFor(author), { content: "my own thread", parentId: target.id });
 
     const page = await listFor(author);
     expect(page.items).toHaveLength(1);
@@ -135,10 +126,10 @@ describe("notification writes (issue #259)", () => {
     const reposter = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.repost, { postId: target.id }, { context: contextFor(reposter) });
+    await api.post.repost(contextFor(reposter), { postId: target.id });
     // The retried repost: the composite primary key swallowed the insert, so
     // the notice must not mint a second time either.
-    await call(appRouter.post.repost, { postId: target.id }, { context: contextFor(reposter) });
+    await api.post.repost(contextFor(reposter), { postId: target.id });
 
     const page = await listFor(author);
     expect(page.items).toHaveLength(1);
@@ -162,12 +153,12 @@ describe("notification writes (issue #259)", () => {
     const reposter = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.repost, { postId: target.id }, { context: contextFor(reposter) });
-    await call(appRouter.post.unrepost, { postId: target.id }, { context: contextFor(reposter) });
+    await api.post.repost(contextFor(reposter), { postId: target.id });
+    await api.post.unrepost(contextFor(reposter), { postId: target.id });
     // Rows are historical — the unrepost leaves the notice standing.
     expect((await listFor(author)).items).toHaveLength(1);
 
-    await call(appRouter.post.repost, { postId: target.id }, { context: contextFor(reposter) });
+    await api.post.repost(contextFor(reposter), { postId: target.id });
     // Three intent statements, two reposts that actually landed: two notices.
     const page = await listFor(author);
     expect(page.items).toHaveLength(2);
@@ -179,7 +170,7 @@ describe("notification writes (issue #259)", () => {
     const [target] = await seedPosts(author.id, 1);
 
     // Allowed — amplifying your own post — and silent, like a self-like.
-    await call(appRouter.post.repost, { postId: target.id }, { context: contextFor(author) });
+    await api.post.repost(contextFor(author), { postId: target.id });
 
     expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
@@ -192,17 +183,9 @@ describe("notification writes (issue #259)", () => {
     const quoter = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const quote = await call(
-      appRouter.post.create,
-      { content: "a quote", quotedPostId: target.id },
-      { context: contextFor(quoter) },
-    );
+    const quote = await api.post.create(contextFor(quoter), { content: "a quote", quotedPostId: target.id });
     // Quoting your own post is allowed by the same rule a self-reply is.
-    await call(
-      appRouter.post.create,
-      { content: "my own words back", quotedPostId: target.id },
-      { context: contextFor(author) },
-    );
+    await api.post.create(contextFor(author), { content: "my own words back", quotedPostId: target.id });
 
     const page = await listFor(author);
     expect(page.items).toHaveLength(1);
@@ -250,8 +233,8 @@ describe("notification writes (issue #259)", () => {
     // single instant below — two real-time mints could straddle a minute
     // boundary, which is the damper's documented best-effort slack, not
     // something this test should ever roll).
-    await call(appRouter.post.like, { postId: first.id }, { context: contextFor(liker) });
-    await call(appRouter.post.like, { postId: second.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: first.id });
+    await api.post.like(contextFor(liker), { postId: second.id });
     await author.context.db
       .update(notification)
       .set({ createdAt: new Date(Math.floor(Date.now() / 60_000) * 60_000 - 61_000) })
@@ -267,18 +250,14 @@ describe("notification writes (issue #259)", () => {
     expect(burst.items.map((item) => item.read)).toEqual([false, false]);
 
     // A different type from the same actor is a different signal: it ticks.
-    await call(
-      appRouter.post.create,
-      { content: "a burst reply", parentId: first.id },
-      { context: contextFor(liker) },
-    );
+    await api.post.create(contextFor(liker), { content: "a burst reply", parentId: first.id });
     expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 2,
     });
 
     // The next minute is a new bucket: the same actor's next like ticks
     // again without anyone touching the rows.
-    await call(appRouter.post.like, { postId: third.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: third.id });
     expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 3,
     });
@@ -294,11 +273,7 @@ describe("notification writes (issue #259)", () => {
     const moderator = await moderatorUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(
-      appRouter.moderation.removePost,
-      { postId: target.id, reason: "rule break" },
-      { context: contextFor(moderator) },
-    );
+    await api.moderation.removePost(contextFor(moderator), { postId: target.id, reason: "rule break" });
 
     const page = await listFor(author);
     expect(page.items).toHaveLength(1);
@@ -321,17 +296,17 @@ describe("notification writes (issue #259)", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
     expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 1,
     });
 
     // Generation: once blocked, the liker cannot even like again — the block
     // hides the author from them, so the cause itself is refused.
-    await call(appRouter.moderation.block, { userId: liker.id }, { context: contextFor(author) });
+    await api.moderation.block(contextFor(author), { userId: liker.id });
     const [second] = await seedPosts(author.id, 1);
     await expect(
-      call(appRouter.post.like, { postId: second.id }, { context: contextFor(liker) }),
+      api.post.like(contextFor(liker), { postId: second.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     // Surfacing: the pre-block notice no longer renders for the recipient,
@@ -342,7 +317,7 @@ describe("notification writes (issue #259)", () => {
     expect((await listFor(author)).items).toHaveLength(0);
 
     // The row survives the block — unblocking brings the history back.
-    await call(appRouter.moderation.unblock, { userId: liker.id }, { context: contextFor(author) });
+    await api.moderation.unblock(contextFor(author), { userId: liker.id });
     expect((await listFor(author)).items).toHaveLength(1);
   });
 
@@ -351,7 +326,7 @@ describe("notification writes (issue #259)", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
     expect((await listFor(author)).items).toHaveLength(1);
 
     // No generation half to pin here, unlike the block test above: a ban
@@ -360,11 +335,7 @@ describe("notification writes (issue #259)", () => {
     // moderation.int.test.ts. This test owns the surfacing half: the ban
     // term of `visibleNotification`.
     const staff = await staffUser();
-    await call(
-      appRouter.moderation.banUser,
-      { userId: liker.id, reason: "spam" },
-      { context: contextFor(staff) },
-    );
+    await api.moderation.banUser(contextFor(staff), { userId: liker.id, reason: "spam" });
     expect((await listFor(author)).items).toHaveLength(0);
     // The badge cannot show a number the page behind it would not clear.
     expect(await unreadNotificationCount(db, author.id)).toEqual({
@@ -372,11 +343,7 @@ describe("notification writes (issue #259)", () => {
     });
 
     // The row survives the ban — lifting it brings the history back.
-    await call(
-      appRouter.moderation.unbanUser,
-      { userId: liker.id },
-      { context: contextFor(staff) },
-    );
+    await api.moderation.unbanUser(contextFor(staff), { userId: liker.id });
     expect((await listFor(author)).items).toHaveLength(1);
   });
 
@@ -385,20 +352,16 @@ describe("notification writes (issue #259)", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
-    const reply = await call(
-      appRouter.post.create,
-      { content: "a reply", parentId: target.id },
-      { context: contextFor(liker) },
-    );
+    await api.post.like(contextFor(liker), { postId: target.id });
+    const reply = await api.post.create(contextFor(liker), { content: "a reply", parentId: target.id });
     expect((await listFor(author)).items).toHaveLength(2);
 
     // The author deletes the liked post: its like notification goes with it.
-    await call(appRouter.post.delete, { postId: target.id }, { context: contextFor(author) });
+    await api.post.delete(contextFor(author), { postId: target.id });
     expect((await listFor(author)).items).toHaveLength(1);
 
     // The liker deletes the reply: the reply notification goes with it too.
-    await call(appRouter.post.delete, { postId: reply.id }, { context: contextFor(liker) });
+    await api.post.delete(contextFor(liker), { postId: reply.id });
     expect((await listFor(author)).items).toHaveLength(0);
 
     // Tombstoned, not removed: the rows stand with their read state intact.
@@ -414,7 +377,7 @@ describe("notification writes (issue #259)", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
     expect((await listFor(author)).items).toHaveLength(1);
 
     await author.context.db.delete(user).where(eq(user.id, liker.id));
@@ -431,7 +394,7 @@ describe("notification reads (issue #259)", () => {
       posts.map(async (_, i) => {
         const liker = await createTestUser();
         // One distinct liker per post, so each like is a distinct event.
-        await call(appRouter.post.like, { postId: posts[i].id }, { context: contextFor(liker) });
+        await api.post.like(contextFor(liker), { postId: posts[i].id });
         return liker;
       }),
     );
@@ -477,7 +440,7 @@ describe("notification reads (issue #259)", () => {
       height: 480,
     });
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
 
     const page = await listFor(author);
     expect(page.items).toHaveLength(1);
@@ -501,12 +464,8 @@ describe("notification reads (issue #259)", () => {
     const moderator = await moderatorUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
-    await call(
-      appRouter.moderation.removePost,
-      { postId: target.id, reason: "rule break" },
-      { context: contextFor(moderator) },
-    );
+    await api.post.like(contextFor(liker), { postId: target.id });
+    await api.moderation.removePost(contextFor(moderator), { postId: target.id, reason: "rule break" });
 
     // The removal notice joins the like row on the page; the like row itself
     // still surfaces (removal is not deletion) but its preview reads empty —
@@ -524,8 +483,8 @@ describe("notification reads (issue #259)", () => {
     const firstLiker = await createTestUser();
     const secondLiker = await createTestUser();
     const [a, b] = await seedPosts(author.id, 2);
-    await call(appRouter.post.like, { postId: a.id }, { context: contextFor(firstLiker) });
-    await call(appRouter.post.like, { postId: b.id }, { context: contextFor(secondLiker) });
+    await api.post.like(contextFor(firstLiker), { postId: a.id });
+    await api.post.like(contextFor(secondLiker), { postId: b.id });
     expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 2,
     });
@@ -547,7 +506,7 @@ describe("notification reads (issue #259)", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
     await markNotificationsRead(db, author.id);
 
     // Simulate an existing cursor ahead of the current database clock. A
@@ -578,7 +537,7 @@ describe("notification reads (issue #259)", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
 
     expect((await listFor(other)).items).toHaveLength(0);
     expect(await unreadNotificationCount(db, other.id)).toEqual({
@@ -592,14 +551,14 @@ describe("notification reads (issue #259)", () => {
     const lateLiker = await createTestUser();
     const [a, b] = await seedPosts(author.id, 2);
 
-    await call(appRouter.post.like, { postId: a.id }, { context: contextFor(firstLiker) });
+    await api.post.like(contextFor(firstLiker), { postId: a.id });
     await markNotificationsRead(db, author.id);
     expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 0,
     });
 
     // After the stamp, in the same damping bucket as nothing: a tick.
-    await call(appRouter.post.like, { postId: b.id }, { context: contextFor(lateLiker) });
+    await api.post.like(contextFor(lateLiker), { postId: b.id });
     const page = await listFor(author);
     expect(page.items.map((item) => item.read)).toEqual([false, true]);
     expect(await unreadNotificationCount(db, author.id)).toEqual({
@@ -612,13 +571,13 @@ describe("notification reads (issue #259)", () => {
     const liker = await createTestUser();
     const [fresh, old] = await seedPosts(author.id, 2);
 
-    await call(appRouter.post.like, { postId: old.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: old.id });
     // Past the horizon by the same database clock the read side compares on.
     await author.context.db
       .update(notification)
       .set({ createdAt: new Date(Date.now() - 91 * 86_400_000) })
       .where(eq(notification.postId, old.id));
-    await call(appRouter.post.like, { postId: fresh.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: fresh.id });
 
     const page = await listFor(author);
     expect(page.items).toHaveLength(1);
@@ -635,7 +594,7 @@ describe("notification deletion (issue #330)", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
     const before = await listFor(author);
     expect(before.items).toHaveLength(1);
 
@@ -654,7 +613,7 @@ describe("notification deletion (issue #330)", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
     const [{ id }] = (await listFor(author)).items;
 
     await expect(deleteNotification(db, other.id, id)).rejects.toMatchObject({ code: "NOT_FOUND" });
@@ -675,8 +634,8 @@ describe("notification deletion (issue #330)", () => {
     const secondLiker = await createTestUser();
     const [a, b] = await seedPosts(author.id, 2);
 
-    await call(appRouter.post.like, { postId: a.id }, { context: contextFor(firstLiker) });
-    await call(appRouter.post.like, { postId: b.id }, { context: contextFor(secondLiker) });
+    await api.post.like(contextFor(firstLiker), { postId: a.id });
+    await api.post.like(contextFor(secondLiker), { postId: b.id });
     expect(await unreadNotificationCount(db, author.id)).toEqual({
       unreadCount: 2,
     });
@@ -697,8 +656,8 @@ describe("notification deletion (issue #330)", () => {
     const [mine] = await seedPosts(author.id, 1);
     const [theirs] = await seedPosts(other.id, 1);
 
-    await call(appRouter.post.like, { postId: mine.id }, { context: contextFor(liker) });
-    await call(appRouter.post.like, { postId: theirs.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: mine.id });
+    await api.post.like(contextFor(liker), { postId: theirs.id });
 
     const cleared = await clearNotifications(db, author.id);
     expect(cleared).toEqual({ deletedCount: 1 });

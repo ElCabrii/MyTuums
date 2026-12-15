@@ -1,8 +1,8 @@
+import { api } from "./testing/api.js";
 import { readFileSync } from "node:fs";
 import { detId } from "./testing/det.js";
 import { isFixtureNow } from "./testing/fixture-clock.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { closeDb, db } from "./testing/runtime.js";
 import {
@@ -12,7 +12,6 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 import {
   follow as d1Follow,
   game as d1Game,
@@ -606,12 +605,12 @@ async function walk<Page extends { items: readonly { id: string }[]; nextCursor:
 
 const viewerList = (viewer: TestUser | null, input: PostListInput) => ({
   d1: (cursor?: string) =>
-    call(appRouter.post.list, { ...input, cursor }, { context: d1Context(viewer) }),
+    api.post.list(d1Context(viewer), { ...input, cursor }),
   pg: (cursor?: string) =>
     listPosts(pgDatabase, { ...input, cursor, viewerId: viewer?.id ?? null }),
 });
 
-/** The ORPC code behind a refusal; these fixtures reject only with ORPCError. */
+/** The error code behind a refusal; these fixtures reject only with AppError. */
 function errorCode(result: PromiseRejectedResult | Json): string | undefined {
   // SAFETY: refusals carry an oRPC `code`; the fixture stores the same shape as JSON.
   const reason = (result as { reason?: unknown }).reason ?? result;
