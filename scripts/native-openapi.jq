@@ -29,11 +29,20 @@ def rust:
   else .
   end;
 
-if $target != "swift" and $target != "rust" then error("Expected swift or rust")
+# The generator maps `type: "null"` to a nonexistent `Null` type. The canonical spec uses it so
+# web types are exact; the native clients get the `nullable: true` form they compile against.
+def untyped_null: walk(if . == {type: "null"} then {nullable: true} else . end);
+
+if $target != "swift" and $target != "kotlin" and $target != "rust" then
+  error("Expected swift, kotlin or rust")
 else
-  .paths |= map_values(map_values(
-    if type == "object" and (.responses | type == "object") then
-      .responses |= (if $target == "swift" then swift else rust end)
-    else .
-    end))
+  untyped_null |
+  if $target == "kotlin" then .
+  else
+    .paths |= map_values(map_values(
+      if type == "object" and (.responses | type == "object") then
+        .responses |= (if $target == "swift" then swift else rust end)
+      else .
+      end))
+  end
 end

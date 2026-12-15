@@ -32,3 +32,18 @@ rust=$(jq --arg target rust -f scripts/native-openapi.jq <<<"$fixture")
 jq -en --argjson before "$fixture" --argjson after "$rust" '
   $after == ($before | .paths["/fixture"].get.responses |=
     (.default = (.["400"] | .description = "API error") | del(.["400", "404"])))' >/dev/null
+
+# `type: "null"` becomes `nullable: true` for every target, wherever it sits.
+nulls=$(jq -n '{paths: {"/fixture": {get: {responses: {"200": {content: {"application/json": {schema: {
+  properties: {
+    a: {type: "null"},
+    b: {type: "array", items: {type: "null"}},
+    c: {oneOf: [{type: "null"}, {type: "string"}]},
+    d: {type: "string", nullable: true}
+  }}}}}}}}}}')
+for target in swift kotlin rust; do
+  jq -e --arg target "$target" -f scripts/native-openapi.jq <<<"$nulls" |
+    jq -e '.paths["/fixture"].get.responses["200"].content["application/json"].schema.properties ==
+      {a: {nullable: true}, b: {type: "array", items: {nullable: true}},
+       c: {oneOf: [{nullable: true}, {type: "string"}]}, d: {type: "string", nullable: true}}' >/dev/null
+done

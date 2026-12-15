@@ -26,6 +26,7 @@ native_specs=$(mktemp -d "$PWD/$OUT/.spec.XXXXXX")
 trap 'rm -rf "$native_specs"' EXIT
 # The generator runs as our UID/GID, so it can read the temporary directory.
 jq --arg target swift -f scripts/native-openapi.jq "$SPEC" > "$native_specs/swift.json"
+jq --arg target kotlin -f scripts/native-openapi.jq "$SPEC" > "$native_specs/kotlin.json"
 jq --arg target rust -f scripts/native-openapi.jq "$SPEC" > "$native_specs/rust.json"
 
 echo "== generating Swift, Kotlin and Rust clients from $SPEC"
@@ -36,10 +37,10 @@ docker run --rm --user "$(id -u):$(id -g)" \
   -g swift6 -i /spec/swift.json -o /out/swift \
   --additional-properties packageName=MyTuumsClient,library=urlsession
 docker run --rm --user "$(id -u):$(id -g)" \
-  -v "$PWD/$SPEC:/spec/openapi.json:ro" \
+  -v "$native_specs:/spec:ro" \
   -v "$PWD/$OUT:/out" \
   "$GENERATOR_IMAGE" generate \
-  -g kotlin -i /spec/openapi.json -o /out/kotlin \
+  -g kotlin -i /spec/kotlin.json -o /out/kotlin \
   --additional-properties library=jvm-okhttp4,serializationLibrary=gson,enumPropertyNaming=UPPERCASE
 docker run --rm --user "$(id -u):$(id -g)" \
   -v "$native_specs:/spec:ro" \
