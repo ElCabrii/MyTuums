@@ -1,5 +1,5 @@
 import { atom } from "jotai";
-import type { MessageAttachment, Post } from "@/lib/orpc";
+import type { MessageAttachment, Post } from "@/lib/api-types";
 
 // Keep dialog identities free of runtime mutation and UI imports: the root
 // observes them before any dialog implementation has been requested.

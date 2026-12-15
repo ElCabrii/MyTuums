@@ -5,7 +5,7 @@ import { GameCover } from "@/components/game-cover";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { gameFavoritesAtomFamily } from "@/atoms/games";
-import type { FavoriteRailItem } from "@/lib/orpc";
+import type { FavoriteRailItem } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
 const PREVIEW_COUNT = 6;

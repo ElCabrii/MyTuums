@@ -7,7 +7,7 @@ import {
   type SearchUsersPage,
   type UserListPage,
   type UserSummary,
-} from "@/lib/orpc";
+} from "@/lib/api-types";
 import {
   followersQueryKey,
   followingQueryKey,

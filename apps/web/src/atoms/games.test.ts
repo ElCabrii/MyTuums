@@ -3,7 +3,7 @@ import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient } from "@tanstack/react-query";
 import { installTestRestFetch } from "@/api/rest-client";
-import type { GamePageData } from "@/lib/orpc";
+import type { GamePageData } from "@/lib/api-types";
 import { gameQueryOptions } from "@/lib/query-definitions";
 import { clearGameFamilies, toggleFavoriteAtomFamily } from "@/atoms/games";
 

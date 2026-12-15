@@ -1,7 +1,7 @@
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Copy } from "lucide-react";
-import type { Post } from "@/lib/orpc";
+import type { Post } from "@/lib/api-types";
 import { ProfileLink } from "@/components/profile-link";
 import { LinkedText } from "@/components/linked-text";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";

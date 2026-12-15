@@ -389,12 +389,6 @@ importers:
       '@my-tuums/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@orpc/client':
-        specifier: ^1.5.0
-        version: 1.14.13(@opentelemetry/api@1.9.1)
-      '@orpc/tanstack-query':
-        specifier: ^1.5.0
-        version: 1.14.13(@opentelemetry/api@1.9.1)(@orpc/client@1.14.13(@opentelemetry/api@1.9.1))(@tanstack/query-core@5.101.4)
       '@tanstack/react-query':
         specifier: ^5.80.7
         version: 5.101.4(react@19.2.8)
@@ -468,9 +462,6 @@ importers:
       '@my-tuums/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
-      '@orpc/server':
-        specifier: ^1.5.0
-        version: 1.14.13(@opentelemetry/api@1.9.1)(ws@8.21.1)
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.2.2(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.1))
@@ -2428,12 +2419,6 @@ packages:
 
   '@orpc/standard-server@1.14.13':
     resolution: {integrity: sha512-7PrIuiYw1GB9mJwbO7ukc7WxeIqO1xulDdshkpd5DhalGRdIaaI4OVvE0Mt8biC9niGSoQSzCavD/PDwutgbzA==}
-
-  '@orpc/tanstack-query@1.14.13':
-    resolution: {integrity: sha512-OqbnvVCLf+yE0mM9B9DBZYtimcUJChYK+HjjLeK2C6GhaSZIAwEdJOdE7+lY91in0NlSYuxz5dPePz0NleVxtg==}
-    peerDependencies:
-      '@orpc/client': 1.14.13
-      '@tanstack/query-core': '>=5.80.2'
 
   '@orval/angular@8.51.0':
     resolution: {integrity: sha512-gS15KWdpa0G/c4Oc1yFLAPPujaLmf4rYOs4RJoz/2pyfsiWtuGDFVEOkv2Yr7EqEAordI/HSrIA+DAP+3ij4rA==}
@@ -8690,14 +8675,6 @@ snapshots:
   '@orpc/standard-server@1.14.13(@opentelemetry/api@1.9.1)':
     dependencies:
       '@orpc/shared': 1.14.13(@opentelemetry/api@1.9.1)
-    transitivePeerDependencies:
-      - '@opentelemetry/api'
-
-  '@orpc/tanstack-query@1.14.13(@opentelemetry/api@1.9.1)(@orpc/client@1.14.13(@opentelemetry/api@1.9.1))(@tanstack/query-core@5.101.4)':
-    dependencies:
-      '@orpc/client': 1.14.13(@opentelemetry/api@1.9.1)
-      '@orpc/shared': 1.14.13(@opentelemetry/api@1.9.1)
-      '@tanstack/query-core': 5.101.4
     transitivePeerDependencies:
       - '@opentelemetry/api'
 

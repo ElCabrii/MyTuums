@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaginatedState } from "@/components/paginated-state";
 import { documentTitle } from "@/lib/document-head";
-import type { ConversationItem } from "@/lib/orpc";
+import type { ConversationItem } from "@/lib/api-types";
 import { formatRelativeTime } from "@/lib/format";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";

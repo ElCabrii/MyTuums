@@ -2,20 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { editPostDialogAtom, type EditPostTarget } from "@/atoms/dialog-targets";
 import { renderWithProviders } from "@/test/render";
 import { EditPostDialog } from "@/components/edit-post-dialog";
 import { m } from "@/paraglide/messages.js";
-import { installTestOrpc } from "@/lib/orpc";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
 import { installPostRest, postRest } from "@/test/post-rest";
 
-const fakeClient = {
-  search: { posts: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 installPostRest();
 
 /**

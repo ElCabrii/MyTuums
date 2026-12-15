@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RestApiError, restFetch } from "@/api/rest-client";
-import { retryUnlessClientError } from "@/lib/orpc";
+import { retryUnlessClientError } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
 /** The bodies these tests answer with: one success payload and the two error shapes. */

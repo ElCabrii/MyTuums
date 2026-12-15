@@ -1,5 +1,5 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
-import type { Post, PostListPage, SearchPostsPage, Thread } from "@/lib/orpc";
+import type { Post, PostListPage, SearchPostsPage, Thread } from "@/lib/api-types";
 import {
   postListQueryKeyPrefix,
   postListQueryOptions,
@@ -93,8 +93,7 @@ function searchPostsQueries(queryClient: QueryClient): CachedSearchPosts {
 }
 
 function postsInListPage(page: PostListPage): Post[] {
-  const continuations =
-    "continuations" in page ? page.continuations.flatMap((continuation) => continuation.items) : [];
+  const continuations = page.continuations?.flatMap((continuation) => continuation.items) ?? [];
   return [...page.items, ...continuations];
 }
 
@@ -104,7 +103,7 @@ function updatePostListPage(
   update: (post: Post) => Post,
 ): PostListPage {
   const items = page.items.map((post) => (post.id === postId ? update(post) : post));
-  if (!("continuations" in page)) return { ...page, items };
+  if (!page.continuations) return { ...page, items };
 
   return {
     ...page,

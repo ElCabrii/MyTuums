@@ -10,7 +10,7 @@ import { authPendingAtom } from "@/atoms/auth";
 import { sessionAtom } from "@/atoms/session";
 import { linkedAccountsQueryKey } from "@/atoms/linked-accounts";
 import { authClient } from "@/lib/auth-client";
-import type { BlockedUser } from "@/lib/orpc";
+import type { BlockedUser } from "@/lib/api-types";
 import { blockedUsersQueryOptions } from "@/lib/query-definitions";
 import { BlockedUsersSection } from "@/components/settings/blocked-users-section";
 import { LinkedAccountsSection } from "@/components/settings/linked-accounts-section";

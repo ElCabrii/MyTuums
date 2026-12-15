@@ -1,19 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { composerDraftAtom, composerPrivacyAtom } from "@/atoms/composer";
 import { PostComposer } from "@/components/post-composer";
-import { installTestOrpc } from "@/lib/orpc";
 import { installPostRest, postRest } from "@/test/post-rest";
 import { renderWithProviders } from "@/test/render";
 import { m } from "@/paraglide/messages.js";
 
-const fakeClient = {
-  video: { pending: vi.fn().mockResolvedValue([]), cancel: vi.fn() },
-};
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 installPostRest();
 
 beforeEach(() => {

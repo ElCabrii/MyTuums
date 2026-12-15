@@ -23,7 +23,7 @@ import {
 import { measureCaretLine } from "@/lib/caret-measure";
 import { caretPanelPlacement } from "@/lib/caret-panel";
 import { nextHighlight, suggestionRows, type SuggestionRow } from "@/lib/search-suggestions";
-import { type SearchUser, type TypeaheadGame } from "@/lib/orpc";
+import { type SearchUser, type TypeaheadGame } from "@/lib/api-types";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 

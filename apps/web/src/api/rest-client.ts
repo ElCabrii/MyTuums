@@ -9,9 +9,8 @@ import { m } from "@/paraglide/messages.js";
  * `RestApiError`, so callers and `retryUnlessClientError` can read a status
  * and a code.
  *
- * Resolved against the current origin, exactly as `src/lib/orpc.ts`
- * explains: the server serves the SPA in production, so `window.location` is
- * the API origin in both dev and prod.
+ * Resolved against the current origin: the server serves the SPA in
+ * production, so `window.location` is the API origin in both dev and prod.
  */
 
 /** The contract's error body, parsed once at the boundary. */
@@ -77,8 +76,7 @@ export let restFetch = async <T>(url: string, options: RequestInit): Promise<T> 
 };
 
 /**
- * Test-only seam, `installTestClient`'s counterpart in `src/lib/orpc.ts`:
- * swap this module's live export for a fake. Generated operations keep
+ * Test-only seam: swap this module's live export for a fake. Generated operations keep
  * importing the same name, and ESM live bindings deliver the substitution.
  */
 export function installTestRestFetch<TestFetch>(testFetch: TestFetch): void {
