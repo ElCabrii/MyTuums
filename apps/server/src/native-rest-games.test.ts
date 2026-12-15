@@ -13,7 +13,7 @@ import { createPgWorker } from "./worker-harness.js";
 /**
  * The REST games surface over real HTTP through the actual Worker bundle:
  * the /api/v1 mount sits behind the same host/Access admission, request
- * scope and response headers as /rpc, with the cookie-write CSRF rule and
+ * scope and response headers as the rest of the API, with the cookie-write CSRF rule and
  * maintenance mode wired from MAINTENANCE_MODE. Every response is parsed
  * against the contract's schemas.
  */

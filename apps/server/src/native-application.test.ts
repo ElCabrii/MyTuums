@@ -41,22 +41,11 @@ it("opens for /health and closes after the answer", async () => {
   expect(await worker.settleWorkerConnections()).toBe(0);
 });
 
-it("opens for a signed-in RPC, answers, and closes", async () => {
-  const response = await worker.fetch("/rpc/message/unreadCount", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      origin: "https://mytuums.com",
-      "x-csrf-token": "orpc",
-      cookie,
-    },
-    body: JSON.stringify({ json: {} }),
-  });
+it("opens for a signed-in API read, answers, and closes", async () => {
+  const response = await worker.fetch("/api/v1/messages/unread-count", { headers: { cookie } });
   expect(response.status).toBe(200);
-  const body = z
-    .object({ json: z.object({ unreadCount: z.number() }) })
-    .parse(await response.json());
-  expect(body.json.unreadCount).toBeGreaterThanOrEqual(0);
+  const body = z.object({ unreadCount: z.number() }).parse(await response.json());
+  expect(body.unreadCount).toBeGreaterThanOrEqual(0);
   expect(await worker.settleWorkerConnections()).toBe(0);
 });
 
@@ -75,21 +64,21 @@ it("refuses a malformed media path like the D1 app, not with an outage", async (
   expect((await worker.fetch("/live")).status).toBe(200);
 });
 
-it("reads the session once for a large signed-in RPC", async () => {
+it("reads the session once for a large signed-in upload", async () => {
   const before = await worker.sessionReads();
-  const body = JSON.stringify({ json: { padding: "x".repeat(200_000) } });
-  const response = await worker.fetch("/rpc/message/unreadCount", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "content-length": String(body.length),
-      origin: "https://mytuums.com",
-      "x-csrf-token": "orpc",
-      cookie,
-    },
+  // Not an image, so the route refuses it; the session is read once either way.
+  const body = new FormData();
+  body.set("content", "padding");
+  body.append(
+    "attachments",
+    new File([new Uint8Array(200_000)], "large.png", { type: "image/png" }),
+  );
+  const response = await worker.fetchForm(
+    "/api/v1/posts",
+    { origin: "https://mytuums.com", cookie },
     body,
-  });
-  expect(response.status).toBe(200);
+  );
+  expect(response.status).toBe(400);
   await response.text();
   expect(await worker.settleWorkerConnections()).toBe(0);
   expect((await worker.sessionReads()) - before).toBe(1);

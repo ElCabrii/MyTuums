@@ -179,6 +179,13 @@ describe("maintenance mode on Postgres", () => {
     ] as const) {
       expect((await rpc(procedure, body)).status, procedure).toBe(200);
     }
+    for (const path of [
+      "/api/v1/feeds/global",
+      "/api/v1/messages/unread-count",
+      "/api/v1/conversations",
+    ]) {
+      expect((await worker.fetch(path, { headers: { cookie } })).status, path).toBe(200);
+    }
 
     expect((await auth("/get-session", "GET")).status).toBe(200);
 
@@ -321,6 +328,33 @@ describe("maintenance mode on Postgres", () => {
       `/media/${mediaKey}`,
       `/media/${mediaKey}.w320.webp`,
     ];
+    // The REST twins of the post, message, moderation and video reads above. A read
+    // may answer 4xx for a missing target or role, but never the write gate.
+    const restReads = [
+      "/api/v1/feeds/global",
+      `/api/v1/posts/${postId}`,
+      `/api/v1/link-cards?url=${encodeURIComponent("https://maintenance-read.example.test/new")}`,
+      "/api/v1/conversations",
+      "/api/v1/message-requests",
+      `/api/v1/conversations/${conversationId}/messages`,
+      `/api/v1/users/${otherId}/conversation`,
+      "/api/v1/messages/unread-count",
+      "/api/v1/moderation/cases",
+      `/api/v1/moderation/cases/post/${postId}`,
+      "/api/v1/moderation/actions",
+      "/api/v1/moderation/team-members",
+      "/api/v1/moderation/users?q=pg",
+      "/api/v1/me/blocks",
+      `/api/v1/appeals/previews?postId=${postId}`,
+      `/api/v1/videos/${videoId}`,
+      "/api/v1/me/pending-videos",
+    ];
+    for (const path of restReads) {
+      const response = await worker.fetch(path, { headers: { cookie } });
+      expect(response.status, path).not.toBe(503);
+      await response.body?.cancel().catch(() => {});
+    }
+
     for (const path of getPaths) {
       const response = await worker.fetch(path, { headers: { cookie } });
       // A derived variant may be a miss/transform failure; both are reads.
@@ -359,11 +393,13 @@ describe("maintenance mode off", () => {
     const before = await live.database.pool.query<{ n: number }>(
       "select count(*)::int as n from post",
     );
-    const created = await live.fetch("/rpc/post/create", {
-      method: "POST",
-      headers: { ...rpcHeaders, cookie: liveCookie },
-      body: JSON.stringify({ json: { content: "Maintenance off works" } }),
-    });
+    const content = new FormData();
+    content.set("content", "Maintenance off works");
+    const created = await live.fetchForm(
+      "/api/v1/posts",
+      { origin: "https://mytuums.com", cookie: liveCookie },
+      content,
+    );
     expect(created.status).toBe(200);
     const after = await live.database.pool.query<{ n: number }>(
       "select count(*)::int as n from post",

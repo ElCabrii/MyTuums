@@ -29,18 +29,7 @@ function mixed(index: number, base: Awaited<ReturnType<typeof createPgWorker>>, 
     case 5:
       return base.fetchOrigin("https://refused.example/");
     default: {
-      const body = JSON.stringify({ json: {} });
-      return base.fetch("/rpc/message/unreadCount", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "content-length": String(body.length),
-          origin: "https://mytuums.com",
-          "x-csrf-token": "orpc",
-          cookie: session,
-        },
-        body,
-      });
+      return base.fetch("/api/v1/messages/unread-count", { headers: { cookie: session } });
     }
   }
 }

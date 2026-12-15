@@ -42,20 +42,11 @@ it("cuts a locked session query off within the limit, answers like an outage and
     await blocker.query("begin");
     await blocker.query("lock table session in access exclusive mode");
 
-    const response = await worker.fetch("/rpc/post/list", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: "https://mytuums.com",
-        "x-csrf-token": "orpc",
-        cookie,
-      },
-      body: JSON.stringify({ json: { feed: "global" } }),
-    });
+    const response = await worker.fetch("/api/v1/feeds/global", { headers: { cookie } });
 
     expect(Date.now() - started).toBeLessThan(12_000);
     // The same answer a stopped database gives this request (native-application-down).
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(503);
     const text = await response.text();
     expect(text).not.toMatch(/statement_timeout|pg_sleep|select\s/i);
   } finally {

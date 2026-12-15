@@ -193,8 +193,7 @@ export const api = {
         ...input,
         viewerId: caller(context).id,
       }),
-    unreadCount: (context: Context) =>
-      messageUnreadCount(context.db, caller(context).id),
+    unreadCount: (context: Context) => messageUnreadCount(context.db, caller(context).id),
     accept: (context: Context, input: { conversationId: string }) =>
       acceptRequestAndPublish(member(context), caller(context).id, input.conversationId),
     decline: (context: Context, input: { conversationId: string }) =>
@@ -233,8 +232,7 @@ export const api = {
       blockUser(context.db, caller(context).id, input.userId),
     unblock: (context: Context, input: { userId: string }) =>
       unblockUser(context.db, caller(context).id, input.userId),
-    listBlocked: (context: Context) =>
-      listBlockedUsers(context.db, caller(context).id),
+    listBlocked: (context: Context) => listBlockedUsers(context.db, caller(context).id),
     removePost: async (context: Context, input: { postId: string; reason: string }) => {
       await removePost(member(context), {
         postId: input.postId,
@@ -288,8 +286,7 @@ export const api = {
       await setRole(member(context), { userId: input.userId, ...actor(context), role: input.role });
       return { userId: input.userId, role: input.role };
     },
-    team: (context: Context) =>
-      listModerationTeam(context.db, caller(context).id),
+    team: (context: Context) => listModerationTeam(context.db, caller(context).id),
     searchUsers: (context: Context, input: { q: string }) =>
       searchModerationUsers(context.db, input.q, caller(context).id),
     auditLog: (context: Context, input: z.input<typeof queueInput> = {}) =>
