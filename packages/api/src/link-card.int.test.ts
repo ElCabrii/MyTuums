@@ -1,4 +1,5 @@
 import { api } from "./testing/api.js";
+import { jsonRequest, restRequest } from "./testing/rest.js";
 import { closeDb, db } from "./testing/runtime.js";
 /**
  * Integration pins for link preview cards (issue #260).
@@ -191,9 +192,13 @@ describe("post.linkCard", () => {
 
   it("rejects a non-http(s) URL at the input schema", async () => {
     const user = await createTestUser();
-    await expect(
-      api.post.linkCard(contextFor(user), { url: "javascript:alert(1)" }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const response = await restRequest(
+      "/api/v1/link-cards",
+      jsonRequest("POST", { url: "javascript:alert(1)" }),
+      user,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
   });
 
   it("an anonymous caller never fetches or stores a card for an uncached URL", async () => {
@@ -529,16 +534,18 @@ describe("post.linkCard", () => {
     const user = await createTestUser();
     const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
     const isolated = createRateLimiter();
-    const context: Context = { ...contextFor(user, isolated), linkTransport: transport };
+    const services = { rateLimiter: isolated, linkTransport: transport };
 
     const pageUrl = url("/budget");
+    const unfurl = () =>
+      restRequest("/api/v1/link-cards", jsonRequest("POST", { url: pageUrl }), user, services);
     for (let i = 0; i < 300; i += 1) {
-      await api.post.linkCard(context, { url: pageUrl });
+      expect((await unfurl()).status).toBe(200);
     }
 
-    await expect(
-      api.post.linkCard(context, { url: pageUrl }),
-    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    const refused = await unfurl();
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ error: { code: "TOO_MANY_REQUESTS" } });
   });
 });
 

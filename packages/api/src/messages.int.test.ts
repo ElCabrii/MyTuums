@@ -1,4 +1,5 @@
 import { api } from "./testing/api.js";
+import { formRequest, restRequest } from "./testing/rest.js";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import {
@@ -55,6 +56,13 @@ function sendExpectError(context: Context, recipientId: string, body: string, co
   ).rejects.toMatchObject({ code });
 }
 
+/** A send the HTTP input rules refuse: the 400 and its code, before any service runs. */
+async function sendRefused(sender: TestUser, fields: Record<string, string | File>) {
+  const response = await restRequest("/api/v1/messages", formRequest(fields), sender);
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+}
+
 /** Every messaging row the refused pair could have created — must stay empty. */
 async function pairRowCounts(context: Context, a: string, b: string) {
   const [lo, hi] = a < b ? [a, b] : [b, a];
@@ -84,15 +92,9 @@ describe("message.send guards", () => {
   it("refuses empty and whitespace-only bodies, and bodies past 2000 characters", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await expect(send(contextFor(sender), recipient.id, "")).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
-    await expect(send(contextFor(sender), recipient.id, "   \n\t ")).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
-    await expect(send(contextFor(sender), recipient.id, "x".repeat(2001))).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
+    await sendRefused(sender, { recipientId: recipient.id, body: "" });
+    await sendRefused(sender, { recipientId: recipient.id, body: "   \n\t " });
+    await sendRefused(sender, { recipientId: recipient.id, body: "x".repeat(2001) });
   });
 
   it("refuses a missing recipient with NOT_FOUND", async () => {
@@ -855,9 +857,7 @@ describe("message media attachments", () => {
   it("refuses a text-only empty body still — the empty body is legal only beside media", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await expect(
-      api.message.send(contextFor(sender), { recipientId: recipient.id, body: "" }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await sendRefused(sender, { recipientId: recipient.id, body: "" });
   });
 
   it("refuses image uploads that are not images, writing nothing anywhere", async () => {
@@ -882,14 +882,12 @@ describe("message media attachments", () => {
   it("refuses mixing media kinds in one message", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    await expect(
-      api.message.send(contextFor(sender), {
-          recipientId: recipient.id,
-          images: [pngFile()],
-          voice: voiceFile(),
-          voiceDurationMs: 1500,
-        }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await sendRefused(sender, {
+      recipientId: recipient.id,
+      images: pngFile(),
+      voice: voiceFile(),
+      voiceDurationMs: "1500",
+    });
   });
 
   it("refuses a voice and an uploaded video in the same message", async () => {
@@ -904,14 +902,12 @@ describe("message media attachments", () => {
       streamCreatorId: `mytuums-test:${videoId}`,
       expiresAt: new Date(Date.now() + 3_600_000),
     });
-    await expect(
-      api.message.send(contextFor(sender), {
-          recipientId: recipient.id,
-          voice: voiceFile(),
-          voiceDurationMs: 1500,
-          videoId,
-        }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await sendRefused(sender, {
+      recipientId: recipient.id,
+      voice: voiceFile(),
+      voiceDurationMs: "1500",
+      videoId,
+    });
     expect((await pairRowCounts(contextFor(sender), sender.id, recipient.id)).conversations).toBe(
       0,
     );
