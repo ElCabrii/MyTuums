@@ -43,7 +43,41 @@ nulls=$(jq -n '{paths: {"/fixture": {get: {responses: {"200": {content: {"applic
   }}}}}}}}}}')
 for target in swift kotlin rust; do
   jq -e --arg target "$target" -f scripts/native-openapi.jq <<<"$nulls" |
-    jq -e '.paths["/fixture"].get.responses["200"].content["application/json"].schema.properties ==
+    jq -e 'walk(if type == "object" then del(."x-swift-identifiable") else . end) |
+    .paths["/fixture"].get.responses["200"].content["application/json"].schema.properties ==
       {a: {nullable: true}, b: {type: "array", items: {nullable: true}},
        c: {oneOf: [{nullable: true}, {type: "string"}]}, d: {type: "string", nullable: true}}' >/dev/null
+done
+
+# Swift: a oneOf/anyOf enum has no `id`, so it must not be marked Identifiable.
+composites=$(jq -n '{paths: {"/fixture": {get: {responses: {"200": {content: {"application/json": {schema: {
+  properties: {
+    a: {oneOf: [{type: "string"}, {type: "number"}]},
+    b: {anyOf: [{type: "string"}, {type: "number"}]},
+    c: {type: "string"}
+  }}}}}}}}}}')
+swift=$(jq --arg target swift -f scripts/native-openapi.jq <<<"$composites")
+jq -en --argjson before "$composites" --argjson after "$swift" '
+  $after == ($before | .paths["/fixture"].get.responses["200"].content["application/json"].schema.properties |=
+    (.a["x-swift-identifiable"] = false | .b["x-swift-identifiable"] = false))' >/dev/null
+for target in kotlin rust; do
+  jq -en --arg target "$target" --argjson before "$composites" --argjson after \
+    "$(jq --arg target "$target" -f scripts/native-openapi.jq <<<"$composites")" '$after == $before' >/dev/null
+done
+
+# Kotlin: a one-value numeric enum becomes plain bounds; string and multi-value enums stay.
+literals=$(jq -n '{paths: {"/fixture": {get: {responses: {"200": {content: {"application/json": {schema: {
+  properties: {
+    version: {type: "number", enum: [2]},
+    count: {type: "integer", enum: [7]},
+    choice: {type: "string", enum: ["one"]},
+    many: {type: "number", enum: [1, 2]}
+  }}}}}}}}}}')
+kotlin=$(jq --arg target kotlin -f scripts/native-openapi.jq <<<"$literals")
+jq -en --argjson before "$literals" --argjson after "$kotlin" '
+  $after == ($before | .paths["/fixture"].get.responses["200"].content["application/json"].schema.properties |=
+    (.version = {type: "number", minimum: 2, maximum: 2} | .count = {type: "integer", minimum: 7, maximum: 7}))' >/dev/null
+for target in swift rust; do
+  jq -en --arg target "$target" --argjson before "$literals" --argjson after \
+    "$(jq --arg target "$target" -f scripts/native-openapi.jq <<<"$literals")" '$after == $before' >/dev/null
 done
