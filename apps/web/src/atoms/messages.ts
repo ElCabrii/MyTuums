@@ -7,7 +7,12 @@ import {
   queryClientAtom,
 } from "jotai-tanstack-query";
 import { removeRows, restoreRows } from "@/lib/optimistic-rows";
-import type { ConversationItem, MessageItem, MessageRequestItem, SentMessage } from "@/lib/orpc";
+import type {
+  ConversationItem,
+  MessageItem,
+  MessageRequestItem,
+  SentMessage,
+} from "@/lib/api-types";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { viewerIdAtom } from "@/atoms/session";
 import {

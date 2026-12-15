@@ -13,7 +13,7 @@ import type {
   TeamMember,
   Thread,
   UserListPage,
-} from "@/lib/orpc";
+} from "@/lib/api-types";
 import {
   auditLogQueryOptions,
   type CaseRef,

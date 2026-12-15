@@ -82,7 +82,7 @@ import {
 } from "@my-tuums/api/constants";
 import { MessageHoldActions } from "@/components/message-hold-actions";
 import { GroupDetailsButton } from "@/components/message-group-dialog";
-import type { ConversationItem } from "@/lib/orpc";
+import type { ConversationItem } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
 /**

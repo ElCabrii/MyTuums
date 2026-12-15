@@ -1,7 +1,7 @@
 import { ImageViewer } from "@/components/image-viewer";
 import { VideoPlayer } from "@/components/video-player";
 import { Play } from "lucide-react";
-import type { Post } from "@/lib/orpc";
+import type { Post } from "@/lib/api-types";
 import { MEDIA_VARIANT_WIDTHS, mediaVariantPath } from "@my-tuums/api/constants";
 import { m } from "@/paraglide/messages.js";
 

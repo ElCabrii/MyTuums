@@ -29,7 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Post } from "@/lib/orpc";
+import type { Post } from "@/lib/api-types";
 import { sanitizeDestination } from "@/lib/redirect";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";

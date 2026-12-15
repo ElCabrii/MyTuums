@@ -41,7 +41,7 @@ import { roleIcon, roleLabel } from "@/components/moderation/labels";
 import { canManageRole, roleRank } from "@my-tuums/api/roles";
 import { UserAvatar } from "@/components/user-avatar";
 import { ProfileLink } from "@/components/profile-link";
-import type { TeamMember } from "@/lib/orpc";
+import type { TeamMember } from "@/lib/api-types";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 

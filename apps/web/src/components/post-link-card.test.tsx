@@ -1,21 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { renderWithProviders } from "@/test/render";
-import { installTestOrpc, type LinkCard } from "@/lib/orpc";
+import type { LinkCard } from "@/lib/api-types";
 import { linkCardQueryOptions } from "@/lib/query-definitions";
 import { PostLinkCard } from "@/components/post-link-card";
 
 // The card component never calls the transport in these tests: the query's
 // answer is seeded straight into the cache, which is the only thing the
 // component reads; the key comes from the production options helper.
-const fakeClient = {
-  search: { users: vi.fn(), posts: vi.fn() },
-  user: { byUsername: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 
 const URL = "https://example.com/articles/1";
 

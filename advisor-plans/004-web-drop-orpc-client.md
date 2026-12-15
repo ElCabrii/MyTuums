@@ -7,7 +7,7 @@
 > in `advisor-plans/README.md`.
 >
 > **Drift check (run first)**: `git diff --stat 03e9f63..HEAD -- apps/web/src/lib apps/web/src/api/rest-dates.ts apps/web/package.json apps/web/vite.config.ts`
-> If `apps/web/src/lib/orpc.ts` or `apps/web/src/api/rest-dates.ts` changed, compare with the excerpts
+> If apps/web/src/lib/orpc.ts or `apps/web/src/api/rest-dates.ts` changed, compare with the excerpts
 > below; on a mismatch, STOP.
 
 ## Status
@@ -23,7 +23,7 @@
 
 Since release 0.9.0 the web app talks to the API only through the generated REST
 client (`apps/web/src/api/generated`, mutator `apps/web/src/api/rest-client.ts`). Yet
-`apps/web/src/lib/orpc.ts` still builds a live oRPC client at module load, ships
+apps/web/src/lib/orpc.ts still builds a live oRPC client at module load, ships
 three `@orpc/*` packages, keeps a type-level dependency on the server's oRPC router
 (`AppRouter` from `@my-tuums/api`), and derives the app's core `Post`, `PostListPage`,
 `Thread` and `LinkCard` types from that router. 12 test files still install fake
@@ -35,7 +35,7 @@ today, deleting `packages/api/src/routers/posts.ts` would break every web post t
 
 ## Current state
 
-- `apps/web/src/lib/orpc.ts` (≈195 lines):
+- apps/web/src/lib/orpc.ts (≈195 lines):
   - lines 1–6 import `createORPCClient`, `ORPCError` (`@orpc/client`),
     `SimpleCsrfProtectionLinkPlugin`, `RPCLink`, `createTanstackQueryUtils`,
     `RouterClient` (`@orpc/server`) and `type AppRouter` (`@my-tuums/api`);
@@ -71,7 +71,7 @@ today, deleting `packages/api/src/routers/posts.ts` would break every web post t
   `src/components/{delete-post-dialog,edit-post-dialog,header,home-page,post-card,post-composer,post-link-card,profile-posts,share-dialog,thread-page}.test.tsx`.
   Their atoms now use REST (`apps/web/src/test/post-rest.ts` and `installTestRestFetch` in
   `apps/web/src/api/rest-client.ts` are the REST seams already in use next to them).
-- `apps/web/src/lib/orpc.test.ts` (141 lines) tests `retryUnlessClientError` with `ORPCError` cases.
+- apps/web/src/lib/orpc.test.ts (141 lines) tests `retryUnlessClientError` with `ORPCError` cases.
 - `apps/web/package.json`: lines 26–27 `"@orpc/client"`, `"@orpc/tanstack-query"` (dependencies), line 54 `"@orpc/server"` (devDependencies).
 - `apps/web/vite.config.ts` ≈153–158: a dev proxy entry `"/rpc": { target: rpcTarget, changeOrigin: true }`.
 - Repo rules: shared client state in Jotai atoms; strict TS and anti-slop lint must
@@ -96,16 +96,16 @@ today, deleting `packages/api/src/routers/posts.ts` would break every web post t
 
 ## Scope
 
-**In scope**: `apps/web/src/lib/orpc.ts` (rename to **apps/web/src/lib/api-types.ts**),
-`apps/web/src/lib/orpc.test.ts` (rename to **api-types.test.ts**),
+**In scope**: apps/web/src/lib/orpc.ts (rename to **apps/web/src/lib/api-types.ts**),
+apps/web/src/lib/orpc.test.ts (rename to **api-types.test.ts**),
 `apps/web/src/api/rest-dates.ts`, the 12 test files listed above, every file whose
 only change is the import path `@/lib/orpc` → **@/lib/api-types**,
 `apps/web/package.json`, `pnpm-lock.yaml` (via `pnpm install`), `apps/web/vite.config.ts`,
-`apps/web/CONTEXT.md` (lines ~15, 27, 373 name `apps/web/src/lib/orpc.ts`; ~218, 267 say oRPC),
-root `CONTEXT.md:61` (names `apps/web/src/lib/orpc.ts`; `pnpm docs:check` fails on a
+`apps/web/CONTEXT.md` (lines ~15, 27, 373 name apps/web/src/lib/orpc.ts; ~218, 267 say oRPC),
+root `CONTEXT.md:61` (names apps/web/src/lib/orpc.ts; `pnpm docs:check` fails on a
 missing path), and comment-only edits in `apps/web/src/api/rest-client.ts` (lines ~12, 80
-name `installTestClient`/`apps/web/src/lib/orpc.ts`) and `apps/web/vite.config.ts:~177`.
-Comments naming `apps/web/src/lib/orpc.ts` in `e2e/tests/api/*.spec.ts` and
+name `installTestClient`/apps/web/src/lib/orpc.ts) and `apps/web/vite.config.ts:~177`.
+Comments naming apps/web/src/lib/orpc.ts in `e2e/tests/api/*.spec.ts` and
 `packages/api/src/constants.ts:~681` may stay (plan 005 rewrites them).
 
 **Out of scope**: `packages/api`, `apps/server`, `e2e`, the generated client
@@ -161,7 +161,7 @@ Keep the existing SAFETY casts where the generated input still differs (search's
 
 **Verify**: none yet — continue straight to Step 2 in the same commit.
 
-### Step 2: Rewrite `apps/web/src/lib/orpc.ts` as **lib/api-types.ts** with no oRPC
+### Step 2: Rewrite apps/web/src/lib/orpc.ts as **lib/api-types.ts** with no oRPC
 
 `git mv apps/web/src/lib/orpc.ts apps/web/src/lib/api-types.ts`. In it: delete lines
 1–6's oRPC imports, the `link`, `client`, `orpc`, `installTestClient`,
@@ -188,7 +188,7 @@ still uses oRPC). If the file's REST behaviour needs a seam it does not already
 install, use `installTestRestFetch` or `apps/web/src/test/post-rest.ts` as the neighbouring
 tests do.
 
-Also remove the two comment mentions of `installTestClient`/`apps/web/src/lib/orpc.ts` in `apps/web/src/api/rest-client.ts`.
+Also remove the two comment mentions of `installTestClient`/apps/web/src/lib/orpc.ts in `apps/web/src/api/rest-client.ts`.
 Before editing, confirm no `vi.mock("@/lib/orpc"...)` exists: `grep -rn 'vi.mock("@/lib/orpc' apps/web/src` → empty.
 
 **Verify**: `grep -rln "createTanstackQueryUtils\|installTestOrpc\|installTestClient" apps/web/src` → empty;
@@ -199,7 +199,7 @@ Before editing, confirm no `vi.mock("@/lib/orpc"...)` exists: `grep -rn 'vi.mock
 Remove `@orpc/client`, `@orpc/tanstack-query`, `@orpc/server` from
 `apps/web/package.json`; run `pnpm install --offline`. Remove the `"/rpc"` entry from
 the `proxy` block in `apps/web/vite.config.ts` (keep `"/api/auth"` and the others).
-Update `apps/web/CONTEXT.md` mentions of `apps/web/src/lib/orpc.ts` / "the oRPC client" to
+Update `apps/web/CONTEXT.md` mentions of apps/web/src/lib/orpc.ts / "the oRPC client" to
 **lib/api-types.ts** / the REST client. Run `pnpm format`.
 
 **Verify**: `grep -n "@orpc" apps/web/package.json` → empty;
@@ -216,7 +216,7 @@ Optionally run `pnpm test:e2e` (needs Docker and Chromium; see `e2e/CONTEXT.md`)
 
 ## Done criteria
 
-- [ ] `apps/web/src/lib/orpc.ts` and `orpc.test.ts` no longer exist
+- [ ] apps/web/src/lib/orpc.ts and `orpc.test.ts` no longer exist
 - [ ] `grep -rn "@orpc\|lib/orpc" apps/web --include=*.ts --include=*.tsx --include=*.json | grep -v node_modules | grep -v "/generated/"` → empty
 - [ ] `AppRouter` is not referenced in `apps/web` (`grep -rn AppRouter apps/web/src` → empty)
 - [ ] Web typecheck, unit tests, build; root lint, format:check, docs:check pass

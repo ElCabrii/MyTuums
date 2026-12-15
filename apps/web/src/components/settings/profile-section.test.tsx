@@ -11,7 +11,7 @@ import { authClient } from "@/lib/auth-client";
 import { createDisplayVariant } from "@/lib/media";
 import { ProfileSection } from "@/components/settings/profile-section";
 import { m } from "@/paraglide/messages.js";
-import type { SearchTypeahead } from "@/lib/orpc";
+import type { SearchTypeahead } from "@/lib/api-types";
 import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
 import { installTestDisplayVariant } from "@/lib/media";
 import { installTestRestFetch } from "@/api/rest-client";

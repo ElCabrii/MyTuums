@@ -3,7 +3,7 @@ import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient } from "@tanstack/react-query";
 import { installTestRestFetch, RestApiError } from "@/api/rest-client";
-import type { ProfileData } from "@/lib/orpc";
+import type { ProfileData } from "@/lib/api-types";
 
 const byUsername = vi.fn<() => Promise<ProfileData>>();
 

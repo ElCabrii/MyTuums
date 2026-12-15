@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 installModerationRest();
 
-import type { BlockedUser } from "@/lib/orpc";
+import type { BlockedUser } from "@/lib/api-types";
 import { moderationApi } from "@/test/moderation-rest";
 import {
   blockedUsersKeyPrefix,

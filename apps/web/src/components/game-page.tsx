@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { gamePageAtomFamily, toggleFavoriteAtomFamily } from "@/atoms/games";
 import { viewerAtom } from "@/atoms/session";
 import { useDocumentHead } from "@/hooks/use-document-head";
-import type { GamePageData } from "@/lib/orpc";
+import type { GamePageData } from "@/lib/api-types";
 import { sanitizeDestination } from "@/lib/redirect";
 import { m } from "@/paraglide/messages.js";
 
