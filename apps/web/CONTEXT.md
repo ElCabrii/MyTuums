@@ -387,7 +387,7 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   password sign-up returns no session — `/register` navigates to
   `/verify-email` itself rather than waiting on `useRedirectWhenSignedIn`, and
   `/login` does the same on the `EMAIL_NOT_VERIFIED` outcome.
-- In dev, Vite proxies `/rpc`, `/api/auth`, `/media` and `/events` (the
+- In dev, Vite proxies `/api/auth`, `/api/v1`, `/media` and `/events` (the
   message stream) to the local Worker on `:3001`.
 - Four `VITE_*` variables are read: `VITE_SOCIAL_PROVIDERS`,
   `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_ANALYTICS`, and `VITE_WEB_ORIGIN`. All are inlined at build time — see

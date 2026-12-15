@@ -31,7 +31,8 @@ records, not from code: re-verify them in the dashboard before relying on them.
 **History.** Preview and production ran on D1 until 2026-12-06. The production
 D1 export (`production-d1-2026-12-06.sql`, 58.6 MB) is kept outside the
 repository, and both D1 databases stay untouched until 2027-01-05; see
-[plan 003](../plans/003-postgres-switch.md#production-switch-2026-12-06-main-at-d3d84a0).
+the archived plan 003 (`git show ad05285:plans/003-postgres-switch.md`, section
+"Production switch, 2026-12-06").
 
 ## Configuration
 
@@ -305,8 +306,8 @@ source maps; the link fetcher enables observability without source maps. The app
 branding and link-fetcher Workers redact query strings because authentication and
 appeal URLs can contain capabilities. Automatic invocation logs remain disabled on
 the public HTTP Workers; application failures emit content-free events with
-request IDs. Unexpected oRPC procedure failures add one `api_failed` event with
-the matched procedure path and the error class name; messages, SQL and caller
+request IDs. Unexpected API failures add one `api_failed` event with
+the matched route (or, on the `/rpc` bridge, procedure path) and the error class name; messages, SQL and caller
 values stay out.
 
 `/live` answers process liveness without touching the database; `/health` checks
@@ -412,7 +413,7 @@ coordinate those systems before allowing writes to a restored database.
 `MAINTENANCE_MODE` is `off` in every Wrangler configuration. Set it to
 `writes-blocked` on both the app and jobs Workers before copying a database:
 pages, public reads, `/live`, `/health` and media reads keep working, while
-RPC mutations, auth POSTs, uploads, media writes and push subscriptions answer
+API mutations, auth POSTs, uploads, media writes and push subscriptions answer
 503, and the jobs Cron writes nothing. Workflows that are already running are
 not cancelled; wait for them to finish.
 
