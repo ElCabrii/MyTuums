@@ -329,7 +329,7 @@ branch jobs queue behind each other; PR updates still cancel the PR's older run,
 and push runs are never cancelled mid-deployment.
 
 PRs targeting `main` and pushes to `main` run the release checks:
-`Verify` (`pnpm verify`), native browser E2E, the private Container image build
+`Verify` (`pnpm verify:ci`), native browser E2E, the private Container image build
 and the Postgres suites.
 All tests use local or disposable Postgres/R2
 resources and synthetic provider transports. Only the branch-gated deployment

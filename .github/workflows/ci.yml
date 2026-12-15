@@ -38,11 +38,7 @@ jobs:
           runtime: node@24
           cache: true
           require-lockfile: true
-      - run: pnpm verify
-        env:
-          TMPDIR: ${{ runner.temp }}
-      - name: OpenAPI file is up to date
-        run: pnpm openapi:check
+      - run: pnpm verify:ci
         env:
           TMPDIR: ${{ runner.temp }}
 

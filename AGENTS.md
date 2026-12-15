@@ -84,7 +84,7 @@ A change is complete when:
 - `pnpm format` has been run. Formatting is checked by `pnpm format:check`,
   which `pnpm lint` does not cover, so a change that passes lint locally can
   still fail on formatting alone;
-- `pnpm verify` passes. It is exactly what CI's `Verify` job runs;
+- `pnpm verify` passes. CI splits the same checks: `Verify` runs `pnpm verify:ci` (everything except the Postgres suites) and `Postgres suites` runs the database suites;
 - generated and documentation artifacts agree with their sources of truth;
 - the final report lists changed behavior, verification run, and remaining
   blockers or risks.
