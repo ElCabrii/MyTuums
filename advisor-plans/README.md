@@ -41,21 +41,13 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   user-card schema and wire function are restated ~6 times; six REST test files
   hand-roll the helper that `packages/api/src/testing/rest.ts` already provides. A pure move plus a
   shared `userCard`; best after 005 so the parity tests are gone.
-- **REST contract tidy**: `z.null()` fields generate as `unknown`
-  (`rest/posts/contract.ts:68,114,145`, `rest/contract.ts:623`) and `video.duration` is
-  nullable though always sent; fixing them removes the remaining SAFETY casts in
-  `apps/web/src/api/rest-dates.ts`. Small; after 004.
-- **"Leave group" leaves the pane on an error screen** (pre-existing, reproduced in a
-  browser on c42a723): after leaving, `/messages/<groupId>` shows "Couldn't load your
-  messages". Diagnosis is not confirmed — a DOM test of the leave flow did not
-  reproduce it. Investigate with an e2e test first (`apps/web/src/atoms/message-groups.ts`
-  `resetQueries` vs the dialog's navigate; same path on the SSE `revoked` event).
-- **Docs drift**: `CONTEXT.md:23,61`, `packages/api/CONTEXT.md:5`, `apps/server/CONTEXT.md`,
-  `docs/architecture.md` "oRPC context", `docs/security.md` and `TESTING_STRATEGY.md`
-  still describe oRPC as the API; a stale "D1 is the source of truth" comment at
-  `apps/web/src/components/message-thread.tsx:117`. Fold the oRPC rewording into 005
-  Part B; fix the D1 comment any time.
-- **Archive finished migration plans** (`plans/001`–`004`, `007`, `008`; ~470 lines).
+
+## Done outside the numbered plans
+
+- REST contract tidy: always-null fields typed `null` for the web; the native transform keeps
+  Swift, Kotlin and Rust compiling (also repaired a Swift/Kotlin break that shipped in 0.9.0) — #483.
+- "Leave group" returned to an error pane: a `NOT_FOUND` thread now returns to the inbox — #480.
+- Docs drift: agent docs lead with REST at `/api/v1`; finished migration plans archived — #484.
 
 ## Findings considered and rejected
 
