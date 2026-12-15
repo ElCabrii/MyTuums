@@ -35,6 +35,7 @@ import {
   videoDraftAtomFamily,
   type VideoSelectionVerdict,
 } from "@/atoms/video-upload";
+import { RestApiError } from "@/api/rest-client";
 import { viewerIdAtom } from "@/atoms/session";
 import { reportDialogAtom } from "@/atoms/dialog-targets";
 import type { ComposerAttachment } from "@/atoms/composer";
@@ -158,7 +159,16 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
     markRead.mutate({ conversationId, lastSeenMessageId: newest.id });
   }, [messages, lastReadAt, markRead, conversationId]);
 
-  if (thread.isPending) {
+  // Leaving a group (or being removed from it) resets this thread, and the
+  // refetch is then a NOT_FOUND. That is "gone", not a load failure: return to
+  // the inbox from here, because the leave dialog that would navigate is
+  // unmounted by the reset before its own callback can run.
+  const gone = thread.error instanceof RestApiError && thread.error.code === "NOT_FOUND";
+  useEffect(() => {
+    if (gone) void navigate({ to: "/messages", replace: true });
+  }, [gone, navigate]);
+
+  if (thread.isPending || gone) {
     return <ThreadSkeleton />;
   }
   if (thread.isError) {
