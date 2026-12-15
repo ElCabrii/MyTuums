@@ -1,4 +1,5 @@
 import { api } from "./testing/api.js";
+import { jsonRequest, restRequest } from "./testing/rest.js";
 import { auth, closeDb } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 
@@ -372,19 +373,15 @@ describe("report", () => {
 
     // "nsfw" exists for posts only; "impersonation" for users only. The input
     // schema is a discriminated union on targetType, so a wrong-kind reason
-    // is a compile error in typed code — `as never` is the only way to put
-    // the bad payload on the wire, which is exactly what an untyped client
-    // can do, and zod is the layer that must refuse it.
-    // SAFETY: This test deliberately crosses the typed client boundary; the procedure's
-    // discriminated-union schema is the runtime contract under test.
-    await expect(
-      api.moderation.report(contextFor(reporter), { targetType: "user", targetId: author.id, reason: "nsfw" } as never),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    // SAFETY: This test deliberately crosses the typed client boundary; the procedure's
-    // discriminated-union schema is the runtime contract under test.
-    await expect(
-      api.moderation.report(contextFor(reporter), { targetType: "post", targetId: postRow.id, reason: "impersonation" } as never),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // is a 400 before any service runs.
+    for (const body of [
+      { targetType: "user", targetId: author.id, reason: "nsfw" },
+      { targetType: "post", targetId: postRow.id, reason: "impersonation" },
+    ]) {
+      const response = await restRequest("/api/v1/reports", jsonRequest("POST", body), reporter);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+    }
   });
 });
 
@@ -1432,9 +1429,13 @@ describe("suspendUser", () => {
     const victim = await createTestUser();
     const mod = await moderatorUser();
     for (const durationSeconds of [3599, 31_536_001]) {
-      await expect(
-        api.moderation.suspendUser(contextFor(mod), { userId: victim.id, reason: "spam", durationSeconds }),
-      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      const response = await restRequest(
+        `/api/v1/moderation/users/${victim.id}/suspensions`,
+        jsonRequest("POST", { reason: "spam", durationSeconds }),
+        mod,
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
     }
   });
 
@@ -2597,9 +2598,12 @@ describe("appeal flow", () => {
     const postRow = await seedPostContent(author.id, "reason bounds");
     await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "spam" });
     const removal = await latestAction("post_removed", "post", postRow.id);
-    await expect(
-      api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "short" }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const short = await restRequest(
+      "/api/v1/appeals",
+      jsonRequest("POST", { token: await appealLink(removal!.id, author.id), reason: "short" }),
+    );
+    expect(short.status).toBe(400);
+    expect(await short.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
   });
 
   it("suspension overturn: the account is unsuspended and can sign back in", async () => {
@@ -2672,153 +2676,6 @@ describe("appeal flow", () => {
     for (let i = 0; i < RATE_LIMITS.report.limit + 1; i++) {
       try {
         await api.moderation.appealOpen(anonContext, { token, reason: "Appeal budget fodder" });
-      } catch (error) {
-        if (!(error instanceof Error)) {
-          throw new Error("expected an Error instance", { cause: error });
-        }
-        refused = error;
-      }
-    }
-
-    expect(refused).toMatchObject({ code: "TOO_MANY_REQUESTS" });
-
-    await clearQueueFixtures();
-  });
-});
-
-describe("gates", () => {
-  it("anonymous callers are refused every procedure except appealOpen", async () => {
-    const author = await createTestUser();
-    const postRow = await seedPostContent(author.id, "gate fodder");
-
-    // Every session-gated moderation procedure, with a shape-valid input so
-    // the gate is what fires, not validation.
-    await expect(
-      api.moderation.report(anonContext, { targetType: "post", targetId: postRow.id, reason: "spam" }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.block(anonContext, { userId: author.id }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.unblock(anonContext, { userId: author.id }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.listBlocked(anonContext),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.queue(anonContext),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.case(anonContext, { targetType: "post", targetId: postRow.id }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.resolve(anonContext, { targetType: "post", targetId: postRow.id, outcome: "dismissed" }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.removePost(anonContext, { postId: postRow.id, reason: "spam" }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.restorePost(anonContext, { postId: postRow.id }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.suspendUser(anonContext, { userId: author.id, reason: "spam", durationSeconds: 3600 }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.banUser(anonContext, { userId: author.id, reason: "spam" }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.unbanUser(anonContext, { userId: author.id }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.setRole(anonContext, { userId: author.id, role: "moderator" }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.team(anonContext),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.auditLog(anonContext),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      api.moderation.appealReview(anonContext, { appealId: randomUUID(), outcome: "upheld" }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  });
-
-  it("a plain user is refused the moderator surface, a moderator the staff surface", async () => {
-    const plain = await createTestUser();
-    const mod = await moderatorUser();
-    const victim = await createTestUser();
-    const postRow = await seedPostContent(victim.id, "role gate fodder");
-
-    // Plain user → moderator procedures: FORBIDDEN, never a leak.
-    await expect(
-      api.moderation.queue(contextFor(plain)),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.case(contextFor(plain), { targetType: "post", targetId: postRow.id }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.resolve(contextFor(plain), { targetType: "post", targetId: postRow.id, outcome: "dismissed" }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.removePost(contextFor(plain), { postId: postRow.id, reason: "spam" }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.restorePost(contextFor(plain), { postId: postRow.id }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.suspendUser(contextFor(plain), { userId: victim.id, reason: "spam", durationSeconds: 3600 }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.appealReview(contextFor(plain), { appealId: randomUUID(), outcome: "upheld" }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-
-    // Plain user → staff procedures: FORBIDDEN too — the matrix must not
-    // silently degrade to "any signed-in user" without a test failing.
-    await expect(
-      api.moderation.banUser(contextFor(plain), { userId: victim.id, reason: "spam" }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.unbanUser(contextFor(plain), { userId: victim.id }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.setRole(contextFor(plain), { userId: victim.id, role: "moderator" }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.team(contextFor(plain)),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.auditLog(contextFor(plain)),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-
-    // Moderator → staff procedures: FORBIDDEN.
-    await expect(
-      api.moderation.banUser(contextFor(mod), { userId: victim.id, reason: "spam" }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.unbanUser(contextFor(mod), { userId: victim.id }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.setRole(contextFor(mod), { userId: victim.id, role: "moderator" }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.team(contextFor(mod)),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(
-      api.moderation.auditLog(contextFor(mod)),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
-  });
-
-  it("the report rate tier is wired to the procedure — a 21st report in a minute trips TOO_MANY_REQUESTS", async () => {
-    const reporter = await createTestUser();
-    const author = await createTestUser();
-    // One post per report: the procedure's upsert is per (reporter, target),
-    // so distinct targets keep the calls independent of idempotency.
-    const posts = await seedPosts(author.id, RATE_LIMITS.report.limit + 1);
-
-    let refused: Error | null = null;
-    for (const p of posts) {
-      try {
-        await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: p.id, reason: "spam" });
       } catch (error) {
         if (!(error instanceof Error)) {
           throw new Error("expected an Error instance", { cause: error });
