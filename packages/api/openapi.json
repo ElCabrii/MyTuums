@@ -27,7 +27,7 @@
             }
           },
           "ranking": {
-            "nullable": true
+            "type": "null"
           }
         },
         "required": [
@@ -565,7 +565,7 @@
             }
           },
           "ranking": {
-            "nullable": true
+            "type": "null"
           },
           "continuations": {
             "type": "array",
@@ -621,7 +621,7 @@
             }
           },
           "ranking": {
-            "nullable": true
+            "type": "null"
           }
         },
         "required": [
@@ -1084,7 +1084,7 @@
             "format": "date-time"
           },
           "editedAt": {
-            "nullable": true
+            "type": "null"
           },
           "parentId": {
             "type": "string",
@@ -1211,7 +1211,7 @@
             "type": "boolean"
           },
           "repostedBy": {
-            "nullable": true
+            "type": "null"
           },
           "videoId": {
             "type": "string"
@@ -1279,7 +1279,7 @@
             "format": "date-time"
           },
           "editedAt": {
-            "nullable": true
+            "type": "null"
           },
           "parentId": {
             "type": "string",
@@ -1406,7 +1406,7 @@
             "type": "boolean"
           },
           "repostedBy": {
-            "nullable": true
+            "type": "null"
           }
         },
         "required": [
@@ -3943,7 +3943,7 @@
                             "type": "boolean"
                           },
                           "repostedBy": {
-                            "nullable": true
+                            "type": "null"
                           },
                           "parent": {
                             "type": "object",
@@ -7816,7 +7816,7 @@
                       ]
                     },
                     "url": {
-                      "nullable": true
+                      "type": "null"
                     }
                   },
                   "required": [
