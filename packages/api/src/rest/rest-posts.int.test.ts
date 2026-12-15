@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { THREAD_REPLY_BRANCH_INITIAL_SIZE } from "../constants.js";
 import type { ApiServices } from "../context.js";
 import { createJobDispatcher } from "../jobs.js";
+import { readCachedLinkCard } from "../link-card.js";
 import { api } from "../testing/api.js";
 import { blockUser } from "../moderation.js";
 import { createRateLimiter, RATE_LIMITS } from "../rate-limit.js";
@@ -100,6 +101,12 @@ function png(name: string) {
 
 beforeEach(truncateAll);
 
+/** What a service result looks like once it has crossed the wire. */
+function wire<T>(value: T): T {
+  // SAFETY: the results compared here hold only JSON-safe fields besides Date.
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 it("keeps the signed-out inventory to thread, direct replies, continuations and cached link cards", async () => {
   const author = await createTestUser();
   const [root] = await seedPosts(author.id, 1);
@@ -120,9 +127,15 @@ it("keeps the signed-out inventory to thread, direct replies, continuations and 
     await failure(send(path, { method: route.method.toUpperCase() }), 401, "UNAUTHORIZED");
   }
 
-  await success(send(`${posts}/${root.id}`), threadSchema);
-  await success(send(`${posts}/${root.id}/replies?limit=1`), replyPageSchema);
-  await success(send(`${posts}/${reply.id}/replies/continuation`), postPageSchema);
+  expect(await success(send(`${posts}/${root.id}`), threadSchema)).toEqual(
+    wire(await api.post.thread(anonContext, { postId: root.id })),
+  );
+  expect(await success(send(`${posts}/${root.id}/replies?limit=1`), replyPageSchema)).toEqual(
+    wire(await api.post.list(anonContext, { parentId: root.id, limit: 1 })),
+  );
+  expect(await success(send(`${posts}/${reply.id}/replies/continuation`), postPageSchema)).toEqual(
+    wire(await api.post.list(anonContext, { continuationRootId: reply.id })),
+  );
   expect(
     await success(send(`${links}?url=https%3A%2F%2Fexample.test`), linkCardResultSchema),
   ).toEqual({ card: null });
@@ -147,6 +160,7 @@ it("preserves per-viewer hiding, nested reply pages, profile shares and bookmark
     branchParent = branchReply.id;
   }
   const replies = await success(send(`${posts}/${root.id}/replies`, {}, viewer), replyPageSchema);
+  expect(replies).toEqual(wire(await api.post.list(context, { parentId: root.id })));
   expect(replies.items.map((item) => item.id)).not.toContain(hiddenId);
   const cursor = replies.continuations?.[0]?.nextCursor;
   expect(cursor).toBeTruthy();
@@ -158,6 +172,9 @@ it("preserves per-viewer hiding, nested reply pages, profile shares and bookmark
     ),
     postPageSchema,
   );
+  expect(continuation).toEqual(
+    wire(await api.post.list(context, { continuationRootId: reply.id, cursor: cursor ?? "" })),
+  );
   expect(continuation.items.length).toBeGreaterThan(0);
   await failure(send(`${posts}/${hiddenId}`, {}, viewer), 404, "NOT_FOUND");
   await db.update(user).set({ isPrivate: true }).where(eq(user.id, hidden.id));
@@ -165,10 +182,24 @@ it("preserves per-viewer hiding, nested reply pages, profile shares and bookmark
 
   await api.post.repost(context, { postId: root.id });
   await api.post.bookmark(context, { postId: root.id });
-  await success(send(`/api/v1/users/${viewer.id}/posts?kind=shares`, {}, viewer), postPageSchema);
-  await success(send("/api/v1/me/bookmarks", {}, viewer), bookmarkedPostPageSchema);
+  const shares = await success(
+    send(`/api/v1/users/${viewer.id}/posts?kind=shares`, {}, viewer),
+    postPageSchema,
+  );
+  expect(shares).toEqual(
+    wire(await api.post.list(context, { authorId: viewer.id, kind: "shares" })),
+  );
+  expect(shares.items.length).toBeGreaterThan(0);
+  const bookmarks = await success(
+    send("/api/v1/me/bookmarks", {}, viewer),
+    bookmarkedPostPageSchema,
+  );
+  expect(bookmarks).toEqual(wire(await api.post.list(context, { feed: "bookmarks" })));
+  expect(bookmarks.items.length).toBeGreaterThan(0);
   for (const feed of ["global", "following"] as const) {
-    await success(send(`/api/v1/feeds/${feed}?limit=1`, {}, viewer), postPageSchema);
+    expect(
+      await success(send(`/api/v1/feeds/${feed}?limit=1`, {}, viewer), postPageSchema),
+    ).toEqual(wire(await api.post.list(context, { feed, limit: 1 })));
   }
 });
 
@@ -196,6 +227,9 @@ it("shares the ranked snapshot and cursor with RPC, and GET never builds or chan
   const second = await success(
     send(`${snapshots}?${query.toString()}`, {}, viewer),
     rankedPostPageSchema,
+  );
+  expect(second).toEqual(
+    wire(await api.post.list(contextFor(viewer), { ranked: true, limit: 1, cursor })),
   );
   expect(second.items[0]?.id).not.toBe(first.items[0]?.id);
   await failure(send(`${snapshots}?${query.toString()}`, {}, author), 400, "BAD_REQUEST");
@@ -234,9 +268,12 @@ it("publishes repeated multipart attachments in order, and edit and delete keep 
     send(path, json("PATCH", { content: " edited " }), author),
     editPostResultSchema,
   );
-  expect(edit).toMatchObject({ postId: created.id, content: "edited" });
+  const context = contextFor(author);
+  expect(edit).toEqual(
+    wire(await api.post.edit(context, { postId: created.id, content: "edited" })),
+  );
   const deletion = await success(send(path, { method: "DELETE" }, author), deletePostResultSchema);
-  expect(deletion.postId).toBe(created.id);
+  expect(deletion).toEqual(wire(await api.post.delete(context, { postId: created.id })));
   expect(testStorageObjects.size).toBe(0);
 });
 
@@ -298,16 +335,20 @@ it("answers idempotent reaction responses and spends the like bucket", async () 
   const [author, viewer] = await Promise.all([createTestUser(), createTestUser()]);
   const [{ id: postId }] = await seedPosts(author.id, 1);
   const path = `${posts}/${postId}`;
-  const reactions: [string, z.ZodType, "PUT" | "DELETE"][] = [
-    ["likes", likeResultSchema, "PUT"],
-    ["likes", likeResultSchema, "DELETE"],
-    ["reposts", repostResultSchema, "PUT"],
-    ["reposts", repostResultSchema, "DELETE"],
-    ["bookmarks", bookmarkResultSchema, "PUT"],
-    ["bookmarks", bookmarkResultSchema, "DELETE"],
+  const context = contextFor(viewer);
+  const reactions: [string, z.ZodType, "PUT" | "DELETE", () => Promise<object>][] = [
+    ["likes", likeResultSchema, "PUT", () => api.post.like(context, { postId })],
+    ["likes", likeResultSchema, "DELETE", () => api.post.unlike(context, { postId })],
+    ["reposts", repostResultSchema, "PUT", () => api.post.repost(context, { postId })],
+    ["reposts", repostResultSchema, "DELETE", () => api.post.unrepost(context, { postId })],
+    ["bookmarks", bookmarkResultSchema, "PUT", () => api.post.bookmark(context, { postId })],
+    ["bookmarks", bookmarkResultSchema, "DELETE", () => api.post.unbookmark(context, { postId })],
   ];
-  for (const [suffix, schema, method] of reactions) {
-    await success(send(`${path}/${suffix}`, { method }, viewer), schema);
+  for (const [suffix, schema, method, again] of reactions) {
+    // The mirror repeats the call: reactions are idempotent, so it answers the same body.
+    expect(await success(send(`${path}/${suffix}`, { method }, viewer), schema)).toEqual(
+      wire(await again()),
+    );
   }
 
   const rateLimiter = createRateLimiter();
@@ -352,6 +393,7 @@ it("only resolves a link on authenticated same-origin POST; GET reads the cache 
   );
   expect(link.card?.title).toBe("Article");
   expect(fetched).toBe(1);
+  expect(link).toEqual(wire({ card: await readCachedLinkCard(db, url) }));
   expect(
     await success(
       send(read, {}, undefined, { ...services, writesBlocked: true }),

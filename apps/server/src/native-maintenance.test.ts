@@ -329,7 +329,7 @@ describe("maintenance mode on Postgres", () => {
       `/media/${mediaKey}.w320.webp`,
     ];
     // The REST twins of the post, message, moderation and video reads above. A read
-    // may answer 4xx for a missing target or role, but never the write gate.
+    // may answer 4xx for a missing target or role, but never the write gate or a 5xx.
     const restReads = [
       "/api/v1/feeds/global",
       `/api/v1/posts/${postId}`,
@@ -351,6 +351,7 @@ describe("maintenance mode on Postgres", () => {
     ];
     for (const path of restReads) {
       const response = await worker.fetch(path, { headers: { cookie } });
+      expect(response.status, path).toBeLessThan(500);
       expect(response.status, path).not.toBe(503);
       await response.body?.cancel().catch(() => {});
     }

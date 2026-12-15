@@ -3,7 +3,9 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { linkCard, post, user } from "@my-tuums/db/schema";
 import { closeDb, db } from "./testing/runtime.js";
+import { z } from "zod";
 import { anonContext, createTestUser, truncateAll } from "./testing/harness.js";
+import { restRequest } from "./testing/rest.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -13,6 +15,15 @@ afterAll(async () => {
   await truncateAll();
   await closeDb();
 });
+
+/** The card a signed-out reader gets: the REST GET, which only ever reads the cache. */
+async function signedOutCard(url: string) {
+  const response = await restRequest(`/api/v1/link-cards?url=${encodeURIComponent(url)}`);
+  expect(response.status).toBe(200);
+  return z
+    .object({ card: z.object({ title: z.string().nullable() }).nullable() })
+    .parse(await response.json());
+}
 
 async function insertPost(row: {
   authorId: string;
@@ -80,7 +91,7 @@ describe("signed-out post reads", () => {
 
     // A card is URL-keyed public web metadata, so the private post's URL buys
     // a signed-out caller nothing: no cached card, no outbound fetch, no row.
-    const card = await api.post.linkCard(anonContext, { url: privateUrl });
+    const card = await signedOutCard(privateUrl);
     expect(card).toEqual({ card: null });
     expect(await db.select().from(linkCard).where(eq(linkCard.url, privateUrl))).toEqual([]);
 
@@ -111,7 +122,7 @@ describe("signed-out post reads", () => {
     expect(publicReplies.items.map((item) => item.id)).toEqual([publicReplyId]);
     const branch = await api.post.list(anonContext, { continuationRootId: publicReplyId });
     expect(branch.items.map((item) => item.id)).toContain(branchId);
-    const publicCard = await api.post.linkCard(anonContext, { url: publicUrl });
+    const publicCard = await signedOutCard(publicUrl);
     expect(publicCard.card?.title).toBe("A public card");
   });
 
@@ -143,7 +154,7 @@ describe("signed-out post reads", () => {
       { code: "NOT_FOUND" },
     );
 
-    const card = await api.post.linkCard(anonContext, { url: privateUrl });
+    const card = await signedOutCard(privateUrl);
     expect(card).toEqual({ card: null });
     expect(await db.select().from(linkCard).where(eq(linkCard.url, privateUrl))).toEqual([]);
   });

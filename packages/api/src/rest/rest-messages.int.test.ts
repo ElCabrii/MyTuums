@@ -44,6 +44,12 @@ const png = (name = "photo.png") => new File([PNG], name, { type: "image/png" })
 const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03, 0x04]);
 const voice = () => new File([WEBM], "note.webm", { type: "audio/webm" });
 
+/** What a service result looks like once it has crossed the wire. */
+function wire<T>(value: T): T {
+  // SAFETY: the results compared here hold only JSON-safe fields besides Date.
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 function form(fields: Record<string, string | File | File[]>) {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) {
@@ -138,10 +144,12 @@ it("sends text, images and a voice note over multipart, and reads the conversati
   );
   expect(voiceNote.attachments[0]).toMatchObject({ kind: "voice", durationMs: 4200 });
 
+  const viewer = contextFor(recipient);
   const thread = await success(
     restRequest(`${root}/conversations/${conversationId}/messages?limit=2`, {}, recipient),
     threadPageSchema,
   );
+  expect(thread).toEqual(wire(await api.message.thread(viewer, { conversationId, limit: 2 })));
   expect(thread.nextCursor).not.toBeNull();
   const next = await success(
     restRequest(
@@ -153,14 +161,18 @@ it("sends text, images and a voice note over multipart, and reads the conversati
   );
   expect(next.items.length).toBeGreaterThan(0);
 
-  await success(restRequest(`${root}/conversations`, {}, recipient), conversationPageSchema);
+  expect(
+    await success(restRequest(`${root}/conversations`, {}, recipient), conversationPageSchema),
+  ).toEqual(wire(await api.message.conversations(viewer)));
   expect(
     await success(restRequest(`${root}/messages/unread-count`, {}, recipient), unreadCountSchema),
   ).toEqual({ unreadCount: 3, requestCount: 0 });
-  await success(
-    restRequest(`${root}/users/${sender.id}/conversation`, {}, recipient),
-    conversationWithUserSchema,
-  );
+  expect(
+    await success(
+      restRequest(`${root}/users/${sender.id}/conversation`, {}, recipient),
+      conversationWithUserSchema,
+    ),
+  ).toEqual(wire(await api.message.conversationWith(viewer, { userId: sender.id })));
   expect(await db.select().from(messageAttachment)).toHaveLength(3);
 });
 
@@ -312,6 +324,7 @@ it("answers the message actions and publishes their events", async () => {
     restRequest(`${root}/message-requests`, {}, recipient),
     messageRequestPageSchema,
   );
+  expect(requests).toEqual(wire(await api.message.requests(contextFor(recipient))));
   expect(requests.items).toHaveLength(1);
 
   recordedMessageEvents.length = 0;

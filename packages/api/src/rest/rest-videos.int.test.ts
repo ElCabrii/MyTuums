@@ -4,7 +4,8 @@ import type { z } from "zod";
 import { VIDEO_MAX_BYTES, VIDEO_MAX_UNFINISHED_UPLOADS } from "../constants.js";
 import type { ApiServices } from "../context.js";
 import type { StreamService } from "../stream.js";
-import { createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
+import { api } from "../testing/api.js";
+import { contextFor, createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
 import { restRequest } from "../testing/rest.js";
 import { db } from "../testing/runtime.js";
 import { createVideoUploads } from "../video-uploads.js";
@@ -92,6 +93,12 @@ async function failure(pending: Response | Promise<Response>, status: number, co
   return error;
 }
 
+/** What a service result looks like once it has crossed the wire. */
+function wire<T>(value: T): T {
+  // SAFETY: the results compared here hold only JSON-safe fields besides Date.
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 beforeEach(async () => {
   uploaded = true;
   await truncateAll();
@@ -112,7 +119,9 @@ it("serves the upload lifecycle, named fields only", async () => {
   const upload = await success(begin(owner), videoUploadSchema);
   expect(upload.byteSize).toBe(10);
 
+  const context = { ...contextFor(owner), videoUploads };
   const status = await success(send(`${videos}/${upload.id}`, {}, owner), videoStatusSchema);
+  expect(status).toEqual(wire(await api.video.status(context, { videoId: upload.id })));
   expect(status).toMatchObject({ state: "uploading", postId: null });
   expect(status.uploadUrl).toMatch(/^https:\/\/upload\.videodelivery\.net\/tus\//);
 
@@ -121,6 +130,7 @@ it("serves the upload lifecycle, named fields only", async () => {
     finishVideoUploadResultSchema,
   );
   expect(finished).toEqual({ id: upload.id, state: "uploaded" });
+  expect(finished).toEqual(wire(await api.video.finish(context, { videoId: upload.id })));
   expect(
     (await success(send(`${videos}/${upload.id}`, {}, owner), videoStatusSchema)).uploadUrl,
   ).toBeNull();
@@ -136,6 +146,7 @@ it("serves the upload lifecycle, named fields only", async () => {
     captionLanguage: null,
   });
   const pending = await success(send("/api/v1/me/pending-videos", {}, owner), pendingVideosSchema);
+  expect(pending.items).toEqual(wire(await api.video.pending(context)));
   expect(pending).toMatchObject({ nextCursor: null });
   expect(pending.items).toHaveLength(1);
 

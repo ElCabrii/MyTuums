@@ -7,10 +7,10 @@ import { createPgWorker } from "./worker-harness.js";
  * connection makes Better Auth's session read block at the database, the same
  * shape as a query that never returns.
  *
- * The answer is the stopped-database answer (see
- * native-slow-db.test.ts): a session read that cannot complete counts as
- * no session, so the same request that a stopped database answers 401 is
- * answered 401 here, never a 500 carrying SQL.
+ * The answer is the stopped-database answer (see native-application-down.test.ts):
+ * a session read that cannot complete is a session-store failure, and the REST
+ * routes fail closed with 503 rather than 401, which would read as signed out.
+ * Never a 500 carrying SQL.
  */
 
 let worker: Awaited<ReturnType<typeof createPgWorker>>;

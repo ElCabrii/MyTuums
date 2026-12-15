@@ -117,14 +117,19 @@ export const api = {
     delete: (context: Context, input: { postId: string }) =>
       deletePostAndCleanUp(context, caller(context).id, input.postId),
     list: (context: Context, input: Omit<PostListInput, "viewerId" | "now"> = {}) =>
-      listPosts(context.db, { ...input, viewerId: context.session?.user.id ?? null }),
+      // The router's zod default: a ranked snapshot is bound to its scope, so `feed` must be set.
+      listPosts(context.db, {
+        feed: "global",
+        ...input,
+        viewerId: context.session?.user.id ?? null,
+      }),
     thread: (context: Context, input: { postId: string }) =>
       getThread(context.db, { postId: input.postId, viewerId: context.session?.user.id ?? null }),
+    // The signed-in POST. A signed-out read is the REST GET (`readCachedLinkCard`).
     linkCard: async (context: Context, input: { url: string }) => ({
       card: await resolveLinkCard(
         { db: context.db, storage: context.storage, linkTransport: context.linkTransport },
         input.url,
-        { fetchOnMiss: context.writesBlocked ? false : context.session !== null },
       ),
     }),
     like: async (context: Context, input: { postId: string }) => ({

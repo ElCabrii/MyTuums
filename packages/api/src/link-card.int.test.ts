@@ -25,7 +25,6 @@ import { resolveLinkCard } from "./link-card.js";
 import { createLinkFetchTransport } from "./link-card-node.js";
 import { LinkServiceUnavailableError, type LinkFetchTransport } from "./link-card-http.js";
 import {
-  anonContext,
   contextFor,
   createTestUser,
   freshSessionFor,
@@ -201,15 +200,24 @@ describe("post.linkCard", () => {
     expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
   });
 
+  /** What a signed-out reader gets: the REST GET, which only ever reads the cache. */
+  async function anonymousCard(target: string, linkTransport: LinkFetchTransport) {
+    const response = await restRequest(
+      `/api/v1/link-cards?url=${encodeURIComponent(target)}`,
+      {},
+      undefined,
+      { linkTransport },
+    );
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+
   it("an anonymous caller never fetches or stores a card for an uncached URL", async () => {
     const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
     const target = url("/anon-miss");
     const objectsBefore = testStorageObjects.size;
 
-    const result = await api.post.linkCard(
-      { ...anonContext, linkTransport: transport },
-      { url: target },
-    );
+    const result = await anonymousCard(target, transport);
 
     expect(result).toEqual({ card: null });
     expect(transport.htmlRequests).toBe(0);
@@ -228,10 +236,7 @@ describe("post.linkCard", () => {
     );
     expect(member.card).not.toBeNull();
 
-    const anonymous = await api.post.linkCard(
-      { ...anonContext, linkTransport: transport },
-      { url: target },
-    );
+    const anonymous = await anonymousCard(target, transport);
 
     expect(anonymous).toEqual(member);
     expect(transport.htmlRequests).toBe(1);
@@ -251,10 +256,7 @@ describe("post.linkCard", () => {
       .set({ fetchedAt: new Date(0) })
       .where(eq(linkCard.url, target));
 
-    const anonymous = await api.post.linkCard(
-      { ...anonContext, linkTransport: transport },
-      { url: target },
-    );
+    const anonymous = await anonymousCard(target, transport);
 
     expect(anonymous).toEqual(member);
     expect(transport.htmlRequests).toBe(1);

@@ -27,7 +27,7 @@ afterAll(async () => {
 });
 
 const routes = [...postRoutes, ...messageRoutes, ...moderationRoutes, ...videoRoutes].filter(
-  // The one signed-out write: a banned account cannot sign in to appeal.
+  // Excluded because it has no gates: a banned account cannot sign in to appeal.
   (route) => route.operationId !== "openAppeal",
 );
 

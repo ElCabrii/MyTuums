@@ -5,10 +5,12 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import type { ApiServices } from "../context.js";
+import { api } from "../testing/api.js";
 import { removePostEffect } from "../moderation-actions.js";
 import { RATE_LIMITS, type RateLimitPolicy, type RateLimiter } from "../rate-limit.js";
 import {
   anonContext,
+  contextFor,
   createTestUser,
   freshSessionFor,
   seedPosts,
@@ -51,6 +53,12 @@ import { createRestApp } from "./server.js";
  * oRPC procedure it mirrors, the role gates and the one signed-out write are
  * pinned, and the appeal budget is shown to be the one oRPC spends.
  */
+
+/** What a service result looks like once it has crossed the wire. */
+function wire<T>(value: T): T {
+  // SAFETY: the results compared here hold only JSON-safe fields besides Date.
+  return JSON.parse(JSON.stringify(value)) as T;
+}
 
 const app = createRestApp();
 const appeals = "/api/v1/appeals";
@@ -239,6 +247,9 @@ describe("opening an appeal", () => {
     const preview = await success(
       send(`${appeals}/previews?postId=${postId}`, {}, author),
       appealPreviewSchema,
+    );
+    expect(preview).toEqual(
+      wire(await api.moderation.appealPreview(contextFor(author), { postId })),
     );
     expect(preview.post?.id).toBe(postId);
     await failure(
@@ -532,6 +543,7 @@ describe("reports, blocks and the case file", () => {
       });
     }
     const blocked = await success(send("/api/v1/me/blocks", {}, reporter), blockedUsersSchema);
+    expect(blocked).toEqual(wire(await api.moderation.listBlocked(contextFor(reporter))));
     expect(blocked.items.map((item) => item.id)).toEqual([other.id]);
     for (let repeat = 0; repeat < 2; repeat += 1) {
       expect(await success(send(block, { method: "DELETE" }, reporter), blockResultSchema)).toEqual(
@@ -571,12 +583,15 @@ describe("reports, blocks and the case file", () => {
       send(`${moderation}/posts/${postId}/removals`, json("POST", { reason: "spam" }), moderator),
       removePostResultSchema,
     );
+    const context = contextFor(moderator);
+    const staffContext = contextFor(staff);
     const queue = await success(
       send(`${moderation}/cases?limit=1`, {}, moderator),
       moderationQueueSchema,
     );
+    expect(queue).toEqual(wire(await api.moderation.queue(context, { limit: 1 })));
     expect(queue.nextCursor).not.toBeNull();
-    await success(
+    const next = await success(
       send(
         `${moderation}/cases?${new URLSearchParams({ cursor: queue.nextCursor ?? "" }).toString()}`,
         {},
@@ -584,15 +599,19 @@ describe("reports, blocks and the case file", () => {
       ),
       moderationQueueSchema,
     );
+    expect(next).toEqual(
+      wire(await api.moderation.queue(context, { cursor: queue.nextCursor ?? "" })),
+    );
 
     for (const target of [
       { targetType: "post", targetId: postId },
       { targetType: "user", targetId: subject.id },
     ] as const) {
-      await success(
+      const found = await success(
         send(`${moderation}/cases/${target.targetType}/${target.targetId}`, {}, moderator),
         moderationCaseSchema,
       );
+      expect(found).toEqual(wire(await api.moderation.case(context, target)));
     }
     // A user case wants its id; a post case wants a uuid.
     await failure(send(`${moderation}/cases/post/${author.id}`, {}, moderator), 400, "BAD_REQUEST");
@@ -603,16 +622,25 @@ describe("reports, blocks and the case file", () => {
     );
 
     const log = await success(send(`${moderation}/actions`, {}, staff), auditLogSchema);
+    expect(log).toEqual(wire(await api.moderation.auditLog(staffContext)));
     expect(log.items[0]).toMatchObject({ action: "post_removed", targetPostId: postId });
 
-    await success(send(`${moderation}/team-members`, {}, staff), teamSchema);
-    await success(
+    const team = await success(send(`${moderation}/team-members`, {}, staff), teamSchema);
+    expect(team).toEqual(wire(await api.moderation.team(staffContext)));
+    const found = await success(
       send(
         `${moderation}/users?q=${encodeURIComponent(moderator.session.user.username ?? "")}`,
         {},
         staff,
       ),
       searchUsersResultSchema,
+    );
+    expect(found).toEqual(
+      wire(
+        await api.moderation.searchUsers(staffContext, {
+          q: moderator.session.user.username ?? "",
+        }),
+      ),
     );
     // A NUL in the query is no match, never a refusal.
     expect(
