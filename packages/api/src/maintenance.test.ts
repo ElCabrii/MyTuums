@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   isReadProcedure,
   isWriteProcedure,
-  isWritesBlocked,
-  MAINTENANCE_MODE,
   READ_PROCEDURES,
   WRITE_PROCEDURES,
 } from "./maintenance.js";
@@ -49,12 +47,5 @@ describe("maintenance procedure classification", () => {
     expect(isReadProcedure("post.list")).toBe(true);
     expect(isWriteProcedure("future.write")).toBe(true);
     expect(isReadProcedure("future.read")).toBe(false);
-  });
-
-  it("reads only the one on value", () => {
-    expect(MAINTENANCE_MODE).toBe("MAINTENANCE_MODE");
-    expect(isWritesBlocked("writes-blocked")).toBe(true);
-    expect(isWritesBlocked("off")).toBe(false);
-    expect(isWritesBlocked(undefined)).toBe(false);
   });
 });

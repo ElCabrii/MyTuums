@@ -81,9 +81,9 @@ function isFulfilled<T>(result: PromiseSettledResult<T>): result is PromiseFulfi
   return result.status === "fulfilled";
 }
 
-/** The ORPC code behind a refusal; these fixtures reject only with ORPCError. */
+/** The error code behind a refusal; these fixtures reject only with AppError. */
 function errorCode(result: PromiseRejectedResult): string | undefined {
-  // SAFETY: the fixture's refusals are ORPCError values, whose `code` is a string.
+  // SAFETY: the fixture's refusals are AppError values, whose `code` is a string.
   return (result.reason as { code?: string }).code;
 }
 

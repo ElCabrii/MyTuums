@@ -1,12 +1,11 @@
+import { api } from "./testing/api.js";
 import { closeDb, db } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
-import { call } from "@orpc/server";
 
 import { post, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SEARCH_PAGE_SIZE, SEARCH_QUERY_MAX_LENGTH } from "./constants.js";
 import { upsertGames } from "./games-sync.js";
-import { appRouter } from "./router.js";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import { restRequest } from "./testing/rest.js";
 import {
@@ -461,11 +460,7 @@ describe("search.posts", () => {
     await seedPostContent(author.id, `${tag} other`);
 
     const searchResult = await searchPosts(db, { q: tag, viewerId: author.id });
-    const listResult = await call(
-      appRouter.post.list,
-      { authorId: author.id },
-      { context: contextFor(author) },
-    );
+    const listResult = await api.post.list(contextFor(author), { authorId: author.id });
     const searchRow = searchResult.items.find((p) => p.id === target.id);
     const listRow = listResult.items.find((p) => p.id === target.id);
 
@@ -498,11 +493,10 @@ describe("search.posts", () => {
     const tag = uniqueTag();
     const removed = await seedPostContent(author.id, `hello ${tag} world`);
 
-    await call(
-      appRouter.moderation.removePost,
-      { postId: removed.id, reason: "classified content" },
-      { context: contextFor(mod) },
-    );
+    await api.moderation.removePost(contextFor(mod), {
+      postId: removed.id,
+      reason: "classified content",
+    });
 
     // The phrase exists ONLY in the removed post — a result here would prove
     // the searcher can probe removed content (the substring oracle).
@@ -515,11 +509,7 @@ describe("search.posts", () => {
     // pagination tests seed posts with future-dated `createdAt` values, so
     // the global first page is not guaranteed to contain this post and the
     // assertion would flake on it.
-    const feed = await call(
-      appRouter.post.list,
-      { authorId: author.id },
-      { context: contextFor(stranger) },
-    );
+    const feed = await api.post.list(contextFor(stranger), { authorId: author.id });
     const stub = feed.items.find((p) => p.id === removed.id);
     expect(stub?.removed).toBe(true);
     expect(stub?.content).toBeNull();
@@ -531,7 +521,7 @@ describe("search.posts", () => {
     const tag = uniqueTag();
     const deleted = await seedPostContent(author.id, `hello ${tag} world`);
 
-    await call(appRouter.post.delete, { postId: deleted.id }, { context: contextFor(author) });
+    await api.post.delete(contextFor(author), { postId: deleted.id });
 
     // The same substring oracle the removal test above closes: search matches
     // the raw `content` column, which no projection touches, so a deleted
@@ -539,11 +529,7 @@ describe("search.posts", () => {
     const posts = await searchPosts(db, { q: tag, viewerId: stranger.id });
     expect(posts.items).toEqual([]);
 
-    const feed = await call(
-      appRouter.post.list,
-      { authorId: author.id },
-      { context: contextFor(stranger) },
-    );
+    const feed = await api.post.list(contextFor(stranger), { authorId: author.id });
     expect(feed.items.some((item) => item.id === deleted.id)).toBe(false);
   });
 });
@@ -557,7 +543,7 @@ describe("search viewer context", () => {
     const targetPost = await seedPostContent(author.id, `${tag} content`);
 
     await followUser(viewer.context.db, viewer.id, author.id);
-    await call(appRouter.post.like, { postId: targetPost.id }, { context: contextFor(viewer) });
+    await api.post.like(contextFor(viewer), { postId: targetPost.id });
 
     const asViewer = await searchTypeahead(db, { q: tag, viewerId: viewer.id });
     expect(asViewer.users.find((u) => u.id === author.id)?.viewerIsFollowing).toBe(true);

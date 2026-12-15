@@ -1,3 +1,4 @@
+import { api } from "./testing/api.js";
 import { closeDb } from "./testing/runtime.js";
 /**
  * `moderation.appealPreview` — the author-gated look at the post an appeal is
@@ -14,14 +15,13 @@ import { closeDb } from "./testing/runtime.js";
  * the attachment URLs this returns — is pinned in `./post-media.int.test.ts`.
  */
 import { randomUUID } from "node:crypto";
-import { call, ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 
 import { desc } from "drizzle-orm";
 import { moderationAction, post, postAttachment } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appealToken } from "./testing/runtime.js";
 import { removePostEffect, suspendUserEffect } from "./moderation-actions.js";
-import { appRouter } from "./router.js";
 import {
   anonContext,
   contextFor,
@@ -96,7 +96,7 @@ async function removedPost(
 }
 
 function preview(user: TestUser, input: { token?: string; postId?: string }) {
-  return call(appRouter.moderation.appealPreview, input, { context: contextFor(user) });
+  return api.moderation.appealPreview(contextFor(user), input);
 }
 
 describe("moderation.appealPreview", () => {
@@ -116,7 +116,7 @@ describe("moderation.appealPreview", () => {
 
     // The contrast that makes the procedure necessary: the ordinary read
     // surface nulls the content and drops the attachments, for the author too.
-    const feed = await call(appRouter.post.thread, { postId }, { context: contextFor(author) });
+    const feed = await api.post.thread(contextFor(author), { postId });
     expect(feed.post.content).toBeNull();
     expect(feed.post.attachments).toHaveLength(0);
   });
@@ -194,6 +194,6 @@ describe("moderation.appealPreview", () => {
       .returning({ id: post.id });
 
     await expect(preview(author, { postId: row.id })).rejects.toThrow(/no removal to appeal/);
-    await expect(preview(author, { postId: row.id })).rejects.toBeInstanceOf(ORPCError);
+    await expect(preview(author, { postId: row.id })).rejects.toBeInstanceOf(AppError);
   });
 });

@@ -1,10 +1,9 @@
+import { api } from "./testing/api.js";
 import { closeDb, db } from "./testing/runtime.js";
-import { call } from "@orpc/server";
 
 import { follow, post, user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appRouter } from "./router.js";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import {
   anonContext,
@@ -56,33 +55,25 @@ describe("a live suspension makes the author invisible everywhere", () => {
 
     await setUserBan(alice.id, { reason: "spam", expiresAt: new Date(Date.now() + 3_600_000) });
 
-    const globalFeed = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(bob) },
-    );
+    const globalFeed = await api.post.list(contextFor(bob), { feed: "global" });
     const ids = globalFeed.items.map((p) => p.id);
     expect(ids).not.toContain(alicePosts[0].id);
     expect(ids).not.toContain(alicePosts[1].id);
     expect(ids).not.toContain(tagged.id);
     expect(ids).toContain(controlPost[0].id);
 
-    const authorFeed = await call(
-      appRouter.post.list,
-      { authorId: alice.id },
-      { context: contextFor(bob) },
-    );
+    const authorFeed = await api.post.list(contextFor(bob), { authorId: alice.id });
     expect(authorFeed.items).toHaveLength(0);
 
     // The thread reads as nonexistent — same silence as a missing post.
     await expect(
-      call(appRouter.post.thread, { postId: alicePosts[0].id }, { context: contextFor(bob) }),
+      api.post.thread(contextFor(bob), { postId: alicePosts[0].id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Post not found." });
     await expect(
-      call(appRouter.post.like, { postId: alicePosts[0].id }, { context: contextFor(bob) }),
+      api.post.like(contextFor(bob), { postId: alicePosts[0].id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Post not found." });
     await expect(
-      call(appRouter.post.unlike, { postId: alicePosts[0].id }, { context: contextFor(bob) }),
+      api.post.unlike(contextFor(bob), { postId: alicePosts[0].id }),
     ).resolves.toMatchObject({ viewerHasLiked: false, likeCount: 0 });
 
     const searchResults = await searchPosts(db, { q: "vis-search-tag", viewerId: bob.id });
@@ -98,11 +89,7 @@ describe("a live suspension makes the author invisible everywhere", () => {
 
     await setUserBan(alice.id, { reason: "spam", expiresAt: new Date(Date.now() + 3_600_000) });
 
-    const feed = await call(
-      appRouter.post.list,
-      { feed: "following" },
-      { context: contextFor(bob) },
-    );
+    const feed = await api.post.list(contextFor(bob), { feed: "following" });
     const ids = feed.items.map((p) => p.id);
     expect(ids).not.toContain(alicePost[0].id);
     expect(ids).toContain(bobPost[0].id);
@@ -199,7 +186,7 @@ describe("byUsername and the suspension stub", () => {
     const alicePost = await seedPosts(alice.id, 1);
     await setUserBan(alice.id, { reason: "spam", expiresAt: new Date(Date.now() - 3_600_000) });
 
-    const feed = await call(appRouter.post.list, { feed: "global" }, { context: contextFor(bob) });
+    const feed = await api.post.list(contextFor(bob), { feed: "global" });
     expect(feed.items.map((p) => p.id)).toContain(alicePost[0].id);
 
     const profile = await getProfileByUsername(bob.context.db, {
@@ -218,7 +205,7 @@ describe("byUsername and the suspension stub", () => {
     const alicePost = await seedPosts(alice.id, 1);
     await setUserBan(alice.id, { reason: "spam", expiresAt: null });
 
-    const feed = await call(appRouter.post.list, { feed: "global" }, { context: contextFor(bob) });
+    const feed = await api.post.list(contextFor(bob), { feed: "global" });
     expect(feed.items.map((p) => p.id)).not.toContain(alicePost[0].id);
 
     const profile = await getProfileByUsername(bob.context.db, {
@@ -236,34 +223,22 @@ describe("a block hides the two users from each other in both directions", () =>
     const alicePosts = await seedPosts(alice.id, 1);
     const bobPosts = await seedPosts(bob.id, 1);
 
-    await call(appRouter.moderation.block, { userId: bob.id }, { context: contextFor(alice) });
+    await api.moderation.block(contextFor(alice), { userId: bob.id });
 
-    const aliceFeed = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(alice) },
-    );
+    const aliceFeed = await api.post.list(contextFor(alice), { feed: "global" });
     expect(aliceFeed.items.map((p) => p.id)).not.toContain(bobPosts[0].id);
-    const bobFeed = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(bob) },
-    );
+    const bobFeed = await api.post.list(contextFor(bob), { feed: "global" });
     expect(bobFeed.items.map((p) => p.id)).not.toContain(alicePosts[0].id);
 
-    await call(appRouter.moderation.unblock, { userId: bob.id }, { context: contextFor(alice) });
-    const restored = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(alice) },
-    );
+    await api.moderation.unblock(contextFor(alice), { userId: bob.id });
+    const restored = await api.post.list(contextFor(alice), { feed: "global" });
     expect(restored.items.map((p) => p.id)).toContain(bobPosts[0].id);
   });
 
   it("profiles 404 in both directions — no existence leak", async () => {
     const alice = await createTestUser({ username: "visblocker2" });
     const bob = await createTestUser({ username: "visblocked2" });
-    await call(appRouter.moderation.block, { userId: bob.id }, { context: contextFor(alice) });
+    await api.moderation.block(contextFor(alice), { userId: bob.id });
 
     await expect(
       getProfileByUsername(alice.context.db, { username: "visblocked2", viewerId: alice.id }),
@@ -272,7 +247,7 @@ describe("a block hides the two users from each other in both directions", () =>
       getProfileByUsername(bob.context.db, { username: "visblocker2", viewerId: bob.id }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: "No such user." });
 
-    await call(appRouter.moderation.unblock, { userId: bob.id }, { context: contextFor(alice) });
+    await api.moderation.unblock(contextFor(alice), { userId: bob.id });
     const profile = await getProfileByUsername(alice.context.db, {
       username: "visblocked2",
       viewerId: alice.id,
@@ -284,7 +259,7 @@ describe("a block hides the two users from each other in both directions", () =>
   it("follow is refused in both directions", async () => {
     const alice = await createTestUser({ username: "visblocker3" });
     const bob = await createTestUser({ username: "visblocked3" });
-    await call(appRouter.moderation.block, { userId: bob.id }, { context: contextFor(alice) });
+    await api.moderation.block(contextFor(alice), { userId: bob.id });
 
     await expect(followUser(alice.context.db, alice.id, bob.id)).rejects.toMatchObject({
       code: "BAD_REQUEST",
@@ -295,7 +270,7 @@ describe("a block hides the two users from each other in both directions", () =>
       message: "You can't follow this user.",
     });
 
-    await call(appRouter.moderation.unblock, { userId: bob.id }, { context: contextFor(alice) });
+    await api.moderation.unblock(contextFor(alice), { userId: bob.id });
     await expect(followUser(alice.context.db, alice.id, bob.id)).resolves.toMatchObject({
       viewerIsFollowing: true,
     });
@@ -310,11 +285,10 @@ describe("a hidden parent is not replyable", () => {
     await setUserBan(alice.id, { reason: "spam", expiresAt: new Date(Date.now() + 3_600_000) });
 
     await expect(
-      call(
-        appRouter.post.create,
-        { content: "reply into the void", parentId: alicePost[0].id },
-        { context: contextFor(bob) },
-      ),
+      api.post.create(contextFor(bob), {
+        content: "reply into the void",
+        parentId: alicePost[0].id,
+      }),
     ).rejects.toMatchObject({
       code: "NOT_FOUND",
       message: "The post you replied to no longer exists.",
@@ -328,38 +302,22 @@ describe("removed posts stay visible as stubs — removal is not invisibility", 
     const viewer = await createTestUser({ username: "visstubviewer" });
     const mod = await moderatorUser();
     const postRow = await seedContent(author.id, "stub me");
-    await call(
-      appRouter.moderation.removePost,
-      { postId: postRow.id, reason: "spam" },
-      { context: contextFor(mod) },
-    );
+    await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "spam" });
 
-    const viewerFeed = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(viewer) },
-    );
+    const viewerFeed = await api.post.list(contextFor(viewer), { feed: "global" });
     const viewerItem = viewerFeed.items.find((p) => p.id === postRow.id);
     expect(viewerItem).toBeDefined();
     expect(viewerItem!.removed).toBe(true);
     expect(viewerItem!.content).toBeNull();
     expect(viewerItem!.removedReason).toBeNull();
 
-    const authorFeed = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(author) },
-    );
+    const authorFeed = await api.post.list(contextFor(author), { feed: "global" });
     const authorItem = authorFeed.items.find((p) => p.id === postRow.id);
     expect(authorItem!.removedReason).toBe("spam");
 
     // Contrast with the ban: the thread still resolves the removed post —
     // the tombstone is a first-class citizen of the conversation.
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: postRow.id },
-      { context: contextFor(viewer) },
-    );
+    const thread = await api.post.thread(contextFor(viewer), { postId: postRow.id });
     expect(thread.post.removed).toBe(true);
     expect(thread.post.content).toBeNull();
   });

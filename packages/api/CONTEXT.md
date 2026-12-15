@@ -380,6 +380,13 @@ harness; reviewers reject one. The hosted CLIs (`reconcile:media`,
 additionally reads exactly the two IGDB keys from the root `.env`
 (`src/igdb-credentials.ts`).
 
+**Driving the API.** `src/testing/api.ts` (`api.post.like(contextFor(user), input)`)
+is the service call behind each operation, without its HTTP gates: assert data and
+effects there. A test whose assertion is a status, an error envelope, a gate
+(session, consent, onboarding, role), a rate limit or an input refusal goes through
+`src/testing/rest.ts` (`restRequest`, with `jsonRequest`/`formRequest` for bodies),
+so the production REST middleware runs. Never import a router in a new test.
+
 **Fixtures.** `createTestUser` mints an account and a real session through
 `@my-tuums/auth/testing` — about 95 ms, no password. `createPasswordTestUser`
 goes through production sign-up and sign-in and costs about 430 ms (two scrypt

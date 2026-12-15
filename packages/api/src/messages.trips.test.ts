@@ -1,5 +1,5 @@
+import { api } from "./testing/api.js";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import {
   conversation as d1Conversation,
@@ -15,7 +15,6 @@ import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing"
 import { closeDb, db } from "./testing/runtime.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 import { createRateLimiter } from "./rate-limit.js";
-import { appRouter } from "./router.js";
 import {
   getMessageThread,
   listConversations,
@@ -85,11 +84,10 @@ beforeAll(async () => {
     followingId: alice.id,
     createdAt: new Date(Date.now()),
   });
-  const sent = await call(
-    appRouter.message.send,
-    { recipientId: bob.id, body: "trip" },
-    { context: contextFor(alice, createRateLimiter()) },
-  );
+  const sent = await api.message.send(contextFor(alice, createRateLimiter()), {
+    recipientId: bob.id,
+    body: "trip",
+  });
   conversationId = sent.conversationId;
   messageId = sent.id;
   const [conversation] = await db
@@ -146,30 +144,27 @@ it("reports the trips for every message and notification call", async () => {
     await pair(
       "inbox",
       () =>
-        call(
-          appRouter.message.conversations,
+        api.message.conversations(
+          { ...contextFor(bob, createRateLimiter()), db: d1Db },
           { limit: 20 },
-          { context: { ...contextFor(bob, createRateLimiter()), db: d1Db } },
         ),
       () => listConversations(pgCounter.db, { viewerId: bob.id, limit: 20 }),
     );
     await pair(
       "thread",
       () =>
-        call(
-          appRouter.message.thread,
+        api.message.thread(
+          { ...contextFor(bob, createRateLimiter()), db: d1Db },
           { conversationId, limit: 20 },
-          { context: { ...contextFor(bob, createRateLimiter()), db: d1Db } },
         ),
       () => getMessageThread(pgCounter.db, { viewerId: bob.id, conversationId, limit: 20 }),
     );
     await pair(
       "send",
       () =>
-        call(
-          appRouter.message.send,
+        api.message.send(
+          { ...contextFor(alice, createRateLimiter()), db: d1Db },
           { recipientId: bob.id, body: "trip again" },
-          { context: { ...contextFor(alice, createRateLimiter()), db: d1Db } },
         ),
       () =>
         sendMessage(pgCounter.db, {
@@ -181,10 +176,9 @@ it("reports the trips for every message and notification call", async () => {
     await pair(
       "mark read",
       () =>
-        call(
-          appRouter.message.markRead,
+        api.message.markRead(
+          { ...contextFor(bob, createRateLimiter()), db: d1Db },
           { conversationId, lastSeenMessageId: messageId },
-          { context: { ...contextFor(bob, createRateLimiter()), db: d1Db } },
         ),
       () =>
         markMessageRead(pgCounter.db, {
@@ -200,12 +194,7 @@ it("reports the trips for every message and notification call", async () => {
     );
     await pair(
       "message unread count",
-      () =>
-        call(
-          appRouter.message.unreadCount,
-          {},
-          { context: { ...contextFor(bob, createRateLimiter()), db: d1Db } },
-        ),
+      () => api.message.unreadCount({ ...contextFor(bob, createRateLimiter()), db: d1Db }),
       () => messageUnreadCount(pgCounter.db, bob.id),
     );
     await pair(

@@ -1,7 +1,8 @@
+import { api } from "./testing/api.js";
 import { closeDb, db } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
-import { call } from "@orpc/server";
 import { and, desc, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
 
 import { post, postAttachment, postEdit, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -14,9 +15,9 @@ import {
   THREAD_REPLY_BRANCH_CHILD_FANOUT,
 } from "./constants.js";
 import type { Context } from "./context.js";
+import { formRequest, jsonRequest, restRequest } from "./testing/rest.js";
 import { readMediaReferences } from "./media-intents.js";
 import { reconcileMedia } from "./reconcile-media.js";
-import { appRouter } from "./router.js";
 import { searchPosts } from "./search.js";
 import {
   anonContext,
@@ -68,17 +69,13 @@ it.each([
   "rejects obsolete subtitle field $field from older video composers (release 0.5.0)",
   async ({ field, value }) => {
     const author = await createTestUser();
-    await expect(
-      call(
-        appRouter.post.create,
-        {
-          content: "",
-          videoId: randomUUID(),
-          [field]: value,
-        },
-        { context: contextFor(author) },
-      ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const response = await restRequest(
+      "/api/v1/posts",
+      formRequest({ content: "", videoId: randomUUID(), [field]: value }),
+      author,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
   },
 );
 
@@ -158,7 +155,7 @@ async function walkAllPostPages(args: ListArgs, context: Context): Promise<strin
   let pages = 0;
 
   do {
-    const page = await call(appRouter.post.list, { ...args, cursor }, { context });
+    const page = await api.post.list(context, { ...args, cursor });
     ids.push(...page.items.map((item) => item.id));
     cursor = page.nextCursor ?? undefined;
     pages += 1;
@@ -206,24 +203,32 @@ function deferred(): Deferred {
 describe("post.create", () => {
   it("rejects a submission carrying neither text nor attachments — trimming first is what keeps whitespace from persisting as fake content", async () => {
     const author = await createTestUser();
-    await expect(
-      call(appRouter.post.create, { content: "   \n\t  " }, { context: contextFor(author) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const response = await restRequest(
+      "/api/v1/posts",
+      formRequest({ content: "   \n\t  " }),
+      author,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
   });
 
   it("accepts an image-only post: blank text plus a valid attachment stores content as ''", async () => {
     const author = await createTestUser();
-    const created = await call(
-      appRouter.post.create,
-      { content: "   \n\t ", attachments: [postImage("solo.png")] },
-      { context: contextFor(author) },
+    const response = await restRequest(
+      "/api/v1/posts",
+      formRequest({ content: "   \n\t ", attachments: [postImage("solo.png")] }),
+      author,
     );
+    expect(response.status).toBe(200);
+    const created = z
+      .object({ id: z.string(), content: z.string(), attachments: z.array(z.unknown()) })
+      .parse(await response.json());
 
     // Whitespace is not persisted as fake content — the column reads "".
     expect(created.content).toBe("");
     expect(created.attachments).toHaveLength(1);
 
-    const listed = await call(appRouter.post.list, {}, { context: contextFor(author) });
+    const listed = await api.post.list(contextFor(author));
     const row = listed.items.find((item) => item.id === created.id);
     expect(row?.content).toBe("");
     expect(row?.attachments).toHaveLength(1);
@@ -235,18 +240,13 @@ describe("post.create", () => {
     // refuses with INTERNAL_SERVER_ERROR ("The image upload expired..."), so a
     // text-only create succeeding proves the router passed `false`; the image
     // create proves the true branch still consumes a recorded upload.
-    const text = await call(
-      appRouter.post.create,
-      { content: "no media" },
-      { context: contextFor(author) },
-    );
+    const text = await api.post.create(contextFor(author), { content: "no media" });
     expect(text.attachments).toHaveLength(0);
 
-    const withImage = await call(
-      appRouter.post.create,
-      { content: "with image", attachments: [postImage("flag.png")] },
-      { context: contextFor(author) },
-    );
+    const withImage = await api.post.create(contextFor(author), {
+      content: "with image",
+      attachments: [postImage("flag.png")],
+    });
     expect(withImage.attachments).toHaveLength(1);
   });
 
@@ -255,18 +255,14 @@ describe("post.create", () => {
     // 'image/gif' (issue #201); this is the one test that exercises the DB
     // constraint, since the profile path writes to a free-text column.
     const author = await createTestUser();
-    const created = await call(
-      appRouter.post.create,
-      {
-        content: "",
-        attachments: [
-          postGif("solo.gif", { width: 256, height: 128 }, [
-            { width: 256, height: 128, delayCs: 20 },
-          ]),
-        ],
-      },
-      { context: contextFor(author) },
-    );
+    const created = await api.post.create(contextFor(author), {
+      content: "",
+      attachments: [
+        postGif("solo.gif", { width: 256, height: 128 }, [
+          { width: 256, height: 128, delayCs: 20 },
+        ]),
+      ],
+    });
 
     expect(created.attachments).toHaveLength(1);
     const [attachment] = created.attachments;
@@ -281,59 +277,46 @@ describe("post.create", () => {
 
   it("accepts an image-only reply and lists it under its parent and the author's replies", async () => {
     const author = await createTestUser();
-    const parent = await call(
-      appRouter.post.create,
-      { content: "parent" },
-      { context: contextFor(author) },
-    );
-    const reply = await call(
-      appRouter.post.create,
-      { content: "", parentId: parent.id, attachments: [postImage("reply.png")] },
-      { context: contextFor(author) },
-    );
+    const parent = await api.post.create(contextFor(author), { content: "parent" });
+    const reply = await api.post.create(contextFor(author), {
+      content: "",
+      parentId: parent.id,
+      attachments: [postImage("reply.png")],
+    });
 
     expect(reply.content).toBe("");
 
-    const directReplies = await call(
-      appRouter.post.list,
-      { parentId: parent.id },
-      { context: contextFor(author) },
-    );
+    const directReplies = await api.post.list(contextFor(author), { parentId: parent.id });
     expect(directReplies.items.map((item) => item.id)).toEqual([reply.id]);
 
-    const activity = await call(
-      appRouter.post.list,
-      { authorId: author.id, kind: "replies" },
-      { context: contextFor(author) },
-    );
+    const activity = await api.post.list(contextFor(author), {
+      authorId: author.id,
+      kind: "replies",
+    });
     expect(activity.items.find((item) => item.id === reply.id)?.attachments).toHaveLength(1);
   });
 
   it("rejects content one character over POST_MAX_LENGTH", async () => {
     const author = await createTestUser();
-    await expect(
-      call(
-        appRouter.post.create,
-        { content: "a".repeat(POST_MAX_LENGTH + 1) },
-        { context: contextFor(author) },
-      ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const response = await restRequest(
+      "/api/v1/posts",
+      formRequest({ content: "a".repeat(POST_MAX_LENGTH + 1) }),
+      author,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
   });
 
   it("accepts content exactly at POST_MAX_LENGTH", async () => {
     const author = await createTestUser();
     const content = "a".repeat(POST_MAX_LENGTH);
-    const created = await call(appRouter.post.create, { content }, { context: contextFor(author) });
+    const created = await api.post.create(contextFor(author), { content });
     expect(created.content).toHaveLength(POST_MAX_LENGTH);
   });
 
   it("reports likeCount: 0, replyCount: 0, viewerHasLiked: false on a brand-new post", async () => {
     const author = await createTestUser();
-    const created = await call(
-      appRouter.post.create,
-      { content: "fresh" },
-      { context: contextFor(author) },
-    );
+    const created = await api.post.create(contextFor(author), { content: "fresh" });
 
     expect(created.likeCount).toBe(0);
     expect(created.replyCount).toBe(0);
@@ -342,16 +325,15 @@ describe("post.create", () => {
 
   it("stores ordered post and reply attachments and returns the authoritative projection", async () => {
     const author = await createTestUser();
-    const parent = await call(
-      appRouter.post.create,
-      { content: "with images", attachments: [postImage("first.png"), postImage("second.png")] },
-      { context: contextFor(author) },
-    );
-    const reply = await call(
-      appRouter.post.create,
-      { content: "reply image", parentId: parent.id, attachments: [postImage("reply.png")] },
-      { context: contextFor(author) },
-    );
+    const parent = await api.post.create(contextFor(author), {
+      content: "with images",
+      attachments: [postImage("first.png"), postImage("second.png")],
+    });
+    const reply = await api.post.create(contextFor(author), {
+      content: "reply image",
+      parentId: parent.id,
+      attachments: [postImage("reply.png")],
+    });
 
     expect(parent.attachments).toHaveLength(2);
     expect(parent.attachments.map((attachment) => attachment.position)).toEqual([0, 1]);
@@ -369,11 +351,7 @@ describe("post.create", () => {
       ),
     ).toHaveLength(2);
 
-    const listed = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(author) },
-    );
+    const listed = await api.post.list(contextFor(author), { feed: "global" });
     expect(listed.items.find((item) => item.id === parent.id)?.attachments).toEqual(
       parent.attachments,
     );
@@ -384,11 +362,7 @@ describe("post.create", () => {
     const mislabeled = new File([POST_PNG], "not-jpeg.jpg", { type: "image/jpeg" });
 
     await expect(
-      call(
-        appRouter.post.create,
-        { content: "bad image", attachments: [mislabeled] },
-        { context: contextFor(author) },
-      ),
+      api.post.create(contextFor(author), { content: "bad image", attachments: [mislabeled] }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(testStorageObjects.size).toBe(0);
   });
@@ -404,11 +378,10 @@ describe("post.create", () => {
     };
 
     await expect(
-      call(
-        appRouter.post.create,
-        { content: "storage failure", attachments: [postImage("failed.png")] },
-        { context: contextFor(author, author.context.rateLimiter, failingStorage) },
-      ),
+      api.post.create(contextFor(author, author.context.rateLimiter, failingStorage), {
+        content: "storage failure",
+        attachments: [postImage("failed.png")],
+      }),
     ).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
     expect(testStorageObjects.size).toBe(0);
   });
@@ -425,11 +398,10 @@ describe("post.create", () => {
         await releaseUpload.promise;
       },
     };
-    const creation = call(
-      appRouter.post.create,
-      { content: "pending image", attachments: [postImage("pending.png")] },
-      { context: contextFor(author, author.context.rateLimiter, storage) },
-    );
+    const creation = api.post.create(contextFor(author, author.context.rateLimiter, storage), {
+      content: "pending image",
+      attachments: [postImage("pending.png")],
+    });
 
     await uploaded.promise;
     try {
@@ -451,11 +423,7 @@ describe("post.create", () => {
   it("replying to a parentId that doesn't exist is NOT_FOUND", async () => {
     const author = await createTestUser();
     await expect(
-      call(
-        appRouter.post.create,
-        { content: "orphan reply", parentId: randomUUID() },
-        { context: contextFor(author) },
-      ),
+      api.post.create(contextFor(author), { content: "orphan reply", parentId: randomUUID() }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
@@ -465,7 +433,7 @@ describe("post.delete", () => {
     const author = await createTestUser();
 
     await expect(
-      call(appRouter.post.delete, { postId: randomUUID() }, { context: contextFor(author) }),
+      api.post.delete(contextFor(author), { postId: randomUUID() }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -475,14 +443,10 @@ describe("post.delete", () => {
     const [target] = await seedPosts(author.id, 1);
 
     await expect(
-      call(appRouter.post.delete, { postId: target.id }, { context: contextFor(stranger) }),
+      api.post.delete(contextFor(stranger), { postId: target.id }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: target.id },
-      { context: contextFor(stranger) },
-    );
+    const thread = await api.post.thread(contextFor(stranger), { postId: target.id });
     expect(thread.post.deleted).toBe(false);
     expect(thread.post.content).not.toBeNull();
   });
@@ -504,11 +468,7 @@ describe("post.delete", () => {
     });
     await testStorage.put(attachmentPath.replace("/media/", ""), POST_PNG, "image/png");
 
-    const result = await call(
-      appRouter.post.delete,
-      { postId: target.id },
-      { context: contextFor(author) },
-    );
+    const result = await api.post.delete(contextFor(author), { postId: target.id });
     expect(result.postId).toBe(target.id);
     expect(result.deletedAt).toBeInstanceOf(Date);
 
@@ -522,16 +482,12 @@ describe("post.delete", () => {
 
     // Fresh feeds no longer include the tombstone, regardless of viewer.
     for (const context of [contextFor(author), contextFor(viewer)]) {
-      const feed = await call(appRouter.post.list, { feed: "global" }, { context });
+      const feed = await api.post.list(context, { feed: "global" });
       expect(feed.items.some((item) => item.id === target.id)).toBe(false);
     }
 
     await followUser(viewer.context.db, viewer.id, author.id);
-    const following = await call(
-      appRouter.post.list,
-      { feed: "following" },
-      { context: contextFor(viewer) },
-    );
+    const following = await api.post.list(contextFor(viewer), { feed: "following" });
     expect(following.items.some((item) => item.id === target.id)).toBe(false);
 
     const deletedAttachments = await anonContext.db
@@ -541,11 +497,7 @@ describe("post.delete", () => {
     expect(deletedAttachments).toEqual([]);
     expect(testStorageObjects.has(attachmentPath.replace("/media/", ""))).toBe(false);
 
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: target.id },
-      { context: contextFor(viewer) },
-    );
+    const thread = await api.post.thread(contextFor(viewer), { postId: target.id });
     expect(thread.post.deleted).toBe(true);
     expect(thread.post.content).toBeNull();
   });
@@ -556,13 +508,9 @@ describe("post.delete", () => {
     const [parent] = await seedPosts(author.id, 1);
     const replies = await seedPosts(replier.id, 2, { parentId: parent.id });
 
-    await call(appRouter.post.delete, { postId: parent.id }, { context: contextFor(author) });
+    await api.post.delete(contextFor(author), { postId: parent.id });
 
-    const listed = await call(
-      appRouter.post.list,
-      { parentId: parent.id },
-      { context: contextFor(replier) },
-    );
+    const listed = await api.post.list(contextFor(replier), { parentId: parent.id });
     expect(listed.items.map((item) => item.id).sort()).toEqual(replies.map((r) => r.id).sort());
     for (const item of listed.items) {
       expect(item.deleted).toBe(false);
@@ -571,11 +519,7 @@ describe("post.delete", () => {
 
     // The deleted parent is still the reply's ancestor, so the thread above a
     // reply reads as a conversation with a stub in it, not a broken chain.
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: replies[0].id },
-      { context: contextFor(replier) },
-    );
+    const thread = await api.post.thread(contextFor(replier), { postId: replies[0].id });
     expect(thread.ancestors.map((a) => a.id)).toEqual([parent.id]);
     expect(thread.ancestors[0]?.deleted).toBe(true);
   });
@@ -587,21 +531,15 @@ describe("post.delete", () => {
     const replies = await seedPosts(replier.id, 3, { parentId: parent.id });
 
     const countFor = async () =>
-      call(appRouter.post.thread, { postId: parent.id }, { context: contextFor(author) }).then(
-        (r) => r.post.replyCount,
-      );
+      api.post.thread(contextFor(author), { postId: parent.id }).then((r) => r.post.replyCount);
 
     // Baseline: every reply is live, so the count matches the reply feed.
     expect(await countFor()).toBe(3);
 
     // An author-deleted reply drops out of both the feed and the count.
-    await call(appRouter.post.delete, { postId: replies[0].id }, { context: contextFor(replier) });
+    await api.post.delete(contextFor(replier), { postId: replies[0].id });
 
-    const afterDelete = await call(
-      appRouter.post.list,
-      { parentId: parent.id },
-      { context: contextFor(author) },
-    );
+    const afterDelete = await api.post.list(contextFor(author), { parentId: parent.id });
     expect(afterDelete.items.map((item) => item.id).sort()).toEqual(
       [replies[1].id, replies[2].id].sort(),
     );
@@ -614,11 +552,7 @@ describe("post.delete", () => {
       .set({ removedAt: new Date(), removedReason: "policy" })
       .where(eq(post.id, replies[1].id));
 
-    const afterRemove = await call(
-      appRouter.post.list,
-      { parentId: parent.id },
-      { context: contextFor(author) },
-    );
+    const afterRemove = await api.post.list(contextFor(author), { parentId: parent.id });
     expect(afterRemove.items.map((item) => item.id).sort()).toEqual(
       [replies[1].id, replies[2].id].sort(),
     );
@@ -630,26 +564,18 @@ describe("post.delete", () => {
     const author = await createTestUser();
     const liker = await createTestUser();
     const [target, survivor] = await seedPosts(author.id, 2);
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
 
-    await call(appRouter.post.delete, { postId: target.id }, { context: contextFor(author) });
+    await api.post.delete(contextFor(author), { postId: target.id });
 
-    const feed = await call(
-      appRouter.post.list,
-      { authorId: author.id },
-      { context: contextFor(liker) },
-    );
+    const feed = await api.post.list(contextFor(liker), { authorId: author.id });
     expect(feed.items.some((item) => item.id === target.id)).toBe(false);
 
     const survivorItem = feed.items.find((p) => p.id === survivor.id);
     expect(survivorItem?.deleted).toBe(false);
     expect(survivorItem?.content).not.toBeNull();
 
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: target.id },
-      { context: contextFor(liker) },
-    );
+    const thread = await api.post.thread(contextFor(liker), { postId: target.id });
     expect(thread.post.likeCount).toBe(1);
     expect(thread.post.viewerHasLiked).toBe(true);
   });
@@ -660,13 +586,9 @@ describe("post.delete", () => {
     const [mine] = await seedPosts(author.id, 1);
     const [theirs] = await seedPosts(other.id, 1);
 
-    await call(appRouter.post.delete, { postId: mine.id }, { context: contextFor(author) });
+    await api.post.delete(contextFor(author), { postId: mine.id });
 
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: theirs.id },
-      { context: contextFor(author) },
-    );
+    const thread = await api.post.thread(contextFor(author), { postId: theirs.id });
     expect(thread.post.deleted).toBe(false);
     expect(thread.post.content).not.toBeNull();
   });
@@ -675,16 +597,8 @@ describe("post.delete", () => {
     const author = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const first = await call(
-      appRouter.post.delete,
-      { postId: target.id },
-      { context: contextFor(author) },
-    );
-    const second = await call(
-      appRouter.post.delete,
-      { postId: target.id },
-      { context: contextFor(author) },
-    );
+    const first = await api.post.delete(contextFor(author), { postId: target.id });
+    const second = await api.post.delete(contextFor(author), { postId: target.id });
 
     expect(second.deletedAt.getTime()).toBe(first.deletedAt.getTime());
   });
@@ -699,15 +613,11 @@ describe("post.delete", () => {
       .set({ removedAt: new Date(), removedReason: "spam" })
       .where(eq(post.id, target.id));
 
-    await expect(
-      call(appRouter.post.delete, { postId: target.id }, { context: contextFor(author) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(api.post.delete(contextFor(author), { postId: target.id })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
 
-    const feed = await call(
-      appRouter.post.list,
-      { authorId: author.id },
-      { context: contextFor(author) },
-    );
+    const feed = await api.post.list(contextFor(author), { authorId: author.id });
     const item = feed.items.find((p) => p.id === target.id);
     expect(item?.removed).toBe(true);
     expect(item?.deleted).toBe(false);
@@ -725,7 +635,7 @@ describe("post.delete", () => {
         .set({ removedAt: new Date(), removedReason: "spam" })
         .where(and(eq(post.id, target.id), isNull(post.deletedAt), isNull(post.removedAt)))
         .returning({ id: post.id }),
-      call(appRouter.post.delete, { postId: target.id }, { context: contextFor(author) }),
+      api.post.delete(contextFor(author), { postId: target.id }),
     ]);
     expect(removal.status).toBe("fulfilled");
     const [row] = await anonContext.db.select().from(post).where(eq(post.id, target.id));
@@ -743,9 +653,7 @@ describe("post.delete", () => {
     const author = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
     const results = await Promise.all(
-      Array.from({ length: 6 }, () =>
-        call(appRouter.post.delete, { postId: target.id }, { context: contextFor(author) }),
-      ),
+      Array.from({ length: 6 }, () => api.post.delete(contextFor(author), { postId: target.id })),
     );
     expect(results.every(({ deletedAt }) => deletedAt instanceof Date)).toBe(true);
     expect(new Set(results.map(({ deletedAt }) => deletedAt.getTime())).size).toBe(1);
@@ -757,11 +665,7 @@ describe("post.edit", () => {
     const author = await createTestUser();
 
     await expect(
-      call(
-        appRouter.post.edit,
-        { postId: randomUUID(), content: "nothing" },
-        { context: contextFor(author) },
-      ),
+      api.post.edit(contextFor(author), { postId: randomUUID(), content: "nothing" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -771,18 +675,10 @@ describe("post.edit", () => {
     const [target] = await seedPosts(author.id, 1);
 
     await expect(
-      call(
-        appRouter.post.edit,
-        { postId: target.id, content: "hijacked" },
-        { context: contextFor(stranger) },
-      ),
+      api.post.edit(contextFor(stranger), { postId: target.id, content: "hijacked" }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: target.id },
-      { context: contextFor(stranger) },
-    );
+    const thread = await api.post.thread(contextFor(stranger), { postId: target.id });
     expect(thread.post.content).not.toBe("hijacked");
     expect(thread.post.editedAt).toBeNull();
   });
@@ -794,27 +690,18 @@ describe("post.edit", () => {
     const seeded = await seedPosts(author.id, 2, { createdAt: (i) => new Date(base + i * 1000) });
     const [older] = seeded;
 
-    const before = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(viewer) },
-    );
+    const before = await api.post.list(contextFor(viewer), { feed: "global" });
     expect(before.items.find((p) => p.id === older.id)?.editedAt).toBeNull();
 
-    const result = await call(
-      appRouter.post.edit,
-      { postId: older.id, content: "edited text zebra" },
-      { context: contextFor(author) },
-    );
+    const result = await api.post.edit(contextFor(author), {
+      postId: older.id,
+      content: "edited text zebra",
+    });
     expect(result.postId).toBe(older.id);
     expect(result.content).toBe("edited text zebra");
     expect(result.editedAt).toBeInstanceOf(Date);
 
-    const after = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(viewer) },
-    );
+    const after = await api.post.list(contextFor(viewer), { feed: "global" });
     const edited = after.items.find((p) => p.id === older.id);
     expect(edited?.content).toBe("edited text zebra");
     expect(edited?.editedAt).toBeInstanceOf(Date);
@@ -827,11 +714,7 @@ describe("post.edit", () => {
     // finds; the thread carries the same row.
     const search = await searchPosts(db, { q: "zebra", viewerId: viewer.id });
     expect(search.items.some((p) => p.id === older.id)).toBe(true);
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: older.id },
-      { context: contextFor(viewer) },
-    );
+    const thread = await api.post.thread(contextFor(viewer), { postId: older.id });
     expect(thread.post.content).toBe("edited text zebra");
     expect(thread.post.editedAt).toBeInstanceOf(Date);
   });
@@ -841,17 +724,9 @@ describe("post.edit", () => {
     const [root] = await seedPosts(author.id, 1);
     const [reply] = await seedPosts(author.id, 1, { parentId: root.id });
 
-    await call(
-      appRouter.post.edit,
-      { postId: reply.id, content: "edited reply" },
-      { context: contextFor(author) },
-    );
+    await api.post.edit(contextFor(author), { postId: reply.id, content: "edited reply" });
 
-    const listed = await call(
-      appRouter.post.list,
-      { parentId: root.id },
-      { context: contextFor(author) },
-    );
+    const listed = await api.post.list(contextFor(author), { parentId: root.id });
     expect(listed.items.find((p) => p.id === reply.id)?.content).toBe("edited reply");
   });
 
@@ -859,26 +734,25 @@ describe("post.edit", () => {
     const author = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const first = await call(
-      appRouter.post.edit,
-      { postId: target.id, content: "same words" },
-      { context: contextFor(author) },
-    );
-    const second = await call(
-      appRouter.post.edit,
-      { postId: target.id, content: "same words" },
-      { context: contextFor(author) },
-    );
+    const first = await api.post.edit(contextFor(author), {
+      postId: target.id,
+      content: "same words",
+    });
+    const second = await api.post.edit(contextFor(author), {
+      postId: target.id,
+      content: "same words",
+    });
     expect(second.editedAt?.getTime()).toBe(first.editedAt?.getTime());
 
     // The trim is part of the shared input, so whitespace-only differences
     // are the same edit too.
-    const third = await call(
-      appRouter.post.edit,
-      { postId: target.id, content: "  same words  " },
-      { context: contextFor(author) },
+    const third = await restRequest(
+      `/api/v1/posts/${target.id}`,
+      jsonRequest("PATCH", { content: "  same words  " }),
+      author,
     );
-    expect(third.editedAt?.getTime()).toBe(first.editedAt?.getTime());
+    expect(third.status).toBe(200);
+    expect(await third.json()).toMatchObject({ editedAt: first.editedAt?.toISOString() });
   });
 
   it("refuses a post a moderator already removed — the appeal story cannot mutate under the appeal", async () => {
@@ -892,11 +766,7 @@ describe("post.edit", () => {
       .where(eq(post.id, target.id));
 
     await expect(
-      call(
-        appRouter.post.edit,
-        { postId: target.id, content: "rewritten" },
-        { context: contextFor(author) },
-      ),
+      api.post.edit(contextFor(author), { postId: target.id, content: "rewritten" }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "This post was removed by a moderator and can no longer be edited.",
@@ -917,11 +787,7 @@ describe("post.edit", () => {
     await anonContext.db.update(post).set({ deletedAt: new Date() }).where(eq(post.id, target.id));
 
     await expect(
-      call(
-        appRouter.post.edit,
-        { postId: target.id, content: "edited" },
-        { context: contextFor(author) },
-      ),
+      api.post.edit(contextFor(author), { postId: target.id, content: "edited" }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "This post was deleted and can no longer be edited.",
@@ -934,30 +800,28 @@ describe("post.edit", () => {
     const moderator = await moderatorUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(
-      appRouter.moderation.report,
-      { targetType: "post", targetId: target.id, reason: "spam" },
-      { context: contextFor(reporter) },
-    );
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: target.id,
+      reason: "spam",
+    });
 
     // An open report no longer freezes the text (the pinned choice this test
     // guards): the history is what protects the evidence, not the refusal.
-    const edited = await call(
-      appRouter.post.edit,
-      { postId: target.id, content: "edited during review" },
-      { context: contextFor(author) },
-    );
+    const edited = await api.post.edit(contextFor(author), {
+      postId: target.id,
+      content: "edited during review",
+    });
     expect(edited.content).toBe("edited during review");
 
     // The moderator judging the case sees both the rewritten text and every
     // version it replaced. The evidence is doubled: the report row carries a
     // snapshot of the exact wording it was raised against, and the history
     // keeps every version — neither can be rewritten away by the author.
-    const detail = await call(
-      appRouter.moderation.case,
-      { targetType: "post", targetId: target.id },
-      { context: contextFor(moderator) },
-    );
+    const detail = await api.moderation.case(contextFor(moderator), {
+      targetType: "post",
+      targetId: target.id,
+    });
     if (detail.target.kind !== "post") throw new Error("expected a post target");
     expect(detail.target.content).toBe("edited during review");
     expect(detail.target.editedAt?.getTime()).toBe(edited.editedAt?.getTime());
@@ -976,16 +840,15 @@ describe("post.edit", () => {
     // (moderation.report's upsert): the reporter is re-reporting what they now
     // see, so the moderators judge the current wording while the history keeps
     // the one it replaced.
-    await call(
-      appRouter.moderation.report,
-      { targetType: "post", targetId: target.id, reason: "spam" },
-      { context: contextFor(reporter) },
-    );
-    const refreshed = await call(
-      appRouter.moderation.case,
-      { targetType: "post", targetId: target.id },
-      { context: contextFor(moderator) },
-    );
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: target.id,
+      reason: "spam",
+    });
+    const refreshed = await api.moderation.case(contextFor(moderator), {
+      targetType: "post",
+      targetId: target.id,
+    });
     expect(refreshed.reports).toHaveLength(1);
     expect(refreshed.reports[0]?.snapshotContent).toContain("edited during review");
   });
@@ -1002,7 +865,7 @@ describe("post.edit", () => {
     // one batch, so each edit records what it *actually* superseded.
     await Promise.all(
       ["first writer", "second writer"].map((content) =>
-        call(appRouter.post.edit, { postId: target.id, content }, { context: contextFor(author) }),
+        api.post.edit(contextFor(author), { postId: target.id, content }),
       ),
     );
 
@@ -1029,22 +892,10 @@ describe("post.edit", () => {
     const author = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await call(
-      appRouter.post.edit,
-      { postId: target.id, content: "v1" },
-      { context: contextFor(author) },
-    );
+    await api.post.edit(contextFor(author), { postId: target.id, content: "v1" });
     // Content-equal retry: a no-op that must not grow the history.
-    await call(
-      appRouter.post.edit,
-      { postId: target.id, content: "v1" },
-      { context: contextFor(author) },
-    );
-    await call(
-      appRouter.post.edit,
-      { postId: target.id, content: "v2" },
-      { context: contextFor(author) },
-    );
+    await api.post.edit(contextFor(author), { postId: target.id, content: "v1" });
+    await api.post.edit(contextFor(author), { postId: target.id, content: "v2" });
 
     const history = await anonContext.db
       .select({ content: postEdit.content })
@@ -1062,11 +913,7 @@ describe("post.edit", () => {
     const [textOnly] = await seedPosts(author.id, 1);
 
     await expect(
-      call(
-        appRouter.post.edit,
-        { postId: textOnly.id, content: "" },
-        { context: contextFor(author) },
-      ),
+      api.post.edit(contextFor(author), { postId: textOnly.id, content: "" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Post cannot be empty." });
 
     // A post that already carries images keeps the image-only shape create
@@ -1083,11 +930,7 @@ describe("post.edit", () => {
       height: 2,
     });
 
-    const emptied = await call(
-      appRouter.post.edit,
-      { postId: withImages.id, content: "" },
-      { context: contextFor(author) },
-    );
+    const emptied = await api.post.edit(contextFor(author), { postId: withImages.id, content: "" });
     expect(emptied.content).toBe("");
     expect(emptied.editedAt).toBeInstanceOf(Date);
   });
@@ -1129,11 +972,7 @@ describe("post.list", () => {
     const author = await createTestUser();
     await seedPosts(author.id, 3);
 
-    const page = await call(
-      appRouter.post.list,
-      { authorId: author.id, limit: 10 },
-      { context: contextFor(author) },
-    );
+    const page = await api.post.list(contextFor(author), { authorId: author.id, limit: 10 });
 
     expect(page.items).toHaveLength(3);
     expect(page.nextCursor).toBeNull();
@@ -1142,7 +981,7 @@ describe("post.list", () => {
   it("rejects a malformed cursor with BAD_REQUEST", async () => {
     const viewer = await createTestUser();
     await expect(
-      call(appRouter.post.list, { cursor: "not-a-real-cursor" }, { context: contextFor(viewer) }),
+      api.post.list(contextFor(viewer), { cursor: "not-a-real-cursor" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
@@ -1153,25 +992,16 @@ describe("post.list", () => {
     // A grandchild reply — parentId scoping on `root` must not leak this.
     await seedPosts(author.id, 1, { parentId: reply.id });
 
-    const defaultPage = await call(
-      appRouter.post.list,
-      { authorId: author.id },
-      { context: contextFor(author) },
-    );
+    const defaultPage = await api.post.list(contextFor(author), { authorId: author.id });
     expect(defaultPage.items.map((i) => i.id)).toEqual([root.id]);
 
-    const withReplies = await call(
-      appRouter.post.list,
-      { authorId: author.id, includeReplies: true },
-      { context: contextFor(author) },
-    );
+    const withReplies = await api.post.list(contextFor(author), {
+      authorId: author.id,
+      includeReplies: true,
+    });
     expect(withReplies.items).toHaveLength(3);
 
-    const directReplies = await call(
-      appRouter.post.list,
-      { parentId: root.id },
-      { context: contextFor(author) },
-    );
+    const directReplies = await api.post.list(contextFor(author), { parentId: root.id });
     expect(directReplies.items.map((i) => i.id)).toEqual([reply.id]);
   });
 
@@ -1183,11 +1013,7 @@ describe("post.list", () => {
     const [authorReply] = await seedPosts(focusedAuthor.id, 1, { parentId: directReply.id });
     const [continuation] = await seedPosts(participant.id, 1, { parentId: authorReply.id });
 
-    const page = await call(
-      appRouter.post.list,
-      { parentId: focused.id },
-      { context: contextFor(participant) },
-    );
+    const page = await api.post.list(contextFor(participant), { parentId: focused.id });
 
     expect(page).toMatchObject({
       items: [{ id: directReply.id }],
@@ -1211,11 +1037,7 @@ describe("post.list", () => {
     });
     await seedPosts(participant.id, 1, { parentId: participantReply.id });
 
-    const page = await call(
-      appRouter.post.list,
-      { parentId: focused.id },
-      { context: contextFor(participant) },
-    );
+    const page = await api.post.list(contextFor(participant), { parentId: focused.id });
 
     expect(page.items.map((item) => item.id)).toEqual([directReply.id]);
     if (!("continuations" in page)) throw new Error("Direct reply page omitted continuations");
@@ -1237,11 +1059,7 @@ describe("post.list", () => {
       parentId = branchPost.id;
     }
 
-    const directPage = await call(
-      appRouter.post.list,
-      { parentId: focused.id },
-      { context: contextFor(participant) },
-    );
+    const directPage = await api.post.list(contextFor(participant), { parentId: focused.id });
     if (!("continuations" in directPage)) {
       throw new Error("Direct reply page omitted continuations");
     }
@@ -1256,11 +1074,11 @@ describe("post.list", () => {
     const loadedIds: string[] = [];
     let cursor = embedded?.nextCursor ?? undefined;
     while (cursor) {
-      const page = await call(
-        appRouter.post.list,
-        { continuationRootId: directReply.id, cursor, limit: 2 },
-        { context: contextFor(participant) },
-      );
+      const page = await api.post.list(contextFor(participant), {
+        continuationRootId: directReply.id,
+        cursor,
+        limit: 2,
+      });
       loadedIds.push(...page.items.map((item) => item.id));
       cursor = page.nextCursor ?? undefined;
     }
@@ -1285,11 +1103,7 @@ describe("post.list", () => {
     const [bannedReply] = await seedPosts(bannedAuthor.id, 1, { parentId: blockedReply.id });
     const [deletedContinuation] = await seedPosts(viewer.id, 1, { parentId: bannedReply.id });
 
-    await call(
-      appRouter.post.like,
-      { postId: removedAuthorReply.id },
-      { context: contextFor(viewer) },
-    );
+    await api.post.like(contextFor(viewer), { postId: removedAuthorReply.id });
     await anonContext.db
       .update(post)
       .set({ removedAt: new Date(), removedReason: "policy" })
@@ -1298,18 +1112,10 @@ describe("post.list", () => {
       .update(post)
       .set({ deletedAt: new Date() })
       .where(eq(post.id, deletedContinuation.id));
-    await call(
-      appRouter.moderation.block,
-      { userId: blockedAuthor.id },
-      { context: contextFor(viewer) },
-    );
+    await api.moderation.block(contextFor(viewer), { userId: blockedAuthor.id });
     await anonContext.db.update(user).set({ banned: true }).where(eq(user.id, bannedAuthor.id));
 
-    const page = await call(
-      appRouter.post.list,
-      { parentId: focused.id },
-      { context: contextFor(viewer) },
-    );
+    const page = await api.post.list(contextFor(viewer), { parentId: focused.id });
     if (!("continuations" in page)) throw new Error("Direct reply page omitted continuations");
     const items = page.continuations[0]?.items ?? [];
 
@@ -1341,11 +1147,7 @@ describe("post.list", () => {
       createdAt: (i) => new Date(2024, 0, 1, 0, 0, i + 1),
     });
 
-    const page = await call(
-      appRouter.post.list,
-      { parentId: focused.id },
-      { context: contextFor(participant) },
-    );
+    const page = await api.post.list(contextFor(participant), { parentId: focused.id });
     if (!("continuations" in page)) throw new Error("Direct reply page omitted continuations");
 
     expect(page.continuations[0]?.items.map((item) => item.id)).toEqual([authorReply.id]);
@@ -1370,11 +1172,7 @@ describe("post.list", () => {
       createdAt: new Date(2024, 0, 1, 0, 0, THREAD_REPLY_BRANCH_CHILD_FANOUT),
     });
 
-    const page = await call(
-      appRouter.post.list,
-      { parentId: focused.id },
-      { context: contextFor(participant) },
-    );
+    const page = await api.post.list(contextFor(participant), { parentId: focused.id });
     if (!("continuations" in page)) throw new Error("Direct reply page omitted continuations");
 
     expect(page.continuations).toEqual([]);
@@ -1385,21 +1183,12 @@ describe("post.list", () => {
     const [root] = await seedPosts(author.id, 1);
     const [reply] = await seedPosts(author.id, 1, { parentId: root.id });
 
-    const posts = await call(
-      appRouter.post.list,
-      { authorId: author.id, kind: "posts" },
-      { context: contextFor(author) },
-    );
-    const replies = await call(
-      appRouter.post.list,
-      { authorId: author.id, kind: "replies" },
-      { context: contextFor(author) },
-    );
-    const all = await call(
-      appRouter.post.list,
-      { authorId: author.id, kind: "all" },
-      { context: contextFor(author) },
-    );
+    const posts = await api.post.list(contextFor(author), { authorId: author.id, kind: "posts" });
+    const replies = await api.post.list(contextFor(author), {
+      authorId: author.id,
+      kind: "replies",
+    });
+    const all = await api.post.list(contextFor(author), { authorId: author.id, kind: "all" });
 
     expect(posts.items.map((item) => item.id)).toEqual([root.id]);
     expect(replies.items.map((item) => item.id)).toEqual([reply.id]);
@@ -1413,11 +1202,10 @@ describe("post.list", () => {
     const [parent] = await seedPosts(parentAuthor.id, 1);
     const [reply] = await seedPosts(replyAuthor.id, 1, { parentId: parent.id });
 
-    const visible = await call(
-      appRouter.post.list,
-      { authorId: replyAuthor.id, kind: "replies" },
-      { context: contextFor(viewer) },
-    );
+    const visible = await api.post.list(contextFor(viewer), {
+      authorId: replyAuthor.id,
+      kind: "replies",
+    });
     const visibleReply = visible.items.find((item) => item.id === reply.id);
     expect(visibleReply?.parent).toMatchObject({
       id: parent.id,
@@ -1432,11 +1220,10 @@ describe("post.list", () => {
       .set({ removedAt: new Date(), removedReason: "policy" })
       .where(eq(post.id, parent.id));
 
-    const removed = await call(
-      appRouter.post.list,
-      { authorId: replyAuthor.id, kind: "replies" },
-      { context: contextFor(viewer) },
-    );
+    const removed = await api.post.list(contextFor(viewer), {
+      authorId: replyAuthor.id,
+      kind: "replies",
+    });
     expect(removed.items.find((item) => item.id === reply.id)?.parent).toMatchObject({
       id: parent.id,
       excerpt: null,
@@ -1450,25 +1237,19 @@ describe("post.list", () => {
       .set({ removedAt: null, removedReason: null, deletedAt: new Date() })
       .where(eq(post.id, parent.id));
 
-    const deleted = await call(
-      appRouter.post.list,
-      { authorId: replyAuthor.id, kind: "replies" },
-      { context: contextFor(viewer) },
-    );
+    const deleted = await api.post.list(contextFor(viewer), {
+      authorId: replyAuthor.id,
+      kind: "replies",
+    });
     expect(deleted.items.find((item) => item.id === reply.id)?.parent).toBeNull();
 
     await anonContext.db.update(post).set({ deletedAt: null }).where(eq(post.id, parent.id));
 
-    await call(
-      appRouter.moderation.block,
-      { userId: parentAuthor.id },
-      { context: contextFor(viewer) },
-    );
-    const hidden = await call(
-      appRouter.post.list,
-      { authorId: replyAuthor.id, kind: "replies" },
-      { context: contextFor(viewer) },
-    );
+    await api.moderation.block(contextFor(viewer), { userId: parentAuthor.id });
+    const hidden = await api.post.list(contextFor(viewer), {
+      authorId: replyAuthor.id,
+      kind: "replies",
+    });
     expect(hidden.items.find((item) => item.id === reply.id)?.parent).toBeNull();
   });
 
@@ -1478,11 +1259,10 @@ describe("post.list", () => {
     const postsA = await seedPosts(authorA.id, 3);
     await seedPosts(authorB.id, 3);
 
-    const page = await call(
-      appRouter.post.list,
-      { authorId: authorA.id, limit: POST_PAGE_SIZE_MAX },
-      { context: contextFor(authorA) },
-    );
+    const page = await api.post.list(contextFor(authorA), {
+      authorId: authorA.id,
+      limit: POST_PAGE_SIZE_MAX,
+    });
 
     expect(new Set(page.items.map((i) => i.id))).toEqual(new Set(postsA.map((p) => p.id)));
   });
@@ -1491,29 +1271,25 @@ describe("post.list", () => {
     // The public surface is the post PERMALINK: only the reply modes
     // (`parentId`/`continuationRootId`) admit an anonymous reader below.
     // Every feed, profile, search and bookmarks mode still demands a session.
-    await expect(call(appRouter.post.list, {}, { context: anonContext })).rejects.toMatchObject({
+    await expect(api.post.list(anonContext)).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
-    await expect(
-      call(appRouter.post.list, { feed: "bookmarks" }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    await expect(
-      call(appRouter.post.list, { feed: "following" }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(api.post.list(anonContext, { feed: "bookmarks" })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    await expect(api.post.list(anonContext, { feed: "following" })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
   });
 
   it("serves an anonymous caller the direct replies of a public post — viewer state all false", async () => {
     const author = await createTestUser();
     const replier = await createTestUser();
     const [root] = await seedPosts(author.id, 1);
-    await call(
-      appRouter.post.create,
-      { content: "public reply", parentId: root.id },
-      { context: contextFor(replier) },
-    );
-    await call(appRouter.post.like, { postId: root.id }, { context: contextFor(replier) });
+    await api.post.create(contextFor(replier), { content: "public reply", parentId: root.id });
+    await api.post.like(contextFor(replier), { postId: root.id });
 
-    const page = await call(appRouter.post.list, { parentId: root.id }, { context: anonContext });
+    const page = await api.post.list(anonContext, { parentId: root.id });
 
     expect(page.items.map((item) => item.content)).toContain("public reply");
     // A null viewer has liked, reposted and bookmarked nothing.
@@ -1528,19 +1304,18 @@ describe("post.list", () => {
     const author = await createTestUser();
     const [post] = await seedPosts(author.id, 1);
 
-    const thread = await call(appRouter.post.thread, { postId: post.id }, { context: anonContext });
+    const thread = await api.post.thread(anonContext, { postId: post.id });
     expect(thread.post.id).toBe(post.id);
     expect(thread.post.viewerHasLiked).toBe(false);
 
     // A removed post keeps its stub for every reader — an anonymous one sees
     // exactly what a signed-in non-author sees: the flags, never the content
     // or the reason.
-    await call(
-      appRouter.moderation.removePost,
-      { postId: post.id, reason: "spam" },
-      { context: contextFor(await moderatorUser()) },
-    );
-    const stub = await call(appRouter.post.thread, { postId: post.id }, { context: anonContext });
+    await api.moderation.removePost(contextFor(await moderatorUser()), {
+      postId: post.id,
+      reason: "spam",
+    });
+    const stub = await api.post.thread(anonContext, { postId: post.id });
     expect(stub.post.removed).toBe(true);
     expect(stub.post.content).toBeNull();
     expect(stub.post.removedReason).toBeNull();
@@ -1551,9 +1326,9 @@ describe("post.list", () => {
     const [post] = await seedPosts(author.id, 1);
     await anonContext.db.update(user).set({ banned: true }).where(eq(user.id, author.id));
 
-    await expect(
-      call(appRouter.post.thread, { postId: post.id }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.thread(anonContext, { postId: post.id })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 
   it("feed: 'following' returns posts from people you follow, plus your own unconditionally, excluding a stranger's", async () => {
@@ -1567,11 +1342,10 @@ describe("post.list", () => {
     const [followedPost] = await seedPosts(followed.id, 1);
     const [strangerPost] = await seedPosts(stranger.id, 1);
 
-    const page = await call(
-      appRouter.post.list,
-      { feed: "following", limit: POST_PAGE_SIZE_MAX },
-      { context: contextFor(viewer) },
-    );
+    const page = await api.post.list(contextFor(viewer), {
+      feed: "following",
+      limit: POST_PAGE_SIZE_MAX,
+    });
     const ids = page.items.map((i) => i.id);
 
     expect(ids).toContain(ownPost.id);
@@ -1582,19 +1356,19 @@ describe("post.list", () => {
   it("rejects limit 0 and anything above POST_PAGE_SIZE_MAX, and accepts exactly POST_PAGE_SIZE_MAX", async () => {
     const viewer = await createTestUser();
 
-    await expect(
-      call(appRouter.post.list, { limit: 0 }, { context: contextFor(viewer) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    for (const limit of [0, POST_PAGE_SIZE_MAX + 1]) {
+      const refused = await restRequest(`/api/v1/feeds/global?limit=${limit}`, {}, viewer);
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+    }
 
-    await expect(
-      call(appRouter.post.list, { limit: POST_PAGE_SIZE_MAX + 1 }, { context: contextFor(viewer) }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-
-    const page = await call(
-      appRouter.post.list,
-      { limit: POST_PAGE_SIZE_MAX },
-      { context: contextFor(viewer) },
+    const accepted = await restRequest(
+      `/api/v1/feeds/global?limit=${POST_PAGE_SIZE_MAX}`,
+      {},
+      viewer,
     );
+    expect(accepted.status).toBe(200);
+    const page = z.object({ items: z.array(z.unknown()) }).parse(await accepted.json());
     expect(page.items.length).toBeLessThanOrEqual(POST_PAGE_SIZE_MAX);
   });
 });
@@ -1603,7 +1377,7 @@ describe("post.thread", () => {
   it("an unknown id is NOT_FOUND", async () => {
     const viewer = await createTestUser();
     await expect(
-      call(appRouter.post.thread, { postId: randomUUID() }, { context: contextFor(viewer) }),
+      api.post.thread(contextFor(viewer), { postId: randomUUID() }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -1611,11 +1385,7 @@ describe("post.thread", () => {
     const author = await createTestUser();
     const [root] = await seedPosts(author.id, 1);
 
-    const result = await call(
-      appRouter.post.thread,
-      { postId: root.id },
-      { context: contextFor(author) },
-    );
+    const result = await api.post.thread(contextFor(author), { postId: root.id });
 
     expect(result.post.id).toBe(root.id);
     expect(result.ancestors).toEqual([]);
@@ -1629,11 +1399,7 @@ describe("post.thread", () => {
     const [focused] = await seedPosts(author.id, 1, { parentId: parent.id });
     const [childReply] = await seedPosts(author.id, 1, { parentId: focused.id });
 
-    const result = await call(
-      appRouter.post.thread,
-      { postId: focused.id },
-      { context: contextFor(author) },
-    );
+    const result = await api.post.thread(contextFor(author), { postId: focused.id });
 
     expect(result.ancestors.map((a) => a.id)).toEqual([grandparent.id, parent.id]);
     expect(result.post.id).toBe(focused.id);
@@ -1649,11 +1415,7 @@ describe("post.thread", () => {
     const chain = await buildChain(author.id, depth);
     const focusedId = chain.at(-1)!;
 
-    const result = await call(
-      appRouter.post.thread,
-      { postId: focusedId },
-      { context: contextFor(author) },
-    );
+    const result = await api.post.thread(contextFor(author), { postId: focusedId });
 
     expect(result.ancestors).toHaveLength(THREAD_ANCESTOR_MAX);
     expect(result.truncated).toBe(true);
@@ -1667,11 +1429,7 @@ describe("post.thread", () => {
     const chain = await buildChain(author.id, THREAD_ANCESTOR_MAX);
     const focusedId = chain.at(-1)!;
 
-    const result = await call(
-      appRouter.post.thread,
-      { postId: focusedId },
-      { context: contextFor(author) },
-    );
+    const result = await api.post.thread(contextFor(author), { postId: focusedId });
 
     expect(result.ancestors).toHaveLength(THREAD_ANCESTOR_MAX);
     expect(result.truncated).toBe(false);
@@ -1683,19 +1441,11 @@ describe("post.thread", () => {
     const liker = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
     await seedPosts(author.id, 2, { parentId: target.id });
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
 
     const viewerCtx = contextFor(liker);
-    const threadResult = await call(
-      appRouter.post.thread,
-      { postId: target.id },
-      { context: viewerCtx },
-    );
-    const listResult = await call(
-      appRouter.post.list,
-      { authorId: author.id },
-      { context: viewerCtx },
-    );
+    const threadResult = await api.post.thread(viewerCtx, { postId: target.id });
+    const listResult = await api.post.list(viewerCtx, { authorId: author.id });
     const listRow = listResult.items.find((i) => i.id === target.id);
 
     expect(listRow).toBeDefined();

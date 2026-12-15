@@ -2,7 +2,7 @@ import { getClientIp } from "@my-tuums/auth/client-ip";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { os } from "@orpc/server";
 import { AppError } from "./errors.js";
-import { z } from "zod";
+import { containsNul, type InputTree } from "./input-guards.js";
 import {
   hasCompletedOnboarding,
   hasCurrentLegalConsent,
@@ -13,66 +13,10 @@ import type { Context } from "./context.js";
 import type { RateLimitPolicy } from "./rate-limit.js";
 import { roleAtLeast, type UserRole } from "./roles.js";
 
-/**
- * Postgres cannot store U+0000 in a text column and cannot bind it as a
- * parameter: SQLSTATE 22021 would surface as a 500. Every string anywhere in
- * an input is therefore refused here, before any handler or query — nested
- * objects and arrays included, File/Blob bytes excluded (they are not text).
- * A NUL in a `q` search query is the one deliberate exception: search answers
- * "no matches" (an empty list), exactly as it does on D1.
- */
-export type InputTree =
-  | string
-  | number
-  | boolean
-  | bigint
-  | null
-  | undefined
-  | File
-  | Blob
-  | Date
-  | Map<string, InputTree>
-  | readonly InputTree[]
-  | { readonly [key: string]: InputTree };
-
-const STRING = z.string();
-const MAX_INPUT_DEPTH = 32;
-
-function isPlainObject(value: InputTree): value is { readonly [key: string]: InputTree } {
-  return (
-    value !== null &&
-    value !== undefined &&
-    Object.prototype.toString.call(value) === "[object Object]"
-  );
-}
-
-/** True when a NUL appears in any string of the input, at any depth. */
-export function containsNul(input: InputTree | undefined, depth = 0): boolean {
-  // Deeper than the walk allows is refused too: an input this tool cannot
-  // inspect is not one it can promise is NUL-free.
-  if (depth > MAX_INPUT_DEPTH) return true;
-  const string = STRING.safeParse(input);
-  if (string.success) return string.data.includes("\u0000");
-  // Bytes and non-plain values (File, Blob, Date, Map, class instances) are
-  // not text and are never walked.
-  if (
-    input instanceof File ||
-    input instanceof Blob ||
-    input instanceof Date ||
-    input instanceof Map
-  ) {
-    return false;
-  }
-  if (Array.isArray(input)) {
-    const items: readonly InputTree[] = input;
-    return items.some((item) => containsNul(item, depth + 1));
-  }
-  if (isPlainObject(input)) {
-    const record: { readonly [key: string]: InputTree } = input;
-    return Object.values(record).some((item) => containsNul(item, depth + 1));
-  }
-  return false;
-}
+// Moved out in plan 005 so REST and the appeal intake stop importing the oRPC gates;
+// kept re-exported until the routers go.
+export { containsNul, type InputTree } from "./input-guards.js";
+export { rateLimitCapability } from "./rate-limit.js";
 
 /**
  * The procedures whose D1 answer to a NUL inside `q` is "no matches" rather
@@ -139,48 +83,6 @@ export function rateLimit(policy: RateLimitPolicy) {
 
     return next();
   });
-}
-
-/**
- * Capability-keyed rate limiting — the session-less sibling of `rateLimit`.
- *
- * `rateLimit` keys on `context.user`, which only exists after
- * `protectedProcedure` has run; this variant keys on a capability string the
- * caller presented, so it can throttle a `baseProcedure` call. It is the
- * budget `moderation.appealOpen` consumes: `appeal:<nonce>` on the
- * signed-out token branch, `appeal:<actionId>` on the signed-in branch —
- * never a session, which the token branch cannot have by construction, and
- * never an IP, so the "no anonymous IP fallback" property holds here too.
- *
- * Deliberately not a middleware: a middleware must know its key before the
- * handler runs, and the appeal key exists only after the handler's own
- * branch work — an HMAC verify for the token path, the removal lookup for
- * the signed-in path. Deriving it earlier would mean running that work
- * twice, and for the signed-in path that is duplicating the very query the
- * budget exists to protect. So the handler calls this at the exact point
- * the key comes into existence, and the budget gates everything after it.
- *
- * Same consume-and-throw shape as `rateLimit` (same message, same
- * `retryAfterSeconds` data), so a caller cannot tell which variant refused
- * them.
- *
- * The parameter is the limiter slice of `Context`, not the whole thing: the
- * caller is `./appeal-intake.ts`, which deliberately declares a narrower
- * context than a procedure gets, and this function has never needed more.
- */
-export async function rateLimitCapability(
-  context: Pick<Context, "rateLimiter">,
-  policy: RateLimitPolicy,
-  key: string,
-): Promise<void> {
-  const result = await context.rateLimiter.consume(`${policy.name}:${key}`, policy);
-
-  if (!result.allowed) {
-    throw new AppError("TOO_MANY_REQUESTS", {
-      message: "You're doing that too fast. Try again in a moment.",
-      data: { retryAfterSeconds: result.retryAfterSeconds },
-    });
-  }
 }
 
 /**

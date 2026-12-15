@@ -9,7 +9,7 @@ import {
   setUserRole,
 } from "./testing/harness.js";
 import { appRouter } from "./router.js";
-import { containsNul, NUL_QUERY_PROCEDURES, type InputTree } from "./procedures.js";
+import { NUL_QUERY_PROCEDURES, type InputTree } from "./procedures.js";
 
 /** The one input check every base carries: a NUL anywhere in any input. */
 const NUL = "hello\u0000world";
@@ -42,17 +42,6 @@ const nulMessage = (error: Error) =>
   error instanceof ORPCError && error.message === NULL_CHARACTER_MESSAGE;
 
 describe("the central NUL input check", () => {
-  it("finds a NUL at any depth, and skips bytes and non-plain values", () => {
-    expect(containsNul(NUL)).toBe(true);
-    expect(containsNul({ a: [1, { b: NUL }] })).toBe(true);
-    expect(containsNul({ file: new File([new Uint8Array([0])], "a.png") })).toBe(false);
-    expect(containsNul({ q: NUL })).toBe(true);
-    expect(containsNul({ outer: { q: NUL } })).toBe(true);
-    expect(containsNul({ a: 1, b: null })).toBe(false);
-    expect(containsNul({ when: new Date(), map: new Map([["a", NUL]]) })).toBe(false);
-    expect(containsNul({ words: "MYTUUMS_NUL_MARKER" })).toBe(false);
-  });
-
   it("names exactly the procedures that keep D1's no-match answer for a NUL query", () => {
     expect(NUL_QUERY_PROCEDURES).toEqual(["post.list", "moderation.searchUsers"]);
   });

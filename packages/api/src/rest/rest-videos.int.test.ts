@@ -1,14 +1,13 @@
-import { call } from "@orpc/server";
 import { video } from "@my-tuums/db/schema";
 import { beforeEach, expect, it } from "vitest";
 import type { z } from "zod";
 import { VIDEO_MAX_BYTES, VIDEO_MAX_UNFINISHED_UPLOADS } from "../constants.js";
 import type { ApiServices } from "../context.js";
 import type { StreamService } from "../stream.js";
+import { api } from "../testing/api.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "../testing/harness.js";
 import { restRequest } from "../testing/rest.js";
 import { db } from "../testing/runtime.js";
-import { videoRouter } from "../videos.js";
 import { createVideoUploads } from "../video-uploads.js";
 import { restErrorSchema } from "./contract.js";
 import {
@@ -94,9 +93,9 @@ async function failure(pending: Response | Promise<Response>, status: number, co
   return error;
 }
 
-/** What an oRPC result looks like once it has crossed the wire. */
+/** What a service result looks like once it has crossed the wire. */
 function wire<T>(value: T): T {
-  // SAFETY: the oRPC results compared here hold only JSON-safe fields besides Date.
+  // SAFETY: the results compared here hold only JSON-safe fields besides Date.
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
@@ -115,14 +114,14 @@ it("answers every video route 401 to a signed-out visitor", async () => {
   }
 });
 
-it("serves the same upload lifecycle as oRPC, named fields only", async () => {
+it("serves the upload lifecycle, named fields only", async () => {
   const owner = await createTestUser();
-  const context = { ...contextFor(owner), videoUploads };
   const upload = await success(begin(owner), videoUploadSchema);
   expect(upload.byteSize).toBe(10);
 
+  const context = { ...contextFor(owner), videoUploads };
   const status = await success(send(`${videos}/${upload.id}`, {}, owner), videoStatusSchema);
-  expect(status).toEqual(wire(await call(videoRouter.status, { videoId: upload.id }, { context })));
+  expect(status).toEqual(wire(await api.video.status(context, { videoId: upload.id })));
   expect(status).toMatchObject({ state: "uploading", postId: null });
   expect(status.uploadUrl).toMatch(/^https:\/\/upload\.videodelivery\.net\/tus\//);
 
@@ -131,9 +130,7 @@ it("serves the same upload lifecycle as oRPC, named fields only", async () => {
     finishVideoUploadResultSchema,
   );
   expect(finished).toEqual({ id: upload.id, state: "uploaded" });
-  expect(finished).toEqual(
-    wire(await call(videoRouter.finish, { videoId: upload.id }, { context })),
-  );
+  expect(finished).toEqual(wire(await api.video.finish(context, { videoId: upload.id })));
   expect(
     (await success(send(`${videos}/${upload.id}`, {}, owner), videoStatusSchema)).uploadUrl,
   ).toBeNull();
@@ -149,7 +146,7 @@ it("serves the same upload lifecycle as oRPC, named fields only", async () => {
     captionLanguage: null,
   });
   const pending = await success(send("/api/v1/me/pending-videos", {}, owner), pendingVideosSchema);
-  expect(pending.items).toEqual(wire(await call(videoRouter.pending, {}, { context })));
+  expect(pending.items).toEqual(wire(await api.video.pending(context)));
   expect(pending).toMatchObject({ nextCursor: null });
   expect(pending.items).toHaveLength(1);
 

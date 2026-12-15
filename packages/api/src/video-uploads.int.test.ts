@@ -1,9 +1,8 @@
+import { api } from "./testing/api.js";
 import { post, user, video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { VIDEO_MAX_BYTES } from "./constants.js";
-import { appRouter } from "./router.js";
 import { StreamError, type StreamService } from "./stream.js";
 import { createVideoUploads } from "./video-uploads.js";
 import { cleanStreamUploads, expireStreamUploads } from "./stream-cleanup.js";
@@ -292,11 +291,7 @@ it("tells the caller the limit through the video.begin procedure", async () => {
   const { uploads } = provider();
   for (let count = 0; count < 3; count++) await uploads.begin(owner.id, 10);
   await expect(
-    call(
-      appRouter.video.begin,
-      { byteSize: 10, contentType: "video/mp4" },
-      { context: { ...contextFor(owner), videoUploads: uploads } },
-    ),
+    api.video.begin({ ...contextFor(owner), videoUploads: uploads }, { byteSize: 10 }),
   ).rejects.toMatchObject({
     code: "TOO_MANY_REQUESTS",
     message: "You already have 3 unfinished video uploads. Finish or cancel one, then try again.",

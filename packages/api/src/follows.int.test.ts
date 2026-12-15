@@ -1,10 +1,9 @@
+import { api } from "./testing/api.js";
 import { closeDb, db } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
-import { call } from "@orpc/server";
 
 import { follow } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appRouter } from "./router.js";
 import { contextFor, createTestUser, truncateAll } from "./testing/harness.js";
 import { followUser, unfollowUser } from "./follow-lifecycle.js";
 import { getProfileByUsername, listFollowers, listFollowing } from "./users.js";
@@ -188,11 +187,7 @@ describe("user.followers / user.following", () => {
     expect(followPage.nextCursor).not.toBeNull();
 
     await expect(
-      call(
-        appRouter.post.list,
-        { cursor: followPage.nextCursor! },
-        { context: contextFor(followerA) },
-      ),
+      api.post.list(contextFor(followerA), { cursor: followPage.nextCursor! }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });

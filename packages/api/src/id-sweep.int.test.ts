@@ -1,18 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { conversation, conversationParticipant, message, post } from "@my-tuums/db/schema";
-import { appRouter } from "./router.js";
 import {
   contextFor,
   createTestUser,
   freshSessionFor,
   setUserRole,
   truncateAll,
+  type TestUser,
 } from "./testing/harness.js";
 import { createRateLimiter } from "./rate-limit.js";
-import { restRequest } from "./testing/rest.js";
+import { formRequest, jsonRequest, restRequest } from "./testing/rest.js";
 import { createVideoUploads } from "./video-uploads.js";
 import type { StreamService } from "./stream.js";
 
@@ -60,8 +59,13 @@ const add = (key: string, run: () => Promise<object | void>) => cases.push({ key
  * The REST answer as the sweep records errors: a non-2xx becomes an
  * AppError-shaped throw, so the game routes read like every other case.
  */
-async function restAnswer(path: string, init: RequestInit = {}): Promise<void> {
-  const response = await restRequest(path, init, viewer);
+async function restAnswer(
+  path: string,
+  init: RequestInit = {},
+  caller: TestUser = viewer,
+  services: Parameters<typeof restRequest>[3] = {},
+): Promise<void> {
+  const response = await restRequest(path, init, caller, services);
   if (response.ok) return;
   // SAFETY: every non-2xx from the REST app is the one error body shape.
   const body = (await response.json()) as { error: { code: string; message: string } };
@@ -130,21 +134,11 @@ beforeAll(async () => {
   ]);
 
   const p = (path: string) => path;
-  add(`${p("post.thread")} random`, () =>
-    call(appRouter.post.thread, { postId: random() }, { context: ctx(viewer) }),
-  );
-  add(`${p("post.thread")} deleted`, () =>
-    call(appRouter.post.thread, { postId: deletedPost }, { context: ctx(viewer) }),
-  );
-  add(`${p("post.thread")} private`, () =>
-    call(appRouter.post.thread, { postId: privatePost }, { context: ctx(viewer) }),
-  );
-  add(`${p("post.thread")} malformed`, () =>
-    call(appRouter.post.thread, { postId: malformed }, { context: ctx(viewer) }),
-  );
-  add(`${p("post.thread")} wrongkind`, () =>
-    call(appRouter.post.thread, { postId: viewer.id }, { context: ctx(viewer) }),
-  );
+  add(`${p("post.thread")} random`, () => restAnswer(`/api/v1/posts/${random()}`));
+  add(`${p("post.thread")} deleted`, () => restAnswer(`/api/v1/posts/${deletedPost}`));
+  add(`${p("post.thread")} private`, () => restAnswer(`/api/v1/posts/${privatePost}`));
+  add(`${p("post.thread")} malformed`, () => restAnswer(`/api/v1/posts/${malformed}`));
+  add(`${p("post.thread")} wrongkind`, () => restAnswer(`/api/v1/posts/${viewer.id}`));
 
   for (const [label, id] of [
     ["random", random()],
@@ -153,60 +147,44 @@ beforeAll(async () => {
     ["malformed", malformed],
     ["wrongkind", viewer.id],
   ] as const) {
-    add(`post.like ${label}`, () =>
-      call(appRouter.post.like, { postId: id }, { context: ctx(viewer) }),
-    );
-    add(`post.repost ${label}`, () =>
-      call(appRouter.post.repost, { postId: id }, { context: ctx(viewer) }),
-    );
+    add(`post.like ${label}`, () => restAnswer(`/api/v1/posts/${id}/likes`, { method: "PUT" }));
+    add(`post.repost ${label}`, () => restAnswer(`/api/v1/posts/${id}/reposts`, { method: "PUT" }));
     add(`post.bookmark ${label}`, () =>
-      call(appRouter.post.bookmark, { postId: id }, { context: ctx(viewer) }),
+      restAnswer(`/api/v1/posts/${id}/bookmarks`, { method: "PUT" }),
     );
     add(`post.unbookmark ${label}`, () =>
-      call(appRouter.post.unbookmark, { postId: id }, { context: ctx(viewer) }),
+      restAnswer(`/api/v1/posts/${id}/bookmarks`, { method: "DELETE" }),
     );
     add(`post.edit ${label}`, () =>
-      call(appRouter.post.edit, { postId: id, content: "edit" }, { context: ctx(viewer) }),
+      restAnswer(`/api/v1/posts/${id}`, jsonRequest("PATCH", { content: "edit" })),
     );
-    add(`post.delete ${label}`, () =>
-      call(appRouter.post.delete, { postId: id }, { context: ctx(viewer) }),
-    );
+    add(`post.delete ${label}`, () => restAnswer(`/api/v1/posts/${id}`, { method: "DELETE" }));
   }
   add("post.edit other", () =>
-    call(appRouter.post.edit, { postId: otherPost, content: "x" }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/posts/${otherPost}`, jsonRequest("PATCH", { content: "x" })),
   );
-  add("post.delete other", () =>
-    call(appRouter.post.delete, { postId: otherPost }, { context: ctx(viewer) }),
-  );
+  add("post.delete other", () => restAnswer(`/api/v1/posts/${otherPost}`, { method: "DELETE" }));
   add("post.create parent random", () =>
-    call(appRouter.post.create, { content: "x", parentId: random() }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/posts", formRequest({ content: "x", parentId: random() })),
   );
   add("post.create parent malformed", () =>
-    call(appRouter.post.create, { content: "x", parentId: malformed }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/posts", formRequest({ content: "x", parentId: malformed })),
   );
   add("post.create parent wrongkind", () =>
-    call(appRouter.post.create, { content: "x", parentId: viewer.id }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/posts", formRequest({ content: "x", parentId: viewer.id })),
   );
   add("post.create quote random", () =>
-    call(appRouter.post.create, { content: "x", quotedPostId: random() }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/posts", formRequest({ content: "x", quotedPostId: random() })),
   );
   add("post.list cursor malformed", () =>
-    call(appRouter.post.list, { cursor: "!!!not-base64!!!" }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/feeds/global?cursor=!!!not-base64!!!"),
   );
-  add("post.list parent random", () =>
-    call(appRouter.post.list, { parentId: random() }, { context: ctx(viewer) }),
-  );
+  add("post.list parent random", () => restAnswer(`/api/v1/posts/${random()}/replies`));
   add("post.list snapshot random", () =>
-    call(appRouter.post.list, { ranked: true, snapshotId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/feeds/global/snapshots?snapshotId=${random()}`),
   );
   add("post.list gameSlug random", () =>
-    call(
-      appRouter.post.list,
-      { gameSlug: randomUUID().replaceAll("-", "") },
-      {
-        context: ctx(viewer),
-      },
-    ),
+    restAnswer(`/api/v1/feeds/global?gameSlug=${randomUUID().replaceAll("-", "")}`),
   );
 
   add("user.byUsername random", () => restAnswer("/api/v1/users/no_such_handle_9x"));
@@ -221,10 +199,10 @@ beforeAll(async () => {
       restAnswer(`/api/v1/users/${id}/follow`, { method: "DELETE" }),
     );
     add(`moderation.block ${label}`, () =>
-      call(appRouter.moderation.block, { userId: id }, { context: ctx(viewer) }),
+      restAnswer(`/api/v1/me/blocks/${id}`, { method: "PUT" }),
     );
     add(`moderation.unblock ${label}`, () =>
-      call(appRouter.moderation.unblock, { userId: id }, { context: ctx(viewer) }),
+      restAnswer(`/api/v1/me/blocks/${id}`, { method: "DELETE" }),
     );
   }
   add("user.followers random", () => restAnswer("/api/v1/users/no_such_handle_9x/followers"));
@@ -264,132 +242,80 @@ beforeAll(async () => {
   add("search.users q nul", () => restAnswer("/api/v1/search/users?q=a%00b"));
 
   add("message.conversations cursor malformed", () =>
-    call(appRouter.message.conversations, { cursor: "!!!" }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/conversations?cursor=!!!"),
   );
-  add("message.requests cursor malformed", () =>
-    call(appRouter.message.requests, { cursor: "!!!" }, { context: ctx(viewer) }),
-  );
-  add("message.thread random", () =>
-    call(appRouter.message.thread, { conversationId: random() }, { context: ctx(viewer) }),
-  );
-  add("message.thread malformed", () =>
-    call(appRouter.message.thread, { conversationId: malformed }, { context: ctx(viewer) }),
-  );
-  add("message.thread foreign", () =>
-    call(appRouter.message.thread, { conversationId: otherThread }, { context: ctx(viewer) }),
-  );
+  add("message.requests cursor malformed", () => restAnswer("/api/v1/message-requests?cursor=!!!"));
+  add("message.thread random", () => restAnswer(`/api/v1/conversations/${random()}/messages`));
+  add("message.thread malformed", () => restAnswer(`/api/v1/conversations/${malformed}/messages`));
+  add("message.thread foreign", () => restAnswer(`/api/v1/conversations/${otherThread}/messages`));
   add("message.thread cursor malformed", () =>
-    call(
-      appRouter.message.thread,
-      { conversationId: thread, cursor: "!!!" },
-      {
-        context: ctx(viewer),
-      },
-    ),
+    restAnswer(`/api/v1/conversations/${thread}/messages?cursor=!!!`),
   );
   add("message.send recipient random", () =>
-    call(appRouter.message.send, { recipientId: random(), body: "x" }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/messages", formRequest({ recipientId: random(), body: "x" })),
   );
   add("message.send recipient malformed", () =>
-    call(appRouter.message.send, { recipientId: malformed, body: "x" }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/messages", formRequest({ recipientId: malformed, body: "x" })),
   );
   add("message.send conversation random", () =>
-    call(appRouter.message.send, { conversationId: random(), body: "x" }, { context: ctx(viewer) }),
+    restAnswer("/api/v1/messages", formRequest({ conversationId: random(), body: "x" })),
   );
   add("message.send conversation malformed", () =>
-    call(
-      appRouter.message.send,
-      { conversationId: malformed, body: "x" },
-      {
-        context: ctx(viewer),
-      },
-    ),
+    restAnswer("/api/v1/messages", formRequest({ conversationId: malformed, body: "x" })),
   );
   add("message.send video random", () =>
-    call(
-      appRouter.message.send,
-      { recipientId: other.id, videoId: random() },
-      {
-        context: ctx(viewer),
-      },
-    ),
+    restAnswer("/api/v1/messages", formRequest({ recipientId: other.id, videoId: random() })),
   );
   add("message.send video malformed", () =>
-    call(
-      appRouter.message.send,
-      { recipientId: other.id, videoId: malformed },
-      {
-        context: ctx(viewer),
-      },
-    ),
+    restAnswer("/api/v1/messages", formRequest({ recipientId: other.id, videoId: malformed })),
   );
   add("message.conversationWith random", () =>
-    call(appRouter.message.conversationWith, { userId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/users/${random()}/conversation`),
   );
   add("message.markRead random", () =>
-    call(
-      appRouter.message.markRead,
-      { conversationId: random(), lastSeenMessageId: random() },
-      { context: ctx(viewer) },
+    restAnswer(
+      `/api/v1/conversations/${random()}/read-cursor`,
+      jsonRequest("PUT", { lastSeenMessageId: random() }),
     ),
   );
   add("message.markRead foreign message", () =>
-    call(
-      appRouter.message.markRead,
-      { conversationId: thread, lastSeenMessageId: random() },
-      { context: ctx(viewer) },
+    restAnswer(
+      `/api/v1/conversations/${thread}/read-cursor`,
+      jsonRequest("PUT", { lastSeenMessageId: random() }),
     ),
   );
   add("message.deleteMessage random", () =>
-    call(appRouter.message.deleteMessage, { messageId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/messages/${random()}`, { method: "DELETE" }),
   );
   add("message.deleteMessage other", () =>
-    call(appRouter.message.deleteMessage, { messageId: otherMessage }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/messages/${otherMessage}`, { method: "DELETE" }),
   );
   add("message.deleteMessage deleted", () =>
-    call(appRouter.message.deleteMessage, { messageId: deletedMessage }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/messages/${deletedMessage}`, { method: "DELETE" }),
   );
   add("message.accept random", () =>
-    call(appRouter.message.accept, { conversationId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/message-requests/${random()}/accept`, { method: "PUT" }),
   );
   add("message.decline random", () =>
-    call(appRouter.message.decline, { conversationId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/message-requests/${random()}`, { method: "DELETE" }),
   );
   add("message.hide random", () =>
-    call(appRouter.message.hide, { conversationId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/conversations/${random()}`, { method: "DELETE" }),
   );
   add("message.join random", () =>
-    call(appRouter.message.join, { conversationId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/groups/${random()}/members/me`, { method: "PUT" }),
   );
   add("message.leave random", () =>
-    call(appRouter.message.leaveGroup, { conversationId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/groups/${random()}/members/me`, { method: "DELETE" }),
   );
   add("message.invite random user", () =>
-    call(
-      appRouter.message.invite,
-      { conversationId: thread, userId: random() },
-      {
-        context: ctx(viewer),
-      },
-    ),
+    restAnswer(`/api/v1/groups/${thread}/invitations/${random()}`, { method: "PUT" }),
   );
   add("message.removeMember random user", () =>
-    call(
-      appRouter.message.removeMember,
-      { conversationId: thread, userId: random() },
-      {
-        context: ctx(viewer),
-      },
-    ),
+    restAnswer(`/api/v1/groups/${thread}/members/${random()}`, { method: "DELETE" }),
   );
   add("message.renameGroup random", () =>
-    call(
-      appRouter.message.renameGroup,
-      { conversationId: random(), name: "x" },
-      {
-        context: ctx(viewer),
-      },
-    ),
+    restAnswer(`/api/v1/groups/${random()}`, jsonRequest("PATCH", { name: "x" })),
   );
 
   // Notifications moved to REST (plan 005); the same cursors and ids answer
@@ -405,35 +331,33 @@ beforeAll(async () => {
   for (const type of ["post", "user", "message"] as const) {
     const id = type === "user" ? random() : random();
     add(`moderation.report ${type} random`, () =>
-      call(
-        appRouter.moderation.report,
-        { targetType: type, targetId: id, reason: type === "user" ? "spam" : "spam" },
-        { context: ctx(viewer) },
+      restAnswer(
+        "/api/v1/reports",
+        jsonRequest("POST", { targetType: type, targetId: id, reason: "spam" }),
       ),
     );
     add(`moderation.case ${type} random`, () =>
-      call(appRouter.moderation.case, { targetType: type, targetId: id }, { context: ctx(admin) }),
+      restAnswer(`/api/v1/moderation/cases/${type}/${id}`, {}, admin),
     );
     add(`moderation.resolve ${type} random`, () =>
-      call(
-        appRouter.moderation.resolve,
-        { targetType: type, targetId: id, outcome: "dismissed", note: "n" },
-        { context: ctx(admin) },
+      restAnswer(
+        `/api/v1/moderation/cases/${type}/${id}/resolutions`,
+        jsonRequest("POST", { outcome: "dismissed", note: "n" }),
+        admin,
       ),
     );
   }
   add("moderation.report post malformed", () =>
-    call(
-      appRouter.moderation.report,
-      { targetType: "post", targetId: malformed, reason: "spam" },
-      { context: ctx(viewer) },
+    restAnswer(
+      "/api/v1/reports",
+      jsonRequest("POST", { targetType: "post", targetId: malformed, reason: "spam" }),
     ),
   );
   add("moderation.report message foreign", () =>
-    call(
-      appRouter.moderation.report,
-      { targetType: "message", targetId: otherMessage, reason: "spam" },
-      { context: ctx(third) },
+    restAnswer(
+      "/api/v1/reports",
+      jsonRequest("POST", { targetType: "message", targetId: otherMessage, reason: "spam" }),
+      third,
     ),
   );
   for (const [label, id] of [
@@ -441,43 +365,55 @@ beforeAll(async () => {
     ["malformed", malformed],
   ] as const) {
     add(`moderation.removePost ${label}`, () =>
-      call(appRouter.moderation.removePost, { postId: id, reason: "r" }, { context: ctx(admin) }),
+      restAnswer(
+        `/api/v1/moderation/posts/${id}/removals`,
+        jsonRequest("POST", { reason: "r" }),
+        admin,
+      ),
     );
     add(`moderation.restorePost ${label}`, () =>
-      call(appRouter.moderation.restorePost, { postId: id }, { context: ctx(admin) }),
+      restAnswer(`/api/v1/moderation/posts/${id}/restorations`, jsonRequest("POST", {}), admin),
     );
     add(`moderation.banUser ${label}`, () =>
-      call(appRouter.moderation.banUser, { userId: id, reason: "r" }, { context: ctx(admin) }),
+      restAnswer(
+        `/api/v1/moderation/users/${id}/bans`,
+        jsonRequest("POST", { reason: "r" }),
+        admin,
+      ),
     );
     add(`moderation.setRole ${label}`, () =>
-      call(appRouter.moderation.setRole, { userId: id, role: "user" }, { context: ctx(admin) }),
+      restAnswer(
+        `/api/v1/moderation/users/${id}/role-changes`,
+        jsonRequest("POST", { role: "user" }),
+        admin,
+      ),
     );
   }
   add("moderation.appealPreview random", () =>
-    call(appRouter.moderation.appealPreview, { postId: random() }, { context: ctx(viewer) }),
+    restAnswer(`/api/v1/appeals/previews?postId=${random()}`),
   );
   add("moderation.appealReview random", () =>
-    call(
-      appRouter.moderation.appealReview,
-      { appealId: random(), outcome: "upheld" },
-      { context: ctx(admin) },
+    restAnswer(
+      `/api/v1/appeals/${random()}/reviews`,
+      jsonRequest("POST", { outcome: "upheld" }),
+      admin,
     ),
   );
   add("moderation.queue cursor malformed", () =>
-    call(appRouter.moderation.queue, { cursor: "!!!" }, { context: ctx(admin) }),
+    restAnswer("/api/v1/moderation/cases?cursor=!!!", {}, admin),
   );
   add("moderation.auditLog cursor malformed", () =>
-    call(appRouter.moderation.auditLog, { cursor: "!!!" }, { context: ctx(admin) }),
+    restAnswer("/api/v1/moderation/actions?cursor=!!!", {}, admin),
   );
   add("moderation.suspendUser random", () =>
-    call(
-      appRouter.moderation.suspendUser,
-      { userId: random(), reason: "r", durationSeconds: 3600 },
-      { context: ctx(admin) },
+    restAnswer(
+      `/api/v1/moderation/users/${random()}/suspensions`,
+      jsonRequest("POST", { reason: "r", durationSeconds: 3600 }),
+      admin,
     ),
   );
   add("moderation.unbanUser random", () =>
-    call(appRouter.moderation.unbanUser, { userId: random() }, { context: ctx(admin) }),
+    restAnswer(`/api/v1/moderation/users/${random()}/unbans`, jsonRequest("POST", {}), admin),
   );
 
   const stream: StreamService = {
@@ -494,29 +430,28 @@ beforeAll(async () => {
     remove: () => Promise.resolve(),
     findUploads: () => Promise.resolve([]),
   };
-  const videoContext = {
-    ...ctx(viewer),
+  const videoServices = {
     videoUploads: createVideoUploads(ctx(viewer).db, stream, {
       dispatch: () => Promise.resolve(true),
     }),
   };
   add("video.status random", () =>
-    call(appRouter.video.status, { videoId: random() }, { context: videoContext }),
+    restAnswer(`/api/v1/videos/${random()}`, {}, viewer, videoServices),
   );
   add("video.status malformed", () =>
-    call(appRouter.video.status, { videoId: malformed }, { context: videoContext }),
+    restAnswer(`/api/v1/videos/${malformed}`, {}, viewer, videoServices),
   );
   add("video.finish random", () =>
-    call(appRouter.video.finish, { videoId: random() }, { context: videoContext }),
+    restAnswer(`/api/v1/videos/${random()}/finish`, { method: "POST" }, viewer, videoServices),
   );
   add("video.finish malformed", () =>
-    call(appRouter.video.finish, { videoId: malformed }, { context: videoContext }),
+    restAnswer(`/api/v1/videos/${malformed}/finish`, { method: "POST" }, viewer, videoServices),
   );
   add("video.cancel random", () =>
-    call(appRouter.video.cancel, { videoId: random() }, { context: videoContext }),
+    restAnswer(`/api/v1/videos/${random()}`, { method: "DELETE" }, viewer, videoServices),
   );
   add("video.cancel malformed", () =>
-    call(appRouter.video.cancel, { videoId: malformed }, { context: videoContext }),
+    restAnswer(`/api/v1/videos/${malformed}`, { method: "DELETE" }, viewer, videoServices),
   );
 });
 
@@ -532,7 +467,7 @@ it("answers every caller-chosen id exactly as D1 does, with no raw database erro
     try {
       await run();
     } catch (error) {
-      // SAFETY: every refusal on this surface is an ORPCError, whose `code` is
+      // SAFETY: every refusal on this surface is an AppError, whose `code` is
       // a domain string and whose `message` is a string.
       const { code, message } = error as { code?: string; message?: string };
       answer = code ?? "UNKNOWN";

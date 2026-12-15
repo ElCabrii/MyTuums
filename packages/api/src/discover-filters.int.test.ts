@@ -1,11 +1,11 @@
+import { api } from "./testing/api.js";
+import { restRequest } from "./testing/rest.js";
 import { closeDb, db } from "./testing/runtime.js";
-import { call } from "@orpc/server";
 
 import { post } from "@my-tuums/db/schema";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
-import { appRouter } from "./router.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 
 /**
@@ -82,18 +82,14 @@ afterAll(async () => {
 
 describe("post.list Discover filters", () => {
   it("narrows the global feed by free text, newest first", async () => {
-    const page = await call(appRouter.post.list, { q: "Zelda" }, { context: contextFor(viewer) });
+    const page = await api.post.list(contextFor(viewer), { q: "Zelda" });
     const ids = page.items.map((item) => item.id);
     expect(ids).toHaveLength(2);
     expect(ids).toContain(zeldaPostId);
   });
 
   it("narrows the global feed by game hashtag — `#doom` posts only", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { gameSlug: "doom" },
-      { context: contextFor(viewer) },
-    );
+    const page = await api.post.list(contextFor(viewer), { gameSlug: "doom" });
     const ids = page.items.map((item) => item.id);
     expect(ids).toContain(doomPostId);
     for (const item of page.items) {
@@ -102,35 +98,22 @@ describe("post.list Discover filters", () => {
   });
 
   it("ANDs text and game filters together", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { q: "crossover", gameSlug: "doom" },
-      { context: contextFor(viewer) },
-    );
+    const page = await api.post.list(contextFor(viewer), { q: "crossover", gameSlug: "doom" });
     expect(page.items).toHaveLength(1);
     expect(page.items[0].content).toContain("crossover");
   });
 
   it("answers an empty page for an unknown game slug — never NOT_FOUND", async () => {
-    const page = await call(
-      appRouter.post.list,
-      { gameSlug: "no-such-game" },
-      { context: contextFor(viewer) },
-    );
+    const page = await api.post.list(contextFor(viewer), { gameSlug: "no-such-game" });
     expect(page.items).toEqual([]);
     expect(page.nextCursor).toBeNull();
   });
 
-  it("refuses filters beside reply, profile and bookmarks modes", async () => {
-    const context = contextFor(viewer);
-    await expect(
-      call(appRouter.post.list, { q: "zelda", parentId: doomPostId }, { context }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    await expect(
-      call(appRouter.post.list, { gameSlug: "doom", authorId: viewer.id }, { context }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    await expect(
-      call(appRouter.post.list, { q: "zelda", feed: "bookmarks" }, { context }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  it("refuses filters beside the replies and kind options", async () => {
+    for (const query of ["q=zelda&includeReplies=true", "gameSlug=doom&kind=posts"]) {
+      const response = await restRequest(`/api/v1/feeds/global?${query}`, {}, viewer);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+    }
   });
 });

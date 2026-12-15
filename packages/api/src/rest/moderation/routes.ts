@@ -29,8 +29,7 @@ import {
   searchModerationUsers,
   unblockUser,
 } from "../../moderation.js";
-import { rateLimitCapability } from "../../procedures.js";
-import { RATE_LIMITS } from "../../rate-limit.js";
+import { RATE_LIMITS, rateLimitCapability } from "../../rate-limit.js";
 import type { UserRole } from "../../roles.js";
 import {
   noNulInput,

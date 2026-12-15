@@ -1,6 +1,6 @@
+import { api } from "./testing/api.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { user as d1User } from "@my-tuums/db/schema";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
@@ -8,7 +8,6 @@ import * as pgSchema from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { closeDb, db } from "./testing/runtime.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
-import { appRouter } from "./router.js";
 import { getThread, listPosts } from "./posts.js";
 import { publishPost } from "./post-publication.js";
 import { addPostReaction } from "./post-reactions.js";
@@ -90,12 +89,7 @@ it("reports the trips for every post call on both implementations", async () => 
   try {
     await pair(
       "create text",
-      () =>
-        call(
-          appRouter.post.create,
-          { content: "trip create text" },
-          { context: { ...contextFor(author), db: d1Db } },
-        ),
+      () => api.post.create({ ...contextFor(author), db: d1Db }, { content: "trip create text" }),
       () =>
         publishPost(pgCounter.db, {
           postId: randomUUID(),
@@ -111,10 +105,9 @@ it("reports the trips for every post call on both implementations", async () => 
     await pair(
       "reply",
       () =>
-        call(
-          appRouter.post.create,
+        api.post.create(
+          { ...contextFor(author), db: d1Db },
           { content: "trip reply", parentId: ids.root },
-          { context: { ...contextFor(author), db: d1Db } },
         ),
       () =>
         publishPost(pgCounter.db, {
@@ -130,45 +123,25 @@ it("reports the trips for every post call on both implementations", async () => 
 
     await pair(
       "like",
-      () =>
-        call(
-          appRouter.post.like,
-          { postId: ids.target },
-          { context: { ...contextFor(author), db: d1Db } },
-        ),
+      () => api.post.like({ ...contextFor(author), db: d1Db }, { postId: ids.target }),
       () => addPostReaction(pgCounter.db, { postId: ids.target, actorId: author.id, kind: "like" }),
     );
 
     await pair(
       "thread",
-      () =>
-        call(
-          appRouter.post.thread,
-          { postId: ids.reply3 },
-          { context: { ...contextFor(author), db: d1Db } },
-        ),
+      () => api.post.thread({ ...contextFor(author), db: d1Db }, { postId: ids.reply3 }),
       () => getThread(pgCounter.db, { postId: ids.reply3, viewerId: author.id }),
     );
 
     await pair(
       "list global",
-      () =>
-        call(
-          appRouter.post.list,
-          { feed: "global", limit: 20 },
-          { context: { ...contextFor(author), db: d1Db } },
-        ),
+      () => api.post.list({ ...contextFor(author), db: d1Db }, { feed: "global", limit: 20 }),
       () => listPosts(pgCounter.db, { feed: "global", limit: 20, viewerId: author.id }),
     );
 
     await pair(
       "list bookmarks",
-      () =>
-        call(
-          appRouter.post.list,
-          { feed: "bookmarks", limit: 20 },
-          { context: { ...contextFor(author), db: d1Db } },
-        ),
+      () => api.post.list({ ...contextFor(author), db: d1Db }, { feed: "bookmarks", limit: 20 }),
       () => listPosts(pgCounter.db, { feed: "bookmarks", limit: 20, viewerId: author.id }),
     );
 

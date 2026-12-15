@@ -29,6 +29,15 @@ function request(path: string, init: RequestInit = {}): Request {
   return new Request(new URL(path, origin), { ...init, headers });
 }
 
+/** A REST handler that reports what the boundary handed it. */
+const echoRest: WorkerRequestDependencies["handleRest"] = async (request, requestId) =>
+  Response.json({
+    route: "rest",
+    requestId,
+    body: await request.text(),
+    ip: request.headers.get("x-mytuums-client-ip"),
+  });
+
 async function fixture(overrides: Partial<WorkerRequestDependencies> = {}) {
   const deps: WorkerRequestDependencies = {
     origin,
@@ -104,9 +113,9 @@ it("requires Access and the configured origin before every route, including heal
 });
 
 it("overwrites caller identity with the validated edge address and refuses missing edge identity", async () => {
-  const handle = await fixture();
+  const handle = await fixture({ handleRest: echoRest });
   const response = await handle(
-    request("/rpc/post/list", {
+    request("/api/v1/games", {
       headers: {
         "x-mytuums-client-ip": "198.51.100.2",
         "x-forwarded-for": "198.51.100.3",
@@ -118,7 +127,7 @@ it("overwrites caller identity with the validated edge address and refuses missi
     requestId: response.headers.get("x-request-id"),
   });
   expect(
-    (await handle(request("/rpc/post/list", { headers: { "cf-connecting-ip": "" } }))).status,
+    (await handle(request("/api/v1/games", { headers: { "cf-connecting-ip": "" } }))).status,
   ).toBe(400);
   expect((await handle(request("/health", { headers: { "cf-connecting-ip": "" } }))).status).toBe(
     200,
@@ -466,11 +475,11 @@ it("counts all the bytes of a body sent in pieces, whatever length was declared"
 
 it("leaves no body-read timer after success, a too-large body or a handler error", async () => {
   vi.useFakeTimers();
-  const handle = await fixture();
+  const handle = await fixture({ handleRest: echoRest });
   expect(
     (
       await handle(
-        request("/rpc/post/list", {
+        request("/api/v1/games", {
           method: "POST",
           body: "{}",
           headers: { "content-length": "2" },
@@ -483,8 +492,8 @@ it("leaves no body-read timer after success, a too-large body or a handler error
   expect(
     (
       await handle(
-        request("/rpc/profile/uploadImage", {
-          method: "POST",
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
           body: "x".repeat(RPC_MAX_BODY_BYTES + 1),
           headers: {
             cookie: "__Secure-better-auth.session_token=valid",
@@ -496,11 +505,11 @@ it("leaves no body-read timer after success, a too-large body or a handler error
   ).toBe(413);
   expect(vi.getTimerCount()).toBe(0);
 
-  const broken = await fixture({ handleRpc: () => Promise.reject(new Error("synthetic")) });
+  const broken = await fixture({ handleRest: () => Promise.reject(new Error("synthetic")) });
   expect(
     (
       await broken(
-        request("/rpc/post/list", {
+        request("/api/v1/games", {
           method: "POST",
           body: "{}",
           headers: { "content-length": "2" },
@@ -632,12 +641,12 @@ it("gives every HTML response a fresh script nonce for Cloudflare edge injection
 it("never reports query tokens or raw dependency errors", async () => {
   const events: object[] = [];
   const handle = await fixture({
-    handleRpc: () => Promise.reject(new Error("private SQL values")),
+    handleRest: () => Promise.reject(new Error("private SQL values")),
     observe: (event) => {
       events.push(event);
     },
   });
-  const response = await handle(request("/rpc/post/list?token=private-capability"));
+  const response = await handle(request("/api/v1/games?token=private-capability"));
   expect(response.status).toBe(500);
   expect(await response.text()).toBe("Internal server error");
   expect(events).toEqual([
@@ -854,13 +863,13 @@ function expectSecurityHeaders(response: Response) {
 
 it("gives every kind of refusal and failure the same security headers", async () => {
   const handle = await fixture();
-  const broken = await fixture({ handleRpc: () => Promise.reject(new Error("synthetic")) });
+  const broken = await fixture({ handleRest: () => Promise.reject(new Error("synthetic")) });
   const cases: [Promise<Response>, number][] = [
     [handle(request("https://alternate.workers.dev/login")), 404],
     [handle(request("/login", { headers: { "cf-access-jwt-assertion": "invalid" } })), 404],
     [handle(request("/%E0%A4%A")), 400],
-    [handle(request("/rpc/post/list", { headers: { "cf-connecting-ip": "nope" } })), 400],
-    [handle(request("/rpc/post/list", { headers: { "content-length": "1e3" } })), 400],
+    [handle(request("/api/v1/games", { headers: { "cf-connecting-ip": "nope" } })), 400],
+    [handle(request("/api/v1/games", { headers: { "content-length": "1e3" } })), 400],
     [handle(request("/api/auth/admin/ban-user")), 404],
     [handle(request("/api/missing")), 404],
     [handle(request("/settings")), 302],
@@ -876,7 +885,7 @@ it("gives every kind of refusal and failure the same security headers", async ()
       ),
       413,
     ],
-    [broken(request("/rpc/post/list")), 500],
+    [broken(request("/api/v1/games")), 500],
   ];
   for (const [pending, status] of cases) {
     const response = await pending;
@@ -1522,10 +1531,10 @@ it("never forwards a caller-supplied client address, and refuses an invalid edge
       ).toBe(400);
 });
 
-it("refuses an upload-sized RPC when the session check is down, while pages still load", async () => {
+it("refuses an upload-sized request when the session check is down, while pages still load", async () => {
   const handle = await fixture({ resolveSession: () => Promise.resolve({ kind: "unavailable" }) });
-  const upload = request("/rpc/profile/uploadImage", {
-    method: "POST",
+  const upload = request("/api/v1/me/images/avatar", {
+    method: "PUT",
     body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
     headers: sessionCookie,
   });
@@ -1547,6 +1556,18 @@ it("cancels an unread upload on every early refusal", async () => {
     ["/events/messages", 405, sessionCookie],
     ["/settings", 405, {}],
     ["/rpc/profile/uploadImage", 401, { "content-length": String(RPC_SMALL_BODY_BYTES + 1) }],
+    ["https://alternate.workers.dev/api/v1/posts", 404, {}],
+    ["/api/v1/posts", 404, { "cf-access-jwt-assertion": "invalid" }],
+    ["/api/v1/posts", 400, { "cf-connecting-ip": "nope" }],
+    ["/api/v1/posts", 400, { "content-length": "-1" }],
+    [
+      "/api/v1/posts",
+      401,
+      {
+        "content-type": "multipart/form-data; boundary=x",
+        "content-length": String(RPC_SMALL_BODY_BYTES + 1),
+      },
+    ],
   ] as const;
   for (const [path, status, headers] of refused) {
     const { request: upload, state } = unreadBody(path, { headers });
@@ -1591,12 +1612,12 @@ it("answers 500 without details for anything a dependency throws, not only Error
   // routes real Errors to onError.
   const notAnError: Error = { name: "NotAnError", message: "token=private" };
   const handle = await fixture({
-    handleRpc: () => Promise.reject(notAnError),
+    handleRest: () => Promise.reject(notAnError),
     observe: (event) => {
       events.push(event);
     },
   });
-  const response = await handle(request("/rpc/post/list"));
+  const response = await handle(request("/api/v1/games"));
   expect(response.status).toBe(500);
   expect(await response.text()).toBe("Internal server error");
   expectSecurityHeaders(response);

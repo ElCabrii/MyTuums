@@ -1,8 +1,7 @@
-import { call } from "@orpc/server";
+import { api } from "./testing/api.js";
 import { follow, game, post, postRepost, userBlock } from "@my-tuums/db/schema";
 import { beforeEach, expect, it } from "vitest";
 import { FEED_RANK_POOL_LIMIT } from "./constants.js";
-import { appRouter } from "./router.js";
 import { db } from "./testing/runtime.js";
 import {
   contextFor,
@@ -18,11 +17,7 @@ async function readAll(viewer: TestUser, feed: "global" | "following" | "discove
   const items: string[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < 50; page++) {
-    const result = await call(
-      appRouter.post.list,
-      { feed, ranked: true, limit, cursor },
-      { context: contextFor(viewer) },
-    );
+    const result = await api.post.list(contextFor(viewer), { feed, ranked: true, limit, cursor });
     items.push(...result.items.map((item) => item.id));
     if (!result.nextCursor) return items;
     cursor = result.nextCursor;
@@ -102,20 +97,12 @@ it("keeps new posts out while paging the continuation of a frozen snapshot", asy
     .returning({ id: post.id });
   const context = contextFor(viewer);
   const input = { feed: "global", ranked: true, limit: 1 } as const;
-  const first = await call(appRouter.post.list, input, { context });
+  const first = await api.post.list(context, input);
   expect(first.items.map((item) => item.id)).toEqual([recent.id]);
-  const second = await call(
-    appRouter.post.list,
-    { ...input, cursor: first.nextCursor ?? undefined },
-    { context },
-  );
+  const second = await api.post.list(context, { ...input, cursor: first.nextCursor ?? undefined });
   expect(second.items.map((item) => item.id)).toEqual([older.id]);
   await db.insert(post).values({ authorId: author.id, content: "Arrived after snapshot" });
-  const last = await call(
-    appRouter.post.list,
-    { ...input, cursor: second.nextCursor ?? undefined },
-    { context },
-  );
+  const last = await api.post.list(context, { ...input, cursor: second.nextCursor ?? undefined });
   expect(last.items.map((item) => item.id)).toEqual([oldest.id]);
   expect(last.nextCursor).toBeNull();
 });
@@ -160,23 +147,15 @@ it("keeps Discover's exact filters and live visibility through the continuation"
     q: "needle",
     gameSlug: "doom",
   } as const;
-  const first = await call(appRouter.post.list, input, { context });
+  const first = await api.post.list(context, input);
   expect(first.items.map((item) => item.id)).toEqual([recent.id]);
   await db.insert(userBlock).values({ blockerId: viewer.id, blockedId: blocked.id });
-  const second = await call(
-    appRouter.post.list,
-    { ...input, cursor: first.nextCursor ?? undefined },
-    { context },
-  );
+  const second = await api.post.list(context, { ...input, cursor: first.nextCursor ?? undefined });
   expect(second.items.map((item) => item.id)).toEqual([older.id]);
-  const last = await call(
-    appRouter.post.list,
-    { ...input, cursor: second.nextCursor ?? undefined },
-    { context },
-  );
+  const last = await api.post.list(context, { ...input, cursor: second.nextCursor ?? undefined });
   expect(last.items.map((item) => item.id)).toEqual([oldest.id]);
   expect(last.nextCursor).toBeNull();
-  const unknown = await call(appRouter.post.list, { ...input, gameSlug: "unknown" }, { context });
+  const unknown = await api.post.list(context, { ...input, gameSlug: "unknown" });
   expect(unknown.items).toEqual([]);
   expect(unknown.nextCursor).toBeNull();
 });

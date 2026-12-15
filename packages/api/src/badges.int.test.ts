@@ -1,6 +1,6 @@
+import { api } from "./testing/api.js";
 import { auth, closeDb, db } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
-import { call } from "@orpc/server";
 import { and, eq, sql } from "drizzle-orm";
 
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
@@ -8,7 +8,6 @@ import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 import { follow, postLike, user, userBadge } from "@my-tuums/db/schema";
 import { textIn } from "./sql.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appRouter } from "./router.js";
 import {
   contextFor,
   createTestUser,
@@ -225,11 +224,11 @@ describe("post.like badge stamping (issue #308)", () => {
     // the stamp waits for "passed", not "reached".
     expect(await stampedRows(author)).toEqual([]);
 
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
     expect(await stampedRows(author)).toEqual([{ badge: "noticed" }]);
 
     // The retried like: idempotent for the like, so it must be for the badge.
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: target.id });
     expect(await stampedRows(author)).toEqual([{ badge: "noticed" }]);
   });
 
@@ -241,14 +240,14 @@ describe("post.like badge stamping (issue #308)", () => {
     await seedLikes(secondPost.id, likers);
 
     const first = await createTestUser();
-    await call(appRouter.post.like, { postId: firstPost.id }, { context: contextFor(first) });
+    await api.post.like(contextFor(first), { postId: firstPost.id });
     expect(await stampedRows(author)).toEqual([{ badge: "noticed" }]);
 
     // A different post passing the NEXT threshold upgrades the family's row:
     // the badge is measured by the author's most-liked post, and "noticed"
     // becomes "trendy" rather than stacking beside it.
     const second = await createTestUser();
-    await call(appRouter.post.like, { postId: secondPost.id }, { context: contextFor(second) });
+    await api.post.like(contextFor(second), { postId: secondPost.id });
     expect(await stampedRows(author)).toEqual([{ badge: "trendy" }]);
 
     const viewer = await createTestUser();
@@ -274,7 +273,7 @@ describe("post.like badge stamping (issue #308)", () => {
     // And a like that re-crosses only the LOWER threshold stamps nothing:
     // the family already holds trendy, and there is nothing below it to say.
     const third = await createTestUser();
-    await call(appRouter.post.like, { postId: firstPost.id }, { context: contextFor(third) });
+    await api.post.like(contextFor(third), { postId: firstPost.id });
     expect(await stampedRows(author)).toEqual([{ badge: "trendy" }]);
     // The trendy threshold is 100,001 likes from 100,001 distinct accounts:
     // seeding them is the bulk of this test's runtime, not the assertions.

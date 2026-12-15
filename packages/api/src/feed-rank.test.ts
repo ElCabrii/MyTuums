@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import { createRankCursorCodec } from "./cursor.js";
 import {
   diversifyScores,
@@ -204,8 +204,8 @@ describe("rank cursor codec", () => {
       } catch (caught) {
         error = caught;
       }
-      expect(error).toBeInstanceOf(ORPCError);
-      const message = error instanceof ORPCError ? error.message : undefined;
+      expect(error).toBeInstanceOf(AppError);
+      const message = error instanceof AppError ? error.message : undefined;
       expect(message).toBe("Malformed pagination cursor.");
     }
   });

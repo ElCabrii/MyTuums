@@ -1,10 +1,9 @@
+import { api } from "./testing/api.js";
 import { closeDb } from "./testing/runtime.js";
-import { call } from "@orpc/server";
 
 import { eq, inArray } from "drizzle-orm";
 import { moderationAction, post, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { appRouter } from "./router.js";
 import {
   anonContext,
   contextFor,
@@ -42,16 +41,12 @@ it("keeps moderation_action rows when the target's and then the actor's account 
   const [seeded] = await seedPosts(author.id, 1);
   if (!seeded) throw new Error("expected a seeded post");
 
-  await call(
-    appRouter.moderation.removePost,
-    { postId: seeded.id, reason: "spam content" },
-    { context: contextFor(mod) },
-  );
-  await call(
-    appRouter.moderation.suspendUser,
-    { userId: author.id, reason: "spam", durationSeconds: 3600 },
-    { context: contextFor(mod) },
-  );
+  await api.moderation.removePost(contextFor(mod), { postId: seeded.id, reason: "spam content" });
+  await api.moderation.suspendUser(contextFor(mod), {
+    userId: author.id,
+    reason: "spam",
+    durationSeconds: 3600,
+  });
 
   const db = anonContext.db;
   const before = await db
