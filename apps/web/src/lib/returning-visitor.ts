@@ -13,7 +13,7 @@
  */
 export const RETURNING_VISITOR_COOKIE = "mytuums_returning";
 
-// Node-safe like the rest of the client core (see orpc.ts): the module is
+// Node-safe like the rest of the client core (see api-types.ts): the module is
 // imported by atoms/session.ts, whose tests run under a Node Vitest
 // environment with no document. Outside a browser there is no cookie jar, so
 // "never a returning visitor" is the honest answer.

@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 
 import { installTestRestFetch } from "@/api/rest-client";
-import type { ConversationItem } from "@/lib/orpc";
+import type { ConversationItem } from "@/lib/api-types";
 import { messagesUnreadQueryOptions } from "@/lib/query-definitions";
 import { MessagesPage } from "@/components/messages-page";
 import { renderWithProviders } from "@/test/render";

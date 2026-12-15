@@ -8,7 +8,7 @@ import { m } from "@/paraglide/messages.js";
 
 /**
  * Pure query component — no mutation buttons here, so unlike the rest of the
- * moderation views this file needs no `@/lib/orpc` fake client: the audit
+ * moderation views this file needs no REST fake: the audit
  * log is always seeded straight into the cache, and `refetchOnMount: false`
  * (see `test/render.tsx`) means it's never actually fetched.
  */

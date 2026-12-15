@@ -16,7 +16,7 @@ import {
 import { actionBadgeVariant, actionIcon, actionLabel } from "@/components/moderation/labels";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
-import type { AuditEntry } from "@/lib/orpc";
+import type { AuditEntry } from "@/lib/api-types";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";

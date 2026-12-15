@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ORPCError } from "@orpc/client";
 import { partialMatchKey } from "@tanstack/react-query";
 import { RestApiError } from "@/api/rest-client";
-import { retryUnlessClientError } from "@/lib/orpc";
+import { retryUnlessClientError } from "@/lib/api-types";
 import {
   followersQueryKey,
   followersQueryKeyPrefix,
@@ -26,22 +25,37 @@ describe("retryUnlessClientError", () => {
     () => replyContinuationQueryOptions("post-1", "cursor-1"),
   ])("#353 product reads stop deterministic failures but bound transient retries", (options) => {
     const { retry } = options();
-    expect(retry(0, new ORPCError("UNAUTHORIZED"))).toBe(false);
-    expect(retry(0, new ORPCError("FORBIDDEN"))).toBe(false);
+    expect(retry(0, new RestApiError(401, { code: "UNAUTHORIZED", message: "Sign in" }))).toBe(
+      false,
+    );
+    expect(retry(0, new RestApiError(403, { code: "FORBIDDEN", message: "Not yours" }))).toBe(
+      false,
+    );
     expect(retry(0, new RestApiError(404, { code: "NOT_FOUND", message: "No such post" }))).toBe(
       false,
     );
-    expect(retry(0, new ORPCError("INTERNAL_SERVER_ERROR"))).toBe(true);
+    expect(
+      retry(0, new RestApiError(500, { code: "INTERNAL_SERVER_ERROR", message: "Oops" })),
+    ).toBe(true);
     expect(retry(1, new Error("network down"))).toBe(true);
     expect(retry(2, new Error("network down"))).toBe(false);
   });
-  it("does not retry a 4xx ORPCError — a handle that doesn't exist won't start existing", () => {
-    expect(retryUnlessClientError(0, new ORPCError("NOT_FOUND"))).toBe(false);
-    expect(retryUnlessClientError(0, new ORPCError("BAD_REQUEST"))).toBe(false);
+  it("does not retry a 4xx RestApiError — a handle that doesn't exist won't start existing", () => {
+    expect(
+      retryUnlessClientError(0, new RestApiError(404, { code: "NOT_FOUND", message: "x" })),
+    ).toBe(false);
+    expect(
+      retryUnlessClientError(0, new RestApiError(400, { code: "BAD_REQUEST", message: "x" })),
+    ).toBe(false);
   });
 
-  it("retries a 5xx ORPCError", () => {
-    expect(retryUnlessClientError(0, new ORPCError("INTERNAL_SERVER_ERROR"))).toBe(true);
+  it("retries a 5xx RestApiError", () => {
+    expect(
+      retryUnlessClientError(
+        0,
+        new RestApiError(500, { code: "INTERNAL_SERVER_ERROR", message: "x" }),
+      ),
+    ).toBe(true);
   });
 
   it("retries a plain network Error", () => {

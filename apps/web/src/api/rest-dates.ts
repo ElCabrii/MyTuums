@@ -41,13 +41,34 @@ import type {
 import type {
   BookmarkedPost,
   BookmarkedPostPage,
+  GetLinkCard200Card,
   GetPostThread200,
   PostItem,
   PostPage,
   PostReplyPage,
   RankedPostPage,
 } from "@/api/generated/model";
-import type { Post, PostListPage, Thread } from "@/lib/orpc";
+
+type RepostedBy = NonNullable<PostItem["repostedBy"]>;
+/** A post as the web caches it: the REST feed row with its dates revived. */
+export type Post = Omit<PostItem, "createdAt" | "editedAt" | "repostedBy"> & {
+  createdAt: Date;
+  editedAt: Date | null;
+  repostedBy: (Omit<RepostedBy, "repostedAt"> & { repostedAt: Date }) | null;
+};
+/** One page of any post list (feed, ranked snapshot, profile, replies, bookmarks). */
+export type PostListPage = Omit<PostReplyPage, "items" | "continuations" | "ranking"> & {
+  items: Post[];
+  ranking: RankedPostPage["ranking"] | null;
+  continuations?: (Omit<NonNullable<PostReplyPage["continuations"]>[number], "items"> & {
+    items: Post[];
+  })[];
+};
+export type Thread = Omit<GetPostThread200, "post" | "ancestors"> & {
+  post: Post;
+  ancestors: Post[];
+};
+export type LinkCard = NonNullable<GetLinkCard200Card>;
 
 /**
  * The one place REST's ISO date text becomes `Date` (plan 005 step 3). Wire
@@ -172,31 +193,23 @@ function hydrateUser(user: GetApiV1SearchUsers200ItemsItem): SearchUser {
 }
 
 function hydratePost(item: GetApiV1SearchPosts200ItemsItem): Post {
-  // SAFETY: search serves `postSelection`'s rows, the same projection every
-  // feed does; the contract's nullable `video.duration` is that projection's
-  // `number` at runtime. Search never attributes a repost: the contract widens
-  // `repostedBy` to `unknown`, while the cached `Post` row types it
-  // `RepostAttribution | null`.
   return {
     ...item,
     createdAt: toDate(item.createdAt),
     editedAt: item.editedAt === null ? null : toDate(item.editedAt),
     repostedBy: null,
-  } as Post;
+  };
 }
 
 function hydrateFeedPost(item: PostItem | BookmarkedPost): Post {
   const { repostedBy } = item;
-  // SAFETY: feeds, threads and bookmarks serve `postSelection`'s rows; the
-  // contract's nullable `video.duration` is that projection's `number` at
-  // runtime (the same note as `hydratePost`).
   return {
     ...item,
     createdAt: toDate(item.createdAt),
     editedAt: item.editedAt === null ? null : toDate(item.editedAt),
     repostedBy:
       repostedBy === null ? null : { ...repostedBy, repostedAt: toDate(repostedBy.repostedAt) },
-  } as Post;
+  };
 }
 
 /**
@@ -265,15 +278,12 @@ export function hydrateFollowRequestPage(page: GetApiV1MeFollowRequests200): Fol
 }
 
 function hydrateNotification(item: GetApiV1Notifications200ItemsItem): NotificationItem {
-  // SAFETY: notifications serve the same `postAttachments` projection every
-  // notification row always has; the contract's nullable `video.duration` is
-  // that projection's `number` at runtime.
   return {
     ...item,
     createdAt: toDate(item.createdAt),
     targetPostDeletedAt:
       item.targetPostDeletedAt === null ? null : toDate(item.targetPostDeletedAt),
-    postAttachments: item.postAttachments as Post["attachments"],
+    postAttachments: item.postAttachments,
   };
 }
 
@@ -350,7 +360,7 @@ export function hydrateOptionalDate(iso: string | null): Date | null {
 /** The minimal account card every moderation payload embeds. */
 type UserCard = NonNullable<ListModerationActions200ItemsItemActor>;
 
-/** `Post["attachments"]`, which the contract's nullable `video.duration` widens. */
+/** The attachment rows every post projection carries. */
 type Attachments = Post["attachments"];
 
 type EditEntry = { content: string; createdAt: Date };
@@ -361,10 +371,7 @@ function hydrateEditHistory(history: WireEditEntry[]): EditEntry[] {
 }
 
 function toAttachments(wire: PreviewAppeal200PostAttachmentsItem[]): Attachments {
-  // SAFETY: moderation serves the same `postAttachments` projection every
-  // post row has; the contract's nullable `video.duration` is that
-  // projection's `number` at runtime.
-  return wire as Attachments;
+  return wire;
 }
 
 /** One page of `GET /api/v1/moderation/cases`: one case per reported target. */

@@ -3,10 +3,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { makeAuthor, makePost } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
-import { installTestOrpc } from "@/lib/orpc";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { installPostRest, postRest, resetPostRest } from "@/test/post-rest";
 import { quoteDialogAtom, deletePostDialogAtom, editPostDialogAtom } from "@/atoms/dialog-targets";
@@ -22,12 +20,6 @@ import { formatDateTime, formatRelativeTime } from "@/lib/format";
 // client lets the one test that clicks like assert "the button asked the
 // transport to toggle this exact post" without a network round trip jsdom
 // has no server to answer.
-const fakeClient = {
-  search: { users: vi.fn(), posts: vi.fn() },
-  user: { byUsername: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 installPostRest();
 
 /** The reaction routes answer with the state the click asked for. */

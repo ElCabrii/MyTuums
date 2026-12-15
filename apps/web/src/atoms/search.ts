@@ -2,7 +2,7 @@ import { atom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithInfiniteQuery, atomWithQuery } from "jotai-tanstack-query";
 import { keepPreviousData } from "@tanstack/react-query";
-import { retryUnlessClientError, type SearchTypeahead } from "@/lib/orpc";
+import { retryUnlessClientError, type SearchTypeahead } from "@/lib/api-types";
 import { getApiV1SearchTypeahead, getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
 import { hydrateSearchTypeahead } from "@/api/rest-dates";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";

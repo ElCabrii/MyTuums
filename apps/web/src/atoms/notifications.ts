@@ -4,7 +4,7 @@ import {
   atomWithQuery,
   queryClientAtom,
 } from "jotai-tanstack-query";
-import type { NotificationItem, NotificationListPage } from "@/lib/orpc";
+import type { NotificationItem, NotificationListPage } from "@/lib/api-types";
 import { removeRows, restoreRows } from "@/lib/optimistic-rows";
 import type { RemovedRow } from "@/lib/optimistic-rows";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
