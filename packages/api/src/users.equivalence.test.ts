@@ -677,7 +677,9 @@ describe("database trips per call", () => {
       await runPair(
         "moderation.listBlocked",
         (database) =>
-          api.moderation.listBlocked({ ...contextFor(accounts.alice), db: database }).then(() => undefined),
+          api.moderation
+            .listBlocked({ ...contextFor(accounts.alice), db: database })
+            .then(() => undefined),
         async (database) => {
           await listBlockedUsers(database, accounts.alice.id);
         },

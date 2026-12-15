@@ -83,13 +83,14 @@ describe("post.bookmark / post.unbookmark", () => {
   it("bookmarking an unknown post is NOT_FOUND, while unbookmarking one is a no-op — the row being removed is the caller's own", async () => {
     const saver = await createTestUser();
     const unknownId = randomUUID();
-    await expect(
-      api.post.bookmark(contextFor(saver), { postId: unknownId }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.bookmark(contextFor(saver), { postId: unknownId })).rejects.toMatchObject(
+      { code: "NOT_FOUND" },
+    );
 
-    await expect(
-      api.post.unbookmark(contextFor(saver), { postId: unknownId }),
-    ).resolves.toEqual({ postId: unknownId, viewerHasBookmarked: false });
+    await expect(api.post.unbookmark(contextFor(saver), { postId: unknownId })).resolves.toEqual({
+      postId: unknownId,
+      viewerHasBookmarked: false,
+    });
   });
 
   it("bookmarking twice is idempotent — the (post_id, user_id) primary key IS the rule; onConflictDoNothing is just the mechanism that avoids erroring on the duplicate", async () => {
@@ -158,9 +159,9 @@ describe("post.bookmark / post.unbookmark", () => {
     // visibility filter like every other feed, not trust the saved rows.
     await saver.context.db.insert(userBlock).values({ blockerId: author.id, blockedId: saver.id });
 
-    await expect(
-      api.post.bookmark(contextFor(saver), { postId: target.id }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.bookmark(contextFor(saver), { postId: target.id })).rejects.toMatchObject(
+      { code: "NOT_FOUND" },
+    );
 
     const page = await callList(saver, 10);
     expect(page.items).toEqual([]);
@@ -228,7 +229,10 @@ describe("post.bookmark / post.unbookmark", () => {
       await nextMillisecond();
     }
     await api.post.delete(contextFor(author), { postId: deleted.id });
-    await api.moderation.removePost(contextFor(mod), { postId: removed.id, reason: "classified content" });
+    await api.moderation.removePost(contextFor(mod), {
+      postId: removed.id,
+      reason: "classified content",
+    });
 
     const page = await callList(saver, 10);
     // Saved in order deleted -> removed -> kept, so the newest save leads:

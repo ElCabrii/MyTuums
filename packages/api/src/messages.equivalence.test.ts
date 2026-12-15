@@ -300,9 +300,18 @@ async function buildFixture() {
   await send(bob, kim, "kim hi");
 
   // Attachments: an image group, a voice note and a queued video.
-  const imageMessage = await api.message.send(contextFor(alice), { recipientId: bob.id, body: "photos", images: [pngFile("a.png"), pngFile("b.png")] });
+  const imageMessage = await api.message.send(contextFor(alice), {
+    recipientId: bob.id,
+    body: "photos",
+    images: [pngFile("a.png"), pngFile("b.png")],
+  });
   reportedMediaMessageId = imageMessage.id;
-  await api.message.send(contextFor(alice), { recipientId: bob.id, body: "voice", voice: voiceFile(), voiceDurationMs: 2400 });
+  await api.message.send(contextFor(alice), {
+    recipientId: bob.id,
+    body: "voice",
+    voice: voiceFile(),
+    voiceDurationMs: 2400,
+  });
   const videoId = detId("video");
   await db.insert(d1Video).values({
     id: videoId,
@@ -313,7 +322,11 @@ async function buildFixture() {
     streamUid: videoId.replaceAll("-", ""),
     expiresAt: new Date(Date.now() + 3_600_000),
   });
-  const videoMessage = await api.message.send(contextFor(alice), { recipientId: bob.id, body: "video", videoId });
+  const videoMessage = await api.message.send(contextFor(alice), {
+    recipientId: bob.id,
+    body: "video",
+    videoId,
+  });
 
   // A group with every membership state.
   const group = await makeGroup(
@@ -327,13 +340,22 @@ async function buildFixture() {
   await api.message.join(contextFor(gina), { conversationId: group.conversationId });
   await api.message.join(contextFor(hank), { conversationId: group.conversationId });
   await api.message.leaveGroup(contextFor(gina), { conversationId: group.conversationId });
-  await api.message.removeMember(contextFor(alice), { conversationId: group.conversationId, userId: hank.id });
+  await api.message.removeMember(contextFor(alice), {
+    conversationId: group.conversationId,
+    userId: hank.id,
+  });
   const groupMessages: { id: string; body: string }[] = [];
   for (const body of ["g1", "g2", "g3", "g4", "g5", "g6"]) {
-    const sent = await api.message.send(contextFor(alice), { conversationId: group.conversationId, body });
+    const sent = await api.message.send(contextFor(alice), {
+      conversationId: group.conversationId,
+      body,
+    });
     groupMessages.push({ id: sent.id, body });
   }
-  const bobGroup = await api.message.send(contextFor(bob), { conversationId: group.conversationId, body: "g7" });
+  const bobGroup = await api.message.send(contextFor(bob), {
+    conversationId: group.conversationId,
+    body: "g7",
+  });
   groupMessages.push({ id: bobGroup.id, body: "g7" });
 
   // A group with no joined members left: the pending invitation disappears.

@@ -51,7 +51,9 @@ describe("messaging and notification projections", () => {
       bobConversations: await api.message.conversations(contextFor(bob)),
       bobThread: await api.message.thread(contextFor(bob), { conversationId: sent.conversationId }),
       aliceConversations: await api.message.conversations(contextFor(alice)),
-      aliceThread: await api.message.thread(contextFor(alice), { conversationId: sent.conversationId }),
+      aliceThread: await api.message.thread(contextFor(alice), {
+        conversationId: sent.conversationId,
+      }),
       aliceNotifications: await listNotifications(db, { viewerId: alice.id, limit: 20 }),
     };
 
@@ -113,17 +115,23 @@ describe("every group's main read projection", () => {
     await api.post.like(contextFor(bob), { postId: alicePost.id });
     await setGameFavorite(db, "privacy-game", alice.id, true);
 
-    const direct = await api.message.send(contextFor(bob), { recipientId: alice.id, body: "direct" });
+    const direct = await api.message.send(contextFor(bob), {
+      recipientId: alice.id,
+      body: "direct",
+    });
     await api.message.send(contextFor(carol), { recipientId: alice.id, body: "request" });
     await api.moderation.block(contextFor(alice), { userId: dave.id });
     await api.moderation.report(contextFor(bob), {
-        targetType: "post",
-        targetId: carolPost.id,
-        reason: "spam",
-      });
+      targetType: "post",
+      targetId: carolPost.id,
+      reason: "spam",
+    });
     // A second case for the moderator to act on: the audit row exists while
     // the reported post above stays open in the queue.
-    await api.moderation.removePost(contextFor(staff), { postId: bobPost.id, reason: "test removal" });
+    await api.moderation.removePost(contextFor(staff), {
+      postId: bobPost.id,
+      reason: "test removal",
+    });
     // A pending follow request for a private account.
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, erin.id));
     await followUser(carol.context.db, carol.id, erin.id);
@@ -176,13 +184,22 @@ describe("every group's main read projection", () => {
       }),
       "message.conversations": await api.message.conversations(contextFor(alice)),
       "message.requests": await api.message.requests(contextFor(alice)),
-      "message.thread": await api.message.thread(contextFor(alice), { conversationId: direct.conversationId }),
+      "message.thread": await api.message.thread(contextFor(alice), {
+        conversationId: direct.conversationId,
+      }),
       "message.unreadCount": await api.message.unreadCount(contextFor(alice)),
-      "message.conversationWith": await api.message.conversationWith(contextFor(alice), { userId: bob.id }),
+      "message.conversationWith": await api.message.conversationWith(contextFor(alice), {
+        userId: bob.id,
+      }),
       "moderation.queue": await api.moderation.queue(contextFor(staff)),
-      "moderation.case": await api.moderation.case(contextFor(staff), { targetType: "post", targetId: carolPost.id }),
+      "moderation.case": await api.moderation.case(contextFor(staff), {
+        targetType: "post",
+        targetId: carolPost.id,
+      }),
       "moderation.team": await api.moderation.team(contextFor(staff)),
-      "moderation.searchUsers": await api.moderation.searchUsers(contextFor(staff), { q: bob.session.user.username! }),
+      "moderation.searchUsers": await api.moderation.searchUsers(contextFor(staff), {
+        q: bob.session.user.username!,
+      }),
       "moderation.auditLog": await api.moderation.auditLog(contextFor(staff)),
       "moderation.listBlocked": await api.moderation.listBlocked(contextFor(alice)),
     };

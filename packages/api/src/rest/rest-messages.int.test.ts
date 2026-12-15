@@ -1,11 +1,10 @@
-import { call } from "@orpc/server";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { messageAttachment } from "@my-tuums/db/schema";
 import { beforeEach, expect, it } from "vitest";
 import type { z } from "zod";
 import { MESSAGE_VOICE_MAX_DURATION_MS } from "../constants.js";
 import { followUser } from "../follow-lifecycle.js";
-import { appRouter } from "../router.js";
+import { api } from "../testing/api.js";
 import type { RateLimiter } from "../rate-limit.js";
 import {
   contextFor,
@@ -44,12 +43,6 @@ const PNG = Buffer.from(
 const png = (name = "photo.png") => new File([PNG], name, { type: "image/png" });
 const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03, 0x04]);
 const voice = () => new File([WEBM], "note.webm", { type: "audio/webm" });
-
-/** What an oRPC result looks like once it has crossed the wire. */
-function wire<T>(value: T): T {
-  // SAFETY: the oRPC results compared here hold only JSON-safe fields besides Date.
-  return JSON.parse(JSON.stringify(value)) as T;
-}
 
 function form(fields: Record<string, string | File | File[]>) {
   const data = new FormData();
@@ -111,7 +104,7 @@ it("answers 401 to every message route when signed out", async () => {
   }
 });
 
-it("sends text, images and a voice note over multipart, and the reads match oRPC", async () => {
+it("sends text, images and a voice note over multipart, and reads the conversation back", async () => {
   const { sender, recipient } = await followedPair();
 
   const text = await success(
@@ -145,13 +138,9 @@ it("sends text, images and a voice note over multipart, and the reads match oRPC
   );
   expect(voiceNote.attachments[0]).toMatchObject({ kind: "voice", durationMs: 4200 });
 
-  const viewer = contextFor(recipient);
   const thread = await success(
     restRequest(`${root}/conversations/${conversationId}/messages?limit=2`, {}, recipient),
     threadPageSchema,
-  );
-  expect(thread).toEqual(
-    wire(await call(appRouter.message.thread, { conversationId, limit: 2 }, { context: viewer })),
   );
   expect(thread.nextCursor).not.toBeNull();
   const next = await success(
@@ -164,21 +153,13 @@ it("sends text, images and a voice note over multipart, and the reads match oRPC
   );
   expect(next.items.length).toBeGreaterThan(0);
 
-  expect(
-    await success(restRequest(`${root}/conversations`, {}, recipient), conversationPageSchema),
-  ).toEqual(wire(await call(appRouter.message.conversations, {}, { context: viewer })));
+  await success(restRequest(`${root}/conversations`, {}, recipient), conversationPageSchema);
   expect(
     await success(restRequest(`${root}/messages/unread-count`, {}, recipient), unreadCountSchema),
   ).toEqual({ unreadCount: 3, requestCount: 0 });
-  expect(
-    await success(
-      restRequest(`${root}/users/${sender.id}/conversation`, {}, recipient),
-      conversationWithUserSchema,
-    ),
-  ).toEqual(
-    wire(
-      await call(appRouter.message.conversationWith, { userId: sender.id }, { context: viewer }),
-    ),
+  await success(
+    restRequest(`${root}/users/${sender.id}/conversation`, {}, recipient),
+    conversationWithUserSchema,
   );
   expect(await db.select().from(messageAttachment)).toHaveLength(3);
 });
@@ -190,12 +171,11 @@ it("keeps the send checks and their order, all before a byte is stored", async (
     createTestUser(),
     createTestUser(),
   ]);
-  const group = await call(
-    appRouter.message.createGroup,
-    { name: "Closed", recipientIds: [recipient.id] },
-    { context: contextFor(sender) },
-  );
-  await call(appRouter.moderation.block, { userId: sender.id }, { context: contextFor(blocker) });
+  const group = await api.message.createGroup(contextFor(sender), {
+    name: "Closed",
+    recipientIds: [recipient.id],
+  });
+  await api.moderation.block(contextFor(blocker), { userId: sender.id });
   const refuse = (user: TestUser, fields: Record<string, string | File | File[]>) =>
     send(user, { images: [png()], ...fields });
 
@@ -289,7 +269,7 @@ it("refuses media past its limits with a 400 and stores nothing", async () => {
   expect(await db.select().from(messageAttachment)).toEqual([]);
 });
 
-it("counts text length in UTF-16 units, as oRPC does", async () => {
+it("counts text length in UTF-16 units", async () => {
   const { sender, recipient } = await followedPair();
   const to = { recipientId: recipient.id };
   // 2000 emoji are 2000 code points but 4000 units: over the 2000-unit limit.
@@ -320,7 +300,7 @@ it("counts text length in UTF-16 units, as oRPC does", async () => {
   );
 });
 
-it("answers the message actions like oRPC and publishes the same events", async () => {
+it("answers the message actions and publishes their events", async () => {
   const { sender, recipient } = await followedPair();
   const stranger = await createTestUser();
   const first = await success(
@@ -331,9 +311,6 @@ it("answers the message actions like oRPC and publishes the same events", async 
   const requests = await success(
     restRequest(`${root}/message-requests`, {}, recipient),
     messageRequestPageSchema,
-  );
-  expect(requests).toEqual(
-    wire(await call(appRouter.message.requests, {}, { context: contextFor(recipient) })),
   );
   expect(requests.items).toHaveLength(1);
 
@@ -503,11 +480,7 @@ it("runs a group through create, invite, join, rename, remove and leave", async 
   ).toEqual({ conversationId, requiresConfirmation: false });
 
   // A block between the invitee and a member asks for confirmation first.
-  await call(
-    appRouter.moderation.block,
-    { userId: owner.id },
-    { context: contextFor(blockedByMember) },
-  );
+  await api.moderation.block(contextFor(blockedByMember), { userId: owner.id });
   recordedMessageEvents.length = 0;
   await success(
     restRequest(`${group}/invitations/${blockedByMember.id}`, { method: "PUT" }, owner),
@@ -580,7 +553,7 @@ it("runs a group through create, invite, join, rename, remove and leave", async 
   );
 });
 
-it("rate-limits on the oRPC keys and refuses writes in maintenance mode", async () => {
+it("rate-limits on the per-account keys and refuses writes in maintenance mode", async () => {
   const { sender, recipient } = await followedPair();
   const keys: string[] = [];
   const limiter: RateLimiter = {

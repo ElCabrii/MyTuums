@@ -21,7 +21,10 @@ it("invitations expose metadata only; joining restores full history and keeps on
   const a = contextFor(await createTestUser());
   const b = contextFor(await createTestUser());
   const c = contextFor(await createTestUser());
-  const { conversationId } = await api.message.createGroup(a, { name: "Friends", recipientIds: [b.session!.user.id, c.session!.user.id] });
+  const { conversationId } = await api.message.createGroup(a, {
+    name: "Friends",
+    recipientIds: [b.session!.user.id, c.session!.user.id],
+  });
   const old = await api.message.send(a, { conversationId, body: "Before you joined" });
   const requests = await api.message.requests(b);
   expect(requests.items[0]).toMatchObject({
@@ -33,20 +36,18 @@ it("invitations expose metadata only; joining restores full history and keeps on
     unreadCount: 0,
     requestCount: 1,
   });
-  await expect(
-    api.message.thread(b, { conversationId }),
-  ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  await expect(
-    api.message.send(b, { conversationId, body: "Bypass join" }),
-  ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  await expect(
-    api.message.accept(b, { conversationId }),
-  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(api.message.thread(b, { conversationId })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  await expect(api.message.send(b, { conversationId, body: "Bypass join" })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  await expect(api.message.accept(b, { conversationId })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
   await api.message.join(b, { conversationId });
   await api.message.join(c, { conversationId });
-  expect(
-    (await api.message.thread(b, { conversationId })).items[0].id,
-  ).toBe(old.id);
+  expect((await api.message.thread(b, { conversationId })).items[0].id).toBe(old.id);
   expect((await api.message.conversations(b)).items).toHaveLength(1);
   await api.message.send(c, { conversationId, body: "Hello all" });
   expect((await api.message.unreadCount(b)).unreadCount).toBe(1);
@@ -70,19 +71,20 @@ it("a blocked member requires explicit confirmation in either direction; shared 
   await a.db
     .insert(userBlock)
     .values({ blockerId: a.session!.user.id, blockedId: b.session!.user.id });
-  const { conversationId } = await api.message.createGroup(a, { name: "Shared space", recipientIds: [b.session!.user.id] });
+  const { conversationId } = await api.message.createGroup(a, {
+    name: "Shared space",
+    recipientIds: [b.session!.user.id],
+  });
   expect((await api.message.requests(b)).items).toHaveLength(0);
   expect(await api.message.join(b, { conversationId })).toMatchObject({
     requiresConfirmation: true,
   });
-  await expect(
-    api.message.thread(b, { conversationId }),
-  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(api.message.thread(b, { conversationId })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
   await api.message.join(b, { conversationId, confirmBlocked: true });
   await api.message.send(b, { conversationId, body: "Group only" });
-  expect(
-    (await api.message.thread(a, { conversationId })).items[0].body,
-  ).toBe("Group only");
+  expect((await api.message.thread(a, { conversationId })).items[0].body).toBe("Group only");
   await expect(
     api.message.send(b, { recipientId: a.session!.user.id, body: "DM" }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
@@ -91,7 +93,10 @@ it("a blocked member requires explicit confirmation in either direction; shared 
 it("the last member leaving retires the group's pending invitations from requests", async () => {
   const a = contextFor(await createTestUser());
   const b = contextFor(await createTestUser());
-  const { conversationId } = await api.message.createGroup(a, { name: "Short lived", recipientIds: [b.session!.user.id] });
+  const { conversationId } = await api.message.createGroup(a, {
+    name: "Short lived",
+    recipientIds: [b.session!.user.id],
+  });
   expect((await api.message.requests(b)).items).toHaveLength(1);
   await api.message.leaveGroup(a, { conversationId });
   expect((await api.message.requests(b)).items).toHaveLength(0);
@@ -125,7 +130,10 @@ it("an invitation from an unblocked member still shows when another member is bl
   await b.db
     .insert(userBlock)
     .values({ blockerId: b.session!.user.id, blockedId: c.session!.user.id });
-  const { conversationId } = await api.message.createGroup(a, { name: "Mixed", recipientIds: [c.session!.user.id] });
+  const { conversationId } = await api.message.createGroup(a, {
+    name: "Mixed",
+    recipientIds: [c.session!.user.id],
+  });
   await api.message.join(c, { conversationId });
   await api.message.invite(a, { conversationId, userId: b.session!.user.id });
   expect((await api.message.requests(b)).items).toHaveLength(1);
@@ -137,7 +145,10 @@ it("an invitation from an unblocked member still shows when another member is bl
 it("any member can rename and remove the creator; removal revokes text/media/report access and reinvitation restores all history", async () => {
   const a = contextFor(await createTestUser());
   const b = contextFor(await createTestUser());
-  const { conversationId } = await api.message.createGroup(a, { name: "Original", recipientIds: [b.session!.user.id] });
+  const { conversationId } = await api.message.createGroup(a, {
+    name: "Original",
+    recipientIds: [b.session!.user.id],
+  });
   await api.message.join(b, { conversationId });
   const sent = await api.message.send(b, { conversationId, body: "Keep history" });
   const key = `messages/${sent.id}/photo.png`;
@@ -157,15 +168,15 @@ it("any member can rename and remove the creator; removal revokes text/media/rep
   await expect(
     api.moderation.report(a, { targetType: "message", targetId: sent.id, reason: "harassment" }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  await expect(
-    api.message.thread(a, { conversationId }),
-  ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  await expect(
-    api.message.send(a, { conversationId, body: "No" }),
-  ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  await expect(
-    api.message.hide(a, { conversationId }),
-  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(api.message.thread(a, { conversationId })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  await expect(api.message.send(a, { conversationId, body: "No" })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  await expect(api.message.hide(a, { conversationId })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
   await expect(
     api.message.markRead(a, { conversationId, lastSeenMessageId: sent.id }),
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
@@ -185,22 +196,24 @@ it("any member can rename and remove the creator; removal revokes text/media/rep
   await api.message.invite(b, { conversationId, userId: a.session!.user.id });
   expect(await canViewMessageMedia(a.db, key, a.session!.user.id)).toBe(false);
   await api.message.join(a, { conversationId });
-  expect(
-    (await api.message.thread(a, { conversationId })).items.map(
-      (row) => row.body,
-    ),
-  ).toEqual(["While absent", "Keep history"]);
+  expect((await api.message.thread(a, { conversationId })).items.map((row) => row.body)).toEqual([
+    "While absent",
+    "Keep history",
+  ]);
   expect(await canViewMessageMedia(a.db, key, a.session!.user.id)).toBe(true);
   await api.message.leaveGroup(a, { conversationId });
-  await expect(
-    api.message.renameGroup(a, { conversationId, name: "No" }),
-  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(api.message.renameGroup(a, { conversationId, name: "No" })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
 });
 
 it("concurrent joins cannot exceed ten members, and account deletion preserves the group", async () => {
   const a = contextFor(await createTestUser());
   const people = await Promise.all(Array.from({ length: 10 }, () => createTestUser()));
-  const { conversationId } = await api.message.createGroup(a, { name: "Ten", recipientIds: people.slice(0, 9).map((p) => p.id) });
+  const { conversationId } = await api.message.createGroup(a, {
+    name: "Ten",
+    recipientIds: people.slice(0, 9).map((p) => p.id),
+  });
   await api.message.invite(a, { conversationId, userId: people[9].id });
   const results = await Promise.allSettled(
     people.map((p) => api.message.join(contextFor(p), { conversationId })),
@@ -218,17 +231,19 @@ it("concurrent joins cannot exceed ten members, and account deletion preserves t
   expect(members).toHaveLength(10);
   await a.db.delete(user).where(eq(user.id, a.session!.user.id));
   const survivor = people.find((p) => members.some((m) => m.userId === p.id))!;
-  expect(
-    (await api.message.thread(contextFor(survivor), { conversationId }))
-      .group?.name,
-  ).toBe("Ten");
+  expect((await api.message.thread(contextFor(survivor), { conversationId })).group?.name).toBe(
+    "Ten",
+  );
 });
 
 it("pending invitations are idempotent and decline cooldown applies to every inviter", async () => {
   const a = contextFor(await createTestUser());
   const b = contextFor(await createTestUser());
   const c = contextFor(await createTestUser());
-  const { conversationId } = await api.message.createGroup(a, { name: "Quiet invitations", recipientIds: [b.session!.user.id, c.session!.user.id] });
+  const { conversationId } = await api.message.createGroup(a, {
+    name: "Quiet invitations",
+    recipientIds: [b.session!.user.id, c.session!.user.id],
+  });
   const events = recordedMessageEvents.length;
   await api.message.invite(a, { conversationId, userId: b.session!.user.id });
   expect(recordedMessageEvents).toHaveLength(events);
@@ -244,7 +259,10 @@ it("invitation budgets count recipients across groups rather than creation reque
   const a = contextFor(await createTestUser());
   const people = await Promise.all(Array.from({ length: 9 }, () => createTestUser()));
   for (let batch = 0; batch < 3; batch++) {
-    await api.message.createGroup(a, { name: `Batch ${batch}`, recipientIds: people.map((p) => p.id) });
+    await api.message.createGroup(a, {
+      name: `Batch ${batch}`,
+      recipientIds: people.map((p) => p.id),
+    });
     await a.db
       .update(conversationParticipant)
       .set({ invitedAt: new Date(Date.now() - 3_600_001) })
@@ -259,7 +277,10 @@ it("tells the removed member and the remaining members when someone is removed",
   const a = contextFor(await createTestUser());
   const b = contextFor(await createTestUser());
   const c = contextFor(await createTestUser());
-  const { conversationId } = await api.message.createGroup(a, { name: "Removal events", recipientIds: [b.session!.user.id, c.session!.user.id] });
+  const { conversationId } = await api.message.createGroup(a, {
+    name: "Removal events",
+    recipientIds: [b.session!.user.id, c.session!.user.id],
+  });
   await api.message.join(b, { conversationId });
   await api.message.join(c, { conversationId });
   recordedMessageEvents.length = 0;

@@ -246,9 +246,12 @@ async function randomWrite(round: number): Promise<void> {
     const body = action === "sendImage" ? "" : pick(BODIES);
     const sendInput = action === "sendImage" ? { images: [pngFile()] } : { body };
     const d1 = await settle(() =>
-      api.message.send(contextFor(actor), group
+      api.message.send(
+        contextFor(actor),
+        group
           ? { conversationId: group, ...sendInput }
-          : { recipientId: recipient.id, ...sendInput }),
+          : { recipientId: recipient.id, ...sendInput },
+      ),
     );
     const messageId = d1.ok ? d1.value.id : randomUUID();
     const attachments: SendAttachmentInput[] = d1.ok
@@ -298,7 +301,10 @@ async function randomWrite(round: number): Promise<void> {
     if (recipients.length === 0) recipients.push(users.find((person) => person.id !== actor.id)!);
     const name = `${PREFIX} group ${round}`;
     const d1 = await settle(() =>
-      api.message.createGroup(contextFor(actor), { name, recipientIds: recipients.map((person) => person.id) }),
+      api.message.createGroup(contextFor(actor), {
+        name,
+        recipientIds: recipients.map((person) => person.id),
+      }),
     );
     const groupArgs: CreateGroupArgs = {
       creatorId: actor.id,
@@ -318,9 +324,7 @@ async function randomWrite(round: number): Promise<void> {
   if (action === "open") {
     const other = pick(users.filter((person) => person.id !== actor.id));
     expectSameOutcome(
-      await settle(() =>
-        api.message.conversationWith(contextFor(actor), { userId: other.id }),
-      ),
+      await settle(() => api.message.conversationWith(contextFor(actor), { userId: other.id })),
       await settle(() => conversationWithUser(pgDatabase, actor.id, other.id)),
       label,
     );
@@ -356,9 +360,7 @@ async function randomWrite(round: number): Promise<void> {
     const known = await allMessageIds();
     if (known.length === 0) return;
     const messageId = pick(known);
-    const d1 = await settle(() =>
-      api.message.deleteMessage(d1Context(actor), { messageId }),
-    );
+    const d1 = await settle(() => api.message.deleteMessage(d1Context(actor), { messageId }));
     const offered = await settle(() => deleteMessage(pgDatabase, actor.id, messageId));
     expectSameOutcome(d1, offered, label);
     if (d1.ok && offered.ok) {
@@ -374,7 +376,9 @@ async function randomWrite(round: number): Promise<void> {
     if (pending.length === 0) return;
     const row = pick(pending);
     const d1 = await settle(() =>
-      api.message.accept(d1Context(users.find((person) => person.id === row.userId)!), { conversationId: row.conversationId }),
+      api.message.accept(d1Context(users.find((person) => person.id === row.userId)!), {
+        conversationId: row.conversationId,
+      }),
     );
     const offered = await settle(() =>
       acceptMessageRequest(pgDatabase, row.userId, row.conversationId),
@@ -740,15 +744,17 @@ it("matches every table's final rows and every read for every viewer", async () 
       expect(
         await conversationWithUser(pgDatabase, viewer.id, other.id),
         `open ${viewer.id} ${other.id}`,
-      ).toEqual(
-        await api.message.conversationWith(d1Context(viewer), { userId: other.id }),
-      );
+      ).toEqual(await api.message.conversationWith(d1Context(viewer), { userId: other.id }));
     }
 
     for (const conversation of conversationRows) {
       const d1Thread = await settle(() =>
         walk((cursor) =>
-          api.message.thread(d1Context(viewer), { conversationId: conversation.id, cursor, limit: 3 }),
+          api.message.thread(d1Context(viewer), {
+            conversationId: conversation.id,
+            cursor,
+            limit: 3,
+          }),
         ),
       );
       const pgThread = await settle(() =>

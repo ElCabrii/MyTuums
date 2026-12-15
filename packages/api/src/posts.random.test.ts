@@ -370,7 +370,9 @@ async function randomWrite(round: number): Promise<void> {
 
   if (action === "repost" || action === "unrepost") {
     const d1 = await settle(() =>
-      (action === "repost" ? api.post.repost : api.post.unrepost)(d1ContextForActor, { postId: target }),
+      (action === "repost" ? api.post.repost : api.post.unrepost)(d1ContextForActor, {
+        postId: target,
+      }),
     );
     const count = await settle(() =>
       action === "repost"
@@ -384,7 +386,9 @@ async function randomWrite(round: number): Promise<void> {
 
   if (action === "bookmark" || action === "unbookmark") {
     const d1 = await settle(() =>
-      (action === "bookmark" ? api.post.bookmark : api.post.unbookmark)(d1ContextForActor, { postId: target }),
+      (action === "bookmark" ? api.post.bookmark : api.post.unbookmark)(d1ContextForActor, {
+        postId: target,
+      }),
     );
     const offered = await settle(() =>
       action === "bookmark"
@@ -400,9 +404,7 @@ async function randomWrite(round: number): Promise<void> {
 
   if (action === "edit") {
     const content = `${MARKER} edited ${randomUUID()}`;
-    const d1 = await settle(() =>
-      api.post.edit(d1ContextForActor, { postId: target, content }),
-    );
+    const d1 = await settle(() => api.post.edit(d1ContextForActor, { postId: target, content }));
     const offered = await settle(() => editPost(pgDatabase, actor.id, target, content));
     expectSameOutcome(d1, offered, label);
     if (d1.ok && offered.ok) {
@@ -413,9 +415,7 @@ async function randomWrite(round: number): Promise<void> {
   }
 
   if (action === "delete") {
-    const d1 = await settle(() =>
-      api.post.delete(d1ContextForActor, { postId: target }),
-    );
+    const d1 = await settle(() => api.post.delete(d1ContextForActor, { postId: target }));
     const offered = await settle(() => deletePost(pgDatabase, actor.id, target));
     expectSameOutcome(d1, offered, label);
     if (d1.ok && offered.ok) expect(offered.value.postId, label).toBe(d1.value.postId);
@@ -429,9 +429,7 @@ async function randomWrite(round: number): Promise<void> {
   const createInput: CreateInput = { content, isPrivate: false };
   if (parent) createInput.parentId = parent;
   if (quoted) createInput.quotedPostId = quoted;
-  const d1 = await settle(() =>
-    api.post.create(d1ContextForActor, createInput),
-  );
+  const d1 = await settle(() => api.post.create(d1ContextForActor, createInput));
   const postId = d1.ok ? d1.value.id : planned;
   const offered = await settle(() =>
     publishPost(pgDatabase, {

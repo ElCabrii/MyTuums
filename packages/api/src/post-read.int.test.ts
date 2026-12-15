@@ -41,9 +41,9 @@ describe("D1 post read contracts", () => {
     );
     const read = () =>
       api.post.list(contextFor(viewer), {
-          authorId: viewer.id,
-          includeReplies: true,
-        });
+        authorId: viewer.id,
+        includeReplies: true,
+      });
     const publicRead = await read();
     expect(publicRead.items.find((row) => row.id === replyId)).toMatchObject({
       removed: false,

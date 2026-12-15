@@ -142,7 +142,10 @@ describe("account privacy (issue #328)", () => {
       .limit(1);
     expect(implicitRow?.isPrivate).toBe(true);
 
-    const opened = await api.post.create(contextFor(alice), { content: "opened explicitly", isPrivate: false });
+    const opened = await api.post.create(contextFor(alice), {
+      content: "opened explicitly",
+      isPrivate: false,
+    });
     // A public post from a private account is still gated by the account —
     // the feed hides it from non-followers via the author flag.
     const bob = await createTestUser();
@@ -155,7 +158,10 @@ describe("account privacy (issue #328)", () => {
     const alice = await createTestUser();
     const bob = await createTestUser();
 
-    const priv = await api.post.create(contextFor(alice), { content: "followers only", isPrivate: true });
+    const priv = await api.post.create(contextFor(alice), {
+      content: "followers only",
+      isPrivate: true,
+    });
 
     const globalForBob = await api.post.list(contextFor(bob), { feed: "global" });
     expect(globalForBob.items.map((i) => i.id)).not.toContain(priv.id);
@@ -195,7 +201,10 @@ describe("account privacy (issue #328)", () => {
     // Bob's post is public, so Alice (private) may reply to it; her reply
     // inherits her account default and is hidden from Bob in threads.
     const [parent] = await seedPosts(bob.id, 1);
-    const reply = await api.post.create(contextFor(alice), { content: "secret reply", parentId: parent.id });
+    const reply = await api.post.create(contextFor(alice), {
+      content: "secret reply",
+      parentId: parent.id,
+    });
 
     const page = await listNotifications(db, { viewerId: bob.id });
     expect(page.items.map((i) => i.postId)).toContain(reply.id);
@@ -322,8 +331,14 @@ describe("account privacy (issue #328)", () => {
     // follows Bob (public) but not Alice.
     await followUser(bob.context.db, bob.id, alice.id);
     await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
-    const quote = await api.post.create(contextFor(bob), { content: "quoting", quotedPostId: target.id });
-    const reply = await api.post.create(contextFor(bob), { content: "replying", parentId: target.id });
+    const quote = await api.post.create(contextFor(bob), {
+      content: "quoting",
+      quotedPostId: target.id,
+    });
+    const reply = await api.post.create(contextFor(bob), {
+      content: "replying",
+      parentId: target.id,
+    });
 
     const asCarol = await api.post.list(contextFor(carol), { feed: "global" });
     const quoteRow = asCarol.items.find((i) => i.id === quote.id);
@@ -365,12 +380,16 @@ describe("account privacy (issue #328)", () => {
     expect(unliked.likeCount).toBe(0);
     expect(unreposted.repostCount).toBe(0);
     for (const postId of [target.id, crypto.randomUUID()]) {
-      await expect(
-        api.post.unlike(contextFor(bob), { postId }),
-      ).resolves.toEqual({ postId, viewerHasLiked: false, likeCount: 0 });
-      await expect(
-        api.post.unrepost(contextFor(bob), { postId }),
-      ).resolves.toEqual({ postId, viewerHasReposted: false, repostCount: 0 });
+      await expect(api.post.unlike(contextFor(bob), { postId })).resolves.toEqual({
+        postId,
+        viewerHasLiked: false,
+        likeCount: 0,
+      });
+      await expect(api.post.unrepost(contextFor(bob), { postId })).resolves.toEqual({
+        postId,
+        viewerHasReposted: false,
+        repostCount: 0,
+      });
     }
     const thread = await api.post.thread(contextFor(alice), { postId: target.id });
     expect(thread.post.likeCount).toBe(1);

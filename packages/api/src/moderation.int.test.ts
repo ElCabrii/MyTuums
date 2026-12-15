@@ -276,15 +276,28 @@ describe("report", () => {
     const mod = await moderatorUser();
     const postRow = await seedPostContent(author.id, "reopen me");
 
-    await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: postRow.id, reason: "spam" });
-    await api.moderation.resolve(contextFor(mod), { targetType: "post", targetId: postRow.id, outcome: "dismissed", note: "not a violation" });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
+    await api.moderation.resolve(contextFor(mod), {
+      targetType: "post",
+      targetId: postRow.id,
+      outcome: "dismissed",
+      note: "not a violation",
+    });
     const [resolved] = await anonContext.db
       .select({ resolvedAt: report.resolvedAt })
       .from(report)
       .where(eq(report.reporterId, reporter.id));
     expect(resolved?.resolvedAt).not.toBeNull();
 
-    await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: postRow.id, reason: "spam" });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
     const rows = await anonContext.db
       .select({ resolvedAt: report.resolvedAt })
       .from(report)
@@ -300,7 +313,11 @@ describe("report", () => {
     const author = await createTestUser();
     const postRow = await seedPostContent(author.id, "report me twice");
 
-    await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: postRow.id, reason: "spam" });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
     const [before] = await anonContext.db
       .select({ createdAt: report.createdAt })
       .from(report)
@@ -312,7 +329,11 @@ describe("report", () => {
     // the FIRST reason is the one moderators keep seeing. Before the
     // transactional fix, the `where resolvedAt is not null` guard made this
     // a silent no-op while the procedure reported success.
-    const second = await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: postRow.id, reason: "harassment" });
+    const second = await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "harassment",
+    });
     expect(second).toEqual({ reported: true });
 
     const rows = await anonContext.db
@@ -338,13 +359,21 @@ describe("report", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "You can't report yourself." });
 
     await expect(
-      api.moderation.report(contextFor(a), { targetType: "post", targetId: randomUUID(), reason: "spam" }),
+      api.moderation.report(contextFor(a), {
+        targetType: "post",
+        targetId: randomUUID(),
+        reason: "spam",
+      }),
     ).rejects.toMatchObject({
       code: "NOT_FOUND",
       message: "The thing you reported doesn't exist.",
     });
     await expect(
-      api.moderation.report(contextFor(a), { targetType: "user", targetId: randomUUID(), reason: "spam" }),
+      api.moderation.report(contextFor(a), {
+        targetType: "user",
+        targetId: randomUUID(),
+        reason: "spam",
+      }),
     ).rejects.toMatchObject({
       code: "NOT_FOUND",
       message: "The thing you reported doesn't exist.",
@@ -352,15 +381,27 @@ describe("report", () => {
 
     await api.moderation.block(contextFor(a), { userId: b.id });
     await expect(
-      api.moderation.report(contextFor(a), { targetType: "user", targetId: b.id, reason: "harassment" }),
+      api.moderation.report(contextFor(a), {
+        targetType: "user",
+        targetId: b.id,
+        reason: "harassment",
+      }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "You can't report this user." });
     await expect(
-      api.moderation.report(contextFor(b), { targetType: "user", targetId: a.id, reason: "harassment" }),
+      api.moderation.report(contextFor(b), {
+        targetType: "user",
+        targetId: a.id,
+        reason: "harassment",
+      }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "You can't report this user." });
 
     // The same post stays reportable after all that.
     await expect(
-      api.moderation.report(contextFor(a), { targetType: "post", targetId: postRow.id, reason: "spam" }),
+      api.moderation.report(contextFor(a), {
+        targetType: "post",
+        targetId: postRow.id,
+        reason: "spam",
+      }),
     ).resolves.toEqual({ reported: true });
 
     await clearQueueFixtures();
@@ -402,9 +443,10 @@ describe("block and unblock", () => {
     expect(await anonContext.db.select().from(postLike)).toHaveLength(1);
 
     // Idempotent.
-    await expect(
-      api.moderation.block(contextFor(a), { userId: b.id }),
-    ).resolves.toEqual({ userId: b.id, blocked: true });
+    await expect(api.moderation.block(contextFor(a), { userId: b.id })).resolves.toEqual({
+      userId: b.id,
+      blocked: true,
+    });
     const [blockRow] = await anonContext.db
       .select()
       .from(userBlock)
@@ -446,9 +488,10 @@ describe("block and unblock", () => {
 
   it("blocking yourself or a missing account is refused", async () => {
     const a = await createTestUser();
-    await expect(
-      api.moderation.block(contextFor(a), { userId: a.id }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "You can't block yourself." });
+    await expect(api.moderation.block(contextFor(a), { userId: a.id })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "You can't block yourself.",
+    });
     await expect(
       api.moderation.block(contextFor(a), { userId: randomUUID() }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: "This account doesn't exist." });
@@ -473,9 +516,10 @@ describe("block and unblock", () => {
     // The severed follow does not come back — unblock is not an undo.
     expect(await anonContext.db.select().from(follow)).toHaveLength(0);
 
-    await expect(
-      api.moderation.unblock(contextFor(a), { userId: b.id }),
-    ).resolves.toEqual({ userId: b.id, blocked: false });
+    await expect(api.moderation.unblock(contextFor(a), { userId: b.id })).resolves.toEqual({
+      userId: b.id,
+      blocked: false,
+    });
     await expect(
       api.moderation.unblock(contextFor(a), { userId: randomUUID() }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: "This account doesn't exist." });
@@ -525,9 +569,21 @@ describe("queue", () => {
     const mod = await moderatorUser();
     const postRow = await seedPostContent(author.id, "group me");
 
-    await api.moderation.report(contextFor(r1), { targetType: "post", targetId: postRow.id, reason: "spam" });
-    await api.moderation.report(contextFor(r2), { targetType: "post", targetId: postRow.id, reason: "spam" });
-    await api.moderation.report(contextFor(r3), { targetType: "post", targetId: postRow.id, reason: "harassment" });
+    await api.moderation.report(contextFor(r1), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
+    await api.moderation.report(contextFor(r2), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
+    await api.moderation.report(contextFor(r3), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "harassment",
+    });
 
     const page = await api.moderation.queue(contextFor(mod), { limit: 10 });
     expect(page.items).toHaveLength(1);
@@ -722,7 +778,10 @@ describe("queue", () => {
     await api.moderation.removePost(contextFor(mod), { postId: dual.id, reason: "rule break" });
     await seedReport(reporter2.id, "post", dual.id, "harassment", new Date(base - 6 * 60_000));
     const removal = await latestAction("post_removed", "post", dual.id);
-    await api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "Appealing this removal" });
+    await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(removal!.id, author.id),
+      reason: "Appealing this removal",
+    });
 
     for (const limit of [1, 2, 3]) {
       const walked = await walkAllQueuePages(contextFor(mod), limit);
@@ -754,12 +813,23 @@ describe("queue", () => {
     const dual = await seedPostContent(author.id, "dual half, appeal older", {
       createdAt: new Date(base - 8 * 60_000),
     });
-    await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: dual.id, reason: "spam" });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: dual.id,
+      reason: "spam",
+    });
     await api.moderation.removePost(contextFor(mod), { postId: dual.id, reason: "rule break" });
     const removal = await latestAction("post_removed", "post", dual.id);
-    await api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "Appealing this removal" });
+    await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(removal!.id, author.id),
+      reason: "Appealing this removal",
+    });
     await api.moderation.restorePost(contextFor(mod), { postId: dual.id });
-    await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: dual.id, reason: "harassment" });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: dual.id,
+      reason: "harassment",
+    });
 
     for (const limit of [1, 2, 3]) {
       const walked = await walkAllQueuePages(contextFor(mod), limit);
@@ -808,17 +878,31 @@ describe("queue", () => {
     // P1: reported, removed (stamping that report actioned), re-reported by a
     // second user, then appealed — the queue case carries both halves.
     const p1 = await seedPostContent(author.id, "reported and appealed");
-    await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: p1.id, reason: "spam" });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: p1.id,
+      reason: "spam",
+    });
     await api.moderation.removePost(contextFor(mod), { postId: p1.id, reason: "rule break" });
     const removal1 = await latestAction("post_removed", "post", p1.id);
-    await api.moderation.report(contextFor(reporter2), { targetType: "post", targetId: p1.id, reason: "harassment" });
-    await api.moderation.appealOpen(anonContext, { token: await appealLink(removal1!.id, author.id), reason: "This removal is unfair" });
+    await api.moderation.report(contextFor(reporter2), {
+      targetType: "post",
+      targetId: p1.id,
+      reason: "harassment",
+    });
+    await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(removal1!.id, author.id),
+      reason: "This removal is unfair",
+    });
 
     // P2: removed with no reports, then appealed — appeal-only case.
     const p2 = await seedPostContent(author.id, "appealed only");
     await api.moderation.removePost(contextFor(mod), { postId: p2.id, reason: "rule break" });
     const removal2 = await latestAction("post_removed", "post", p2.id);
-    await api.moderation.appealOpen(anonContext, { token: await appealLink(removal2!.id, author.id), reason: "This removal too" });
+    await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(removal2!.id, author.id),
+      reason: "This removal too",
+    });
 
     const page = await api.moderation.queue(contextFor(mod), { limit: 10 });
     const byId = new Map(page.items.map((item) => [item.targetId, item]));
@@ -851,23 +935,32 @@ describe("queue", () => {
     try {
       // This appeal is older than the two appeals that will share one target.
       const olderPost = await seedPostContent(author.id, "older appeal case");
-      await api.moderation.removePost(contextFor(olderMod), { postId: olderPost.id, reason: "rule break" });
+      await api.moderation.removePost(contextFor(olderMod), {
+        postId: olderPost.id,
+        reason: "rule break",
+      });
       const olderRemoval = await latestAction("post_removed", "post", olderPost.id);
       await api.moderation.appealOpen(anonContext, {
-          token: await appealLink(olderRemoval!.id, author.id),
-          reason: "The removal was mistaken",
-        });
+        token: await appealLink(olderRemoval!.id, author.id),
+        reason: "The removal was mistaken",
+      });
 
       await api.moderation.setRole(contextFor(admin), { userId: victim.id, role: "moderator" });
       const roleChange = await latestAction("role_changed", "user", victim.id);
       await api.moderation.appealOpen(anonContext, {
-          token: await appealLink(roleChange!.id, victim.id),
-          reason: "The role change was mistaken",
-        });
+        token: await appealLink(roleChange!.id, victim.id),
+        reason: "The role change was mistaken",
+      });
 
-      await api.moderation.banUser(contextFor(admin), { userId: victim.id, reason: "account violation" });
+      await api.moderation.banUser(contextFor(admin), {
+        userId: victim.id,
+        reason: "account violation",
+      });
       const ban = await latestAction("user_banned", "user", victim.id);
-      await api.moderation.appealOpen(anonContext, { token: await appealLink(ban!.id, victim.id), reason: "The ban was mistaken" });
+      await api.moderation.appealOpen(anonContext, {
+        token: await appealLink(ban!.id, victim.id),
+        reason: "The ban was mistaken",
+      });
 
       const firstPage = await api.moderation.queue(contextFor(olderMod), { limit: 1 });
       expect(firstPage.items.map(({ targetId }) => targetId)).toEqual([victim.id]);
@@ -887,10 +980,18 @@ describe("queue", () => {
     const reporter = await createTestUser();
     const mod = await moderatorUser();
     const postRow = await seedPostContent(author.id, "resolved fodder");
-    await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: postRow.id, reason: "spam" });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
 
     expect(await walkAllQueuePages(contextFor(mod), 1)).toHaveLength(1);
-    await api.moderation.resolve(contextFor(mod), { targetType: "post", targetId: postRow.id, outcome: "dismissed" });
+    await api.moderation.resolve(contextFor(mod), {
+      targetType: "post",
+      targetId: postRow.id,
+      outcome: "dismissed",
+    });
     expect(await walkAllQueuePages(contextFor(mod), 1)).toHaveLength(0);
 
     await clearQueueFixtures();
@@ -920,10 +1021,17 @@ describe("case", () => {
       width: 256,
       height: 128,
     });
-    await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: postRow.id, reason: "spam" });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
     await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "rule break" });
 
-    const result = await api.moderation.case(contextFor(mod), { targetType: "post", targetId: postRow.id });
+    const result = await api.moderation.case(contextFor(mod), {
+      targetType: "post",
+      targetId: postRow.id,
+    });
     if (result.target.kind !== "post") throw new Error("expected a post target");
     expect(result.target.id).toBe(postRow.id);
     // The feeds hide the content of a removed post; the case view must not.
@@ -947,13 +1055,32 @@ describe("case", () => {
     const r2 = await createTestUser();
     const mod = await moderatorUser();
     const postRow = await seedPostContent(author.id, "history please");
-    await api.moderation.report(contextFor(r1), { targetType: "post", targetId: postRow.id, reason: "spam" });
-    await api.moderation.report(contextFor(r2), { targetType: "post", targetId: postRow.id, reason: "harassment" });
-    await api.moderation.resolve(contextFor(mod), { targetType: "post", targetId: postRow.id, outcome: "dismissed" });
+    await api.moderation.report(contextFor(r1), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
+    await api.moderation.report(contextFor(r2), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "harassment",
+    });
+    await api.moderation.resolve(contextFor(mod), {
+      targetType: "post",
+      targetId: postRow.id,
+      outcome: "dismissed",
+    });
     // r1 re-reports after the dismissal — the newest row reopens.
-    await api.moderation.report(contextFor(r1), { targetType: "post", targetId: postRow.id, reason: "spam" });
+    await api.moderation.report(contextFor(r1), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
 
-    const result = await api.moderation.case(contextFor(mod), { targetType: "post", targetId: postRow.id });
+    const result = await api.moderation.case(contextFor(mod), {
+      targetType: "post",
+      targetId: postRow.id,
+    });
     expect(result.reports).toHaveLength(2);
     expect(result.reports[0].reporterId).toBe(r1.id);
     expect(result.reports[0].resolvedAt).toBeNull();
@@ -972,7 +1099,10 @@ describe("case", () => {
       expiresAt: new Date(Date.now() + 86_400_000),
     });
 
-    const result = await api.moderation.case(contextFor(mod), { targetType: "user", targetId: victim.id });
+    const result = await api.moderation.case(contextFor(mod), {
+      targetType: "user",
+      targetId: victim.id,
+    });
     if (result.target.kind !== "user") throw new Error("expected a user target");
     expect(result.target.id).toBe(victim.id);
     expect(result.target.username).toBe(victim.session.user.username);
@@ -1000,10 +1130,23 @@ describe("resolve", () => {
     const r2 = await createTestUser();
     const mod = await moderatorUser();
     const postRow = await seedPostContent(author.id, "resolve me");
-    await api.moderation.report(contextFor(r1), { targetType: "post", targetId: postRow.id, reason: "spam" });
-    await api.moderation.report(contextFor(r2), { targetType: "post", targetId: postRow.id, reason: "harassment" });
+    await api.moderation.report(contextFor(r1), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
+    await api.moderation.report(contextFor(r2), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "harassment",
+    });
 
-    const result = await api.moderation.resolve(contextFor(mod), { targetType: "post", targetId: postRow.id, outcome: "dismissed", note: "no rule broken" });
+    const result = await api.moderation.resolve(contextFor(mod), {
+      targetType: "post",
+      targetId: postRow.id,
+      outcome: "dismissed",
+      note: "no rule broken",
+    });
     expect(result).toEqual({ targetType: "post", targetId: postRow.id, resolved: 2 });
 
     const stamped = await anonContext.db
@@ -1033,7 +1176,11 @@ describe("resolve", () => {
     const postRow = await seedPostContent(author.id, "nothing to dismiss");
 
     await expect(
-      api.moderation.resolve(contextFor(mod), { targetType: "post", targetId: postRow.id, outcome: "dismissed" }),
+      api.moderation.resolve(contextFor(mod), {
+        targetType: "post",
+        targetId: postRow.id,
+        outcome: "dismissed",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "This case has no open reports to resolve.",
@@ -1058,7 +1205,10 @@ describe("removePost and restorePost", () => {
     const mod = await moderatorUser();
     const postRow = await seedPostContent(author.id, "remove me please");
 
-    const result = await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "spam content" });
+    const result = await api.moderation.removePost(contextFor(mod), {
+      postId: postRow.id,
+      reason: "spam content",
+    });
     expect(result).toEqual({ postId: postRow.id, removed: true });
 
     const viewerFeed = await api.post.list(contextFor(viewer), { feed: "global" });
@@ -1074,7 +1224,10 @@ describe("removePost and restorePost", () => {
     expect(authorItem?.removedReason).toBe("spam content");
 
     // The moderator case view still shows what the feeds hide.
-    const caseResult = await api.moderation.case(contextFor(mod), { targetType: "post", targetId: postRow.id });
+    const caseResult = await api.moderation.case(contextFor(mod), {
+      targetType: "post",
+      targetId: postRow.id,
+    });
     if (caseResult.target.kind !== "post") throw new Error("expected a post target");
     expect(caseResult.target.content).toBe("remove me please");
   });
@@ -1085,7 +1238,10 @@ describe("removePost and restorePost", () => {
     const parent = await seedPostContent(author.id, "removed parent");
     await api.moderation.removePost(contextFor(mod), { postId: parent.id, reason: "spam" });
 
-    const created = await api.post.create(contextFor(author), { content: "still fine down here", parentId: parent.id });
+    const created = await api.post.create(contextFor(author), {
+      content: "still fine down here",
+      parentId: parent.id,
+    });
     const replies = await api.post.list(contextFor(author), { parentId: parent.id });
     expect(replies.items.map((p) => p.id)).toContain(created.id);
     expect(replies.items[0].removed).toBe(false);
@@ -1096,7 +1252,11 @@ describe("removePost and restorePost", () => {
     const reporter = await createTestUser();
     const mod = await moderatorUser();
     const postRow = await seedPostContent(author.id, "stamp me");
-    await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: postRow.id, reason: "spam" });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: postRow.id,
+      reason: "spam",
+    });
 
     await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "spam" });
     const [stamped] = await anonContext.db
@@ -1168,7 +1328,10 @@ describe("removePost and restorePost", () => {
   it("concurrent restores log exactly one audit row and send exactly one email — the D1 batch is atomic (issue #51)", async () => {
     const author = await createTestUser();
     const postRow = await seedPostContent(author.id, "race me");
-    await api.moderation.removePost(contextFor(await moderatorUser()), { postId: postRow.id, reason: "spam" });
+    await api.moderation.removePost(contextFor(await moderatorUser()), {
+      postId: postRow.id,
+      reason: "spam",
+    });
 
     // The filed race: a moderator clicking Restore in the case dialog while an
     // appeal overturn commits. Every caller passes the unlocked "is it still
@@ -1177,9 +1340,7 @@ describe("removePost and restorePost", () => {
     // row for a restore that never happened.
     const mods = await Promise.all(Array.from({ length: 5 }, () => moderatorUser()));
     const results = await Promise.all(
-      mods.map((mod) =>
-        api.moderation.restorePost(contextFor(mod), { postId: postRow.id }),
-      ),
+      mods.map((mod) => api.moderation.restorePost(contextFor(mod), { postId: postRow.id })),
     );
     expect(results).toHaveLength(mods.length);
 
@@ -1248,9 +1409,15 @@ describe("removePost and restorePost", () => {
     const mod = await moderatorUser();
     const postRow = await seedPostContent(author.id, "deleted after removal");
 
-    await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "first offense" });
+    await api.moderation.removePost(contextFor(mod), {
+      postId: postRow.id,
+      reason: "first offense",
+    });
     const removal = await latestAction("post_removed", "post", postRow.id);
-    const opened = await api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "The removal was unfair" });
+    const opened = await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(removal!.id, author.id),
+      reason: "The removal was unfair",
+    });
 
     await anonContext.db
       .update(post)
@@ -1281,7 +1448,10 @@ describe("removePost and restorePost", () => {
     });
 
     // And the withdrawn appeal is off the queue's case view.
-    const caseDetail = await api.moderation.case(contextFor(mod), { targetType: "post", targetId: postRow.id });
+    const caseDetail = await api.moderation.case(contextFor(mod), {
+      targetType: "post",
+      targetId: postRow.id,
+    });
     expect(caseDetail.appeals).toEqual([]);
   });
 
@@ -1291,9 +1461,15 @@ describe("removePost and restorePost", () => {
     const mod2 = await moderatorUser();
     const postRow = await seedPostContent(author.id, "deleted before review");
 
-    await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "first offense" });
+    await api.moderation.removePost(contextFor(mod), {
+      postId: postRow.id,
+      reason: "first offense",
+    });
     const removal = await latestAction("post_removed", "post", postRow.id);
-    const opened = await api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "Please reconsider" });
+    const opened = await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(removal!.id, author.id),
+      reason: "Please reconsider",
+    });
 
     await anonContext.db
       .update(post)
@@ -1304,7 +1480,10 @@ describe("removePost and restorePost", () => {
     // that conclusion is what withdraws the appeal. Upholding stays available,
     // but there is no open appeal left for it to resolve.
     await expect(
-      api.moderation.appealReview(contextFor(mod2), { appealId: opened.appealId, outcome: "overturned" }),
+      api.moderation.appealReview(contextFor(mod2), {
+        appealId: opened.appealId,
+        outcome: "overturned",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "This post was deleted by its author and can no longer be moderated.",
@@ -1316,7 +1495,10 @@ describe("removePost and restorePost", () => {
     expect(appealRow?.status).toBe("withdrawn");
 
     await expect(
-      api.moderation.appealReview(contextFor(mod2), { appealId: opened.appealId, outcome: "upheld" }),
+      api.moderation.appealReview(contextFor(mod2), {
+        appealId: opened.appealId,
+        outcome: "upheld",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "This appeal has already been resolved.",
@@ -1329,7 +1511,10 @@ describe("removePost and restorePost", () => {
     const postRow = await seedPostContent(author.id, "race the tombstones");
     const [deletion, removal] = await Promise.allSettled([
       api.post.delete(contextFor(author), { postId: postRow.id }),
-      api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "raced moderation" }),
+      api.moderation.removePost(contextFor(mod), {
+        postId: postRow.id,
+        reason: "raced moderation",
+      }),
     ]);
     const [state] = await anonContext.db.select().from(post).where(eq(post.id, postRow.id));
     const actions = await anonContext.db
@@ -1369,7 +1554,11 @@ describe("suspendUser", () => {
     // a password that would otherwise work (see createPasswordTestUser).
     const victim = await createPasswordTestUser();
     const mod = await moderatorUser();
-    const result = await api.moderation.suspendUser(contextFor(mod), { userId: victim.id, reason: "spam", durationSeconds: 3600 });
+    const result = await api.moderation.suspendUser(contextFor(mod), {
+      userId: victim.id,
+      reason: "spam",
+      durationSeconds: 3600,
+    });
     expect(result.suspended).toBe(true);
     const [stored] = await anonContext.db
       .select({ banExpires: user.banExpires })
@@ -1392,9 +1581,17 @@ describe("suspendUser", () => {
     const victim = await createTestUser();
     const reporter = await createTestUser();
     const mod = await moderatorUser();
-    await api.moderation.report(contextFor(reporter), { targetType: "user", targetId: victim.id, reason: "harassment" });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "user",
+      targetId: victim.id,
+      reason: "harassment",
+    });
 
-    await api.moderation.suspendUser(contextFor(mod), { userId: victim.id, reason: "harassing others", durationSeconds: 3600 });
+    await api.moderation.suspendUser(contextFor(mod), {
+      userId: victim.id,
+      reason: "harassing others",
+      durationSeconds: 3600,
+    });
     const [stamped] = await anonContext.db
       .select({ resolvedOutcome: report.resolvedOutcome, resolvedBy: report.resolvedBy })
       .from(report)
@@ -1413,7 +1610,11 @@ describe("suspendUser", () => {
     const admin = await adminUser();
 
     const attempt = (userId: string) =>
-      api.moderation.suspendUser(contextFor(mod), { userId, reason: "spam", durationSeconds: 3600 });
+      api.moderation.suspendUser(contextFor(mod), {
+        userId,
+        reason: "spam",
+        durationSeconds: 3600,
+      });
     await expect(attempt(mod2.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(attempt(staff.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(attempt(admin.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -1421,7 +1622,11 @@ describe("suspendUser", () => {
 
     // Staff may suspend a moderator — one rank down.
     await expect(
-      api.moderation.suspendUser(contextFor(staff), { userId: mod2.id, reason: "spam", durationSeconds: 3600 }),
+      api.moderation.suspendUser(contextFor(staff), {
+        userId: mod2.id,
+        reason: "spam",
+        durationSeconds: 3600,
+      }),
     ).resolves.toMatchObject({ suspended: true });
   });
 
@@ -1443,12 +1648,19 @@ describe("suspendUser", () => {
     const victim = await createTestUser();
     const staff = await staffUser();
     const mod = await moderatorUser();
-    await api.moderation.banUser(contextFor(staff), { userId: victim.id, reason: "permanent spam" });
+    await api.moderation.banUser(contextFor(staff), {
+      userId: victim.id,
+      reason: "permanent spam",
+    });
 
     // A suspension would replace `banExpires: null` with a lapsing expiry —
     // one moderator click silently downgrading a staff-issued permanent ban.
     await expect(
-      api.moderation.suspendUser(contextFor(mod), { userId: victim.id, reason: "spam", durationSeconds: 3600 }),
+      api.moderation.suspendUser(contextFor(mod), {
+        userId: victim.id,
+        reason: "spam",
+        durationSeconds: 3600,
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "This account is permanently banned. Unban it before suspending.",
@@ -1470,7 +1682,10 @@ describe("suspendUser", () => {
     try {
       await api.moderation.banUser(contextFor(staff), { userId: victim.id, reason: "first ban" });
       const first = await latestAction("user_banned", "user", victim.id);
-      const opened = await api.moderation.appealOpen(anonContext, { token: await appealLink(first!.id, victim.id), reason: "The ban was mistaken" });
+      const opened = await api.moderation.appealOpen(anonContext, {
+        token: await appealLink(first!.id, victim.id),
+        reason: "The ban was mistaken",
+      });
       const emailsBefore = vi.mocked(testEmailSender.send).mock.calls.length;
 
       await expect(
@@ -1506,7 +1721,10 @@ describe("banUser and unbanUser", () => {
   it("banUser bans permanently; unbanUser logs user_unbanned", async () => {
     const victim = await createTestUser();
     const staff = await staffUser();
-    await api.moderation.banUser(contextFor(staff), { userId: victim.id, reason: "permanent spam" });
+    await api.moderation.banUser(contextFor(staff), {
+      userId: victim.id,
+      reason: "permanent spam",
+    });
     const [banned] = await anonContext.db
       .select({ banned: user.banned, banExpires: user.banExpires, banReason: user.banReason })
       .from(user)
@@ -1530,7 +1748,11 @@ describe("banUser and unbanUser", () => {
   it("unsuspending logs user_unsuspended — the code follows the expiry read", async () => {
     const victim = await createTestUser();
     const staff = await staffUser();
-    await api.moderation.suspendUser(contextFor(staff), { userId: victim.id, reason: "temporary spam", durationSeconds: 3600 });
+    await api.moderation.suspendUser(contextFor(staff), {
+      userId: victim.id,
+      reason: "temporary spam",
+      durationSeconds: 3600,
+    });
     await api.moderation.unbanUser(contextFor(staff), { userId: victim.id });
     expect(await latestAction("user_unsuspended", "user", victim.id)).toBeDefined();
     expect(await latestAction("user_unbanned", "user", victim.id)).toBeUndefined();
@@ -1568,7 +1790,10 @@ describe("banUser and unbanUser", () => {
 
   it("concurrent unbans log exactly one audit row and send exactly one email — the guard read is locked (issue #51)", async () => {
     const victim = await createTestUser();
-    await api.moderation.banUser(contextFor(await staffUser()), { userId: victim.id, reason: "permanent spam" });
+    await api.moderation.banUser(contextFor(await staffUser()), {
+      userId: victim.id,
+      reason: "permanent spam",
+    });
 
     // The filed race: several reviewers lifting the same sentence at once.
     // Every caller passes the unlocked "is it banned?" read before any
@@ -1576,9 +1801,7 @@ describe("banUser and unbanUser", () => {
     // user, and the audit log ends up with rows for unbans that never happened.
     const staff = await Promise.all(Array.from({ length: 5 }, () => staffUser()));
     const results = await Promise.allSettled(
-      staff.map((s) =>
-        api.moderation.unbanUser(contextFor(s), { userId: victim.id }),
-      ),
+      staff.map((s) => api.moderation.unbanUser(contextFor(s), { userId: victim.id })),
     );
 
     // Strict mode: the winner lifts the sentence; every loser reads the
@@ -1741,9 +1964,7 @@ describe("setRole, team, auditLog", () => {
       .from(user)
       .where(eq(user.id, bob.id));
     expect(bobRow?.role).toBe("moderator");
-    await expect(
-      api.moderation.queue(contextFor(promoted)),
-    ).resolves.toMatchObject({ items: [] });
+    await expect(api.moderation.queue(contextFor(promoted))).resolves.toMatchObject({ items: [] });
   });
 
   it("team lists the moderation team ranked admin → staff → moderator", async () => {
@@ -1756,9 +1977,7 @@ describe("setRole, team, auditLog", () => {
       .map((member) => member.role);
     expect(roles).toEqual(["admin", "staff", "moderator"]);
 
-    await expect(
-      api.moderation.team(contextFor(mod)),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(api.moderation.team(contextFor(mod))).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("searchUsers reaches accounts the roster does not list, and carries the role each holds", async () => {
@@ -1844,7 +2063,10 @@ describe("setRole, team, auditLog", () => {
     const picked = found.items[0];
     expect(picked?.id).toBe(target.id);
 
-    await api.moderation.setRole(contextFor(admin), { userId: picked?.id ?? "", role: "moderator" });
+    await api.moderation.setRole(contextFor(admin), {
+      userId: picked?.id ?? "",
+      role: "moderator",
+    });
 
     const roster = await api.moderation.team(contextFor(admin));
     expect(roster.items.find((member) => member.id === target.id)?.role).toBe("moderator");
@@ -1872,7 +2094,11 @@ describe("setRole, team, auditLog", () => {
     await api.moderation.setRole(contextFor(staff), { userId: carol.id, role: "moderator" });
     await api.moderation.removePost(contextFor(staff), { postId: p1.id, reason: "one" });
     await api.moderation.removePost(contextFor(staff), { postId: p2.id, reason: "two" });
-    await api.moderation.suspendUser(contextFor(staff), { userId: carol.id, reason: "three", durationSeconds: 3600 });
+    await api.moderation.suspendUser(contextFor(staff), {
+      userId: carol.id,
+      reason: "three",
+      durationSeconds: 3600,
+    });
 
     const expected = (
       await anonContext.db
@@ -1922,12 +2148,18 @@ describe("appeal flow", () => {
     const mod1 = await moderatorUser();
     const mod2 = await moderatorUser();
     const postRow = await seedPostContent(author.id, "appeal me please");
-    await api.moderation.removePost(contextFor(mod1), { postId: postRow.id, reason: "rules violation" });
+    await api.moderation.removePost(contextFor(mod1), {
+      postId: postRow.id,
+      reason: "rules violation",
+    });
     const removal = await latestAction("post_removed", "post", postRow.id);
     const token = await appealLink(removal!.id, author.id);
 
     // Signed-out: the email link opens the appeal with no session at all.
-    const opened = await api.moderation.appealOpen(anonContext, { token, reason: "I disagree with this removal" });
+    const opened = await api.moderation.appealOpen(anonContext, {
+      token,
+      reason: "I disagree with this removal",
+    });
     expect(opened.appealId).toMatch(/^[0-9a-f-]{36}$/);
     expect(opened.status).toBe("open");
     const [appealRow] = await anonContext.db
@@ -1953,12 +2185,19 @@ describe("appeal flow", () => {
 
     // The actor of the original action cannot review their own work.
     await expect(
-      api.moderation.appealReview(contextFor(mod1), { appealId: opened.appealId, outcome: "overturned" }),
+      api.moderation.appealReview(contextFor(mod1), {
+        appealId: opened.appealId,
+        outcome: "overturned",
+      }),
     ).rejects.toMatchObject({ code: "FORBIDDEN", message: "You can't review your own action." });
 
     // A different moderator overturns: the post comes back, the inverse and
     // the resolution are both logged.
-    const reviewed = await api.moderation.appealReview(contextFor(mod2), { appealId: opened.appealId, outcome: "overturned", note: "no rule broken" });
+    const reviewed = await api.moderation.appealReview(contextFor(mod2), {
+      appealId: opened.appealId,
+      outcome: "overturned",
+      note: "no rule broken",
+    });
     expect(reviewed).toEqual({ appealId: opened.appealId, status: "overturned" });
     const [restored] = await anonContext.db
       .select({ removedAt: post.removedAt })
@@ -1978,7 +2217,10 @@ describe("appeal flow", () => {
 
     // Reviewing twice is refused.
     await expect(
-      api.moderation.appealReview(contextFor(mod2), { appealId: opened.appealId, outcome: "upheld" }),
+      api.moderation.appealReview(contextFor(mod2), {
+        appealId: opened.appealId,
+        outcome: "upheld",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "This appeal has already been resolved.",
@@ -1989,19 +2231,25 @@ describe("appeal flow", () => {
     const author = await createTestUser();
     const mod = await moderatorUser();
     const postRow = await seedPostContent(author.id, "restore outside appeal review");
-    await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "rules violation" });
+    await api.moderation.removePost(contextFor(mod), {
+      postId: postRow.id,
+      reason: "rules violation",
+    });
     const removal = await latestAction("post_removed", "post", postRow.id);
     const opened = await api.moderation.appealOpen(anonContext, {
-        token: await appealLink(removal!.id, author.id),
-        reason: "This removal should be reversed",
-      });
+      token: await appealLink(removal!.id, author.id),
+      reason: "This removal should be reversed",
+    });
 
     expect(await walkAllQueuePages(contextFor(mod), 1)).toContainEqual({
       targetType: "post",
       targetId: postRow.id,
     });
 
-    await api.moderation.restorePost(contextFor(mod), { postId: postRow.id, note: "restored after another review" });
+    await api.moderation.restorePost(contextFor(mod), {
+      postId: postRow.id,
+      note: "restored after another review",
+    });
 
     const [closed] = await anonContext.db
       .select({
@@ -2030,7 +2278,10 @@ describe("appeal flow", () => {
     const removals: Array<{ actionId: string; postId: string }> = [];
     for (let attempt = 0; attempt < 8; attempt += 1) {
       const postRow = await seedPostContent(author.id, `appeal-open race ${attempt}`);
-      await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "rules violation" });
+      await api.moderation.removePost(contextFor(mod), {
+        postId: postRow.id,
+        reason: "rules violation",
+      });
       const removal = await latestAction("post_removed", "post", postRow.id);
       removals.push({ actionId: removal!.id, postId: postRow.id });
     }
@@ -2039,9 +2290,9 @@ describe("appeal flow", () => {
       removals.map(async ({ actionId, postId }) =>
         Promise.allSettled([
           api.moderation.appealOpen(anonContext, {
-              token: await appealLink(actionId, author.id),
-              reason: "This removal should be reversed",
-            }),
+            token: await appealLink(actionId, author.id),
+            reason: "This removal should be reversed",
+          }),
           api.moderation.restorePost(contextFor(mod), { postId }),
         ]),
       ),
@@ -2071,16 +2322,26 @@ describe("appeal flow", () => {
     const actingMod = await moderatorUser();
     const reviewingMod = await moderatorUser();
     const postRow = await seedPostContent(author.id, "restore race with appeal review");
-    await api.moderation.removePost(contextFor(actingMod), { postId: postRow.id, reason: "rules violation" });
+    await api.moderation.removePost(contextFor(actingMod), {
+      postId: postRow.id,
+      reason: "rules violation",
+    });
     const removal = await latestAction("post_removed", "post", postRow.id);
     const opened = await api.moderation.appealOpen(anonContext, {
-        token: await appealLink(removal!.id, author.id),
-        reason: "This removal should be reversed",
-      });
+      token: await appealLink(removal!.id, author.id),
+      reason: "This removal should be reversed",
+    });
 
     const [manual, review] = await Promise.allSettled([
-      api.moderation.restorePost(contextFor(actingMod), { postId: postRow.id, note: "manual review" }),
-      api.moderation.appealReview(contextFor(reviewingMod), { appealId: opened.appealId, outcome: "overturned", note: "appeal review" }),
+      api.moderation.restorePost(contextFor(actingMod), {
+        postId: postRow.id,
+        note: "manual review",
+      }),
+      api.moderation.appealReview(contextFor(reviewingMod), {
+        appealId: opened.appealId,
+        outcome: "overturned",
+        note: "appeal review",
+      }),
     ]);
 
     expect(manual.status).toBe("fulfilled");
@@ -2119,18 +2380,25 @@ describe("appeal flow", () => {
     const suspendedUser = await createTestUser();
     const bannedUser = await createTestUser();
     const staff = await staffUser();
-    await api.moderation.suspendUser(contextFor(staff), { userId: suspendedUser.id, reason: "temporary spam", durationSeconds: 3600 });
-    await api.moderation.banUser(contextFor(staff), { userId: bannedUser.id, reason: "permanent spam" });
+    await api.moderation.suspendUser(contextFor(staff), {
+      userId: suspendedUser.id,
+      reason: "temporary spam",
+      durationSeconds: 3600,
+    });
+    await api.moderation.banUser(contextFor(staff), {
+      userId: bannedUser.id,
+      reason: "permanent spam",
+    });
     const suspension = await latestAction("user_suspended", "user", suspendedUser.id);
     const ban = await latestAction("user_banned", "user", bannedUser.id);
     const suspensionAppeal = await api.moderation.appealOpen(anonContext, {
-        token: await appealLink(suspension!.id, suspendedUser.id),
-        reason: "The suspension should be reversed",
-      });
+      token: await appealLink(suspension!.id, suspendedUser.id),
+      reason: "The suspension should be reversed",
+    });
     const banAppeal = await api.moderation.appealOpen(anonContext, {
-        token: await appealLink(ban!.id, bannedUser.id),
-        reason: "The ban should be reversed",
-      });
+      token: await appealLink(ban!.id, bannedUser.id),
+      reason: "The ban should be reversed",
+    });
 
     await api.moderation.unbanUser(contextFor(staff), { userId: suspendedUser.id });
     await api.moderation.unbanUser(contextFor(staff), { userId: bannedUser.id });
@@ -2154,12 +2422,15 @@ describe("appeal flow", () => {
   it("a manual role change closes an appeal against the role it supersedes", async () => {
     const userToPromote = await createTestUser();
     const admin = await adminUser();
-    await api.moderation.setRole(contextFor(admin), { userId: userToPromote.id, role: "moderator" });
+    await api.moderation.setRole(contextFor(admin), {
+      userId: userToPromote.id,
+      role: "moderator",
+    });
     const promotion = await latestAction("role_changed", "user", userToPromote.id);
     const opened = await api.moderation.appealOpen(anonContext, {
-        token: await appealLink(promotion!.id, userToPromote.id),
-        reason: "I do not want this role change",
-      });
+      token: await appealLink(promotion!.id, userToPromote.id),
+      reason: "I do not want this role change",
+    });
 
     await api.moderation.setRole(contextFor(admin), { userId: userToPromote.id, role: "user" });
 
@@ -2182,21 +2453,29 @@ describe("appeal flow", () => {
     const reviewingMod = await moderatorUser();
 
     try {
-      await api.moderation.suspendUser(contextFor(actingMod), { userId: victim.id, reason: "first suspension", durationSeconds: 3600 });
+      await api.moderation.suspendUser(contextFor(actingMod), {
+        userId: victim.id,
+        reason: "first suspension",
+        durationSeconds: 3600,
+      });
       const first = await latestAction("user_suspended", "user", victim.id);
       const firstAppeal = await api.moderation.appealOpen(anonContext, {
-          token: await appealLink(first!.id, victim.id),
-          reason: "The first suspension was unfair",
-        });
+        token: await appealLink(first!.id, victim.id),
+        reason: "The first suspension was unfair",
+      });
 
-      await api.moderation.suspendUser(contextFor(actingMod), { userId: victim.id, reason: "second suspension", durationSeconds: 7200 });
+      await api.moderation.suspendUser(contextFor(actingMod), {
+        userId: victim.id,
+        reason: "second suspension",
+        durationSeconds: 7200,
+      });
       const second = await latestAction("user_suspended", "user", victim.id);
       expect(second?.id).not.toBe(first?.id);
 
       const secondAppeal = await api.moderation.appealOpen(anonContext, {
-          token: await appealLink(second!.id, victim.id),
-          reason: "The second suspension was unfair",
-        });
+        token: await appealLink(second!.id, victim.id),
+        reason: "The second suspension was unfair",
+      });
 
       const statuses = await anonContext.db
         .select({ id: appeal.id, status: appeal.status, reviewedBy: appeal.reviewedBy })
@@ -2209,10 +2488,16 @@ describe("appeal flow", () => {
         ]),
       );
 
-      const detail = await api.moderation.case(contextFor(reviewingMod), { targetType: "user", targetId: victim.id });
+      const detail = await api.moderation.case(contextFor(reviewingMod), {
+        targetType: "user",
+        targetId: victim.id,
+      });
       expect(detail.appeals.map(({ id }) => id)).toEqual([secondAppeal.appealId]);
 
-      await api.moderation.appealReview(contextFor(reviewingMod), { appealId: secondAppeal.appealId, outcome: "overturned" });
+      await api.moderation.appealReview(contextFor(reviewingMod), {
+        appealId: secondAppeal.appealId,
+        outcome: "overturned",
+      });
       const [cleared] = await anonContext.db
         .select({ banned: user.banned, banExpires: user.banExpires })
         .from(user)
@@ -2230,16 +2515,26 @@ describe("appeal flow", () => {
     const reviewingMod = await moderatorUser();
 
     try {
-      await api.moderation.suspendUser(contextFor(actingMod), { userId: victim.id, reason: "temporary suspension", durationSeconds: 3600 });
+      await api.moderation.suspendUser(contextFor(actingMod), {
+        userId: victim.id,
+        reason: "temporary suspension",
+        durationSeconds: 3600,
+      });
       const suspension = await latestAction("user_suspended", "user", victim.id);
       const suspensionAppeal = await api.moderation.appealOpen(anonContext, {
-          token: await appealLink(suspension!.id, victim.id),
-          reason: "The suspension was mistaken",
-        });
+        token: await appealLink(suspension!.id, victim.id),
+        reason: "The suspension was mistaken",
+      });
 
-      await api.moderation.banUser(contextFor(actingMod), { userId: victim.id, reason: "permanent violation" });
+      await api.moderation.banUser(contextFor(actingMod), {
+        userId: victim.id,
+        reason: "permanent violation",
+      });
       const ban = await latestAction("user_banned", "user", victim.id);
-      const banAppeal = await api.moderation.appealOpen(anonContext, { token: await appealLink(ban!.id, victim.id), reason: "The permanent ban was mistaken" });
+      const banAppeal = await api.moderation.appealOpen(anonContext, {
+        token: await appealLink(ban!.id, victim.id),
+        reason: "The permanent ban was mistaken",
+      });
 
       const statuses = await anonContext.db
         .select({ id: appeal.id, status: appeal.status })
@@ -2252,11 +2547,17 @@ describe("appeal flow", () => {
         ]),
       );
 
-      const detail = await api.moderation.case(contextFor(reviewingMod), { targetType: "user", targetId: victim.id });
+      const detail = await api.moderation.case(contextFor(reviewingMod), {
+        targetType: "user",
+        targetId: victim.id,
+      });
       expect(detail.appeals).toHaveLength(1);
       expect(detail.appeals[0]?.id).toBe(banAppeal.appealId);
 
-      await api.moderation.appealReview(contextFor(reviewingMod), { appealId: banAppeal.appealId, outcome: "upheld" });
+      await api.moderation.appealReview(contextFor(reviewingMod), {
+        appealId: banAppeal.appealId,
+        outcome: "upheld",
+      });
       const [stillBanned] = await anonContext.db
         .select({ banned: user.banned, banExpires: user.banExpires })
         .from(user)
@@ -2273,18 +2574,30 @@ describe("appeal flow", () => {
     const actingAdmin = await adminUser();
 
     try {
-      await api.moderation.setRole(contextFor(actingAdmin), { userId: victim.id, role: "moderator" });
+      await api.moderation.setRole(contextFor(actingAdmin), {
+        userId: victim.id,
+        role: "moderator",
+      });
       const roleChange = await latestAction("role_changed", "user", victim.id);
       const roleAppeal = await api.moderation.appealOpen(anonContext, {
-          token: await appealLink(roleChange!.id, victim.id),
-          reason: "The role change was mistaken",
-        });
+        token: await appealLink(roleChange!.id, victim.id),
+        reason: "The role change was mistaken",
+      });
 
-      await api.moderation.banUser(contextFor(actingAdmin), { userId: victim.id, reason: "account violation" });
+      await api.moderation.banUser(contextFor(actingAdmin), {
+        userId: victim.id,
+        reason: "account violation",
+      });
       const ban = await latestAction("user_banned", "user", victim.id);
-      const banAppeal = await api.moderation.appealOpen(anonContext, { token: await appealLink(ban!.id, victim.id), reason: "The ban was mistaken" });
+      const banAppeal = await api.moderation.appealOpen(anonContext, {
+        token: await appealLink(ban!.id, victim.id),
+        reason: "The ban was mistaken",
+      });
 
-      const detail = await api.moderation.case(contextFor(actingAdmin), { targetType: "user", targetId: victim.id });
+      const detail = await api.moderation.case(contextFor(actingAdmin), {
+        targetType: "user",
+        targetId: victim.id,
+      });
       expect(detail.appeals.map(({ id }) => id)).toEqual([banAppeal.appealId, roleAppeal.appealId]);
     } finally {
       await clearQueueFixtures();
@@ -2306,9 +2619,9 @@ describe("appeal flow", () => {
       });
       const first = await latestAction("user_suspended", "user", victim.id);
       const opened = await api.moderation.appealOpen(anonContext, {
-          token: await appealLink(first!.id, victim.id),
-          reason: "The first suspension was unfair",
-        });
+        token: await appealLink(first!.id, victim.id),
+        reason: "The first suspension was unfair",
+      });
 
       // The raw effect models an older caller that bypasses the wrapper. The
       // review guard must still refuse both outcomes rather than resolving an
@@ -2323,7 +2636,10 @@ describe("appeal flow", () => {
 
       for (const outcome of ["upheld", "overturned"] as const) {
         await expect(
-          api.moderation.appealReview(contextFor(reviewingMod), { appealId: opened.appealId, outcome }),
+          api.moderation.appealReview(contextFor(reviewingMod), {
+            appealId: opened.appealId,
+            outcome,
+          }),
         ).rejects.toMatchObject({
           code: "BAD_REQUEST",
           message: "A newer moderation action has superseded this one.",
@@ -2345,10 +2661,20 @@ describe("appeal flow", () => {
     const mod1 = await moderatorUser();
     const mod2 = await moderatorUser();
     const postRow = await seedPostContent(author.id, "uphold me");
-    await api.moderation.removePost(contextFor(mod1), { postId: postRow.id, reason: "rules violation" });
+    await api.moderation.removePost(contextFor(mod1), {
+      postId: postRow.id,
+      reason: "rules violation",
+    });
     const removal = await latestAction("post_removed", "post", postRow.id);
-    const opened = await api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "I want it back" });
-    const reviewed = await api.moderation.appealReview(contextFor(mod2), { appealId: opened.appealId, outcome: "upheld", note: "the rule was broken" });
+    const opened = await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(removal!.id, author.id),
+      reason: "I want it back",
+    });
+    const reviewed = await api.moderation.appealReview(contextFor(mod2), {
+      appealId: opened.appealId,
+      outcome: "upheld",
+      note: "the rule was broken",
+    });
     expect(reviewed).toEqual({ appealId: opened.appealId, status: "upheld" });
 
     const [stillRemoved] = await anonContext.db
@@ -2371,13 +2697,16 @@ describe("appeal flow", () => {
 
     await expect(
       api.moderation.appealOpen(anonContext, {
-          token: "x".repeat(APPEAL_TOKEN_MAX_LENGTH + 1),
-          reason: "This token is too large",
-        }),
+        token: "x".repeat(APPEAL_TOKEN_MAX_LENGTH + 1),
+        reason: "This token is too large",
+      }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
     await expect(
-      api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, stranger.id), reason: "This link is not for me" }),
+      api.moderation.appealOpen(anonContext, {
+        token: await appealLink(removal!.id, stranger.id),
+        reason: "This link is not for me",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "This appeal link is no longer valid.",
@@ -2394,7 +2723,10 @@ describe("appeal flow", () => {
     });
 
     await expect(
-      api.moderation.appealOpen(anonContext, { token: "garbage-not-a-token", reason: "This link is nonsense" }),
+      api.moderation.appealOpen(anonContext, {
+        token: "garbage-not-a-token",
+        reason: "This link is nonsense",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "This appeal link is invalid or has expired.",
@@ -2412,12 +2744,18 @@ describe("appeal flow", () => {
 
     // post_restored is not an appealable action.
     await expect(
-      api.moderation.appealOpen(anonContext, { token: await appealLink(restoreAction!.id, author.id), reason: "Restore this restore" }),
+      api.moderation.appealOpen(anonContext, {
+        token: await appealLink(restoreAction!.id, author.id),
+        reason: "Restore this restore",
+      }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "This action can't be appealed." });
 
     // The removal was already undone — nothing left to contest.
     await expect(
-      api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "The removal was wrong" }),
+      api.moderation.appealOpen(anonContext, {
+        token: await appealLink(removal!.id, author.id),
+        reason: "The removal was wrong",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "There's nothing to appeal anymore — this action was already undone.",
@@ -2431,10 +2769,16 @@ describe("appeal flow", () => {
     await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "spam" });
     const removal = await latestAction("post_removed", "post", postRow.id);
 
-    await api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "First appeal" });
+    await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(removal!.id, author.id),
+      reason: "First appeal",
+    });
     // A fresh link for the same action still collides on the open appeal.
     await expect(
-      api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "Second appeal" }),
+      api.moderation.appealOpen(anonContext, {
+        token: await appealLink(removal!.id, author.id),
+        reason: "Second appeal",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "There's already an open appeal for this action.",
@@ -2452,14 +2796,23 @@ describe("appeal flow", () => {
     await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "spam" });
     const removal = await latestAction("post_removed", "post", postRow.id);
 
-    const opened = await api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "This removal is unfair" });
-    await api.moderation.appealReview(contextFor(mod2), { appealId: opened.appealId, outcome: "upheld" });
+    const opened = await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(removal!.id, author.id),
+      reason: "This removal is unfair",
+    });
+    await api.moderation.appealReview(contextFor(mod2), {
+      appealId: opened.appealId,
+      outcome: "upheld",
+    });
 
     // The action is still current (upheld), so a second appeal would
     // otherwise be meaningful — but the review is final by design: the
     // schema comment and the resolution email both promise it.
     await expect(
-      api.moderation.appealOpen(anonContext, { token: await appealLink(removal!.id, author.id), reason: "Appealing again anyway" }),
+      api.moderation.appealOpen(anonContext, {
+        token: await appealLink(removal!.id, author.id),
+        reason: "Appealing again anyway",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "This action has already been appealed, and the review is final.",
@@ -2474,9 +2827,15 @@ describe("appeal flow", () => {
     const mod2 = await moderatorUser();
     const postRow = await seedPostContent(author.id, "superseded removal");
 
-    await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "first offense" });
+    await api.moderation.removePost(contextFor(mod), {
+      postId: postRow.id,
+      reason: "first offense",
+    });
     const removal1 = await latestAction("post_removed", "post", postRow.id);
-    const opened = await api.moderation.appealOpen(anonContext, { token: await appealLink(removal1!.id, author.id), reason: "The first removal was unfair" });
+    const opened = await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(removal1!.id, author.id),
+      reason: "The first removal was unfair",
+    });
 
     // Use raw effects as fixtures so this test can isolate the latest-action
     // gate. The public wrappers now close the old appeal as superseded, which
@@ -2494,7 +2853,10 @@ describe("appeal flow", () => {
     });
 
     await expect(
-      api.moderation.appealReview(contextFor(mod2), { appealId: opened.appealId, outcome: "overturned" }),
+      api.moderation.appealReview(contextFor(mod2), {
+        appealId: opened.appealId,
+        outcome: "overturned",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "A newer moderation action has superseded this one.",
@@ -2509,7 +2871,10 @@ describe("appeal flow", () => {
 
     // A fresh link for the superseded action can't open a new appeal either.
     await expect(
-      api.moderation.appealOpen(anonContext, { token: await appealLink(removal1!.id, author.id), reason: "Appealing the old removal" }),
+      api.moderation.appealOpen(anonContext, {
+        token: await appealLink(removal1!.id, author.id),
+        reason: "Appealing the old removal",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "A newer moderation action has superseded this one.",
@@ -2528,17 +2893,26 @@ describe("appeal flow", () => {
     await api.moderation.setRole(contextFor(admin), { userId: victim.id, role: "moderator" });
     const demotion = await latestAction("role_changed", "user", victim.id);
 
-    const opened = await api.moderation.appealOpen(anonContext, { token: await appealLink(demotion!.id, victim.id), reason: "I should keep my rank" });
+    const opened = await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(demotion!.id, victim.id),
+      reason: "I should keep my rank",
+    });
 
     // A moderator reviewer cannot overturn — that would re-grant staff, a
     // state they could never have imposed (issue #38 review).
     await expect(
-      api.moderation.appealReview(contextFor(mod), { appealId: opened.appealId, outcome: "overturned" }),
+      api.moderation.appealReview(contextFor(mod), {
+        appealId: opened.appealId,
+        outcome: "overturned",
+      }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
     // An admin (not the original actor) can: the restore is another role
     // change, logged with the full swing.
-    await api.moderation.appealReview(contextFor(otherAdmin), { appealId: opened.appealId, outcome: "overturned" });
+    await api.moderation.appealReview(contextFor(otherAdmin), {
+      appealId: opened.appealId,
+      outcome: "overturned",
+    });
     const [row] = await anonContext.db
       .select({ role: user.role })
       .from(user)
@@ -2553,18 +2927,27 @@ describe("appeal flow", () => {
     const postRow = await seedPostContent(author.id, "stub appeal");
     await api.moderation.removePost(contextFor(mod), { postId: postRow.id, reason: "spam" });
 
-    const opened = await api.moderation.appealOpen(contextFor(author), { postId: postRow.id, reason: "Appealing from the stub" });
+    const opened = await api.moderation.appealOpen(contextFor(author), {
+      postId: postRow.id,
+      reason: "Appealing from the stub",
+    });
     expect(opened.appealId).toMatch(/^[0-9a-f-]{36}$/);
     expect(opened.status).toBe("open");
 
     await expect(
-      api.moderation.appealOpen(contextFor(stranger), { postId: postRow.id, reason: "Not my post to appeal" }),
+      api.moderation.appealOpen(contextFor(stranger), {
+        postId: postRow.id,
+        reason: "Not my post to appeal",
+      }),
     ).rejects.toMatchObject({ code: "FORBIDDEN", message: "You can only appeal your own posts." });
 
     // A post with no removal record has nothing to appeal.
     const neverRemoved = await seedPostContent(author.id, "never removed");
     await expect(
-      api.moderation.appealOpen(contextFor(author), { postId: neverRemoved.id, reason: "Nothing happened here" }),
+      api.moderation.appealOpen(contextFor(author), {
+        postId: neverRemoved.id,
+        reason: "Nothing happened here",
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: "This post has no removal to appeal." });
 
     // Signed out, the stub path has no session to authenticate with.
@@ -2585,10 +2968,10 @@ describe("appeal flow", () => {
     });
     await expect(
       api.moderation.appealOpen(anonContext, {
-          token: "whatever",
-          postId: randomUUID(),
-          reason: "Both identifiers at once",
-        }),
+        token: "whatever",
+        postId: randomUUID(),
+        reason: "Both identifiers at once",
+      }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: "Provide either an appeal link or the removed post.",
@@ -2612,11 +2995,21 @@ describe("appeal flow", () => {
     const victim = await createPasswordTestUser();
     const mod1 = await moderatorUser();
     const mod2 = await moderatorUser();
-    await api.moderation.suspendUser(contextFor(mod1), { userId: victim.id, reason: "spam", durationSeconds: 3600 });
+    await api.moderation.suspendUser(contextFor(mod1), {
+      userId: victim.id,
+      reason: "spam",
+      durationSeconds: 3600,
+    });
     const suspension = await latestAction("user_suspended", "user", victim.id);
 
-    const opened = await api.moderation.appealOpen(anonContext, { token: await appealLink(suspension!.id, victim.id), reason: "I was not spamming" });
-    await api.moderation.appealReview(contextFor(mod2), { appealId: opened.appealId, outcome: "overturned" });
+    const opened = await api.moderation.appealOpen(anonContext, {
+      token: await appealLink(suspension!.id, victim.id),
+      reason: "I was not spamming",
+    });
+    await api.moderation.appealReview(contextFor(mod2), {
+      appealId: opened.appealId,
+      outcome: "overturned",
+    });
 
     const [cleared] = await anonContext.db
       .select({ banned: user.banned, banExpires: user.banExpires, banReason: user.banReason })
@@ -2647,7 +3040,10 @@ describe("appeal flow", () => {
     let refused: Error | null = null;
     for (let i = 0; i < RATE_LIMITS.report.limit + 1; i++) {
       try {
-        await api.moderation.appealOpen(contextFor(author), { postId: postRow.id, reason: "Appeal budget fodder" });
+        await api.moderation.appealOpen(contextFor(author), {
+          postId: postRow.id,
+          reason: "Appeal budget fodder",
+        });
       } catch (error) {
         if (!(error instanceof Error)) {
           throw new Error("expected an Error instance", { cause: error });
@@ -2759,7 +3155,10 @@ describe("actor versus subject", () => {
       const s2 = await staffUser();
       const postRow = await seedPostContent(author.id, "removed moderator post");
       await removeAs(s1, postRow.id);
-      const opened = await api.moderation.appealOpen(contextFor(author), { postId: postRow.id, reason: "Appealing my own post" });
+      const opened = await api.moderation.appealOpen(contextFor(author), {
+        postId: postRow.id,
+        reason: "Appealing my own post",
+      });
 
       await expect(reviewAs(author, opened.appealId, "overturned")).rejects.toMatchObject({
         code: "FORBIDDEN",
@@ -2784,9 +3183,16 @@ describe("actor versus subject", () => {
       const mod = await moderatorUser();
       const victim = await staffUser();
 
-      await api.moderation.suspendUser(contextFor(admin), { userId: victim.id, reason: "spam", durationSeconds: 3600 });
+      await api.moderation.suspendUser(contextFor(admin), {
+        userId: victim.id,
+        reason: "spam",
+        durationSeconds: 3600,
+      });
       const suspension = await latestAction("user_suspended", "user", victim.id);
-      const opened = await api.moderation.appealOpen(anonContext, { token: await appealLink(suspension!.id, victim.id), reason: "Unfair suspension" });
+      const opened = await api.moderation.appealOpen(anonContext, {
+        token: await appealLink(suspension!.id, victim.id),
+        reason: "Unfair suspension",
+      });
 
       await expect(reviewAs(mod, opened.appealId, "upheld")).rejects.toMatchObject({
         code: "FORBIDDEN",
@@ -2822,9 +3228,9 @@ describe("actor versus subject", () => {
         { targetType: "post", targetId: subjectPost.id },
       ] as const;
       for (const target of targets) {
-        await expect(
-          api.moderation.case(contextFor(subject), target),
-        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(api.moderation.case(contextFor(subject), target)).rejects.toMatchObject({
+          code: "FORBIDDEN",
+        });
         await expect(
           api.moderation.resolve(contextFor(subject), { ...target, outcome: "dismissed" }),
         ).rejects.toMatchObject({

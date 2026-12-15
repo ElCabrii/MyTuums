@@ -40,8 +40,7 @@ it("rolls back snapshot creation and the global sweep if the viewer's trim fails
       seeds.slice(offset, offset + 50).map((row) => db.insert(feedRankSnapshot).values(row)),
     );
   }
-  const build = () =>
-    api.post.list(contextFor(viewer), { feed: "global", ranked: true });
+  const build = () => api.post.list(contextFor(viewer), { feed: "global", ranked: true });
   // Abort after the batch has inserted its snapshot and swept other viewers.
   const undo = await failWrites("delete on feed_rank_snapshot");
   try {
@@ -107,7 +106,12 @@ it.each([
       .update(post)
       .set({ content: "The filter no longer matches" })
       .where(eq(post.authorId, author.id));
-    const resumed = await api.post.list(context, { feed: "discover", ranked: true, q: query, snapshotId: first.ranking?.snapshotId });
+    const resumed = await api.post.list(context, {
+      feed: "discover",
+      ranked: true,
+      q: query,
+      snapshotId: first.ranking?.snapshotId,
+    });
     expect(resumed.items).toEqual([]);
     expect(resumed.ranking?.suggestions).toEqual([]);
   },

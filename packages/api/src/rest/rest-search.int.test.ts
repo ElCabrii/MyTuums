@@ -1,5 +1,4 @@
 import { post, user, userBlock } from "@my-tuums/db/schema";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -16,7 +15,7 @@ import {
   type TestUser,
 } from "../testing/harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
-import { appRouter } from "../router.js";
+import { api } from "../testing/api.js";
 import { searchPosts, searchTypeahead, searchUsers } from "../search.js";
 import { upsertGames, type StagedGameRow } from "../games-sync.js";
 import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
@@ -394,7 +393,7 @@ describe("NUL input and rate limiting", () => {
 
     // The read tier is a different namespace: a search abuser must not be
     // able to take the feeds down with them.
-    const list = await call(appRouter.post.list, {}, { context: contextFor(member, rateLimiter) });
+    const list = await api.post.list(contextFor(member, rateLimiter));
     expect(list.items).toBeDefined();
   });
 });

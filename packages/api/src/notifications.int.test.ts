@@ -97,7 +97,10 @@ describe("notification writes (issue #259)", () => {
     const replier = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const reply = await api.post.create(contextFor(replier), { content: "a reply", parentId: target.id });
+    const reply = await api.post.create(contextFor(replier), {
+      content: "a reply",
+      parentId: target.id,
+    });
     // A reply is not idempotent input, but one create is one notification.
     await api.post.create(contextFor(author), { content: "my own thread", parentId: target.id });
 
@@ -183,9 +186,15 @@ describe("notification writes (issue #259)", () => {
     const quoter = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
-    const quote = await api.post.create(contextFor(quoter), { content: "a quote", quotedPostId: target.id });
+    const quote = await api.post.create(contextFor(quoter), {
+      content: "a quote",
+      quotedPostId: target.id,
+    });
     // Quoting your own post is allowed by the same rule a self-reply is.
-    await api.post.create(contextFor(author), { content: "my own words back", quotedPostId: target.id });
+    await api.post.create(contextFor(author), {
+      content: "my own words back",
+      quotedPostId: target.id,
+    });
 
     const page = await listFor(author);
     expect(page.items).toHaveLength(1);
@@ -273,7 +282,10 @@ describe("notification writes (issue #259)", () => {
     const moderator = await moderatorUser();
     const [target] = await seedPosts(author.id, 1);
 
-    await api.moderation.removePost(contextFor(moderator), { postId: target.id, reason: "rule break" });
+    await api.moderation.removePost(contextFor(moderator), {
+      postId: target.id,
+      reason: "rule break",
+    });
 
     const page = await listFor(author);
     expect(page.items).toHaveLength(1);
@@ -305,9 +317,9 @@ describe("notification writes (issue #259)", () => {
     // hides the author from them, so the cause itself is refused.
     await api.moderation.block(contextFor(author), { userId: liker.id });
     const [second] = await seedPosts(author.id, 1);
-    await expect(
-      api.post.like(contextFor(liker), { postId: second.id }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.like(contextFor(liker), { postId: second.id })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
 
     // Surfacing: the pre-block notice no longer renders for the recipient,
     // and the badge cannot show a number the page would not clear.
@@ -353,7 +365,10 @@ describe("notification writes (issue #259)", () => {
     const [target] = await seedPosts(author.id, 1);
 
     await api.post.like(contextFor(liker), { postId: target.id });
-    const reply = await api.post.create(contextFor(liker), { content: "a reply", parentId: target.id });
+    const reply = await api.post.create(contextFor(liker), {
+      content: "a reply",
+      parentId: target.id,
+    });
     expect((await listFor(author)).items).toHaveLength(2);
 
     // The author deletes the liked post: its like notification goes with it.
@@ -465,7 +480,10 @@ describe("notification reads (issue #259)", () => {
     const [target] = await seedPosts(author.id, 1);
 
     await api.post.like(contextFor(liker), { postId: target.id });
-    await api.moderation.removePost(contextFor(moderator), { postId: target.id, reason: "rule break" });
+    await api.moderation.removePost(contextFor(moderator), {
+      postId: target.id,
+      reason: "rule break",
+    });
 
     // The removal notice joins the like row on the page; the like row itself
     // still surfaces (removal is not deletion) but its preview reads empty —

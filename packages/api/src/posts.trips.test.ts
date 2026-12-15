@@ -89,8 +89,7 @@ it("reports the trips for every post call on both implementations", async () => 
   try {
     await pair(
       "create text",
-      () =>
-        api.post.create({ ...contextFor(author), db: d1Db }, { content: "trip create text" }),
+      () => api.post.create({ ...contextFor(author), db: d1Db }, { content: "trip create text" }),
       () =>
         publishPost(pgCounter.db, {
           postId: randomUUID(),
@@ -106,7 +105,10 @@ it("reports the trips for every post call on both implementations", async () => 
     await pair(
       "reply",
       () =>
-        api.post.create({ ...contextFor(author), db: d1Db }, { content: "trip reply", parentId: ids.root }),
+        api.post.create(
+          { ...contextFor(author), db: d1Db },
+          { content: "trip reply", parentId: ids.root },
+        ),
       () =>
         publishPost(pgCounter.db, {
           postId: randomUUID(),
@@ -121,29 +123,25 @@ it("reports the trips for every post call on both implementations", async () => 
 
     await pair(
       "like",
-      () =>
-        api.post.like({ ...contextFor(author), db: d1Db }, { postId: ids.target }),
+      () => api.post.like({ ...contextFor(author), db: d1Db }, { postId: ids.target }),
       () => addPostReaction(pgCounter.db, { postId: ids.target, actorId: author.id, kind: "like" }),
     );
 
     await pair(
       "thread",
-      () =>
-        api.post.thread({ ...contextFor(author), db: d1Db }, { postId: ids.reply3 }),
+      () => api.post.thread({ ...contextFor(author), db: d1Db }, { postId: ids.reply3 }),
       () => getThread(pgCounter.db, { postId: ids.reply3, viewerId: author.id }),
     );
 
     await pair(
       "list global",
-      () =>
-        api.post.list({ ...contextFor(author), db: d1Db }, { feed: "global", limit: 20 }),
+      () => api.post.list({ ...contextFor(author), db: d1Db }, { feed: "global", limit: 20 }),
       () => listPosts(pgCounter.db, { feed: "global", limit: 20, viewerId: author.id }),
     );
 
     await pair(
       "list bookmarks",
-      () =>
-        api.post.list({ ...contextFor(author), db: d1Db }, { feed: "bookmarks", limit: 20 }),
+      () => api.post.list({ ...contextFor(author), db: d1Db }, { feed: "bookmarks", limit: 20 }),
       () => listPosts(pgCounter.db, { feed: "bookmarks", limit: 20, viewerId: author.id }),
     );
 

@@ -23,9 +23,9 @@ afterAll(async () => {
 describe("post.like / post.unlike", () => {
   it("liking an unknown post is NOT_FOUND", async () => {
     const liker = await createTestUser();
-    await expect(
-      api.post.like(contextFor(liker), { postId: randomUUID() }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.like(contextFor(liker), { postId: randomUUID() })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 
   it("liking twice is idempotent — the (post_id, user_id) primary key IS the rule; onConflictDoNothing is just the mechanism that avoids erroring on the duplicate", async () => {

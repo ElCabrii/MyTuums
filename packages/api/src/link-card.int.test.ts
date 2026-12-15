@@ -206,7 +206,10 @@ describe("post.linkCard", () => {
     const target = url("/anon-miss");
     const objectsBefore = testStorageObjects.size;
 
-    const result = await api.post.linkCard({ ...anonContext, linkTransport: transport }, { url: target });
+    const result = await api.post.linkCard(
+      { ...anonContext, linkTransport: transport },
+      { url: target },
+    );
 
     expect(result).toEqual({ card: null });
     expect(transport.htmlRequests).toBe(0);
@@ -219,10 +222,16 @@ describe("post.linkCard", () => {
     const user = await createTestUser();
     const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
     const target = url("/anon-hit");
-    const member = await api.post.linkCard({ ...contextFor(user), linkTransport: transport }, { url: target });
+    const member = await api.post.linkCard(
+      { ...contextFor(user), linkTransport: transport },
+      { url: target },
+    );
     expect(member.card).not.toBeNull();
 
-    const anonymous = await api.post.linkCard({ ...anonContext, linkTransport: transport }, { url: target });
+    const anonymous = await api.post.linkCard(
+      { ...anonContext, linkTransport: transport },
+      { url: target },
+    );
 
     expect(anonymous).toEqual(member);
     expect(transport.htmlRequests).toBe(1);
@@ -232,14 +241,20 @@ describe("post.linkCard", () => {
     const user = await createTestUser();
     const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
     const target = url("/anon-stale");
-    const member = await api.post.linkCard({ ...contextFor(user), linkTransport: transport }, { url: target });
+    const member = await api.post.linkCard(
+      { ...contextFor(user), linkTransport: transport },
+      { url: target },
+    );
     expect(member.card).not.toBeNull();
     await db
       .update(linkCard)
       .set({ fetchedAt: new Date(0) })
       .where(eq(linkCard.url, target));
 
-    const anonymous = await api.post.linkCard({ ...anonContext, linkTransport: transport }, { url: target });
+    const anonymous = await api.post.linkCard(
+      { ...anonContext, linkTransport: transport },
+      { url: target },
+    );
 
     expect(anonymous).toEqual(member);
     expect(transport.htmlRequests).toBe(1);
@@ -525,7 +540,9 @@ describe("post.linkCard", () => {
         <meta property="og:title" content="A very good article">
       </head></html>`;
     const withoutImage = scriptedTransport({ html: () => bare });
-    const second = await api.post.linkCard(contextWithTransport(user, withoutImage), { url: pageUrl });
+    const second = await api.post.linkCard(contextWithTransport(user, withoutImage), {
+      url: pageUrl,
+    });
     expect(second.card?.imageUrl).toBeNull();
     expect(firstKey && testStorageObjects.has(firstKey)).toBe(false);
   });
@@ -563,16 +580,23 @@ describe("moderation.purgeLinkCard", () => {
     const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
 
     const pageUrl = url("/purge");
-    const seeded = await api.post.linkCard(contextWithTransport(viewer, transport), { url: pageUrl });
+    const seeded = await api.post.linkCard(contextWithTransport(viewer, transport), {
+      url: pageUrl,
+    });
     expect(seeded.card).not.toBeNull();
     const imageKey = seeded.card?.imageUrl?.replace("/media/", "");
     expect(imageKey && testStorageObjects.has(imageKey)).toBe(true);
 
-    const purged = await api.moderation.purgeLinkCard(contextWithTransport(moderator, transport), { url: pageUrl, reason: "phishing preview" });
+    const purged = await api.moderation.purgeLinkCard(contextWithTransport(moderator, transport), {
+      url: pageUrl,
+      reason: "phishing preview",
+    });
     expect(purged).toEqual({ url: pageUrl, purged: true });
 
     // Every post sharing the URL loses the preview…
-    const after = await api.post.linkCard(contextWithTransport(viewer, transport), { url: pageUrl });
+    const after = await api.post.linkCard(contextWithTransport(viewer, transport), {
+      url: pageUrl,
+    });
     expect(after.card).toBeNull();
 
     // …the stored image object is gone…
@@ -593,7 +617,9 @@ describe("moderation.purgeLinkCard", () => {
       .update(linkCard)
       .set({ fetchedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) })
       .where(eq(linkCard.url, pageUrl));
-    const refetchAttempt = await api.post.linkCard(contextWithTransport(viewer, transport), { url: pageUrl });
+    const refetchAttempt = await api.post.linkCard(contextWithTransport(viewer, transport), {
+      url: pageUrl,
+    });
     expect(refetchAttempt.card).toBeNull();
     expect(transport.htmlRequests).toBe(1);
   });
@@ -603,11 +629,17 @@ describe("moderation.purgeLinkCard", () => {
     const moderator = await moderatorUser();
 
     await expect(
-      api.moderation.purgeLinkCard(contextFor(user), { url: url("/unpurged"), reason: "no card to purge" }),
+      api.moderation.purgeLinkCard(contextFor(user), {
+        url: url("/unpurged"),
+        reason: "no card to purge",
+      }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
     await expect(
-      api.moderation.purgeLinkCard(contextFor(moderator), { url: url("/unpurged"), reason: "no card to purge" }),
+      api.moderation.purgeLinkCard(contextFor(moderator), {
+        url: url("/unpurged"),
+        reason: "no card to purge",
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });

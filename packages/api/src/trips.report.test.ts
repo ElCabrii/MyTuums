@@ -174,20 +174,21 @@ it("reports statements per request on Postgres", async () => {
     );
     await pair(
       "home feed page 1",
-      () =>
-        api.post.list({ ...contextFor(viewer), db: d1Db }, { feed: "global", limit: 20 }),
+      () => api.post.list({ ...contextFor(viewer), db: d1Db }, { feed: "global", limit: 20 }),
       () => listPosts(pgCounter.db, { feed: "global", limit: 20, viewerId: viewer.id }),
     );
     await pair(
       "thread",
-      () =>
-        api.post.thread({ ...contextFor(viewer), db: d1Db }, { postId: rootId }),
+      () => api.post.thread({ ...contextFor(viewer), db: d1Db }, { postId: rootId }),
       () => getThread(pgCounter.db, { postId: rootId, viewerId: viewer.id }),
     );
     await pair(
       "send message",
       () =>
-        api.message.send({ ...contextFor(author), db: d1Db }, { recipientId: viewer.id, body: "trip message" }),
+        api.message.send(
+          { ...contextFor(author), db: d1Db },
+          { recipientId: viewer.id, body: "trip message" },
+        ),
       () =>
         sendMessage(pgCounter.db, {
           senderId: author.id,
@@ -197,8 +198,7 @@ it("reports statements per request on Postgres", async () => {
     );
     await pair(
       "like",
-      () =>
-        api.post.like({ ...contextFor(viewer), db: d1Db }, { postId: targetId }),
+      () => api.post.like({ ...contextFor(viewer), db: d1Db }, { postId: targetId }),
       () => addPostReaction(pgCounter.db, { postId: targetId, actorId: viewer.id, kind: "like" }),
     );
     await pair(

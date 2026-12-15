@@ -119,9 +119,9 @@ describe("post.repost / post.unrepost", () => {
 
     await api.moderation.block(contextFor(author), { userId: viewer.id });
 
-    await expect(
-      api.post.repost(contextFor(viewer), { postId: target.id }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.repost(contextFor(viewer), { postId: target.id })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 });
 
@@ -149,9 +149,9 @@ describe("reposts in feeds", () => {
     expect(first.items).toMatchObject([{ id: original.id, repostedBy: { id: owner.id } }]);
     expect(first.nextCursor).toEqual(expect.any(String));
     const second = await api.post.list(contextFor(viewer), {
-        ...input,
-        cursor: first.nextCursor!,
-      });
+      ...input,
+      cursor: first.nextCursor!,
+    });
     expect(second.items).toMatchObject([{ id: quote.id, repostedBy: null }]);
     expect(second.nextCursor).toBeNull();
 
@@ -373,7 +373,10 @@ describe("reposts in feeds", () => {
     const repostedAt = new Date(base + 20_000);
     await seedRepost(original.id, reposter.id, repostedAt);
 
-    const reposterFeed = await api.post.list(contextFor(viewer), { authorId: reposter.id, includeReposts: true });
+    const reposterFeed = await api.post.list(contextFor(viewer), {
+      authorId: reposter.id,
+      includeReposts: true,
+    });
 
     // The profile feed is scoped to the reposter, so it holds exactly their
     // two events: the repost above their own authored post.
@@ -388,7 +391,10 @@ describe("reposts in feeds", () => {
     // The ORIGINAL author's profile shows the post once as their own event —
     // a profile carries the events its owner caused, never other people's
     // amplifications of the owner's posts.
-    const authorFeed = await api.post.list(contextFor(viewer), { authorId: author.id, includeReposts: true });
+    const authorFeed = await api.post.list(contextFor(viewer), {
+      authorId: author.id,
+      includeReposts: true,
+    });
     const theirs = authorFeed.items.filter((i) => i.id === original.id);
     expect(theirs).toHaveLength(1);
     expect(theirs.every((i) => i.repostedBy === null)).toBe(true);
@@ -400,7 +406,11 @@ describe("reposts in feeds", () => {
     const [original] = await seedPosts(author.id, 1);
     await seedRepost(original.id, reposter.id, new Date());
 
-    const feed = await api.post.list(contextFor(reposter), { authorId: reposter.id, kind: "replies", includeReposts: true });
+    const feed = await api.post.list(contextFor(reposter), {
+      authorId: reposter.id,
+      kind: "replies",
+      includeReposts: true,
+    });
 
     expect(feed.items).toHaveLength(0);
   });
@@ -413,7 +423,10 @@ describe("quote posts", () => {
     const viewer = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
 
-    const created = await api.post.create(contextFor(quoter), { content: "look at this", quotedPostId: original.id });
+    const created = await api.post.create(contextFor(quoter), {
+      content: "look at this",
+      quotedPostId: original.id,
+    });
     expect(created.quotedPostId).toBe(original.id);
 
     const [feed, thread, search, profile] = await Promise.all([
@@ -437,7 +450,10 @@ describe("quote posts", () => {
     const quoter = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
 
-    const created = await api.post.create(contextFor(quoter), { content: "quote survives", quotedPostId: original.id });
+    const created = await api.post.create(contextFor(quoter), {
+      content: "quote survives",
+      quotedPostId: original.id,
+    });
     await api.post.delete(contextFor(author), { postId: original.id });
 
     const feed = await api.post.list(contextFor(quoter), { authorId: quoter.id });
@@ -454,7 +470,10 @@ describe("quote posts", () => {
     const stranger = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
 
-    const created = await api.post.create(contextFor(quoter), { content: "quoting soon-to-be-removed", quotedPostId: original.id });
+    const created = await api.post.create(contextFor(quoter), {
+      content: "quoting soon-to-be-removed",
+      quotedPostId: original.id,
+    });
     await api.moderation.removePost(contextFor(moderator), { postId: original.id, reason: "spam" });
 
     const [asStranger, asAuthor] = await Promise.all([
@@ -474,7 +493,10 @@ describe("quote posts", () => {
     const quoter = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
 
-    const created = await api.post.create(contextFor(quoter), { content: "quoted someone who then blocked me", quotedPostId: original.id });
+    const created = await api.post.create(contextFor(quoter), {
+      content: "quoted someone who then blocked me",
+      quotedPostId: original.id,
+    });
     await api.moderation.block(contextFor(author), { userId: quoter.id });
 
     const thread = await api.post.thread(contextFor(quoter), { postId: created.id });
@@ -516,10 +538,16 @@ describe("quote posts", () => {
     const quoter = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
 
-    const created = await api.post.create(contextFor(quoter), { content: "the quoting post", quotedPostId: original.id });
+    const created = await api.post.create(contextFor(quoter), {
+      content: "the quoting post",
+      quotedPostId: original.id,
+    });
     await api.moderation.removePost(contextFor(moderator), { postId: original.id, reason: "spam" });
 
-    const target = await api.moderation.case(contextFor(moderator), { targetType: "post", targetId: created.id });
+    const target = await api.moderation.case(contextFor(moderator), {
+      targetType: "post",
+      targetId: created.id,
+    });
 
     expect(target.target.kind).toBe("post");
     if (target.target.kind === "post") {
@@ -538,15 +566,28 @@ describe("quote posts", () => {
     const reporter = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
 
-    const created = await api.post.create(contextFor(quoter), { content: "look what they said", quotedPostId: original.id });
-    await api.moderation.report(contextFor(reporter), { targetType: "post", targetId: created.id, reason: "spam" });
+    const created = await api.post.create(contextFor(quoter), {
+      content: "look what they said",
+      quotedPostId: original.id,
+    });
+    await api.moderation.report(contextFor(reporter), {
+      targetType: "post",
+      targetId: created.id,
+      reason: "spam",
+    });
 
     // The ORIGINAL's author rewrites their post after being quoted. The
     // report snapshot cannot help the moderator here: it captured the
     // quoter's text, not the original's — the original was never reported.
-    await api.post.edit(contextFor(author), { postId: original.id, content: "perfectly innocent wording" });
+    await api.post.edit(contextFor(author), {
+      postId: original.id,
+      content: "perfectly innocent wording",
+    });
 
-    const target = await api.moderation.case(contextFor(moderator), { targetType: "post", targetId: created.id });
+    const target = await api.moderation.case(contextFor(moderator), {
+      targetType: "post",
+      targetId: created.id,
+    });
 
     expect(target.target.kind).toBe("post");
     if (target.target.kind === "post") {
@@ -572,7 +613,10 @@ describe("quote posts", () => {
     const quoter = await createTestUser();
     const [original] = await seedPosts(author.id, 1);
 
-    const created = await api.post.create(contextFor(quoter), { content: "quote of a doomed post", quotedPostId: original.id });
+    const created = await api.post.create(contextFor(quoter), {
+      content: "quote of a doomed post",
+      quotedPostId: original.id,
+    });
 
     // A hard row delete only an account cascade performs in production. Had
     // `quoted_post_id` carried `onDelete: cascade` (like `parent_id`), this

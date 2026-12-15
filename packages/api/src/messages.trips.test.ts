@@ -84,7 +84,10 @@ beforeAll(async () => {
     followingId: alice.id,
     createdAt: new Date(Date.now()),
   });
-  const sent = await api.message.send(contextFor(alice, createRateLimiter()), { recipientId: bob.id, body: "trip" });
+  const sent = await api.message.send(contextFor(alice, createRateLimiter()), {
+    recipientId: bob.id,
+    body: "trip",
+  });
   conversationId = sent.conversationId;
   messageId = sent.id;
   const [conversation] = await db
@@ -141,19 +144,28 @@ it("reports the trips for every message and notification call", async () => {
     await pair(
       "inbox",
       () =>
-        api.message.conversations({ ...contextFor(bob, createRateLimiter()), db: d1Db }, { limit: 20 }),
+        api.message.conversations(
+          { ...contextFor(bob, createRateLimiter()), db: d1Db },
+          { limit: 20 },
+        ),
       () => listConversations(pgCounter.db, { viewerId: bob.id, limit: 20 }),
     );
     await pair(
       "thread",
       () =>
-        api.message.thread({ ...contextFor(bob, createRateLimiter()), db: d1Db }, { conversationId, limit: 20 }),
+        api.message.thread(
+          { ...contextFor(bob, createRateLimiter()), db: d1Db },
+          { conversationId, limit: 20 },
+        ),
       () => getMessageThread(pgCounter.db, { viewerId: bob.id, conversationId, limit: 20 }),
     );
     await pair(
       "send",
       () =>
-        api.message.send({ ...contextFor(alice, createRateLimiter()), db: d1Db }, { recipientId: bob.id, body: "trip again" }),
+        api.message.send(
+          { ...contextFor(alice, createRateLimiter()), db: d1Db },
+          { recipientId: bob.id, body: "trip again" },
+        ),
       () =>
         sendMessage(pgCounter.db, {
           senderId: alice.id,
@@ -164,7 +176,10 @@ it("reports the trips for every message and notification call", async () => {
     await pair(
       "mark read",
       () =>
-        api.message.markRead({ ...contextFor(bob, createRateLimiter()), db: d1Db }, { conversationId, lastSeenMessageId: messageId }),
+        api.message.markRead(
+          { ...contextFor(bob, createRateLimiter()), db: d1Db },
+          { conversationId, lastSeenMessageId: messageId },
+        ),
       () =>
         markMessageRead(pgCounter.db, {
           viewerId: bob.id,
@@ -179,8 +194,7 @@ it("reports the trips for every message and notification call", async () => {
     );
     await pair(
       "message unread count",
-      () =>
-        api.message.unreadCount({ ...contextFor(bob, createRateLimiter()), db: d1Db }),
+      () => api.message.unreadCount({ ...contextFor(bob, createRateLimiter()), db: d1Db }),
       () => messageUnreadCount(pgCounter.db, bob.id),
     );
     await pair(

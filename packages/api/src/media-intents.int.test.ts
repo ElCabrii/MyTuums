@@ -276,20 +276,20 @@ it("the daily inventory keeps every committed media object and deletes only orph
   const recipient = await createTestUser();
   await followUser(recipient.context.db, recipient.id, owner.id);
   await api.message.send(contextFor(owner), {
-      recipientId: recipient.id,
-      body: "photo",
-      images: [new File([png], "a.png", { type: "image/png" })],
-    });
+    recipientId: recipient.id,
+    body: "photo",
+    images: [new File([png], "a.png", { type: "image/png" })],
+  });
   await api.message.send(contextFor(owner), {
-      recipientId: recipient.id,
-      body: "listen",
-      voice: new File(
-        [new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03, 0x04])],
-        "note.webm",
-        { type: "audio/webm" },
-      ),
-      voiceDurationMs: 4200,
-    });
+    recipientId: recipient.id,
+    body: "listen",
+    voice: new File(
+      [new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03, 0x04])],
+      "note.webm",
+      { type: "audio/webm" },
+    ),
+    voiceDurationMs: 4200,
+  });
 
   // 4. A committed link-card image.
   const cardKey = `link-cards/${crypto.randomUUID()}.png`;

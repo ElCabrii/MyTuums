@@ -43,10 +43,10 @@ describe("atomic D1 account moderation", () => {
       .values({ reporterId: reporter.id, targetType: "user", targetId: target.id, reason: "spam" });
     const resolve = () =>
       api.moderation.resolve(contextFor(moderator), {
-          targetType: "user",
-          targetId: target.id,
-          outcome: "dismissed",
-        });
+        targetType: "user",
+        targetId: target.id,
+        outcome: "dismissed",
+      });
     const undoStamp = await failWrites("update on report");
     try {
       await expect(resolve()).rejects.toThrow();

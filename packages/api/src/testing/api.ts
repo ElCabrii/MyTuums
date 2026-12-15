@@ -193,7 +193,7 @@ export const api = {
         ...input,
         viewerId: caller(context).id,
       }),
-    unreadCount: (context: Context, _input: Record<string, never> = {}) =>
+    unreadCount: (context: Context) =>
       messageUnreadCount(context.db, caller(context).id),
     accept: (context: Context, input: { conversationId: string }) =>
       acceptRequestAndPublish(member(context), caller(context).id, input.conversationId),
@@ -233,7 +233,7 @@ export const api = {
       blockUser(context.db, caller(context).id, input.userId),
     unblock: (context: Context, input: { userId: string }) =>
       unblockUser(context.db, caller(context).id, input.userId),
-    listBlocked: (context: Context, _input: Record<string, never> = {}) =>
+    listBlocked: (context: Context) =>
       listBlockedUsers(context.db, caller(context).id),
     removePost: async (context: Context, input: { postId: string; reason: string }) => {
       await removePost(member(context), {
@@ -288,7 +288,7 @@ export const api = {
       await setRole(member(context), { userId: input.userId, ...actor(context), role: input.role });
       return { userId: input.userId, role: input.role };
     },
-    team: (context: Context, _input: Record<string, never> = {}) =>
+    team: (context: Context) =>
       listModerationTeam(context.db, caller(context).id),
     searchUsers: (context: Context, input: { q: string }) =>
       searchModerationUsers(context.db, input.q, caller(context).id),
@@ -342,7 +342,7 @@ export const api = {
       );
       return { videoId: input.videoId };
     },
-    pending: (context: Context, _input: Record<string, never> = {}) =>
+    pending: (context: Context) =>
       videoAction(() => requireVideoUploads(context).pending(caller(context).id)),
   },
 };

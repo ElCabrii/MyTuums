@@ -51,9 +51,7 @@ async function send(context: Context, recipientId: string, body: string) {
 
 /** A send that must fail, asserting its error code in one step. */
 function sendExpectError(context: Context, recipientId: string, body: string, code: string) {
-  return expect(
-    api.message.send(context, { recipientId, body }),
-  ).rejects.toMatchObject({ code });
+  return expect(api.message.send(context, { recipientId, body })).rejects.toMatchObject({ code });
 }
 
 /** A send the HTTP input rules refuse: the 400 and its code, before any service runs. */
@@ -188,7 +186,9 @@ describe("conversation lifecycle", () => {
 
     // The sender was not told: their thread works and further sends succeed.
     await send(contextFor(sender), recipient.id, "second (into the void)");
-    const thread = await api.message.thread(contextFor(sender), { conversationId: sent.conversationId });
+    const thread = await api.message.thread(contextFor(sender), {
+      conversationId: sent.conversationId,
+    });
     expect(thread.items.map((item) => item.body)).toEqual(["second (into the void)", "first"]);
 
     // The decliner sees nothing anywhere: no inbox row, no request, no badge.
@@ -246,7 +246,9 @@ describe("conversation lifecycle", () => {
       .where(eq(conversationParticipant.conversationId, toBob.conversationId));
     expect(participants.map((row) => row.userId).sort()).toEqual([alice.id, bob.id].sort());
 
-    const thread = await api.message.thread(contextFor(alice), { conversationId: toBob.conversationId });
+    const thread = await api.message.thread(contextFor(alice), {
+      conversationId: toBob.conversationId,
+    });
     expect(thread.items.map((item) => item.body).sort()).toEqual(["from alice", "from bob"]);
   });
 });
@@ -277,7 +279,10 @@ describe("unread state and markRead", () => {
     await followUser(recipient.context.db, recipient.id, sender.id);
     const first = await send(contextFor(sender), recipient.id, "seen");
 
-    const marked = await api.message.markRead(contextFor(recipient), { conversationId: first.conversationId, lastSeenMessageId: first.id });
+    const marked = await api.message.markRead(contextFor(recipient), {
+      conversationId: first.conversationId,
+      lastSeenMessageId: first.id,
+    });
     expect(marked.advanced).toBe(true);
 
     // A message arriving after the page was read must stay unread.
@@ -293,8 +298,14 @@ describe("unread state and markRead", () => {
     const first = await send(contextFor(sender), recipient.id, "one");
     const second = await send(contextFor(sender), recipient.id, "two");
 
-    await api.message.markRead(contextFor(recipient), { conversationId: second.conversationId, lastSeenMessageId: second.id });
-    const stale = await api.message.markRead(contextFor(recipient), { conversationId: first.conversationId, lastSeenMessageId: first.id });
+    await api.message.markRead(contextFor(recipient), {
+      conversationId: second.conversationId,
+      lastSeenMessageId: second.id,
+    });
+    const stale = await api.message.markRead(contextFor(recipient), {
+      conversationId: first.conversationId,
+      lastSeenMessageId: first.id,
+    });
     expect(stale.advanced).toBe(false);
     expect(stale.lastReadAt?.getTime()).toBe(second.createdAt.getTime());
 
@@ -310,10 +321,16 @@ describe("unread state and markRead", () => {
     const elsewhere = await send(contextFor(recipient), other.id, "elsewhere");
 
     await expect(
-      api.message.markRead(contextFor(recipient), { conversationId: mine.conversationId, lastSeenMessageId: elsewhere.id }),
+      api.message.markRead(contextFor(recipient), {
+        conversationId: mine.conversationId,
+        lastSeenMessageId: elsewhere.id,
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(
-      api.message.markRead(contextFor(recipient), { conversationId: randomUUID(), lastSeenMessageId: mine.id }),
+      api.message.markRead(contextFor(recipient), {
+        conversationId: randomUUID(),
+        lastSeenMessageId: mine.id,
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -345,7 +362,10 @@ describe("unread state and markRead", () => {
     const sent = await send(contextFor(sender), recipient.id, "read me");
     recordedMessageEvents.length = 0;
 
-    await api.message.markRead(contextFor(recipient), { conversationId: sent.conversationId, lastSeenMessageId: sent.id });
+    await api.message.markRead(contextFor(recipient), {
+      conversationId: sent.conversationId,
+      lastSeenMessageId: sent.id,
+    });
 
     expect(recordedMessageEvents).toEqual([
       { userId: recipient.id, event: { kind: "read", conversationId: sent.conversationId } },
@@ -371,10 +391,15 @@ describe("thread reads and pagination", () => {
     // advances — otherwise re-activating later would tick the badge for
     // messages read here.
     await api.message.hide(contextFor(recipient), { conversationId: sent.conversationId });
-    const hiddenThread = await api.message.thread(contextFor(recipient), { conversationId: sent.conversationId });
+    const hiddenThread = await api.message.thread(contextFor(recipient), {
+      conversationId: sent.conversationId,
+    });
     expect(hiddenThread.hidden).toBe(true);
     expect(hiddenThread.items.map((item) => item.body)).toEqual(["private"]);
-    const marked = await api.message.markRead(contextFor(recipient), { conversationId: sent.conversationId, lastSeenMessageId: sent.id });
+    const marked = await api.message.markRead(contextFor(recipient), {
+      conversationId: sent.conversationId,
+      lastSeenMessageId: sent.id,
+    });
     expect(marked.advanced).toBe(true);
 
     // The hidden side still receives no inbox row and no badge — reading is
@@ -400,7 +425,11 @@ describe("thread reads and pagination", () => {
     let cursor: string | undefined;
     let pages = 0;
     do {
-      const page = await api.message.thread(contextFor(recipient), { conversationId: first.conversationId, cursor, limit: 2 });
+      const page = await api.message.thread(contextFor(recipient), {
+        conversationId: first.conversationId,
+        cursor,
+        limit: 2,
+      });
       seen.push(...page.items.map((item) => item.body ?? ""));
       cursor = page.nextCursor ?? undefined;
       pages += 1;
@@ -438,13 +467,17 @@ describe("thread reads and pagination", () => {
     expect(hidden.hidden).toBe(true);
 
     await send(contextFor(recipient), sender.id, "back");
-    const restored = await api.message.conversationWith(contextFor(recipient), { userId: sender.id });
+    const restored = await api.message.conversationWith(contextFor(recipient), {
+      userId: sender.id,
+    });
     expect(restored.conversationId).toBe(sent.conversationId);
     expect(restored.hidden).toBe(false);
 
     // A block in either direction reads as contactable only one way.
     await api.moderation.block(contextFor(recipient), { userId: sender.id });
-    const blocked = await api.message.conversationWith(contextFor(recipient), { userId: sender.id });
+    const blocked = await api.message.conversationWith(contextFor(recipient), {
+      userId: sender.id,
+    });
     expect(blocked.conversationId).toBeNull();
     expect(blocked.user).toBeNull();
   });
@@ -461,13 +494,17 @@ describe("thread reads and pagination", () => {
     // unrelated row per other conversation in the result, and limit 1 could
     // answer with its null conversation for one of the two pairs.
     const resolvedBob = await api.message.conversationWith(contextFor(viewer), { userId: bob.id });
-    const resolvedCarol = await api.message.conversationWith(contextFor(viewer), { userId: carol.id });
+    const resolvedCarol = await api.message.conversationWith(contextFor(viewer), {
+      userId: carol.id,
+    });
     expect(resolvedBob.conversationId).toBe(withBob.conversationId);
     expect(resolvedCarol.conversationId).toBe(withCarol.conversationId);
 
     // And a third, never-contacted user resolves to no conversation at all.
     const stranger = await createTestUser();
-    const resolvedStranger = await api.message.conversationWith(contextFor(viewer), { userId: stranger.id });
+    const resolvedStranger = await api.message.conversationWith(contextFor(viewer), {
+      userId: stranger.id,
+    });
     expect(resolvedStranger.conversationId).toBeNull();
     expect(resolvedStranger.user?.id).toBe(stranger.id);
   });
@@ -514,7 +551,9 @@ describe("deleteMessage", () => {
     const again = await api.message.deleteMessage(contextFor(sender), { messageId: sent.id });
     expect(again.deletedAt).not.toBeNull();
 
-    const thread = await api.message.thread(contextFor(recipient), { conversationId: sent.conversationId });
+    const thread = await api.message.thread(contextFor(recipient), {
+      conversationId: sent.conversationId,
+    });
     const tombstone = thread.items.find((item) => item.id === sent.id);
     expect(tombstone?.deletedAt).not.toBeNull();
     expect(tombstone?.body).toBeNull();
@@ -600,10 +639,18 @@ describe("reporting messages", () => {
     const sent = await send(contextFor(sender), recipient.id, "private exchange");
 
     await expect(
-      api.moderation.report(contextFor(outsider), { targetType: "message", targetId: sent.id, reason: "harassment" }),
+      api.moderation.report(contextFor(outsider), {
+        targetType: "message",
+        targetId: sent.id,
+        reason: "harassment",
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(
-      api.moderation.report(contextFor(recipient), { targetType: "message", targetId: randomUUID(), reason: "harassment" }),
+      api.moderation.report(contextFor(recipient), {
+        targetType: "message",
+        targetId: randomUUID(),
+        reason: "harassment",
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -614,14 +661,16 @@ describe("reporting messages", () => {
       await send(contextFor(sender), recipient.id, `message ${i}`);
     }
     const thread = await api.message.thread(contextFor(recipient), {
-        conversationId: (
-          await api.message.requests(contextFor(recipient))
-        ).items[0].conversationId,
-        limit: 1,
-      });
+      conversationId: (await api.message.requests(contextFor(recipient))).items[0].conversationId,
+      limit: 1,
+    });
     const reported = thread.items[0]; // message 12
 
-    await api.moderation.report(contextFor(recipient), { targetType: "message", targetId: reported.id, reason: "harassment" });
+    await api.moderation.report(contextFor(recipient), {
+      targetType: "message",
+      targetId: reported.id,
+      reason: "harassment",
+    });
 
     const snapshot = await messageReportSnapshot(contextFor(recipient).db, reported.id);
     expect(snapshot).not.toBeNull();
@@ -644,7 +693,11 @@ describe("reporting messages", () => {
     await api.message.deleteMessage(contextFor(sender), { messageId: sent.id });
     await api.moderation.block(contextFor(recipient), { userId: sender.id });
 
-    await api.moderation.report(contextFor(recipient), { targetType: "message", targetId: sent.id, reason: "harassment" });
+    await api.moderation.report(contextFor(recipient), {
+      targetType: "message",
+      targetId: sent.id,
+      reason: "harassment",
+    });
 
     const snapshot = await messageReportSnapshot(contextFor(recipient).db, sent.id);
     expect(snapshot?.messages.at(-1)?.body).toBe("you'll regret this");
@@ -664,7 +717,11 @@ describe("the moderation view of a message case", () => {
     const victim = await createTestUser();
     const taunt = await send(contextFor(sender), victim.id, "reported words");
 
-    await api.moderation.report(contextFor(victim), { targetType: "message", targetId: taunt.id, reason: "harassment" });
+    await api.moderation.report(contextFor(victim), {
+      targetType: "message",
+      targetId: taunt.id,
+      reason: "harassment",
+    });
 
     const queue = await api.moderation.queue(contextFor(staff));
     const row = queue.items.find(
@@ -677,7 +734,10 @@ describe("the moderation view of a message case", () => {
       expect(row.preview.excerpt).toContain("reported words");
     }
 
-    const detail = await api.moderation.case(contextFor(staff), { targetType: "message", targetId: taunt.id });
+    const detail = await api.moderation.case(contextFor(staff), {
+      targetType: "message",
+      targetId: taunt.id,
+    });
     expect(detail.target.kind).toBe("message");
     if (detail.target.kind === "message") {
       expect(detail.target.message?.body).toBe("reported words");
@@ -704,8 +764,15 @@ describe("the moderation view of a message case", () => {
     // Once reported, the same moderator reads the case — including content
     // the sender has since deleted, from the report's own snapshot.
     await api.message.deleteMessage(contextFor(sender), { messageId: unreported.id });
-    await api.moderation.report(contextFor(victim), { targetType: "message", targetId: unreported.id, reason: "harassment" });
-    const detail = await api.moderation.case(contextFor(staff), { targetType: "message", targetId: unreported.id });
+    await api.moderation.report(contextFor(victim), {
+      targetType: "message",
+      targetId: unreported.id,
+      reason: "harassment",
+    });
+    const detail = await api.moderation.case(contextFor(staff), {
+      targetType: "message",
+      targetId: unreported.id,
+    });
     expect(detail.target.kind).toBe("message");
     if (detail.target.kind === "message") {
       expect(detail.target.evidence[0]?.snapshot.messages.at(-1)?.body).toBe("never reported");
@@ -718,8 +785,17 @@ describe("the moderation view of a message case", () => {
     const victim = await createTestUser();
     const taunt = await send(contextFor(sender), victim.id, "resolve me");
 
-    await api.moderation.report(contextFor(victim), { targetType: "message", targetId: taunt.id, reason: "harassment" });
-    const resolved = await api.moderation.resolve(contextFor(staff), { targetType: "message", targetId: taunt.id, outcome: "actioned", note: "warned the sender" });
+    await api.moderation.report(contextFor(victim), {
+      targetType: "message",
+      targetId: taunt.id,
+      reason: "harassment",
+    });
+    const resolved = await api.moderation.resolve(contextFor(staff), {
+      targetType: "message",
+      targetId: taunt.id,
+      outcome: "actioned",
+      note: "warned the sender",
+    });
     expect(resolved.resolved).toBe(1);
 
     const [audit] = await contextFor(staff)
@@ -755,10 +831,15 @@ describe("the push layer is strictly best-effort", () => {
       },
     };
 
-    const sent = await api.message.send(failing, { recipientId: recipient.id, body: "delivered anyway" });
+    const sent = await api.message.send(failing, {
+      recipientId: recipient.id,
+      body: "delivered anyway",
+    });
     expect(sent.body).toBe("delivered anyway");
 
-    const thread = await api.message.thread(contextFor(recipient), { conversationId: sent.conversationId });
+    const thread = await api.message.thread(contextFor(recipient), {
+      conversationId: sent.conversationId,
+    });
     expect(thread.items[0].body).toBe("delivered anyway");
   });
 });
@@ -785,7 +866,10 @@ describe("message media attachments", () => {
     const recipient = await createTestUser();
     await setUserBan(sender.id, { reason: "spam", expiresAt: null });
     await expect(
-      api.message.send(contextFor(await freshSessionFor(sender)), { recipientId: recipient.id, images: [pngFile()] }),
+      api.message.send(contextFor(await freshSessionFor(sender)), {
+        recipientId: recipient.id,
+        images: [pngFile()],
+      }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(testStorageObjects.size).toBe(0);
   });
@@ -804,9 +888,15 @@ describe("message media attachments", () => {
     const owner = await createTestUser();
     const member = await createTestUser();
     const outsider = await createTestUser();
-    const group = await api.message.createGroup(contextFor(owner), { name: "Closed", recipientIds: [member.id] });
+    const group = await api.message.createGroup(contextFor(owner), {
+      name: "Closed",
+      recipientIds: [member.id],
+    });
     await expect(
-      api.message.send(contextFor(outsider), { conversationId: group.conversationId, images: [pngFile()] }),
+      api.message.send(contextFor(outsider), {
+        conversationId: group.conversationId,
+        images: [pngFile()],
+      }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(testStorageObjects.size).toBe(0);
   });
@@ -815,7 +905,11 @@ describe("message media attachments", () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
     await followUser(recipient.context.db, recipient.id, sender.id);
-    const sent = await api.message.send(contextFor(sender), { recipientId: recipient.id, body: "two photos", images: [pngFile(), pngFile("b.png")] });
+    const sent = await api.message.send(contextFor(sender), {
+      recipientId: recipient.id,
+      body: "two photos",
+      images: [pngFile(), pngFile("b.png")],
+    });
     expect(sent.attachments).toHaveLength(2);
     for (const attachment of sent.attachments) {
       expect(attachment.kind).toBe("image");
@@ -828,7 +922,9 @@ describe("message media attachments", () => {
       expect(testStorageObjects.has(attachment.url.slice("/media/".length))).toBe(true);
     }
 
-    const thread = await api.message.thread(contextFor(recipient), { conversationId: sent.conversationId });
+    const thread = await api.message.thread(contextFor(recipient), {
+      conversationId: sent.conversationId,
+    });
     expect(thread.items[0].attachments).toHaveLength(2);
     expect(thread.items[0].attachments[0].position).toBe(0);
     expect(thread.items[0].attachments[1].position).toBe(1);
@@ -845,7 +941,10 @@ describe("message media attachments", () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
     await followUser(recipient.context.db, recipient.id, sender.id);
-    const sent = await api.message.send(contextFor(sender), { recipientId: recipient.id, images: [pngFile()] });
+    const sent = await api.message.send(contextFor(sender), {
+      recipientId: recipient.id,
+      images: [pngFile()],
+    });
     expect(sent.body).toBe("");
 
     const inbox = await api.message.conversations(contextFor(recipient));
@@ -867,9 +966,9 @@ describe("message media attachments", () => {
     const objectsBefore = testStorageObjects.size;
     await expect(
       api.message.send(contextFor(sender), {
-          recipientId: recipient.id,
-          images: [new File(["definitely not a png"], "x.png", { type: "image/png" })],
-        }),
+        recipientId: recipient.id,
+        images: [new File(["definitely not a png"], "x.png", { type: "image/png" })],
+      }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     // The refused send leaves no conversation for the pair — and therefore no
     // participants or messages of its own — and no object.
@@ -918,18 +1017,20 @@ describe("message media attachments", () => {
     const recipient = await createTestUser();
     await followUser(recipient.context.db, recipient.id, sender.id);
     const sent = await api.message.send(contextFor(sender), {
-        recipientId: recipient.id,
-        body: "listen",
-        voice: voiceFile(),
-        voiceDurationMs: 4200,
-      });
+      recipientId: recipient.id,
+      body: "listen",
+      voice: voiceFile(),
+      voiceDurationMs: 4200,
+    });
     expect(sent.attachments).toHaveLength(1);
     expect(sent.attachments[0].kind).toBe("voice");
     expect(sent.attachments[0].contentType).toBe("audio/webm");
     expect(sent.attachments[0].durationMs).toBe(4200);
     expect(sent.attachments[0].url.endsWith(".webm")).toBe(true);
 
-    const thread = await api.message.thread(contextFor(recipient), { conversationId: sent.conversationId });
+    const thread = await api.message.thread(contextFor(recipient), {
+      conversationId: sent.conversationId,
+    });
     expect(thread.items[0].attachments[0].durationMs).toBe(4200);
   });
 
@@ -938,10 +1039,10 @@ describe("message media attachments", () => {
     const recipient = await createTestUser();
     await expect(
       api.message.send(contextFor(sender), {
-          recipientId: recipient.id,
-          voice: new File([MESSAGE_PNG], "fake.webm", { type: "audio/webm" }),
-          voiceDurationMs: 1000,
-        }),
+        recipientId: recipient.id,
+        voice: new File([MESSAGE_PNG], "fake.webm", { type: "audio/webm" }),
+        voiceDurationMs: 1000,
+      }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(
       api.message.send(contextFor(sender), { recipientId: recipient.id, voice: voiceFile() }),
@@ -962,7 +1063,11 @@ describe("message media attachments", () => {
       expiresAt: new Date(Date.now() + 3_600_000),
     });
 
-    const sent = await api.message.send(contextFor(sender), { recipientId: recipient.id, body: "watch this", videoId });
+    const sent = await api.message.send(contextFor(sender), {
+      recipientId: recipient.id,
+      body: "watch this",
+      videoId,
+    });
     expect(sent.attachments).toHaveLength(1);
     expect(sent.attachments[0].kind).toBe("video");
     expect(sent.attachments[0].video?.state).toBe("queued");
@@ -979,7 +1084,9 @@ describe("message media attachments", () => {
       .where(eq(jobIntent.entityId, videoId));
     expect(intent).toMatchObject({ id: `video-${videoId}`, kind: "video", entityId: videoId });
 
-    const thread = await api.message.thread(contextFor(recipient), { conversationId: sent.conversationId });
+    const thread = await api.message.thread(contextFor(recipient), {
+      conversationId: sent.conversationId,
+    });
     expect(thread.items[0].attachments[0].video?.state).toBe("queued");
   });
 
@@ -1092,9 +1199,14 @@ describe("message media attachments", () => {
   it("hides a tombstoned message's attachments with its body in the thread", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    const sent = await api.message.send(contextFor(sender), { recipientId: recipient.id, images: [pngFile()] });
+    const sent = await api.message.send(contextFor(sender), {
+      recipientId: recipient.id,
+      images: [pngFile()],
+    });
     await api.message.deleteMessage(contextFor(sender), { messageId: sent.id });
-    const thread = await api.message.thread(contextFor(recipient), { conversationId: sent.conversationId });
+    const thread = await api.message.thread(contextFor(recipient), {
+      conversationId: sent.conversationId,
+    });
     expect(thread.items[0].deletedAt).not.toBeNull();
     expect(thread.items[0].attachments).toHaveLength(0);
   });
@@ -1103,7 +1215,10 @@ describe("message media attachments", () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
     const stranger = await createTestUser();
-    const sent = await api.message.send(contextFor(sender), { recipientId: recipient.id, images: [pngFile()] });
+    const sent = await api.message.send(contextFor(sender), {
+      recipientId: recipient.id,
+      images: [pngFile()],
+    });
     const key = sent.attachments[0].url.slice("/media/".length);
 
     expect(await canViewMessageMedia(contextFor(sender).db, key, sender.id)).toBe(true);
@@ -1114,7 +1229,11 @@ describe("message media attachments", () => {
     const staff = await createTestUser();
     await setUserRole(staff.id, "moderator");
     expect(await canViewMessageMedia(contextFor(staff).db, key, staff.id)).toBe(false);
-    await api.moderation.report(contextFor(recipient), { targetType: "message", targetId: sent.id, reason: "spam" });
+    await api.moderation.report(contextFor(recipient), {
+      targetType: "message",
+      targetId: sent.id,
+      reason: "spam",
+    });
     expect(await canViewMessageMedia(contextFor(staff).db, key, staff.id)).toBe(true);
 
     // A tombstone closes the participant pass; the report keeps the moderator's open.
@@ -1126,8 +1245,15 @@ describe("message media attachments", () => {
   it("retains every image in report evidence after the message is deleted", async () => {
     const sender = await createTestUser();
     const recipient = await createTestUser();
-    const sent = await api.message.send(contextFor(sender), { recipientId: recipient.id, images: [pngFile(), pngFile("second.png")] });
-    await api.moderation.report(contextFor(recipient), { targetType: "message", targetId: sent.id, reason: "spam" });
+    const sent = await api.message.send(contextFor(sender), {
+      recipientId: recipient.id,
+      images: [pngFile(), pngFile("second.png")],
+    });
+    await api.moderation.report(contextFor(recipient), {
+      targetType: "message",
+      targetId: sent.id,
+      reason: "spam",
+    });
     const snapshot = await messageReportSnapshot(contextFor(recipient).db, sent.id);
     expect(snapshot?.version).toBe(2);
     if (snapshot?.version !== 2) throw new Error("Expected a v2 message report snapshot.");
@@ -1163,7 +1289,10 @@ it("retires failed message videos without losing the message or blocking Stream 
     streamCreatorId: `mytuums-test:${id}`,
     expiresAt: new Date(Date.now() + 3_600_000),
   });
-  const sent = await api.message.send(contextFor(sender), { recipientId: recipient.id, videoId: id });
+  const sent = await api.message.send(contextFor(sender), {
+    recipientId: recipient.id,
+    videoId: id,
+  });
   await failStreamVideo(db, id);
   await db
     .update(videoCleanup)
@@ -1175,7 +1304,9 @@ it("retires failed message videos without losing the message or blocking Stream 
   });
   expect(result.deferred).toBe(0);
   expect(await db.select().from(videoTable).where(eq(videoTable.id, id))).toHaveLength(0);
-  const thread = await api.message.thread(contextFor(recipient), { conversationId: sent.conversationId });
+  const thread = await api.message.thread(contextFor(recipient), {
+    conversationId: sent.conversationId,
+  });
   expect(thread.items[0].attachments[0]).toMatchObject({ kind: "video", video: null });
   expect(
     await db.select().from(messageAttachment).where(eq(messageAttachment.messageId, sent.id)),

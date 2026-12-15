@@ -493,7 +493,10 @@ describe("search.posts", () => {
     const tag = uniqueTag();
     const removed = await seedPostContent(author.id, `hello ${tag} world`);
 
-    await api.moderation.removePost(contextFor(mod), { postId: removed.id, reason: "classified content" });
+    await api.moderation.removePost(contextFor(mod), {
+      postId: removed.id,
+      reason: "classified content",
+    });
 
     // The phrase exists ONLY in the removed post — a result here would prove
     // the searcher can probe removed content (the substring oracle).

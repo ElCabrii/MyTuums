@@ -57,7 +57,10 @@ describe("keyset page walks", () => {
     const conversations: { id: string; at: number }[] = [];
     for (const [index, at] of TIMES.entries()) {
       const other = await createTestUser();
-      const sent = await api.message.send(contextFor(viewer), { recipientId: other.id, body: `to ${index}` });
+      const sent = await api.message.send(contextFor(viewer), {
+        recipientId: other.id,
+        body: `to ${index}`,
+      });
       await db
         .update(conversation)
         .set({ lastMessageAt: new Date(at) })
@@ -82,7 +85,10 @@ describe("keyset page walks", () => {
     const requests: { id: string; at: number }[] = [];
     for (const [index, at] of TIMES.entries()) {
       const sender = await createTestUser();
-      const sent = await api.message.send(contextFor(sender), { recipientId: viewer.id, body: `request ${index}` });
+      const sent = await api.message.send(contextFor(sender), {
+        recipientId: viewer.id,
+        body: `request ${index}`,
+      });
       await db
         .update(conversation)
         .set({ lastMessageAt: new Date(at) })

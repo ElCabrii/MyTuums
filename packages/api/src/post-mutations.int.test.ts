@@ -76,8 +76,7 @@ describe("atomic D1 post mutations", () => {
       width: 640,
       height: 480,
     });
-    const remove = () =>
-      api.post.delete(contextFor(author), { postId: target.id });
+    const remove = () => api.post.delete(contextFor(author), { postId: target.id });
     await expect(
       api.post.delete(contextFor(stranger), { postId: target.id }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });

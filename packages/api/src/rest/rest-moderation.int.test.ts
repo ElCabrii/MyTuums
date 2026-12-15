@@ -1,17 +1,14 @@
-import { call } from "@orpc/server";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { appeal, linkCard, moderationAction, post } from "@my-tuums/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { z } from "zod";
-import type { ApiServices, Context } from "../context.js";
+import type { ApiServices } from "../context.js";
 import { removePostEffect } from "../moderation-actions.js";
 import { RATE_LIMITS, type RateLimitPolicy, type RateLimiter } from "../rate-limit.js";
-import { moderationRouter } from "../routers/moderation.js";
 import {
   anonContext,
-  contextFor,
   createTestUser,
   freshSessionFor,
   seedPosts,
@@ -105,12 +102,6 @@ async function failure(
   if (message) expect(error.message).toBe(message);
 }
 
-/** What an oRPC result looks like once it has crossed the wire. */
-function wire<T>(value: T): T {
-  // SAFETY: the oRPC results compared here hold only JSON-safe fields besides Date.
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
 async function withRole(role: "user" | "moderator" | "staff" | "admin"): Promise<TestUser> {
   const account = await createTestUser();
   if (role !== "user") await setUserRole(account.id, role);
@@ -177,7 +168,7 @@ it("keeps the signed-out inventory to opening an appeal", async () => {
 });
 
 describe("opening an appeal", () => {
-  it("spends the budget oRPC spends, keyed on the presented capability and never on a session or address", async () => {
+  it("spends the report budget, keyed on the presented capability and never on a session or address", async () => {
     const author = await createTestUser();
     const { actionId } = await removedPost(author);
     const nonce = randomUUID();
@@ -210,10 +201,6 @@ describe("opening an appeal", () => {
       429,
       "TOO_MANY_REQUESTS",
     );
-    // The same capability is now refused on /rpc: one budget, two surfaces.
-    await expect(
-      call(moderationRouter.appealOpen, { token, reason }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
     expect(new Set(keys)).toEqual(new Set([`report:appeal:${nonce}`]));
   });
 
@@ -253,9 +240,6 @@ describe("opening an appeal", () => {
       send(`${appeals}/previews?postId=${postId}`, {}, author),
       appealPreviewSchema,
     );
-    expect(preview).toEqual(
-      wire(await call(moderationRouter.appealPreview, { postId }, { context: contextFor(author) })),
-    );
     expect(preview.post?.id).toBe(postId);
     await failure(
       send(`${appeals}/previews?postId=${postId}`, {}, other),
@@ -281,7 +265,7 @@ describe("opening an appeal", () => {
     await success(send(appeals, json("POST", { token, reason })), openAppealResultSchema);
   });
 
-  it("lets a moderator review it, as oRPC does, and refuses everyone below", async () => {
+  it("lets a moderator review it, and refuses everyone below", async () => {
     const author = await createTestUser();
     const { actionId, postId } = await removedPost(author);
     const token = await appealLink(actionId, author.id);
@@ -312,7 +296,7 @@ describe("opening an appeal", () => {
 });
 
 describe("the per-account budgets", () => {
-  it("spend the same policy and key as the oRPC leaf, on every route", async () => {
+  it("spend the route's policy on the account key, on every route", async () => {
     const [member, moderator, staff] = await Promise.all([
       withRole("user"),
       withRole("moderator"),
@@ -325,98 +309,67 @@ describe("the per-account budgets", () => {
       as: TestUser;
       policy: RateLimitPolicy;
       rest: [string, string, Record<string, string | number>?];
-      orpc: (context: Context) => Promise<object>;
     }
     const table = {
       report: {
         as: member,
         policy: RATE_LIMITS.report,
         rest: ["POST", "/api/v1/reports", { targetType: "post", targetId: id, reason: "spam" }],
-        orpc: (context) =>
-          call(
-            moderationRouter.report,
-            { targetType: "post", targetId: id, reason: "spam" },
-            { context },
-          ),
       },
       listBlocked: {
         as: member,
         policy: RATE_LIMITS.block,
         rest: ["GET", "/api/v1/me/blocks"],
-        orpc: (context) => call(moderationRouter.listBlocked, undefined, { context }),
       },
       blockUser: {
         as: member,
         policy: RATE_LIMITS.block,
         rest: ["PUT", `/api/v1/me/blocks/${staff.id}`],
-        orpc: (context) => call(moderationRouter.block, { userId: staff.id }, { context }),
       },
       unblockUser: {
         as: member,
         policy: RATE_LIMITS.block,
         rest: ["DELETE", `/api/v1/me/blocks/${staff.id}`],
-        orpc: (context) => call(moderationRouter.unblock, { userId: staff.id }, { context }),
       },
       previewAppeal: {
         as: member,
         policy: RATE_LIMITS.read,
         rest: ["GET", `${appeals}/previews?postId=${id}`],
-        orpc: (context) => call(moderationRouter.appealPreview, { postId: id }, { context }),
       },
       reviewAppeal: {
         as: moderator,
         policy: RATE_LIMITS.moderate,
         rest: ["POST", `${appeals}/${id}/reviews`, { outcome: "upheld" }],
-        orpc: (context) =>
-          call(moderationRouter.appealReview, { appealId: id, outcome: "upheld" }, { context }),
       },
       listModerationCases: {
         as: moderator,
         policy: RATE_LIMITS.moderate,
         rest: ["GET", `${moderation}/cases`],
-        orpc: (context) => call(moderationRouter.queue, {}, { context }),
       },
       getModerationCase: {
         as: moderator,
         policy: RATE_LIMITS.moderate,
         rest: ["GET", cases],
-        orpc: (context) =>
-          call(moderationRouter.case, { targetType: "post", targetId: id }, { context }),
       },
       resolveModerationCase: {
         as: moderator,
         policy: RATE_LIMITS.moderate,
         rest: ["POST", `${cases}/resolutions`, { outcome: "dismissed" }],
-        orpc: (context) =>
-          call(
-            moderationRouter.resolve,
-            { targetType: "post", targetId: id, outcome: "dismissed" },
-            { context },
-          ),
       },
       removePost: {
         as: moderator,
         policy: RATE_LIMITS.moderate,
         rest: ["POST", `${moderation}/posts/${id}/removals`, { reason: "spam" }],
-        orpc: (context) =>
-          call(moderationRouter.removePost, { postId: id, reason: "spam" }, { context }),
       },
       restorePost: {
         as: moderator,
         policy: RATE_LIMITS.moderate,
         rest: ["POST", `${moderation}/posts/${id}/restorations`, {}],
-        orpc: (context) => call(moderationRouter.restorePost, { postId: id }, { context }),
       },
       purgeLinkCard: {
         as: moderator,
         policy: RATE_LIMITS.moderate,
         rest: ["POST", `${moderation}/link-card-purges`, { url: "https://x.test/", reason: "r" }],
-        orpc: (context) =>
-          call(
-            moderationRouter.purgeLinkCard,
-            { url: "https://x.test/", reason: "r" },
-            { context },
-          ),
       },
       suspendUser: {
         as: moderator,
@@ -426,49 +379,36 @@ describe("the per-account budgets", () => {
           `${moderation}/users/${other}/suspensions`,
           { reason: "r", durationSeconds: 3600 },
         ],
-        orpc: (context) =>
-          call(
-            moderationRouter.suspendUser,
-            { userId: other, reason: "r", durationSeconds: 3600 },
-            { context },
-          ),
       },
       banUser: {
         as: staff,
         policy: RATE_LIMITS.moderate,
         rest: ["POST", `${moderation}/users/${id}/bans`, { reason: "r" }],
-        orpc: (context) => call(moderationRouter.banUser, { userId: id, reason: "r" }, { context }),
       },
       unbanUser: {
         as: staff,
         policy: RATE_LIMITS.moderate,
         rest: ["POST", `${moderation}/users/${id}/unbans`, {}],
-        orpc: (context) => call(moderationRouter.unbanUser, { userId: id }, { context }),
       },
       setUserRole: {
         as: staff,
         policy: RATE_LIMITS.moderate,
         rest: ["POST", `${moderation}/users/${id}/role-changes`, { role: "moderator" }],
-        orpc: (context) =>
-          call(moderationRouter.setRole, { userId: id, role: "moderator" }, { context }),
       },
       listModerationTeam: {
         as: staff,
         policy: RATE_LIMITS.moderate,
         rest: ["GET", `${moderation}/team-members`],
-        orpc: (context) => call(moderationRouter.team, undefined, { context }),
       },
       searchModerationUsers: {
         as: staff,
         policy: RATE_LIMITS.search,
         rest: ["GET", `${moderation}/users?q=a`],
-        orpc: (context) => call(moderationRouter.searchUsers, { q: "a" }, { context }),
       },
       listModerationActions: {
         as: staff,
         policy: RATE_LIMITS.moderate,
         rest: ["GET", `${moderation}/actions`],
-        orpc: (context) => call(moderationRouter.auditLog, {}, { context }),
       },
     } satisfies Record<string, BudgetRoute>;
     expect(Object.keys(table).sort()).toEqual(
@@ -491,17 +431,13 @@ describe("the per-account budgets", () => {
         rateLimiter: recording,
       });
       const expected = [{ key: `${entry.policy.name}:user:${entry.as.id}`, policy: entry.policy }];
-      expect(consumed, `${name} on REST`).toEqual(expected);
-
-      consumed.length = 0;
-      await entry.orpc({ ...contextFor(entry.as), rateLimiter: recording }).catch(() => undefined);
-      expect(consumed, `${name} on oRPC`).toEqual(expected);
+      expect(consumed, name).toEqual(expected);
     }
   });
 });
 
 describe("the role gates", () => {
-  it("keeps moderator routes from members, and staff routes from moderators, with oRPC's 403", async () => {
+  it("keeps moderator routes from members, and staff routes from moderators", async () => {
     const [member, moderator, staff] = await Promise.all([
       withRole("user"),
       withRole("moderator"),
@@ -551,7 +487,7 @@ describe("the role gates", () => {
 });
 
 describe("reports, blocks and the case file", () => {
-  it("reports, blocks and unblocks idempotently, with oRPC's answers", async () => {
+  it("reports, blocks and unblocks idempotently", async () => {
     const [reporter, other] = await Promise.all([withRole("user"), withRole("user")]);
     const [{ id: postId }] = await seedPosts(other.id, 1);
 
@@ -596,9 +532,6 @@ describe("reports, blocks and the case file", () => {
       });
     }
     const blocked = await success(send("/api/v1/me/blocks", {}, reporter), blockedUsersSchema);
-    expect(blocked).toEqual(
-      wire(await call(moderationRouter.listBlocked, undefined, { context: contextFor(reporter) })),
-    );
     expect(blocked.items.map((item) => item.id)).toEqual([other.id]);
     for (let repeat = 0; repeat < 2; repeat += 1) {
       expect(await success(send(block, { method: "DELETE" }, reporter), blockResultSchema)).toEqual(
@@ -617,7 +550,7 @@ describe("reports, blocks and the case file", () => {
     await failure(send("/api/v1/me/blocks/nobody", { method: "PUT" }, reporter), 404, "NOT_FOUND");
   });
 
-  it("serves the queue, a case, the audit log and the roster exactly as oRPC does", async () => {
+  it("serves the queue, a case, the audit log and the roster", async () => {
     const [reporter, author, subject] = await Promise.all([
       withRole("user"),
       withRole("user"),
@@ -638,16 +571,12 @@ describe("reports, blocks and the case file", () => {
       send(`${moderation}/posts/${postId}/removals`, json("POST", { reason: "spam" }), moderator),
       removePostResultSchema,
     );
-    const context = contextFor(moderator);
-    const staffContext = contextFor(staff);
-
     const queue = await success(
       send(`${moderation}/cases?limit=1`, {}, moderator),
       moderationQueueSchema,
     );
-    expect(queue).toEqual(wire(await call(moderationRouter.queue, { limit: 1 }, { context })));
     expect(queue.nextCursor).not.toBeNull();
-    const next = await success(
+    await success(
       send(
         `${moderation}/cases?${new URLSearchParams({ cursor: queue.nextCursor ?? "" }).toString()}`,
         {},
@@ -655,19 +584,15 @@ describe("reports, blocks and the case file", () => {
       ),
       moderationQueueSchema,
     );
-    expect(next).toEqual(
-      wire(await call(moderationRouter.queue, { cursor: queue.nextCursor ?? "" }, { context })),
-    );
 
     for (const target of [
       { targetType: "post", targetId: postId },
       { targetType: "user", targetId: subject.id },
     ] as const) {
-      const found = await success(
+      await success(
         send(`${moderation}/cases/${target.targetType}/${target.targetId}`, {}, moderator),
         moderationCaseSchema,
       );
-      expect(found).toEqual(wire(await call(moderationRouter.case, target, { context })));
     }
     // A user case wants its id; a post case wants a uuid.
     await failure(send(`${moderation}/cases/post/${author.id}`, {}, moderator), 400, "BAD_REQUEST");
@@ -678,29 +603,16 @@ describe("reports, blocks and the case file", () => {
     );
 
     const log = await success(send(`${moderation}/actions`, {}, staff), auditLogSchema);
-    expect(log).toEqual(wire(await call(moderationRouter.auditLog, {}, { context: staffContext })));
     expect(log.items[0]).toMatchObject({ action: "post_removed", targetPostId: postId });
 
-    const team = await success(send(`${moderation}/team-members`, {}, staff), teamSchema);
-    expect(team).toEqual(
-      wire(await call(moderationRouter.team, undefined, { context: staffContext })),
-    );
-    const found = await success(
+    await success(send(`${moderation}/team-members`, {}, staff), teamSchema);
+    await success(
       send(
         `${moderation}/users?q=${encodeURIComponent(moderator.session.user.username ?? "")}`,
         {},
         staff,
       ),
       searchUsersResultSchema,
-    );
-    expect(found).toEqual(
-      wire(
-        await call(
-          moderationRouter.searchUsers,
-          { q: moderator.session.user.username ?? "" },
-          { context: staffContext },
-        ),
-      ),
     );
     // A NUL in the query is no match, never a refusal.
     expect(
@@ -742,19 +654,12 @@ describe("staff actions", () => {
       .where(eq(post.id, postId));
     expect(removedAt).not.toBeNull();
     await failure(send(removal, json("POST", { reason: "spam" }), moderator), 400, "BAD_REQUEST");
-    // Length counts UTF-16 units, as on oRPC: 501 emoji is 1002 units, over the 1000 cap.
+    // Length counts UTF-16 units: 501 emoji is 1002 units, over the 1000 cap.
     await failure(
       send(removal, json("POST", { reason: "😀".repeat(501) }), moderator),
       400,
       "BAD_REQUEST",
     );
-    await expect(
-      call(
-        moderationRouter.removePost,
-        { postId, reason: "😀".repeat(501) },
-        { context: contextFor(moderator) },
-      ),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await failure(
       send(removal, json("POST", { reason: "bad\u0000" }), moderator),
       400,
@@ -835,7 +740,7 @@ describe("staff actions", () => {
         purgeLinkCardResultSchema,
       ),
     ).toEqual({ url, purged: true });
-    // A purged card has no title left, so a second purge finds nothing, as on oRPC.
+    // A purged card has no title left, so a second purge finds nothing.
     await failure(
       send(`${moderation}/link-card-purges`, json("POST", { url, reason: "hostile" }), moderator),
       404,

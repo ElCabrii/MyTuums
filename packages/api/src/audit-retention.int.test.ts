@@ -42,7 +42,11 @@ it("keeps moderation_action rows when the target's and then the actor's account 
   if (!seeded) throw new Error("expected a seeded post");
 
   await api.moderation.removePost(contextFor(mod), { postId: seeded.id, reason: "spam content" });
-  await api.moderation.suspendUser(contextFor(mod), { userId: author.id, reason: "spam", durationSeconds: 3600 });
+  await api.moderation.suspendUser(contextFor(mod), {
+    userId: author.id,
+    reason: "spam",
+    durationSeconds: 3600,
+  });
 
   const db = anonContext.db;
   const before = await db

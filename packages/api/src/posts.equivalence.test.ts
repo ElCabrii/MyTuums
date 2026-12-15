@@ -604,8 +604,7 @@ async function walk<Page extends { items: readonly { id: string }[]; nextCursor:
 }
 
 const viewerList = (viewer: TestUser | null, input: PostListInput) => ({
-  d1: (cursor?: string) =>
-    api.post.list(d1Context(viewer), { ...input, cursor }),
+  d1: (cursor?: string) => api.post.list(d1Context(viewer), { ...input, cursor }),
   pg: (cursor?: string) =>
     listPosts(pgDatabase, { ...input, cursor, viewerId: viewer?.id ?? null }),
 });

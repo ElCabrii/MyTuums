@@ -117,9 +117,10 @@ describe("the NUL character in free text", () => {
       nextCursor: null,
       gameMentions: {},
     });
-    await expect(
-      api.post.list(contextFor(viewer), { q: query }),
-    ).resolves.toMatchObject({ items: [], nextCursor: null });
+    await expect(api.post.list(contextFor(viewer), { q: query })).resolves.toMatchObject({
+      items: [],
+      nextCursor: null,
+    });
     await expect(listGames(db, { sort: "popularity", q: query, limit: 20 })).resolves.toEqual({
       items: [],
       nextCursor: null,
@@ -128,18 +129,16 @@ describe("the NUL character in free text", () => {
     const moderatorAccount = await createTestUser();
     await setUserRole(moderatorAccount.id, "staff");
     const moderator = await freshSessionFor(moderatorAccount);
-    await expect(
-      api.moderation.searchUsers(contextFor(moderator), { q: query }),
-    ).resolves.toEqual({ items: [] });
+    await expect(api.moderation.searchUsers(contextFor(moderator), { q: query })).resolves.toEqual({
+      items: [],
+    });
   });
 
   it("answers post.list filters with no matches instead of an error", async () => {
     const viewer = await createTestUser();
     const empty = { items: [], nextCursor: null };
     for (const input of [{ authorId: NUL_TEXT }, { gameSlug: NUL_TEXT }]) {
-      await expect(
-        api.post.list(contextFor(viewer), input),
-      ).resolves.toMatchObject(empty);
+      await expect(api.post.list(contextFor(viewer), input)).resolves.toMatchObject(empty);
     }
     await expect(
       api.post.list(anonContext, { parentId: randomUUID(), authorId: NUL_TEXT }),

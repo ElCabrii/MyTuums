@@ -134,21 +134,11 @@ beforeAll(async () => {
   ]);
 
   const p = (path: string) => path;
-  add(`${p("post.thread")} random`, () =>
-    restAnswer(`/api/v1/posts/${random()}`),
-  );
-  add(`${p("post.thread")} deleted`, () =>
-    restAnswer(`/api/v1/posts/${deletedPost}`),
-  );
-  add(`${p("post.thread")} private`, () =>
-    restAnswer(`/api/v1/posts/${privatePost}`),
-  );
-  add(`${p("post.thread")} malformed`, () =>
-    restAnswer(`/api/v1/posts/${malformed}`),
-  );
-  add(`${p("post.thread")} wrongkind`, () =>
-    restAnswer(`/api/v1/posts/${viewer.id}`),
-  );
+  add(`${p("post.thread")} random`, () => restAnswer(`/api/v1/posts/${random()}`));
+  add(`${p("post.thread")} deleted`, () => restAnswer(`/api/v1/posts/${deletedPost}`));
+  add(`${p("post.thread")} private`, () => restAnswer(`/api/v1/posts/${privatePost}`));
+  add(`${p("post.thread")} malformed`, () => restAnswer(`/api/v1/posts/${malformed}`));
+  add(`${p("post.thread")} wrongkind`, () => restAnswer(`/api/v1/posts/${viewer.id}`));
 
   for (const [label, id] of [
     ["random", random()],
@@ -157,12 +147,8 @@ beforeAll(async () => {
     ["malformed", malformed],
     ["wrongkind", viewer.id],
   ] as const) {
-    add(`post.like ${label}`, () =>
-      restAnswer(`/api/v1/posts/${id}/likes`, { method: "PUT" }),
-    );
-    add(`post.repost ${label}`, () =>
-      restAnswer(`/api/v1/posts/${id}/reposts`, { method: "PUT" }),
-    );
+    add(`post.like ${label}`, () => restAnswer(`/api/v1/posts/${id}/likes`, { method: "PUT" }));
+    add(`post.repost ${label}`, () => restAnswer(`/api/v1/posts/${id}/reposts`, { method: "PUT" }));
     add(`post.bookmark ${label}`, () =>
       restAnswer(`/api/v1/posts/${id}/bookmarks`, { method: "PUT" }),
     );
@@ -172,16 +158,12 @@ beforeAll(async () => {
     add(`post.edit ${label}`, () =>
       restAnswer(`/api/v1/posts/${id}`, jsonRequest("PATCH", { content: "edit" })),
     );
-    add(`post.delete ${label}`, () =>
-      restAnswer(`/api/v1/posts/${id}`, { method: "DELETE" }),
-    );
+    add(`post.delete ${label}`, () => restAnswer(`/api/v1/posts/${id}`, { method: "DELETE" }));
   }
   add("post.edit other", () =>
     restAnswer(`/api/v1/posts/${otherPost}`, jsonRequest("PATCH", { content: "x" })),
   );
-  add("post.delete other", () =>
-    restAnswer(`/api/v1/posts/${otherPost}`, { method: "DELETE" }),
-  );
+  add("post.delete other", () => restAnswer(`/api/v1/posts/${otherPost}`, { method: "DELETE" }));
   add("post.create parent random", () =>
     restAnswer("/api/v1/posts", formRequest({ content: "x", parentId: random() })),
   );
@@ -197,9 +179,7 @@ beforeAll(async () => {
   add("post.list cursor malformed", () =>
     restAnswer("/api/v1/feeds/global?cursor=!!!not-base64!!!"),
   );
-  add("post.list parent random", () =>
-    restAnswer(`/api/v1/posts/${random()}/replies`),
-  );
+  add("post.list parent random", () => restAnswer(`/api/v1/posts/${random()}/replies`));
   add("post.list snapshot random", () =>
     restAnswer(`/api/v1/feeds/global/snapshots?snapshotId=${random()}`),
   );
@@ -264,18 +244,10 @@ beforeAll(async () => {
   add("message.conversations cursor malformed", () =>
     restAnswer("/api/v1/conversations?cursor=!!!"),
   );
-  add("message.requests cursor malformed", () =>
-    restAnswer("/api/v1/message-requests?cursor=!!!"),
-  );
-  add("message.thread random", () =>
-    restAnswer(`/api/v1/conversations/${random()}/messages`),
-  );
-  add("message.thread malformed", () =>
-    restAnswer(`/api/v1/conversations/${malformed}/messages`),
-  );
-  add("message.thread foreign", () =>
-    restAnswer(`/api/v1/conversations/${otherThread}/messages`),
-  );
+  add("message.requests cursor malformed", () => restAnswer("/api/v1/message-requests?cursor=!!!"));
+  add("message.thread random", () => restAnswer(`/api/v1/conversations/${random()}/messages`));
+  add("message.thread malformed", () => restAnswer(`/api/v1/conversations/${malformed}/messages`));
+  add("message.thread foreign", () => restAnswer(`/api/v1/conversations/${otherThread}/messages`));
   add("message.thread cursor malformed", () =>
     restAnswer(`/api/v1/conversations/${thread}/messages?cursor=!!!`),
   );
@@ -301,10 +273,16 @@ beforeAll(async () => {
     restAnswer(`/api/v1/users/${random()}/conversation`),
   );
   add("message.markRead random", () =>
-    restAnswer(`/api/v1/conversations/${random()}/read-cursor`, jsonRequest("PUT", { lastSeenMessageId: random() })),
+    restAnswer(
+      `/api/v1/conversations/${random()}/read-cursor`,
+      jsonRequest("PUT", { lastSeenMessageId: random() }),
+    ),
   );
   add("message.markRead foreign message", () =>
-    restAnswer(`/api/v1/conversations/${thread}/read-cursor`, jsonRequest("PUT", { lastSeenMessageId: random() })),
+    restAnswer(
+      `/api/v1/conversations/${thread}/read-cursor`,
+      jsonRequest("PUT", { lastSeenMessageId: random() }),
+    ),
   );
   add("message.deleteMessage random", () =>
     restAnswer(`/api/v1/messages/${random()}`, { method: "DELETE" }),
@@ -353,43 +331,73 @@ beforeAll(async () => {
   for (const type of ["post", "user", "message"] as const) {
     const id = type === "user" ? random() : random();
     add(`moderation.report ${type} random`, () =>
-      restAnswer("/api/v1/reports", jsonRequest("POST", { targetType: type, targetId: id, reason: "spam" })),
+      restAnswer(
+        "/api/v1/reports",
+        jsonRequest("POST", { targetType: type, targetId: id, reason: "spam" }),
+      ),
     );
     add(`moderation.case ${type} random`, () =>
       restAnswer(`/api/v1/moderation/cases/${type}/${id}`, {}, admin),
     );
     add(`moderation.resolve ${type} random`, () =>
-      restAnswer(`/api/v1/moderation/cases/${type}/${id}/resolutions`, jsonRequest("POST", { outcome: "dismissed", note: "n" }), admin),
+      restAnswer(
+        `/api/v1/moderation/cases/${type}/${id}/resolutions`,
+        jsonRequest("POST", { outcome: "dismissed", note: "n" }),
+        admin,
+      ),
     );
   }
   add("moderation.report post malformed", () =>
-    restAnswer("/api/v1/reports", jsonRequest("POST", { targetType: "post", targetId: malformed, reason: "spam" })),
+    restAnswer(
+      "/api/v1/reports",
+      jsonRequest("POST", { targetType: "post", targetId: malformed, reason: "spam" }),
+    ),
   );
   add("moderation.report message foreign", () =>
-    restAnswer("/api/v1/reports", jsonRequest("POST", { targetType: "message", targetId: otherMessage, reason: "spam" }), third),
+    restAnswer(
+      "/api/v1/reports",
+      jsonRequest("POST", { targetType: "message", targetId: otherMessage, reason: "spam" }),
+      third,
+    ),
   );
   for (const [label, id] of [
     ["random", random()],
     ["malformed", malformed],
   ] as const) {
     add(`moderation.removePost ${label}`, () =>
-      restAnswer(`/api/v1/moderation/posts/${id}/removals`, jsonRequest("POST", { reason: "r" }), admin),
+      restAnswer(
+        `/api/v1/moderation/posts/${id}/removals`,
+        jsonRequest("POST", { reason: "r" }),
+        admin,
+      ),
     );
     add(`moderation.restorePost ${label}`, () =>
       restAnswer(`/api/v1/moderation/posts/${id}/restorations`, jsonRequest("POST", {}), admin),
     );
     add(`moderation.banUser ${label}`, () =>
-      restAnswer(`/api/v1/moderation/users/${id}/bans`, jsonRequest("POST", { reason: "r" }), admin),
+      restAnswer(
+        `/api/v1/moderation/users/${id}/bans`,
+        jsonRequest("POST", { reason: "r" }),
+        admin,
+      ),
     );
     add(`moderation.setRole ${label}`, () =>
-      restAnswer(`/api/v1/moderation/users/${id}/role-changes`, jsonRequest("POST", { role: "user" }), admin),
+      restAnswer(
+        `/api/v1/moderation/users/${id}/role-changes`,
+        jsonRequest("POST", { role: "user" }),
+        admin,
+      ),
     );
   }
   add("moderation.appealPreview random", () =>
     restAnswer(`/api/v1/appeals/previews?postId=${random()}`),
   );
   add("moderation.appealReview random", () =>
-    restAnswer(`/api/v1/appeals/${random()}/reviews`, jsonRequest("POST", { outcome: "upheld" }), admin),
+    restAnswer(
+      `/api/v1/appeals/${random()}/reviews`,
+      jsonRequest("POST", { outcome: "upheld" }),
+      admin,
+    ),
   );
   add("moderation.queue cursor malformed", () =>
     restAnswer("/api/v1/moderation/cases?cursor=!!!", {}, admin),
@@ -398,7 +406,11 @@ beforeAll(async () => {
     restAnswer("/api/v1/moderation/actions?cursor=!!!", {}, admin),
   );
   add("moderation.suspendUser random", () =>
-    restAnswer(`/api/v1/moderation/users/${random()}/suspensions`, jsonRequest("POST", { reason: "r", durationSeconds: 3600 }), admin),
+    restAnswer(
+      `/api/v1/moderation/users/${random()}/suspensions`,
+      jsonRequest("POST", { reason: "r", durationSeconds: 3600 }),
+      admin,
+    ),
   );
   add("moderation.unbanUser random", () =>
     restAnswer(`/api/v1/moderation/users/${random()}/unbans`, jsonRequest("POST", {}), admin),

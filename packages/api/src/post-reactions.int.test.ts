@@ -36,10 +36,8 @@ describe("atomic D1 reactions", () => {
           .from(notification)
           .where(and(eq(notification.postId, target.id), eq(notification.type, kind)));
       expect(await notices()).toHaveLength(1);
-      if (kind === "like")
-        await api.post.unlike(contextFor(actor), { postId: target.id });
-      else
-        await api.post.unrepost(contextFor(actor), { postId: target.id });
+      if (kind === "like") await api.post.unlike(contextFor(actor), { postId: target.id });
+      else await api.post.unrepost(contextFor(actor), { postId: target.id });
       await add();
       expect(await notices()).toHaveLength(2);
       await add(contextFor(author));
@@ -61,8 +59,7 @@ describe("atomic D1 reactions", () => {
       ids.map((id) => ({ id, name: "Badge fixture", email: `${id}@example.invalid` })),
     );
     await insertLikes(db, target.id, ids);
-    const add = () =>
-      api.post.like(contextFor(actor), { postId: target.id });
+    const add = () => api.post.like(contextFor(actor), { postId: target.id });
     const undoBadge = await failWrites("insert on user_badge");
     try {
       await expect(add()).rejects.toThrow();

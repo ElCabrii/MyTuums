@@ -61,9 +61,9 @@ describe("signed-out post reads", () => {
       parentId: privateId,
     });
 
-    await expect(
-      api.post.thread(anonContext, { postId: privateId }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.thread(anonContext, { postId: privateId })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
 
     // The reply is the replier's public content, not the parent's.
     const replies = await api.post.list(anonContext, { parentId: privateId });
@@ -74,9 +74,9 @@ describe("signed-out post reads", () => {
     expect(replyThread.ancestors).toEqual([]);
 
     // The continuation branch is anchored on the private parent: refused.
-    await expect(
-      api.post.list(anonContext, { continuationRootId: replyId }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.list(anonContext, { continuationRootId: replyId })).rejects.toMatchObject(
+      { code: "NOT_FOUND" },
+    );
 
     // A card is URL-keyed public web metadata, so the private post's URL buys
     // a signed-out caller nothing: no cached card, no outbound fetch, no row.
@@ -131,17 +131,17 @@ describe("signed-out post reads", () => {
       parentId: privateId,
     });
 
-    await expect(
-      api.post.thread(anonContext, { postId: privateId }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.thread(anonContext, { postId: privateId })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
 
     const replies = await api.post.list(anonContext, { parentId: privateId });
     expect(replies.items.map((item) => item.id)).toEqual([replyId]);
     expect(replies.items[0]).toMatchObject({ parentId: privateId, parentPrivate: true });
 
-    await expect(
-      api.post.list(anonContext, { continuationRootId: replyId }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.list(anonContext, { continuationRootId: replyId })).rejects.toMatchObject(
+      { code: "NOT_FOUND" },
+    );
 
     const card = await api.post.linkCard(anonContext, { url: privateUrl });
     expect(card).toEqual({ card: null });

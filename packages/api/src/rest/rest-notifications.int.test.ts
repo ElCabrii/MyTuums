@@ -1,5 +1,4 @@
 import { user } from "@my-tuums/db/schema";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -17,7 +16,7 @@ import {
   type TestUser,
 } from "../testing/harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
-import { appRouter } from "../router.js";
+import { api } from "../testing/api.js";
 import {
   clearNotifications,
   deleteNotification,
@@ -124,7 +123,7 @@ async function seedNotifications(recipient: TestUser, count: number) {
   const posts = await seedPosts(recipient.id, count);
   for (const post of posts) {
     const liker = await createTestUser();
-    await call(appRouter.post.like, { postId: post.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: post.id });
   }
 }
 

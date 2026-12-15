@@ -285,7 +285,10 @@ describe("a hidden parent is not replyable", () => {
     await setUserBan(alice.id, { reason: "spam", expiresAt: new Date(Date.now() + 3_600_000) });
 
     await expect(
-      api.post.create(contextFor(bob), { content: "reply into the void", parentId: alicePost[0].id }),
+      api.post.create(contextFor(bob), {
+        content: "reply into the void",
+        parentId: alicePost[0].id,
+      }),
     ).rejects.toMatchObject({
       code: "NOT_FOUND",
       message: "The post you replied to no longer exists.",
