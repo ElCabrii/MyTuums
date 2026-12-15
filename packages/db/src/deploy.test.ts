@@ -37,8 +37,7 @@ function input(overrides: Partial<PgDeployInput> = {}): PgDeployInput {
   };
 }
 
-const descriptions = (value: PgDeployInput) =>
-  pgDeploySteps(value, "/staged-web-assets").map((step) => step.description);
+const descriptions = (value: PgDeployInput) => pgDeploySteps(value).map((step) => step.description);
 
 void test("the committed file records both environments' branches and app logins", () => {
   const environments = readPgEnvironments();
@@ -59,7 +58,7 @@ void test("the preview plan checks markers, secrets and then migrates, grants, m
   assert.match(plan[1] ?? "", /check mytuums-preview-app has the DATABASE_URL secret/u);
   assert.match(plan[2] ?? "", /check mytuums-preview-jobs has the DATABASE_URL secret/u);
   assert.equal(plan[3], "pnpm build");
-  assert.ok(plan.every((step) => !step.includes("c42a723") && !step.includes("--assets")));
+  assert.ok(plan.every((step) => !step.includes("--assets")));
   assert.ok(plan.some((step) => step.includes("link-fetcher")));
   const migrate = plan.findIndex((step) => step.includes("Postgres migrations"));
   const grant = plan.findIndex((step) => step.includes("grant app role mytuums_test_app"));
@@ -84,7 +83,7 @@ void test("both Workers get the maintenance mode explicitly: off by default, or 
     assert.ok(step.endsWith("--var MAINTENANCE_MODE:writes-blocked"), step);
 });
 
-void test("production stages previous web assets before any writes and uses them only for the app deploy", () => {
+void test("production deploys the built web assets through the Worker config, like preview", () => {
   const plan = descriptions(
     input({
       target: "production",
@@ -97,14 +96,8 @@ void test("production stages previous web assets before any writes and uses them
     plan.some((step) => step.includes("check mytuums-production-app has the DATABASE_URL secret")),
   );
   assert.equal(plan[3], "pnpm build");
-  assert.match(plan[4] ?? "", /stage the production web build with the hashed assets of c42a723/u);
-  assert.match(plan[5] ?? "", /@my-tuums\/link-fetcher exec wrangler deploy/u);
-  assert.deepEqual(
-    plan.filter((step) => step.includes("--assets")),
-    [
-      "pnpm --filter @my-tuums/server exec wrangler deploy --config wrangler.production.jsonc --var MAINTENANCE_MODE:off --assets /staged-web-assets",
-    ],
-  );
+  assert.match(plan[4] ?? "", /@my-tuums\/link-fetcher exec wrangler deploy/u);
+  assert.ok(plan.every((step) => !step.includes("--assets")));
   assert.ok(plan.some((step) => step.includes("record environment production")));
   assert.ok(plan.some((step) => step.includes("@my-tuums/branding")));
   assert.ok(plan.at(-1)?.includes("wait for https://mytuums.com/health to report ok"));
