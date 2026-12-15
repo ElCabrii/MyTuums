@@ -620,7 +620,7 @@ export const profileImageResultSchema = z.object({
 
 export const profileImageRemoveResultSchema = z.object({
   kind: z.enum(IMAGE_KINDS),
-  url: z.null(),
+  url: z.null().openapi({ type: "null" }),
 });
 
 /** The follow-list window: the same cursor and page bounds oRPC serves. */

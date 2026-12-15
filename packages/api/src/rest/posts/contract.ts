@@ -65,7 +65,7 @@ const postFields = z.object({
   viewerHasLiked: z.boolean(),
   viewerHasReposted: z.boolean(),
   viewerHasBookmarked: z.boolean(),
-  repostedBy: z.null(),
+  repostedBy: z.null().openapi({ type: "null" }),
 });
 
 export const searchPostItemSchema = postFields.extend({
@@ -111,7 +111,7 @@ const ranking = z
 
 const postPage = pageOf(postItemSchema).extend({
   gameMentions: gameMentionsSchema,
-  ranking: z.null(),
+  ranking: z.null().openapi({ type: "null" }),
 });
 export const postPageSchema = postPage.openapi("PostPage");
 export const rankedPostPageSchema = postPage.extend({ ranking }).openapi("RankedPostPage");
@@ -142,7 +142,10 @@ const linkCardSchema = z.object({
 });
 export const linkCardResultSchema = z.object({ card: linkCardSchema.nullable() });
 
-const created = postFields.extend({ content: z.string(), editedAt: z.null() });
+const created = postFields.extend({
+  content: z.string(),
+  editedAt: z.null().openapi({ type: "null" }),
+});
 export const createPostResultSchema = z.union([
   created
     .extend({ videoId: z.string(), status: z.enum(["published", "pending"]) })

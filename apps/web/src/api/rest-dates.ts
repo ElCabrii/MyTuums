@@ -197,7 +197,6 @@ function hydratePost(item: GetApiV1SearchPosts200ItemsItem): Post {
     ...item,
     createdAt: toDate(item.createdAt),
     editedAt: item.editedAt === null ? null : toDate(item.editedAt),
-    repostedBy: null,
   };
 }
 
@@ -227,9 +226,9 @@ export function hydratePostPage(
           items: branch.items.map(hydrateFeedPost),
         }))
       : undefined;
-  // SAFETY: `ranking` is `null` on every chronological page and the ranked
-  // block's `expiresAt` stays the text the web already reads; only the
-  // reply branch carries `continuations`, and only when the server sent it.
+  // SAFETY: only the reply page declares `continuations` (still wire-typed in
+  // the spread), and it is replaced by the hydrated branches whenever the
+  // server sent it; every other field, `ranking` included, is already exact.
   return (continuations ? { ...page, items, continuations } : { ...page, items }) as PostListPage;
 }
 

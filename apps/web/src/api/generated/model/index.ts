@@ -169,7 +169,8 @@ export interface PostPage {
   /** @nullable */
   nextCursor: string | null;
   gameMentions: PostPageGameMentions;
-  ranking: unknown;
+  /** @nullable */
+  ranking: null;
 }
 
 export type RankedPostPageGameMentions = {[key: string]: string};
@@ -220,7 +221,8 @@ export interface PostReplyPage {
   /** @nullable */
   nextCursor: string | null;
   gameMentions: PostReplyPageGameMentions;
-  ranking: unknown;
+  /** @nullable */
+  ranking: null;
   continuations?: PostReplyPageContinuationsItem[];
 }
 
@@ -389,7 +391,8 @@ export interface BookmarkedPostPage {
   /** @nullable */
   nextCursor: string | null;
   gameMentions: BookmarkedPostPageGameMentions;
-  ranking: unknown;
+  /** @nullable */
+  ranking: null;
 }
 
 export type SubmittedVideoPostAttachmentsItemVideo = {
@@ -443,7 +446,8 @@ export interface SubmittedVideoPost {
   unavailable: boolean;
   private: boolean;
   createdAt: string;
-  editedAt: unknown;
+  /** @nullable */
+  editedAt: null;
   /** @nullable */
   parentId: string | null;
   /** @nullable */
@@ -456,7 +460,8 @@ export interface SubmittedVideoPost {
   viewerHasLiked: boolean;
   viewerHasReposted: boolean;
   viewerHasBookmarked: boolean;
-  repostedBy: unknown;
+  /** @nullable */
+  repostedBy: null;
   videoId: string;
   status: SubmittedVideoPostStatus;
 }
@@ -504,7 +509,8 @@ export interface CreatedPost {
   unavailable: boolean;
   private: boolean;
   createdAt: string;
-  editedAt: unknown;
+  /** @nullable */
+  editedAt: null;
   /** @nullable */
   parentId: string | null;
   /** @nullable */
@@ -517,7 +523,8 @@ export interface CreatedPost {
   viewerHasLiked: boolean;
   viewerHasReposted: boolean;
   viewerHasBookmarked: boolean;
-  repostedBy: unknown;
+  /** @nullable */
+  repostedBy: null;
 }
 
 export type GetApiV1GamesParams = {
@@ -1801,7 +1808,8 @@ export type GetApiV1SearchPosts200ItemsItem = {
   viewerHasLiked: boolean;
   viewerHasReposted: boolean;
   viewerHasBookmarked: boolean;
-  repostedBy: unknown;
+  /** @nullable */
+  repostedBy: null;
   /** @nullable */
   parent: GetApiV1SearchPosts200ItemsItemParent;
   parentPrivate: boolean;
@@ -3697,7 +3705,8 @@ export const DeleteApiV1MeImagesKind200Kind = {
 
 export type DeleteApiV1MeImagesKind200 = {
   kind: DeleteApiV1MeImagesKind200Kind;
-  url: unknown;
+  /** @nullable */
+  url: null;
 };
 
 export type DeleteApiV1MeImagesKind400ErrorCode = typeof DeleteApiV1MeImagesKind400ErrorCode[keyof typeof DeleteApiV1MeImagesKind400ErrorCode];
