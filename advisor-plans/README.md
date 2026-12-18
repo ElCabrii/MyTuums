@@ -31,10 +31,6 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 
 ## Findings not yet planned (real, lower leverage — plan on request)
 
-- **D1 copy tool and `drizzle-d1/`** (`packages/db/src/copy/`, `packages/db/scripts/copy.ts`,
-  ~3k lines plus ~70k lines of frozen snapshots, and the five remaining `*.d1.json`
-  fixtures): delete on or after 2027-01-05, when the D1 databases themselves go
-  (`packages/db/CONTEXT.md`). Before then they are the only path back from a D1 backup.
 - **REST layout consistency**: games, search, notifications, push and users are still
   inline in `packages/api/src/rest/server.ts` (862 lines) and `packages/api/src/rest/contract.ts`
   (891 lines) while later areas use `rest/<area>/{contract,routes,wire}.ts`; the same
@@ -43,6 +39,8 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   shared `userCard`; best after 005 so the parity tests are gone.
 
 ## Done outside the numbered plans
+
+- D1 copy tooling, frozen migrations and remaining fixtures removed; the owner waived the retention gate.
 
 - REST contract tidy: always-null fields typed `null` for the web; the native transform keeps
   Swift, Kotlin and Rust compiling (also repaired a Swift/Kotlin break that shipped in 0.9.0) — #483.

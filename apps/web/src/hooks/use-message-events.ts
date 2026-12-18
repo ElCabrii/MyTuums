@@ -28,7 +28,7 @@ const MAX_RETRY_MS = 300_000;
  * refresh that conversation's thread (any loaded page), the inbox, the
  * requests feed and the counts; `read` and `unread` refresh the inbox and
  * counts only; an unreadable payload falls back to refreshing everything.
- * D1 stays the source of truth — a missed push loses nothing.
+ * Postgres stays the source of truth — a missed push loses nothing.
  *
  * `onopen` is the recovery path, not a formality: it fires on the INITIAL
  * connection (closing the race between the first fetches and the first

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { conversation, conversationParticipant, message, post } from "@my-tuums/db/schema";
 import {
@@ -19,23 +18,151 @@ import type { StreamService } from "./stream.js";
  * Every caller-chosen id, slug, cursor and username, called with a random id,
  * a deleted/private/foreign id, a malformed id and an id of the wrong kind.
  *
- * This file runs against BOTH stores: `integration` on D1 and
- * `integration-pg` on Postgres (via the `on-postgres` plugin). The expected
- * answers in `id-sweep.d1.json` are the LIVE D1 answers, so a Postgres answer
- * that differs fails here. No answer may be a 500 or a raw driver SQLSTATE.
+ * Each case pins its public outcome; no answer may leak a database error.
  */
 
-const fixture: unknown = JSON.parse(
-  readFileSync(new URL("./id-sweep.d1.json", import.meta.url), "utf8"),
+const expected = new Map(
+  Object.entries({
+    "game.bySlug random": "NOT_FOUND",
+    "game.favorite random": "NOT_FOUND",
+    "game.favorites random": "NOT_FOUND",
+    "game.list cursor malformed": "BAD_REQUEST",
+    "game.unfavorite random": "NOT_FOUND",
+    "message.accept random": "NOT_FOUND",
+    "message.conversationWith random": "OK",
+    "message.conversations cursor malformed": "BAD_REQUEST",
+    "message.decline random": "NOT_FOUND",
+    "message.deleteMessage deleted": "NOT_FOUND",
+    "message.deleteMessage other": "NOT_FOUND",
+    "message.deleteMessage random": "NOT_FOUND",
+    "message.hide random": "NOT_FOUND",
+    "message.invite random user": "NOT_FOUND",
+    "message.join random": "CONFLICT",
+    "message.leave random": "NOT_FOUND",
+    "message.markRead foreign message": "NOT_FOUND",
+    "message.markRead random": "NOT_FOUND",
+    "message.removeMember random user": "NOT_FOUND",
+    "message.renameGroup random": "NOT_FOUND",
+    "message.requests cursor malformed": "BAD_REQUEST",
+    "message.send conversation malformed": "BAD_REQUEST",
+    "message.send conversation random": "NOT_FOUND",
+    "message.send recipient malformed": "NOT_FOUND",
+    "message.send recipient random": "NOT_FOUND",
+    "message.send video malformed": "BAD_REQUEST",
+    "message.send video random": "BAD_REQUEST",
+    "message.thread cursor malformed": "BAD_REQUEST",
+    "message.thread foreign": "NOT_FOUND",
+    "message.thread malformed": "BAD_REQUEST",
+    "message.thread random": "NOT_FOUND",
+    "moderation.appealPreview random": "NOT_FOUND",
+    "moderation.appealReview random": "NOT_FOUND",
+    "moderation.auditLog cursor malformed": "BAD_REQUEST",
+    "moderation.banUser malformed": "NOT_FOUND",
+    "moderation.banUser random": "NOT_FOUND",
+    "moderation.block malformed": "NOT_FOUND",
+    "moderation.block random": "NOT_FOUND",
+    "moderation.block wrongkind": "NOT_FOUND",
+    "moderation.case message random": "NOT_FOUND",
+    "moderation.case post random": "NOT_FOUND",
+    "moderation.case user random": "NOT_FOUND",
+    "moderation.queue cursor malformed": "BAD_REQUEST",
+    "moderation.removePost malformed": "BAD_REQUEST",
+    "moderation.removePost random": "NOT_FOUND",
+    "moderation.report message foreign": "NOT_FOUND",
+    "moderation.report message random": "NOT_FOUND",
+    "moderation.report post malformed": "BAD_REQUEST",
+    "moderation.report post random": "NOT_FOUND",
+    "moderation.report user random": "NOT_FOUND",
+    "moderation.resolve message random": "NOT_FOUND",
+    "moderation.resolve post random": "BAD_REQUEST",
+    "moderation.resolve user random": "BAD_REQUEST",
+    "moderation.restorePost malformed": "BAD_REQUEST",
+    "moderation.restorePost random": "NOT_FOUND",
+    "moderation.setRole malformed": "NOT_FOUND",
+    "moderation.setRole random": "NOT_FOUND",
+    "moderation.suspendUser random": "NOT_FOUND",
+    "moderation.unbanUser random": "NOT_FOUND",
+    "moderation.unblock malformed": "NOT_FOUND",
+    "moderation.unblock random": "NOT_FOUND",
+    "moderation.unblock wrongkind": "NOT_FOUND",
+    "notification.delete malformed": "BAD_REQUEST",
+    "notification.delete random": "NOT_FOUND",
+    "notification.list cursor malformed": "BAD_REQUEST",
+    "post.bookmark deleted": "OK",
+    "post.bookmark malformed": "BAD_REQUEST",
+    "post.bookmark private": "NOT_FOUND",
+    "post.bookmark random": "NOT_FOUND",
+    "post.bookmark wrongkind": "BAD_REQUEST",
+    "post.create parent malformed": "BAD_REQUEST",
+    "post.create parent random": "NOT_FOUND",
+    "post.create parent wrongkind": "BAD_REQUEST",
+    "post.create quote random": "NOT_FOUND",
+    "post.delete deleted": "FORBIDDEN",
+    "post.delete malformed": "BAD_REQUEST",
+    "post.delete other": "FORBIDDEN",
+    "post.delete private": "FORBIDDEN",
+    "post.delete random": "NOT_FOUND",
+    "post.delete wrongkind": "BAD_REQUEST",
+    "post.edit deleted": "FORBIDDEN",
+    "post.edit malformed": "BAD_REQUEST",
+    "post.edit other": "FORBIDDEN",
+    "post.edit private": "FORBIDDEN",
+    "post.edit random": "NOT_FOUND",
+    "post.edit wrongkind": "BAD_REQUEST",
+    "post.like deleted": "OK",
+    "post.like malformed": "BAD_REQUEST",
+    "post.like private": "NOT_FOUND",
+    "post.like random": "NOT_FOUND",
+    "post.like wrongkind": "BAD_REQUEST",
+    "post.list cursor malformed": "BAD_REQUEST",
+    "post.list gameSlug random": "OK",
+    "post.list parent random": "OK",
+    "post.list snapshot random": "BAD_REQUEST",
+    "post.repost deleted": "OK",
+    "post.repost malformed": "BAD_REQUEST",
+    "post.repost private": "NOT_FOUND",
+    "post.repost random": "NOT_FOUND",
+    "post.repost wrongkind": "BAD_REQUEST",
+    "post.thread deleted": "OK",
+    "post.thread malformed": "BAD_REQUEST",
+    "post.thread private": "NOT_FOUND",
+    "post.thread random": "NOT_FOUND",
+    "post.thread wrongkind": "BAD_REQUEST",
+    "post.unbookmark deleted": "OK",
+    "post.unbookmark malformed": "BAD_REQUEST",
+    "post.unbookmark private": "OK",
+    "post.unbookmark random": "OK",
+    "post.unbookmark wrongkind": "BAD_REQUEST",
+    "search.posts cursor malformed": "BAD_REQUEST",
+    "search.users cursor malformed": "BAD_REQUEST",
+    "search.users q nul": "OK",
+    "user.byUsername malformed": "NOT_FOUND",
+    "user.byUsername random": "NOT_FOUND",
+    "user.follow malformed": "NOT_FOUND",
+    "user.follow random": "NOT_FOUND",
+    "user.follow wrongkind": "NOT_FOUND",
+    "user.followRequest.accept random": "NOT_FOUND",
+    "user.followRequest.cancel random": "OK",
+    "user.followRequest.list cursor malformed": "BAD_REQUEST",
+    "user.followRequest.reject random": "OK",
+    "user.followers cursor malformed": "BAD_REQUEST",
+    "user.followers random": "NOT_FOUND",
+    "user.following random": "NOT_FOUND",
+    "user.unfollow malformed": "NOT_FOUND",
+    "user.unfollow random": "NOT_FOUND",
+    "user.unfollow wrongkind": "NOT_FOUND",
+    "video.cancel malformed": "BAD_REQUEST",
+    "video.cancel random": "NOT_FOUND",
+    "video.finish malformed": "BAD_REQUEST",
+    "video.finish random": "NOT_FOUND",
+    "video.status malformed": "BAD_REQUEST",
+    "video.status random": "NOT_FOUND",
+  }),
 );
-// SAFETY: the committed fixture is a JSON object of case name -> answer code,
-// generated from the D1 run of this same list.
-const expected = fixture as Record<string, string>;
 
 const ctx = (u: Parameters<typeof contextFor>[0]) => contextFor(u, createRateLimiter());
 
 const cases: { key: string; run: () => Promise<object | void> }[] = [];
-const results: Record<string, string> = {};
 
 let viewer: Awaited<ReturnType<typeof createTestUser>>;
 let other: Awaited<ReturnType<typeof createTestUser>>;
@@ -459,9 +586,10 @@ afterAll(async () => {
   await truncateAll();
 });
 
-it("answers every caller-chosen id exactly as D1 does, with no raw database error", async () => {
+it("returns the expected outcome for every caller-chosen id without leaking database errors", async () => {
   const leaks =
     /\b(23503|23505|23514|22P02|22021)\b|violates .* constraint|duplicate key value|invalid input syntax/i;
+  expect(cases.map(({ key }) => key).sort()).toEqual([...expected.keys()].sort());
   for (const { key, run } of cases) {
     let answer = "OK";
     try {
@@ -474,10 +602,6 @@ it("answers every caller-chosen id exactly as D1 does, with no raw database erro
       expect(answer, `${key}: a raw 500 escaped`).not.toBe("INTERNAL_SERVER_ERROR");
       expect(message ?? "", `${key}: leaked a database error`).not.toMatch(leaks);
     }
-    results[key] = answer;
-    expect(answer, key).toBe(expected[key]);
+    expect(answer, key).toBe(expected.get(key));
   }
-  // The fixture must describe every case, so a new case cannot be silently
-  // unchecked and a removed case cannot leave a stale expectation.
-  expect(Object.keys(results).sort()).toEqual(Object.keys(expected).sort());
 });

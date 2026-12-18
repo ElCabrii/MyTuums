@@ -101,12 +101,10 @@ export function assertMarkers(target: PgDeployTarget, markers: ExistingMarkers):
       `The ${target} bucket identity marker names ${markers.bucket}; refusing to deploy.`,
     );
   }
-  // The markers name the right place even before the copy, so they cannot
-  // stop the live site from moving onto an empty database. The copy must come
-  // first (plan 003).
+  // Matching markers alone cannot prevent deployment onto an empty database.
   if (!markers.accounts) {
     throw new PgDeployError(
-      `The ${target} database has no accounts: copy the D1 data into it first (plan 003); refusing to deploy.`,
+      `The ${target} database has no accounts: restore the Postgres backup first; refusing to deploy.`,
     );
   }
 }

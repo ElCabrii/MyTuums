@@ -56,8 +56,8 @@ code, and go with the D1 copy-tool removal after 2027-01-05):
 without fixtures: `messages.random.test.ts`, `posts.random.test.ts`,
 `posts.ranked.random.test.ts`.
 
-Shared helpers the deleted files import — ALL stay, they have other users:
-`packages/api/src/testing/det.ts` (4 other files), `packages/api/src/testing/fixture-clock.ts` (3),
+Shared helpers the deleted files import — at the time all had other users:
+`packages/api/src/testing/det.ts` (4 other files), the fixture clock (3; since removed),
 `packages/api/src/testing/harness.ts` (85), `packages/api/src/testing/runtime.ts` (87).
 
 `packages/api/vitest.config.ts` (~lines 15–70) lists Postgres suites in an array

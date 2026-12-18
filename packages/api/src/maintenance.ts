@@ -1,3 +1,10 @@
+/**
+ * Maintenance mode's one definition, read by the app and the jobs Worker.
+ * While it is on, reads work and every write answers 503; the operator deploys
+ * with `MAINTENANCE_MODE:writes-blocked` and again with `off`. See
+ * docs/operations.md.
+ */
+
 /** The Worker variable every entrypoint reads. */
 export const MAINTENANCE_MODE = "MAINTENANCE_MODE";
 
