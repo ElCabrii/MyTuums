@@ -12,9 +12,8 @@
  * Deliberately dependency-free and exposed under its own package subpath
  * (`@my-tuums/api/roles`), on the same terms as `./constants.ts` and
  * `./dimensions.ts`: the web app imports it to draw the right moderation
- * buttons, and importing it from the package root would drag `./router.js` ->
- * `@my-tuums/db` into the browser bundle, which the lint rule in `eslint.config.ts`
- * refuses. The procedures are the real enforcement; this
+ * buttons. The lint rule in `eslint.config.ts` enforces this boundary.
+ * The REST gates are the real enforcement; this
  * only decides what the UI shows.
  */
 

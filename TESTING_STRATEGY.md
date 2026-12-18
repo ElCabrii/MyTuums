@@ -6,6 +6,9 @@ The goal is not coverage. It is **confidence per unit of maintenance cost and
 feedback time**. A suite developers trust and run is worth more than a larger
 one they skip.
 
+The application API contract is REST at `/api/v1`; HTTP gates and error
+envelopes are tested through REST, while `/rpc` remains reserved as a 404.
+
 ## Verification levels
 
 | Level         | Command            | Needs                                                        | Use it                                                    |
@@ -122,6 +125,11 @@ being proved genuinely crosses the browser: a real WebAuthn ceremony, a real
 TOTP challenge round trip, a canvas re-encode landing in a bucket, an
 optimistic cache surviving a navigation, a CSS composition at a real viewport
 width, or an axe scan.
+
+`@axe-core/playwright` is pinned exactly at 4.13.0 in `e2e/package.json`.
+axe 4.14 reports serious `label-content-name-mismatch` findings on the shared
+brand/version link and the post action controls. Fix those controls' accessible
+names, then lift the pin. Never disable the rule.
 
 What is currently there and why it is there:
 

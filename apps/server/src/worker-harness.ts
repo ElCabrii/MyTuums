@@ -72,7 +72,6 @@ export async function createPgWorker(
   const worker: WorkerOptions = {
     config: {
       name: "pg-worker-test",
-      type: "worker",
       compatibilityDate: "2026-09-11",
       compatibilityFlags: ["nodejs_compat"],
       manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents } } },
@@ -126,7 +125,6 @@ export async function createPgWorker(
   const providers: WorkerOptions = {
     config: {
       name: "pg-providers",
-      type: "worker",
       compatibilityDate: "2026-09-11",
       manifest: {
         mainModule: "providers.js",
@@ -203,14 +201,16 @@ export async function createPgWorker(
         listed.objects.map((object) => [object.key, `${object.size}:${object.etag}`]),
       );
     },
-    async mintSessionCookie(): Promise<string> {
+    async mintSessionCookie(
+      account = { email: "pg-worker@example.test", username: "pgworker" },
+    ): Promise<string> {
       const auth = createTestAuth(database.database, "https://mytuums.com", pgWorkerSecret);
       const helpers = await resolveTestHelpers(auth);
       const created = helpers.createUser({
-        email: "pg-worker@example.test",
+        email: account.email,
         name: "PG Worker",
         emailVerified: true,
-        username: "pgworker",
+        username: account.username,
         role: "user",
         dateOfBirth: new Date("1995-01-01"),
         legalAcceptedAt: new Date(),

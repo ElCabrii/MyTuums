@@ -11,9 +11,8 @@ import { auth, closeDb, db, testHelpers } from "./testing/runtime.js";
  * Postgres cannot store U+0000 in a text column and cannot even bind it as a
  * parameter, so one in a Better Auth body used to answer 500 (Postgres) or be
  * stored (D1). The shared `hooks.before` in `configureAuth` refuses it for
- * both stores before any endpoint handler — and therefore any database write —
- * runs. These run twice: D1 through `src/testing/runtime.ts`, Postgres through
- * `src/pg/testing/runtime.ts`.
+ * the endpoint handler — and therefore any database write — runs. These tests
+ * run against Postgres through `src/testing/runtime.ts`.
  */
 
 const NUL = "\u0000";

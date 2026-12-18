@@ -17,11 +17,9 @@ import { roleAtLeast, type UserRole } from "../roles.js";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "./csrf.js";
 
 /**
- * The shared REST rules as Hono middleware (plan 004 step 2). Each one calls
- * the same predicate the oRPC procedures use — nothing here reimplements a
- * rule — and refuses with `AppError`, which the REST app answers in the one
- * error format. Applied per route in ./server.ts with the same policies and
- * order the retired oRPC game procedures carried.
+ * The shared REST rules as Hono middleware. Each uses the shared predicates
+ * and refuses with `AppError`, which the REST app answers in one error format.
+ * They are applied per route in ./server.ts.
  */
 
 /** What the app factory passes per request; see ./server.ts. */
@@ -64,8 +62,7 @@ export function requestContext(): MiddlewareHandler<RestEnv> {
 }
 
 /**
- * Maintenance mode: writes answer 503 with the same message the oRPC
- * maintenance reply carries; reads fall through.
+ * Maintenance mode: writes answer 503; reads fall through.
  */
 export function maintenanceWrites(): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
@@ -80,9 +77,8 @@ export function maintenanceWrites(): MiddlewareHandler<RestEnv> {
 }
 
 /**
- * CSRF: a cookie-authenticated write must come from our own origin — the same
- * rule the oRPC handler enforces (its CORS allowlist plus the custom-header
- * token a cross-origin form cannot send). Browsers attach `Origin` to every
+ * CSRF: a cookie-authenticated write must come from our own origin.
+ * Browsers attach `Origin` to every
  * cross-site unsafe request, JSON and multipart alike; a non-browser client
  * sends none and is not a CSRF risk.
  */
@@ -183,7 +179,7 @@ export function publicReadGates(): MiddlewareHandler<RestEnv> {
 
 const TOO_FAST = "You're doing that too fast. Try again in a moment.";
 
-/** `rateLimit`: per signed-in caller, keyed `user:<id>` exactly as oRPC. */
+/** `rateLimit`: per signed-in caller, keyed `user:<id>`. */
 export function rateLimit(policy: RateLimitPolicy): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
     const user = c.get("user");

@@ -4,19 +4,11 @@ import { test, expect } from "@playwright/test";
 import { request as httpRequest } from "node:http";
 import { gunzipSync } from "node:zlib";
 import { E2E } from "../../playwright.config";
-import { RPC_MAX_BODY_BYTES } from "@my-tuums/api/constants";
+import { RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
 import { signUpVerifiedSession } from "../../support/auth";
 
 // This project's baseURL is the server (E2E.serverUrl) — see the `api`
 // project in playwright.config.ts.
-
-/**
- * The wire contract carries the CSRF header the real client sends (see
- * apps/web/src/lib/orpc.ts): the server's SimpleCsrfProtectionHandlerPlugin
- * rejects any `/rpc` request without it, which is exactly the point. These
- * raw calls model the client, so they send it too.
- */
-const RPC_HEADERS = { "x-csrf-token": "orpc" };
 
 function expectSecurityHeaders(headers: Record<string, string | string[] | undefined>): void {
   expect(headers["x-content-type-options"]).toBe("nosniff");
@@ -124,11 +116,8 @@ test.describe("security headers", () => {
     expectSecurityHeaders(response.headers());
   });
 
-  test("an oRPC response carries them as well, on the RPC path", async ({ request }) => {
-    const response = await request.post("/rpc/post/create", {
-      headers: RPC_HEADERS,
-      data: { json: { content: "should never be created" } },
-    });
+  test("a REST response carries them as well", async ({ request }) => {
+    const response = await request.get("/api/v1/me", {});
 
     expect(response.status()).toBe(401);
     expectSecurityHeaders(response.headers());
@@ -136,32 +125,28 @@ test.describe("security headers", () => {
 });
 
 test.describe("request body cap", () => {
-  test("a signed-in chunked /rpc body over the cap is refused with 413", async ({ request }) => {
+  test("a signed-in chunked REST body over the cap is refused with 413", async ({ request }) => {
     // After the pre-auth gate, only an authenticated caller can put a chunked
     // body in flight at all; the native Worker bounds actual bytes
     // at the same ceiling as its declared-length check. This test signs in precisely so it
     // can reach that plugin past the gate.
     //
-    // RPC_MAX_BODY_BYTES is imported rather than mirrored: it derives from
-    // IMAGE_LIMITS, and this test only needs "over the cap", so importing
-    // keeps it correct when the image caps change.
     await signUpVerifiedSession(request, "bc");
     const { cookies } = await request.storageState();
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
 
-    const wire = await rawRequest("/rpc/post/create", {
+    const wire = await rawRequest("/api/v1/posts", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...RPC_HEADERS,
         cookie: cookieHeader,
       },
-      body: "x".repeat(RPC_MAX_BODY_BYTES + 1024),
+      body: "x".repeat(RPC_SMALL_BODY_BYTES + 1024),
     });
 
     expect(wire.status).toBe(413);
     expect(JSON.parse(wire.body.toString())).toMatchObject({
-      json: { code: "PAYLOAD_TOO_LARGE", status: 413 },
+      error: { code: "PAYLOAD_TOO_LARGE" },
     });
   });
 });
@@ -172,16 +157,15 @@ test.describe("JSON response compression", () => {
   // ~30 bytes). Seed a throwaway user with three maximum-length posts — the
   // rate limiter is per-identity, so a fresh user's write budget is untouched
   // by the other specs hammering their own identities.
-  test("a large /rpc/post/list response is gzip-compressed on the wire", async ({ request }) => {
+  test("a large REST feed response is gzip-compressed on the wire", async ({ request }) => {
     await signUpVerifiedSession(request, "hd");
 
     // 490-char bodies stay under POST_MAX_LENGTH (500) while keeping three
     // posts comfortably past the server's 1 KB compression threshold.
     const contents = [0, 1, 2].map((i) => `${"x".repeat(489)}${i}`);
     for (const content of contents) {
-      const created = await request.post("/rpc/post/create", {
-        headers: RPC_HEADERS,
-        data: { json: { content } },
+      const created = await request.post("/api/v1/posts", {
+        multipart: { content },
       });
       expect(created.status(), await created.text()).toBe(200);
     }
@@ -193,15 +177,11 @@ test.describe("JSON response compression", () => {
     const { cookies } = await request.storageState();
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
 
-    const wire = await rawRequest("/rpc/post/list", {
-      method: "POST",
+    const wire = await rawRequest("/api/v1/feeds/global", {
       headers: {
-        "Content-Type": "application/json",
-        ...RPC_HEADERS,
         "accept-encoding": "gzip",
         cookie: cookieHeader,
       },
-      body: JSON.stringify({ json: {} }),
     });
 
     expect(wire.status).toBe(200);

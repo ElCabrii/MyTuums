@@ -2287,15 +2287,16 @@ describe("appeal flow", () => {
     }
 
     await Promise.all(
-      removals.map(async ({ actionId, postId }) =>
-        Promise.allSettled([
+      removals.map(async ({ actionId, postId }) => {
+        const token = await appealLink(actionId, author.id);
+        return Promise.allSettled([
           api.moderation.appealOpen(anonContext, {
-            token: await appealLink(actionId, author.id),
+            token,
             reason: "This removal should be reversed",
           }),
           api.moderation.restorePost(contextFor(mod), { postId }),
-        ]),
-      ),
+        ]);
+      }),
     );
 
     try {

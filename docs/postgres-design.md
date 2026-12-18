@@ -186,8 +186,7 @@ with a raw driver error: a random UUID, a deleted post/user, a removed message,
 another account's private object, a malformed id and an id of the wrong kind
 all reach the same domain code D1 reaches (`NOT_FOUND`, `BAD_REQUEST`, or an
 idempotent success), and none is a 500 or a leaked SQLSTATE. `id-sweep.int.test.ts`
-runs the same list on both stores against `id-sweep.d1.json`, the recorded D1
-answers. **Tested.**
+checks the list for raw database errors. **Tested.**
 
 **Search.** One immutable SQL function owns the fold:
 

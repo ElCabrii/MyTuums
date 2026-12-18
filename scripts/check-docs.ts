@@ -153,16 +153,13 @@ const REMOVED_DOCS = ["PRODUCT.md"];
  * Generated artefacts. They are absent from a fresh clone (so link checking must
  * tolerate them) and no document may tell an agent to edit one by hand.
  * `drizzle-pg` is the live migrations (`pnpm db:generate` owns it; its
- * hand-written files are new migrations, never edits to an applied one);
- * `drizzle-d1` is frozen — only the copy tool still reads it, so nothing may
- * change it either.
+ * hand-written files are new migrations, never edits to an applied one).
  */
 const GENERATED_PATHS = [
   "apps/web/src/routeTree.gen.ts",
   "apps/web/src/paraglide",
   "apps/branding/src/paraglide",
   "packages/db/src/schema/auth.ts",
-  "packages/db/drizzle-d1",
   "packages/db/drizzle-pg",
   "pnpm-lock.yaml",
   // openapi-generator output for the native clients (scripts/generate-native-clients.sh)
@@ -619,7 +616,7 @@ for (const file of scannedTextFiles) {
 }
 
 // --------------------------------------------------------------------------
-// 8. Documented API groups match the router
+// 8. Marked documentation lists
 // --------------------------------------------------------------------------
 
 /** The bullet list following a `<!-- docs:check=<name> -->` marker, as backticked identifiers. */
@@ -641,35 +638,6 @@ function markedList(doc: string, name: string): string[] | null {
     if (items.length > 0) break;
   }
   return items;
-}
-
-const routerSource = read("packages/api/src/router.ts");
-const routerBody = routerSource.match(/export const appRouter = \{([\s\S]*?)\n\};/);
-if (!routerBody) {
-  fail(
-    "packages/api/src/router.ts",
-    "could not locate the `export const appRouter = {` literal",
-    "keep the router a plain object literal so the docs can be checked against it",
-  );
-} else {
-  const groups = [...routerBody[1].matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]).sort();
-  const documented = markedList("docs/architecture.md", "router-groups");
-  if (documented === null) {
-    fail(
-      "docs/architecture.md",
-      "has no <!-- docs:check=router-groups --> marker",
-      "mark the router-group list so it can be checked against packages/api/src/router.ts",
-    );
-  } else {
-    const sorted = [...documented].sort();
-    if (sorted.join(",") !== groups.join(",")) {
-      fail(
-        "docs/architecture.md",
-        `documented router groups [${sorted.join(", ")}] differ from packages/api/src/router.ts [${groups.join(", ")}]`,
-        "update the marked list to match the router",
-      );
-    }
-  }
 }
 
 // --------------------------------------------------------------------------
@@ -713,7 +681,7 @@ for (const doc of markdownFiles) {
   const lines = read(doc).split("\n");
   lines.forEach((line, index) => {
     for (const generated of GENERATED_PATHS) {
-      // A path mention ends at a non-path character, so `drizzle-d1` never matches `drizzle`.
+      // A path mention ends at a non-path character, so `drizzle-other` never matches `drizzle`.
       if (!pathMention(generated).test(line)) continue;
       if (!EDIT_VERB.test(line)) continue;
       const beforeVerb = line.slice(0, line.search(EDIT_VERB));
@@ -799,10 +767,10 @@ function selfTestFailures(): string[] {
   // Percent-encoded fragments resolve to the same anchor.
   check("encoded fragment", problemFor("other.md#router%2Dgroups"), null);
 
-  // Generated-path mentions end at a path boundary: `drizzle` is not `drizzle-d1`.
+  // Generated-path mentions end at a path boundary: `drizzle` is not `drizzle-other`.
   check(
     "path: prefix is not a mention",
-    pathMention("packages/db/drizzle").test("see packages/db/drizzle-d1/0001.sql"),
+    pathMention("packages/db/drizzle").test("see packages/db/drizzle-other/0001.sql"),
     false,
   );
   check(
@@ -812,7 +780,7 @@ function selfTestFailures(): string[] {
   );
   check(
     "path: exact file is a mention",
-    pathMention("packages/db/drizzle-d1").test("`packages/db/drizzle-d1`."),
+    pathMention("packages/db/drizzle-other").test("`packages/db/drizzle-other`."),
     true,
   );
 

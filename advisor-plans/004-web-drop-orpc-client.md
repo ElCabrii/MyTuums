@@ -31,7 +31,7 @@ oRPC clients that nothing calls. This plan deletes the oRPC client and its test
 seams, gives those four types a REST source, and renames the module (which now only
 holds type aliases and one retry rule) so its name stops claiming a transport the
 app no longer uses. It also unblocks deleting the server's oRPC routers (plan 005):
-today, deleting `packages/api/src/routers/posts.ts` would break every web post type.
+then, deleting packages/api/src/routers/posts.ts would have broken every web post type.
 
 ## Current state
 

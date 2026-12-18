@@ -378,8 +378,8 @@ export function configureAuth({
       // - The plugin's own `/api/auth/admin/*` endpoints are unreachable —
       //   `apps/server/src/worker-request-handler.ts` 404s the prefix. They gate on
       //   `adminRoles` only, which cannot express our staff-vs-admin hierarchy,
-      //   and every moderation action must go through the `/rpc` procedures,
-      //   which enforce that hierarchy AND write the audit log.
+      //   and every moderation action must go through the `/api/v1/moderation`
+      //   routes, which enforce that hierarchy AND write the audit log.
       // - There is no `auditLog` option in better-auth 1.7.30; the
       //   `moderation_action` table (packages/db) is the hand-rolled audit log.
       admin({ defaultRole: "user" }),

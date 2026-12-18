@@ -26,7 +26,6 @@ it("serves authorized R2 images and derives bounded variants in the Worker runti
       workers: [
         {
           config: {
-            type: "worker",
             name: "media-test",
             compatibilityDate: "2026-09-11",
             manifest: {

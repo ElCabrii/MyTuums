@@ -1,5 +1,4 @@
 /** Application Worker surface on Postgres: the twins of `./cloudflare-app.ts`. */
-export { appRouter, type AppRouter } from "./router.js";
 export { createContext, type ApiServices, type Context, type SessionUser } from "./context.js";
 export {
   AppError,

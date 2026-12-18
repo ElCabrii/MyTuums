@@ -51,7 +51,6 @@ it("renders emails in workerd, verifies Postgres accounts, and keeps provider/da
       workers: [
         {
           config: {
-            type: "worker",
             name: "auth-email-test",
             compatibilityDate: "2026-09-11",
             compatibilityFlags: ["nodejs_compat"],

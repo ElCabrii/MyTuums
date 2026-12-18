@@ -13,7 +13,7 @@ const postgres = [
   "src/native-maintenance.test.ts",
   "src/native-media-load.test.ts",
   "src/native-query-timeout.test.ts",
-  "src/native-rpc-media.test.ts",
+  "src/native-rest-media.test.ts",
   "src/native-auth-email.test.ts",
   // Better Auth runs on Postgres only, so its rate-limit test needs the database.
   "src/native-auth-rate-limit.test.ts",

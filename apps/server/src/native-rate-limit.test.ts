@@ -18,7 +18,6 @@ function createRuntime(resourcePersistencePath?: string) {
     workers: [
       {
         config: {
-          type: "worker",
           name: "rate-limit-test",
           compatibilityDate: "2026-09-10",
           manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents } } },

@@ -73,7 +73,7 @@ export interface ImageAcceptance {
  * Whether these bytes may be stored for this slot and variant.
  *
  * Returns a reason rather than throwing so the caller owns the error surface —
- * the procedure turns it into an `ORPCError` whose message the web app's
+ * the route turns it into an application error whose message the web app's
  * `localizeAuthError` can translate, and a test can assert on the reason
  * without matching prose.
  *

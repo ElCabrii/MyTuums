@@ -42,7 +42,6 @@ it("runs admission, bounded bodies, private routing and headers in the actual Wo
       workers: [
         {
           config: {
-            type: "worker",
             name: "http-test",
             compatibilityDate: "2026-09-10",
             manifest: {
