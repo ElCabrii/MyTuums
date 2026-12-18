@@ -26,7 +26,7 @@ The old oRPC transport at `/rpc` stays mounted only so browser tabs opened on th
 pre-REST bundle keep working (TRD.md Decisions, 2026-12-12; the restored routers are
 marked `shortcut: legacy oRPC bridge`). It is a second HTTP surface — its own body
 caps, error envelopes, CSRF/CORS plugin and maintenance classification — plus about
-1,800 lines of thin router wrappers (`packages/api/src/routers/*`, `router.ts`,
+1,800 lines of thin router wrappers (packages/api/src/routers/*, `router.ts`,
 `procedures.ts`) that duplicate the REST routes' gates. Worse, ~71 test files drive
 business logic through `call(appRouter...)`, so the integration suite is tied to a
 layer no production client uses. Removing it leaves one surface to secure and test.
@@ -39,7 +39,7 @@ unvisited page. Part A (test re-pointing) can start any time after plan 004.
 
 ## Current state
 
-- oRPC routers: `packages/api/src/routers/` (11 files, ~1,315 lines), `router.ts`
+- oRPC routers: packages/api/src/routers/ (11 files, ~1,315 lines), `router.ts`
   (30 lines; exports `appRouter`, `AppRouter`), the `videoRouter` export in
   `videos.ts`, `procedures.ts` (352 lines).
 - Still used OUTSIDE the routers (must move before deleting `procedures.ts`):
@@ -169,7 +169,7 @@ four e2e API specs (keep any CORS/header assertion by re-pointing it at `/api/v1
 
 ### Step B2: Remove the API layer
 
-Delete `packages/api/src/routers/`, `router.ts`, `router.int.test.ts`,
+Delete packages/api/src/routers/, `router.ts`, `router.int.test.ts`,
 `procedures.ts`, `procedures.int.test.ts`, `input-nul.test.ts`, `client-ip.int.test.ts`
 (after confirming `src/rest/` tests cover NUL refusal and the IP rate-limit key), the `videoRouter` block in `videos.ts`,
 and the `appRouter`/`AppRouter` exports in `index.ts` and `cloudflare-app.ts`.
@@ -214,7 +214,7 @@ count assertions per file before/after and note them in PR A. Part B adds no tes
 ## Done criteria
 
 - [ ] No `@orpc/*` dependency, import or `ORPCError` reference anywhere outside `node_modules`
-- [ ] `packages/api/src/routers`, `router.ts`, `procedures.ts`, apps/server/worker/api.ts deleted
+- [ ] packages/api/src/routers, `router.ts`, `procedures.ts`, apps/server/worker/api.ts deleted
 - [ ] `pnpm openapi:check` up to date with no diff to `packages/api/openapi.json`
 - [ ] `pnpm verify` and `pnpm test:e2e` pass
 - [ ] TRD.md updated with a Decisions entry; `pnpm docs:check` passes
