@@ -171,7 +171,7 @@ test("mobile header keeps search between the logo and bell across primary pages"
     const header = page.getByRole("banner");
     const search = header.getByRole("combobox", { name: "Search", exact: true });
     await expectInsideViewport(search, page);
-    const logoBox = await header.getByRole("link", { name: "MyTuums — Home" }).boundingBox();
+    const logoBox = await header.getByRole("link", { name: "MyTuums logo" }).boundingBox();
     const searchBox = await search.boundingBox();
     const bellBox = await header.locator('a[href="/notifications"]').boundingBox();
     if (!logoBox || !searchBox || !bellBox) throw new Error("Missing header control");
