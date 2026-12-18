@@ -177,6 +177,8 @@ service worker (caches only visited chunks).
 
 2026-12-14 — Remove the one-release asset handoff — 0.9.0 is live and the step's live-pin check would block every later production deploy — rejected: re-pinning to the 0.9.0 bundle (no further bundle swap needs it).
 
+2026-12-18 — REST fields the server always sends as `null` (`repostedBy` on search and created posts, `ranking` on chronological pages, `editedAt` on created posts, `url` on profile-image removal) are typed `"type": "null"` in `openapi.json`, narrowing the published contract from an untyped nullable value; responses are unchanged. The native-only transform (`scripts/native-openapi.jq`) rewrites them back to `nullable` because openapi-generator has no `Null` type — the contract states exactly what is sent and the web client gets `null` instead of `unknown` — rejected: leaving them untyped, weakening the canonical spec for the native generators.
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?
