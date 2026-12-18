@@ -135,7 +135,7 @@ describe("generated service worker navigation caching", () => {
 describe("generated service worker subresource handling", () => {
   const shell = ["/", "/mytuums.svg", "/assets/index-B5y7ISu1.js"];
 
-  it("serves the precached shell; /media and /rpc stay with the browser", () => {
+  it("serves the precached shell; /media and /api stay with the browser", () => {
     const harness = serviceWorkerHarness(responseAt("/", "cached shell", "text/html"), shell);
 
     expect(harness.intercepts("/assets/index-B5y7ISu1.js")).toBe(true);
@@ -144,7 +144,7 @@ describe("generated service worker subresource handling", () => {
     // /media is authorized per viewer and private, no-store: a worker cache
     // would outlive sign-out and revocation, and a pass-through adds nothing.
     expect(harness.intercepts("/media/posts/42/photo.webp")).toBe(false);
-    expect(harness.intercepts("/rpc/posts.feed")).toBe(false);
+    expect(harness.intercepts("/api/v1/feeds/global")).toBe(false);
     expect(harness.intercepts("/api/auth/get-session")).toBe(false);
   });
 

@@ -10,7 +10,6 @@ import { APP_ERROR_CODES, type AppErrorCode } from "./rest/codes.js";
  * The REST layer catches it and answers `{ error: { code, message, details } }`.
  */
 type AppErrorOptions<TData> = ErrorOptions & {
-  defined?: boolean;
   status?: number;
   message?: string;
 } & (undefined extends TData ? { data?: TData } : { data: TData });
