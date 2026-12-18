@@ -1,6 +1,7 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context as HonoContext, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { z } from "zod";
 import type { ApiServices, Context } from "../context.js";
 import {
@@ -90,7 +91,7 @@ export function restOnError(error: Error, c: HonoContext<RestEnv>) {
       event: "api_failed",
       requestId: c.get("requestId") || "unknown",
       // The matched route template, never the caller's path or params.
-      procedure: `${c.req.method} ${c.req.routePath}`,
+      procedure: `${c.req.method} ${routePath(c)}`,
       error: details.error,
     };
     if (details.code) event.code = details.code;
@@ -105,8 +106,8 @@ export function restOnError(error: Error, c: HonoContext<RestEnv>) {
 }
 
 /**
- * Hono hands `onError` only Error instances, so a thrown string would escape the
- * app unlogged; this outer boundary answers and logs it like any other.
+ * Hono 5 wraps a thrown non-Error in an Error for `onError`, so this boundary
+ * answers only when `onError` itself throws, and answers it the same way.
  */
 const failureBoundary: MiddlewareHandler<RestEnv> = async (c, next) => {
   try {

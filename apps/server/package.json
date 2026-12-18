@@ -25,7 +25,7 @@
     "@my-tuums/api": "workspace:*",
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
-    "hono": "4.13.24",
+    "hono": "5.0.1",
     "jose": "6.3.1",
     "zod": "catalog:"
   },
