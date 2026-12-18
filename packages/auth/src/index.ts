@@ -134,6 +134,10 @@ export function configureAuth({
   onUserCreated: (id: string) => Promise<void>;
   rateLimitStorage?: AuthRateLimitStorage;
 }) {
+  // customStorage is what keeps limits shared across isolates; without it Better Auth would count per isolate.
+  if (rateLimitEnabled && !rateLimitStorage) {
+    throw new Error("Rate limiting needs the shared rate-limit storage");
+  }
   const passkeyRpId = new URL(webOrigin).hostname;
   const { socialProviders, trustedProviders } = createSocialProviders(providers);
   return betterAuth({

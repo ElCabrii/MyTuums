@@ -389,6 +389,14 @@ describe("sessions from the previous release", () => {
     const resolved = await auth.api.getSession({ headers: new Headers({ cookie }) });
 
     expect(resolved?.user.id).toBe(owner.id);
+
+    // The signature is what makes the cookie trustworthy: a forged or missing one resolves nothing.
+    for (const forged of [
+      "better-auth.session_token=old-1-6-25-session-token.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%3D",
+      "better-auth.session_token=old-1-6-25-session-token",
+    ]) {
+      expect(await auth.api.getSession({ headers: new Headers({ cookie: forged }) })).toBeNull();
+    }
   });
 });
 
