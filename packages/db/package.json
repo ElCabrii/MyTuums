@@ -104,7 +104,7 @@
     "@types/node": "catalog:",
     "@types/pg": "8.23.1",
     "@typescript/native": "catalog:",
-    "auth": "1.6.25",
+    "auth": "1.7.30",
     "drizzle-kit": "^0.31.5",
     "miniflare": "5.20260908.0-alpha",
     "tsx": "^4.19.0",
