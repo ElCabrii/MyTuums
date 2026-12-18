@@ -16,15 +16,10 @@ import {
   postListPageInput,
 } from "../../post-input.js";
 import { errorResponse, gameMentionsSchema, isoDateTime, jsonResponse, pageOf } from "../schema.js";
+import { userCardSchema } from "../user-card.js";
 
-const previewAuthor = z.object({
-  id: z.string(),
-  name: z.string().nullable(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-});
-export const postAuthorSchema = previewAuthor.extend({ name: z.string() });
+/** A parent, quoted or reposting author: the card, but a deleted account has no name. */
+const previewAuthor = userCardSchema.extend({ name: z.string().nullable() });
 
 export const postAttachmentSchema = z.object({
   id: z.string(),
@@ -58,14 +53,14 @@ const postFields = z.object({
   parentId: z.string().nullable(),
   quotedPostId: z.string().nullable(),
   attachments: z.array(postAttachmentSchema),
-  author: postAuthorSchema,
+  author: userCardSchema,
   likeCount: z.number().int(),
   replyCount: z.number().int(),
   repostCount: z.number().int(),
   viewerHasLiked: z.boolean(),
   viewerHasReposted: z.boolean(),
   viewerHasBookmarked: z.boolean(),
-  repostedBy: z.null(),
+  repostedBy: z.null().openapi({ type: "null" }),
 });
 
 export const searchPostItemSchema = postFields.extend({
@@ -104,14 +99,14 @@ const ranking = z
     expiresAt: isoDateTime,
     hasInterests: z.boolean(),
     suggestions: z.array(
-      postAuthorSchema.extend({ viewerIsFollowing: z.boolean(), hasRequested: z.boolean() }),
+      userCardSchema.extend({ viewerIsFollowing: z.boolean(), hasRequested: z.boolean() }),
     ),
   })
   .nullable();
 
 const postPage = pageOf(postItemSchema).extend({
   gameMentions: gameMentionsSchema,
-  ranking: z.null(),
+  ranking: z.null().openapi({ type: "null" }),
 });
 export const postPageSchema = postPage.openapi("PostPage");
 export const rankedPostPageSchema = postPage.extend({ ranking }).openapi("RankedPostPage");
@@ -142,7 +137,10 @@ const linkCardSchema = z.object({
 });
 export const linkCardResultSchema = z.object({ card: linkCardSchema.nullable() });
 
-const created = postFields.extend({ content: z.string(), editedAt: z.null() });
+const created = postFields.extend({
+  content: z.string(),
+  editedAt: z.null().openapi({ type: "null" }),
+});
 export const createPostResultSchema = z.union([
   created
     .extend({ videoId: z.string(), status: z.enum(["published", "pending"]) })

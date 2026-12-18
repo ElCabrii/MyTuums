@@ -11,6 +11,7 @@ export const auth = configureAuth({
   database: drizzleAdapter(database, { provider: "pg" }),
   origin: "http://localhost:8787",
   secret: "schema-generation-only-not-a-deployment-secret",
+  rateLimitEnabled: false,
   sendEmail: () => Promise.reject(new Error("Schema generation cannot send email")),
   onUserCreated: () => Promise.reject(new Error("Schema generation cannot create users")),
 });

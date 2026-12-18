@@ -21,7 +21,6 @@ import { createPublicHeadTransform } from "../src/public-heads.js";
 import { createWorkerDocumentTransform } from "../src/worker-document.js";
 import { workerResponseHeaders } from "../src/worker-response-headers.js";
 import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
-import { createWorkerApiPg } from "./api.js";
 import { createWorkerMediaResolver } from "./media.js";
 
 type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
@@ -46,6 +45,7 @@ export async function createWorkerApplicationPg(
     streamOrigins: readonly string[];
     /** From MAINTENANCE_MODE; defaults to normal operation for dev and test entrypoints. */
     maintenanceMode?: string;
+    clientMinimums?: { ios?: string; android?: string; desktop?: string };
   },
 ) {
   const scope = createRequestScope(options.connectionString, { applicationName: "mytuums-app" });
@@ -69,7 +69,7 @@ export async function createWorkerApplicationPg(
     writesBlocked: isWritesBlocked(options.maintenanceMode),
   };
 
-  // The page gate, RPC and media share one lookup per request.
+  // The page gate, REST and media share one lookup per request.
   const sessions = new WeakMap<object, Promise<Session>>();
   const session = (headers: Headers): Promise<Session> => {
     const key = scope.current();
@@ -107,9 +107,12 @@ export async function createWorkerApplicationPg(
       }
     },
     handleAuth: (request) => auth.handler(request),
-    handleRpc: createWorkerApiPg(session, services, (event) => console.error(event)),
-    // One shared session lookup per request serves /rpc and /api/v1 alike.
-    handleRest: createWorkerRest(session, services, (event) => console.error(event)),
+    handleRest: createWorkerRest(
+      session,
+      services,
+      (event) => console.error(event),
+      options.clientMinimums,
+    ),
     async resolveMedia(key, viewerId, request, waitUntil) {
       if (!key.startsWith("videos/")) return images(key, viewerId, request, waitUntil);
       const media = await resolveVideoMedia(db, options.stream, key, viewerId, (event) =>
@@ -135,6 +138,7 @@ export async function createWorkerApplicationPg(
     ),
     responseHeaders: await workerResponseHeaders(options),
     writesBlocked: isWritesBlocked(options.maintenanceMode),
+    clientMinimums: options.clientMinimums,
     observe: (event) => console.error(event),
   });
   // No answer reads the database while its body streams, so the connection

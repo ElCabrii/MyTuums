@@ -1,4 +1,4 @@
-import type { SearchTypeahead, TypeaheadGame } from "@/lib/orpc";
+import type { SearchTypeahead, TypeaheadGame } from "@/lib/api-types";
 
 /** One row the search dropdown renders, discriminated on `kind`. */
 export type SuggestionRow =

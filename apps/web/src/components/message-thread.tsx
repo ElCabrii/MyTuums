@@ -35,6 +35,7 @@ import {
   videoDraftAtomFamily,
   type VideoSelectionVerdict,
 } from "@/atoms/video-upload";
+import { RestApiError } from "@/api/rest-client";
 import { viewerIdAtom } from "@/atoms/session";
 import { reportDialogAtom } from "@/atoms/dialog-targets";
 import type { ComposerAttachment } from "@/atoms/composer";
@@ -82,7 +83,7 @@ import {
 } from "@my-tuums/api/constants";
 import { MessageHoldActions } from "@/components/message-hold-actions";
 import { GroupDetailsButton } from "@/components/message-group-dialog";
-import type { ConversationItem } from "@/lib/orpc";
+import type { ConversationItem } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -114,7 +115,7 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
   const lastReadAt = header?.lastReadAt ?? null;
 
   // A video attachment the workflow is still processing keeps the thread
-  // polling until its state turns terminal: D1 is the source of truth, the
+  // polling until its state turns terminal: Postgres is the source of truth, the
   // SSE push tells this client about OTHER events, and the refetch is what
   // flips the processing bubble into the player (a missed poll loses
   // nothing — the next one, or a focus refetch, lands the same state).
@@ -158,7 +159,16 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
     markRead.mutate({ conversationId, lastSeenMessageId: newest.id });
   }, [messages, lastReadAt, markRead, conversationId]);
 
-  if (thread.isPending) {
+  // Leaving a group (or being removed from it) resets this thread, and the
+  // refetch is then a NOT_FOUND. That is "gone", not a load failure: return to
+  // the inbox from here, because the leave dialog that would navigate is
+  // unmounted by the reset before its own callback can run.
+  const gone = thread.error instanceof RestApiError && thread.error.code === "NOT_FOUND";
+  useEffect(() => {
+    if (gone) void navigate({ to: "/messages", replace: true });
+  }, [gone, navigate]);
+
+  if (thread.isPending || gone) {
     return <ThreadSkeleton />;
   }
   if (thread.isError) {

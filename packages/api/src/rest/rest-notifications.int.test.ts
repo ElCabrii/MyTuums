@@ -1,23 +1,19 @@
 import { user } from "@my-tuums/db/schema";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { auth, appealToken, closeDb, db, webOrigin } from "../testing/runtime.js";
+import { closeDb, db } from "../testing/runtime.js";
 import {
   contextFor,
   createTestUser,
   seedPosts,
   setUserBan,
-  testEmailSender,
-  testMessageNotifier,
-  testStorage,
   truncateAll,
   type TestUser,
 } from "../testing/harness.js";
-import { createLinkFetchTransport } from "../link-card-node.js";
-import { appRouter } from "../router.js";
+import { restRequest } from "../testing/rest.js";
+import { api } from "../testing/api.js";
 import {
   clearNotifications,
   deleteNotification,
@@ -27,8 +23,7 @@ import {
 } from "../notifications.js";
 import { pushStatus, subscribePush, unsubscribePush } from "../push.js";
 import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
-import type { ApiServices, Context } from "../context.js";
-import { createRestApp } from "./server.js";
+import type { ApiServices } from "../context.js";
 import {
   notificationClearResultSchema,
   notificationDeleteResultSchema,
@@ -49,39 +44,18 @@ import {
  * function the handler calls, so a dropped, added or mistyped field fails here.
  */
 
-const app = createRestApp();
-const linkTransport = createLinkFetchTransport();
-
 const PUBLIC_KEY = `B${"a".repeat(86)}`;
 const OTHER_KEY = `B${"b".repeat(86)}`;
 const endpointFor = (tag: string) => `https://fcm.googleapis.com/fcm/send/${tag}`;
 
+// The suite's own budget: the 429 test spends it and later requests must see it spent.
 let rateLimiter: RateLimiter = createRateLimiter();
-
-function services(overrides: Partial<ApiServices> = {}): ApiServices {
-  return {
-    db,
-    webOrigin,
-    appealToken,
-    rateLimiter,
-    storage: testStorage,
-    videoUploads: null,
-    videoJobs: null,
-    linkTransport,
-    emailSender: testEmailSender,
-    messageNotifier: testMessageNotifier,
-    writesBlocked: false,
-    webPushPublicKey: PUBLIC_KEY,
-    ...overrides,
-  };
-}
-
-const getSession = (headers: Headers): Promise<Context["session"]> =>
-  auth.api.getSession({ headers });
 
 type SendOptions = {
   method?: string;
   body?: unknown;
+  /** Sent verbatim as a JSON body, for a payload that is not valid JSON. */
+  raw?: string;
   headers?: Record<string, string>;
   services?: Partial<ApiServices>;
 };
@@ -92,17 +66,15 @@ async function send(
   testUser?: TestUser,
 ): Promise<Response> {
   const headers = new Headers(options.headers);
-  if (testUser) headers.set("cookie", `better-auth.session_token=${testUser.sessionCookie}`);
   const init: RequestInit = { method: options.method ?? "GET", headers };
-  if (options.body !== undefined) {
+  if (options.body !== undefined || options.raw !== undefined) {
     headers.set("content-type", "application/json");
-    init.body = JSON.stringify(options.body);
+    init.body = options.raw ?? JSON.stringify(options.body);
   }
-  return app.fetch(new Request(`https://mytuums.test${path}`, init), {
-    services: services(options.services),
-    getSession,
-    observe: () => undefined,
-    requestId: "rest-notifications-test-request-id",
+  return restRequest(path, init, testUser, {
+    rateLimiter,
+    webPushPublicKey: PUBLIC_KEY,
+    ...options.services,
   });
 }
 
@@ -124,7 +96,7 @@ async function seedNotifications(recipient: TestUser, count: number) {
   const posts = await seedPosts(recipient.id, count);
   for (const post of posts) {
     const liker = await createTestUser();
-    await call(appRouter.post.like, { postId: post.id }, { context: contextFor(liker) });
+    await api.post.like(contextFor(liker), { postId: post.id });
   }
 }
 
@@ -473,6 +445,17 @@ describe("maintenance, CSRF, NUL and rate limiting", () => {
     const params = await sendJson("/api/v1/notifications/%00", { method: "DELETE" }, member);
     expect(params.response.status).toBe(400);
     expect(restErrorSchema.parse(params.body).error.code).toBe("BAD_REQUEST");
+  });
+
+  it("answers a malformed JSON body with the REST error envelope", async () => {
+    const member = await createTestUser();
+    const { response, body } = await sendJson(
+      "/api/v1/push/subscription",
+      { method: "PUT", raw: '{"endpoint":' },
+      member,
+    );
+    expect(response.status).toBe(400);
+    expect(restErrorSchema.parse(body).error.code).toBe("BAD_REQUEST");
   });
 
   it("answers 429 once the notification write budget is spent", async () => {

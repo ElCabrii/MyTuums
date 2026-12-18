@@ -54,7 +54,6 @@ export function Header() {
         <div className="flex min-h-16 min-w-0 items-center gap-4 xl:min-w-fit">
           <Link
             to="/"
-            aria-label={m.nav_brand_home()}
             className="text-primary dark:text-foreground flex min-h-11 min-w-11 items-center gap-2 text-xl font-bold tracking-tight"
           >
             <img
@@ -68,6 +67,8 @@ export function Header() {
             <span className="hidden md:inline-flex">
               <VersionTag />
             </span>
+            {/* Named after the visible wordmark, not in place of it: WCAG 2.5.3 needs the visible text inside the name. */}
+            <span className="sr-only">{m.nav_home()}</span>
           </Link>
           <nav aria-label={m.nav_primary()} className="hidden shrink-0 items-center gap-1 md:flex">
             <Button variant="ghost" nativeButton={false} render={<Link to="/" />}>

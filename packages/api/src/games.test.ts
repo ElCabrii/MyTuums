@@ -4,7 +4,7 @@ import { countingPg } from "./counting.js";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
 import { gameSummaryTranslation } from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
-import { ORPCError } from "@orpc/server";
+import { AppError } from "./errors.js";
 import {
   extractHashtagKeys,
   getGameBySlug,
@@ -131,7 +131,7 @@ it("resolves hashtag mentions and lists by the folded search", async () => {
   expect(page.items.map((item) => item.slug)).toEqual(["world-at-war"]);
 });
 
-it("maps ORPCError and leaves the count right after repeated favourites", async () => {
+it("maps AppError and leaves the count right after repeated favourites", async () => {
   const user = "favourite-user";
   await pg.pool.query(
     `insert into "user" (id, name, email, email_verified) values ($1, 'F', 'f@example.test', true)`,
@@ -147,7 +147,7 @@ it("maps ORPCError and leaves the count right after repeated favourites", async 
   expect(removed.favoriteCount).toBe(0);
   expect(again.favoriteCount).toBe(0);
 
-  await expect(setGameFavorite(db, "no-such-game", user, true)).rejects.toBeInstanceOf(ORPCError);
+  await expect(setGameFavorite(db, "no-such-game", user, true)).rejects.toBeInstanceOf(AppError);
 });
 
 it("uses two trips per favourite and reports one after a double click", async () => {

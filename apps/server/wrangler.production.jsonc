@@ -88,6 +88,9 @@
     "GOOGLE_ANALYTICS": "enabled",
     "ACCESS_MODE": "public",
     "MAINTENANCE_MODE": "off",
+    "MIN_CLIENT_IOS": "",
+    "MIN_CLIENT_ANDROID": "",
+    "MIN_CLIENT_DESKTOP": "",
   },
   "secrets": {
     "required": [

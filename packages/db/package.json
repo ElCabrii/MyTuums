@@ -36,14 +36,6 @@
       "types": "./src/development.ts",
       "default": "./src/development.ts"
     },
-    "./copy": {
-      "types": "./src/copy/index.ts",
-      "default": "./src/copy/index.ts"
-    },
-    "./copy/testing": {
-      "types": "./src/copy/testing.ts",
-      "default": "./src/copy/testing.ts"
-    },
     "./request-database": {
       "types": "./src/request-database.ts",
       "default": "./src/request-database.ts"
@@ -86,7 +78,6 @@
     "db:promote": "tsx scripts/admin.ts promote",
     "db:grant:founder": "tsx scripts/admin.ts founder",
     "db:grant": "tsx scripts/grant.ts",
-    "db:copy": "tsx scripts/copy.ts",
     "deploy:preview": "tsx scripts/deploy-preview.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -95,20 +86,20 @@
     "test:integration": "tsx --test src/*.test.ts"
   },
   "dependencies": {
-    "drizzle-orm": "^0.45.2",
-    "pg": "8.23.0"
+    "drizzle-orm": "^0.45.4",
+    "pg": "8.23.1"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20260908.1",
+    "@cloudflare/workers-types": "5.20261209.1",
     "@my-tuums/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "@types/pg": "8.23.1",
     "@typescript/native": "catalog:",
-    "auth": "1.6.25",
-    "drizzle-kit": "^0.31.5",
-    "miniflare": "5.20260908.0-alpha",
-    "tsx": "^4.19.0",
-    "wrangler": "4.130.0",
+    "auth": "1.7.30",
+    "drizzle-kit": "^0.31.11",
+    "miniflare": "5.20261208.1",
+    "tsx": "^4.23.15",
+    "wrangler": "4.173.1",
     "zod": "catalog:"
   }
 }

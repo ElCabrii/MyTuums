@@ -28,10 +28,7 @@ outside Wrangler must send `cf-r2-jurisdiction: eu`; a location hint is not enou
 The archive buckets and Access ids are recorded from the retired migration
 records, not from code: re-verify them in the dashboard before relying on them.
 
-**History.** Preview and production ran on D1 until 2026-12-06. The production
-D1 export (`production-d1-2026-12-06.sql`, 58.6 MB) is kept outside the
-repository, and both D1 databases stay untouched until 2027-01-05; see
-[plan 003](../plans/003-postgres-switch.md#production-switch-2026-12-06-main-at-d3d84a0).
+**History.** Preview and production ran on D1 until 2026-12-06. Both D1 databases (`mytuums-preview` and `mytuums-production`) were deleted on 2026-12-18 after their exports were verified. The production export was byte-identical to the 2026-12-06 export (44 tables, 67,794 rows). Exports are kept outside the repository; restoration would require a manual import.
 
 ## Configuration
 
@@ -237,6 +234,20 @@ app-only. Both Workers also read `DATABASE_URL`, the environment's app-login
 PgBouncer URL; it is a secret, never a Wrangler var. Changing a runtime
 secret cannot alter values already baked into the browser bundle.
 
+### Raising native client minimums
+
+The app Worker's `MIN_CLIENT_IOS`, `MIN_CLIENT_ANDROID` and
+`MIN_CLIENT_DESKTOP` vars are non-secret plain `MAJOR.MINOR.PATCH` versions
+with at most nine digits per numeric component. A client may include SemVer
+prerelease and build identifiers in its at-most-64-character header: build
+metadata is ignored, and an equal-core prerelease is below the release minimum.
+Empty or unset disables that platform's 426; a malformed header still gets 400. To raise a minimum, first ensure
+the replacement app is available to users, then change the relevant variable in
+the target environment's `apps/server/wrangler.*.jsonc` and deploy through the
+normal release workflow. Requests with lower versions get 426 and the minimum;
+the web, auth, health and media are not gated. An invalid configured version
+prevents Worker startup. Roll back by restoring the prior value and redeploying.
+
 ## Worker artifacts
 
 `pnpm build` builds both frontends and runs Wrangler deployment dry runs for the
@@ -288,7 +299,7 @@ database). It checks both the host and the branch id after the dot in the login
 against `packages/db/pg-environments.json`, so preview and production — which
 share a host — cannot be confused. The typed confirmation is
 `<environment> <branch id>` (for example `preview 5cvdpl88im3b`), never a
-password. This covers `db:migrate`, `db:grant`, `db:copy`,
+password. This covers `db:migrate`, `db:grant`,
 `db:promote`, `db:grant:founder`, `prune:notifications` and the
 `reconcile:media`/game pg tools.
 
@@ -305,8 +316,8 @@ source maps; the link fetcher enables observability without source maps. The app
 branding and link-fetcher Workers redact query strings because authentication and
 appeal URLs can contain capabilities. Automatic invocation logs remain disabled on
 the public HTTP Workers; application failures emit content-free events with
-request IDs. Unexpected oRPC procedure failures add one `api_failed` event with
-the matched procedure path and the error class name; messages, SQL and caller
+request IDs. Unexpected API failures add one `api_failed` event with
+the matched route template and the error class name; messages, SQL and caller
 values stay out.
 
 `/live` answers process liveness without touching the database; `/health` checks
@@ -323,13 +334,16 @@ formatting, docs, migration metadata and the API/auth/db/link-fetcher unit suite
 plus web's Node tests. Its five-minute timeout includes setup; runner queue time
 and the subsequent preview deployment are outside that budget. A timeout fails
 the check rather than accepting an incomplete suite.
+The branch workflow also waits for `Native clients` before deploying preview;
+the job generates and tests native clients only when their inputs differ.
+Every PR, including one targeting `main`, runs `API compatibility` separately.
 
 There is one self-hosted runner that executes one job at a time, so the
 branch jobs queue behind each other; PR updates still cancel the PR's older run,
 and push runs are never cancelled mid-deployment.
 
 PRs targeting `main` and pushes to `main` run the release checks:
-`Verify` (`pnpm verify`), native browser E2E, the private Container image build
+`Verify` (`pnpm verify:ci`), native browser E2E, the private Container image build
 and the Postgres suites.
 All tests use local or disposable Postgres/R2
 resources and synthetic provider transports. Only the branch-gated deployment
@@ -412,7 +426,7 @@ coordinate those systems before allowing writes to a restored database.
 `MAINTENANCE_MODE` is `off` in every Wrangler configuration. Set it to
 `writes-blocked` on both the app and jobs Workers before copying a database:
 pages, public reads, `/live`, `/health` and media reads keep working, while
-RPC mutations, auth POSTs, uploads, media writes and push subscriptions answer
+API mutations, auth POSTs, uploads, media writes and push subscriptions answer
 503, and the jobs Cron writes nothing. Workflows that are already running are
 not cancelled; wait for them to finish.
 

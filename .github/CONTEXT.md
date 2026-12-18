@@ -2,11 +2,12 @@
 
 ## Responsibility
 
-Two verification workflows and one deployment path. `workflows/ci-fast.yml`
-(`Fast checks` and `Postgres suites`, `pnpm verify:fast` and the Postgres suites)
+Three verification workflows and one deployment path. `workflows/ci-fast.yml`
+(`Fast checks`, `Postgres suites`, and `Native clients`)
 runs on `release/**` pushes and PRs targeting non-`main` branches;
 `workflows/ci.yml` (`Verify`, `E2E tests`, `Docker image builds`, `Postgres suites`)
-runs on PRs targeting `main` and pushes to `main`. After the target's checks pass, a
+runs on PRs targeting `main` and pushes to `main`. `workflows/api-compat.yml`
+checks API compatibility on every PR, including PRs targeting `main`. After the target's checks pass, a
 `release/**` push deploys preview and a `main` push deploys production, both
 through `packages/db/scripts/deploy-preview.ts`. Pull requests only verify. Which
 job covers which test level is in
@@ -16,17 +17,19 @@ gates and the operator fallback are in
 
 ## Start here
 
-| File                     | Owns                                                            |
-| ------------------------ | --------------------------------------------------------------- |
-| `workflows/ci.yml`       | full verification for main PRs/pushes and production deployment |
-| `workflows/ci-fast.yml`  | fast branch verification and preview deployment                 |
-| `workflows/opencode.yml` | comment-triggered agent, separate from CI                       |
-| `../docs/operations.md`  | CI jobs, deploy gates and the operator fallback                 |
+| File                       | Owns                                                            |
+| -------------------------- | --------------------------------------------------------------- |
+| `workflows/ci.yml`         | full verification for main PRs/pushes and production deployment |
+| `workflows/ci-fast.yml`    | fast branch verification and preview deployment                 |
+| `workflows/api-compat.yml` | OpenAPI compatibility for every pull request                    |
+| `workflows/opencode.yml`   | comment-triggered agent, separate from CI                       |
+| `../docs/operations.md`    | CI jobs, deploy gates and the operator fallback                 |
 
 ## Change map
 
-- Add repository-wide checks to `../package.json`'s `verify` script.
-- Keep `verify:fast` and `verify` aligned on their shared checks; `verify:fast`
+- Add repository-wide checks to `../package.json`'s `verify` script, and to
+  `verify:ci` unless they need Postgres.
+- Keep `verify:fast`, `verify:ci` and `verify` aligned on their shared checks; `verify:fast`
   swaps the heavy suites for `test:fast` (composition in
   [TESTING_STRATEGY.md](../TESTING_STRATEGY.md#verification-levels)).
 - Change browser setup in the `e2e` job and `../e2e/CONTEXT.md` together.
@@ -39,14 +42,24 @@ gates and the operator fallback are in
 
 - Every action is pinned to a full commit SHA. Checkout uses
   `persist-credentials: false`; CI needs only `contents: read` and `checks: read`.
-- `Verify` runs exactly `pnpm verify`, including Worker artifact and native
+- `Verify` runs `pnpm verify:ci` (`pnpm verify` minus the Postgres suites, which
+  the `Postgres suites` job owns), including Worker artifact and native
   Workflow checks. Builds precede lint/typecheck because Vite generates sources.
+- `Native clients` runs `bash scripts/generate-native-clients.sh` (Swift, Kotlin
+  and Rust generation, compilation and smoke tests) only when the spec, native
+  transform, generator/test scripts or smoke sources change. It cleans old and
+  generated clients on the shared runner.
+- `API compatibility` compares the PR's spec with its base using oasdiff and
+  reports breaking changes. Errors fail unless the PR has `api-breaking`;
+  adding or removing a label reruns the compatibility workflow. Its own tests
+  exercise compatible, breaking, overridden and invalid specs. Labeling is an explicit exception,
+  not a substitute for reviewing the impact on installed clients.
 - Branch filters select the two workflows. Do not replace these filters with
   skipped jobs sharing the required check names: a newer skipped result on the
   same commit would supersede a successful deployment check.
 - `E2E tests` builds the SPA before starting its disposable Worker/Postgres/R2 stack.
   It uses synthetic Access/mail/Stream providers and never loads bucket secrets.
-- All verification jobs use the self-hosted runner, Node 24 and the frozen pnpm
+- All verification jobs use the self-hosted runner; Node jobs use Node 24 and the frozen pnpm
   lockfile; the deploy jobs use GitHub-hosted `ubuntu-latest`. Browser system
   libraries must already be installed on the self-hosted runner, and its Actions
   runner must be 2.327.1 or newer for the Node 24 action majors.
@@ -81,6 +94,9 @@ gates and the operator fallback are in
   the job's read-only `permissions:` block.
 - Production and preview deployments have separate concurrency groups. Different
   release branches therefore serialize writes to the one preview environment.
+  The branch workflow waits for `Native clients` as well as `Fast checks` and
+  `Postgres suites` before preview deployment; the manual deploy command still
+  checks the latter two on the exact commit.
   The deploy jobs use the repository's `CLOUDFLARE_API_TOKEN` secret and public
   `VITE_GOOGLE_CLIENT_ID` variable. Runtime Worker secrets stay in Cloudflare.
 

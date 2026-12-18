@@ -116,21 +116,11 @@ describe.skipIf(!reachable)("Postgres development stack", () => {
         .get("set-cookie")
         ?.match(/better-auth\.session_token=[^;]+/u)?.[0];
       if (!cookie) throw new Error("Sign-in did not set a session cookie.");
-      const rpc = await platform.runtime.dispatchFetch(
-        "http://localhost:3001/rpc/message/unreadCount",
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "content-length": String(JSON.stringify({ json: {} }).length),
-            origin: "http://localhost:5173",
-            "x-csrf-token": "orpc",
-            cookie,
-          },
-          body: JSON.stringify({ json: {} }),
-        },
+      const unread = await platform.runtime.dispatchFetch(
+        "http://localhost:3001/api/v1/messages/unread-count",
+        { headers: { cookie } },
       );
-      expect(rpc.status).toBe(200);
+      expect(unread.status).toBe(200);
 
       // One loopback maintenance run cleans media debt across the app/jobs stack.
       const bucket = await platform.runtime.getR2Bucket("MEDIA", "development-app");

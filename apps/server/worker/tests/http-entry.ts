@@ -21,13 +21,12 @@ export default {
       pingDb: () => Promise.resolve(),
       resolveSession: () => Promise.resolve({ kind: "authenticated", userId: "synthetic-viewer" }),
       handleAuth: () => Promise.resolve(new Response("auth")),
-      async handleRpc(request) {
+      async handleRest(request) {
         return Response.json({
           bytes: (await request.arrayBuffer()).byteLength,
           ip: request.headers.get("x-mytuums-client-ip"),
         });
       },
-      handleRest: () => Promise.resolve(null),
       resolveMedia: () => Promise.resolve(null),
       streamMessageEvents: () =>
         Promise.resolve(

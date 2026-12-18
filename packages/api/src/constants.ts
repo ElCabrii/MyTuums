@@ -1,8 +1,6 @@
 // Deliberately dependency-free and exposed under its own package subpath
 // (`@my-tuums/api/constants`). The web app needs these values at runtime for
-// the composer's character counter, and importing them from the package root
-// would drag ./router.js -> @my-tuums/db into the browser bundle; the lint
-// rule in `eslint.config.ts` refuses that import.
+// the composer's character counter; `eslint.config.ts` enforces the boundary.
 //
 // Account rules — the bio limit, the handle bounds, the date-of-birth and
 // preference rules — are deliberately NOT here. They belong to
@@ -644,30 +642,9 @@ export const RPC_MAX_BODY_BYTES =
   1024 * 1024;
 
 /**
- * The largest body any non-upload RPC call legitimately carries — the line
- * the pre-auth gate draws (finding `resource-exhaustion.rpc-preauth-buffering`).
- *
- * Every `/rpc` procedure takes either a small JSON object (a post is 500
- * characters, an appeal reason 2000, the appeal token 4 KiB — nothing above a
- * few kilobytes) or a file upload, which is the one thing that crosses this
- * line. So a declared body above this bound is an upload by definition — and
- * every upload procedure is session-gated, so an anonymous caller has no
- * legitimate use for it. `apps/server/src/worker-request-handler.ts` therefore:
- *
- * - refuses an appeal body above this bound — the public appeal surface's low
- *   limit, where the biggest legitimate body is the token plus the reason;
- * - demands a valid session before letting any OTHER `/rpc` body above it be
- *   buffered, so an anonymous upload-sized body is refused before oRPC parses
- *   it instead of being buffered and then rejected as UNAUTHORIZED.
- *
- * Chunked (`Transfer-Encoding`) bodies carry no Content-Length to compare, so
- * they are treated as over this bound by definition: the session demand
- * applies to them exactly as to an oversized upload, and a chunked body on the
- * appeal path itself is refused with 411 — every client that legitimately
- * reaches that link sends plain JSON with a declared length. What an
- * AUTHENTICATED chunked body can still do (buffer up to `RPC_MAX_BODY_BYTES`
- * under oRPC's BodyLimitPlugin) is bounded in number by the RPC concurrency
- * admission cap in `worker-request-handler.ts`.
+ * REST bodies use this small cap except the three upload routes. Those routes
+ * require a session for large or lengthless bodies and share one upload slot.
+ * The signed-out appeal requires a declared length and uses this small cap.
  */
 export const RPC_SMALL_BODY_BYTES = 16 * 1024;
 
@@ -678,7 +655,7 @@ export const RPC_SMALL_BODY_BYTES = 16 * 1024;
  * A relative path rather than an absolute URL on purpose: it survives the
  * origin changing between dev, E2E and production without rewriting stored
  * rows, and the web app is same-origin with the API in every one of those (see
- * `apps/web/src/lib/orpc.ts`, which resolves `/rpc` against
+ * `apps/web/src/api/rest-client.ts`, which resolves `/api/v1` against
  * `window.location.origin` for the same reason).
  */
 export const MEDIA_URL_PREFIX = "/media/";

@@ -28,7 +28,6 @@ it("signs and verifies legacy-compatible appeal tokens in workerd without Node c
       workers: [
         {
           config: {
-            type: "worker",
             name: "appeal-test",
             compatibilityDate: "2026-09-11",
             manifest: {

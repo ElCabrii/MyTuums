@@ -128,7 +128,6 @@ if (reachable) {
     workers: [
       {
         config: {
-          type: "worker",
           name: "jobs",
           compatibilityDate: "2026-09-10",
           compatibilityFlags: ["nodejs_compat"],
@@ -236,7 +235,6 @@ if (reachable) {
       },
       {
         config: {
-          type: "worker",
           name: "stream-fixture",
           compatibilityDate: "2026-09-10",
           compatibilityFlags: ["nodejs_compat"],

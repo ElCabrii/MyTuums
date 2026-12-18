@@ -1,6 +1,6 @@
 import { RANK_SNAPSHOT_INVALID_MESSAGE } from "@my-tuums/api/constants";
 import { RestApiError } from "@/api/rest-client";
-import type { PostListPage } from "@/lib/orpc";
+import type { PostListPage } from "@/lib/api-types";
 
 /**
  * The ranked-feed metadata `post.list` carries on every branch (issue #305).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
-import type { Post, PostListPage, SearchPostsPage, Thread } from "@/lib/orpc";
+import type { Post, PostListPage, SearchPostsPage, Thread } from "@/lib/api-types";
 import {
   postListQueryKeyPrefix,
   postListQueryOptions,
@@ -203,7 +203,7 @@ describe("post-cache", () => {
       }));
 
       const page = queryClient.getQueryData<InfiniteData<PostListPage>>(key)?.pages[0];
-      if (!page || !("continuations" in page)) throw new Error("Missing continuation fixture");
+      if (!page?.continuations) throw new Error("Missing continuation fixture");
       expect(page.continuations[0]?.items[0]).toMatchObject({
         likeCount: 3,
         viewerHasLiked: true,

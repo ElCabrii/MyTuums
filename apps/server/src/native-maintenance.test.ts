@@ -1,12 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { z } from "zod";
-import {
-  MAINTENANCE_MESSAGE,
-  MAINTENANCE_RETRY_AFTER_SECONDS,
-  READ_PROCEDURES,
-  WRITE_PROCEDURES,
-} from "@my-tuums/api/maintenance";
+import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "@my-tuums/api/maintenance";
 import { createPgWorker } from "./worker-harness.js";
 
 /**
@@ -74,12 +68,6 @@ const PNG_1X1 = Uint8Array.from(
   ),
 );
 
-const rpcHeaders = {
-  "content-type": "application/json",
-  origin: "https://mytuums.com",
-  "x-csrf-token": "orpc",
-};
-
 type BodyValue =
   | string
   | number
@@ -89,14 +77,6 @@ type BodyValue =
   | readonly BodyValue[]
   | { readonly [key: string]: BodyValue };
 type TestBody = { readonly [key: string]: BodyValue };
-
-function rpc(path: string, body: TestBody): Promise<Response> {
-  return worker.fetch(`/rpc/${path}`, {
-    method: "POST",
-    headers: { ...rpcHeaders, cookie },
-    body: JSON.stringify({ json: body }),
-  });
-}
 
 function auth(path: string, method = "POST", body: TestBody = {}): Promise<Response> {
   const headers = { "content-type": "application/json", cookie };
@@ -108,18 +88,9 @@ function auth(path: string, method = "POST", body: TestBody = {}): Promise<Respo
   });
 }
 
-const orpcBody = z.object({ json: z.object({ message: z.string() }) });
-
 describe("maintenance mode on Postgres", () => {
-  it("answers 503 on every write procedure and changes no row", async () => {
+  it("answers 503 on REST writes and changes no row", async () => {
     const before = await tableCounts();
-    for (const procedure of WRITE_PROCEDURES) {
-      const response = await rpc(procedure.replaceAll(".", "/"), {});
-      expect(response.status, procedure).toBe(503);
-      const body = orpcBody.parse(await response.json());
-      expect(body.json.message, procedure).toBe(MAINTENANCE_MESSAGE);
-    }
-
     // REST writes answer in the REST envelope — the profile upload is refused
     // before its (possibly large) body is buffered.
     for (const [path, method, body] of [
@@ -166,18 +137,12 @@ describe("maintenance mode on Postgres", () => {
   });
 
   it("keeps every read working", async () => {
-    for (const procedure of READ_PROCEDURES) {
-      const response = await rpc(procedure.replaceAll(".", "/"), {});
-      expect(response.status, procedure).not.toBe(503);
-    }
-    // A valid input for the most-used reads: they must really answer, not
-    // merely get past the gate.
-    for (const [procedure, body] of [
-      ["post/list", { feed: "global" }],
-      ["message/unreadCount", {}],
-      ["message/conversations", {}],
-    ] as const) {
-      expect((await rpc(procedure, body)).status, procedure).toBe(200);
+    for (const path of [
+      "/api/v1/feeds/global",
+      "/api/v1/messages/unread-count",
+      "/api/v1/conversations",
+    ]) {
+      expect((await worker.fetch(path, { headers: { cookie } })).status, path).toBe(200);
     }
 
     expect((await auth("/get-session", "GET")).status).toBe(200);
@@ -191,7 +156,7 @@ describe("maintenance mode on Postgres", () => {
     }
   }, 120_000);
 
-  it("changes no table or object across every read procedure and GET path", async () => {
+  it("changes no table or object across GET paths", async () => {
     const pool = worker.database.pool;
     const [me] = (
       await pool.query<{ id: string; username: string }>(
@@ -254,49 +219,6 @@ describe("maintenance mode on Postgres", () => {
     const tablesBefore = await databaseSnapshot();
     const objectsBefore = await worker.listMedia();
 
-    const reads: readonly [string, Record<string, string | number | boolean>][] = [
-      ["post/list", { feed: "global" }],
-      ["post/thread", { postId }],
-      ["post/linkCard", { url: "https://maintenance-read.example.test/new" }],
-      ["message/conversations", {}],
-      ["message/requests", {}],
-      ["message/thread", { conversationId }],
-      ["message/conversationWith", { userId: otherId }],
-      ["message/unreadCount", {}],
-      ["moderation/queue", {}],
-      ["moderation/case", { targetType: "post", targetId: postId }],
-      ["moderation/auditLog", {}],
-      ["moderation/team", {}],
-      ["moderation/searchUsers", { q: "pg" }],
-      ["moderation/listBlocked", {}],
-      ["moderation/appealPreview", { postId }],
-      ["video/status", { videoId }],
-      ["video/pending", {}],
-      // Old open production tabs must still be able to read during maintenance.
-      ["me", {}],
-      ["game/bySlug", { slug: "no-such-game" }],
-      ["game/favorites", { username: me.username }],
-      ["game/list", {}],
-      ["notification/list", {}],
-      ["notification/unreadCount", {}],
-      ["push/status", {}],
-      ["search/posts", { q: "maint" }],
-      ["search/typeahead", { q: "maint" }],
-      ["search/users", { q: "maint" }],
-      ["user/byUsername", { username: me.username }],
-      ["user/followRequest/list", {}],
-      ["user/followers", { username: me.username }],
-      ["user/following", { username: me.username }],
-    ];
-    for (const [procedure, body] of reads) {
-      const response = await rpc(procedure, body);
-      if (procedure === "user/byUsername") expect(response.status).toBe(200);
-      // A read may answer 4xx for a missing target, but never the write gate.
-      if (response.status === 503) {
-        throw new Error(`${procedure} was blocked by the maintenance write gate`);
-      }
-    }
-
     const getPaths = [
       "/",
       `/post/${postId}`,
@@ -321,6 +243,34 @@ describe("maintenance mode on Postgres", () => {
       `/media/${mediaKey}`,
       `/media/${mediaKey}.w320.webp`,
     ];
+    // The post, message, moderation and video reads. A read
+    // may answer 4xx for a missing target or role, but never the write gate or a 5xx.
+    const restReads = [
+      "/api/v1/feeds/global",
+      `/api/v1/posts/${postId}`,
+      `/api/v1/link-cards?url=${encodeURIComponent("https://maintenance-read.example.test/new")}`,
+      "/api/v1/conversations",
+      "/api/v1/message-requests",
+      `/api/v1/conversations/${conversationId}/messages`,
+      `/api/v1/users/${otherId}/conversation`,
+      "/api/v1/messages/unread-count",
+      "/api/v1/moderation/cases",
+      `/api/v1/moderation/cases/post/${postId}`,
+      "/api/v1/moderation/actions",
+      "/api/v1/moderation/team-members",
+      "/api/v1/moderation/users?q=pg",
+      "/api/v1/me/blocks",
+      `/api/v1/appeals/previews?postId=${postId}`,
+      `/api/v1/videos/${videoId}`,
+      "/api/v1/me/pending-videos",
+    ];
+    for (const path of restReads) {
+      const response = await worker.fetch(path, { headers: { cookie } });
+      expect(response.status, path).toBeLessThan(500);
+      expect(response.status, path).not.toBe(503);
+      await response.body?.cancel().catch(() => {});
+    }
+
     for (const path of getPaths) {
       const response = await worker.fetch(path, { headers: { cookie } });
       // A derived variant may be a miss/transform failure; both are reads.
@@ -359,11 +309,13 @@ describe("maintenance mode off", () => {
     const before = await live.database.pool.query<{ n: number }>(
       "select count(*)::int as n from post",
     );
-    const created = await live.fetch("/rpc/post/create", {
-      method: "POST",
-      headers: { ...rpcHeaders, cookie: liveCookie },
-      body: JSON.stringify({ json: { content: "Maintenance off works" } }),
-    });
+    const content = new FormData();
+    content.set("content", "Maintenance off works");
+    const created = await live.fetchForm(
+      "/api/v1/posts",
+      { origin: "https://mytuums.com", cookie: liveCookie },
+      content,
+    );
     expect(created.status).toBe(200);
     const after = await live.database.pool.query<{ n: number }>(
       "select count(*)::int as n from post",

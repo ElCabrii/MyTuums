@@ -1,10 +1,11 @@
-import { call } from "@orpc/server";
+import { api } from "./testing/api.js";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { linkCard, post, user } from "@my-tuums/db/schema";
 import { closeDb, db } from "./testing/runtime.js";
-import { appRouter } from "./router.js";
+import { z } from "zod";
 import { anonContext, createTestUser, truncateAll } from "./testing/harness.js";
+import { restRequest } from "./testing/rest.js";
 
 beforeAll(async () => {
   await truncateAll();
@@ -14,6 +15,15 @@ afterAll(async () => {
   await truncateAll();
   await closeDb();
 });
+
+/** The card a signed-out reader gets: the REST GET, which only ever reads the cache. */
+async function signedOutCard(url: string) {
+  const response = await restRequest(`/api/v1/link-cards?url=${encodeURIComponent(url)}`);
+  expect(response.status).toBe(200);
+  return z
+    .object({ card: z.object({ title: z.string().nullable() }).nullable() })
+    .parse(await response.json());
+}
 
 async function insertPost(row: {
   authorId: string;
@@ -62,34 +72,26 @@ describe("signed-out post reads", () => {
       parentId: privateId,
     });
 
-    await expect(
-      call(appRouter.post.thread, { postId: privateId }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.thread(anonContext, { postId: privateId })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
 
     // The reply is the replier's public content, not the parent's.
-    const replies = await call(
-      appRouter.post.list,
-      { parentId: privateId },
-      { context: anonContext },
-    );
+    const replies = await api.post.list(anonContext, { parentId: privateId });
     expect(replies.items.map((item) => item.id)).toEqual([replyId]);
     expect(replies.items[0]).toMatchObject({ parentId: privateId, parentPrivate: true });
-    const replyThread = await call(
-      appRouter.post.thread,
-      { postId: replyId },
-      { context: anonContext },
-    );
+    const replyThread = await api.post.thread(anonContext, { postId: replyId });
     expect(replyThread.post.id).toBe(replyId);
     expect(replyThread.ancestors).toEqual([]);
 
     // The continuation branch is anchored on the private parent: refused.
-    await expect(
-      call(appRouter.post.list, { continuationRootId: replyId }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.list(anonContext, { continuationRootId: replyId })).rejects.toMatchObject(
+      { code: "NOT_FOUND" },
+    );
 
     // A card is URL-keyed public web metadata, so the private post's URL buys
     // a signed-out caller nothing: no cached card, no outbound fetch, no row.
-    const card = await call(appRouter.post.linkCard, { url: privateUrl }, { context: anonContext });
+    const card = await signedOutCard(privateUrl);
     expect(card).toEqual({ card: null });
     expect(await db.select().from(linkCard).where(eq(linkCard.url, privateUrl))).toEqual([]);
 
@@ -114,29 +116,13 @@ describe("signed-out post reads", () => {
       fetchedAt: new Date(),
     });
 
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: publicId },
-      { context: anonContext },
-    );
+    const thread = await api.post.thread(anonContext, { postId: publicId });
     expect(thread.post.id).toBe(publicId);
-    const publicReplies = await call(
-      appRouter.post.list,
-      { parentId: publicId },
-      { context: anonContext },
-    );
+    const publicReplies = await api.post.list(anonContext, { parentId: publicId });
     expect(publicReplies.items.map((item) => item.id)).toEqual([publicReplyId]);
-    const branch = await call(
-      appRouter.post.list,
-      { continuationRootId: publicReplyId },
-      { context: anonContext },
-    );
+    const branch = await api.post.list(anonContext, { continuationRootId: publicReplyId });
     expect(branch.items.map((item) => item.id)).toContain(branchId);
-    const publicCard = await call(
-      appRouter.post.linkCard,
-      { url: publicUrl },
-      { context: anonContext },
-    );
+    const publicCard = await signedOutCard(publicUrl);
     expect(publicCard.card?.title).toBe("A public card");
   });
 
@@ -156,23 +142,19 @@ describe("signed-out post reads", () => {
       parentId: privateId,
     });
 
-    await expect(
-      call(appRouter.post.thread, { postId: privateId }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.thread(anonContext, { postId: privateId })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
 
-    const replies = await call(
-      appRouter.post.list,
-      { parentId: privateId },
-      { context: anonContext },
-    );
+    const replies = await api.post.list(anonContext, { parentId: privateId });
     expect(replies.items.map((item) => item.id)).toEqual([replyId]);
     expect(replies.items[0]).toMatchObject({ parentId: privateId, parentPrivate: true });
 
-    await expect(
-      call(appRouter.post.list, { continuationRootId: replyId }, { context: anonContext }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.post.list(anonContext, { continuationRootId: replyId })).rejects.toMatchObject(
+      { code: "NOT_FOUND" },
+    );
 
-    const card = await call(appRouter.post.linkCard, { url: privateUrl }, { context: anonContext });
+    const card = await signedOutCard(privateUrl);
     expect(card).toEqual({ card: null });
     expect(await db.select().from(linkCard).where(eq(linkCard.url, privateUrl))).toEqual([]);
   });

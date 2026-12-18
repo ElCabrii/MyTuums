@@ -10,7 +10,7 @@ import { loadBuiltChangelog } from "./src/build/changelog.ts";
 import path from "node:path";
 import pkg from "./package.json" with { type: "json" };
 
-// Where /rpc and /api/auth are proxied in dev. Overridable so the E2E suite
+// Where /api/auth, /api/v1 and the other server paths are proxied in dev. Overridable so the E2E suite
 // can point the web app at its own server on a different port and run beside
 // a live `pnpm dev` instead of fighting it for 3001.
 const rpcTarget = process.env.RPC_TARGET ?? "http://localhost:3001";
@@ -75,6 +75,8 @@ export default defineConfig({
       project: "./project.inlang",
       outdir: "./src/paraglide",
       emitTsDeclarations: true,
+      // Keep generated imports usable by standalone Vitest after a Vite build.
+      outputStructure: "message-modules",
     }),
     // Shared font preload and non-blocking stylesheet, applied after Vite emits HTML.
     preloadInjectionPlugin(),
@@ -152,10 +154,6 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/rpc": {
-        target: rpcTarget,
-        changeOrigin: true,
-      },
       "/api/auth": {
         target: rpcTarget,
         changeOrigin: true,
@@ -174,16 +172,15 @@ export default defineConfig({
       // bucket back through this proxy.
       //
       // In production there is no proxy: the web app and the API are one
-      // origin, which is the same assumption `src/lib/orpc.ts` already makes
-      // by resolving `/rpc` against `window.location.origin`. That is what
-      // lets a stored `/media/...` path work unchanged in both places.
+      // origin, which is what lets a stored `/media/...` path work unchanged
+      // in both places.
       "/media": {
         target: rpcTarget,
         changeOrigin: true,
       },
       // The private-message event stream (issue #408). SSE through the dev
       // proxy works because http-proxy streams the response body as it
-      // arrives; in production this is same-origin, like /rpc above.
+      // arrives; in production this is same-origin, like /api/v1 above.
       "/events": {
         target: rpcTarget,
         changeOrigin: true,

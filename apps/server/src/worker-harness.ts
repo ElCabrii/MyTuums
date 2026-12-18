@@ -24,6 +24,7 @@ export async function createPgWorker(
     /** Derive the Worker's address from the app-role URL (e.g. a proxy). */
     connectionStringFor?: (appUrl: string) => string;
     maintenanceMode?: "off" | "writes-blocked";
+    minClientIos?: string;
   } = {},
 ) {
   const database = await createPgTestDatabase();
@@ -68,11 +69,11 @@ export async function createPgWorker(
     TWITCH_CLIENT_ID: "synthetic",
     TWITCH_CLIENT_SECRET: "synthetic",
     MAINTENANCE_MODE: options.maintenanceMode ?? "off",
+    MIN_CLIENT_IOS: options.minClientIos ?? "",
   } satisfies Record<string, string>;
   const worker: WorkerOptions = {
     config: {
       name: "pg-worker-test",
-      type: "worker",
       compatibilityDate: "2026-09-11",
       compatibilityFlags: ["nodejs_compat"],
       manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents } } },
@@ -126,7 +127,6 @@ export async function createPgWorker(
   const providers: WorkerOptions = {
     config: {
       name: "pg-providers",
-      type: "worker",
       compatibilityDate: "2026-09-11",
       manifest: {
         mainModule: "providers.js",
@@ -154,6 +154,15 @@ export async function createPgWorker(
     bundleInputs,
     async fetch(path: string, init?: Parameters<typeof runtime.dispatchFetch>[1]) {
       return runtime.dispatchFetch(`https://mytuums.com${path}`, init);
+    },
+    /** A multipart request as a browser sends it: a Request sets the boundary, dispatch gets its bytes. */
+    async fetchForm(path: string, headers: Record<string, string>, body: FormData) {
+      const request = new Request(`https://mytuums.com${path}`, { method: "POST", headers, body });
+      return runtime.dispatchFetch(`https://mytuums.com${path}`, {
+        method: "POST",
+        headers: Object.fromEntries(request.headers),
+        body: new Uint8Array(await request.arrayBuffer()),
+      });
     },
     async fetchOrigin(url: string) {
       return runtime.dispatchFetch(url);
@@ -194,14 +203,16 @@ export async function createPgWorker(
         listed.objects.map((object) => [object.key, `${object.size}:${object.etag}`]),
       );
     },
-    async mintSessionCookie(): Promise<string> {
+    async mintSessionCookie(
+      account = { email: "pg-worker@example.test", username: "pgworker" },
+    ): Promise<string> {
       const auth = createTestAuth(database.database, "https://mytuums.com", pgWorkerSecret);
       const helpers = await resolveTestHelpers(auth);
       const created = helpers.createUser({
-        email: "pg-worker@example.test",
+        email: account.email,
         name: "PG Worker",
         emailVerified: true,
-        username: "pgworker",
+        username: account.username,
         role: "user",
         dateOfBirth: new Date("1995-01-01"),
         legalAcceptedAt: new Date(),

@@ -155,6 +155,14 @@ export function PrivacyPolicy() {
           {m.legal_privacy_sharing_li1_tail()}
         </li>
         <li>
+          <strong>{m.legal_privacy_sharing_li1b_strong()}</strong>
+          {m.legal_privacy_sharing_li1b_mid()}
+          <Link to="/mentions-legales">{m.legal_notice_link()}</Link>
+          {m.legal_privacy_sharing_li1b_after()}
+          <a href="https://planetscale.com/legal/dpa">planetscale.com/legal/dpa</a>
+          {m.legal_privacy_sharing_li1b_tail()}
+        </li>
+        <li>
           <strong>{m.legal_privacy_sharing_google_strong()}</strong>
           {m.legal_privacy_sharing_google_after()}
         </li>

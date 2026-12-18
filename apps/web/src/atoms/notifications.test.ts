@@ -43,7 +43,7 @@ import { sessionAtom } from "@/atoms/session";
 import { acceptLegalConsentAtom, legalConsentCheckboxAtom } from "@/atoms/legal-consent";
 import { clearViewerState } from "@/atoms/session-teardown";
 import { makeNotification } from "@/test/factories";
-import type { NotificationItem } from "@/lib/orpc";
+import type { NotificationItem } from "@/lib/api-types";
 import {
   notificationUnreadCountQueryKeyPrefix,
   notificationsListQueryOptions,

@@ -5,8 +5,7 @@ import { appeal, moderationAction, post } from "@my-tuums/db/schema";
 import type { AppealTokenSigner } from "./appeal-token.js";
 import { APPEALABLE_ACTIONS } from "./constants.js";
 import { moderationActionState } from "./moderation-state.js";
-import { RATE_LIMITS } from "./rate-limit.js";
-import { rateLimitCapability } from "./procedures.js";
+import { RATE_LIMITS, rateLimitCapability } from "./rate-limit.js";
 import { lockUserState, withTransactionRetry } from "./transactions.js";
 
 export interface AppealRequest {

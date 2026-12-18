@@ -24,11 +24,16 @@ catalog:
   zod: ^4.6.7
   "@typescript/native": "npm:typescript@^7.0.2"
   typescript: "npm:@typescript/typescript6@^6.0.2"
-  "@types/node": ^24.13.3
+  "@types/node": ^24.19.5
   # The better-auth family, pinned exact as one unit: the plugins and the core
   # must never resolve to different majors, and packages/api verifies its
   # behavior against these internals. Bump all four together.
-  better-auth: 1.6.25
-  "@better-auth/i18n": 1.6.25
-  "@better-auth/passkey": 1.6.25
-  "@better-auth/utils": 0.4.2
+  better-auth: 1.7.30
+  "@better-auth/i18n": 1.7.30
+  "@better-auth/passkey": 1.7.30
+  "@better-auth/utils": 0.5.2
+
+# Carries upstream better-auth#12185 (sanitized onAPIError responses); drop it when a
+# release ships the fix — see TRD.md Decisions, 2026-12-18.
+patchedDependencies:
+  better-auth@1.7.30: patches/better-auth@1.7.30.patch

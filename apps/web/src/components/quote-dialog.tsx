@@ -1,6 +1,6 @@
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import type { Post } from "@/lib/orpc";
+import type { Post } from "@/lib/api-types";
 import { ComposerForm } from "@/components/composer-form";
 import { ProfileLink } from "@/components/profile-link";
 import { LinkedText } from "@/components/linked-text";

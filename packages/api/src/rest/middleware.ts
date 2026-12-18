@@ -11,17 +11,16 @@ import { z } from "zod";
 import type { ApiServices, Context, SessionUser } from "../context.js";
 import { AppError } from "../errors.js";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "../maintenance.js";
-import { containsNul } from "../procedures.js";
+import { containsNul } from "../input-guards.js";
 import type { RateLimitPolicy } from "../rate-limit.js";
 import { roleAtLeast, type UserRole } from "../roles.js";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "./csrf.js";
+import { clientVersionResponse, type ClientMinimums } from "./client-version.js";
 
 /**
- * The shared REST rules as Hono middleware (plan 004 step 2). Each one calls
- * the same predicate the oRPC procedures use — nothing here reimplements a
- * rule — and refuses with `AppError`, which the REST app answers in the one
- * error format. Applied per route in ./server.ts with the same policies and
- * order the retired oRPC game procedures carried.
+ * The shared REST rules as Hono middleware. Each uses the shared predicates
+ * and refuses with `AppError`, which the REST app answers in one error format.
+ * They are applied per route in each area's `routes.ts`.
  */
 
 /** What the app factory passes per request; see ./server.ts. */
@@ -31,6 +30,7 @@ export interface RestBindings {
   getSession: (headers: Headers) => Promise<Context["session"]>;
   observe: (event: import("../errors.js").ApiFailureEvent) => void;
   requestId: string;
+  clientMinimums?: ClientMinimums;
 }
 
 export interface RestVariables {
@@ -45,6 +45,17 @@ export type RestEnv = { Bindings: RestBindings; Variables: RestVariables };
 const SESSION_COOKIE = /^(?:__Secure-)?better-auth\.session_token=/;
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+export function clientVersionGate(): MiddlewareHandler<RestEnv> {
+  return async (c, next) => {
+    const response = clientVersionResponse(
+      c.req.raw.headers.get("x-mytuums-client"),
+      c.env.clientMinimums ?? {},
+    );
+    if (response) return response;
+    return next();
+  };
+}
 
 /** Resolves the request's one session (shared lookup) into the Hono context. */
 export function requestContext(): MiddlewareHandler<RestEnv> {
@@ -64,8 +75,7 @@ export function requestContext(): MiddlewareHandler<RestEnv> {
 }
 
 /**
- * Maintenance mode: writes answer 503 with the same message the oRPC
- * maintenance reply carries; reads fall through.
+ * Maintenance mode: writes answer 503; reads fall through.
  */
 export function maintenanceWrites(): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
@@ -80,9 +90,8 @@ export function maintenanceWrites(): MiddlewareHandler<RestEnv> {
 }
 
 /**
- * CSRF: a cookie-authenticated write must come from our own origin — the same
- * rule the oRPC handler enforces (its CORS allowlist plus the custom-header
- * token a cross-origin form cannot send). Browsers attach `Origin` to every
+ * CSRF: a cookie-authenticated write must come from our own origin.
+ * Browsers attach `Origin` to every
  * cross-site unsafe request, JSON and multipart alike; a non-browser client
  * sends none and is not a CSRF risk.
  */
@@ -183,7 +192,7 @@ export function publicReadGates(): MiddlewareHandler<RestEnv> {
 
 const TOO_FAST = "You're doing that too fast. Try again in a moment.";
 
-/** `rateLimit`: per signed-in caller, keyed `user:<id>` exactly as oRPC. */
+/** `rateLimit`: per signed-in caller, keyed `user:<id>`. */
 export function rateLimit(policy: RateLimitPolicy): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
     const user = c.get("user");

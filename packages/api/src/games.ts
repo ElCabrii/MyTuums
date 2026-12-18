@@ -17,9 +17,7 @@ import { visibleUser } from "./visibility.js";
 
 /**
  * The Postgres games service: the public reads and the favourite pair over
- * the pg tables. The `/api/v1` handlers call these directly, and the
- * equivalence suite (`games.equivalence.test.ts`) runs them against the D1
- * golden fixture.
+ * the pg tables. The `/api/v1` handlers call these directly.
  */
 
 const favoriteCursor = createCursorCodec(

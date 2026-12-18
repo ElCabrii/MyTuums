@@ -6,6 +6,9 @@ The goal is not coverage. It is **confidence per unit of maintenance cost and
 feedback time**. A suite developers trust and run is worth more than a larger
 one they skip.
 
+The application API contract is REST at `/api/v1`; HTTP gates and error
+envelopes are tested through REST, while `/rpc` remains reserved as a 404.
+
 ## Verification levels
 
 | Level         | Command            | Needs                                                        | Use it                                                    |
@@ -15,8 +18,12 @@ one they skip.
 | **PR**        | `pnpm verify`      | Docker, local workerd/Postgres/R2                            | before you call the work done                             |
 | **full**      | `pnpm verify:full` | `verify`'s needs plus Chromium                               | before a release, or when a change crosses the browser    |
 
-`pnpm verify` is byte-for-byte what CI's `Verify` job runs. Narrower still
+CI's `Verify` job runs `pnpm verify:ci`, which is `pnpm verify` without the Postgres suites; the `Postgres suites` job runs those, so together they cover `pnpm verify`. Narrower still
 while iterating: `pnpm --filter @my-tuums/web exec vitest run src/atoms/like.test.ts`.
+
+Every PR checks OpenAPI compatibility; branch CI runs
+`bash scripts/generate-native-clients.sh` when its inputs are modified; see
+[.github/CONTEXT.md](.github/CONTEXT.md).
 
 `verify:fast` runs builds, static checks, migration metadata checks and
 `pnpm test:fast`: the API/auth/db/link-fetcher unit suites, the server pure
@@ -36,7 +43,7 @@ it probably should not exist.
 
 1. **Authorization and the moderation hierarchy.** Nobody acts at or above
    their own rank; nobody acts on themselves; `/api/auth/admin/*` stays 404'd
-   so `/rpc` is the only path to a moderation action.
+   so the moderation REST routes (`/api/v1`) are the only path to a moderation action.
 2. **The audit log is append-only and truthful.** Every effect latches its guard
    in the same atomic transaction; concurrent inverse actions log exactly one row and send
    exactly one email; a rollback leaves no row, no state change and no mail.
@@ -51,14 +58,14 @@ it probably should not exist.
 6. **Session and page gates.** A signed-out visitor is redirected with their
    destination preserved and never into a loop; the gate fails open on a
    database blip rather than mass-signing-out.
-7. **Onboarding and legal consent gates** hold every procedure, including
+7. **Onboarding and legal consent gates** hold every API route, including
    accounts that arrived through OAuth with nothing to gate on.
-8. **Request-body caps** are enforced before oRPC buffers, for declared and
+8. **Request-body caps** are enforced before the API buffers a body, for declared and
    chunked framing alike, with the signed-out appeal surface keeping its own
    lower ceiling.
 9. **No open redirects** out of `?redirect=`.
 10. **The privacy projection.** No email address reaches a rendered page or an
-    RPC response.
+    API response.
 11. **The deployment artefact boots.** The Worker serves the SPA, answers
     `/health` against a real database, redirects the page gate, and registers
     the configured OAuth providers. Hosted provider exchange remains a separate check.
@@ -96,7 +103,7 @@ page gate and the security headers are pinned.
 ### Integration — `*.int.test.ts` in `packages/api`
 
 **Where the boundary lives.** A real local Postgres database, the real Better Auth instance,
-the real oRPC procedures. Reach for it when the property _is_ the boundary:
+the real REST routes and services. Reach for it when the property _is_ the boundary:
 atomic transactions, latched guards, keyset pagination, visibility predicates,
 cascades, rate-limit tiers, the auth database hooks.
 
@@ -109,7 +116,7 @@ harness): the Postgres domain suite owns no provider resources, and
 ### Contract — `e2e/tests/api/*`
 
 **Where the wire lives.** No browser, no auth state, runs in about a second
-and a half for the whole project: security headers, CSP, CORS, the oRPC error
+and a half for the whole project: security headers, CSP, CORS, the API error
 envelope, rate limiting, the media and page gates over real HTTP.
 
 This is the cheapest layer that can see the assembled server. Prefer it over a

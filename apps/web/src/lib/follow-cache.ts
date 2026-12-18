@@ -1,5 +1,5 @@
 import type { InfiniteData, Query, QueryClient, QueryKey } from "@tanstack/react-query";
-import type { PostListPage, Profile, SearchUsersPage, UserListPage } from "@/lib/orpc";
+import type { PostListPage, Profile, SearchUsersPage, UserListPage } from "@/lib/api-types";
 import { getPageRanking } from "@/lib/ranking";
 import {
   followersQueryKeyPrefix,

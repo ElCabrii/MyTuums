@@ -2,8 +2,8 @@
 
 ## Responsibility
 
-The Cloudflare application Worker serves auth, oRPC, private media and the built
-SPA on one origin. Native runtime ownership and detailed invariants live in
+The Cloudflare application Worker serves auth, the REST API at `/api/v1`, private
+media and the built SPA on one origin. Native runtime ownership and detailed invariants live in
 [worker/CONTEXT.md](worker/CONTEXT.md). Resource identities and deploys:
 [docs/operations.md](../../docs/operations.md). Node runs only local development,
 tests and the maintenance CLIs.
@@ -14,7 +14,6 @@ tests and the maintenance CLIs.
 | ----------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `worker/index.ts`                   | binding/config validation, application initialization, DO exports                                |
 | `worker/application.ts`             | native auth/API/media composition                                                                |
-| `worker/api.ts`                     | the oRPC fetch adapter and per-request auth context                                              |
 | `worker/media.ts`                   | private R2 delivery and Images variants                                                          |
 | `worker/message-hub.ts`             | the per-user SSE hub Durable Object (issue #408)                                                 |
 | `worker/rate-limit-counter.ts`      | the API rate-limit Durable Object (`RateLimitCounter`)                                           |
@@ -60,10 +59,11 @@ tests and the maintenance CLIs.
 - Auth admin endpoints are denied before Better Auth dispatch. Moderation flows
   only through the API's hierarchy and audit guards.
 - Bound declared and actual bodies before framework parsing. Auth rate limiting
-  runs before its lazy body stream is read; large RPC admission checks sessions.
-  Reading an RPC body has a total 120-second deadline; a stalled upload answers
-  408 and frees the large-upload slot. Unexpected API failures log one
-  content-free `api_failed` event (request ID, matched procedure, error class
+  runs before its lazy body stream is read; large `/api/v1` admission (multipart uploads) checks sessions.
+  Reading an API body has a total 120-second deadline; a stalled upload answers
+  408 and frees the large-upload slot.
+  Unexpected API failures log one
+  content-free `api_failed` event (request ID, matched route or procedure, error class
   name, database code only when it looks like one).
 - Hono routes and middleware run in registration order, which is the HTTP route
   order. Four Hono defaults are overridden and pinned by

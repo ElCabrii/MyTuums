@@ -13,7 +13,7 @@ test.describe("profile", () => {
     const bodies: string[] = [];
     page.on("response", (response) => {
       const { pathname } = new URL(response.url());
-      if (!pathname.startsWith("/rpc/") && !pathname.startsWith("/api/v1/")) return;
+      if (!pathname.startsWith("/api/v1/")) return;
       void response
         .text()
         .then((text) => {

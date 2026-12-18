@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { E2E_SERVER_ORIGIN, E2E_WEB_ORIGIN } from "./constants.js";
 
 // Keep the existing Vite/browser ports. The backend runs the real application
-// services in workerd with local D1/R2 and a synthetic authenticated Access edge.
+// services in workerd with local Postgres/R2 and a synthetic authenticated Access edge.
 const WEB_PORT = 5273;
 const serverUrl = E2E_SERVER_ORIGIN;
 const nodeServerUrl = "http://127.0.0.1:3101";
@@ -32,7 +32,7 @@ export default defineConfig({
   // shows up as a failure to fix or quarantine, not as noise to absorb.
   retries: process.env.CI ? 1 : 0,
 
-  // One worker. Every spec shares a single D1 database and persistent Worker
+  // One worker. Every spec shares a single Postgres database and persistent Worker
   // rate limiters on the server, so parallel workers would both contend for
   // fixtures and burn one another's rate-limit budget — a 429 surfacing as a
   // failed assertion three specs away from the cause.

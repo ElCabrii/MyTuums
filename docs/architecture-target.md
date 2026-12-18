@@ -2,7 +2,7 @@
 
 Where the backend is going. The Hono HTTP layer (plan 001) and the Postgres
 move (plans 002 and 003) and the REST move (plans 004 and 005) are done; only
-removing the old `/rpc` mount and the native apps (plan 006) remain. Today's system is in
+the native apps (plan 006) remain. Today's system is in
 [architecture.md](architecture.md), and the work is in [the plans](../plans/README.md).
 Delete this page when the last plan is done.
 
@@ -16,7 +16,7 @@ features.
 
 | Part            | Today                                                        | Target                                                                     |
 | --------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| API             | ~~oRPC at `/rpc`~~ **done** (mount kept for pre-REST tabs)   | REST at `/api/v1`, described by an OpenAPI file — done                     |
+| API             | REST at `/api/v1`; `/rpc` retired                            | REST at `/api/v1`, described by an OpenAPI file — done                     |
 | Web API client  | ~~oRPC client~~ **done**                                     | client generated from the OpenAPI file — done                              |
 | Database        | ~~D1 (SQLite)~~ **done**                                     | Postgres on PlanetScale through its PgBouncer pool (port 6432, TLS) — done |
 | Local database  | ~~local D1~~ **done**                                        | Postgres in Docker — done                                                  |
@@ -26,8 +26,7 @@ features.
 
 1. **One address.** The same Worker serves the web app and the API. This keeps
    cookies simple and needs no cross-site setup.
-2. **One API.** The web app uses the same API as future native apps. oRPC is
-   removed at the end.
+2. **One API.** The web app uses the same API as future native apps.
 3. **Route definitions come first.** Each route is written once with
    `@hono/zod-openapi`. The OpenAPI file is generated from it.
 4. **Responses are shaped by hand-picked fields.** The library checks what comes
@@ -42,8 +41,7 @@ features.
    Worker: a connection opened in one request cannot be used by another.
 9. **PgBouncer keeps transaction pooling.** Never rely on session state; every
    read must see the latest data.
-10. **Nothing is reused from PR #438.** The owner chose a fresh start. oRPC stays only until
-    each area has moved to REST.
+10. **Nothing is reused from PR #438.** The owner chose a fresh start.
 
 ## Main risks
 

@@ -29,17 +29,8 @@ it("refuses every request when the database marker cannot be read", async () => 
   expect(health.headers.get("cache-control")).toBe("private, no-store");
   expect(await worker.settleWorkerConnections()).toBe(0);
 
-  const rpc = await worker.fetch("/rpc/post/list", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      origin: "https://mytuums.com",
-      "x-csrf-token": "orpc",
-      cookie,
-    },
-    body: JSON.stringify({ json: { feed: "global" } }),
-  });
-  expect(rpc.status).toBe(503);
+  const feed = await worker.fetch("/api/v1/feeds/global", { headers: { cookie } });
+  expect(feed.status).toBe(503);
 
   const page = await worker.fetch("/", { headers: { cookie } });
   expect(page.status).toBe(503);

@@ -1,17 +1,8 @@
 import type { LinkCardView } from "../../link-card.js";
 import type { PostAttachment } from "../../post-media.js";
 import type { createPost } from "../../post-service.js";
-import type { getThread, listPosts, PreviewAuthor, RankingMetadata } from "../../posts.js";
-
-export function wireAuthor<Name extends string | null>(author: PreviewAuthor & { name: Name }) {
-  return {
-    id: author.id,
-    name: author.name,
-    username: author.username,
-    displayUsername: author.displayUsername,
-    image: author.image,
-  };
-}
+import type { getThread, listPosts, RankingMetadata } from "../../posts.js";
+import { wireUserCard } from "../user-card.js";
 
 export function wireAttachment(attachment: PostAttachment) {
   const wire = {
@@ -55,7 +46,7 @@ function wirePostFields(item: ReadPost | CreatedPost) {
     parentId: item.parentId,
     quotedPostId: item.quotedPostId,
     attachments: item.attachments.map(wireAttachment),
-    author: wireAuthor(item.author),
+    author: wireUserCard(item.author),
     likeCount: item.likeCount,
     replyCount: item.replyCount,
     repostCount: item.repostCount,
@@ -63,7 +54,7 @@ function wirePostFields(item: ReadPost | CreatedPost) {
     viewerHasReposted: item.viewerHasReposted,
     viewerHasBookmarked: item.viewerHasBookmarked,
     repostedBy: item.repostedBy
-      ? { ...wireAuthor(item.repostedBy), repostedAt: item.repostedBy.repostedAt.toISOString() }
+      ? { ...wireUserCard(item.repostedBy), repostedAt: item.repostedBy.repostedAt.toISOString() }
       : null,
   };
 }
@@ -77,7 +68,7 @@ export function wirePost(item: ReadPost) {
           excerpt: item.parent.excerpt,
           truncated: item.parent.truncated,
           removed: item.parent.removed,
-          author: wireAuthor(item.parent.author),
+          author: wireUserCard(item.parent.author),
         }
       : null,
     parentPrivate: item.parentPrivate,
@@ -89,7 +80,7 @@ export function wirePost(item: ReadPost) {
           deleted: item.quoted.deleted,
           removedReason: item.quoted.removedReason,
           attachments: item.quoted.attachments.map(wireAttachment),
-          author: wireAuthor(item.quoted.author),
+          author: wireUserCard(item.quoted.author),
         }
       : null,
     quotedPrivate: item.quotedPrivate,
@@ -122,7 +113,7 @@ export function wireRanking(ranking: RankingMetadata | null) {
       expiresAt: ranking.expiresAt,
       hasInterests: ranking.hasInterests,
       suggestions: ranking.suggestions.map((author) => ({
-        ...wireAuthor(author),
+        ...wireUserCard(author),
         viewerIsFollowing: author.viewerIsFollowing,
         hasRequested: author.hasRequested,
       })),

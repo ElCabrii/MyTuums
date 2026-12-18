@@ -3,17 +3,15 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { auth, appealToken, closeDb, db, webOrigin } from "../testing/runtime.js";
+import { closeDb, db, webOrigin } from "../testing/runtime.js";
 import {
   createTestUser,
   setUserBan,
-  testEmailSender,
-  testMessageNotifier,
   testStorage,
   truncateAll,
   type TestUser,
 } from "../testing/harness.js";
-import { createLinkFetchTransport } from "../link-card-node.js";
+import { restRequest } from "../testing/rest.js";
 import { blockUser } from "../moderation.js";
 import {
   followUser,
@@ -30,8 +28,7 @@ import {
 } from "../users.js";
 import { replaceProfileMedia, removeProfileMedia } from "../profile-media.js";
 import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
-import type { ApiServices, Context } from "../context.js";
-import { createRestApp } from "./server.js";
+import type { ApiServices } from "../context.js";
 import {
   followAcceptResultSchema,
   followCancelResultSchema,
@@ -55,30 +52,8 @@ import {
  * here — and a private field leaking onto a public route fails with it.
  */
 
-const app = createRestApp();
-const linkTransport = createLinkFetchTransport();
-
+// The suite's own budget: the 429 test spends it and later requests must see it spent.
 let rateLimiter: RateLimiter = createRateLimiter();
-
-function services(overrides: Partial<ApiServices> = {}): ApiServices {
-  return {
-    db,
-    webOrigin,
-    appealToken,
-    rateLimiter,
-    storage: testStorage,
-    videoUploads: null,
-    videoJobs: null,
-    linkTransport,
-    emailSender: testEmailSender,
-    messageNotifier: testMessageNotifier,
-    writesBlocked: false,
-    ...overrides,
-  };
-}
-
-const getSession = (headers: Headers): Promise<Context["session"]> =>
-  auth.api.getSession({ headers });
 
 type SendOptions = {
   method?: string;
@@ -94,7 +69,6 @@ async function send(
   testUser?: TestUser,
 ): Promise<Response> {
   const headers = new Headers(options.headers);
-  if (testUser) headers.set("cookie", `better-auth.session_token=${testUser.sessionCookie}`);
   const init: RequestInit = { method: options.method ?? "GET", headers };
   if (options.form) {
     init.body = options.form;
@@ -102,12 +76,7 @@ async function send(
     headers.set("content-type", "application/json");
     init.body = JSON.stringify(options.body);
   }
-  return app.fetch(new Request(`https://mytuums.test${path}`, init), {
-    services: services(options.services),
-    getSession,
-    observe: () => undefined,
-    requestId: "rest-users-test-request-id",
-  });
+  return restRequest(path, init, testUser, { rateLimiter, ...options.services });
 }
 
 async function sendJson<T = unknown>(

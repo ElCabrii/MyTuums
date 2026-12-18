@@ -7,7 +7,7 @@ import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 // generated operations the atoms call, one mock per route.
 installPostRest();
 
-import type { Post, PostListPage, SearchPostsPage } from "@/lib/orpc";
+import type { Post, PostListPage, SearchPostsPage } from "@/lib/api-types";
 import { readCachedPost } from "@/lib/post-cache";
 import { postListQueryKeyPrefix, searchPostsQueryOptions } from "@/lib/query-definitions";
 import { clearLikeFamilies, toggleLikeAtomFamily } from "@/atoms/like";

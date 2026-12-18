@@ -1,5 +1,5 @@
+import { api } from "./testing/api.js";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { call } from "@orpc/server";
 import { and, eq } from "drizzle-orm";
 import {
   appeal,
@@ -27,7 +27,6 @@ import {
   userTarget,
 } from "./testing/harness.js";
 import { banUser, setRole, suspendUser, unbanUser } from "./moderation-actions.js";
-import { appRouter } from "./router.js";
 
 beforeEach(truncateAll);
 afterAll(truncateAll);
@@ -43,15 +42,11 @@ describe("atomic D1 account moderation", () => {
       .insert(report)
       .values({ reporterId: reporter.id, targetType: "user", targetId: target.id, reason: "spam" });
     const resolve = () =>
-      call(
-        appRouter.moderation.resolve,
-        {
-          targetType: "user",
-          targetId: target.id,
-          outcome: "dismissed",
-        },
-        { context: contextFor(moderator) },
-      );
+      api.moderation.resolve(contextFor(moderator), {
+        targetType: "user",
+        targetId: target.id,
+        outcome: "dismissed",
+      });
     const undoStamp = await failWrites("update on report");
     try {
       await expect(resolve()).rejects.toThrow();

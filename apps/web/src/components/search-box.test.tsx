@@ -9,7 +9,7 @@ import {
   searchHighlightAtom,
   searchInputAtom,
 } from "@/atoms/search";
-import type { SearchTypeahead } from "@/lib/orpc";
+import type { SearchTypeahead } from "@/lib/api-types";
 import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
 import { createTestQueryClient, makeUserSummary } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";

@@ -14,7 +14,7 @@ them. The only app-to-app edges are branding's use of the server's Access verifi
 and the tests' use of the server's test entrypoints.
 
 ```
-apps/web ──▶ packages/api, packages/auth (browser-safe subpaths, plus the type-only AppRouter)
+apps/web ──▶ packages/api, packages/auth (browser-safe subpaths only; the API client is generated from packages/api/openapi.json)
 apps/server ──▶ packages/api ──▶ packages/auth ──▶ packages/db
             └─▶ packages/auth ─────────────────────┘
             └─▶ packages/db
@@ -81,8 +81,8 @@ flowchart LR
   Jobs --> Push[Browser push services]
 ```
 
-The production app serves SPA, auth, RPC and media on `mytuums.com`, preserving
-relative `/rpc` and `/media` URLs. Branding serves `about.mytuums.com` separately.
+The production app serves SPA, auth, the REST API and media on `mytuums.com`, preserving
+relative `/api/v1` and `/media` URLs. Branding serves `about.mytuums.com` separately.
 Both validate their exact origin; only these fixed production hosts admit public
 traffic. Application authentication and per-object media authorization still
 apply. Preview adds verified Access before every route or asset and refuses
@@ -114,50 +114,79 @@ body limit trusts the declared length), the media key (read from the raw URL,
 never normalized) and the response headers (set by the outermost middleware, so
 errors, 404s, redirects and HEAD get them too).
 
-| Order | Match                          | Gate                                                                                                                                                                                                                                                                                     |
-| ----- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                                                                                                                                                                                                          |
-| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings Postgres                                                                                                                                                                                                            |
-| 2     | normalized `/api/auth/admin/*` | always 404                                                                                                                                                                                                                                                                               |
-| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                                                                                                                                                                                                                    |
-| 4     | `/rpc`                         | declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency                                                                                                                                                                                        |
-| 5     | `/api/v1`                      | the REST surface (`packages/api/src/rest/server.ts`): same Access check, request scope and response headers as `/rpc`, and its `RPC_SMALL_BODY_BYTES` body admission (the multipart profile-image PUT, `POST /api/v1/posts`, and `POST /api/v1/messages` share `/rpc`'s large-body path) |
-| 6     | `/media`                       | GET/HEAD, current per-key authorization                                                                                                                                                                                                                                                  |
-| 7     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                                                                                                                                    |
-| 8     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                                                                                                                                                                                                             |
-| 9     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                                                                                                                                                                                                                  |
-| 10    | missing/fault                  | private 404/500 with content-free event                                                                                                                                                                                                                                                  |
+Before maintenance and body admission, the Worker applies the native version
+gate to `/api/v1`; the REST app repeats it for direct REST callers. Health,
+auth, media and the message stream do not pass through it.
+
+| Order | Match                          | Gate                                                                                                                                                                                                                                                                                 |
+| ----- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                                                                                                                                                                                                      |
+| 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings Postgres                                                                                                                                                                                                        |
+| 2     | normalized `/api/auth/admin/*` | always 404                                                                                                                                                                                                                                                                           |
+| 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                                                                                                                                                                                                                |
+| 4     | `/api/v1`                      | the REST API (`packages/api/src/rest/server.ts`): the Access check, request scope and response headers every API route gets, and `RPC_SMALL_BODY_BYTES` body admission (the multipart profile-image PUT, `POST /api/v1/posts`, and `POST /api/v1/messages` take the large-body path) |
+| 5     | `/media`                       | GET/HEAD, current per-key authorization                                                                                                                                                                                                                                              |
+| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                                                                                                                                |
+| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                                                                                                                                                                                                         |
+| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                                                                                                                                                                                                              |
+| 9     | missing/fault                  | private 404/500 with content-free event                                                                                                                                                                                                                                              |
 
 Media authorization runs before I/O and again before delivery; session-store
 failure denies media. Only the page shell retains its fail-open presentation
-rule. Admin plugin endpoints remain inaccessible, keeping moderation behind RPC
+rule. Admin plugin endpoints remain inaccessible, keeping moderation behind the REST
 hierarchy and audit guards. Auth rate limiting precedes body reads; failed or
 unused request bodies are cancelled. Detailed limits and native regression
 coverage are in [Worker context](../apps/server/worker/CONTEXT.md).
 
 `/api/v1` is served only to the same-origin web app and native clients: it
-shares `/rpc`'s Access check, request scope, response headers and
-`RPC_SMALL_BODY_BYTES` body admission, and deliberately sends no CORS
+uses the Access check, request scope, response headers and
+`RPC_SMALL_BODY_BYTES` body admission (the constant keeps its pre-REST name), and deliberately sends no CORS
 `Access-Control-Allow-*` headers. Its large-body exceptions are the multipart
 profile-image upload (`PUT /api/v1/me/images/{kind}`), multipart post creation
-(`POST /api/v1/posts`), and multipart message send (`POST /api/v1/messages`), which share `/rpc`'s session-gated large-body admission,
+(`POST /api/v1/posts`), and multipart message send (`POST /api/v1/messages`), which take the session-gated large-body admission,
 ceiling and one concurrency slot. The web app
 reaches it through the client generated from
 `packages/api/openapi.json`, whose one mutator sends cookies and turns the
 single error body into a typed `RestApiError`.
 
-The message-event stream is the one non-RPC data route: `GET /events/messages`
+The message-event stream is the one non-REST data route: `GET /events/messages`
 authorizes the app session itself (like `/media`), then proxies the user's
 `MessageHub` Durable Object — one instance per user id, holding that user's
 live SSE connections (bounded, keep-alive pings, lifetime-bounded so a revoked
 session reauthorizes on reconnect). Events are thin invalidation notices;
-every payload comes back from Postgres-backed procedures, and Postgres remains the
+every payload comes back from Postgres-backed REST routes, and Postgres remains the
 single source of truth (issue #408).
 
-## oRPC context
+## API context — REST at `/api/v1`
 
-**Source of truth:** `packages/api/src/context.ts`, `packages/api/src/procedures.ts`,
-`packages/api/src/router.ts`
+**Source of truth:** `packages/api/src/rest/server.ts`, `packages/api/src/rest/contract.ts`,
+`packages/api/openapi.json`, `packages/api/src/context.ts`
+
+Every API area is REST at `/api/v1`: posts and feeds, videos, messages and
+groups, moderation and appeals, notifications, push, games, search, and
+account, users and follows. The contract is the Zod/OpenAPI route definitions in
+`packages/api/src/rest/` (shared, area by area in `rest/<area>/contract.ts`),
+committed as `packages/api/openapi.json`; `pnpm openapi:check` keeps the two in
+step, and the web client in `apps/web/src/api/generated` is generated from the
+file. Each area's `routes.ts` applies Hono middleware (`packages/api/src/rest/middleware.ts`:
+session, consent, onboarding, role, rate limit, CSRF, NUL-byte refusal) and then
+call service modules. Every failure is one error body with a stable `code`.
+
+Native apps send `X-MyTuums-Client: <platform>/<version>`, with platform
+`ios`, `android` or `desktop` and a SemVer `MAJOR.MINOR.PATCH` version,
+optionally with prerelease and build identifiers. Headers are at most 64
+characters; each numeric core component has at most nine digits. Minimums
+are plain releases. Build metadata is ignored, and a prerelease is older than
+the release with the same core.
+The REST middleware rejects malformed headers with 400 `BAD_REQUEST` and
+versions below the configured platform minimum with 426 `CLIENT_TOO_OLD` and
+`details: { platform, minimum }`. No header means no gate (the web sends none).
+Health, auth and media are outside the gate, so an old app can sign out.
+The 426 has its own schema: the existing error-code enum is closed and must
+not be extended without considering strict generated clients.
+OpenAPI documents it globally, not per operation, because the Rust generator
+cannot merge the existing identical errors alongside a distinct 426. Native
+clients must check HTTP 426 before decoding typed errors.
 
 `createContext` builds one `Context` per request: the session plus the
 `ApiServices` the entrypoint binds (`db`, `rateLimiter`, `storage`, `videoUploads`,
@@ -166,38 +195,13 @@ single source of truth (issue #408).
 threaded on the context, never imported as module globals, so tests substitute
 fakes and one suite's limiter state cannot bleed into another's.
 
-The router's top-level groups:
+Routes require a session, with two exceptions: the public reads
+(`publicReadGates`: the post thread and reply modes, link cards, the game
+directory) and the capability-gated `POST /api/v1/appeals`. See
+[security.md](security.md). Liveness and health are plain HTTP at `/live` and
+`/health`, not API routes.
 
-<!-- docs:check=router-groups -->
-
-- `post` — `create`, `edit`, `delete`, `list` (feeds, replies, profile and bookmark modes), `thread`, `linkCard`, and the idempotent `like`/`unlike`, `repost`/`unrepost`, `bookmark`/`unbookmark` pairs
-- `video` — native Stream begin/status/finish/cancel and author-only pending submissions
-- `message` — direct and group private messages: `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember`
-- `moderation` — reports, blocks, link-card purge, the queue and cases, the staff actions, the audit log, appeals
-- `me` — legacy caller's own account
-- `user` — legacy profile, images, follows and follow requests
-- `game` — legacy directory, detail and favorites
-- `search` — legacy typeahead, user and post search
-- `notification` — legacy inbox, unread count and read/delete operations
-- `push` — legacy subscription status, subscribe and unsubscribe
-
-The six legacy entries are a temporary compatibility bridge for tabs still
-running production bundle `c42a723`. The release client uses REST for those
-areas. The bridge preserves the old oRPC wire format (including multipart
-profile images), auth and rate limits; only `game.list` and `game.bySlug` are
-signed-out reads among the restored procedures. The existing Worker adapter and
-maintenance gate still apply. The service worker URL and push registration are
-unchanged. Retire the six entries and their maintenance classifications together
-once old tabs can safely refresh without losing unsaved work.
-
-There is deliberately no RPC-level health check; liveness and health are plain
-HTTP at `/live` and `/health`.
-
-Procedures use `protectedProcedure` (session required) and its moderator,
-staff and admin variants, or `publicReadProcedure` for session-optional reads.
-Only the capability-gated `moderation.appealOpen` builds directly from
-`baseProcedure`; its REST twin `POST /api/v1/appeals` is the one moderation
-route without a session gate. See [security.md](security.md).
+The retired `/rpc` prefix is reserved and answers 404 rather than the SPA.
 
 ## Client state ownership — Jotai and TanStack Query
 
@@ -212,10 +216,8 @@ a component:
   `queryClientAtom` at module scope rather than through `useHydrateAtoms`. Two
   QueryClients would silently split mutation `scope` serialisation.
 - Every server-data atom wraps a typed query definition through
-  `jotai-tanstack-query`: the oRPC utils for the RPC surface, and the client
-  generated from `packages/api/openapi.json` (`apps/web/src/api/generated`, one
-  mutator in `apps/web/src/api/rest-client.ts`) for the REST surface (games,
-  search, notifications, account, follows, posts and feeds).
+  `jotai-tanstack-query`: the client generated from `packages/api/openapi.json`
+  (`apps/web/src/api/generated`, one mutator in `apps/web/src/api/rest-client.ts`).
   `apps/web/src/atoms/post-feed.ts` is the house style.
 - Router-touching work (gates, redirects) lives in `apps/web/src/hooks`, never
   in an atom: importing the router from an atom creates a cycle through
@@ -257,12 +259,12 @@ Legal acceptance is the one rule with a second enforcement point, because the
 hook cannot reach every account that needs it: an OAuth or passkey sign-up has
 nowhere to present a checkbox, so it creates an account before anyone can be
 asked, and accounts predating the record have the same shape. So
-`protectedProcedure` in `packages/api/src/procedures.ts` refuses any caller
+the REST gates in `packages/api/src/rest/middleware.ts` (`requireLegalConsent`) refuse any caller
 whose record is absent or names a superseded version. The two enforcement
 points read one predicate — `hasCurrentLegalConsent` in
 `packages/auth/src/rules.ts` — which the web app's consent dialog reads too, so
 the hook, the gate and the browser cannot disagree about who still owes an
-acceptance. Everything that gate leaves reachable sits outside oRPC on
+acceptance. Everything that gate leaves reachable sits outside the API on
 purpose: accepting and the `/welcome` claim go through the auth client, and
 signing out and reading the documents touch no procedure at all.
 
@@ -460,9 +462,9 @@ need the Access-protected deployed checks.
    bounded excerpt, or the reported account and its effective ban state —
    loaded for the page after the merge and the slice, so a row says which
    case to open rather than only how many are waiting.
-3. **Action.** Removals and suspensions are `moderatorProcedure`; bans,
+3. **Action.** Removals and suspensions require moderator; bans,
    unbans (so lifting a suspension directly; overturning an appeal lifts it
-   instead), role changes, the team view and audit log are `staffProcedure`.
+   instead), role changes, the team view and audit log require staff.
    Inside the suspension batch a moderator's new expiry
    must not fall short of a live one (staff may shorten). The wrappers in
    `packages/api/src/moderation-actions.ts` call guarded database transactions owned by

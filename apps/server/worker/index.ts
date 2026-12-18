@@ -102,6 +102,11 @@ async function application(env: PgApplicationEnv) {
           },
     streamOrigins,
     maintenanceMode: config.MAINTENANCE_MODE,
+    clientMinimums: {
+      ios: config.MIN_CLIENT_IOS,
+      android: config.MIN_CLIENT_ANDROID,
+      desktop: config.MIN_CLIENT_DESKTOP,
+    },
   });
   return async (request: Request, waitUntil?: (promise: Promise<unknown>) => void) => {
     const response = await handle(request, waitUntil);

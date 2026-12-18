@@ -1,6 +1,6 @@
 # Postgres table design
 
-The table design for [plan 002](../plans/002-postgres-code.md), now built and live
+The table design for plan 002 (archived; `git show ad05285:plans/002-postgres-code.md`), now built and live
 since 2026-12-06 (plan 003). This page stays as the design record — the measured
 connection numbers in [Connections](#connections) are why Hyperdrive is not used.
 The current how-to lives in `packages/db/CONTEXT.md`.
@@ -186,8 +186,7 @@ with a raw driver error: a random UUID, a deleted post/user, a removed message,
 another account's private object, a malformed id and an id of the wrong kind
 all reach the same domain code D1 reaches (`NOT_FOUND`, `BAD_REQUEST`, or an
 idempotent success), and none is a 500 or a leaked SQLSTATE. `id-sweep.int.test.ts`
-runs the same list on both stores against `id-sweep.d1.json`, the recorded D1
-answers. **Tested.**
+checks the list for raw database errors. **Tested.**
 
 **Search.** One immutable SQL function owns the fold:
 
@@ -197,7 +196,7 @@ select translate(casefold(public.unaccent('public.unaccent'::regdictionary, valu
 
 Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position(public.mytuums_search_fold($1) in public.mytuums_search_fold(column)) > 0` is the only search predicate. Never build a `LIKE` pattern from visitor text.
 
-**Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`. `games.equivalence.test.ts` runs one fixture through both implementations and compares whole pages.
+**Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`.
 
 ## Copying the data
 

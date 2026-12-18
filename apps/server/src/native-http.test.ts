@@ -42,7 +42,6 @@ it("runs admission, bounded bodies, private routing and headers in the actual Wo
       workers: [
         {
           config: {
-            type: "worker",
             name: "http-test",
             compatibilityDate: "2026-09-10",
             manifest: {
@@ -97,15 +96,15 @@ it("runs admission, bounded bodies, private routing and headers in the actual Wo
     const largeBody = "x".repeat(RPC_SMALL_BODY_BYTES + 1);
     expect(
       (
-        await dispatch("https://preview.example.test/rpc/profile/uploadImage", {
-          method: "POST",
+        await dispatch("https://preview.example.test/api/v1/me/images/avatar", {
+          method: "PUT",
           headers,
           body: largeBody,
         })
       ).status,
     ).toBe(401);
-    const uploaded = await dispatch("https://preview.example.test/rpc/profile/uploadImage", {
-      method: "POST",
+    const uploaded = await dispatch("https://preview.example.test/api/v1/me/images/avatar", {
+      method: "PUT",
       headers: { ...headers, cookie: "__Secure-better-auth.session_token=valid" },
       body: largeBody,
     });

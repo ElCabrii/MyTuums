@@ -19,7 +19,7 @@ import {
 } from "../game-catalog.js";
 import { grantFounderBadgePg } from "@my-tuums/db/grant-founder-badge";
 import { randomUUID } from "node:crypto";
-import { ORPCError } from "@orpc/server";
+import { AppError } from "../errors.js";
 import { beforeEach, vi } from "vitest";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { auth, db, testHelpers, webOrigin, appealToken } from "./runtime.js";
@@ -937,7 +937,7 @@ export async function runUserModerationPlan(
     await moderateUser(database, plan);
     return [[], []];
   } catch (error) {
-    if (error instanceof ORPCError && error.code === "FORBIDDEN") return [[], []];
+    if (error instanceof AppError && error.code === "FORBIDDEN") return [[], []];
     throw error;
   }
 }

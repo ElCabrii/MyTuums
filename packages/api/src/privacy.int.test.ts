@@ -1,10 +1,9 @@
+import { api } from "./testing/api.js";
 import { closeDb, db } from "./testing/runtime.js";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 
 import { post, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appRouter } from "./router.js";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import { listNotifications } from "./notifications.js";
 import { contextFor, createTestUser, seedPosts, truncateAll } from "./testing/harness.js";
@@ -48,25 +47,13 @@ describe("account privacy (issue #328)", () => {
     expect(inbox.items.map((i) => i.id)).toContain(bob.id);
     await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
 
-    const globalForCarol = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(carol) },
-    );
+    const globalForCarol = await api.post.list(contextFor(carol), { feed: "global" });
     expect(globalForCarol.items.map((i) => i.id)).not.toContain(post.id);
 
-    const globalForBob = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(bob) },
-    );
+    const globalForBob = await api.post.list(contextFor(bob), { feed: "global" });
     expect(globalForBob.items.map((i) => i.id)).toContain(post.id);
 
-    const globalForAlice = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(alice) },
-    );
+    const globalForAlice = await api.post.list(contextFor(alice), { feed: "global" });
     expect(globalForAlice.items.map((i) => i.id)).toContain(post.id);
   });
 
@@ -147,11 +134,7 @@ describe("account privacy (issue #328)", () => {
     const alice = await createTestUser();
     await setPrivate(alice.id, true);
 
-    const implicit = await call(
-      appRouter.post.create,
-      { content: "private by default" },
-      { context: contextFor(alice) },
-    );
+    const implicit = await api.post.create(contextFor(alice), { content: "private by default" });
     const [implicitRow] = await db
       .select({ isPrivate: post.isPrivate })
       .from(post)
@@ -159,19 +142,14 @@ describe("account privacy (issue #328)", () => {
       .limit(1);
     expect(implicitRow?.isPrivate).toBe(true);
 
-    const opened = await call(
-      appRouter.post.create,
-      { content: "opened explicitly", isPrivate: false },
-      { context: contextFor(alice) },
-    );
+    const opened = await api.post.create(contextFor(alice), {
+      content: "opened explicitly",
+      isPrivate: false,
+    });
     // A public post from a private account is still gated by the account —
     // the feed hides it from non-followers via the author flag.
     const bob = await createTestUser();
-    const globalForBob = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(bob) },
-    );
+    const globalForBob = await api.post.list(contextFor(bob), { feed: "global" });
     expect(globalForBob.items.map((i) => i.id)).not.toContain(opened.id);
     expect(globalForBob.items.map((i) => i.id)).not.toContain(implicit.id);
   });
@@ -180,24 +158,15 @@ describe("account privacy (issue #328)", () => {
     const alice = await createTestUser();
     const bob = await createTestUser();
 
-    const priv = await call(
-      appRouter.post.create,
-      { content: "followers only", isPrivate: true },
-      { context: contextFor(alice) },
-    );
+    const priv = await api.post.create(contextFor(alice), {
+      content: "followers only",
+      isPrivate: true,
+    });
 
-    const globalForBob = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(bob) },
-    );
+    const globalForBob = await api.post.list(contextFor(bob), { feed: "global" });
     expect(globalForBob.items.map((i) => i.id)).not.toContain(priv.id);
 
-    const threadCall = call(
-      appRouter.post.thread,
-      { postId: priv.id },
-      { context: contextFor(bob) },
-    );
+    const threadCall = api.post.thread(contextFor(bob), { postId: priv.id });
     await expect(threadCall).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -206,7 +175,7 @@ describe("account privacy (issue #328)", () => {
     const bob = await createTestUser();
     await setPrivate(alice.id, true);
     const tag = `priv${Date.now().toString(36)}`;
-    await call(appRouter.post.create, { content: `hello #${tag}` }, { context: contextFor(alice) });
+    await api.post.create(contextFor(alice), { content: `hello #${tag}` });
 
     const posts = await searchPosts(db, { q: tag, viewerId: bob.id });
     expect(posts.items).toHaveLength(0);
@@ -232,11 +201,10 @@ describe("account privacy (issue #328)", () => {
     // Bob's post is public, so Alice (private) may reply to it; her reply
     // inherits her account default and is hidden from Bob in threads.
     const [parent] = await seedPosts(bob.id, 1);
-    const reply = await call(
-      appRouter.post.create,
-      { content: "secret reply", parentId: parent.id },
-      { context: contextFor(alice) },
-    );
+    const reply = await api.post.create(contextFor(alice), {
+      content: "secret reply",
+      parentId: parent.id,
+    });
 
     const page = await listNotifications(db, { viewerId: bob.id });
     expect(page.items.map((i) => i.postId)).toContain(reply.id);
@@ -256,7 +224,7 @@ describe("account privacy (issue #328)", () => {
 
     // Alice likes Bob's public post: the notice previews Bob's own post,
     // which Bob may always see, so no redaction applies.
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(alice) });
+    await api.post.like(contextFor(alice), { postId: target.id });
 
     const page = await listNotifications(db, { viewerId: bob.id });
     const row = page.items.find((i) => i.type === "like");
@@ -330,36 +298,24 @@ describe("account privacy (issue #328)", () => {
     await setPrivate(alice.id, true);
     const tag = `oracle${Date.now().toString(36)}`;
 
-    const post = await call(
-      appRouter.post.create,
-      { content: `hidden words ${tag}` },
-      { context: contextFor(alice) },
-    );
+    const post = await api.post.create(contextFor(alice), { content: `hidden words ${tag}` });
 
     // Bob follows Alice, so he can see and amplify the private post; Carol
     // follows Bob (public) but not Alice.
     await followUser(bob.context.db, bob.id, alice.id);
     await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
-    await call(appRouter.post.repost, { postId: post.id }, { context: contextFor(bob) });
+    await api.post.repost(contextFor(bob), { postId: post.id });
     await followUser(carol.context.db, carol.id, bob.id);
 
     // Unfiltered, Carol sees Bob's event redacted to the private treatment —
     // the repost is Bob's, the content is not Carol's to read.
-    const unfiltered = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(carol) },
-    );
+    const unfiltered = await api.post.list(contextFor(carol), { feed: "global" });
     const redacted = unfiltered.items.find((i) => i.id === post.id && i.repostedBy);
     expect(redacted).toMatchObject({ unavailable: true, private: true });
 
     // Filtered by the hidden words, the event must vanish entirely — matching
     // the raw text while redacting the row would be a one-bit oracle.
-    const filtered = await call(
-      appRouter.post.list,
-      { feed: "global", q: tag },
-      { context: contextFor(carol) },
-    );
+    const filtered = await api.post.list(contextFor(carol), { feed: "global", q: tag });
     expect(filtered.items.map((i) => i.id)).not.toContain(post.id);
   });
 
@@ -369,48 +325,30 @@ describe("account privacy (issue #328)", () => {
     const carol = await createTestUser();
     await setPrivate(alice.id, true);
 
-    const target = await call(
-      appRouter.post.create,
-      { content: "private original" },
-      { context: contextFor(alice) },
-    );
+    const target = await api.post.create(contextFor(alice), { content: "private original" });
 
     // Bob follows Alice so he can see and amplify the private post; Carol
     // follows Bob (public) but not Alice.
     await followUser(bob.context.db, bob.id, alice.id);
     await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
-    const quote = await call(
-      appRouter.post.create,
-      { content: "quoting", quotedPostId: target.id },
-      { context: contextFor(bob) },
-    );
-    const reply = await call(
-      appRouter.post.create,
-      { content: "replying", parentId: target.id },
-      { context: contextFor(bob) },
-    );
+    const quote = await api.post.create(contextFor(bob), {
+      content: "quoting",
+      quotedPostId: target.id,
+    });
+    const reply = await api.post.create(contextFor(bob), {
+      content: "replying",
+      parentId: target.id,
+    });
 
-    const asCarol = await call(
-      appRouter.post.list,
-      { feed: "global" },
-      { context: contextFor(carol) },
-    );
+    const asCarol = await api.post.list(contextFor(carol), { feed: "global" });
     const quoteRow = asCarol.items.find((i) => i.id === quote.id);
     expect(quoteRow).toMatchObject({ quotedPostId: target.id, quoted: null, quotedPrivate: true });
     // Replies never surface in the top-level global feed — read the reply list
     // under the private parent to see its parent flags.
-    const replies = await call(
-      appRouter.post.list,
-      { parentId: target.id },
-      { context: contextFor(carol) },
-    );
+    const replies = await api.post.list(contextFor(carol), { parentId: target.id });
     const replyRow = replies.items.find((i) => i.id === reply.id);
     expect(replyRow).toMatchObject({ parentId: target.id, parent: null, parentPrivate: true });
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: reply.id },
-      { context: contextFor(carol) },
-    );
+    const thread = await api.post.thread(contextFor(carol), { postId: reply.id });
     // Carol can open Bob's public reply — Bob is public — but its parent
     // preview must flag private rather than merely null.
     expect(thread.post.parentPrivate).toBe(true);
@@ -425,43 +363,35 @@ describe("account privacy (issue #328)", () => {
 
     await followUser(bob.context.db, bob.id, alice.id);
     await acceptRequestAndReport(alice.context.db, { requesterId: bob.id, targetId: alice.id });
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(bob) });
-    await call(appRouter.post.repost, { postId: target.id }, { context: contextFor(bob) });
+    await api.post.like(contextFor(bob), { postId: target.id });
+    await api.post.repost(contextFor(bob), { postId: target.id });
 
     // The author's remaining interactions must not become a count oracle for Bob.
-    await call(appRouter.post.like, { postId: target.id }, { context: contextFor(alice) });
-    await call(appRouter.post.repost, { postId: target.id }, { context: contextFor(alice) });
+    await api.post.like(contextFor(alice), { postId: target.id });
+    await api.post.repost(contextFor(alice), { postId: target.id });
 
     // Bob unfollows: the post hides from him, but his own rows must not strand.
     await unfollowUser(bob.context.db, bob.id, alice.id);
 
-    const unliked = await call(
-      appRouter.post.unlike,
-      { postId: target.id },
-      { context: contextFor(bob) },
-    );
+    const unliked = await api.post.unlike(contextFor(bob), { postId: target.id });
     expect(unliked.viewerHasLiked).toBe(false);
-    const unreposted = await call(
-      appRouter.post.unrepost,
-      { postId: target.id },
-      { context: contextFor(bob) },
-    );
+    const unreposted = await api.post.unrepost(contextFor(bob), { postId: target.id });
     expect(unreposted.viewerHasReposted).toBe(false);
     expect(unliked.likeCount).toBe(0);
     expect(unreposted.repostCount).toBe(0);
     for (const postId of [target.id, crypto.randomUUID()]) {
-      await expect(
-        call(appRouter.post.unlike, { postId }, { context: contextFor(bob) }),
-      ).resolves.toEqual({ postId, viewerHasLiked: false, likeCount: 0 });
-      await expect(
-        call(appRouter.post.unrepost, { postId }, { context: contextFor(bob) }),
-      ).resolves.toEqual({ postId, viewerHasReposted: false, repostCount: 0 });
+      await expect(api.post.unlike(contextFor(bob), { postId })).resolves.toEqual({
+        postId,
+        viewerHasLiked: false,
+        likeCount: 0,
+      });
+      await expect(api.post.unrepost(contextFor(bob), { postId })).resolves.toEqual({
+        postId,
+        viewerHasReposted: false,
+        repostCount: 0,
+      });
     }
-    const thread = await call(
-      appRouter.post.thread,
-      { postId: target.id },
-      { context: contextFor(alice) },
-    );
+    const thread = await api.post.thread(contextFor(alice), { postId: target.id });
     expect(thread.post.likeCount).toBe(1);
     expect(thread.post.repostCount).toBe(1);
   });

@@ -34,6 +34,19 @@ export function MentionsLegales() {
         {m.legal_notice_s3_host_contact()}
         <a href="https://www.cloudflare.com">cloudflare.com</a>
       </p>
+      <p>{m.legal_notice_s3_db_p()}</p>
+      <p>
+        <strong>{m.legal_notice_s3_db_strong()}</strong>
+        <br />
+        {m.legal_notice_s3_db_street()}
+        <br />
+        {m.legal_notice_s3_db_city()}
+        <br />
+        {m.legal_notice_s3_db_country()}
+        <br />
+        {m.legal_notice_s3_db_contact()}
+        <a href="https://planetscale.com">planetscale.com</a>
+      </p>
       <p>
         {m.legal_notice_s3_p2_before()}
         <Link to="/privacy">{m.legal_privacy_policy()}</Link>

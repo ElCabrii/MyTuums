@@ -3,10 +3,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
-import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { makeAuthor, makePost } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
-import { installTestOrpc } from "@/lib/orpc";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { installPostRest, postRest, resetPostRest } from "@/test/post-rest";
 import { quoteDialogAtom, deletePostDialogAtom, editPostDialogAtom } from "@/atoms/dialog-targets";
@@ -22,12 +20,6 @@ import { formatDateTime, formatRelativeTime } from "@/lib/format";
 // client lets the one test that clicks like assert "the button asked the
 // transport to toggle this exact post" without a network round trip jsdom
 // has no server to answer.
-const fakeClient = {
-  search: { users: vi.fn(), posts: vi.fn() },
-  user: { byUsername: vi.fn() },
-};
-
-installTestOrpc(createTanstackQueryUtils(fakeClient));
 installPostRest();
 
 /** The reaction routes answer with the state the click asked for. */
@@ -68,7 +60,7 @@ describe("PostCard", () => {
       seedPostCache(queryClient, post);
       await renderWithProviders(<PostCard post={post} />, { queryClient, signedInAs: true });
 
-      const likeButton = screen.getByRole("button", { name: m.post_unlike({ count: "3" }) });
+      const likeButton = screen.getByRole("button", { name: `${m.post_unlike()} 3` });
       expect(likeButton).toHaveAttribute("aria-pressed", "true");
 
       const user = userEvent.setup();
@@ -86,7 +78,7 @@ describe("PostCard", () => {
       await renderWithProviders(<PostCard post={post} />, { signedInAs: true });
 
       const likeButton = screen.getByRole("button", {
-        name: m.post_like({ count: String(post.likeCount) }),
+        name: `${m.post_like()} ${String(post.likeCount)}`,
       });
       expect(likeButton).toHaveAttribute("aria-pressed", "false");
     });
@@ -113,16 +105,15 @@ describe("PostCard", () => {
       );
     });
 
-    it("links the reply control to the post's thread, with its accessible name coming from aria-label", async () => {
+    it("links the reply control to the post's thread, named by the reply label and its count", async () => {
       const post = makePost();
       await renderWithProviders(<PostCard post={post} />, { signedInAs: true });
 
-      // The link's visible content is a bare reply count — without
-      // `aria-label`, content wins over `title` for the accessible name and
-      // the link would announce as a naked number. This is the case the
-      // source comment on the signed-in reply link exists to prevent.
+      // The visible content is a bare reply count. The name must carry the
+      // action as well, not just the number, and must still contain the count
+      // the sighted user sees (WCAG 2.5.3).
       const replyLink = screen.getByRole("link", {
-        name: m.reply_to_post({ count: String(post.replyCount) }),
+        name: `${m.reply_to_post()} ${String(post.replyCount)}`,
       });
       expect(replyLink).toHaveAttribute("href", `/post/${post.id}`);
     });
@@ -138,7 +129,9 @@ describe("PostCard", () => {
       // the reply count is a <span> with no accessible name of its own.
       expect(screen.getByText("7")).toBeInTheDocument();
       expect(
-        screen.queryByRole("link", { name: m.reply_to_post({ count: String(post.replyCount) }) }),
+        screen.queryByRole("link", {
+          name: `${m.reply_to_post()} ${String(post.replyCount)}`,
+        }),
       ).not.toBeInTheDocument();
     });
 
@@ -414,11 +407,9 @@ describe("PostCard", () => {
       ).not.toBeInTheDocument();
 
       // Nothing left to like or reply to, same as the removal stub.
+      expect(screen.queryByRole("button", { name: `${m.post_like()} 2` })).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: m.post_like({ count: "2" }) }),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole("link", { name: m.reply_to_post({ count: "3" }) }),
+        screen.queryByRole("link", { name: `${m.reply_to_post()} 3` }),
       ).not.toBeInTheDocument();
     });
   });
@@ -586,7 +577,7 @@ describe("PostCard", () => {
       seedPostCache(queryClient, post);
       await renderWithProviders(<PostCard post={post} />, { queryClient, signedInAs: true });
 
-      const repostButton = screen.getByRole("button", { name: m.post_unrepost({ count: "5" }) });
+      const repostButton = screen.getByRole("button", { name: `${m.post_unrepost()} 5` });
       expect(repostButton).toHaveAttribute("aria-pressed", "true");
 
       const user = userEvent.setup();
@@ -611,15 +602,17 @@ describe("PostCard", () => {
       await renderWithProviders(<PostCard post={post} />, { signedInAs: true });
 
       expect(
-        screen.queryByRole("button", { name: m.post_repost({ count: String(post.repostCount) }) }),
-      ).not.toBeInTheDocument();
-      expect(
         screen.queryByRole("button", {
-          name: m.post_unrepost({ count: String(post.repostCount) }),
+          name: `${m.post_repost()} ${String(post.repostCount)}`,
         }),
       ).not.toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: m.post_like({ count: String(post.likeCount) }) }),
+        screen.queryByRole("button", {
+          name: `${m.post_unrepost()} ${String(post.repostCount)}`,
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: `${m.post_like()} ${String(post.likeCount)}` }),
       ).toBeInTheDocument();
       // The reply keeps a standalone quote button: with no repost arm to put
       // behind a menu, quoting a reply stays a one-click action.
@@ -822,7 +815,7 @@ describe("PostCard", () => {
 
       const user = userEvent.setup();
       await user.click(
-        screen.getByRole("button", { name: m.post_repost({ count: String(post.repostCount) }) }),
+        screen.getByRole("button", { name: `${m.post_repost()} ${String(post.repostCount)}` }),
       );
       await user.click(await screen.findByRole("menuitem", { name: m.post_repost_menu_quote() }));
 

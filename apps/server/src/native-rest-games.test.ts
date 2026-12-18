@@ -13,7 +13,7 @@ import { createPgWorker } from "./worker-harness.js";
 /**
  * The REST games surface over real HTTP through the actual Worker bundle:
  * the /api/v1 mount sits behind the same host/Access admission, request
- * scope and response headers as /rpc, with the cookie-write CSRF rule and
+ * scope and response headers as the rest of the API, with the cookie-write CSRF rule and
  * maintenance mode wired from MAINTENANCE_MODE. Every response is parsed
  * against the contract's schemas.
  */
@@ -44,7 +44,7 @@ function authed(
 }
 
 beforeAll(async () => {
-  worker = await createPgWorker();
+  worker = await createPgWorker({ minClientIos: "1.4.2" });
   cookie = await worker.mintSessionCookie();
   await seedGames();
 }, 120_000);
@@ -54,6 +54,19 @@ afterAll(async () => {
 });
 
 describe("GET /api/v1/games over the Worker", () => {
+  it("enforces the configured native minimum without gating auth", async () => {
+    const headers = { "x-mytuums-client": "ios/1.4.1" };
+    const response = await worker.fetch("/api/v1/games", { headers });
+    expect(response.status).toBe(426);
+    expect(await response.json()).toEqual({
+      error: {
+        code: "CLIENT_TOO_OLD",
+        message: "Please update your app.",
+        details: { platform: "ios", minimum: "1.4.2" },
+      },
+    });
+    expect((await worker.fetch("/api/auth/get-session", { headers })).status).toBe(200);
+  });
   it("serves a signed-out visitor, schema-valid, with the shared response headers", async () => {
     const response = await worker.fetch("/api/v1/games");
     expect(response.status).toBe(200);

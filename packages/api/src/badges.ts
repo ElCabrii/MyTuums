@@ -1,9 +1,8 @@
 // The profile badge catalog (issue #308): ids, families and thresholds as one
 // dependency-free definition, shared by the server (stamping and display
 // selection) and the browser (rendering). Exposed under its own package
-// subpath (`@my-tuums/api/badges`) for the same reason `./constants` is:
-// importing from the package root would drag ./router.js -> @my-tuums/db into
-// the browser bundle; the lint rule in `eslint.config.ts` refuses that import.
+// subpath (`@my-tuums/api/badges`) for the same reason `./constants` is;
+// the lint rule in `eslint.config.ts` enforces the boundary.
 //
 // Every badge is a stamped achievement: a `user_badge` row written the moment
 // the badge is earned and never withdrawn. Losing one is not an outcome the

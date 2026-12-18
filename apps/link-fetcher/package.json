@@ -16,12 +16,12 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20260908.1",
+    "@cloudflare/workers-types": "5.20261209.1",
     "@my-tuums/tsconfig": "workspace:*",
-    "@typescript/native": "catalog:",
     "@types/node": "catalog:",
-    "tsup": "^8.5.1",
-    "vitest": "^4.1.10",
-    "wrangler": "4.130.0"
+    "@typescript/native": "catalog:",
+    "tsup": "9.0.0",
+    "vitest": "^5.1.2",
+    "wrangler": "4.173.1"
   }
 }

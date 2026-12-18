@@ -3,7 +3,7 @@ import { Loader2, Pause, Play } from "lucide-react";
 import { ImageViewer } from "@/components/image-viewer";
 import { VideoPlayer } from "@/components/video-player";
 import { formatVoiceDuration } from "@/lib/voice-recorder";
-import type { MessageAttachment } from "@/lib/orpc";
+import type { MessageAttachment } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
 /** Video states where the bubble waits on Stream instead of playing. */

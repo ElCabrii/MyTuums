@@ -1,27 +1,21 @@
 import { post, user, userBlock } from "@my-tuums/db/schema";
-import { call } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { auth, closeDb, db, webOrigin, appealToken } from "../testing/runtime.js";
+import { closeDb, db } from "../testing/runtime.js";
 import {
   contextFor,
   createTestUser,
   setUserBan,
-  testEmailSender,
-  testMessageNotifier,
-  testStorage,
   truncateAll,
   type TestUser,
 } from "../testing/harness.js";
-import { createLinkFetchTransport } from "../link-card-node.js";
-import { appRouter } from "../router.js";
+import { restRequest } from "../testing/rest.js";
+import { api } from "../testing/api.js";
 import { searchPosts, searchTypeahead, searchUsers } from "../search.js";
 import { upsertGames, type StagedGameRow } from "../games-sync.js";
 import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
-import type { ApiServices, Context } from "../context.js";
-import { createRestApp } from "./server.js";
 import {
   restErrorSchema,
   searchPostsPageSchema,
@@ -37,39 +31,11 @@ import {
  * service it wraps, so a dropped, added or mistyped field fails here.
  */
 
-const app = createRestApp();
-const linkTransport = createLinkFetchTransport();
-
+// The suite's own budget: the 429 test spends it and later requests must see it spent.
 let rateLimiter: RateLimiter = createRateLimiter();
 
-function services(): ApiServices {
-  return {
-    db,
-    webOrigin,
-    appealToken,
-    rateLimiter,
-    storage: testStorage,
-    videoUploads: null,
-    videoJobs: null,
-    linkTransport,
-    emailSender: testEmailSender,
-    messageNotifier: testMessageNotifier,
-    writesBlocked: false,
-  };
-}
-
-const getSession = (headers: Headers): Promise<Context["session"]> =>
-  auth.api.getSession({ headers });
-
 async function rest(path: string, testUser?: TestUser): Promise<Response> {
-  const headers = new Headers();
-  if (testUser) headers.set("cookie", `better-auth.session_token=${testUser.sessionCookie}`);
-  return app.fetch(new Request(`https://mytuums.test${path}`, { headers }), {
-    services: services(),
-    getSession,
-    observe: () => undefined,
-    requestId: "rest-search-test-request-id",
-  });
+  return restRequest(path, {}, testUser, { rateLimiter });
 }
 
 async function restJson(path: string, testUser?: TestUser) {
@@ -394,7 +360,7 @@ describe("NUL input and rate limiting", () => {
 
     // The read tier is a different namespace: a search abuser must not be
     // able to take the feeds down with them.
-    const list = await call(appRouter.post.list, {}, { context: contextFor(member, rateLimiter) });
+    const list = await api.post.list(contextFor(member, rateLimiter));
     expect(list.items).toBeDefined();
   });
 });

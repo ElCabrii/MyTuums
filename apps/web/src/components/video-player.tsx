@@ -9,7 +9,7 @@ import {
   requestVideoPlaybackAtom,
   videoSourceOwnerAtom,
 } from "@/atoms/video-playback";
-import type { Post } from "@/lib/orpc";
+import type { Post } from "@/lib/api-types";
 import { parseVideoPreviews, videoTime, type VideoPreview } from "@/lib/video-previews";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";

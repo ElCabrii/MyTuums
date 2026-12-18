@@ -1,6 +1,6 @@
+import { api } from "./testing/api.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { call } from "@orpc/server";
 import { eq, inArray } from "drizzle-orm";
 import {
   conversation as d1Conversation,
@@ -19,7 +19,6 @@ import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing"
 import { closeDb, db } from "./testing/runtime.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 import { createRateLimiter } from "./rate-limit.js";
-import { appRouter } from "./router.js";
 import {
   conversationWithUser,
   deleteMessage,
@@ -184,7 +183,7 @@ async function settle<T>(run: () => Promise<T>): Promise<Outcome<T>> {
     return { ok: true, value: await run() };
   } catch (error) {
     if (error instanceof Error) {
-      // SAFETY: oRPC errors carry their code as a string; a plain Error has none.
+      // SAFETY: app errors carry their code as a string; a plain Error has none.
       const { code } = error as { code?: string };
       return { ok: false, code };
     }
@@ -247,12 +246,11 @@ async function randomWrite(round: number): Promise<void> {
     const body = action === "sendImage" ? "" : pick(BODIES);
     const sendInput = action === "sendImage" ? { images: [pngFile()] } : { body };
     const d1 = await settle(() =>
-      call(
-        appRouter.message.send,
+      api.message.send(
+        contextFor(actor),
         group
           ? { conversationId: group, ...sendInput }
           : { recipientId: recipient.id, ...sendInput },
-        { context: contextFor(actor) },
       ),
     );
     const messageId = d1.ok ? d1.value.id : randomUUID();
@@ -303,11 +301,10 @@ async function randomWrite(round: number): Promise<void> {
     if (recipients.length === 0) recipients.push(users.find((person) => person.id !== actor.id)!);
     const name = `${PREFIX} group ${round}`;
     const d1 = await settle(() =>
-      call(
-        appRouter.message.createGroup,
-        { name, recipientIds: recipients.map((person) => person.id) },
-        { context: contextFor(actor) },
-      ),
+      api.message.createGroup(contextFor(actor), {
+        name,
+        recipientIds: recipients.map((person) => person.id),
+      }),
     );
     const groupArgs: CreateGroupArgs = {
       creatorId: actor.id,
@@ -327,13 +324,7 @@ async function randomWrite(round: number): Promise<void> {
   if (action === "open") {
     const other = pick(users.filter((person) => person.id !== actor.id));
     expectSameOutcome(
-      await settle(() =>
-        call(
-          appRouter.message.conversationWith,
-          { userId: other.id },
-          { context: contextFor(actor) },
-        ),
-      ),
+      await settle(() => api.message.conversationWith(contextFor(actor), { userId: other.id })),
       await settle(() => conversationWithUser(pgDatabase, actor.id, other.id)),
       label,
     );
@@ -351,11 +342,7 @@ async function randomWrite(round: number): Promise<void> {
     const conversationId = row?.conversationId;
     if (!conversationId) return;
     const d1 = await settle(() =>
-      call(
-        appRouter.message.markRead,
-        { conversationId, lastSeenMessageId: messageId },
-        { context: contextFor(actor) },
-      ),
+      api.message.markRead(contextFor(actor), { conversationId, lastSeenMessageId: messageId }),
     );
     const offered = await settle(() =>
       markMessageRead(pgDatabase, {
@@ -373,9 +360,7 @@ async function randomWrite(round: number): Promise<void> {
     const known = await allMessageIds();
     if (known.length === 0) return;
     const messageId = pick(known);
-    const d1 = await settle(() =>
-      call(appRouter.message.deleteMessage, { messageId }, { context: d1Context(actor) }),
-    );
+    const d1 = await settle(() => api.message.deleteMessage(d1Context(actor), { messageId }));
     const offered = await settle(() => deleteMessage(pgDatabase, actor.id, messageId));
     expectSameOutcome(d1, offered, label);
     if (d1.ok && offered.ok) {
@@ -391,11 +376,9 @@ async function randomWrite(round: number): Promise<void> {
     if (pending.length === 0) return;
     const row = pick(pending);
     const d1 = await settle(() =>
-      call(
-        appRouter.message.accept,
-        { conversationId: row.conversationId },
-        { context: d1Context(users.find((person) => person.id === row.userId)!) },
-      ),
+      api.message.accept(d1Context(users.find((person) => person.id === row.userId)!), {
+        conversationId: row.conversationId,
+      }),
     );
     const offered = await settle(() =>
       acceptMessageRequest(pgDatabase, row.userId, row.conversationId),
@@ -413,11 +396,7 @@ async function randomWrite(round: number): Promise<void> {
     const row = pick(pending);
     const viewer = users.find((person) => person.id === row.userId)!;
     const d1 = await settle(() =>
-      call(
-        appRouter.message.decline,
-        { conversationId: row.conversationId },
-        { context: d1Context(viewer) },
-      ),
+      api.message.decline(d1Context(viewer), { conversationId: row.conversationId }),
     );
     const offered = await settle(() =>
       declineMessageRequest(pgDatabase, row.userId, row.conversationId),
@@ -433,11 +412,7 @@ async function randomWrite(round: number): Promise<void> {
     const viewer = users.find((person) => person.id === row.userId)!;
     const confirmBlocked = chance(0.5);
     const d1 = await settle(() =>
-      call(
-        appRouter.message.join,
-        { conversationId: row.conversationId, confirmBlocked },
-        { context: d1Context(viewer) },
-      ),
+      api.message.join(d1Context(viewer), { conversationId: row.conversationId, confirmBlocked }),
     );
     const offered = await settle(() =>
       joinGroup(pgDatabase, {
@@ -458,11 +433,7 @@ async function randomWrite(round: number): Promise<void> {
     const group = pick(groups);
     const target = pick(users);
     const d1 = await settle(() =>
-      call(
-        appRouter.message.invite,
-        { conversationId: group, userId: target.id },
-        { context: contextFor(actor) },
-      ),
+      api.message.invite(contextFor(actor), { conversationId: group, userId: target.id }),
     );
     const offered = await settle(() =>
       inviteToGroup(pgDatabase, { conversationId: group, actorId: actor.id, userId: target.id }),
@@ -482,11 +453,7 @@ async function randomWrite(round: number): Promise<void> {
       const row = pick(members);
       const viewer = users.find((person) => person.id === row.userId)!;
       const d1 = await settle(() =>
-        call(
-          appRouter.message.leaveGroup,
-          { conversationId: group },
-          { context: d1Context(viewer) },
-        ),
+        api.message.leaveGroup(d1Context(viewer), { conversationId: group }),
       );
       const offered = await settle(() => leaveGroup(pgDatabase, group, row.userId));
       expectSameOutcome(d1, offered, label);
@@ -497,11 +464,7 @@ async function randomWrite(round: number): Promise<void> {
     const target = pick(members.filter((row) => row.userId !== member.userId));
     const viewer = users.find((person) => person.id === member.userId)!;
     const d1 = await settle(() =>
-      call(
-        appRouter.message.removeMember,
-        { conversationId: group, userId: target.userId },
-        { context: d1Context(viewer) },
-      ),
+      api.message.removeMember(d1Context(viewer), { conversationId: group, userId: target.userId }),
     );
     const offered = await settle(() =>
       removeGroupMember(pgDatabase, group, member.userId, target.userId),
@@ -521,11 +484,7 @@ async function randomWrite(round: number): Promise<void> {
     const viewer = users.find((person) => person.id === row.userId)!;
     const name = `${PREFIX} renamed ${round}`;
     const d1 = await settle(() =>
-      call(
-        appRouter.message.renameGroup,
-        { conversationId: group, name },
-        { context: d1Context(viewer) },
-      ),
+      api.message.renameGroup(d1Context(viewer), { conversationId: group, name }),
     );
     const offered = await settle(() =>
       renameGroup(pgDatabase, { conversationId: group, actorId: row.userId, name }),
@@ -536,12 +495,8 @@ async function randomWrite(round: number): Promise<void> {
 
   if (action === "block" || action === "unblock") {
     const other = pick(users.filter((person) => person.id !== actor.id));
-    const procedure =
-      action === "block" ? appRouter.moderation.block : appRouter.moderation.unblock;
-    const d1 = await settle(() =>
-      // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
-      call(procedure as never, { userId: other.id }, { context: contextFor(actor) }),
-    );
+    const procedure = action === "block" ? api.moderation.block : api.moderation.unblock;
+    const d1 = await settle<unknown>(() => procedure(contextFor(actor), { userId: other.id }));
     const offered =
       action === "block"
         ? await settle(() => blockUser(pgDatabase, actor.id, other.id))
@@ -766,7 +721,7 @@ it("matches every table's final rows and every read for every viewer", async () 
 
   for (const viewer of users) {
     const inbox = await walk((cursor) =>
-      call(appRouter.message.conversations, { cursor, limit: 3 }, { context: d1Context(viewer) }),
+      api.message.conversations(d1Context(viewer), { cursor, limit: 3 }),
     );
     const pgInbox = await walk((cursor) =>
       listConversations(pgDatabase, { viewerId: viewer.id, cursor, limit: 3 }),
@@ -774,7 +729,7 @@ it("matches every table's final rows and every read for every viewer", async () 
     expect(pgInbox, `inbox ${viewer.id}`).toEqual(inbox);
 
     const requests = await walk((cursor) =>
-      call(appRouter.message.requests, { cursor, limit: 3 }, { context: d1Context(viewer) }),
+      api.message.requests(d1Context(viewer), { cursor, limit: 3 }),
     );
     const pgRequests = await walk((cursor) =>
       listMessageRequests(pgDatabase, { viewerId: viewer.id, cursor, limit: 3 }),
@@ -782,30 +737,24 @@ it("matches every table's final rows and every read for every viewer", async () 
     expect(pgRequests, `requests ${viewer.id}`).toEqual(requests);
 
     expect(await messageUnreadCount(pgDatabase, viewer.id), `badge ${viewer.id}`).toEqual(
-      await call(appRouter.message.unreadCount, {}, { context: d1Context(viewer) }),
+      await api.message.unreadCount(d1Context(viewer)),
     );
 
     for (const other of users) {
       expect(
         await conversationWithUser(pgDatabase, viewer.id, other.id),
         `open ${viewer.id} ${other.id}`,
-      ).toEqual(
-        await call(
-          appRouter.message.conversationWith,
-          { userId: other.id },
-          { context: d1Context(viewer) },
-        ),
-      );
+      ).toEqual(await api.message.conversationWith(d1Context(viewer), { userId: other.id }));
     }
 
     for (const conversation of conversationRows) {
       const d1Thread = await settle(() =>
         walk((cursor) =>
-          call(
-            appRouter.message.thread,
-            { conversationId: conversation.id, cursor, limit: 3 },
-            { context: d1Context(viewer) },
-          ),
+          api.message.thread(d1Context(viewer), {
+            conversationId: conversation.id,
+            cursor,
+            limit: 3,
+          }),
         ),
       );
       const pgThread = await settle(() =>

@@ -56,7 +56,6 @@ describe.skipIf(!reachable)("Postgres scheduled job in maintenance mode", () => 
       workers: [
         {
           config: {
-            type: "worker",
             name: "pg-jobs",
             compatibilityDate: "2026-09-10",
             compatibilityFlags: ["nodejs_compat"],

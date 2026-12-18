@@ -4,7 +4,7 @@
  *
  * The maintenance environment's rule is that operator commands never load
  * `.env`: the file carries `DATABASE_URL`, `POSTGRES_*` and provider secrets,
- * and a maintenance process must select its D1/R2 pair by environment name,
+ * and a maintenance process must select its Postgres/R2 pair by environment name,
  * never by whatever that file happens to point at. The IGDB keys are the one
  * exception that cannot violate that rule's purpose — they name an external
  * API, not a database or bucket — so this module extracts exactly

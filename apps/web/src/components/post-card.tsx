@@ -29,7 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Post } from "@/lib/orpc";
+import type { Post } from "@/lib/api-types";
 import { sanitizeDestination } from "@/lib/redirect";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
@@ -152,6 +152,21 @@ const actionControlClass =
   "relative flex h-8 items-center gap-1.5 rounded-full px-2 transition-colors after:absolute after:-inset-x-1 after:-inset-y-1.5 after:content-['']";
 const actionIconButtonClass =
   "relative flex h-8 w-8 items-center justify-center rounded-full transition-colors after:absolute after:-inset-1.5 after:content-['']";
+
+/**
+ * An action's name, visually hidden and placed before its visible count, so the
+ * accessible name starts with the action and still contains the count the
+ * sighted user sees ("Like this post 3", WCAG 2.5.3). The space is a sibling
+ * text node: name computation trims a span's own edges, which would fuse the
+ * two words where a browser joins inline text without a separator.
+ */
+function ActionName({ children }: { children: string }) {
+  return (
+    <>
+      <span className="sr-only">{children}</span>{" "}
+    </>
+  );
+}
 
 /**
  * One post rendered as a card — author link, timestamp, content, and the
@@ -583,13 +598,9 @@ export function PostCard({
                     toggleLike();
                   }}
                   aria-pressed={post.viewerHasLiked}
-                  aria-label={
-                    post.viewerHasLiked
-                      ? m.post_unlike({ count: String(post.likeCount) })
-                      : m.post_like({ count: String(post.likeCount) })
-                  }
                   className={likeButtonClass}
                 >
+                  <ActionName>{post.viewerHasLiked ? m.post_unlike() : m.post_like()}</ActionName>
                   {likeContent}
                 </button>
 
@@ -603,11 +614,11 @@ export function PostCard({
                   <Link
                     to="/post/$postId"
                     params={{ postId: post.id }}
-                    title={m.reply_to_post({ count: String(post.replyCount) })}
-                    aria-label={m.reply_to_post({ count: String(post.replyCount) })}
+                    title={m.reply_to_post()}
                     className={replyLinkClass}
                     onClick={(e) => e.stopPropagation()}
                   >
+                    <ActionName>{m.reply_to_post()}</ActionName>
                     {replyContent}
                   </Link>
                 )}
@@ -624,14 +635,12 @@ export function PostCard({
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       aria-pressed={post.viewerHasReposted}
-                      aria-label={
-                        post.viewerHasReposted
-                          ? m.post_unrepost({ count: String(post.repostCount) })
-                          : m.post_repost({ count: String(post.repostCount) })
-                      }
                       onClick={(e) => e.stopPropagation()}
                       className={repostButtonClass}
                     >
+                      <ActionName>
+                        {post.viewerHasReposted ? m.post_unrepost() : m.post_repost()}
+                      </ActionName>
                       {repostContent}
                     </DropdownMenuTrigger>
                     {/* Same portal-bubbling guard as the kebab above: the

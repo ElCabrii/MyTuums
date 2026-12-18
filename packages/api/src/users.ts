@@ -44,7 +44,7 @@ export function userCardColumns(u: UserCardTable = user): UserCard<UserCardTable
 /**
  * The public shape of a user — the same privacy boundary as D1, column for
  * column. Never add `email`, `twoFactorEnabled`, `lastLoginMethod`, `role` or
- * a preference column; `pg/users.equivalence.test.ts` pins the exact key set.
+ * a preference column; `visibility.test.ts` pins the exact key set.
  */
 export const publicUserColumns = {
   id: user.id,

@@ -1,11 +1,10 @@
 import { auth, closeDb } from "./testing/runtime.js";
-import { call, os } from "@orpc/server";
+import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Context } from "./context.js";
-import { publicRateLimit } from "./procedures.js";
-import { createRateLimiter } from "./rate-limit.js";
-import { anonContext, truncateAll } from "./testing/harness.js";
+import { createRateLimiter, type RateLimiter } from "./rate-limit.js";
+import { truncateAll } from "./testing/harness.js";
+import { restRequest } from "./testing/rest.js";
 
 beforeAll(truncateAll);
 afterAll(async () => {
@@ -46,20 +45,21 @@ describe("client IP rate-limit isolation", () => {
   ])(
     "public reads preserve the budget for %s despite spoofed forwarding",
     async (first, same, other) => {
-      const rateLimiter = createRateLimiter();
-      const procedure = os
-        .$context<Context>()
-        .use(publicRateLimit({ name: "fixture", limit: 1, windowMs: 60_000 }))
-        .handler(() => "allowed");
+      // The real limiter, narrowed to one request per key, behind the real route middleware.
+      const base = createRateLimiter();
+      const rateLimiter: RateLimiter = {
+        consume: (key) => base.consume(key, { name: "fixture", limit: 1, windowMs: 60_000 }),
+      };
       const probe = (ip: string, forwarded?: string) =>
-        call(procedure, undefined, {
-          context: { ...anonContext, rateLimiter, headers: headers(ip, forwarded) },
-        });
-      await expect(probe(first)).resolves.toBe("allowed");
-      await expect(probe(same, "192.0.2.99, 203.0.113.1")).rejects.toMatchObject({
-        code: "TOO_MANY_REQUESTS",
-      });
-      await expect(probe(other)).resolves.toBe("allowed");
+        restRequest(
+          `/api/v1/posts/${randomUUID()}`,
+          { headers: headers(ip, forwarded) },
+          undefined,
+          { rateLimiter },
+        );
+      expect((await probe(first)).status).toBe(404);
+      expect((await probe(same, "192.0.2.99, 203.0.113.1")).status).toBe(429);
+      expect((await probe(other)).status).toBe(404);
     },
   );
 });

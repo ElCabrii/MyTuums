@@ -7,9 +7,7 @@ import { createPgTestDatabase, type PgTestDatabase } from "./testing/index.js";
  * D1 schema is listed here as kept, renamed/dropped with a reason, or the table
  * itself is gone with a reason. The test compares this against the real
  * database, so a table or column cannot disappear (or appear) by accident.
- *
- * The D1 column lists are the final state after every migration in
- * drizzle-d1/ (including the 0018 rebuilds and the 0016 column drop).
+
  */
 interface TableAudit {
   /** The Postgres table that holds it, or null when the table is gone. */

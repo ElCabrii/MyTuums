@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RestApiError, restFetch } from "@/api/rest-client";
-import { retryUnlessClientError } from "@/lib/orpc";
+import { retryUnlessClientError } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
 /** The bodies these tests answer with: one success payload and the two error shapes. */
-type JsonBody = string | { slug: string } | { error: { code: string; message: string } };
+type JsonBody =
+  | string
+  | { slug: string }
+  | { error: { code: string; message: string; details?: { platform: string; minimum: string } } };
 
 function respondWith(status: number, body: JsonBody): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn(() =>
@@ -65,6 +68,21 @@ describe("restFetch", () => {
     expect(error).toMatchObject({ status: 404, code: "NOT_FOUND", message: "No such game" });
     // A 404 is deterministic: the same slug will not start existing.
     if (error instanceof RestApiError) expect(retryUnlessClientError(0, error)).toBe(false);
+  });
+
+  it("preserves the separate 426 update error and its details", async () => {
+    respondWith(426, {
+      error: {
+        code: "CLIENT_TOO_OLD",
+        message: "Please update your app.",
+        details: { platform: "ios", minimum: "1.4.2" },
+      },
+    });
+    expect(await failure()).toMatchObject({
+      status: 426,
+      code: "CLIENT_TOO_OLD",
+      details: { platform: "ios", minimum: "1.4.2" },
+    });
   });
 
   it("keeps bounded retries for a 5xx", async () => {

@@ -1,5 +1,5 @@
 import { atom } from "jotai";
-import type { Post } from "@/lib/orpc";
+import type { Post } from "@/lib/api-types";
 
 /**
  * The share dialog (issue #307): which post the open dialog is sharing, or
