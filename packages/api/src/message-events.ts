@@ -9,8 +9,8 @@
  * in apps/server; tests inject a recorder or nothing at all.
  *
  * Events carry ids only, never message text or another user's private state:
- * the payload behind an event always comes back from a D1-backed procedure.
- * A missed or failed push loses nothing — D1 is the single source of truth,
+ * the payload behind an event always comes back from a Postgres-backed procedure.
+ * A missed or failed push loses nothing — Postgres is the single source of truth,
  * and clients refetch on reconnect and focus.
  */
 

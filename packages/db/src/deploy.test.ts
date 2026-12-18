@@ -173,13 +173,13 @@ void test("database or bucket markers from another environment refuse; missing o
   );
 });
 
-void test("a database with no accounts refuses: the D1 copy must come first", () => {
+void test("a database with no accounts refuses until the Postgres backup is restored", () => {
   // A deploy to an empty or unmigrated database would put the live site on
   // no data, and the markers alone cannot tell (they name the right place).
   for (const accounts of [0, null]) {
     assert.throws(
       () => assertMarkers("production", { database: "production", bucket: "production", accounts }),
-      /no accounts/,
+      /no accounts: restore the Postgres backup first/,
     );
   }
   assert.doesNotThrow(() =>

@@ -7,7 +7,7 @@ import type { MessagePushEvent } from "@my-tuums/api/message-events";
  * name, by design — issue #408), holding that user's open
  * `GET /events/messages` streams and nothing else.
  *
- * The hub is deliberately stateless beyond the connections: D1 is the single
+ * The hub is deliberately stateless beyond the connections: Postgres is the single
  * source of truth, events carry ids only (never message text or another
  * user's state), and a missed or failed push loses nothing — the client
  * refetches on reconnect and focus. `publish` is the RPC surface the API's

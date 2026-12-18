@@ -28,7 +28,7 @@ outside Wrangler must send `cf-r2-jurisdiction: eu`; a location hint is not enou
 The archive buckets and Access ids are recorded from the retired migration
 records, not from code: re-verify them in the dashboard before relying on them.
 
-**History.** Preview and production ran on D1 until 2026-12-06. The D1 databases were retired on 2026-12-18; the production export is kept outside the repository.
+**History.** Preview and production ran on D1 until 2026-12-06. Both D1 databases (`mytuums-preview` and `mytuums-production`) were deleted on 2026-12-18 after their exports were verified. The production export was byte-identical to the 2026-12-06 export (44 tables, 67,794 rows). Exports are kept outside the repository; restoration would require a manual import.
 
 ## Configuration
 
