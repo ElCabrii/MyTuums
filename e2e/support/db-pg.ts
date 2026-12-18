@@ -292,8 +292,7 @@ export async function seedPosts(
   }));
 
   const seeded: SeededPost[] = [];
-  // Drizzle also binds generated IDs and default privacy values: five
-  // parameters per post. Twenty rows fit D1's 100-parameter ceiling.
+  // Keep seed inserts bounded to twenty rows per batch.
   const batchSize = 20;
   for (let offset = 0; offset < rows.length; offset += batchSize) {
     seeded.push(

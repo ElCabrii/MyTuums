@@ -15,7 +15,6 @@ const DB_TESTS = [
   "src/bans.test.ts",
   "src/catalog.test.ts",
   "src/cleanup.test.ts",
-  "src/copy.test.ts",
   "src/follow-lifecycle.test.ts",
   "src/follows.concurrent.test.ts",
   "src/game-translations.test.ts",

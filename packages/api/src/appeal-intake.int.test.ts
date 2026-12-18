@@ -10,10 +10,10 @@ import { closeDb } from "./testing/runtime.js";
  *
  * - the two sources normalising to the SAME appeal target, so an action
  *   appealed through one capability is closed to the other;
- * - concurrent opens, where the D1 batch serializes intake
+ * - concurrent opens, where Postgres serializes intake
  *   and the database constraints remain the final exactly-once backstop.
  *
- * Everything runs against real D1. The concurrency tests deliberately
+ * Everything runs against real Postgres. The concurrency tests deliberately
  * use real calls rather than a stubbed lock: what is being verified is that
  * callers serialize their conditional inserts and still produce one
  * appeal with caller-facing refusals for every loser.
@@ -121,7 +121,7 @@ describe("appeal intake — concurrent exactly-once", () => {
   /**
    * The refusal depends on whether the loser presented the winning nonce or a
    * different link for the same action. Either way it must get a caller-facing
-   * BAD_REQUEST after the D1 batch observes the winner.
+   * BAD_REQUEST after the transaction observes the winner.
    */
   const LOSER_MESSAGES = [
     "This appeal link has already been used.",
@@ -139,7 +139,7 @@ describe("appeal intake — concurrent exactly-once", () => {
     const { actionId } = await removedPost(author);
 
     // Eight fresh links — distinct nonces, so each spends its own budget. The
-    // D1 batch serializes their eligibility checks; the open-per-action index
+    // Transaction locks serialize their eligibility checks; the open-per-action index
     // remains the database backstop.
     const results = await Promise.allSettled(
       Array.from({ length: 8 }, async (_, i) =>

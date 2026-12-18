@@ -14,7 +14,6 @@ import { resolvePgTarget, PgTargetError, readPgEnvironments } from "../scripts/t
 import { runAdminCommand } from "../scripts/admin.js";
 import { runPgGrant } from "../scripts/grant.js";
 import { rehearseRecoveryPg } from "../scripts/rehearse-recovery.js";
-import { copyD1ToPg } from "./copy/index.js";
 import { promoteUserPg } from "./promote.js";
 import { grantFounderBadgePg } from "./grant-founder-badge.js";
 
@@ -289,13 +288,6 @@ void test("each tool refuses a login for another branch before prompting or writ
         target: wrong,
         environment: "preview",
         appRole: "mytuums_app",
-        confirm: forbiddenPrompt,
-      }),
-    () =>
-      copyD1ToPg({
-        databaseUrl: wrong.url,
-        sourcePath: "/nonexistent/d1.sqlite",
-        environment: "preview",
         confirm: forbiddenPrompt,
       }),
     () =>

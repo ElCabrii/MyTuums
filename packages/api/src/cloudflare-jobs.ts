@@ -1,6 +1,5 @@
 /**
- * The Postgres jobs export surface. `cloudflare-jobs.ts` stays the D1 one;
- * the swap of the `@my-tuums/api/cloudflare-jobs` specifier comes later.
+ * The Postgres jobs export surface used by the jobs Worker.
  */
 export { advanceStreamVideo, type StreamProcessor } from "./stream-job.js";
 export { failStreamVideo, expireStreamProcessing } from "./stream-processing.js";

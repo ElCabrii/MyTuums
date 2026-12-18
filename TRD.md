@@ -72,9 +72,6 @@ Enforce ownership, uniqueness and transactional invariants in
 Postgres. Cleanup obligations survive deletion of their owners.
 Apply retention rules documented in docs/product.md.
 
-D1 is no longer an application runtime. Its frozen migration
-fixtures support the historical copy and equivalence tooling.
-
 ## Auth & security
 
 Better Auth supports verified password authentication, OAuth,
@@ -182,8 +179,9 @@ service worker (caches only visited chunks).
 
 2026-12-18 — REST fields the server always sends as `null` (`repostedBy` on search and created posts, `ranking` on chronological pages, `editedAt` on created posts, `url` on profile-image removal) are typed `"type": "null"` in `openapi.json`, narrowing the published contract from an untyped nullable value; responses are unchanged. The native-only transform (`scripts/native-openapi.jq`) rewrites them back to `nullable` because openapi-generator has no `Null` type — the contract states exactly what is sent and the web client gets `null` instead of `unknown` — rejected: leaving them untyped, weakening the canonical spec for the native generators.
 
+2026-12-18 — Delete the D1 copy tool, drizzle-d1 history and D1 fixtures; retire the D1 databases — owner waived the 2027-01-05 gate (no users); the production export stays outside the repo — rejected: keeping ~70k lines of frozen tooling.
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?
-- When can historical D1 migration tooling be retired?
 - What measurable performance and availability targets apply?
