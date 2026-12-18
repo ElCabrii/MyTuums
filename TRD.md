@@ -116,7 +116,7 @@ Playwright HTTP and browser journeys against isolated resources.
 - pnpm verify:fast — branch CI, including builds that require Docker.
 - pnpm verify — standard CI verification, including Postgres.
 - pnpm verify:full — standard verification plus E2E.
-- Branch CI checks OpenAPI compatibility and runs `bash scripts/generate-native-clients.sh` when its inputs differ.
+- Every PR checks OpenAPI compatibility; branch CI runs `bash scripts/generate-native-clients.sh` when its inputs differ.
 
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 

@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Published 2026-11-26, older than the repo's 7-day minimum release age.
-GENERATOR_IMAGE="openapitools/openapi-generator-cli:v7.28.0"
+GENERATOR_IMAGE="openapitools/openapi-generator-cli@sha256:249e571fca62e542534772bbc20a9f9f76bccedd3632c865a9c12a0450cbfb30" # v7.28.0
 OUT="clients"
 SPEC="packages/api/openapi.json"
 
@@ -21,7 +21,7 @@ bash scripts/test-native-openapi.sh
 
 # Earlier runs may have left root-owned files, so clean through Docker.
 mkdir -p "$OUT"
-docker run --rm -v "$PWD/$OUT:/out" alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc sh -c 'rm -rf /out/* /out/.[!.]*'
+docker run --rm -v "$PWD/$OUT:/out" alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc sh -c 'rm -rf /out/* /out/.[!.]*' # 3.25.0
 native_specs=$(mktemp -d "$PWD/$OUT/.spec.XXXXXX")
 trap 'rm -rf "$native_specs"' EXIT
 # The generator runs as our UID/GID, so it can read the temporary directory.
@@ -68,8 +68,8 @@ smoke() { # <name> <image> <command run in the copy of scripts/native-smoke/<nam
     -e HOME=/tmp/home -e GRADLE_USER_HOME=/tmp/gradle -e CARGO_HOME=/tmp/cargo -e CARGO_TARGET_DIR=/tmp/target \
     "$2" sh -c "mkdir /tmp/home && cp -r /repo/scripts/native-smoke/$1 /tmp/smoke && cd /tmp/smoke && $3"
 }
-smoke swift swift:6.4 "swift run --scratch-path /tmp/build smoke $base"
-smoke kotlin gradle:8.14-jdk17 "gradle run --no-daemon --console=plain --quiet --args=$base"
-smoke rust rust:1.100 "cargo run --quiet -- $base"
+smoke swift swift@sha256:10df901a5bd38aaffcf9e321bf7370b7cba12dc1d7c4e878bc79f3b074b79ca7 "swift run --scratch-path /tmp/build smoke $base" # 6.4.3
+smoke kotlin gradle@sha256:021181b43bd09a82c832f83300118949e7dddecf9fd9be04a6d843a3fe5430b3 "gradle run --no-daemon --console=plain --quiet --args=$base" # 8.14.9-jdk17-ubi9
+smoke rust rust@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254 "cargo run --quiet -- $base" # 1.100.0
 
 echo "== all three native clients generated, compiled and exercised: $OUT/{swift,kotlin,rust}"

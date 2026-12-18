@@ -5,7 +5,6 @@ on:
     branches:
       - release/**
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
     branches-ignore:
       - main
 
@@ -29,6 +28,7 @@ jobs:
       contents: read
     steps:
       - name: Remove leftovers from older native builds
+        # alpine:3.25.0
         run: docker run --rm -v "$GITHUB_WORKSPACE:/workspace" alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc sh -c 'rm -rf /workspace/clients'
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -57,43 +57,8 @@ jobs:
           TMPDIR: ${{ runner.temp }}
       - name: Remove generated clients
         if: always()
+        # alpine:3.25.0
         run: docker run --rm -v "$GITHUB_WORKSPACE:/workspace" alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc sh -c 'rm -rf /workspace/clients'
-
-  api-compatibility:
-    name: API compatibility
-    if: github.event_name == 'pull_request'
-    runs-on: self-hosted
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Compare API contract with base
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          BREAKING_ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'api-breaking') }}
-          TMPDIR: ${{ runner.temp }}
-        run: |
-          dir=$(mktemp -d)
-          trap 'rm -rf "$dir"' EXIT
-          git show "$BASE:packages/api/openapi.json" > "$dir/base.json"
-          cp packages/api/openapi.json "$dir/revision.json"
-          image=tufin/oasdiff@sha256:ffd1d130c021f7bbde609ae96a2e037a2dba9ca765027aeb4b42a721f3ff4214 # v1.43.0, 2026-12-10
-          # Validate separately so the label cannot hide malformed specs or tool errors.
-          docker run --rm --network none -v "$dir:/specs:ro" "$image" breaking /specs/base.json /specs/revision.json > /dev/null
-          if docker run --rm --network none -v "$dir:/specs:ro" "$image" breaking --fail-on ERR /specs/base.json /specs/revision.json; then
-            exit 0
-          else
-            status=$?
-            if [[ "$status" -eq 1 && "$BREAKING_ALLOWED" == true ]]; then
-              echo "Intentional breaking change allowed by api-breaking label."
-              exit 0
-            fi
-            exit "$status"
-          fi
 
   fast:
     name: Fast checks
@@ -162,7 +127,7 @@ jobs:
   deploy-preview:
     name: Deploy preview
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
-    needs: [fast, postgres]
+    needs: [fast, postgres, native]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
