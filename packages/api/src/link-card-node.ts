@@ -3,19 +3,8 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import type { LookupAddress, LookupAllOptions } from "node:dns";
 import { isIP } from "node:net";
 import type { LookupFunction } from "node:net";
-import { Agent } from "undici";
+import { Agent, fetch as undiciFetch } from "undici";
 import { isGlobalUnicastAddress, type LinkFetchTransport } from "./link-card-http.js";
-
-/**
- * The non-standard fetch init slot undici's fetch reads, used only through
- * the SAFETY-noted view in `createLinkFetchTransport`. Named because the
- * standard `RequestInit` type carries it only through @types/node's vendored
- * undici-types, whose `Dispatcher` declaration has drifted from the runtime
- * package's.
- */
-interface DispatcherInit {
-  dispatcher: unknown;
-}
 
 /**
  * The connect-time half of the address guard: the same range table
@@ -71,7 +60,10 @@ export function createLinkFetchTransport(): LinkFetchTransport {
   // One pooled dispatcher per transport — the transport is a module singleton
   // (`Context` threads it; tests substitute the whole transport), so a
   // per-fetch Agent would shed its connection pool on every hop.
-  const dispatcher = new Agent({ connect: { lookup: createConnectValidatedLookup() } });
+  const dispatcher = new Agent({
+    allowH2: false,
+    connect: { lookup: createConnectValidatedLookup() },
+  });
   return {
     async lookup(hostname) {
       // A bracketed IPv6 literal (`new URL("http://[::1]/").hostname` keeps
@@ -102,22 +94,14 @@ export function createLinkFetchTransport(): LinkFetchTransport {
       // connect-time guard passed, so a hostname cannot resolve public for
       // the pre-flight check and private for the actual connection.
       //
-      // SAFETY: `dispatcher` is undici's documented non-standard fetch
-      // option, and Node's global fetch IS undici's fetch — the option
-      // reaches the dispatcher on Node 24 (the runtime this repo pins).
-      // It is spread in because no `RequestInit` type carries it: undici's
-      // own `fetch` types would, but its `Response` return type is not
-      // assignable to the global `Response` every tsconfig in this repo
-      // reads, and the transport interface must keep the global one.
-      const guardedInit: RequestInit = { signal: init.signal, redirect: "manual" };
-      // SAFETY: declaration skew only — `RequestInit`'s `dispatcher` is
-      // typed by @types/node's vendored undici-types (7.18), whose
-      // `Dispatcher` no longer textually matches the runtime `undici`
-      // package's (7.29). Node's global fetch IS undici's fetch and takes
-      // any undici Dispatcher at runtime; this Agent is one. The view
-      // through `DispatcherInit` compiles to no runtime code.
-      (guardedInit as DispatcherInit).dispatcher = dispatcher;
-      return fetch(url, guardedInit);
+      // SAFETY: undici's Fetch Response implements the web Response interface;
+      // its declarations differ from the DOM declarations used by the transport.
+      // Use the matching fetch: Node 24's bundled v7 cannot dispatch via v8.
+      return undiciFetch(url, {
+        signal: init.signal,
+        redirect: "manual",
+        dispatcher,
+      }) as Promise<Response>;
     },
   };
 }
