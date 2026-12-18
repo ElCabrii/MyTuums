@@ -20,7 +20,7 @@ contract below tracks the migration on the release/0.9.0 branch.
 
 Intentional deviations from the default stack:
 
-- REST/OpenAPI is replacing oRPC, not introducing Connect/Protobuf.
+- REST/OpenAPI rather than Connect/Protobuf.
 - Direct PlanetScale PgBouncer connections replace Hyperdrive
   because measured preview latency was substantially lower.
 - Server-sent events through Durable Objects provide message
@@ -35,7 +35,7 @@ Intentional deviations from the default stack:
 - apps/server: application Worker, routing and HTTP boundaries.
 - apps/jobs: background Workflows, recovery and scheduled maintenance.
 - apps/link-fetcher: isolated rich-link fetching Container.
-- packages/api: business logic and procedures.
+- packages/api: business logic and REST routes.
 - packages/auth: authentication configuration and account rules.
 - packages/db: schema, migrations and database tooling.
 
@@ -49,16 +49,14 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/api/v1`: every application area (games, search, notifications, push,
   accounts, users, follows, posts and feeds, videos, messages and groups,
   moderation and appeals) uses Hono routes and the generated OpenAPI client.
-- `/rpc`: the oRPC routers stay mounted, unused by the current web bundle,
-  only so tabs opened on a pre-REST bundle keep working; remove them in a
-  later release.
+- `/rpc` is retired and reserved for 404 responses.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
 - `/media/*`: authorized media delivery.
 - `/events/messages`: authenticated SSE invalidations.
 - `/live` and `/health`: operational health endpoints.
 
 See `packages/api/openapi.json` for the REST contract and
-`docs/architecture-target.md` for what remains (native apps, `/rpc` removal).
+`docs/architecture-target.md` for what remains (native apps).
 
 ## Data model
 
@@ -120,6 +118,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-18 — Remove the `/rpc` bridge and oRPC — the owner waived the date gate because there are no users — rejected: keeping a second transport.
 
 2026-12-12 — Record existing architecture:
 

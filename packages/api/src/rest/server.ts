@@ -101,8 +101,8 @@ import { wireAttachment, wirePost } from "./posts/wire.js";
  * fields — the library checks what comes in, never what goes out, so the
  * tests validate every response against the route's schema.
  *
- * The Worker mounts this at `/api/v1` behind the same Access check, request
- * scope and headers as `/rpc` (apps/server/src/worker-request-handler.ts).
+ * The Worker mounts this at `/api/v1` behind its Access check, request
+ * scope and headers (apps/server/src/worker-request-handler.ts).
  */
 
 /** The maintenance-mode details the 503 carries, parsed not asserted. */
@@ -140,7 +140,7 @@ export function restOnError(error: Error, c: HonoContext<RestEnv>) {
     if (error.code === "SERVICE_UNAVAILABLE" && maintenance.success) {
       headers["retry-after"] = String(maintenance.data.retryAfterSeconds);
     }
-    // SAFETY: AppError's status is oRPC's own code-to-status mapping, so it
+    // SAFETY: AppError's status uses the fixed code-to-status mapping, so it
     // is always a status Hono's c.json accepts.
     return c.json(restErrorBody(error), error.status as never, headers);
   }
@@ -156,8 +156,7 @@ export function restOnError(error: Error, c: HonoContext<RestEnv>) {
       error.status,
     );
   }
-  // Unexpected: 500 with no details, logged content-free exactly like the
-  // oRPC layer's api_failed event.
+  // Unexpected: 500 with no details, logged content-free.
   try {
     const details = failureDetails(error);
     const event: ApiFailureEvent = {
@@ -848,7 +847,7 @@ export function createRestApp() {
 }
 
 /**
- * Binds the REST app the way the Worker binds oRPC: one shared session lookup
+ * Binds the REST app: one shared session lookup
  * per request, the isolate's services, and the content-free failure observer.
  */
 export function createWorkerRest(

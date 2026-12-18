@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/server";
 import { AppError } from "./errors.js";
 import { and, eq, not, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
@@ -133,7 +132,7 @@ export async function removePostReaction(
 }
 
 /** The deleted-actor answer, matching `addPostReaction`'s lock check. */
-function deletedActor(): ORPCError<"INTERNAL_SERVER_ERROR", undefined> {
+function deletedActor(): AppError<"INTERNAL_SERVER_ERROR", undefined> {
   return new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
 }
 

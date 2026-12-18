@@ -4,4 +4,4 @@
  * exported separately in package.json on purpose — see ./constants.ts for why
  * the root must never be imported from the web app.
  */
-export { appRouter, type AppRouter } from "./router.js";
+export {};

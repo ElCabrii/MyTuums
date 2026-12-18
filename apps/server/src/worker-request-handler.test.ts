@@ -1,5 +1,4 @@
 import { describe, expect, it, afterEach, vi } from "vitest";
-import { z } from "zod";
 import {
   RPC_MAX_BODY_BYTES,
   RPC_SMALL_BODY_BYTES,
@@ -48,15 +47,7 @@ async function fixture(overrides: Partial<WorkerRequestDependencies> = {}) {
     async handleAuth(request) {
       return Response.json({ route: "auth", body: await request.text() });
     },
-    async handleRpc(request, requestId) {
-      return Response.json({
-        route: "rpc",
-        requestId,
-        body: await request.text(),
-        ip: request.headers.get("x-mytuums-client-ip"),
-      });
-    },
-    handleRest: () => Promise.resolve(null),
+    handleRest: echoRest,
     resolveMedia: (key, viewer) => Promise.resolve(new Response(`${key}:${viewer}`)),
     streamMessageEvents: () =>
       Promise.resolve(
@@ -100,7 +91,7 @@ it("requires Access and the configured origin before every route, including heal
     "/live",
     "/health",
     "/api/auth/get-session",
-    "/rpc/post/list",
+    "/api/v1/games",
     "/media/private.jpg",
     "/assets/ok.js",
     "/login",
@@ -156,8 +147,8 @@ it("rejects anonymous upload bodies before dispatch and cancels their stream", a
       cancelled = true;
     },
   });
-  const upload = new Request(`${origin}/rpc/profile/uploadImage`, {
-    method: "POST",
+  const upload = new Request(`${origin}/api/v1/me/images/avatar`, {
+    method: "PUT",
     headers: accessHeaders,
     body,
     duplex: "half",
@@ -166,15 +157,15 @@ it("rejects anonymous upload bodies before dispatch and cancels their stream", a
   expect(cancelled).toBe(true);
 });
 
-it("caps declared and actual RPC bytes, including a falsely small Content-Length", async () => {
+it("caps declared and actual REST bytes, including a falsely small Content-Length", async () => {
   const handle = await fixture();
   expect(
     (
       await handle(
-        request("/rpc/post/create", {
+        request("/api/v1/posts", {
           method: "POST",
           body: "x",
-          headers: { "content-length": String(RPC_MAX_BODY_BYTES + 1) },
+          headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
         }),
       )
     ).status,
@@ -182,7 +173,7 @@ it("caps declared and actual RPC bytes, including a falsely small Content-Length
   expect(
     (
       await handle(
-        request("/rpc/post/create", {
+        request("/api/v1/posts", {
           method: "POST",
           body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
           headers: { "content-length": "1" },
@@ -193,38 +184,9 @@ it("caps declared and actual RPC bytes, including a falsely small Content-Length
   expect(
     (
       await handle(
-        request("/rpc/post/create", {
+        request("/api/v1/posts", {
           method: "POST",
           body: "ok",
-          headers: { "content-length": "2" },
-        }),
-      )
-    ).status,
-  ).toBe(200);
-});
-
-it("keeps appeal bodies small even when encoded or sent without a declared length", async () => {
-  const handle = await fixture();
-  expect(
-    (await handle(request("/rpc/moderation%2FappealOpen", { method: "POST", body: "{}" }))).status,
-  ).toBe(411);
-  expect(
-    (
-      await handle(
-        request("/rpc/moderation/appealOpen", {
-          method: "POST",
-          body: "{}",
-          headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
-        }),
-      )
-    ).status,
-  ).toBe(413);
-  expect(
-    (
-      await handle(
-        request("/rpc/moderation/appealOpen", {
-          method: "POST",
-          body: "{}",
           headers: { "content-length": "2" },
         }),
       )
@@ -278,7 +240,7 @@ it("admits auth before buffering and bounds both declared and lengthless auth pa
   expect(cancelled).toBe(true);
 });
 
-it("bounds simultaneous large uploads while allowing small RPCs and releases admission after failure", async () => {
+it("bounds simultaneous large uploads while allowing small REST requests and releases admission after failure", async () => {
   let notifyStarted!: () => void;
   let notifyFinished!: () => void;
   const started = new Promise<void>((resolve) => {
@@ -288,18 +250,18 @@ it("bounds simultaneous large uploads while allowing small RPCs and releases adm
     notifyFinished = resolve;
   });
   const handle = await fixture({
-    async handleRpc(request) {
+    async handleRest(request) {
       if ((await request.text()).length > RPC_SMALL_BODY_BYTES) {
         notifyStarted();
         await finish;
         throw new Error("synthetic upload failure");
       }
-      return new Response("small RPC");
+      return new Response("small REST request");
     },
   });
   const upload = () =>
-    request("/rpc/profile/uploadImage", {
-      method: "POST",
+    request("/api/v1/me/images/avatar", {
+      method: "PUT",
       body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
       headers: {
         cookie: "__Secure-better-auth.session_token=valid",
@@ -309,7 +271,7 @@ it("bounds simultaneous large uploads while allowing small RPCs and releases adm
   const pending = handle(upload());
   await started;
   expect((await handle(upload())).status).toBe(503);
-  expect((await handle(request("/rpc/post/list"))).status).toBe(200);
+  expect((await handle(request("/api/v1/games"))).status).toBe(200);
   notifyFinished();
   expect((await pending).status).toBe(500);
   expect((await handle(upload())).status).toBe(500);
@@ -324,8 +286,8 @@ function uploadWithBody(
   body: ReadableStream<Uint8Array>,
   headers: Record<string, string> = largeUploadHeaders,
 ) {
-  return new Request(new URL("/rpc/profile/uploadImage", origin), {
-    method: "POST",
+  return new Request(new URL("/api/v1/me/images/avatar", origin), {
+    method: "PUT",
     headers: { ...accessHeaders, ...headers },
     body,
     duplex: "half",
@@ -350,8 +312,8 @@ it("times out a stalled upload, answers 408 and frees the large-upload slot", as
   expect(
     (
       await handle(
-        request("/rpc/profile/uploadImage", {
-          method: "POST",
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
           body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
           headers: largeUploadHeaders,
         }),
@@ -414,8 +376,8 @@ it("frees the slot even when cancelling the timed-out body never settles", async
   expect(
     (
       await handle(
-        request("/rpc/profile/uploadImage", {
-          method: "POST",
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
           body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
           headers: largeUploadHeaders,
         }),
@@ -451,7 +413,7 @@ it("does not wait for a cancel that never settles", async () => {
 it("counts all the bytes of a body sent in pieces, whatever length was declared", async () => {
   let handled = 0;
   const handle = await fixture({
-    handleRpc() {
+    handleRest() {
       handled += 1;
       return Promise.resolve(new Response("handled"));
     },
@@ -735,7 +697,7 @@ it("gives every response, including a 404, an x-request-id", async () => {
   expect(missing.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
 });
 
-it("admits an RPC body exactly at the ceiling once signed in, and checks the session only for large bodies", async () => {
+it("admits a REST upload exactly at the ceiling once signed in, and checks the session only for large bodies", async () => {
   let lookups = 0;
   const handle = await fixture({
     resolveSession: () => {
@@ -747,7 +709,7 @@ it("admits an RPC body exactly at the ceiling once signed in, and checks the ses
   expect(
     (
       await handle(
-        request("/rpc/post/create", {
+        request("/api/v1/posts", {
           method: "POST",
           body: "{}",
           headers: { "content-length": "2" },
@@ -757,8 +719,8 @@ it("admits an RPC body exactly at the ceiling once signed in, and checks the ses
   ).toBe(200);
   expect(lookups).toBe(0);
   const atCeiling = await handle(
-    request("/rpc/profile/uploadImage", {
-      method: "POST",
+    request("/api/v1/me/images/avatar", {
+      method: "PUT",
       body: "x".repeat(RPC_MAX_BODY_BYTES),
       headers: { ...cookie, "content-length": String(RPC_MAX_BODY_BYTES) },
     }),
@@ -766,8 +728,8 @@ it("admits an RPC body exactly at the ceiling once signed in, and checks the ses
   expect(atCeiling.status).toBe(200);
   expect(lookups).toBe(1);
   const chunked = await handle(
-    new Request(`${origin}/rpc/profile/uploadImage`, {
-      method: "POST",
+    new Request(`${origin}/api/v1/me/images/avatar`, {
+      method: "PUT",
       headers: { ...accessHeaders, ...cookie },
       body: new ReadableStream<Uint8Array>({
         start(controller) {
@@ -778,24 +740,24 @@ it("admits an RPC body exactly at the ceiling once signed in, and checks the ses
       duplex: "half",
     }),
   );
-  expect(await chunked.json()).toMatchObject({ route: "rpc", body: "chunked" });
+  expect(await chunked.json()).toMatchObject({ route: "rest", body: "chunked" });
 });
 
-it("refuses an upload-sized body with a stale session cookie, and 404s an RPC nobody handles", async () => {
+it("refuses an upload-sized body with a stale session cookie, and 404s an unhandled REST route", async () => {
   const stale = await fixture({ resolveSession: () => Promise.resolve({ kind: "anonymous" }) });
   expect(
     (
       await stale(
-        request("/rpc/profile/uploadImage", {
-          method: "POST",
+        request("/api/v1/me/images/avatar", {
+          method: "PUT",
           body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
           headers: { cookie: "__Secure-better-auth.session_token=stale" },
         }),
       )
     ).status,
   ).toBe(401);
-  const unhandled = await fixture({ handleRpc: () => Promise.resolve(null) });
-  expect((await unhandled(request("/rpc/nothing/here"))).status).toBe(404);
+  const unhandled = await fixture({ handleRest: () => Promise.resolve(null) });
+  expect((await unhandled(request("/api/v1/nothing/here"))).status).toBe(404);
 });
 
 it("replays a chunked auth body at exactly the limit with the validated client identity", async () => {
@@ -989,7 +951,7 @@ it("never reaches Better Auth for any spelling of an admin path", async () => {
 });
 
 it("never serves the web page for an unknown /api or /rpc path, signed in or not", async () => {
-  const handle = await fixture({ handleRpc: () => Promise.resolve(null) });
+  const handle = await fixture({ handleRest: () => Promise.resolve(null) });
   const paths = [
     "/api",
     "/api/",
@@ -1030,7 +992,7 @@ it("routes /api/v1 to the REST handler behind Access, with the request id and re
     expect(seen.at(-1)?.path, path).toBe(path);
     expect(seen.at(-1)?.requestId, path).toBe(response.headers.get("x-request-id"));
   }
-  // No Access token: the REST surface is behind the same admission as /rpc.
+  // No Access token: the REST surface is behind Access admission.
   const denied = await handle(
     request("/api/v1/games", { headers: { "cf-access-jwt-assertion": "" } }),
   );
@@ -1094,7 +1056,7 @@ it("keeps the REST appeal body small, declared, and open to a signed-out caller"
   });
   const appeal = (init: RequestInit) => request("/api/v1/appeals", { method: "POST", ...init });
 
-  // A body without a declared length is refused, like /rpc/moderation/appealOpen.
+  // A body without a declared length is refused.
   const lengthless = await handle(appeal({ body: "{}" }));
   expect(lengthless.status).toBe(411);
   expect(await lengthless.json()).toEqual({
@@ -1485,9 +1447,9 @@ it("never forwards a caller-supplied client address, and refuses an invalid edge
       note("auth", request);
       return Promise.resolve(new Response("auth"));
     },
-    handleRpc(request) {
-      note("rpc", request);
-      return Promise.resolve(new Response("rpc"));
+    handleRest(request) {
+      note("rest", request);
+      return Promise.resolve(new Response("rest"));
     },
     resolveMedia(_key, _viewer, request) {
       note("media", request);
@@ -1505,7 +1467,7 @@ it("never forwards a caller-supplied client address, and refuses an invalid edge
   const spoofed = { "x-mytuums-client-ip": "198.51.100.2", ...sessionCookie };
   for (const path of [
     "/api/auth/get-session",
-    "/rpc/post/list",
+    "/api/v1/games",
     "/media/posts/p.webp",
     "/events/messages",
     "/assets/ok.js",
@@ -1513,18 +1475,18 @@ it("never forwards a caller-supplied client address, and refuses an invalid edge
     expect((await handle(request(path, { headers: spoofed }))).status, path).toBe(200);
   expect(forwarded).toEqual({
     auth: "192.0.2.8",
-    rpc: "192.0.2.8",
+    rest: "192.0.2.8",
     media: "192.0.2.8",
     events: "192.0.2.8",
     asset: "192.0.2.8",
   });
   const ipv6 = await handle(
-    request("/rpc/post/list", { headers: { "cf-connecting-ip": "2001:db8::1" } }),
+    request("/api/v1/games", { headers: { "cf-connecting-ip": "2001:db8::1" } }),
   );
   expect(ipv6.status).toBe(200);
-  expect(forwarded["rpc"]).toBe("2001:db8::1");
+  expect(forwarded["rest"]).toBe("2001:db8::1");
   for (const bad of ["not-an-ip", "999.1.1.1", "192.0.2.8, 198.51.100.1"])
-    for (const path of ["/api/auth/get-session", "/rpc/post/list", "/media/p.webp", "/settings"])
+    for (const path of ["/api/auth/get-session", "/api/v1/games", "/media/p.webp", "/settings"])
       expect(
         (await handle(request(path, { headers: { ...spoofed, "cf-connecting-ip": bad } }))).status,
         `${bad} ${path}`,
@@ -1545,17 +1507,12 @@ it("refuses an upload-sized request when the session check is down, while pages 
 it("cancels an unread upload on every early refusal", async () => {
   const handle = await fixture();
   const refused = [
-    ["https://alternate.workers.dev/rpc/post/create", 404, {}],
-    ["/rpc/post/create", 404, { "cf-access-jwt-assertion": "invalid" }],
     ["/%E0%A4%A", 400, {}],
-    ["/rpc/post/create", 400, { "cf-connecting-ip": "nope" }],
-    ["/rpc/post/create", 400, { "content-length": "-1" }],
     ["/api/auth/admin/ban-user", 404, {}],
     ["/live", 405, {}],
     ["/media/p.webp", 405, {}],
     ["/events/messages", 405, sessionCookie],
     ["/settings", 405, {}],
-    ["/rpc/profile/uploadImage", 401, { "content-length": String(RPC_SMALL_BODY_BYTES + 1) }],
     ["https://alternate.workers.dev/api/v1/posts", 404, {}],
     ["/api/v1/posts", 404, { "cf-access-jwt-assertion": "invalid" }],
     ["/api/v1/posts", 400, { "cf-connecting-ip": "nope" }],
@@ -1683,15 +1640,10 @@ it("refuses HEAD on the message stream without opening it", async () => {
 
 describe("maintenance mode", () => {
   it("answers 503 for every write and never reaches its handler", async () => {
-    let rpcCalls = 0;
     let authCalls = 0;
     let restCalls = 0;
     const handle = await fixture({
       writesBlocked: true,
-      handleRpc() {
-        rpcCalls += 1;
-        return Promise.resolve(new Response("rpc"));
-      },
       handleAuth() {
         authCalls += 1;
         return Promise.resolve(new Response("auth"));
@@ -1701,25 +1653,6 @@ describe("maintenance mode", () => {
         return Promise.resolve(new Response("rest"));
       },
     });
-
-    for (const path of ["/rpc/post/create", "/rpc/message/send"]) {
-      const response = await handle(request(path, { method: "POST", body: "{}" }));
-      expect(response.status, path).toBe(503);
-      expect(response.headers.get("retry-after"), path).toBe(
-        String(MAINTENANCE_RETRY_AFTER_SECONDS),
-      );
-      const body = z
-        .object({ json: z.object({ message: z.string(), code: z.string() }) })
-        .parse(await response.json());
-      expect(body.json).toEqual({
-        code: "SERVICE_UNAVAILABLE",
-        message: maintenanceMessage,
-      });
-    }
-    // A procedure nobody classified is a write, not a read.
-    expect(
-      (await handle(request("/rpc/future/write", { method: "POST", body: "{}" }))).status,
-    ).toBe(503);
 
     // Every unsafe REST method is a write, refused before a body byte is
     // buffered — including the large multipart profile upload.
@@ -1771,7 +1704,6 @@ describe("maintenance mode", () => {
       expect((await handle(request(path))).status, path).toBe(503);
     }
 
-    expect(rpcCalls).toBe(0);
     expect(authCalls).toBe(0);
     expect(restCalls).toBe(0);
   });
@@ -1782,8 +1714,6 @@ describe("maintenance mode", () => {
       handleRest: () => Promise.resolve(Response.json({ route: "rest" })),
     });
     for (const path of [
-      "/rpc/message/unreadCount",
-      "/rpc/post/list",
       "/api/v1/me",
       "/api/v1/users/native",
       "/api/v1/users/native/followers",
@@ -1805,7 +1735,7 @@ describe("maintenance mode", () => {
     expect(
       (
         await handle(
-          request("/rpc/post/create", { method: "POST", headers: sessionCookie, body: "{}" }),
+          request("/api/v1/posts", { method: "POST", headers: sessionCookie, body: "{}" }),
         )
       ).status,
     ).toBe(200);

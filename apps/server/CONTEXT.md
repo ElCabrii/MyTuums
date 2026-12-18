@@ -3,34 +3,32 @@
 ## Responsibility
 
 The Cloudflare application Worker serves auth, the REST API at `/api/v1`, private
-media and the built SPA on one origin. The `/rpc` oRPC bridge for pre-REST tabs is
-still mounted until plan 005 removes it. Native runtime ownership and detailed invariants live in
+media and the built SPA on one origin. Native runtime ownership and detailed invariants live in
 [worker/CONTEXT.md](worker/CONTEXT.md). Resource identities and deploys:
 [docs/operations.md](../../docs/operations.md). Node runs only local development,
 tests and the maintenance CLIs.
 
 ## Start here
 
-| File                                | Owns                                                                                                                                             |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `worker/index.ts`                   | binding/config validation, application initialization, DO exports                                                                                |
-| `worker/application.ts`             | native auth/API/media composition                                                                                                                |
-| `worker/api.ts`                     | the `/rpc` bridge's oRPC fetch adapter and per-request auth context (temporary, plan 005); REST is `createWorkerRest` in `worker/application.ts` |
-| `worker/media.ts`                   | private R2 delivery and Images variants                                                                                                          |
-| `worker/message-hub.ts`             | the per-user SSE hub Durable Object (issue #408)                                                                                                 |
-| `worker/rate-limit-counter.ts`      | the API rate-limit Durable Object (`RateLimitCounter`)                                                                                           |
-| `worker/auth-rate-limit-counter.ts` | Better Auth's separate counter (`AuthRateLimitCounter`)                                                                                          |
-| `worker/link-transport.ts`          | outbound link fetches through the private `LINK_FETCHER` service                                                                                 |
-| `src/worker-request-handler.ts`     | the Hono app: route order, admission middleware, body admission, response headers                                                                |
-| `src/worker-response-headers.ts`    | native CSP, cache and response headers                                                                                                           |
-| `src/worker-document.ts`            | bounded HTML transformation and metadata                                                                                                         |
-| `src/public-heads.ts`               | per-route crawler heads for the SPA document                                                                                                     |
-| `src/access.ts`                     | fixed issuer/audience Access JWT verification                                                                                                    |
-| `wrangler*.jsonc`                   | build, preview and production bindings and observability                                                                                         |
-| `src/development-server.ts`         | `pnpm dev`: the loopback app/jobs stack (`worker/development.ts`, `src/development-platform.ts`)                                                 |
-| `src/development-maintenance.ts`    | `pnpm jobs:dev`: queues one local maintenance run                                                                                                |
-| `src/e2e-server.ts`                 | disposable local native E2E composition                                                                                                          |
-| `src/games-sync.ts`                 | guarded Postgres CLI that queues GameSyncWorkflow intent                                                                                         |
+| File                                | Owns                                                                                             |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `worker/index.ts`                   | binding/config validation, application initialization, DO exports                                |
+| `worker/application.ts`             | native auth/API/media composition                                                                |
+| `worker/media.ts`                   | private R2 delivery and Images variants                                                          |
+| `worker/message-hub.ts`             | the per-user SSE hub Durable Object (issue #408)                                                 |
+| `worker/rate-limit-counter.ts`      | the API rate-limit Durable Object (`RateLimitCounter`)                                           |
+| `worker/auth-rate-limit-counter.ts` | Better Auth's separate counter (`AuthRateLimitCounter`)                                          |
+| `worker/link-transport.ts`          | outbound link fetches through the private `LINK_FETCHER` service                                 |
+| `src/worker-request-handler.ts`     | the Hono app: route order, admission middleware, body admission, response headers                |
+| `src/worker-response-headers.ts`    | native CSP, cache and response headers                                                           |
+| `src/worker-document.ts`            | bounded HTML transformation and metadata                                                         |
+| `src/public-heads.ts`               | per-route crawler heads for the SPA document                                                     |
+| `src/access.ts`                     | fixed issuer/audience Access JWT verification                                                    |
+| `wrangler*.jsonc`                   | build, preview and production bindings and observability                                         |
+| `src/development-server.ts`         | `pnpm dev`: the loopback app/jobs stack (`worker/development.ts`, `src/development-platform.ts`) |
+| `src/development-maintenance.ts`    | `pnpm jobs:dev`: queues one local maintenance run                                                |
+| `src/e2e-server.ts`                 | disposable local native E2E composition                                                          |
+| `src/games-sync.ts`                 | guarded Postgres CLI that queues GameSyncWorkflow intent                                         |
 
 ## Change map
 
@@ -63,7 +61,7 @@ tests and the maintenance CLIs.
 - Bound declared and actual bodies before framework parsing. Auth rate limiting
   runs before its lazy body stream is read; large `/api/v1` admission (multipart uploads) checks sessions.
   Reading an API body has a total 120-second deadline; a stalled upload answers
-  408 and frees the large-upload slot. The `/rpc` bridge shares these budgets.
+  408 and frees the large-upload slot.
   Unexpected API failures log one
   content-free `api_failed` event (request ID, matched route or procedure, error class
   name, database code only when it looks like one).

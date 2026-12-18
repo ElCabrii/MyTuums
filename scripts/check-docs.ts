@@ -619,7 +619,7 @@ for (const file of scannedTextFiles) {
 }
 
 // --------------------------------------------------------------------------
-// 8. Documented API groups match the router
+// 8. Marked documentation lists
 // --------------------------------------------------------------------------
 
 /** The bullet list following a `<!-- docs:check=<name> -->` marker, as backticked identifiers. */
@@ -641,35 +641,6 @@ function markedList(doc: string, name: string): string[] | null {
     if (items.length > 0) break;
   }
   return items;
-}
-
-const routerSource = read("packages/api/src/router.ts");
-const routerBody = routerSource.match(/export const appRouter = \{([\s\S]*?)\n\};/);
-if (!routerBody) {
-  fail(
-    "packages/api/src/router.ts",
-    "could not locate the `export const appRouter = {` literal",
-    "keep the router a plain object literal so the docs can be checked against it",
-  );
-} else {
-  const groups = [...routerBody[1].matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]).sort();
-  const documented = markedList("docs/architecture.md", "router-groups");
-  if (documented === null) {
-    fail(
-      "docs/architecture.md",
-      "has no <!-- docs:check=router-groups --> marker",
-      "mark the router-group list so it can be checked against packages/api/src/router.ts",
-    );
-  } else {
-    const sorted = [...documented].sort();
-    if (sorted.join(",") !== groups.join(",")) {
-      fail(
-        "docs/architecture.md",
-        `documented router groups [${sorted.join(", ")}] differ from packages/api/src/router.ts [${groups.join(", ")}]`,
-        "update the marked list to match the router",
-      );
-    }
-  }
 }
 
 // --------------------------------------------------------------------------

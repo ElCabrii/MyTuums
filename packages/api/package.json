@@ -124,7 +124,6 @@
     "@hono/zod-openapi": "1.6.3",
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
-    "@orpc/server": "^1.5.0",
     "drizzle-orm": "^0.45.2",
     "hono": "4.13.22",
     "undici": "^7.30.1",
