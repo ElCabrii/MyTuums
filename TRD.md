@@ -111,10 +111,13 @@ Playwright HTTP and browser journeys against isolated resources.
 - pnpm verify:fast — branch CI, including builds that require Docker.
 - pnpm verify — standard CI verification, including Postgres.
 - pnpm verify:full — standard verification plus E2E.
+- Every PR checks OpenAPI compatibility; branch CI runs `bash scripts/generate-native-clients.sh` when its inputs differ.
 
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-18 — CI generates and compiles the native clients when the API spec changes, and blocks breaking API changes without an api-breaking label — a Swift/Kotlin break shipped unnoticed in 0.9.0 — rejected: running native generation only before releases by hand.
 
 2026-12-12 — Record existing architecture:
 
