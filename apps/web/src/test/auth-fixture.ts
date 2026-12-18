@@ -149,7 +149,9 @@ const fakeAuthClient = {
   linkSocial: vi.fn(() => Promise.resolve({ data: {}, error: null })),
   unlinkAccount: vi.fn(() => Promise.resolve({ data: {}, error: null })),
   twoFactor: {
-    enable: vi.fn(() => Promise.resolve({ data: { totpURI: "", backupCodes: [] }, error: null })),
+    enable: vi.fn(() =>
+      Promise.resolve({ data: { method: "totp", totpURI: "", backupCodes: [] }, error: null }),
+    ),
     disable: vi.fn(() => Promise.resolve({ data: {}, error: null })),
     verifyTotp: vi.fn(() => Promise.resolve({ data: {}, error: null })),
     verifyOtp: vi.fn(() => Promise.resolve({ data: {}, error: null })),

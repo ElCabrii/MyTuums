@@ -229,6 +229,7 @@ describe("two-factor and passkeys", () => {
     const headers = new Headers({ cookie: cookieHeader(signedIn.headers) });
 
     const enabled = await auth.api.enableTwoFactor({ body: { password }, headers });
+    if (enabled.method !== "totp") throw new Error("Expected TOTP enrolment");
     const secretParam = /[?&]secret=([^&]+)/.exec(enabled.totpURI)?.[1];
     expect(secretParam).toBeTruthy();
 

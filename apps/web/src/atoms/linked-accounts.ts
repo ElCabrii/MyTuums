@@ -75,15 +75,12 @@ export const linkProviderAtom = atom(
  */
 export const unlinkProviderAtom = atom(
   null,
-  async (
-    get,
-    set,
-    { providerId, accountId }: { providerId: string; accountId: string },
-  ): Promise<boolean> => {
+  async (get, set, { accountId }: { accountId: string }): Promise<boolean> => {
     set(authErrorAtom, null);
     set(authPendingAtom, true);
     try {
-      const res = await authClient.unlinkAccount({ providerId, accountId });
+      // 1.7 selects the account row by its local id, not the provider-side one.
+      const res = await authClient.unlinkAccount({ accountId });
       if (res.error) {
         set(authErrorAtom, res.error.message || m.common_something_went_wrong());
         return false;

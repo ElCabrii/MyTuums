@@ -20,7 +20,7 @@ import {
   USERNAME_CANONICAL_WRITE_MESSAGE,
 } from "@my-tuums/auth/rules";
 
-import { account, twoFactor, user, verification } from "@my-tuums/db/schema";
+import { account, session, twoFactor, user, verification } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { truncateAll } from "./testing/harness.js";
 
@@ -211,12 +211,20 @@ function dob(years: number, offsetDays = 0): Date {
   return d;
 }
 
+/**
+ * Enrols TOTP — the plugin's default method — and narrows the discriminated
+ * response Better Auth 1.7 returns, whose TOTP fields exist only on that branch.
+ */
+async function enableTotp(headers: Headers) {
+  const enabled = await auth.api.enableTwoFactor({ body: { password: PASSWORD }, headers });
+  if (enabled.method !== "totp")
+    throw new Error(`expected TOTP enrolment, got ${String(enabled.method)}`);
+  return enabled;
+}
+
 /** Enrols and confirms 2FA, returning the backup codes and a jar with the rotated session. */
 async function enrolTwoFactor(jar: CookieJar) {
-  const enabled = await auth.api.enableTwoFactor({
-    body: { password: PASSWORD },
-    headers: jar.headers,
-  });
+  const enabled = await enableTotp(jar.headers);
 
   const verified = await auth.api.verifyTOTP({
     body: { code: await totpFor(enabled.totpURI) },
@@ -357,16 +365,46 @@ describe("email verification", () => {
   });
 });
 
+describe("sessions from the previous release", () => {
+  it("accepts a session row and cookie written by better-auth 1.6.25", async () => {
+    const { email } = await signUp();
+    const [owner] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+    const now = new Date();
+    await db.insert(session).values({
+      id: randomUUID(),
+      token: "old-1-6-25-session-token",
+      userId: owner.id,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      createdAt: now,
+      updatedAt: now,
+      ipAddress: "203.0.113.9",
+      userAgent: "old-agent",
+    });
+
+    // Signed by better-call 1.3.7 — the cookie signer better-auth 1.6.25
+    // bundled — for this suite's fixed secret and token. A signing change in a
+    // future upgrade must fail here, not sign everyone out silently.
+    const cookie =
+      "better-auth.session_token=old-1-6-25-session-token.foF%2Fsfy%2B2tUQlYprzbIwRz7nLqMSLYqTC5ijerbasCc%3D";
+    const resolved = await auth.api.getSession({ headers: new Headers({ cookie }) });
+
+    expect(resolved?.user.id).toBe(owner.id);
+  });
+});
+
 describe("sign-up security (issue #380)", () => {
   function request(
     path: string,
     body: ReturnType<typeof signUpBody>["body"] | { username: string },
     ip: string,
+    cookie?: string,
   ) {
+    const headers = new Headers({ "content-type": "application/json", "x-mytuums-client-ip": ip });
+    if (cookie) headers.set("cookie", cookie);
     return auth.handler(
       new Request(`http://localhost:3001/api/auth${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-mytuums-client-ip": ip },
+        headers,
         body: JSON.stringify(body),
       }),
     );
@@ -448,18 +486,33 @@ describe("sign-up security (issue #380)", () => {
     "limits the alternate %s handle probe",
     async (path) => {
       const { username } = await signUpUnverified();
+      const signedIn = path === "/update-user" ? await signUp() : null;
       const ip = "198.51.100.41";
       const available = await request(path, { username: signUpBody({}).username }, ip);
       expect(available.status).toBe(path === "/update-user" ? 401 : 200);
+      if (signedIn) {
+        const anonymous = await request(path, { username }, "198.51.100.42");
+        expect(anonymous.status).toBe(401);
+      }
 
       for (let i = 0; i < 9; i++) {
-        const response = await request(path, { username: username.toUpperCase() }, ip);
+        const response = await request(
+          path,
+          { username: username.toUpperCase() },
+          ip,
+          signedIn?.headers.get("cookie") ?? undefined,
+        );
         expect(response.status).toBe(path === "/update-user" ? 400 : 200);
         await expect(response.json()).resolves.toMatchObject(
           path === "/update-user" ? { code: "USERNAME_IS_ALREADY_TAKEN" } : { available: false },
         );
       }
-      const blocked = await request(path, { username }, ip);
+      const blocked = await request(
+        path,
+        { username },
+        ip,
+        signedIn?.headers.get("cookie") ?? undefined,
+      );
       expect(blocked.status).toBe(429);
     },
   );
@@ -469,7 +522,7 @@ describe("two-factor enrolment", () => {
   it("does not enable 2FA until a code is verified — the guard against locking yourself out with a secret you never scanned", async () => {
     const { username, jar, headers } = await signUp();
 
-    const enabled = await auth.api.enableTwoFactor({ body: { password: PASSWORD }, headers });
+    const enabled = await enableTotp(headers);
     expect(enabled.totpURI).toContain("otpauth://totp/");
     expect(enabled.backupCodes.length).toBeGreaterThan(0);
 
@@ -495,7 +548,7 @@ describe("two-factor enrolment", () => {
 
   it("uses the app name as the TOTP issuer, so authenticator apps don't all read 'Better Auth'", async () => {
     const { headers } = await signUp();
-    const { totpURI } = await auth.api.enableTwoFactor({ body: { password: PASSWORD }, headers });
+    const { totpURI } = await enableTotp(headers);
 
     expect(totpURI).toContain("MyTuums");
   });

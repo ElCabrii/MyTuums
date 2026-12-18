@@ -1,8 +1,15 @@
 import type { BetterAuthOptions } from "better-auth";
 
-type BetterAuthStorage = NonNullable<NonNullable<BetterAuthOptions["rateLimit"]>["customStorage"]>;
-/** The pinned Better Auth version supports atomic consume; never use its legacy fallback. */
-export type AuthRateLimitStorage = BetterAuthStorage & Required<Pick<BetterAuthStorage, "consume">>;
+/**
+ * Better Auth 1.7 requires only the atomic `consume`; `get`/`set` stay so the
+ * counter tests can seed and inspect a window directly.
+ */
+export type AuthRateLimitStorage = NonNullable<
+  NonNullable<BetterAuthOptions["rateLimit"]>["customStorage"]
+> & {
+  get(key: string): Promise<{ key: string; count: number; lastRequest: number } | null>;
+  set(key: string, value: { key: string; count: number; lastRequest: number }): Promise<void>;
+};
 
 export interface AuthCounterNamespace {
   getByName(name: string): {
@@ -31,8 +38,6 @@ export function createAuthRateLimitStorage(counters: AuthCounterNamespace): Auth
     async consume(key, rule) {
       return (await counter(key)).consume(rule);
     },
-    // Required by Better Auth's storage type, although its request path uses
-    // consume. Implement them faithfully so no type-only dummy method exists.
     async get(key) {
       const value = await (await counter(key)).get();
       return value ? { key, ...value } : null;
