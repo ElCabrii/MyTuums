@@ -19,7 +19,8 @@ CI's `Verify` job runs `pnpm verify:ci`, which is `pnpm verify` without the Post
 while iterating: `pnpm --filter @my-tuums/web exec vitest run src/atoms/like.test.ts`.
 
 Branch CI also checks PR OpenAPI compatibility and runs
-`bash scripts/generate-native-clients.sh` when its inputs change; see [.github/CONTEXT.md](.github/CONTEXT.md).
+`bash scripts/generate-native-clients.sh` when its inputs are modified; see
+[.github/CONTEXT.md](.github/CONTEXT.md).
 
 `verify:fast` runs builds, static checks, migration metadata checks and
 `pnpm test:fast`: the API/auth/db/link-fetcher unit suites, the server pure
