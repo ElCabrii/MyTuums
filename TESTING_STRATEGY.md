@@ -123,11 +123,6 @@ TOTP challenge round trip, a canvas re-encode landing in a bucket, an
 optimistic cache surviving a navigation, a CSS composition at a real viewport
 width, or an axe scan.
 
-`@axe-core/playwright` is pinned exactly at 4.13.0 in `e2e/package.json`.
-axe 4.14 reports serious `label-content-name-mismatch` findings on the shared
-brand/version link and the post action controls. Fix those controls' accessible
-names, then lift the pin. Never disable the rule.
-
 What is currently there and why it is there:
 
 | Spec                                                                                     | Why no cheaper layer can do it                                                                                                                                    |

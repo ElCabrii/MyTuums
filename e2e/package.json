@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.13.0",
+    "@axe-core/playwright": "4.14.1",
     "@better-auth/utils": "catalog:",
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
