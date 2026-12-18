@@ -47,7 +47,6 @@ it("serves the built branding site only after Access, including real static asse
   const runtime = new Miniflare({
     workers: ["private", "public", "private-with-public-flag"].map((mode) => ({
       config: {
-        type: "worker",
         name: `branding-${mode}-test`,
         compatibilityDate: config.compatibility_date,
         compatibilityFlags: config.compatibility_flags,

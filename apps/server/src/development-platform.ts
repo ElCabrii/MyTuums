@@ -83,7 +83,6 @@ export async function createDevelopmentPlatform(
   function config(name: string, module: string, contents: string): WorkerOptions["config"] {
     return {
       name,
-      type: "worker",
       compatibilityDate: "2026-09-12",
       compatibilityFlags: ["nodejs_compat"],
       manifest: {

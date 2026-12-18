@@ -140,7 +140,6 @@ try {
       {
         config: {
           name: "e2e-application",
-          type: "worker",
           compatibilityDate: "2026-09-11",
           compatibilityFlags: ["nodejs_compat"],
           manifest: {
@@ -206,7 +205,6 @@ try {
       {
         config: {
           name: "e2e-stream",
-          type: "worker",
           compatibilityDate: "2026-09-11",
           manifest: {
             mainModule: "stream.js",
@@ -220,7 +218,6 @@ try {
       {
         config: {
           name: "e2e-jobs",
-          type: "worker",
           compatibilityDate: "2026-09-11",
           compatibilityFlags: ["nodejs_compat"],
           manifest: {

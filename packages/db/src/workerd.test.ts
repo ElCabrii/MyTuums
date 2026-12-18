@@ -86,7 +86,6 @@ export default {
       {
         config: {
           name: "pg-request-test",
-          type: "worker",
           compatibilityDate: "2026-09-10",
           compatibilityFlags: ["nodejs_compat"],
           manifest: {

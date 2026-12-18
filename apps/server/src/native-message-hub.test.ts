@@ -17,7 +17,6 @@ const runtime = new Miniflare({
   workers: [
     {
       config: {
-        type: "worker",
         name: "message-hub-test",
         compatibilityDate: "2026-09-10",
         manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents } } },
@@ -64,7 +63,6 @@ it.each(["preview", "production"])(
       workers: [
         {
           config: {
-            type: "worker",
             name,
             compatibilityDate: config.compatibility_date,
             manifest: {

@@ -59,7 +59,6 @@ function workerConfig(
   return {
     config: {
       name,
-      type: "worker",
       compatibilityDate: "2026-09-11",
       manifest: {
         mainModule: "index.js",
