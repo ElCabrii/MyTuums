@@ -121,6 +121,8 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
+2026-12-18 — Upgrade Better Auth and its plugins and CLI to 1.7.30, carrying upstream #12185 as a temporary pnpm patch (`patches/better-auth@1.7.30.patch`) so sanitized `onAPIError` responses are not swallowed and SQL, parameters or tokens are not logged; drop the patch and its `patchedDependencies` entry once a Better Auth release includes #12185; anonymous `/update-user` now returns 401 before checking handle uniqueness, while signed-in probes remain rate-limited. Use the existing required Durable Object custom rate-limit storage with the memory fallback setting to prevent 1.7 from demanding an unused database table; schema generation preserves the existing Postgres timestamps, defaults and uniqueness — rejected: unpatched 1.7 error handling, preserving anonymous handle probing, and adding an unused database rate-limit table.
+
 2026-12-12 — Record existing architecture:
 
 - Retain Hono and Postgres as the implemented backend foundation.
