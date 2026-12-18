@@ -44,7 +44,7 @@ function authed(
 }
 
 beforeAll(async () => {
-  worker = await createPgWorker();
+  worker = await createPgWorker({ minClientIos: "1.4.2" });
   cookie = await worker.mintSessionCookie();
   await seedGames();
 }, 120_000);
@@ -54,6 +54,19 @@ afterAll(async () => {
 });
 
 describe("GET /api/v1/games over the Worker", () => {
+  it("enforces the configured native minimum without gating auth", async () => {
+    const headers = { "x-mytuums-client": "ios/1.4.1" };
+    const response = await worker.fetch("/api/v1/games", { headers });
+    expect(response.status).toBe(426);
+    expect(await response.json()).toEqual({
+      error: {
+        code: "CLIENT_TOO_OLD",
+        message: "Please update your app.",
+        details: { platform: "ios", minimum: "1.4.2" },
+      },
+    });
+    expect((await worker.fetch("/api/auth/get-session", { headers })).status).toBe(200);
+  });
   it("serves a signed-out visitor, schema-valid, with the shared response headers", async () => {
     const response = await worker.fetch("/api/v1/games");
     expect(response.status).toBe(200);

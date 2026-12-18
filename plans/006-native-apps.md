@@ -17,7 +17,7 @@
 4. **Links and passkeys.** Serve the two files that connect each app to our site.
 5. **Notifications.** Add Apple and Google delivery next to browser notifications. Messages keep
    private content out of notifications.
-6. **Versions.** Let the server refuse an app that is too old, with a clear message.
+6. **Versions — done.** The server can refuse an app that is too old with a typed 426 response.
 7. **Safe changes.** CI blocks a change that would break an app already installed.
 8. **Account deletion.** App stores ask for it. It is a product decision, so ask the owner.
 

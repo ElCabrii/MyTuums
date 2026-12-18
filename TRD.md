@@ -49,6 +49,15 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/api/v1`: every application area (games, search, notifications, push,
   accounts, users, follows, posts and feeds, videos, messages and groups,
   moderation and appeals) uses Hono routes and the generated OpenAPI client.
+- Native clients identify themselves with `X-MyTuums-Client: <platform>/<semver>`,
+  where the platform is `ios`, `android` or `desktop`. Versions have a
+  `MAJOR.MINOR.PATCH` core (up to nine digits per component), optionally
+  followed by SemVer prerelease and build identifiers; the entire header is at
+  most 64 characters. Build metadata is ignored for precedence, and a
+  prerelease is older than its equal plain-release minimum. Minimums are
+  plain releases. Configured platform minimums reject older versions with HTTP 426 and
+  `CLIENT_TOO_OLD` plus `{ platform, minimum }`; malformed headers get 400.
+  Requests without the header and non-REST surfaces are not version-gated.
 - `/rpc` is retired and reserved for 404 responses.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
 - `/media/*`: authorized media delivery.
@@ -120,6 +129,10 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 2026-12-18 — Upgrade tsup to 9.0.0 for the link-fetcher Container bundle and the server's test builds — its Node ≥22.18 floor is met by the repo's Node 24, and output is unchanged — rejected: staying on 8.x, or replacing tsup (upstream calls it unmaintained) inside a dependency bump.
 
 2026-12-18 — Upgrade Paraglide JS to 3.5.1 in the web and branding apps while retaining their existing message-format plugins and locale strategies — keep the localization compiler current without changing English or French copy — rejected: remaining on 2.x or changing message plugins in the same upgrade.
+
+2026-12-18 — Accept bounded SemVer prerelease and build identifiers in native client headers, but keep minimums as bounded plain releases — prereleases sort before an equal release and build metadata does not change precedence; rejected: treating valid SemVer as malformed or comparing build metadata.
+
+2026-12-18 — Publish `CLIENT_TOO_OLD` as a reusable 426 response, documented globally rather than on individual REST operations, and leave the existing closed error-code enum unchanged — adding enum values breaks strict native decoders, while a distinct per-operation status prevents the Rust generator from merging identical error bodies; rejected: expanding the shared enum, per-operation 426s and suppressing compatibility failures.
 
 2026-12-18 — Upgrade the isolated link fetcher's Undici to 8.14.1, use its matching fetch and disable HTTP/2 — Node 24's bundled v7 fetch cannot use a v8 dispatcher and the existing HTTP/1.1 connect-time address guard remains the security boundary. Importing Undici can initialize its global dispatcher; the fetcher passes its hardened Agent explicitly and never installs it globally — rejected: mixing v7 fetch with the v8 dispatcher or enabling HTTP/2 without equivalent connection-level proof.
 

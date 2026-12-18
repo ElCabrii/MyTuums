@@ -4,6 +4,7 @@ import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-t
 import { AppError, restErrorBody } from "@my-tuums/api/errors";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "@my-tuums/api/rest/csrf";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "@my-tuums/api/maintenance";
+import { clientVersionResponse, type ClientMinimums } from "@my-tuums/api/rest/client-version";
 
 type SessionLookup =
   { kind: "authenticated"; userId: string } | { kind: "anonymous" } | { kind: "unavailable" };
@@ -33,6 +34,7 @@ export interface WorkerRequestDependencies {
   responseHeaders: Readonly<Record<string, string>>;
   /** Set from MAINTENANCE_MODE once per isolate; reads keep working. */
   writesBlocked?: boolean;
+  clientMinimums?: ClientMinimums;
   observe(event: { event: "request_failed"; requestId: string }): void;
 }
 
@@ -385,6 +387,15 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   );
 
   app.all("/api/auth/admin/*", () => reply(404, "Not found"));
+
+  // Refuse outdated uploads before session lookup, admission, or body buffering.
+  app.use(async (c, next) => {
+    if (!prefix(c.req.path, "/api/v1")) return next();
+    return (
+      clientVersionResponse(c.req.raw.headers.get("x-mytuums-client"), deps.clientMinimums ?? {}) ??
+      next()
+    );
+  });
 
   // Maintenance mode: the one gate every write passes, registered once for
   // the D1 and Postgres applications. Reads fall through untouched.

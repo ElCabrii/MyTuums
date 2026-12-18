@@ -1,4 +1,4 @@
-import { restErrorSchema } from "@my-tuums/api/rest/contract";
+import { clientTooOldErrorSchema, restErrorSchema } from "@my-tuums/api/rest/contract";
 import type { z } from "zod";
 import { m } from "@/paraglide/messages.js";
 
@@ -14,7 +14,8 @@ import { m } from "@/paraglide/messages.js";
  */
 
 /** The contract's error body, parsed once at the boundary. */
-type RestErrorBody = z.infer<typeof restErrorSchema>["error"];
+type RestErrorBody =
+  z.infer<typeof restErrorSchema>["error"] | z.infer<typeof clientTooOldErrorSchema>["error"];
 
 /** One code from the contract's fixed list. */
 export type RestErrorCode = RestErrorBody["code"];
@@ -56,7 +57,7 @@ export let restFetch = async <T>(url: string, options: RequestInit): Promise<T> 
   });
   const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
-    const parsed = restErrorSchema.safeParse(body);
+    const parsed = restErrorSchema.or(clientTooOldErrorSchema).safeParse(body);
     throw new RestApiError(
       response.status,
       parsed.success

@@ -20,7 +20,14 @@ import { registerPushRoutes } from "./push/routes.js";
 import { registerSearchRoutes } from "./search/routes.js";
 import { registerUserRoutes } from "./users/routes.js";
 import { registerVideoRoutes } from "./videos/routes.js";
-import { csrfProtection, maintenanceWrites, requestContext, type RestEnv } from "./middleware.js";
+import {
+  clientVersionGate,
+  csrfProtection,
+  maintenanceWrites,
+  requestContext,
+  type RestEnv,
+} from "./middleware.js";
+import type { ClientMinimums } from "./client-version.js";
 
 /**
  * The server half of the REST surface (plan 004 step 5): the contract's
@@ -133,7 +140,7 @@ export function createRestApp() {
   app.onError(restOnError);
   app.use("*", failureBoundary);
 
-  app.use("*", requestContext(), maintenanceWrites(), csrfProtection());
+  app.use("*", clientVersionGate(), requestContext(), maintenanceWrites(), csrfProtection());
 
   registerGameRoutes(app);
   registerSearchRoutes(app);
@@ -161,8 +168,11 @@ export function createWorkerRest(
   getSession: (headers: Headers) => Promise<Context["session"]>,
   services: ApiServices,
   observe: (event: ApiFailureEvent) => void,
+  clientMinimums?: ClientMinimums,
 ) {
   const app = createRestApp();
   return (request: Request, requestId: string): Promise<Response> =>
-    Promise.resolve(app.fetch(request, { services, getSession, observe, requestId }));
+    Promise.resolve(
+      app.fetch(request, { services, getSession, observe, requestId, clientMinimums }),
+    );
 }
