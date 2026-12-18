@@ -104,7 +104,7 @@ export interface AuthOptions {
   /**
    * While MAINTENANCE_MODE is `writes-blocked`, a session read must not
    * refresh `updated_at`/`expires_at`: the export and the copy need a still
-   * database. BetterAuth 1.6.25 exposes exactly this switch.
+   * database. BetterAuth 1.7.30 exposes exactly this switch.
    */
   disableSessionRefresh?: boolean;
 }
@@ -380,7 +380,7 @@ export function configureAuth({
       //   `adminRoles` only, which cannot express our staff-vs-admin hierarchy,
       //   and every moderation action must go through the `/rpc` procedures,
       //   which enforce that hierarchy AND write the audit log.
-      // - There is no `auditLog` option in better-auth 1.6.25; the
+      // - There is no `auditLog` option in better-auth 1.7.30; the
       //   `moderation_action` table (packages/db) is the hand-rolled audit log.
       admin({ defaultRole: "user" }),
 
@@ -457,7 +457,8 @@ export function configureAuth({
 
     rateLimit: {
       enabled: rateLimitEnabled,
-      storage: "database",
+      // customStorage takes precedence; memory avoids declaring an unused DB table.
+      storage: "memory",
       customStorage: rateLimitStorage,
       // Everything not named here keeps Better Auth's default budget. These are
       // the endpoints where a low ceiling *is* the security control rather than
@@ -468,7 +469,7 @@ export function configureAuth({
         // verification emails from successful sign-ups (issue #380). The core
         // sign-up default only pauses three attempts for ten seconds. The
         // username plugin's availability endpoint and its update-user hook
-        // expose the same lookup, the latter before the session guard runs.
+        // expose the same lookup, the latter only after the session guard.
         "/sign-up/email": { window: 60, max: 3 },
         "/is-username-available": { window: 60, max: 10 },
         "/update-user": { window: 60, max: 10 },
@@ -483,7 +484,7 @@ export function configureAuth({
         // Mail-sending endpoints, limited by what they cost rather than what they
         // reveal: without a ceiling either one turns this server into a way to
         // deliver unsolicited mail to an address of the caller's choosing. The
-        // path is /request-password-reset in 1.6.25 core — "/forget-password"
+        // path is /request-password-reset in Better Auth core — "/forget-password"
         // (the email-otp plugin's spelling) would be a dead key, which is why
         // the endpoint was silently running on Better Auth's weaker default.
         "/two-factor/send-otp": { window: 60, max: 3 },
