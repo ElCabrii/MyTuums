@@ -203,14 +203,16 @@ export async function createPgWorker(
         listed.objects.map((object) => [object.key, `${object.size}:${object.etag}`]),
       );
     },
-    async mintSessionCookie(): Promise<string> {
+    async mintSessionCookie(
+      account = { email: "pg-worker@example.test", username: "pgworker" },
+    ): Promise<string> {
       const auth = createTestAuth(database.database, "https://mytuums.com", pgWorkerSecret);
       const helpers = await resolveTestHelpers(auth);
       const created = helpers.createUser({
-        email: "pg-worker@example.test",
+        email: account.email,
         name: "PG Worker",
         emailVerified: true,
-        username: "pgworker",
+        username: account.username,
         role: "user",
         dateOfBirth: new Date("1995-01-01"),
         legalAcceptedAt: new Date(),
