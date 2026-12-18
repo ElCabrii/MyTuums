@@ -19,7 +19,7 @@ import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "./csrf.js";
 /**
  * The shared REST rules as Hono middleware. Each uses the shared predicates
  * and refuses with `AppError`, which the REST app answers in one error format.
- * They are applied per route in ./server.ts.
+ * They are applied per route in each area's `routes.ts`.
  */
 
 /** What the app factory passes per request; see ./server.ts. */

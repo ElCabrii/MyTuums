@@ -164,7 +164,7 @@ account, users and follows. The contract is the Zod/OpenAPI route definitions in
 `packages/api/src/rest/` (shared, area by area in `rest/<area>/contract.ts`),
 committed as `packages/api/openapi.json`; `pnpm openapi:check` keeps the two in
 step, and the web client in `apps/web/src/api/generated` is generated from the
-file. Handlers in `packages/api/src/rest/server.ts` apply Hono middleware (`packages/api/src/rest/middleware.ts`:
+file. Each area's `routes.ts` applies Hono middleware (`packages/api/src/rest/middleware.ts`:
 session, consent, onboarding, role, rate limit, CSRF, NUL-byte refusal) and then
 call service modules. Every failure is one error body with a stable `code`.
 
