@@ -22,7 +22,7 @@ describe("Node link transport on real sockets", () => {
       await expect(
         transport.fetch(new URL(`http://localhost:${address.port}/`), init),
       ).rejects.toMatchObject({
-        cause: { message: expect.stringContaining("connect-time refusal") },
+        cause: { message: "connect-time refusal: localhost re-resolved outside global unicast" },
       });
       expect(requests).toBe(0);
       const response = await transport.fetch(new URL(`http://127.0.0.1:${address.port}/`), init);

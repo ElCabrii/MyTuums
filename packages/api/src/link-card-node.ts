@@ -94,14 +94,12 @@ export function createLinkFetchTransport(): LinkFetchTransport {
       // connect-time guard passed, so a hostname cannot resolve public for
       // the pre-flight check and private for the actual connection.
       //
-      // SAFETY: undici's Fetch Response implements the web Response interface;
-      // its declarations differ from the DOM declarations used by the transport.
       // Use the matching fetch: Node 24's bundled v7 cannot dispatch via v8.
       return undiciFetch(url, {
         signal: init.signal,
         redirect: "manual",
         dispatcher,
-      }) as Promise<Response>;
+      });
     },
   };
 }
