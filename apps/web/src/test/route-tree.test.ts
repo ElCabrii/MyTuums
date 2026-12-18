@@ -74,21 +74,26 @@ const realRouteModules = import.meta.glob<unknown>("../routes/*.tsx");
 describe("real route heads", () => {
   // The head inventory dynamically imports every route module, and on the
   // Vite 8 toolchain those transforms cost real seconds — 3.4s in isolation,
-  // more when the suite's other files are transforming in parallel, which is
-  // how the default 5s budget was first breached. The budget is raised rather
-  // than the test split: one pass over all heads is the invariant.
+  // and past 20s on the shared CI/dev machine under load. The modules load in
+  // parallel and the budget is generous rather than the test split: one pass
+  // over all heads is the invariant.
   it("emits exactly one canonical link from every route that declares a head", async () => {
-    for (const [file, load] of Object.entries(realRouteModules)) {
-      if (file.endsWith(".test.tsx")) continue;
-      // The root's fallbackHead intentionally has no `links` (see
-      // `fallbackHead` in lib/document-head.ts).
-      if (file.endsWith("__root.tsx")) continue;
+    const modules = await Promise.all(
+      Object.entries(realRouteModules)
+        // The root's fallbackHead intentionally has no `links` (see
+        // `fallbackHead` in lib/document-head.ts).
+        .filter(([file]) => !file.endsWith(".test.tsx") && !file.endsWith("__root.tsx"))
+        .map(async ([file, load]) => {
+          // SAFETY: the glob only covers src/routes/*.tsx, and every non-test
+          // file there exports `Route` from `createFileRoute`; the structural
+          // view above merely restores that known shape after `unknown`.
+          const module = (await load()) as RoutableModule;
+          return { file, module };
+        }),
+    );
 
-      // SAFETY: the glob only covers src/routes/*.tsx, and every non-test
-      // file there exports `Route` from `createFileRoute`; the structural
-      // view above merely restores that known shape after `unknown`.
-      const { Route } = (await load()) as RoutableModule;
-      const head = Route?.options?.head;
+    for (const { file, module } of modules) {
+      const head = module.Route?.options?.head;
       if (!head) continue;
 
       const canonicals = (head({ params: {} }).links ?? []).filter(
@@ -96,5 +101,5 @@ describe("real route heads", () => {
       );
       expect(canonicals, `head() emitted by ${file}`).toHaveLength(1);
     }
-  }, 20_000);
+  }, 90_000);
 });
