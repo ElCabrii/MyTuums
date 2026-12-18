@@ -11,6 +11,9 @@ REST, media, the message event stream and gated static assets, registered in tha
 order. `/live` answers without the database; `/health` pings Postgres. Hono matches routes on the
 canonical path; the media key is read from the raw URL instead, so Hono never
 normalizes it.
+The native client version gate runs for `/api/v1` before maintenance, session
+lookup and body admission; it uses the same rule as the REST middleware and
+does not apply to auth, media or health.
 Preview requires a verified Access assertion; public mode is restricted to
 the fixed production origin. The entrypoint supplies auth/REST/media services and
 assets from validated Worker bindings. Local fixtures do not configure hosted

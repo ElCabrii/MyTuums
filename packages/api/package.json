@@ -88,6 +88,10 @@
       "types": "./src/rest/csrf.ts",
       "default": "./src/rest/csrf.ts"
     },
+    "./rest/client-version": {
+      "types": "./src/rest/client-version.ts",
+      "default": "./src/rest/client-version.ts"
+    },
     "./rest/server": {
       "types": "./src/rest/server.ts",
       "default": "./src/rest/server.ts"

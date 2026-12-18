@@ -15,6 +15,7 @@ import { containsNul } from "../input-guards.js";
 import type { RateLimitPolicy } from "../rate-limit.js";
 import { roleAtLeast, type UserRole } from "../roles.js";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "./csrf.js";
+import { clientVersionResponse, type ClientMinimums } from "./client-version.js";
 
 /**
  * The shared REST rules as Hono middleware. Each uses the shared predicates
@@ -29,6 +30,7 @@ export interface RestBindings {
   getSession: (headers: Headers) => Promise<Context["session"]>;
   observe: (event: import("../errors.js").ApiFailureEvent) => void;
   requestId: string;
+  clientMinimums?: ClientMinimums;
 }
 
 export interface RestVariables {
@@ -43,6 +45,17 @@ export type RestEnv = { Bindings: RestBindings; Variables: RestVariables };
 const SESSION_COOKIE = /^(?:__Secure-)?better-auth\.session_token=/;
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+export function clientVersionGate(): MiddlewareHandler<RestEnv> {
+  return async (c, next) => {
+    const response = clientVersionResponse(
+      c.req.raw.headers.get("x-mytuums-client"),
+      c.env.clientMinimums ?? {},
+    );
+    if (response) return response;
+    return next();
+  };
+}
 
 /** Resolves the request's one session (shared lookup) into the Hono context. */
 export function requestContext(): MiddlewareHandler<RestEnv> {

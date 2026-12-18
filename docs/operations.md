@@ -234,6 +234,17 @@ app-only. Both Workers also read `DATABASE_URL`, the environment's app-login
 PgBouncer URL; it is a secret, never a Wrangler var. Changing a runtime
 secret cannot alter values already baked into the browser bundle.
 
+### Raising native client minimums
+
+The app Worker's `MIN_CLIENT_IOS`, `MIN_CLIENT_ANDROID` and
+`MIN_CLIENT_DESKTOP` vars are non-secret numeric `MAJOR.MINOR.PATCH` versions.
+Empty or unset disables that platform's gate. To raise a minimum, first ensure
+the replacement app is available to users, then change the relevant variable in
+the target environment's `apps/server/wrangler.*.jsonc` and deploy through the
+normal release workflow. Requests with lower versions get 426 and the minimum;
+the web, auth, health and media are not gated. An invalid configured version
+prevents Worker startup. Roll back by restoring the prior value and redeploying.
+
 ## Worker artifacts
 
 `pnpm build` builds both frontends and runs Wrangler deployment dry runs for the

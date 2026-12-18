@@ -24,6 +24,7 @@ import type { ApiFailureEvent } from "../errors.js";
 import { MAINTENANCE_MESSAGE } from "../maintenance.js";
 import { createRestApp, restOnError } from "./server.js";
 import type { RestEnv } from "./middleware.js";
+import type { ClientMinimums } from "./client-version.js";
 import {
   favoriteGamesPageSchema,
   favoriteResultSchema,
@@ -76,6 +77,7 @@ const linkTransport = createLinkFetchTransport();
 let rateLimiter: RateLimiter = createRateLimiter();
 let writesBlocked = false;
 let failures: ApiFailureEvent[] = [];
+let clientMinimums: ClientMinimums = {};
 
 function services(): ApiServices {
   return {
@@ -105,6 +107,7 @@ async function rest(path: string, init: RequestInit = {}, testUser?: TestUser): 
     getSession,
     observe: (event) => failures.push(event),
     requestId: "rest-test-request-id",
+    clientMinimums,
   });
 }
 
@@ -127,6 +130,31 @@ afterAll(async () => {
 });
 
 describe("GET /api/v1/games", () => {
+  it("gates old native versions before resolving the session, while current and web clients pass", async () => {
+    clientMinimums = { ios: "1.4.2" };
+    try {
+      const old = await rest("/api/v1/games", { headers: { "x-mytuums-client": "ios/1.4.1" } });
+      expect(old.status).toBe(426);
+      expect(await old.json()).toEqual({
+        error: {
+          code: "CLIENT_TOO_OLD",
+          message: "Please update your app.",
+          details: { platform: "ios", minimum: "1.4.2" },
+        },
+      });
+      expect(
+        (await rest("/api/v1/games", { headers: { "x-mytuums-client": "ios/1.4.2" } })).status,
+      ).toBe(200);
+      expect((await rest("/api/v1/games")).status).toBe(200);
+      const malformed = await rest("/api/v1/games", {
+        headers: { "x-mytuums-client": "web/1.0.0" },
+      });
+      expect(malformed.status).toBe(400);
+      expect(await malformed.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+    } finally {
+      clientMinimums = {};
+    }
+  });
   it("serves a signed-out visitor a schema-valid page — the public directory's whole point", async () => {
     const { response, body } = await restJson("/api/v1/games");
     expect(response.status).toBe(200);

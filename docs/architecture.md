@@ -114,6 +114,10 @@ body limit trusts the declared length), the media key (read from the raw URL,
 never normalized) and the response headers (set by the outermost middleware, so
 errors, 404s, redirects and HEAD get them too).
 
+Before maintenance and body admission, the Worker applies the native version
+gate to `/api/v1`; the REST app repeats it for direct REST callers. Health,
+auth, media and the message stream do not pass through it.
+
 | Order | Match                          | Gate                                                                                                                                                                                                                                                                                 |
 | ----- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 0     | any other host                 | 404 (the app Worker serves only its own origin)                                                                                                                                                                                                                                      |
@@ -167,6 +171,18 @@ step, and the web client in `apps/web/src/api/generated` is generated from the
 file. Each area's `routes.ts` applies Hono middleware (`packages/api/src/rest/middleware.ts`:
 session, consent, onboarding, role, rate limit, CSRF, NUL-byte refusal) and then
 call service modules. Every failure is one error body with a stable `code`.
+
+Native apps send `X-MyTuums-Client: <platform>/<version>`, with platform
+`ios`, `android` or `desktop` and a numeric `MAJOR.MINOR.PATCH` version.
+The REST middleware rejects malformed headers with 400 `BAD_REQUEST` and
+versions below the configured platform minimum with 426 `CLIENT_TOO_OLD` and
+`details: { platform, minimum }`. No header means no gate (the web sends none).
+Health, auth and media are outside the gate, so an old app can sign out.
+The 426 has its own schema: the existing error-code enum is closed and must
+not be extended without considering strict generated clients.
+OpenAPI documents it globally, not per operation, because the Rust generator
+cannot merge the existing identical errors alongside a distinct 426. Native
+clients must check HTTP 426 before decoding typed errors.
 
 `createContext` builds one `Context` per request: the session plus the
 `ApiServices` the entrypoint binds (`db`, `rateLimiter`, `storage`, `videoUploads`,

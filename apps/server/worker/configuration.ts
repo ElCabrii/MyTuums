@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clientVersionPattern } from "@my-tuums/api/rest/client-version";
 
 /** One definition of the application Worker's environment checks. */
 export const configuration = z
@@ -17,6 +18,9 @@ export const configuration = z
     // Absent or "off" is normal operation; "writes-blocked" is set for the
     // database copy. Deployed per release with `wrangler deploy --var`.
     MAINTENANCE_MODE: z.enum(["off", "writes-blocked"]).default("off"),
+    MIN_CLIENT_IOS: z.string().regex(clientVersionPattern).or(z.literal("")).optional(),
+    MIN_CLIENT_ANDROID: z.string().regex(clientVersionPattern).or(z.literal("")).optional(),
+    MIN_CLIENT_DESKTOP: z.string().regex(clientVersionPattern).or(z.literal("")).optional(),
     BETTER_AUTH_SECRET: z.string().min(32),
     APPEAL_TOKEN_SECRET: z.string().min(32),
     WEB_PUSH_PUBLIC_KEY: z

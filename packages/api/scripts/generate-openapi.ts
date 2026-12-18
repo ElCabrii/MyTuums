@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { restRoutes } from "../src/rest/contract.js";
+import { clientTooOldErrorSchema, restRoutes } from "../src/rest/contract.js";
 
 /**
  * Generates packages/api/openapi.json from the REST contract
@@ -13,6 +13,13 @@ import { restRoutes } from "../src/rest/contract.js";
 const output = fileURLToPath(new URL("../openapi.json", import.meta.url));
 
 const app = new OpenAPIHono();
+app.openAPIRegistry.register("ClientTooOldError", clientTooOldErrorSchema);
+app.openAPIRegistry.registerComponent("responses", "ClientTooOld", {
+  description: "The native app must be updated.",
+  content: {
+    "application/json": { schema: { $ref: "#/components/schemas/ClientTooOldError" } },
+  },
+});
 for (const route of restRoutes) {
   // The handlers are never called: registration is what feeds the document.
   // SAFETY: the placeholder body/status only satisfy the route's handler
@@ -26,7 +33,7 @@ const document = app.getOpenAPIDocument({
     title: "MyTuums API",
     version: "1.0.0",
     description:
-      "The REST surface of MyTuums, mounted at /api/v1. Generated from packages/api/src/rest/contract.ts; do not edit by hand.",
+      "The REST surface of MyTuums, mounted at /api/v1. Generated from packages/api/src/rest/contract.ts; do not edit by hand. Native clients send X-MyTuums-Client: <platform>/<MAJOR.MINOR.PATCH>, where platform is ios, android or desktop. Any /api/v1 operation may answer HTTP 426 with the ClientTooOld response; native clients must check HTTP 426 before decoding typed errors.",
   },
 });
 

@@ -15,6 +15,16 @@ export const restErrorBodySchema = z.object({
   details: z.unknown().optional(),
 });
 export const restErrorSchema = z.object({ error: restErrorBodySchema });
+export const clientTooOldErrorSchema = z.object({
+  error: z.object({
+    code: z.enum(["CLIENT_TOO_OLD"]),
+    message: z.string(),
+    details: z.object({
+      platform: z.enum(["ios", "android", "desktop"]),
+      minimum: z.string(),
+    }),
+  }),
+});
 
 export function jsonResponse<Schema extends z.ZodType>(schema: Schema, description: string) {
   return { content: { "application/json": { schema } }, description };

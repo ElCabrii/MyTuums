@@ -49,6 +49,10 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/api/v1`: every application area (games, search, notifications, push,
   accounts, users, follows, posts and feeds, videos, messages and groups,
   moderation and appeals) uses Hono routes and the generated OpenAPI client.
+- Native clients identify themselves with `X-MyTuums-Client: ios|android|desktop/MAJOR.MINOR.PATCH`.
+  Configured platform minimums reject older versions with HTTP 426 and
+  `CLIENT_TOO_OLD` plus `{ platform, minimum }`; malformed headers get 400.
+  Requests without the header and non-REST surfaces are not version-gated.
 - `/rpc` is retired and reserved for 404 responses.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
 - `/media/*`: authorized media delivery.
@@ -116,6 +120,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-18 — Publish `CLIENT_TOO_OLD` as a reusable 426 response, documented globally rather than on individual REST operations, and leave the existing closed error-code enum unchanged — adding enum values breaks strict native decoders, while a distinct per-operation status prevents the Rust generator from merging identical error bodies; rejected: expanding the shared enum, per-operation 426s and suppressing compatibility failures.
 
 2026-12-18 — CI generates and compiles the native clients when the API spec changes, and blocks breaking API changes without an api-breaking label — a Swift/Kotlin break shipped unnoticed in 0.9.0 — rejected: running native generation only before releases by hand.
 
