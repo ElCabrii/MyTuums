@@ -31,16 +31,11 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 
 ## Findings not yet planned (real, lower leverage — plan on request)
 
-- **REST layout consistency**: games, search, notifications, push and users are still
-  inline in `packages/api/src/rest/server.ts` (862 lines) and `packages/api/src/rest/contract.ts`
-  (891 lines) while later areas use `rest/<area>/{contract,routes,wire}.ts`; the same
-  user-card schema and wire function are restated ~6 times; six REST test files
-  hand-roll the helper that `packages/api/src/testing/rest.ts` already provides. A pure move plus a
-  shared `userCard`; best after 005 so the parity tests are gone.
-
 ## Done outside the numbered plans
 
 - D1 copy tooling, frozen migrations and remaining fixtures removed; the owner waived the retention gate.
+
+- REST layout consistency (done): games, search, notifications, push and users moved to `rest/<area>/{contract,routes,wire}.ts`, matching the other areas; the shared user card is `packages/api/src/rest/user-card.ts`; three REST suites use `packages/api/src/testing/rest.ts`'s `restRequest`, and the other three keep their own wiring on purpose (games captures failure events, moderation and posts run on the anonymous test services). OpenAPI is byte-identical.
 
 - REST contract tidy: always-null fields typed `null` for the web; the native transform keeps
   Swift, Kotlin and Rust compiling (also repaired a Swift/Kotlin break that shipped in 0.9.0) — #483.
