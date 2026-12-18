@@ -324,6 +324,9 @@ formatting, docs, migration metadata and the API/auth/db/link-fetcher unit suite
 plus web's Node tests. Its five-minute timeout includes setup; runner queue time
 and the subsequent preview deployment are outside that budget. A timeout fails
 the check rather than accepting an incomplete suite.
+The branch workflow also waits for `Native clients` before deploying preview;
+the job generates and tests native clients only when their inputs differ.
+Every PR, including one targeting `main`, runs `API compatibility` separately.
 
 There is one self-hosted runner that executes one job at a time, so the
 branch jobs queue behind each other; PR updates still cancel the PR's older run,

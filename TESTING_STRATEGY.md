@@ -18,6 +18,10 @@ one they skip.
 CI's `Verify` job runs `pnpm verify:ci`, which is `pnpm verify` without the Postgres suites; the `Postgres suites` job runs those, so together they cover `pnpm verify`. Narrower still
 while iterating: `pnpm --filter @my-tuums/web exec vitest run src/atoms/like.test.ts`.
 
+Every PR checks OpenAPI compatibility; branch CI runs
+`bash scripts/generate-native-clients.sh` when its inputs are modified; see
+[.github/CONTEXT.md](.github/CONTEXT.md).
+
 `verify:fast` runs builds, static checks, migration metadata checks and
 `pnpm test:fast`: the API/auth/db/link-fetcher unit suites, the server pure
 project (no workerd) and web's Node project. DOM, native Worker/Workflow,
