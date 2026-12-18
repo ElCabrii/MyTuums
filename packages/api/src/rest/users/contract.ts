@@ -7,6 +7,7 @@ import {
   IMAGE_KINDS,
 } from "../../constants.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf, usernameParam } from "../schema.js";
+import { publicUserSchema } from "../user-card.js";
 
 /** The caller's own session user — the one route carrying account-private fields. */
 export const meSchema = z.object({
@@ -41,16 +42,7 @@ export const meSchema = z.object({
 const badgeIdSchema = z.enum([...BADGE_IDS] as [BadgeId, ...BadgeId[]]);
 
 /** One user's profile: the public columns, the counts and the viewer's state. */
-export const profileSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-  bio: z.string().nullable(),
-  bannerImage: z.string().nullable(),
-  createdAt: isoDateTime,
-  isPrivate: z.boolean().nullable(),
+export const profileSchema = publicUserSchema.extend({
   followerCount: z.number().int(),
   followingCount: z.number().int(),
   viewerIsFollowing: z.boolean(),
@@ -60,32 +52,14 @@ export const profileSchema = z.object({
 });
 
 /** One account on a followers/following page. */
-export const followListUserSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-  bio: z.string().nullable(),
-  bannerImage: z.string().nullable(),
-  createdAt: isoDateTime,
-  isPrivate: z.boolean().nullable(),
+export const followListUserSchema = publicUserSchema.extend({
   followedAt: isoDateTime,
   viewerIsFollowing: z.boolean(),
   hasRequested: z.boolean(),
 });
 
 /** One account in the inbound follow-request inbox. */
-export const followRequestUserSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-  bio: z.string().nullable(),
-  bannerImage: z.string().nullable(),
-  createdAt: isoDateTime,
-  isPrivate: z.boolean().nullable(),
+export const followRequestUserSchema = publicUserSchema.extend({
   requestedAt: isoDateTime,
   viewerIsFollowing: z.boolean(),
   hasRequested: z.boolean(),

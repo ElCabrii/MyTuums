@@ -6,7 +6,8 @@ import type {
 } from "../../moderation.js";
 import type { previewAppeal } from "../../moderation-appeals.js";
 import type { getModerationCase, listModerationQueue } from "../../moderation-queue.js";
-import { wireAttachment, wireAuthor } from "../posts/wire.js";
+import { wireAttachment } from "../posts/wire.js";
+import { wireUserCard } from "../user-card.js";
 
 /**
  * Every response field named, never spread: the REST wire is exactly what the
@@ -19,13 +20,13 @@ const isoOrNull = (date: Date | null) => date?.toISOString() ?? null;
 type Roster = Awaited<ReturnType<typeof listModerationTeam | typeof searchModerationUsers>>;
 
 export function wireRoster(result: Roster) {
-  return { items: result.items.map((item) => ({ ...wireAuthor(item), role: item.role })) };
+  return { items: result.items.map((item) => ({ ...wireUserCard(item), role: item.role })) };
 }
 
 export function wireBlocked(result: Awaited<ReturnType<typeof listBlockedUsers>>) {
   return {
     items: result.items.map((item) => ({
-      ...wireAuthor(item),
+      ...wireUserCard(item),
       bio: item.bio,
       bannerImage: item.bannerImage,
       createdAt: iso(item.createdAt),
@@ -54,8 +55,8 @@ export function wireAuditLog(page: Awaited<ReturnType<typeof listAuditLog>>) {
         reporterCount: item.details.reporterCount,
       },
       createdAt: iso(item.createdAt),
-      actor: item.actor?.id ? wireAuthor(item.actor) : null,
-      targetUser: item.targetUser?.id ? wireAuthor(item.targetUser) : null,
+      actor: item.actor?.id ? wireUserCard(item.actor) : null,
+      targetUser: item.targetUser?.id ? wireUserCard(item.targetUser) : null,
     })),
     nextCursor: page.nextCursor,
   };
@@ -74,13 +75,13 @@ function wirePreview(preview: Preview | null) {
         truncated: preview.truncated,
         isReply: preview.isReply,
         removed: preview.removed,
-        author: wireAuthor(preview.author),
+        author: wireUserCard(preview.author),
         attachments: preview.attachments.map(wireAttachment),
       };
     case "user":
       return {
         kind: preview.kind,
-        user: wireAuthor(preview.user),
+        user: wireUserCard(preview.user),
         banned: preview.banned,
         banExpires: isoOrNull(preview.banExpires),
       };
@@ -90,7 +91,7 @@ function wirePreview(preview: Preview | null) {
         excerpt: preview.excerpt,
         truncated: preview.truncated,
         deleted: preview.deleted,
-        sender: wireAuthor(preview.sender),
+        sender: wireUserCard(preview.sender),
       };
   }
 }
@@ -133,7 +134,7 @@ function wireQuoted(quoted: NonNullable<CasePost["quoted"]>) {
     deleted: quoted.deleted,
     removedReason: quoted.removedReason,
     attachments: quoted.attachments.map(wireAttachment),
-    author: wireAuthor(quoted.author),
+    author: wireUserCard(quoted.author),
     editHistory: wireEditHistory(quoted),
     editHistoryTruncated: quoted.editHistoryTruncated,
   };
@@ -150,11 +151,11 @@ function wireCaseTarget(target: CaseTarget) {
           body: target.message.body,
           createdAt: iso(target.message.createdAt),
           deletedAt: isoOrNull(target.message.deletedAt),
-          sender: wireAuthor(target.message.sender),
+          sender: wireUserCard(target.message.sender),
           senderBanned: target.message.senderBanned,
           senderBanExpires: isoOrNull(target.message.senderBanExpires),
         },
-        sender: target.sender && wireAuthor(target.sender),
+        sender: target.sender && wireUserCard(target.sender),
         senderBanned: target.senderBanned,
         senderBanExpires: isoOrNull(target.senderBanExpires),
         evidence: target.evidence,
@@ -173,14 +174,14 @@ function wireCaseTarget(target: CaseTarget) {
         removedReason: target.removedReason,
         editedAt: isoOrNull(target.editedAt),
         attachments: target.attachments.map(wireAttachment),
-        author: wireAuthor(target.author),
+        author: wireUserCard(target.author),
         editHistory: wireEditHistory(target),
         editHistoryTruncated: target.editHistoryTruncated,
       };
     case "user":
       return {
         kind: target.kind,
-        ...wireAuthor(target),
+        ...wireUserCard(target),
         bio: target.bio,
         bannerImage: target.bannerImage,
         createdAt: iso(target.createdAt),

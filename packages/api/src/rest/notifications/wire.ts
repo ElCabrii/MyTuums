@@ -1,5 +1,6 @@
 import type { listNotifications } from "../../notifications.js";
 import { wireAttachment } from "../posts/wire.js";
+import { wireUserCard } from "../user-card.js";
 
 /** One notification row, every projection field named, its dates as ISO text. */
 type NotificationItem = Awaited<ReturnType<typeof listNotifications>>["items"][number];
@@ -13,15 +14,7 @@ export function wireNotification(item: NotificationItem) {
     postId: item.postId,
     postContent: item.postContent,
     postAttachments: item.postAttachments.map(wireAttachment),
-    actor: item.actor
-      ? {
-          id: item.actor.id,
-          name: item.actor.name,
-          username: item.actor.username,
-          displayUsername: item.actor.displayUsername,
-          image: item.actor.image,
-        }
-      : null,
+    actor: item.actor ? wireUserCard(item.actor) : null,
     action: item.action
       ? {
           code: item.action.code,

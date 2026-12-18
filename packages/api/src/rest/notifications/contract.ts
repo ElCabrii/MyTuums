@@ -6,7 +6,8 @@ import {
   NOTIFICATION_PAGE_SIZE_MAX,
   NOTIFICATION_TYPES,
 } from "../../constants.js";
-import { postAttachmentSchema, postAuthorSchema } from "../posts/contract.js";
+import { postAttachmentSchema } from "../posts/contract.js";
+import { userCardSchema } from "../user-card.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf } from "../schema.js";
 
 /** One notification row: `notification.list`'s projection, dates as ISO text. */
@@ -20,7 +21,7 @@ export const notificationItemSchema = z.object({
   postContent: z.string().nullable(),
   postAttachments: z.array(postAttachmentSchema),
   /** The acting account's public card; null for system/moderation rows. */
-  actor: postAuthorSchema.nullable(),
+  actor: userCardSchema.nullable(),
   /** The moderation action behind a moderation row; null for every other type. */
   action: z
     .object({

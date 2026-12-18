@@ -7,19 +7,11 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
 } from "../../constants.js";
 import { searchPostItemSchema } from "../posts/contract.js";
-import { errorResponse, isoDateTime, jsonResponse, pageOf } from "../schema.js";
+import { errorResponse, jsonResponse, pageOf } from "../schema.js";
+import { publicUserSchema } from "../user-card.js";
 
-/** The search account card — `publicUserColumns` plus the viewer's follow state. */
-export const searchUserItemSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-  bio: z.string().nullable(),
-  bannerImage: z.string().nullable(),
-  createdAt: isoDateTime,
-  isPrivate: z.boolean().nullable(),
+/** The search account card: the public profile plus the viewer's follow state. */
+export const searchUserItemSchema = publicUserSchema.extend({
   viewerIsFollowing: z.boolean(),
   hasRequested: z.boolean(),
 });

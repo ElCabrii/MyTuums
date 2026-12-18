@@ -1,5 +1,6 @@
 import type { Context } from "../../context.js";
 import type { getProfileByUsername, listFollowers, listFollowRequests } from "../../users.js";
+import { wirePublicUser } from "../user-card.js";
 
 /** The caller's own account: every session-user field named, its dates as ISO text. */
 type SessionUser = NonNullable<Context["session"]>["user"];
@@ -41,15 +42,7 @@ type FollowRequestUser = Awaited<ReturnType<typeof listFollowRequests>>["items"]
 /** One profile, every public projection field named, its dates as ISO text. */
 export function wireProfile(profile: Profile) {
   return {
-    id: profile.id,
-    name: profile.name,
-    username: profile.username,
-    displayUsername: profile.displayUsername,
-    image: profile.image,
-    bio: profile.bio,
-    bannerImage: profile.bannerImage,
-    createdAt: profile.createdAt.toISOString(),
-    isPrivate: profile.isPrivate,
+    ...wirePublicUser(profile),
     followerCount: profile.followerCount,
     followingCount: profile.followingCount,
     viewerIsFollowing: profile.viewerIsFollowing,
@@ -61,15 +54,7 @@ export function wireProfile(profile: Profile) {
 
 export function wireFollowListUser(item: FollowListUser) {
   return {
-    id: item.id,
-    name: item.name,
-    username: item.username,
-    displayUsername: item.displayUsername,
-    image: item.image,
-    bio: item.bio,
-    bannerImage: item.bannerImage,
-    createdAt: item.createdAt.toISOString(),
-    isPrivate: item.isPrivate,
+    ...wirePublicUser(item),
     followedAt: item.followedAt.toISOString(),
     viewerIsFollowing: item.viewerIsFollowing,
     hasRequested: item.hasRequested,
@@ -78,15 +63,7 @@ export function wireFollowListUser(item: FollowListUser) {
 
 export function wireFollowRequestUser(item: FollowRequestUser) {
   return {
-    id: item.id,
-    name: item.name,
-    username: item.username,
-    displayUsername: item.displayUsername,
-    image: item.image,
-    bio: item.bio,
-    bannerImage: item.bannerImage,
-    createdAt: item.createdAt.toISOString(),
-    isPrivate: item.isPrivate,
+    ...wirePublicUser(item),
     requestedAt: item.requestedAt.toISOString(),
     viewerIsFollowing: item.viewerIsFollowing,
     hasRequested: item.hasRequested,
