@@ -43,6 +43,9 @@ gates and the operator fallback are in
 - `Verify` runs `pnpm verify:ci` (`pnpm verify` minus the Postgres suites, which
   the `Postgres suites` job owns), including Worker artifact and native
   Workflow checks. Builds precede lint/typecheck because Vite generates sources.
+- `bash scripts/generate-native-clients.sh` (Swift, Kotlin and Rust compile and smoke
+  against `packages/api/openapi.json`) needs Docker and network, so CI does not run
+  it: run it before any release PR that changes `packages/api/openapi.json`.
 - Branch filters select the two workflows. Do not replace these filters with
   skipped jobs sharing the required check names: a newer skipped result on the
   same commit would supersede a successful deployment check.
