@@ -121,7 +121,7 @@
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "hono": "4.13.24",
+    "hono": "5.0.1",
     "undici": "^7.30.5",
     "zod": "catalog:"
   },
