@@ -3,7 +3,7 @@
 ## Responsibility
 
 Two verification workflows and one deployment path. `workflows/ci-fast.yml`
-(`Fast checks` and `Postgres suites`, `pnpm verify:fast` and the Postgres suites)
+(`Fast checks`, `Postgres suites`, `Native clients`, and `API compatibility`)
 runs on `release/**` pushes and PRs targeting non-`main` branches;
 `workflows/ci.yml` (`Verify`, `E2E tests`, `Docker image builds`, `Postgres suites`)
 runs on PRs targeting `main` and pushes to `main`. After the target's checks pass, a
@@ -43,15 +43,20 @@ gates and the operator fallback are in
 - `Verify` runs `pnpm verify:ci` (`pnpm verify` minus the Postgres suites, which
   the `Postgres suites` job owns), including Worker artifact and native
   Workflow checks. Builds precede lint/typecheck because Vite generates sources.
-- `bash scripts/generate-native-clients.sh` (Swift, Kotlin and Rust compile and smoke
-  against `packages/api/openapi.json`) needs Docker and network, so CI does not run
-  it: run it before any release PR that changes `packages/api/openapi.json`.
+- `Native clients` runs `bash scripts/generate-native-clients.sh` (Swift, Kotlin
+  and Rust generation, compilation and smoke tests) only when the spec, native
+  transform, generator/test scripts or smoke sources change. It cleans old and
+  generated clients on the shared runner.
+- `API compatibility` compares the PR's spec with its base using oasdiff and
+  reports breaking changes. Errors fail unless the PR has `api-breaking`;
+  adding or removing a label reruns branch CI. Labeling is an explicit exception,
+  not a substitute for reviewing the impact on installed clients.
 - Branch filters select the two workflows. Do not replace these filters with
   skipped jobs sharing the required check names: a newer skipped result on the
   same commit would supersede a successful deployment check.
 - `E2E tests` builds the SPA before starting its disposable Worker/Postgres/R2 stack.
   It uses synthetic Access/mail/Stream providers and never loads bucket secrets.
-- All verification jobs use the self-hosted runner, Node 24 and the frozen pnpm
+- All verification jobs use the self-hosted runner; Node jobs use Node 24 and the frozen pnpm
   lockfile; the deploy jobs use GitHub-hosted `ubuntu-latest`. Browser system
   libraries must already be installed on the self-hosted runner, and its Actions
   runner must be 2.327.1 or newer for the Node 24 action majors.

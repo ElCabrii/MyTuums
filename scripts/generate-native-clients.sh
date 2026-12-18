@@ -2,8 +2,8 @@
 # Plan 004 done-when: generate Swift, Kotlin and Rust clients from
 # packages/api/openapi.json with openapi-generator in Docker, compile each one in
 # its official image, and call it over loopback (a missing game's typed 404, and
-# an image upload's part MIME types). Linux Docker host only; not run in CI — it
-# needs Docker and network.
+# an image upload's part MIME types). Linux Docker host only; branch CI runs it
+# when native inputs change.
 #
 # Stop rule (plan 004): if a generated client cannot handle the API's uploads
 # or errors, stop and report instead of patching around it.
@@ -21,7 +21,7 @@ bash scripts/test-native-openapi.sh
 
 # Earlier runs may have left root-owned files, so clean through Docker.
 mkdir -p "$OUT"
-docker run --rm -v "$PWD/$OUT:/out" alpine:latest sh -c 'rm -rf /out/* /out/.[!.]* 2>/dev/null || true'
+docker run --rm -v "$PWD/$OUT:/out" alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc sh -c 'rm -rf /out/* /out/.[!.]*'
 native_specs=$(mktemp -d "$PWD/$OUT/.spec.XXXXXX")
 trap 'rm -rf "$native_specs"' EXIT
 # The generator runs as our UID/GID, so it can read the temporary directory.
@@ -61,7 +61,7 @@ base="http://127.0.0.1:$(<"$native_specs/port")"
 
 # Host networking lets the container reach the loopback stub, but also every
 # other host-local service and the internet (dependency fetches). Run this only
-# on a developer machine with pinned, official images and repo-owned smoke code.
+# with pinned, official images and repo-owned smoke code on a trusted host.
 smoke() { # <name> <image> <command run in the copy of scripts/native-smoke/<name>>
   echo "== $1: compiling the client and calling it ($2)"
   docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" \
