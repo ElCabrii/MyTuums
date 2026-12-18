@@ -3,19 +3,16 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { auth, appealToken, closeDb, db, webOrigin } from "../testing/runtime.js";
+import { closeDb, db } from "../testing/runtime.js";
 import {
   contextFor,
   createTestUser,
   seedPosts,
   setUserBan,
-  testEmailSender,
-  testMessageNotifier,
-  testStorage,
   truncateAll,
   type TestUser,
 } from "../testing/harness.js";
-import { createLinkFetchTransport } from "../link-card-node.js";
+import { restRequest } from "../testing/rest.js";
 import { api } from "../testing/api.js";
 import {
   clearNotifications,
@@ -26,8 +23,7 @@ import {
 } from "../notifications.js";
 import { pushStatus, subscribePush, unsubscribePush } from "../push.js";
 import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
-import type { ApiServices, Context } from "../context.js";
-import { createRestApp } from "./server.js";
+import type { ApiServices } from "../context.js";
 import {
   notificationClearResultSchema,
   notificationDeleteResultSchema,
@@ -48,35 +44,12 @@ import {
  * function the handler calls, so a dropped, added or mistyped field fails here.
  */
 
-const app = createRestApp();
-const linkTransport = createLinkFetchTransport();
-
 const PUBLIC_KEY = `B${"a".repeat(86)}`;
 const OTHER_KEY = `B${"b".repeat(86)}`;
 const endpointFor = (tag: string) => `https://fcm.googleapis.com/fcm/send/${tag}`;
 
+// The suite's own budget: the 429 test spends it and later requests must see it spent.
 let rateLimiter: RateLimiter = createRateLimiter();
-
-function services(overrides: Partial<ApiServices> = {}): ApiServices {
-  return {
-    db,
-    webOrigin,
-    appealToken,
-    rateLimiter,
-    storage: testStorage,
-    videoUploads: null,
-    videoJobs: null,
-    linkTransport,
-    emailSender: testEmailSender,
-    messageNotifier: testMessageNotifier,
-    writesBlocked: false,
-    webPushPublicKey: PUBLIC_KEY,
-    ...overrides,
-  };
-}
-
-const getSession = (headers: Headers): Promise<Context["session"]> =>
-  auth.api.getSession({ headers });
 
 type SendOptions = {
   method?: string;
@@ -93,17 +66,15 @@ async function send(
   testUser?: TestUser,
 ): Promise<Response> {
   const headers = new Headers(options.headers);
-  if (testUser) headers.set("cookie", `better-auth.session_token=${testUser.sessionCookie}`);
   const init: RequestInit = { method: options.method ?? "GET", headers };
   if (options.body !== undefined || options.raw !== undefined) {
     headers.set("content-type", "application/json");
     init.body = options.raw ?? JSON.stringify(options.body);
   }
-  return app.fetch(new Request(`https://mytuums.test${path}`, init), {
-    services: services(options.services),
-    getSession,
-    observe: () => undefined,
-    requestId: "rest-notifications-test-request-id",
+  return restRequest(path, init, testUser, {
+    rateLimiter,
+    webPushPublicKey: PUBLIC_KEY,
+    ...options.services,
   });
 }
 
