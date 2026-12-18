@@ -45,6 +45,8 @@ export default defineConfig({
       project: "./project.inlang",
       outdir: "./src/paraglide",
       emitTsDeclarations: true,
+      // Keep generated imports usable outside the Vite plugin.
+      outputStructure: "message-modules",
     }),
   ],
   resolve: {
