@@ -1,5 +1,5 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import type { Context as HonoContext } from "hono";
+import type { Context as HonoContext, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { ApiServices, Context } from "../context.js";
@@ -177,6 +177,19 @@ export function restOnError(error: Error, c: HonoContext<RestEnv>) {
   );
 }
 
+/**
+ * Hono hands `onError` only Error instances, so a thrown string would escape the
+ * app unlogged; this outer boundary answers and logs it like any other.
+ */
+const failureBoundary: MiddlewareHandler<RestEnv> = async (c, next) => {
+  try {
+    await next();
+  } catch (error) {
+    // SAFETY: restOnError reads only the class name, so a non-Error is safe here.
+    return restOnError(error as Error, c);
+  }
+};
+
 /** The search row shapes the handlers project; derived, never redeclared. */
 type SearchUser = Awaited<ReturnType<typeof searchUsers>>["items"][number];
 
@@ -336,6 +349,7 @@ export function createRestApp() {
   });
 
   app.onError(restOnError);
+  app.use("*", failureBoundary);
 
   app.use("*", requestContext(), maintenanceWrites(), csrfProtection());
 
