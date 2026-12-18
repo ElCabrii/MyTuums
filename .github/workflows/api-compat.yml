@@ -1,0 +1,39 @@
+name: API compatibility
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+concurrency:
+  group: api-compat-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: API compatibility
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Test compatibility gate
+        run: bash scripts/test-api-compat.sh
+        env:
+          TMPDIR: ${{ runner.temp }}
+      - name: Compare API contract with base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BREAKING_ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'api-breaking') }}
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          git show "$BASE:packages/api/openapi.json" > "$dir/base.json"
+          args=()
+          if [[ "$BREAKING_ALLOWED" == true ]]; then args+=(--allow-breaking); fi
+          bash scripts/check-api-compat.sh "$dir/base.json" packages/api/openapi.json "${args[@]}"
