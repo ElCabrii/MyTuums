@@ -18,9 +18,9 @@
     "@my-tuums/tsconfig": "workspace:*",
     "@playwright/test": "^1.62.1",
     "@types/node": "catalog:",
-    "drizzle-orm": "^0.45.2",
     "@typescript/native": "catalog:",
-    "miniflare": "5.20260908.0-alpha",
+    "drizzle-orm": "^0.45.2",
+    "miniflare": "5.20261208.1",
     "zod": "catalog:"
   },
   "dependencies": {

@@ -106,9 +106,9 @@
     "@typescript/native": "catalog:",
     "auth": "1.6.25",
     "drizzle-kit": "^0.31.5",
-    "miniflare": "5.20260908.0-alpha",
+    "miniflare": "5.20261208.1",
     "tsx": "^4.19.0",
-    "wrangler": "4.130.0",
+    "wrangler": "4.173.1",
     "zod": "catalog:"
   }
 }
