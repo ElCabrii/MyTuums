@@ -4,7 +4,7 @@ import { createServer as createHttpsServer } from "node:https";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { randomBytes } from "node:crypto";
-import { brotliCompressSync, gzipSync, zstdCompressSync } from "node:zlib";
+import { brotliCompressSync, constants, gzipSync, zstdCompressSync } from "node:zlib";
 import { setTimeout as delay } from "node:timers/promises";
 import { getGlobalDispatcher } from "undici";
 import { describe, expect, it } from "vitest";
@@ -45,7 +45,11 @@ describe("Node link transport on real sockets", () => {
 
   it.each([
     ["gzip", gzipSync],
-    ["br", brotliCompressSync],
+    [
+      "br",
+      (bytes: Buffer) =>
+        brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }),
+    ],
     ["zstd", zstdCompressSync],
     ["identity", (bytes: Buffer) => bytes],
   ])(
