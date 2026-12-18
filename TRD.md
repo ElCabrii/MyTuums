@@ -72,9 +72,6 @@ Enforce ownership, uniqueness and transactional invariants in
 Postgres. Cleanup obligations survive deletion of their owners.
 Apply retention rules documented in docs/product.md.
 
-D1 is no longer an application runtime. Its frozen migration
-fixtures support the historical copy and equivalence tooling.
-
 ## Auth & security
 
 Better Auth supports verified password authentication, OAuth,
@@ -177,8 +174,9 @@ service worker (caches only visited chunks).
 
 2026-12-14 — Remove the one-release asset handoff — 0.9.0 is live and the step's live-pin check would block every later production deploy — rejected: re-pinning to the 0.9.0 bundle (no further bundle swap needs it).
 
+2026-12-18 — Delete the D1 copy tool, drizzle-d1 history and D1 fixtures; retire the D1 databases — owner waived the 2027-01-05 gate (no users); the production export stays outside the repo — rejected: keeping ~70k lines of frozen tooling.
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?
-- When can historical D1 migration tooling be retired?
 - What measurable performance and availability targets apply?

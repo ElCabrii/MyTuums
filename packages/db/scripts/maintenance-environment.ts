@@ -31,22 +31,16 @@ const localStatePath = fileURLToPath(
 const targets = {
   local: {
     app: "mytuums-build-app",
-    database: "mytuums-local",
-    id: "00000000-0000-0000-0000-000000000001",
     bucket: "mytuums-local-media",
     config: localConfigPath,
   },
   preview: {
     app: "mytuums-preview-app",
-    database: "mytuums-preview",
-    id: "c8ce4268-2a4c-4175-b574-93c1c45aac92",
     bucket: "mytuums-preview-media",
     config: previewConfigPath,
   },
   production: {
     app: "mytuums-production-app",
-    database: "mytuums-production",
-    id: "e80d3f42-4fe5-41fb-90b7-32de79d25e0b",
     bucket: "mytuums-production-media",
     config: productionConfigPath,
   },

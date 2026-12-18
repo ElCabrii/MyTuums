@@ -28,11 +28,7 @@ outside Wrangler must send `cf-r2-jurisdiction: eu`; a location hint is not enou
 The archive buckets and Access ids are recorded from the retired migration
 records, not from code: re-verify them in the dashboard before relying on them.
 
-**History.** Preview and production ran on D1 until 2026-12-06. The production
-D1 export (`production-d1-2026-12-06.sql`, 58.6 MB) is kept outside the
-repository, and both D1 databases stay untouched until 2027-01-05; see
-the archived plan 003 (`git show ad05285:plans/003-postgres-switch.md`, section
-"Production switch, 2026-12-06").
+**History.** Preview and production ran on D1 until 2026-12-06. The D1 databases were retired on 2026-12-18; the production export is kept outside the repository.
 
 ## Configuration
 
@@ -289,7 +285,7 @@ database). It checks both the host and the branch id after the dot in the login
 against `packages/db/pg-environments.json`, so preview and production — which
 share a host — cannot be confused. The typed confirmation is
 `<environment> <branch id>` (for example `preview 5cvdpl88im3b`), never a
-password. This covers `db:migrate`, `db:grant`, `db:copy`,
+password. This covers `db:migrate`, `db:grant`,
 `db:promote`, `db:grant:founder`, `prune:notifications` and the
 `reconcile:media`/game pg tools.
 
