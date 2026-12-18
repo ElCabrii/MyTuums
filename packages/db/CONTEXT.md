@@ -154,7 +154,7 @@ output with `timestamptz(3)`, and text IDs throughout.
 ## Maintenance and deploy tooling
 
 - `scripts/copy.ts` (`pnpm db:copy <d1.sqlite> [--resume]`) is the
-  D1-to-Postgres copy from [plan 003](../../plans/003-postgres-switch.md). The
+  D1-to-Postgres copy from plan 003 (archived; `git show ad05285:plans/003-postgres-switch.md`). The
   source is opened read-only; the target must be freshly migrated and empty
   unless `--resume` continues from the first table that does not match. It
   prints a per-table report (duplicates the Postgres keys will refuse, NUL,

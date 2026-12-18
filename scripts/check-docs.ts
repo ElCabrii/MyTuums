@@ -60,7 +60,7 @@ const REQUIRED_DOCS = {
     "Development topology",
     "Production topology",
     "HTTP route order",
-    "oRPC context",
+    "API context",
     "Client state ownership",
     "Auth and sessions",
     "Media",

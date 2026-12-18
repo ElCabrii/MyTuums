@@ -2,40 +2,36 @@
 
 ## Responsibility
 
-The oRPC contract and the business rules behind it: every procedure the
-application Worker mounts at `/rpc`, plus the logic they are built from — keyset
-cursors, rate-limit policies, image acceptance, media authorization, the role
-hierarchy, visibility filters, moderation effects, ranked feeds, job intents,
-the Stream adapter and browser push.
+The REST API and the business rules behind it: every route the application
+Worker serves at `/api/v1`, described by `openapi.json`, plus the logic the
+routes are built from — keyset cursors, rate-limit policies, image acceptance,
+media authorization, the role hierarchy, visibility filters, moderation effects,
+ranked feeds, job intents, the Stream adapter and browser push.
 
 Source-only: Wrangler bundles it. The app Worker imports
 `@my-tuums/api/cloudflare-app`, the jobs Worker `@my-tuums/api/cloudflare-jobs`
 (no router, no auth instance), and the link-fetcher Container reuses the Node
-link transport. The web app talks to it over HTTP and imports only the
-browser-safe subpaths plus the type-only `AppRouter`.
+link transport. The web app talks to it over HTTP through the client generated
+from `openapi.json`, and imports only the browser-safe subpaths.
 
-`src/router.ts` is a plain object: four groups — `post`, `message`,
-`moderation`, `video`.
-`pnpm docs:check` compares that list with `docs/architecture.md`. The
-notifications inbox, browser push, the public game directory, the search
-endpoints and the account/users/follows surface are REST, not router groups.
-The post surface is also served over REST (`src/rest/posts/`: `contract.ts`,
-`routes.ts`, `wire.ts`) until the web cutover retires `src/routers/posts.ts`; both
-transports share `post-input.ts` (input rules) and `post-service.ts`
-(create/delete), so a rule has one definition. The video lifecycle is served the
-same way (`src/rest/videos/`: begin `POST /api/v1/videos`, `GET`/`DELETE
-/api/v1/videos/{videoId}`, `POST .../finish`, `GET /api/v1/me/pending-videos`)
-and the web uses it; the `video` router stays for tabs opened before the release
-until `/rpc` is removed. Both call `videoAction`, so the refusals and the `VIDEO_UPLOAD_LIMIT` code have one definition.
+**REST is the contract.** Routes live in `src/rest/<area>/` (`contract.ts` for
+schema and route, `routes.ts` for the handler, `wire.ts` for the row-to-wire
+mapping); `src/rest/contract.ts` and `src/rest/server.ts` assemble them, and
+`pnpm openapi:check` keeps `openapi.json` in step. Handlers call service modules
+(`post-service.ts`, `message-service.ts`, `videoAction`, …) with shared input
+rules (`post-input.ts`, `message-input.ts`, `moderation-inputs.ts`), so a rule
+has one definition. Areas: posts and feeds, videos, messages and groups,
+moderation (twenty routes; `POST /api/v1/appeals` is the signed-out write),
+notifications, push, games, search, and account/users/follows.
+`/events/messages` (the MessageHub stream) is not part of the API.
 
-Messages and groups follow the same split (`src/rest/messages/`, `message-input.ts`,
-`message-service.ts`): oRPC `message.*` and REST `/api/v1` call one send, with its
-courtesy checks and media staging, and one set of after-commit event publishers.
-`/events/messages` (the MessageHub stream) is unchanged.
-
-Moderation and appeals are served the same way (`src/rest/moderation/`: twenty routes; the inputs live in
-`moderation-inputs.ts`, shared with `src/routers/moderation*.ts`, and
-`POST /api/v1/appeals` is the signed-out write).
+**The `/rpc` bridge (temporary, plan 005).** `src/router.ts` still mounts an
+oRPC `appRouter` for tabs opened on the pre-REST bundle: four groups (`post`,
+`message`, `moderation`, `video`) over the same services, plus six legacy
+entries. Do not add to it. Remove it with `src/routers/` and the `/rpc` mount no
+earlier than 2026-12-28 ([advisor plan 005](../../advisor-plans/005-retire-the-rpc-bridge.md)).
+`pnpm docs:check` compares the router's top-level keys with
+`docs/architecture.md`.
 
 ## Runtime model
 
@@ -67,75 +63,77 @@ Moderation and appeals are served the same way (`src/rest/moderation/`: twenty r
 
 ## Start here
 
-| File                         | Why                                                                                                                                     |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/router.ts`              | The groups and which file owns each.                                                                                                    |
-| `src/procedures.ts`          | The gates (`baseProcedure`, `publicReadProcedure`, `protectedProcedure`, role variants) and the rate-limit middleware.                  |
-| `src/context.ts`             | What every handler is handed.                                                                                                           |
-| `src/pagination.ts`          | The keyset skeleton every paginated list is built from.                                                                                 |
-| `src/visibility.ts`          | The one filter that keeps banned, blocked and private content from leaking.                                                             |
-| `src/notification-writer.ts` | `notificationInsert`, the conditional mint point inside the cause's batch; reads, retention and pruning live in `src/notifications.ts`. |
-| `src/moderation-actions.ts`  | Moderation wrappers and email builders; `moderation-post`, `moderation-user` and `appeal-review` own the guarded batches.               |
-| `src/appeal-intake.ts`       | The appeal intake lifecycle: the two sources, the budgets, the gates, the replay policy.                                                |
-| `src/profile-media.ts`       | The avatar/banner lifecycle: replace, remove, locked swap, cleanup.                                                                     |
-| `src/cloudflare-app.ts`      | Exactly what the application Worker imports (router, context, signer, R2 storage, Stream, media authorizers, public heads).             |
+| File                                 | Why                                                                                                                                          |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/rest/server.ts`                 | The REST app: every route's gates, rate-limit policy and handler, in registration order.                                                     |
+| `src/rest/middleware.ts`             | The REST gates (session, consent, onboarding, role, rate limit, CSRF) as Hono middleware.                                                    |
+| `src/router.ts`, `src/procedures.ts` | The `/rpc` bridge only (temporary, plan 005): its groups and its oRPC gates. Frozen; do not extend.                                          |
+| `src/context.ts`                     | What every handler is handed.                                                                                                                |
+| `src/pagination.ts`                  | The keyset skeleton every paginated list is built from.                                                                                      |
+| `src/visibility.ts`                  | The one filter that keeps banned, blocked and private content from leaking.                                                                  |
+| `src/notification-writer.ts`         | `notificationInsert`, the conditional mint point inside the cause's batch; reads, retention and pruning live in `src/notifications.ts`.      |
+| `src/moderation-actions.ts`          | Moderation wrappers and email builders; `moderation-post`, `moderation-user` and `appeal-review` own the guarded batches.                    |
+| `src/appeal-intake.ts`               | The appeal intake lifecycle: the two sources, the budgets, the gates, the replay policy.                                                     |
+| `src/profile-media.ts`               | The avatar/banner lifecycle: replace, remove, locked swap, cleanup.                                                                          |
+| `src/cloudflare-app.ts`              | Exactly what the application Worker imports (REST app, bridge router, context, signer, R2 storage, Stream, media authorizers, public heads). |
 
 ## Change map
 
-| Intent                                                        | Primary                                                                                                                                                                | Also touch                                                                                                                                                                                    |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Add a procedure                                               | its group's file: `posts.ts` (+ `post-*.ts`), `users.ts`, `messages.ts` (+ `message-*.ts`), `moderation*.ts`, `videos.ts`                                              | `src/router.ts` only for a new group; an `.int.test.ts`; `router.int.test.ts` pins which procedures are reachable without a session                                                           |
-| Add a REST route                                              | `src/rest/contract.ts` (schema + route) and `src/rest/server.ts` (handler)                                                                                             | an `.int.test.ts` in `src/rest/`; the service module the handler calls; `pnpm openapi:check`                                                                                                  |
-| Add a paginated list                                          | `src/pagination.ts` (`keysetPage`) at the call site                                                                                                                    | a matching index in `packages/db/src/schema/app.ts`                                                                                                                                           |
-| Change a rate limit                                           | `src/rate-limit.ts` (`RATE_LIMITS`)                                                                                                                                    | `src/rate-limit.test.ts`; `docs/security.md` lists the tiers                                                                                                                                  |
-| Change the public profile shape                               | `src/users.ts` (`publicUserColumns`)                                                                                                                                   | `src/users.int.test.ts` pins the invariant first                                                                                                                                              |
-| Add or change a badge                                         | `src/badges.ts` (the catalog — one definition, server and browser)                                                                                                     | `src/badges.test.ts`; the `user_badge` check constraint and the family's stamping site (`post.like`, `followUser`, the auth create hook) keep in step                                         |
-| Add a moderation action                                       | `src/moderation-actions.ts` (the effect) and `src/moderation.ts` (the procedure)                                                                                       | `src/constants.ts` (action code), `docs/product.md` glossary                                                                                                                                  |
-| Change the queue or a case view                               | `src/moderation-queue.ts`                                                                                                                                              | `src/moderation-inputs.ts` if the input shape moves                                                                                                                                           |
-| Change an appeal's intake / review / preview                  | `src/appeal-intake.ts` + `src/appeal-token.ts` / `src/appeal-review.ts` / `src/moderation-appeals.ts`                                                                  | `src/appeal-intake.int.test.ts`; `docs/security.md` — intake is the one anonymous mutation                                                                                                    |
-| Change how a user or game is matched by text                  | `src/search.ts` (`matchesUserQuery`, `userQueryRank`), `src/search-text.ts`, `src/games.ts` (`matchesGameQuery`)                                                       | all three search surfaces share matching; regenerate folding with `generate:search-folding` / `generate:case-folding` and keep both licenses                                                  |
-| Change the IGDB wire rules                                    | `src/igdb.ts` (the client — transport, retry, pacing)                                                                                                                  | `src/igdb.test.ts`; the IGDB_* constants in `src/constants.ts`                                                                                                                                |
-| Change the catalog sync, or add one game (`pnpm games:add`)   | `src/games-sync.ts` (`addGameToCatalog`), `src/game-catalog.ts`, `scripts/add-game.ts`                                                                                 | `src/games-sync.int.test.ts`; `apps/server/src/games-sync.ts`; `docs/operations.md` Maintenance                                                                                               |
-| Change a game read or its translations                        | `src/games.ts`, `src/game-translations.ts`                                                                                                                             | `src/games.int.test.ts`; a new sort needs its cursor-mirroring index; `src/games-hashtag.ts` owns the sticky hashtag keys                                                                     |
-| Change the crawler head of a post or game page                | `src/public-post-head.ts`, `src/public-game-head.ts`                                                                                                                   | `apps/server/src/public-heads.ts` consumes them; they mirror the web app's title/description bounds                                                                                           |
-| Change profile-image / post-attachment upload rules           | `src/image.ts`, `src/post-image.ts`, `src/constants.ts` (`IMAGE_LIMITS`, `POST_ATTACHMENT_*`)                                                                          | `src/image.test.ts`; `src/dimensions.ts` for a new format; `src/posts.int.test.ts`                                                                                                            |
-| Change the profile / post-attachment lifecycle                | `src/profile-media.ts` / `src/post-media.ts`, `src/post-media-upload.ts`, `src/post-publication.ts`                                                                    | their `.int.test.ts`; `src/reconcile-media.ts`; `scripts/reconcile-media.ts`                                                                                                                  |
-| Change a media authorizer                                     | `canViewPostMedia` (`post-media.ts`), `canViewMessageMedia` (`message-media.ts`), `canViewProfileMedia`, `canViewGameCoverMedia`, `canViewLinkCardMedia`               | `src/cloudflare-app.ts` exports them to the Worker; `apps/server/worker/CONTEXT.md` for delivery and caching                                                                                  |
-| Change the ranked feeds                                       | `src/feed-rank.ts` (sourcing, `scorePost`, snapshots, suggestions)                                                                                                     | `src/posts.ts` (the ranked `post.list` branch, hydration); `src/cursor.ts`; `src/constants.ts` (`FEED_RANK_*`); `feed-rank.test.ts`, `feed-rank.int.test.ts`, `feed-continuation.int.test.ts` |
-| Change follow, block or unblock                               | `src/follow-lifecycle.ts`, `src/users.ts`, `src/moderation.ts`                                                                                                         | `src/follow-lifecycle.int.test.ts`                                                                                                                                                            |
-| Change when an event notifies                                 | the cause's own file (`posts.ts`, `post-reactions.ts`, `follow-lifecycle.ts`, moderation statement builders)                                                           | `notificationInsert` inside the cause's batch; `docs/product.md` Notifications; a new type also needs the SQL CHECK in `packages/db/src/schema/app.ts`                                        |
-| Change the inbox (list, badge, retention)                     | `src/notifications.ts`, `src/notification-visibility.ts`, `src/notification-retention.ts`                                                                              | `src/notifications.int.test.ts`; `scripts/prune-notifications.ts`                                                                                                                             |
-| Change browser push                                           | `src/push.ts` (service), `src/web-push.ts` (endpoint allowlist, VAPID), `src/push-delivery.ts` (leased sender), `src/rest/contract.ts` + `src/rest/server.ts` (routes) | `src/push.int.test.ts`, `src/web-push.test.ts`, `src/rest/rest-notifications.int.test.ts`; `apps/jobs` runs the sender; [docs/browser-notifications.md](../../docs/browser-notifications.md)  |
-| Change messages (direct, groups, media, reports, live events) | `src/messages.ts`, `src/message-groups.ts`, `src/message-media.ts`, `src/message-report.ts`, `src/message-events.ts`                                                   | the `.int.test.ts` beside each; `apps/server/worker/message-hub.ts` for the stream; migration tests when a conversation table changes                                                         |
-| Change video upload, processing or playback                   | `src/video-uploads.ts`, `src/video-lifecycle.ts`, `src/stream*.ts`, `src/video-media.ts`, `src/videos.ts`                                                              | `apps/jobs` owns the Workflow; [docs/videos.md](../../docs/videos.md)                                                                                                                         |
-| Change job dispatch or monitoring                             | `src/jobs.ts`                                                                                                                                                          | `apps/jobs/CONTEXT.md`; `src/cloudflare-jobs.ts` if the jobs Worker needs a new export                                                                                                        |
-| Change link-card fetching or purging                          | `src/link-card-http.ts` (wire guard), `src/link-card.ts` (cache, purge), `src/link-card-node.ts` (Container transport)                                                 | `src/link-card-http.test.ts`, `link-card.int.test.ts`; `apps/link-fetcher/CONTEXT.md`                                                                                                         |
-| Change media URLs or variants                                 | `src/constants.ts` (`MEDIA_VARIANT_WIDTHS`, `mediaVariantKey`), `src/r2-storage.ts`                                                                                    | `apps/server/worker/media.ts` (Cloudflare Images generates the variants), `src/reconcile-media.ts`, the web app's `srcset` builders                                                           |
-| Add a shared constant for the web app                         | `src/constants.ts`                                                                                                                                                     | must stay free of `@my-tuums/db`                                                                                                                                                              |
-| Change an account rule                                        | `../auth/src/rules.ts`                                                                                                                                                 | not `src/constants.ts` — see the invariant below                                                                                                                                              |
+| Intent                                                        | Primary                                                                                                                                                                | Also touch                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add a REST route                                              | `src/rest/contract.ts` (schema + route) and `src/rest/server.ts` (handler); area routes in `src/rest/<area>/`                                                          | an `.int.test.ts` in `src/rest/`; the service module the handler calls (`posts.ts`, `users.ts`, `messages.ts`, `moderation*.ts`, `videos.ts`); `pnpm openapi:check`; `src/rest/rest-gates.int.test.ts` pins which routes are reachable without a session |
+| Add a paginated list                                          | `src/pagination.ts` (`keysetPage`) at the call site                                                                                                                    | a matching index in `packages/db/src/schema/app.ts`                                                                                                                                                                                                      |
+| Change a rate limit                                           | `src/rate-limit.ts` (`RATE_LIMITS`)                                                                                                                                    | `src/rate-limit.test.ts`; `docs/security.md` lists the tiers                                                                                                                                                                                             |
+| Change the public profile shape                               | `src/users.ts` (`publicUserColumns`)                                                                                                                                   | `src/users.int.test.ts` pins the invariant first                                                                                                                                                                                                         |
+| Add or change a badge                                         | `src/badges.ts` (the catalog — one definition, server and browser)                                                                                                     | `src/badges.test.ts`; the `user_badge` check constraint and the family's stamping site (`post.like`, `followUser`, the auth create hook) keep in step                                                                                                    |
+| Add a moderation action                                       | `src/moderation-actions.ts` (the effect), `src/moderation.ts` (the service) and `src/rest/moderation/` (the route)                                                     | `src/constants.ts` (action code), `docs/product.md` glossary                                                                                                                                                                                             |
+| Change the queue or a case view                               | `src/moderation-queue.ts`                                                                                                                                              | `src/moderation-inputs.ts` if the input shape moves                                                                                                                                                                                                      |
+| Change an appeal's intake / review / preview                  | `src/appeal-intake.ts` + `src/appeal-token.ts` / `src/appeal-review.ts` / `src/moderation-appeals.ts`                                                                  | `src/appeal-intake.int.test.ts`; `docs/security.md` — intake is the one anonymous mutation                                                                                                                                                               |
+| Change how a user or game is matched by text                  | `src/search.ts` (`matchesUserQuery`, `userQueryRank`), `src/search-text.ts`, `src/games.ts` (`matchesGameQuery`)                                                       | all three search surfaces share matching; regenerate folding with `generate:search-folding` / `generate:case-folding` and keep both licenses                                                                                                             |
+| Change the IGDB wire rules                                    | `src/igdb.ts` (the client — transport, retry, pacing)                                                                                                                  | `src/igdb.test.ts`; the IGDB_* constants in `src/constants.ts`                                                                                                                                                                                           |
+| Change the catalog sync, or add one game (`pnpm games:add`)   | `src/games-sync.ts` (`addGameToCatalog`), `src/game-catalog.ts`, `scripts/add-game.ts`                                                                                 | `src/games-sync.int.test.ts`; `apps/server/src/games-sync.ts`; `docs/operations.md` Maintenance                                                                                                                                                          |
+| Change a game read or its translations                        | `src/games.ts`, `src/game-translations.ts`                                                                                                                             | `src/games.int.test.ts`; a new sort needs its cursor-mirroring index; `src/games-hashtag.ts` owns the sticky hashtag keys                                                                                                                                |
+| Change the crawler head of a post or game page                | `src/public-post-head.ts`, `src/public-game-head.ts`                                                                                                                   | `apps/server/src/public-heads.ts` consumes them; they mirror the web app's title/description bounds                                                                                                                                                      |
+| Change profile-image / post-attachment upload rules           | `src/image.ts`, `src/post-image.ts`, `src/constants.ts` (`IMAGE_LIMITS`, `POST_ATTACHMENT_*`)                                                                          | `src/image.test.ts`; `src/dimensions.ts` for a new format; `src/posts.int.test.ts`                                                                                                                                                                       |
+| Change the profile / post-attachment lifecycle                | `src/profile-media.ts` / `src/post-media.ts`, `src/post-media-upload.ts`, `src/post-publication.ts`                                                                    | their `.int.test.ts`; `src/reconcile-media.ts`; `scripts/reconcile-media.ts`                                                                                                                                                                             |
+| Change a media authorizer                                     | `canViewPostMedia` (`post-media.ts`), `canViewMessageMedia` (`message-media.ts`), `canViewProfileMedia`, `canViewGameCoverMedia`, `canViewLinkCardMedia`               | `src/cloudflare-app.ts` exports them to the Worker; `apps/server/worker/CONTEXT.md` for delivery and caching                                                                                                                                             |
+| Change the ranked feeds                                       | `src/feed-rank.ts` (sourcing, `scorePost`, snapshots, suggestions)                                                                                                     | `src/posts.ts` (the ranked `post.list` branch, hydration); `src/cursor.ts`; `src/constants.ts` (`FEED_RANK_*`); `feed-rank.test.ts`, `feed-rank.int.test.ts`, `feed-continuation.int.test.ts`                                                            |
+| Change follow, block or unblock                               | `src/follow-lifecycle.ts`, `src/users.ts`, `src/moderation.ts`                                                                                                         | `src/follow-lifecycle.int.test.ts`                                                                                                                                                                                                                       |
+| Change when an event notifies                                 | the cause's own file (`posts.ts`, `post-reactions.ts`, `follow-lifecycle.ts`, moderation statement builders)                                                           | `notificationInsert` inside the cause's batch; `docs/product.md` Notifications; a new type also needs the SQL CHECK in `packages/db/src/schema/app.ts`                                                                                                   |
+| Change the inbox (list, badge, retention)                     | `src/notifications.ts`, `src/notification-visibility.ts`, `src/notification-retention.ts`                                                                              | `src/notifications.int.test.ts`; `scripts/prune-notifications.ts`                                                                                                                                                                                        |
+| Change browser push                                           | `src/push.ts` (service), `src/web-push.ts` (endpoint allowlist, VAPID), `src/push-delivery.ts` (leased sender), `src/rest/contract.ts` + `src/rest/server.ts` (routes) | `src/push.int.test.ts`, `src/web-push.test.ts`, `src/rest/rest-notifications.int.test.ts`; `apps/jobs` runs the sender; [docs/browser-notifications.md](../../docs/browser-notifications.md)                                                             |
+| Change messages (direct, groups, media, reports, live events) | `src/messages.ts`, `src/message-groups.ts`, `src/message-media.ts`, `src/message-report.ts`, `src/message-events.ts`                                                   | the `.int.test.ts` beside each; `apps/server/worker/message-hub.ts` for the stream; migration tests when a conversation table changes                                                                                                                    |
+| Change video upload, processing or playback                   | `src/video-uploads.ts`, `src/video-lifecycle.ts`, `src/stream*.ts`, `src/video-media.ts`, `src/videos.ts`                                                              | `apps/jobs` owns the Workflow; [docs/videos.md](../../docs/videos.md)                                                                                                                                                                                    |
+| Change job dispatch or monitoring                             | `src/jobs.ts`                                                                                                                                                          | `apps/jobs/CONTEXT.md`; `src/cloudflare-jobs.ts` if the jobs Worker needs a new export                                                                                                                                                                   |
+| Change link-card fetching or purging                          | `src/link-card-http.ts` (wire guard), `src/link-card.ts` (cache, purge), `src/link-card-node.ts` (Container transport)                                                 | `src/link-card-http.test.ts`, `link-card.int.test.ts`; `apps/link-fetcher/CONTEXT.md`                                                                                                                                                                    |
+| Change media URLs or variants                                 | `src/constants.ts` (`MEDIA_VARIANT_WIDTHS`, `mediaVariantKey`), `src/r2-storage.ts`                                                                                    | `apps/server/worker/media.ts` (Cloudflare Images generates the variants), `src/reconcile-media.ts`, the web app's `srcset` builders                                                                                                                      |
+| Add a shared constant for the web app                         | `src/constants.ts`                                                                                                                                                     | must stay free of `@my-tuums/db`                                                                                                                                                                                                                         |
+| Change an account rule                                        | `../auth/src/rules.ts`                                                                                                                                                 | not `src/constants.ts` — see the invariant below                                                                                                                                                                                                         |
 
 ## Invariants
 
 ### Gates and limits
 
-- **`baseProcedure` has exactly one consumer.** `moderation.appealOpen` is
-  capability-gated (an HMAC token), not session-gated, because a banned user cannot
-  sign in to appeal. Session-optional reads use `publicReadProcedure`:
-  `post.thread`, the reply modes of `post.list` and `post.linkCard`. The public
-  game directory reads live on REST (`/api/v1/games`), outside this router.
-  `router.int.test.ts` pins the sessionless inventory, and
-  `src/rest/rest-moderation.int.test.ts` pins the REST one (only `POST
-/api/v1/appeals`). Anything else on either base is a bug. `moderation.appealPreview` is built from
-  `protectedProcedure` on purpose: a post removal suspends nobody, and requiring
-  the session lets attachments return through the ordinary `/media` route.
-- **`protectedProcedure` carries the legal-consent and onboarding gates**
-  (FORBIDDEN, not UNAUTHORIZED), and `publicReadProcedure` repeats both for a
-  signed-in caller. OAuth and passkey sign-ups can reach the API with neither
-  consent, handle nor date of birth, and the client dialogs are courtesies. The
-  readers are `hasCurrentLegalConsent` and `hasCompletedOnboarding` in
-  `@my-tuums/auth/rules`. Accepting, the `/welcome` claim, signing out and the
-  legal documents run outside oRPC, which is what keeps the gates from locking
-  out the people they are asking.
+- **Exactly one REST route is reachable without a session and is not a public
+  read: `POST /api/v1/appeals`.** It is capability-gated (an HMAC token), not
+  session-gated, because a banned user cannot sign in to appeal. Session-optional
+  reads (`publicReadGates`) are the post thread, the reply modes of the post
+  list, the link card and the public game directory. `src/rest/rest-gates.int.test.ts`
+  and `src/rest/rest-moderation.int.test.ts` pin the inventory; anything else
+  without a session is a bug. The appeal preview requires the session on
+  purpose: a post removal suspends nobody, and the session lets attachments
+  return through the ordinary `/media` route. The `/rpc` bridge mirrors this
+  with `baseProcedure` (one consumer, `moderation.appealOpen`) and
+  `publicReadProcedure`; `router.int.test.ts` pins that inventory.
+- **The REST gates carry the legal-consent and onboarding gates**
+  (`requireLegalConsent`, `requireOnboarding`; FORBIDDEN, not UNAUTHORIZED), and
+  `publicReadGates` repeats both for a signed-in caller. OAuth and passkey
+  sign-ups can reach the API with neither consent, handle nor date of birth, and
+  the client dialogs are courtesies. The readers are `hasCurrentLegalConsent` and
+  `hasCompletedOnboarding` in `@my-tuums/auth/rules`. Accepting, the `/welcome`
+  claim, signing out and the legal documents run outside the API (through the
+  auth client), which is what keeps the gates from locking out the people they
+  are asking. The bridge's `protectedProcedure` applies the same gates.
 - **Rate limiting is not uniformly per-user.** `rateLimit` keys `<policy>:user:<id>`;
   `publicRateLimit` keys the user or the validated client IP
   (`@my-tuums/auth/client-ip`, never `X-Forwarded-For`); `rateLimitCapability`
@@ -152,7 +150,7 @@ Moderation and appeals are served the same way (`src/rest/moderation/`: twenty r
   suspended stub, which `getProfileByUsername` redacts before it crosses the API.
 - **Signed appeal tokens have a 4 KiB input ceiling and a canonical
   signature.** Reject oversized or malformed base64url before decoding or hashing, so
-  the anonymous procedure cannot turn attacker-controlled strings into unbounded
+  the anonymous route cannot turn attacker-controlled strings into unbounded
   work. Signing is async Web Crypto HMAC in `src/appeal-token.ts`; the entrypoint
   passes its explicit secret, and there is no environment lookup or fallback.
 - **Appeal intake lives in `src/appeal-intake.ts`, and only there.** The email
@@ -185,7 +183,7 @@ Moderation and appeals are served the same way (`src/rest/moderation/`: twenty r
   `userModerationStatements`' target predicate (database clock, below staff
   only), so a refusal writes nothing and concurrent requests cannot slip past a
   pre-read. An expired expiry never blocks; the permanent-ban refusal is separate.
-- **`src/moderation-inputs.ts` is a leaf.** The moderation router files never
+- **`src/moderation-inputs.ts` is a leaf.** The moderation route and bridge router files never
   import each other; a cycle fails at module evaluation.
 
 ### Posts, feeds and notifications
@@ -273,7 +271,7 @@ Moderation and appeals are served the same way (`src/rest/moderation/`: twenty r
   pending-to-published handoff (issue #52). `cleanupMediaIntents` handles at most 50
   ready intents per pass and retains failures.
 - **The profile-media lifecycle lives in `src/profile-media.ts`.** The upload
-  procedures own nothing but a call into it: the intent, the guarded publication
+  routes own nothing but a call into it: the intent, the guarded publication
   batch, the pair-key mapping (display and original share one uuid with an `.orig`
   infix) and cleanup. Managed paths are immutable; `objectKeyFromMediaPath`
   returns `null` for provider URLs so cleanup never touches them.
@@ -347,7 +345,7 @@ Moderation and appeals are served the same way (`src/rest/moderation/`: twenty r
 ## Dependencies and boundaries
 
 - `Context.session` comes from `@my-tuums/auth`; `db` and the schema from
-  `@my-tuums/db`. `apps/server` mounts `appRouter` at `/rpc` and serves `/media`
+  `@my-tuums/db`. `apps/server` serves the REST app at `/api/v1`, mounts the bridge `appRouter` at `/rpc` and serves `/media`
   through `createWorkerMediaResolver`, composing the `canView*Media` authorizers.
 - `apps/server/worker/media.ts` owns on-demand image variants through Cloudflare
   Images; the widths and key shapes live in `src/constants.ts` so the browser's
@@ -362,13 +360,13 @@ Moderation and appeals are served the same way (`src/rest/moderation/`: twenty r
 
 ## Verification
 
-| Command                                                                       | Covers                                                             |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `pnpm --filter @my-tuums/api test:unit`                                       | pure logic; must pass with no database                             |
-| `pnpm db:test:setup` then `pnpm --filter @my-tuums/api test:integration`      | real procedures and auth over an ephemeral local Postgres database |
-| `pnpm --filter @my-tuums/api lint` / `typecheck`                              | this package alone                                                 |
-| `pnpm --filter @my-tuums/api reconcile:media`                                 | reap objects no row points at (local by default)                   |
-| `pnpm --filter @my-tuums/api prune:notifications --apply --retention-days=90` | delete notifications past the shared horizon (moderation exempt)   |
+| Command                                                                       | Covers                                                                        |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `pnpm --filter @my-tuums/api test:unit`                                       | pure logic; must pass with no database                                        |
+| `pnpm db:test:setup` then `pnpm --filter @my-tuums/api test:integration`      | real services, REST routes and auth over an ephemeral local Postgres database |
+| `pnpm --filter @my-tuums/api lint` / `typecheck`                              | this package alone                                                            |
+| `pnpm --filter @my-tuums/api reconcile:media`                                 | reap objects no row points at (local by default)                              |
+| `pnpm --filter @my-tuums/api prune:notifications --apply --retention-days=90` | delete notifications past the shared horizon (moderation exempt)              |
 
 Suites split by filename: `*.test.ts` is unit (no I/O), `*.int.test.ts` is
 integration. Each integration file gets its own ephemeral `_test` Postgres
@@ -398,5 +396,5 @@ under test in `src/auth.int.test.ts`, which uses the production instance through
 
 - [docs/architecture.md](../../docs/architecture.md) — context, media, moderation and ranking flows.
 - [docs/security.md](../../docs/security.md) — the anonymous surface, rate-limit keys, privacy projection.
-- [docs/product.md](../../docs/product.md) — the vocabulary these procedures implement.
+- [docs/product.md](../../docs/product.md) — the vocabulary these routes implement.
 - [docs/browser-notifications.md](../../docs/browser-notifications.md) — browser push configuration and delivery semantics.

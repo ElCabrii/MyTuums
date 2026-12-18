@@ -143,8 +143,9 @@ Each of these is a deliberate, non-default setting. The inline comment in
   legal consent dialog records them. The rule is wired to `create.before`
   alone: `lastLoginMethod({ storeInDatabase: true })` updates the row it just
   created from inside the same sign-up request, and that update carries no
-  consent fields. Enforcement for every other path is the oRPC gate on
-  `protectedProcedure` in `packages/api`, which refuses an account whose
+  consent fields. Enforcement for every other path is the REST gate
+  `requireLegalConsent` in `packages/api/src/rest/middleware.ts` (and the `/rpc`
+  bridge's `protectedProcedure`), which refuses an account whose
   record is absent or stale; both read `hasCurrentLegalConsent` from
   `src/rules.ts`.
 - **OAuth credentials are all-or-nothing per provider.** A half-set pair must

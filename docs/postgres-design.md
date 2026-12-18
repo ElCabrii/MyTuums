@@ -1,6 +1,6 @@
 # Postgres table design
 
-The table design for [plan 002](../plans/002-postgres-code.md), now built and live
+The table design for plan 002 (archived; `git show ad05285:plans/002-postgres-code.md`), now built and live
 since 2026-12-06 (plan 003). This page stays as the design record — the measured
 connection numbers in [Connections](#connections) are why Hyperdrive is not used.
 The current how-to lives in `packages/db/CONTEXT.md`.

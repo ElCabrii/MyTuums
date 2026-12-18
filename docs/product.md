@@ -234,7 +234,7 @@ menu; the navigation bar has no standalone theme button.
   the feed drops the pinned id and builds a fresh snapshot, once, without
   asking the viewer to Refresh (a snapshot that refuses while fresh renders
   the recovery card instead, so a bad state can never loop silent rebuilds).
-  The chronological RPC still exists underneath for the
+  The chronological API list still exists underneath for the
   surfaces that never ranked — profiles, bookmarks, post search, replies —
   but the web offers no chronological switch on the home or Discover feeds.
   At 2xl and up the Home page carries a right sidebar, seated halfway

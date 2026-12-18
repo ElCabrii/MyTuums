@@ -115,7 +115,7 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
   const lastReadAt = header?.lastReadAt ?? null;
 
   // A video attachment the workflow is still processing keeps the thread
-  // polling until its state turns terminal: D1 is the source of truth, the
+  // polling until its state turns terminal: Postgres is the source of truth, the
   // SSE push tells this client about OTHER events, and the refetch is what
   // flips the processing bubble into the player (a missed poll loses
   // nothing — the next one, or a focus refetch, lands the same state).
