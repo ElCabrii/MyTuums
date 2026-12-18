@@ -117,6 +117,8 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
+2026-12-18 — Upgrade the isolated link fetcher's Undici to 8.14.1, use its matching fetch and disable HTTP/2 — Node 24's bundled v7 fetch cannot use a v8 dispatcher and the existing HTTP/1.1 connect-time address guard remains the security boundary. Importing Undici can initialize its global dispatcher; the fetcher passes its hardened Agent explicitly and never installs it globally — rejected: mixing v7 fetch with the v8 dispatcher or enabling HTTP/2 without equivalent connection-level proof.
+
 2026-12-18 — CI generates and compiles the native clients when the API spec changes, and blocks breaking API changes without an api-breaking label — a Swift/Kotlin break shipped unnoticed in 0.9.0 — rejected: running native generation only before releases by hand.
 
 2026-12-12 — Record existing architecture:
