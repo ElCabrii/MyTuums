@@ -20,6 +20,46 @@ permissions:
   contents: read
 
 jobs:
+  native:
+    name: Native clients
+    runs-on: self-hosted
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Remove leftovers from older native builds
+        # alpine:3.25.0
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspace" alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc sh -c 'rm -rf /workspace/clients'
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check native inputs
+        id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$(git diff --name-only "$BASE" HEAD -- packages/api/openapi.json scripts/native-openapi.jq scripts/generate-native-clients.sh scripts/test-native-openapi.sh scripts/native-smoke/)" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+        if: steps.paths.outputs.changed == 'true'
+        with:
+          runtime: node@24
+          cache: true
+          require-lockfile: true
+      - name: Generate, compile and smoke native clients
+        if: steps.paths.outputs.changed == 'true'
+        run: bash scripts/generate-native-clients.sh
+        env:
+          TMPDIR: ${{ runner.temp }}
+      - name: Remove generated clients
+        if: always()
+        # alpine:3.25.0
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspace" alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc sh -c 'rm -rf /workspace/clients'
+
   fast:
     name: Fast checks
     runs-on: self-hosted
@@ -87,7 +127,7 @@ jobs:
   deploy-preview:
     name: Deploy preview
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
-    needs: [fast, postgres]
+    needs: [fast, postgres, native]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
