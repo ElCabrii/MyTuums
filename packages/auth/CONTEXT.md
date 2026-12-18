@@ -144,8 +144,7 @@ Each of these is a deliberate, non-default setting. The inline comment in
   alone: `lastLoginMethod({ storeInDatabase: true })` updates the row it just
   created from inside the same sign-up request, and that update carries no
   consent fields. Enforcement for every other path is the REST gate
-  `requireLegalConsent` in `packages/api/src/rest/middleware.ts` (and the `/rpc`
-  bridge's `protectedProcedure`), which refuses an account whose
+  `requireLegalConsent` in `packages/api/src/rest/middleware.ts`, which refuses an account whose
   record is absent or stale; both read `hasCurrentLegalConsent` from
   `src/rules.ts`.
 - **OAuth credentials are all-or-nothing per provider.** A half-set pair must

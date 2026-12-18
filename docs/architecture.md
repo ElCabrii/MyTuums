@@ -120,13 +120,12 @@ errors, 404s, redirects and HEAD get them too).
 | 1     | `GET/HEAD /live`, `/health`    | after Access; `/live` is process liveness only, `/health` also pings Postgres                                                                                                                                                                                                        |
 | 2     | normalized `/api/auth/admin/*` | always 404                                                                                                                                                                                                                                                                           |
 | 3     | `/api/auth`                    | bounded lazy body, Better Auth admission and dispatch                                                                                                                                                                                                                                |
-| 4     | `/rpc`                         | the temporary oRPC bridge (plan 005): declared/actual byte caps, 120 s body-read deadline, large-body session gate, bounded concurrency                                                                                                                                              |
-| 5     | `/api/v1`                      | the REST API (`packages/api/src/rest/server.ts`): the Access check, request scope and response headers every API route gets, and `RPC_SMALL_BODY_BYTES` body admission (the multipart profile-image PUT, `POST /api/v1/posts`, and `POST /api/v1/messages` take the large-body path) |
-| 6     | `/media`                       | GET/HEAD, current per-key authorization                                                                                                                                                                                                                                              |
-| 7     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                                                                                                                                |
-| 8     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                                                                                                                                                                                                         |
-| 9     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                                                                                                                                                                                                              |
-| 10    | missing/fault                  | private 404/500 with content-free event                                                                                                                                                                                                                                              |
+| 4     | `/api/v1`                      | the REST API (`packages/api/src/rest/server.ts`): the Access check, request scope and response headers every API route gets, and `RPC_SMALL_BODY_BYTES` body admission (the multipart profile-image PUT, `POST /api/v1/posts`, and `POST /api/v1/messages` take the large-body path) |
+| 5     | `/media`                       | GET/HEAD, current per-key authorization                                                                                                                                                                                                                                              |
+| 6     | `/events/messages`             | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                                                                                                                                |
+| 7     | documents                      | shared signed-out allowlist, otherwise app-session page gate                                                                                                                                                                                                                         |
+| 8     | assets                         | explicit asset binding lookup; no implicit SPA fallback                                                                                                                                                                                                                              |
+| 9     | missing/fault                  | private 404/500 with content-free event                                                                                                                                                                                                                                              |
 
 Media authorization runs before I/O and again before delivery; session-store
 failure denies media. Only the page shell retains its fail-open presentation
@@ -136,12 +135,12 @@ unused request bodies are cancelled. Detailed limits and native regression
 coverage are in [Worker context](../apps/server/worker/CONTEXT.md).
 
 `/api/v1` is served only to the same-origin web app and native clients: it
-shares the bridge's Access check, request scope, response headers and
+uses the Access check, request scope, response headers and
 `RPC_SMALL_BODY_BYTES` body admission (the constant keeps its pre-REST name), and deliberately sends no CORS
 `Access-Control-Allow-*` headers. Its large-body exceptions are the multipart
 profile-image upload (`PUT /api/v1/me/images/{kind}`), multipart post creation
 (`POST /api/v1/posts`), and multipart message send (`POST /api/v1/messages`), which take the session-gated large-body admission,
-ceiling and one concurrency slot the bridge also uses. The web app
+ceiling and one concurrency slot. The web app
 reaches it through the client generated from
 `packages/api/openapi.json`, whose one mutator sends cookies and turns the
 single error body into a typed `RestApiError`.
@@ -182,35 +181,7 @@ directory) and the capability-gated `POST /api/v1/appeals`. See
 [security.md](security.md). Liveness and health are plain HTTP at `/live` and
 `/health`, not API routes.
 
-### The `/rpc` bridge (temporary, plan 005)
-
-The oRPC router at `/rpc` stays mounted only for tabs still running the
-pre-REST bundle; the release client never calls it. It runs the same services,
-auth and rate limits behind the old oRPC wire format (including multipart
-profile images), through the Worker adapter and maintenance gate. Do not add to
-it. Remove the router, `packages/api/src/routers/`, the `/rpc` mount and its
-maintenance classifications together, no earlier than 2026-12-28
-([advisor plan 005](../advisor-plans/005-retire-the-rpc-bridge.md)). Its top-level
-groups, checked by `pnpm docs:check` against `packages/api/src/router.ts`:
-
-<!-- docs:check=router-groups -->
-
-- `post` — `create`, `edit`, `delete`, `list` (feeds, replies, profile and bookmark modes), `thread`, `linkCard`, and the idempotent `like`/`unlike`, `repost`/`unrepost`, `bookmark`/`unbookmark` pairs
-- `video` — native Stream begin/status/finish/cancel and author-only pending submissions
-- `message` — direct and group private messages: `send`, `conversations`, `requests`, `thread`, `accept`, `decline`, `hide`, `markRead`, `unreadCount`, `deleteMessage`, `conversationWith`, `createGroup`, `invite`, `join`, `renameGroup`, `leaveGroup`, `removeMember`
-- `moderation` — reports, blocks, link-card purge, the queue and cases, the staff actions, the audit log, appeals
-- `me` — legacy caller's own account
-- `user` — legacy profile, images, follows and follow requests
-- `game` — legacy directory, detail and favorites
-- `search` — legacy typeahead, user and post search
-- `notification` — legacy inbox, unread count and read/delete operations
-- `push` — legacy subscription status, subscribe and unsubscribe
-
-The six `legacy` entries were restored for tabs running production bundle
-`c42a723`; only `game.list` and `game.bySlug` are signed-out reads among them.
-Bridge procedures use `protectedProcedure` (session required) and its
-moderator, staff and admin variants, or `publicReadProcedure`; only
-`moderation.appealOpen` builds directly from `baseProcedure`.
+The retired `/rpc` prefix is reserved and answers 404 rather than the SPA.
 
 ## Client state ownership — Jotai and TanStack Query
 
@@ -268,7 +239,7 @@ Legal acceptance is the one rule with a second enforcement point, because the
 hook cannot reach every account that needs it: an OAuth or passkey sign-up has
 nowhere to present a checkbox, so it creates an account before anyone can be
 asked, and accounts predating the record have the same shape. So
-the REST gates in `packages/api/src/rest/middleware.ts` (`requireLegalConsent`; the bridge's `protectedProcedure` too) refuse any caller
+the REST gates in `packages/api/src/rest/middleware.ts` (`requireLegalConsent`) refuse any caller
 whose record is absent or names a superseded version. The two enforcement
 points read one predicate — `hasCurrentLegalConsent` in
 `packages/auth/src/rules.ts` — which the web app's consent dialog reads too, so
@@ -471,9 +442,9 @@ need the Access-protected deployed checks.
    bounded excerpt, or the reported account and its effective ban state —
    loaded for the page after the merge and the slice, so a row says which
    case to open rather than only how many are waiting.
-3. **Action.** Removals and suspensions are `moderatorProcedure`; bans,
+3. **Action.** Removals and suspensions require moderator; bans,
    unbans (so lifting a suspension directly; overturning an appeal lifts it
-   instead), role changes, the team view and audit log are `staffProcedure`.
+   instead), role changes, the team view and audit log require staff.
    Inside the suspension batch a moderator's new expiry
    must not fall short of a live one (staff may shorten). The wrappers in
    `packages/api/src/moderation-actions.ts` call guarded database transactions owned by

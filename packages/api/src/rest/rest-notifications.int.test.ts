@@ -81,6 +81,8 @@ const getSession = (headers: Headers): Promise<Context["session"]> =>
 type SendOptions = {
   method?: string;
   body?: unknown;
+  /** Sent verbatim as a JSON body, for a payload that is not valid JSON. */
+  raw?: string;
   headers?: Record<string, string>;
   services?: Partial<ApiServices>;
 };
@@ -93,9 +95,9 @@ async function send(
   const headers = new Headers(options.headers);
   if (testUser) headers.set("cookie", `better-auth.session_token=${testUser.sessionCookie}`);
   const init: RequestInit = { method: options.method ?? "GET", headers };
-  if (options.body !== undefined) {
+  if (options.body !== undefined || options.raw !== undefined) {
     headers.set("content-type", "application/json");
-    init.body = JSON.stringify(options.body);
+    init.body = options.raw ?? JSON.stringify(options.body);
   }
   return app.fetch(new Request(`https://mytuums.test${path}`, init), {
     services: services(options.services),
@@ -472,6 +474,17 @@ describe("maintenance, CSRF, NUL and rate limiting", () => {
     const params = await sendJson("/api/v1/notifications/%00", { method: "DELETE" }, member);
     expect(params.response.status).toBe(400);
     expect(restErrorSchema.parse(params.body).error.code).toBe("BAD_REQUEST");
+  });
+
+  it("answers a malformed JSON body with the REST error envelope", async () => {
+    const member = await createTestUser();
+    const { response, body } = await sendJson(
+      "/api/v1/push/subscription",
+      { method: "PUT", raw: '{"endpoint":' },
+      member,
+    );
+    expect(response.status).toBe(400);
+    expect(restErrorSchema.parse(body).error.code).toBe("BAD_REQUEST");
   });
 
   it("answers 429 once the notification write budget is spent", async () => {

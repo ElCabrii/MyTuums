@@ -20,7 +20,7 @@ contract below tracks the migration on the release/0.9.0 branch.
 
 Intentional deviations from the default stack:
 
-- REST/OpenAPI is replacing oRPC, not introducing Connect/Protobuf.
+- REST/OpenAPI rather than Connect/Protobuf.
 - Direct PlanetScale PgBouncer connections replace Hyperdrive
   because measured preview latency was substantially lower.
 - Server-sent events through Durable Objects provide message
@@ -35,7 +35,7 @@ Intentional deviations from the default stack:
 - apps/server: application Worker, routing and HTTP boundaries.
 - apps/jobs: background Workflows, recovery and scheduled maintenance.
 - apps/link-fetcher: isolated rich-link fetching Container.
-- packages/api: business logic and procedures.
+- packages/api: business logic and REST routes.
 - packages/auth: authentication configuration and account rules.
 - packages/db: schema, migrations and database tooling.
 
@@ -49,16 +49,14 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/api/v1`: every application area (games, search, notifications, push,
   accounts, users, follows, posts and feeds, videos, messages and groups,
   moderation and appeals) uses Hono routes and the generated OpenAPI client.
-- `/rpc`: the oRPC routers stay mounted, unused by the current web bundle,
-  only so tabs opened on a pre-REST bundle keep working; remove them in a
-  later release.
+- `/rpc` is retired and reserved for 404 responses.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
 - `/media/*`: authorized media delivery.
 - `/events/messages`: authenticated SSE invalidations.
 - `/live` and `/health`: operational health endpoints.
 
 See `packages/api/openapi.json` for the REST contract and
-`docs/architecture-target.md` for what remains (native apps, `/rpc` removal).
+`docs/architecture-target.md` for what remains (native apps).
 
 ## Data model
 
@@ -180,6 +178,8 @@ service worker (caches only visited chunks).
 2026-12-18 — REST fields the server always sends as `null` (`repostedBy` on search and created posts, `ranking` on chronological pages, `editedAt` on created posts, `url` on profile-image removal) are typed `"type": "null"` in `openapi.json`, narrowing the published contract from an untyped nullable value; responses are unchanged. The native-only transform (`scripts/native-openapi.jq`) rewrites them back to `nullable` because openapi-generator has no `Null` type — the contract states exactly what is sent and the web client gets `null` instead of `unknown` — rejected: leaving them untyped, weakening the canonical spec for the native generators.
 
 2026-12-18 — Delete the D1 copy tool, drizzle-d1 history and D1 fixtures; retire the D1 databases — owner waived the 2027-01-05 gate (no users); the production export stays outside the repo — rejected: keeping ~70k lines of frozen tooling.
+
+2026-12-18 — Remove the `/rpc` bridge and oRPC — the owner waived the date gate because there are no users — rejected: keeping a second transport.
 
 ## Open questions
 

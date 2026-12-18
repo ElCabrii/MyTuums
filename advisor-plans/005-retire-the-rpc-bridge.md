@@ -26,7 +26,7 @@ The old oRPC transport at `/rpc` stays mounted only so browser tabs opened on th
 pre-REST bundle keep working (TRD.md Decisions, 2026-12-12; the restored routers are
 marked `shortcut: legacy oRPC bridge`). It is a second HTTP surface — its own body
 caps, error envelopes, CSRF/CORS plugin and maintenance classification — plus about
-1,800 lines of thin router wrappers (`packages/api/src/routers/*`, `router.ts`,
+1,800 lines of thin router wrappers (packages/api/src/routers/*, `router.ts`,
 `procedures.ts`) that duplicate the REST routes' gates. Worse, ~71 test files drive
 business logic through `call(appRouter...)`, so the integration suite is tied to a
 layer no production client uses. Removing it leaves one surface to secure and test.
@@ -39,7 +39,7 @@ unvisited page. Part A (test re-pointing) can start any time after plan 004.
 
 ## Current state
 
-- oRPC routers: `packages/api/src/routers/` (11 files, ~1,315 lines), `router.ts`
+- oRPC routers: packages/api/src/routers/ (11 files, ~1,315 lines), `router.ts`
   (30 lines; exports `appRouter`, `AppRouter`), the `videoRouter` export in
   `videos.ts`, `procedures.ts` (352 lines).
 - Still used OUTSIDE the routers (must move before deleting `procedures.ts`):
@@ -69,7 +69,7 @@ unvisited page. Part A (test re-pointing) can start any time after plan 004.
   REST reads `error.code`, `error.status`, `error.message`, `error.data`/`details`
   (`packages/api/src/rest/server.ts` `restOnError`, `errors.ts` `restErrorBody`).
 - Exports of the router: `packages/api/src/index.ts:7` and `packages/api/src/cloudflare-app.ts:2` (`export { appRouter, type AppRouter } from "./router.js";`).
-- Server: `apps/server/worker/api.ts` (71 lines, `RPCHandler` + `CORSPlugin` + `SimpleCsrfProtectionHandlerPlugin`); in `apps/server/src/worker-request-handler.ts`:
+- Server: apps/server/worker/api.ts (71 lines, `RPCHandler` + `CORSPlugin` + `SimpleCsrfProtectionHandlerPlugin`); in `apps/server/src/worker-request-handler.ts`:
   `ORPCError` import (line 3), `handleRpc` in the deps interface (~24; also implemented in `apps/server/worker/tests/http-entry.ts:24`),
   `appealPath = "/rpc/moderation/appealOpen"` (~53), the oRPC-shaped 413 (~128–131),
   the `/rpc` branch of the maintenance write check (~144–146) and its 503 envelope
@@ -83,7 +83,7 @@ unvisited page. Part A (test re-pointing) can start any time after plan 004.
   largest `packages/api/src/moderation.int.test.ts` (~3,978 lines, ~297 `call(` uses),
   `messages.int.test.ts`, `posts.int.test.ts`, `id-sweep.int.test.ts`,
   `message-groups.int.test.ts`; `router.int.test.ts`, `procedures.int.test.ts`;
-  server `native-rpc-media.test.ts`, `apps/server/worker/api.test.ts`, and `/rpc` cases in
+  server `native-rpc-media.test.ts`, apps/server/worker/api.test.ts, and `/rpc` cases in
   `native-maintenance.test.ts` and `worker-request-handler.test.ts`; e2e
   `e2e/tests/api/{rpc-contract,cors,headers,page-gate}.spec.ts`.
 - The REST test helper to drive routes over HTTP: `packages/api/src/testing/rest.ts`
@@ -154,7 +154,7 @@ At the end: `grep -rlE "appRouter|from \"@orpc/server\"" packages/api/src --incl
 
 ### Step B1: Remove the server surface
 
-Delete `apps/server/worker/api.ts`, `apps/server/worker/api.test.ts`, `apps/server/src/native-rpc-media.test.ts`;
+Delete apps/server/worker/api.ts, apps/server/worker/api.test.ts, apps/server/src/native-rpc-media.test.ts;
 remove from `worker-request-handler.ts` every item listed in "Current state" for
 `/rpc` (keep `/rpc` in the reserved 404 so stale clients get a clean 404); drop
 `handleRpc` from the deps and its wiring in `apps/server/worker/application.ts`
@@ -169,7 +169,7 @@ four e2e API specs (keep any CORS/header assertion by re-pointing it at `/api/v1
 
 ### Step B2: Remove the API layer
 
-Delete `packages/api/src/routers/`, `router.ts`, `router.int.test.ts`,
+Delete packages/api/src/routers/, `router.ts`, `router.int.test.ts`,
 `procedures.ts`, `procedures.int.test.ts`, `input-nul.test.ts`, `client-ip.int.test.ts`
 (after confirming `src/rest/` tests cover NUL refusal and the IP rate-limit key), the `videoRouter` block in `videos.ts`,
 and the `appRouter`/`AppRouter` exports in `index.ts` and `cloudflare-app.ts`.
@@ -214,7 +214,7 @@ count assertions per file before/after and note them in PR A. Part B adds no tes
 ## Done criteria
 
 - [ ] No `@orpc/*` dependency, import or `ORPCError` reference anywhere outside `node_modules`
-- [ ] `packages/api/src/routers`, `router.ts`, `procedures.ts`, `apps/server/worker/api.ts` deleted
+- [ ] packages/api/src/routers, `router.ts`, `procedures.ts`, apps/server/worker/api.ts deleted
 - [ ] `pnpm openapi:check` up to date with no diff to `packages/api/openapi.json`
 - [ ] `pnpm verify` and `pnpm test:e2e` pass
 - [ ] TRD.md updated with a Decisions entry; `pnpm docs:check` passes

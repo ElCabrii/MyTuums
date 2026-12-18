@@ -1,14 +1,9 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { ORPCError } from "@orpc/server";
 import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
 import { AppError, restErrorBody } from "@my-tuums/api/errors";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "@my-tuums/api/rest/csrf";
-import {
-  isWriteProcedure,
-  MAINTENANCE_MESSAGE,
-  MAINTENANCE_RETRY_AFTER_SECONDS,
-} from "@my-tuums/api/maintenance";
+import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "@my-tuums/api/maintenance";
 
 type SessionLookup =
   { kind: "authenticated"; userId: string } | { kind: "anonymous" } | { kind: "unavailable" };
@@ -21,8 +16,7 @@ export interface WorkerRequestDependencies {
   resolveSession(request: Request): Promise<SessionLookup>;
   /** Better Auth must retain its request-phase limiter, before parsing the bounded stream. */
   handleAuth(request: Request): Promise<Response>;
-  handleRpc(request: Request, requestId: string): Promise<Response | null>;
-  /** The REST surface at /api/v1, behind the same admission as /rpc. */
+  /** The REST surface at /api/v1. */
   handleRest(request: Request, requestId: string): Promise<Response | null>;
   resolveMedia(
     key: string,
@@ -50,7 +44,6 @@ export const WORKER_BODY_READ_TIMEOUT_MS = 120_000;
 // This is isolate-local memory protection; distributed abuse budgets live in DOs.
 export const WORKER_LARGE_RPC_CAPACITY = 1;
 const clientAddress = z.union([z.ipv4(), z.ipv6()]);
-const appealPath = "/rpc/moderation/appealOpen";
 const restAppealPath = "/api/v1/appeals";
 
 function hasSessionCookie(request: Request): boolean {
@@ -125,26 +118,17 @@ function payloadTooLarge(c: Context<HttpEnv>): Response {
       { status: 413 },
     );
   }
-  if (!prefix(c.req.path, "/rpc")) return reply(413, "Payload too large");
-  // The cap runs before oRPC parses a body. Preserve its documented wire
-  // envelope so the real client still receives a typed PAYLOAD_TOO_LARGE error.
-  const error = new ORPCError("PAYLOAD_TOO_LARGE");
-  return Response.json({ json: error.toJSON(), meta: [] }, { status: error.status });
+  return reply(413, "Payload too large");
 }
 
 /**
- * What a request could write while maintenance mode is on. RPC reads are the
- * classified list in `@my-tuums/api/maintenance`; an unknown procedure is
- * treated as a write. Auth POSTs write (sign-in creates a session), and the
+ * What a request could write while maintenance mode is on. Auth POSTs write
+ * (sign-in creates a session), and the
  * two GET endpoints below write a session or delete an account. Every unsafe
  * `/api/v1` method writes. Everything else — pages, `/live`, `/health`, media
  * reads, the message stream — is a read.
  */
 function isWriteRequest(method: string, path: string): boolean {
-  if (prefix(path, "/rpc")) {
-    if (!path.startsWith("/rpc/")) return true;
-    return isWriteProcedure(path.slice("/rpc/".length).replaceAll("/", "."));
-  }
   // The REST surface: every non-read method writes, including the large
   // multipart profile uploads, so maintenance refuses them before a body byte
   // is buffered.
@@ -168,15 +152,6 @@ function maintenanceReply(c: Context<HttpEnv>): Response {
     "retry-after": String(MAINTENANCE_RETRY_AFTER_SECONDS),
     "cache-control": "private, no-store",
   };
-  if (prefix(c.req.path, "/rpc")) {
-    // Keep oRPC's wire envelope so the client surfaces the message through
-    // its normal error display instead of a transport failure.
-    const error = new ORPCError("SERVICE_UNAVAILABLE", {
-      message: MAINTENANCE_MESSAGE,
-      data: { reason: "writes-blocked", retryAfterSeconds: MAINTENANCE_RETRY_AFTER_SECONDS },
-    });
-    return Response.json({ json: error.toJSON(), meta: [] }, { status: error.status, headers });
-  }
   if (prefix(c.req.path, "/api/v1")) {
     return Response.json(
       restErrorBody(
@@ -438,34 +413,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     return handleBoundedAuth(c.req.raw, (bounded) => deps.handleAuth(bounded));
   });
 
-  app.all("/rpc/*", async (c) => {
-    const request = c.req.raw;
-    const declared = c.get("declared");
-    if (declared !== null && declared > RPC_MAX_BODY_BYTES) return payloadTooLarge(c);
-    const unknownLength = request.body !== null && declared === null;
-    const large = unknownLength || (declared !== null && declared > RPC_SMALL_BODY_BYTES);
-    if (c.req.path === appealPath && large)
-      return unknownLength ? reply(411, "Length required") : payloadTooLarge(c);
-    if (large) {
-      const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
-      if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
-      if (largeRpcInFlight >= WORKER_LARGE_RPC_CAPACITY) return reply(503, "Server busy");
-      largeRpcInFlight += 1;
-    }
-    try {
-      const bounded = await boundedRequest(
-        request,
-        large ? RPC_MAX_BODY_BYTES : RPC_SMALL_BODY_BYTES,
-      );
-      return (await deps.handleRpc(bounded, c.get("requestId"))) ?? reply(404, "Not found");
-    } finally {
-      if (large) largeRpcInFlight -= 1;
-    }
-  });
-
-  // The REST surface (plan 004): same Access admission, request scope and
-  // response headers as /rpc; the reserved-/api 404 below still catches
-  // every other /api path. Uploads share /rpc's large-body session gate and slot.
+  // The reserved-/api 404 below catches every other /api path.
   const serveRest = async (c: Context<HttpEnv>) => {
     const request = c.req.raw;
     const declared = c.get("declared");
@@ -478,7 +426,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     const messageUpload = c.req.method === "POST" && c.req.path === "/api/v1/messages" && multipart;
     if (!profileImageUpload && !postUpload && !messageUpload) {
       if (declared !== null && declared > RPC_SMALL_BODY_BYTES) return payloadTooLarge(c);
-      // The signed-out appeal needs a declared length, as it does on /rpc.
+      // The signed-out appeal needs a declared length.
       if (c.req.path === restAppealPath && request.body !== null && declared === null)
         return Response.json(
           restErrorBody(new AppError("BAD_REQUEST", { message: "Length required." })),
@@ -534,13 +482,15 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
 
   // Reserved prefixes never fall through to a successful app document.
   app.use((c, next) =>
-    prefix(c.req.path, "/api") || new URL(c.req.url).pathname.startsWith("/rpc")
+    prefix(c.req.path, "/api") ||
+    c.req.path.startsWith("/rpc") ||
+    new URL(c.req.url).pathname.startsWith("/rpc")
       ? Promise.resolve(reply(404, "Not found"))
       : next(),
   );
 
   // The message-event stream (issue #408): session-authorized here like
-  // /media — it is not oRPC — then served by the user's MessageHub. The
+  // /media, then served by the user's MessageHub. The
   // stream's own lifetime bound is what reauthorizes on reconnect.
   app.all("/events/messages/*", async (c) => {
     const request = c.req.raw;

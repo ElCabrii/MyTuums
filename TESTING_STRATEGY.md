@@ -6,6 +6,9 @@ The goal is not coverage. It is **confidence per unit of maintenance cost and
 feedback time**. A suite developers trust and run is worth more than a larger
 one they skip.
 
+The application API contract is REST at `/api/v1`; HTTP gates and error
+envelopes are tested through REST, while `/rpc` remains reserved as a 404.
+
 ## Verification levels
 
 | Level         | Command            | Needs                                                        | Use it                                                    |

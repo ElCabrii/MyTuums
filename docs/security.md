@@ -29,8 +29,7 @@ The live trust boundaries are:
    validation. Preflight DNS checks alone are insufficient.
 
 The app serves auth, the REST API (`/api/v1`), media and SPA assets on one origin;
-there is no separate production API origin or cross-origin API surface (the
-temporary `/rpc` bridge is same-origin too). Workers.dev and version preview
+there is no separate production API origin or cross-origin API surface. Workers.dev and version preview
 URLs remain disabled.
 
 ## Exposed surfaces
@@ -39,21 +38,20 @@ URLs remain disabled.
 `apps/server/src/worker-request-handler.ts` and
 `packages/api/src/constants.ts`):
 
-| Surface                                                                                           | Notes                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /live`                                                                                       | native process liveness; no DB or session; environment admission still applies                                                         |
-| `GET /health`                                                                                     | exact match, DB-backed, returns `{"status":"ok"}`                                                                                      |
-| `/api/auth/*`                                                                                     | better-auth's own endpoints, minus `/api/auth/admin/*`                                                                                 |
-| Paths in `SIGNED_OUT_PATHS`                                                                       | the auth and legal pages, plus `/verify-email` and `/appeal`                                                                           |
-| `/post/<id>` permalinks                                                                           | the app's public read surface (0.4.0) — see below                                                                                      |
-| `/games` and `/games/<slug>`                                                                      | public game directory pages                                                                                                            |
-| `GET /api/v1/games*`                                                                              | public game catalog reads (REST, plan 004)                                                                                             |
-| `/media/*`                                                                                        | session-optional; every key is still authorized per viewer                                                                             |
-| The branding page                                                                                 | `about.mytuums.com` — a separate Worker with built SPA assets                                                                          |
-| Static assets                                                                                     | anything with a file extension — the SPA cannot boot otherwise                                                                         |
-| `POST /api/v1/appeals`                                                                            | the appeal intake: capability-gated, not session-gated — see below                                                                     |
-| post thread, list (reply modes), link card                                                        | session-optional reads; the list admits an anonymous caller only on its `parentId`/`continuationRootId` modes — the permalink's halves |
-| `/rpc` bridge: `moderation.appealOpen`, `post.thread`, `post.list` (reply modes), `post.linkCard` | the same two rows over the temporary oRPC bridge (plan 005)                                                                            |
+| Surface                                    | Notes                                                                                                                                  |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /live`                                | native process liveness; no DB or session; environment admission still applies                                                         |
+| `GET /health`                              | exact match, DB-backed, returns `{"status":"ok"}`                                                                                      |
+| `/api/auth/*`                              | better-auth's own endpoints, minus `/api/auth/admin/*`                                                                                 |
+| Paths in `SIGNED_OUT_PATHS`                | the auth and legal pages, plus `/verify-email` and `/appeal`                                                                           |
+| `/post/<id>` permalinks                    | the app's public read surface (0.4.0) — see below                                                                                      |
+| `/games` and `/games/<slug>`               | public game directory pages                                                                                                            |
+| `GET /api/v1/games*`                       | public game catalog reads (REST, plan 004)                                                                                             |
+| `/media/*`                                 | session-optional; every key is still authorized per viewer                                                                             |
+| The branding page                          | `about.mytuums.com` — a separate Worker with built SPA assets                                                                          |
+| Static assets                              | anything with a file extension — the SPA cannot boot otherwise                                                                         |
+| `POST /api/v1/appeals`                     | the appeal intake: capability-gated, not session-gated — see below                                                                     |
+| post thread, list (reply modes), link card | session-optional reads; the list admits an anonymous caller only on its `parentId`/`continuationRootId` modes — the permalink's halves |
 
 **`/api/auth/admin/*` returns 404 before the auth handler sees it.** The
 better-auth admin plugin gates on its own `adminRoles` option, which cannot
@@ -71,8 +69,7 @@ Worker retries delivery. Appeal intake and review use guarded transactions.
 
 **Other API mutations require a session.** REST routes carry
 `requireSignedIn` and the consent/onboarding gates; the public reads carry
-`publicReadGates` and apply per-user or per-IP budgets. The `/rpc` bridge
-builds the same split from `protectedProcedure` and `publicReadProcedure`. Pages outside `isSignedOutPath` are gated
+`publicReadGates` and apply per-user or per-IP budgets. Pages outside `isSignedOutPath` are gated
 by the server before the bundle even downloads. The public permalink's own
 gates are the ones that replaced the blanket session demand: an anonymous
 caller of the post list's feed modes is refused UNAUTHORIZED exactly as before,
@@ -90,20 +87,14 @@ own build, already covered by the enforced CSP's `script-src 'self'` (which has
 no inline allowance), and HSTS `includeSubDomains` — sent by the apex all
 along — now does real work keeping the subdomain HTTPS-only, which is intended.
 
-### The signed-out appeal mutation: `moderation.appealOpen`
+### The signed-out appeal mutation: `POST /api/v1/appeals`
 
 This is the only session-optional mutation. A banned or suspended user cannot
 sign in, so the appeal link in their notification email must work signed out.
-The public post reads listed above use `publicReadProcedure` instead, and the
-REST game routes apply the same gates through
-`packages/api/src/rest/middleware.ts`.
-
-`packages/api/src/procedures.ts` exports `baseProcedure` for this single
-procedure, and `POST /api/v1/appeals` (`packages/api/src/rest/moderation/`) is
-its REST twin: no session middleware, only the NUL refusal. Both call
-`openAppeal` with the same `report:appeal:<nonce|actionId>` budget, so the limit
-is shared between the two surfaces, and the Worker refuses a lengthless or
-oversized body on both (411/413). It is not unguarded — it is
+`POST /api/v1/appeals` (`packages/api/src/rest/moderation/`) has no session
+middleware, but refuses NUL and calls `openAppeal` with the
+`report:appeal:<nonce|actionId>` budget. The Worker refuses a lengthless or
+oversized body (411/413). It is not unguarded — it is
 **capability-gated**:
 
 - The link carries an HMAC-SHA256 token signed with `APPEAL_TOKEN_SECRET`
@@ -131,8 +122,6 @@ appealable/current/latest gates, the replay policy and the insert whose unique
 constraints settle a race the pre-read cannot. That ordering — verify, then
 charge, then read — is the module's invariant, not the procedure's.
 
-Anything else building on `baseProcedure` is a bug.
-
 ## Authentication and sessions
 
 **Source:** `packages/auth/src/index.ts`, `packages/auth/src/social.ts`
@@ -145,8 +134,8 @@ Anything else building on `baseProcedure` is a bug.
   creates the account but issues **no session** — and a sign-in with the
   correct password is refused until the address is verified. That single
   control is what gates every access path: with no session, the server page
-  gate and `protectedProcedure` already refuse the account, so no separate
-  `emailVerified` check exists (and must not be added to `protectedProcedure`
+  gate and REST session middleware already refuse the account, so no separate
+  `emailVerified` check exists (and must not be added to the middleware
   — it would lock out OAuth accounts whose provider reports an unverified
   address, a flow this app deliberately keeps). `sendOnSignIn: true` makes the
   refused sign-in re-send the link, which is the whole recovery path; the
@@ -200,14 +189,13 @@ Anything else building on `baseProcedure` is a bug.
   a deliberate availability trade that the client-side gate still backstops. API
   and media authorization still fail closed.
 - **Legal consent is refused server-side, not just asked for.** The dialog in
-  the web app is a courtesy; `requireLegalConsent` (and `protectedProcedure` on
-  the bridge) is the control. An account
+  the web app is a courtesy; `requireLegalConsent` is the control. An account
   with no recorded acceptance, or one naming a superseded version, gets
   FORBIDDEN from every route — which is what covers the creation paths the
   sign-up hook cannot see (OAuth, passkey, and accounts predating the record).
   Deliberately reachable without consent, all outside the API: accepting, the
   `/welcome` claim, signing out, and the documents themselves. So is
-  `POST /api/v1/appeals` (the bridge's `moderation.appealOpen` on `baseProcedure`) — a banned
+  `POST /api/v1/appeals` — a banned
   account must be able to appeal without first being asked to accept
   anything.
 
@@ -388,7 +376,7 @@ for native recovery and maintenance procedures.
   (a provider avatar URL, for instance).
 - The `/api/v1` Content-Length cap is derived from those limits and enforced
   **before** the handler buffers a multipart body — which happens before auth or rate
-  limiting would otherwise see the request; the `/rpc` bridge shares the cap.
+  limiting would otherwise see the request.
   Reading that body also has a total
   120-second deadline (large and small requests alike): a stalled upload answers
   `408 Request timeout`, cancels the reader and frees the one large-upload slot,
@@ -636,9 +624,9 @@ view-history store to leak.
   mail failures retain only the generated request identifier. Local workerd
   and API regressions enforce these properties; hosted log inspection remains
   a deployment gate.
-- An unexpected API failure (REST route or `/rpc` bridge procedure) logs exactly one content-free
+- An unexpected API failure logs exactly one content-free
   `api_failed` event: the request ID, the matched route template (such as
-  `POST /api/v1/posts`; on the bridge a procedure path such as `post.create` —
+  `POST /api/v1/posts` —
   never the caller's URL), the error's class name when it is a
   plain identifier, and a database code only when it looks like one
   (`/^[A-Z0-9_]{1,40}$/`). Error messages, stacks, causes, SQL, parameters,

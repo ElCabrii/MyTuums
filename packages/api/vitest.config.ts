@@ -22,7 +22,6 @@ const DB_TESTS = [
   "src/games.concurrent.test.ts",
   "src/games-fixture.test.ts",
   "src/games.test.ts",
-  "src/input-nul.test.ts",
   "src/jobs.scheduled.test.ts",
   "src/jobs.test.ts",
   "src/link-card.test.ts",

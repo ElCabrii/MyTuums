@@ -303,7 +303,7 @@ branding and link-fetcher Workers redact query strings because authentication an
 appeal URLs can contain capabilities. Automatic invocation logs remain disabled on
 the public HTTP Workers; application failures emit content-free events with
 request IDs. Unexpected API failures add one `api_failed` event with
-the matched route (or, on the `/rpc` bridge, procedure path) and the error class name; messages, SQL and caller
+the matched route template and the error class name; messages, SQL and caller
 values stay out.
 
 `/live` answers process liveness without touching the database; `/health` checks
