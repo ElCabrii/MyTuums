@@ -24,6 +24,7 @@ export async function createPgWorker(
     /** Derive the Worker's address from the app-role URL (e.g. a proxy). */
     connectionStringFor?: (appUrl: string) => string;
     maintenanceMode?: "off" | "writes-blocked";
+    minClientIos?: string;
   } = {},
 ) {
   const database = await createPgTestDatabase();
@@ -68,6 +69,7 @@ export async function createPgWorker(
     TWITCH_CLIENT_ID: "synthetic",
     TWITCH_CLIENT_SECRET: "synthetic",
     MAINTENANCE_MODE: options.maintenanceMode ?? "off",
+    MIN_CLIENT_IOS: options.minClientIos ?? "",
   } satisfies Record<string, string>;
   const worker: WorkerOptions = {
     config: {

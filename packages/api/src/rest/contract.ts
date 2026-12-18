@@ -13,7 +13,12 @@ export * from "./notifications/contract.js";
 export * from "./push/contract.js";
 export * from "./search/contract.js";
 export * from "./users/contract.js";
-export { restErrorCodeSchema, restErrorBodySchema, restErrorSchema } from "./schema.js";
+export {
+  clientTooOldErrorSchema,
+  restErrorCodeSchema,
+  restErrorBodySchema,
+  restErrorSchema,
+} from "./schema.js";
 export { searchPostItemSchema } from "./posts/contract.js";
 
 /**

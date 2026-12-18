@@ -45,6 +45,7 @@ export async function createWorkerApplicationPg(
     streamOrigins: readonly string[];
     /** From MAINTENANCE_MODE; defaults to normal operation for dev and test entrypoints. */
     maintenanceMode?: string;
+    clientMinimums?: { ios?: string; android?: string; desktop?: string };
   },
 ) {
   const scope = createRequestScope(options.connectionString, { applicationName: "mytuums-app" });
@@ -106,7 +107,12 @@ export async function createWorkerApplicationPg(
       }
     },
     handleAuth: (request) => auth.handler(request),
-    handleRest: createWorkerRest(session, services, (event) => console.error(event)),
+    handleRest: createWorkerRest(
+      session,
+      services,
+      (event) => console.error(event),
+      options.clientMinimums,
+    ),
     async resolveMedia(key, viewerId, request, waitUntil) {
       if (!key.startsWith("videos/")) return images(key, viewerId, request, waitUntil);
       const media = await resolveVideoMedia(db, options.stream, key, viewerId, (event) =>
@@ -132,6 +138,7 @@ export async function createWorkerApplicationPg(
     ),
     responseHeaders: await workerResponseHeaders(options),
     writesBlocked: isWritesBlocked(options.maintenanceMode),
+    clientMinimums: options.clientMinimums,
     observe: (event) => console.error(event),
   });
   // No answer reads the database while its body streams, so the connection

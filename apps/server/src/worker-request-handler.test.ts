@@ -85,6 +85,33 @@ async function fixture(overrides: Partial<WorkerRequestDependencies> = {}) {
   return createWorkerRequestHandler(deps);
 }
 
+it("routes an old native client to auth, media, and health without the REST gate", async () => {
+  const handle = await fixture({
+    clientMinimums: { ios: "1.0.0" },
+  });
+  const headers = { "x-mytuums-client": "ios/0.0.1" };
+  expect((await handle(request("/api/v1/games", { headers }))).status).toBe(426);
+  expect(
+    (
+      await handle(
+        request("/api/v1/posts", {
+          method: "POST",
+          headers: {
+            ...headers,
+            "content-type": "multipart/form-data; boundary=x",
+            "content-length": String(RPC_SMALL_BODY_BYTES + 1),
+          },
+        }),
+      )
+    ).status,
+  ).toBe(426);
+  expect((await handle(request("/api/auth/sign-out", { method: "POST", headers }))).status).toBe(
+    200,
+  );
+  expect((await handle(request("/media/image.jpg", { headers }))).status).toBe(200);
+  expect((await handle(request("/health", { headers }))).status).toBe(200);
+});
+
 it("requires Access and the configured origin before every route, including health and assets", async () => {
   const handle = await fixture();
   for (const path of [
