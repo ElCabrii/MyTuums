@@ -8,7 +8,7 @@ import { resolvePgTarget, PgTargetError } from "./target.js";
 
 /**
  * A local recovery rehearsal: migrate a source `_test` database, seed the
- * same synthetic world as the D1 rehearsal, copy every public table into a
+ * synthetic data, copy every public table into a
  * freshly migrated target, compare it, re-run migrations, then exercise the
  * handle, cascade, favorite-count and cleanup triggers. Only loopback
  * databases ending in `_test` are created or dropped.

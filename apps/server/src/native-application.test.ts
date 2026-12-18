@@ -34,6 +34,15 @@ it("serves an asset, a 404, a refused host, /live and a signed-out page without 
   expect(await worker.settleWorkerConnections()).toBe(0);
 });
 
+it("ships no provider SDK, image or HTTP library inside the Worker bundle", () => {
+  // Wrangler's sourcemap names every bundled module; the non-empty check keeps
+  // an absent map from passing the exclusion vacuously.
+  expect(worker.bundleInputs.length).toBeGreaterThan(0);
+  expect(
+    worker.bundleInputs.filter((name) => /node_modules\/(?:@aws-sdk|sharp|undici)\//.test(name)),
+  ).toEqual([]);
+});
+
 it("opens for /health and closes after the answer", async () => {
   const response = await worker.fetch("/health");
   expect(response.status).toBe(200);

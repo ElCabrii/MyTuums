@@ -86,7 +86,7 @@ function cacheEligible(key: string): boolean {
  * own origin, built from the object key alone. Cookies, session headers, query
  * strings and viewer identity cannot vary it, because none of them participate
  * in its construction; two authorized viewers in the same datacenter therefore
- * share one entry, while the per-request D1 authorizations remain the only
+ * share one entry, while the per-request Postgres-backed authorizations remain the only
  * admission decision.
  */
 function cacheRequestFor(key: string, request: Request): Request {

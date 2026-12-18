@@ -25,14 +25,6 @@ moderation (twenty routes; `POST /api/v1/appeals` is the signed-out write),
 notifications, push, games, search, and account/users/follows.
 `/events/messages` (the MessageHub stream) is not part of the API.
 
-**The `/rpc` bridge (temporary, plan 005).** `src/router.ts` still mounts an
-oRPC `appRouter` for tabs opened on the pre-REST bundle: four groups (`post`,
-`message`, `moderation`, `video`) over the same services, plus six legacy
-entries. Do not add to it. Remove it with `src/routers/` and the `/rpc` mount no
-earlier than 2026-12-28 ([advisor plan 005](../../advisor-plans/005-retire-the-rpc-bridge.md)).
-`pnpm docs:check` compares the router's top-level keys with
-`docs/architecture.md`.
-
 ## Runtime model
 
 - **Atomic changes are explicit transactions.** An atomic change is one
@@ -63,19 +55,18 @@ earlier than 2026-12-28 ([advisor plan 005](../../advisor-plans/005-retire-the-r
 
 ## Start here
 
-| File                                 | Why                                                                                                                                          |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/rest/server.ts`                 | The REST app: every route's gates, rate-limit policy and handler, in registration order.                                                     |
-| `src/rest/middleware.ts`             | The REST gates (session, consent, onboarding, role, rate limit, CSRF) as Hono middleware.                                                    |
-| `src/router.ts`, `src/procedures.ts` | The `/rpc` bridge only (temporary, plan 005): its groups and its oRPC gates. Frozen; do not extend.                                          |
-| `src/context.ts`                     | What every handler is handed.                                                                                                                |
-| `src/pagination.ts`                  | The keyset skeleton every paginated list is built from.                                                                                      |
-| `src/visibility.ts`                  | The one filter that keeps banned, blocked and private content from leaking.                                                                  |
-| `src/notification-writer.ts`         | `notificationInsert`, the conditional mint point inside the cause's batch; reads, retention and pruning live in `src/notifications.ts`.      |
-| `src/moderation-actions.ts`          | Moderation wrappers and email builders; `moderation-post`, `moderation-user` and `appeal-review` own the guarded batches.                    |
-| `src/appeal-intake.ts`               | The appeal intake lifecycle: the two sources, the budgets, the gates, the replay policy.                                                     |
-| `src/profile-media.ts`               | The avatar/banner lifecycle: replace, remove, locked swap, cleanup.                                                                          |
-| `src/cloudflare-app.ts`              | Exactly what the application Worker imports (REST app, bridge router, context, signer, R2 storage, Stream, media authorizers, public heads). |
+| File                         | Why                                                                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/rest/server.ts`         | The REST app: every route's gates, rate-limit policy and handler, in registration order.                                                |
+| `src/rest/middleware.ts`     | The REST gates (session, consent, onboarding, role, rate limit, CSRF) as Hono middleware.                                               |
+| `src/context.ts`             | What every handler is handed.                                                                                                           |
+| `src/pagination.ts`          | The keyset skeleton every paginated list is built from.                                                                                 |
+| `src/visibility.ts`          | The one filter that keeps banned, blocked and private content from leaking.                                                             |
+| `src/notification-writer.ts` | `notificationInsert`, the conditional mint point inside the cause's batch; reads, retention and pruning live in `src/notifications.ts`. |
+| `src/moderation-actions.ts`  | Moderation wrappers and email builders; `moderation-post`, `moderation-user` and `appeal-review` own the guarded batches.               |
+| `src/appeal-intake.ts`       | The appeal intake lifecycle: the two sources, the budgets, the gates, the replay policy.                                                |
+| `src/profile-media.ts`       | The avatar/banner lifecycle: replace, remove, locked swap, cleanup.                                                                     |
+| `src/cloudflare-app.ts`      | Exactly what the application Worker imports (context, signer, R2 storage, Stream, media authorizers, public heads).                     |
 
 ## Change map
 
@@ -122,9 +113,7 @@ earlier than 2026-12-28 ([advisor plan 005](../../advisor-plans/005-retire-the-r
   and `src/rest/rest-moderation.int.test.ts` pin the inventory; anything else
   without a session is a bug. The appeal preview requires the session on
   purpose: a post removal suspends nobody, and the session lets attachments
-  return through the ordinary `/media` route. The `/rpc` bridge mirrors this
-  with `baseProcedure` (one consumer, `moderation.appealOpen`) and
-  `publicReadProcedure`; `router.int.test.ts` pins that inventory.
+  return through the ordinary `/media` route.
 - **The REST gates carry the legal-consent and onboarding gates**
   (`requireLegalConsent`, `requireOnboarding`; FORBIDDEN, not UNAUTHORIZED), and
   `publicReadGates` repeats both for a signed-in caller. OAuth and passkey
@@ -133,7 +122,7 @@ earlier than 2026-12-28 ([advisor plan 005](../../advisor-plans/005-retire-the-r
   `hasCompletedOnboarding` in `@my-tuums/auth/rules`. Accepting, the `/welcome`
   claim, signing out and the legal documents run outside the API (through the
   auth client), which is what keeps the gates from locking out the people they
-  are asking. The bridge's `protectedProcedure` applies the same gates.
+  are asking.
 - **Rate limiting is not uniformly per-user.** `rateLimit` keys `<policy>:user:<id>`;
   `publicRateLimit` keys the user or the validated client IP
   (`@my-tuums/auth/client-ip`, never `X-Forwarded-For`); `rateLimitCapability`
@@ -183,8 +172,8 @@ earlier than 2026-12-28 ([advisor plan 005](../../advisor-plans/005-retire-the-r
   `userModerationStatements`' target predicate (database clock, below staff
   only), so a refusal writes nothing and concurrent requests cannot slip past a
   pre-read. An expired expiry never blocks; the permanent-ban refusal is separate.
-- **`src/moderation-inputs.ts` is a leaf.** The moderation route and bridge router files never
-  import each other; a cycle fails at module evaluation.
+- **`src/moderation-inputs.ts` is a leaf.** Avoid importing route handlers into it;
+  a cycle fails at module evaluation.
 
 ### Posts, feeds and notifications
 
@@ -345,7 +334,7 @@ earlier than 2026-12-28 ([advisor plan 005](../../advisor-plans/005-retire-the-r
 ## Dependencies and boundaries
 
 - `Context.session` comes from `@my-tuums/auth`; `db` and the schema from
-  `@my-tuums/db`. `apps/server` serves the REST app at `/api/v1`, mounts the bridge `appRouter` at `/rpc` and serves `/media`
+  `@my-tuums/db`. `apps/server` serves the REST app at `/api/v1` and serves `/media`
   through `createWorkerMediaResolver`, composing the `canView*Media` authorizers.
 - `apps/server/worker/media.ts` owns on-demand image variants through Cloudflare
   Images; the widths and key shapes live in `src/constants.ts` so the browser's

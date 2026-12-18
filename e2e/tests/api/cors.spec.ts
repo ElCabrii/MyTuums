@@ -5,44 +5,41 @@ import { E2E } from "../../playwright.config";
 // project in playwright.config.ts.
 
 test.describe("CORS", () => {
-  test("a preflight from the configured WEB_ORIGIN gets the allow headers", async ({ request }) => {
-    const response = await request.fetch("/rpc/post/list", {
+  test("the REST API does not grant cross-origin access to the configured web origin", async ({
+    request,
+  }) => {
+    const response = await request.fetch("/api/v1/games", {
       method: "OPTIONS",
       headers: {
         Origin: E2E.webUrl,
-        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Method": "GET",
         "Access-Control-Request-Headers": "content-type",
       },
     });
 
     const headers = response.headers();
-    expect(headers["access-control-allow-origin"]).toBe(E2E.webUrl);
-    expect(headers["access-control-allow-credentials"]).toBe("true");
+    expect(headers["access-control-allow-origin"]).toBeUndefined();
+    expect(headers["access-control-allow-credentials"]).toBeUndefined();
   });
 
   test("the same preflight from a foreign origin does not get an allow-origin for it", async ({
     request,
   }) => {
-    const response = await request.fetch("/rpc/post/list", {
+    const response = await request.fetch("/api/v1/games", {
       method: "OPTIONS",
       headers: {
         Origin: "http://evil.example.com",
-        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Method": "GET",
         "Access-Control-Request-Headers": "content-type",
       },
     });
 
     // No `access-control-allow-origin` at all for an untrusted origin — not
-    // "a different value". CORSPlugin only echoes an origin it recognises.
+    // "a different value".
     expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
   });
 
-  test("/health carries no CORS headers — the plugin is mounted on the RPC handler only", async ({
-    request,
-  }) => {
-    // A real architectural fact worth pinning: apps/server/src/index.ts
-    // checks /health before routing into the oRPC handler at all, so
-    // CORSPlugin never runs for it, even when the caller sends an Origin.
+  test("/health carries no CORS headers", async ({ request }) => {
     const response = await request.get("/health", { headers: { Origin: E2E.webUrl } });
 
     expect(response.headers()["access-control-allow-origin"]).toBeUndefined();

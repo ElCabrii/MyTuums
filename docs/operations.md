@@ -28,11 +28,7 @@ outside Wrangler must send `cf-r2-jurisdiction: eu`; a location hint is not enou
 The archive buckets and Access ids are recorded from the retired migration
 records, not from code: re-verify them in the dashboard before relying on them.
 
-**History.** Preview and production ran on D1 until 2026-12-06. The production
-D1 export (`production-d1-2026-12-06.sql`, 58.6 MB) is kept outside the
-repository, and both D1 databases stay untouched until 2027-01-05; see
-the archived plan 003 (`git show ad05285:plans/003-postgres-switch.md`, section
-"Production switch, 2026-12-06").
+**History.** Preview and production ran on D1 until 2026-12-06. Both D1 databases (`mytuums-preview` and `mytuums-production`) were deleted on 2026-12-18 after their exports were verified. The production export was byte-identical to the 2026-12-06 export (44 tables, 67,794 rows). Exports are kept outside the repository; restoration would require a manual import.
 
 ## Configuration
 
@@ -289,7 +285,7 @@ database). It checks both the host and the branch id after the dot in the login
 against `packages/db/pg-environments.json`, so preview and production — which
 share a host — cannot be confused. The typed confirmation is
 `<environment> <branch id>` (for example `preview 5cvdpl88im3b`), never a
-password. This covers `db:migrate`, `db:grant`, `db:copy`,
+password. This covers `db:migrate`, `db:grant`,
 `db:promote`, `db:grant:founder`, `prune:notifications` and the
 `reconcile:media`/game pg tools.
 
@@ -307,7 +303,7 @@ branding and link-fetcher Workers redact query strings because authentication an
 appeal URLs can contain capabilities. Automatic invocation logs remain disabled on
 the public HTTP Workers; application failures emit content-free events with
 request IDs. Unexpected API failures add one `api_failed` event with
-the matched route (or, on the `/rpc` bridge, procedure path) and the error class name; messages, SQL and caller
+the matched route template and the error class name; messages, SQL and caller
 values stay out.
 
 `/live` answers process liveness without touching the database; `/health` checks

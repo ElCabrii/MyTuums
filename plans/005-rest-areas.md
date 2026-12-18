@@ -26,7 +26,7 @@ feeds, profiles, replies and bookmarks.
 
 ## For each area
 
-1. List its calls from `packages/api/src/router.ts` and its files. Do not trust a written list.
+1. List its calls from the former packages/api/src/router.ts and its files. Do not trust a written list.
 2. Add the routes and responses. Reuse the existing business code.
 3. Switch every web use: data loading, instant updates and error messages. Turn date text into
    dates in one place.

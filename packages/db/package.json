@@ -36,14 +36,6 @@
       "types": "./src/development.ts",
       "default": "./src/development.ts"
     },
-    "./copy": {
-      "types": "./src/copy/index.ts",
-      "default": "./src/copy/index.ts"
-    },
-    "./copy/testing": {
-      "types": "./src/copy/testing.ts",
-      "default": "./src/copy/testing.ts"
-    },
     "./request-database": {
       "types": "./src/request-database.ts",
       "default": "./src/request-database.ts"
@@ -86,7 +78,6 @@
     "db:promote": "tsx scripts/admin.ts promote",
     "db:grant:founder": "tsx scripts/admin.ts founder",
     "db:grant": "tsx scripts/grant.ts",
-    "db:copy": "tsx scripts/copy.ts",
     "deploy:preview": "tsx scripts/deploy-preview.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",

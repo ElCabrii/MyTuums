@@ -318,7 +318,7 @@ describe("founder badge grant (issue #308)", () => {
         return grantFounder(db, partnerHandle[0].username!);
       }),
     );
-    // Three simultaneous callers compete for two slots; the D1 guard must be atomic.
+    // Three simultaneous callers compete for two slots; the guard must be atomic.
     expect(grants.filter((result) => result.status === "fulfilled")).toHaveLength(2);
     expect(grants.filter((result) => result.status === "rejected")).toHaveLength(1);
     expect(await db.select().from(userBadge).where(eq(userBadge.badge, "founder"))).toHaveLength(3);
