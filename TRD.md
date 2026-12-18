@@ -126,6 +126,10 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
+2026-12-18 — Upgrade tsup to 9.0.0 for the link-fetcher Container bundle and the server's test builds — its Node ≥22.18 floor is met by the repo's Node 24, and output is unchanged — rejected: staying on 8.x, or replacing tsup (upstream calls it unmaintained) inside a dependency bump.
+
+2026-12-18 — Upgrade Paraglide JS to 3.5.1 in the web and branding apps while retaining their existing message-format plugins and locale strategies — keep the localization compiler current without changing English or French copy — rejected: remaining on 2.x or changing message plugins in the same upgrade.
+
 2026-12-18 — Accept bounded SemVer prerelease and build identifiers in native client headers, but keep minimums as bounded plain releases — prereleases sort before an equal release and build metadata does not change precedence; rejected: treating valid SemVer as malformed or comparing build metadata.
 
 2026-12-18 — Publish `CLIENT_TOO_OLD` as a reusable 426 response, documented globally rather than on individual REST operations, and leave the existing closed error-code enum unchanged — adding enum values breaks strict native decoders, while a distinct per-operation status prevents the Rust generator from merging identical error bodies; rejected: expanding the shared enum, per-operation 426s and suppressing compatibility failures.

@@ -75,6 +75,8 @@ export default defineConfig({
       project: "./project.inlang",
       outdir: "./src/paraglide",
       emitTsDeclarations: true,
+      // Keep generated imports usable by standalone Vitest after a Vite build.
+      outputStructure: "message-modules",
     }),
     // Shared font preload and non-blocking stylesheet, applied after Vite emits HTML.
     preloadInjectionPlugin(),
