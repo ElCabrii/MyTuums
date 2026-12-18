@@ -7,19 +7,19 @@ and preview. The deployment entrypoint is `index.ts`; resource identities are in
 `../src/worker-request-handler.ts` owns the HTTP boundary as one Hono app, built by
 `createWorkerRequestHandler`: exact-origin and environment admission first, trusted
 edge identity, `/live` and `/health` probes, normalized admin endpoint denial, auth,
-RPC, media, the message event stream and gated static assets, registered in that
+REST, media, the message event stream and gated static assets, registered in that
 order. `/live` answers without the database; `/health` pings Postgres. Hono matches routes on the
 canonical path; the media key is read from the raw URL instead, so Hono never
 normalizes it.
 Preview requires a verified Access assertion; public mode is restricted to
-the fixed production origin. The entrypoint supplies auth/RPC/media services and
+the fixed production origin. The entrypoint supplies auth/REST/media services and
 assets from validated Worker bindings. Local fixtures do not configure hosted
 Access policies or prove hosted behavior; release checks provide that evidence.
 
-Reuse one handler per isolate/environment. It permits one upload-sized RPC, multipart
+Reuse one handler per isolate/environment. It permits one multipart
 profile-image PUT, multipart post creation, or multipart message send at a time, while small bodies remain independent.
 Both declared and actual bytes are bounded before framework parsing; anonymous
-large/lengthless bodies are refused. Reading a `/rpc` body, large or small, has a
+large/lengthless upload bodies are refused. Reading a REST body, large or small, has a
 total 120-second deadline: a stalled upload answers 408, cancels the reader and
 always frees the large-upload slot
 (the cancel is not awaited, so a reader whose `cancel()` never settles cannot
@@ -171,26 +171,17 @@ The fixture captures structured workerd logs, forces a synthetic delivery failur
 and a real missing-table error, and checks generic HTTP failure plus private
 diagnostics. It is never deployed and does not prove hosted Email Service delivery.
 
-`api.ts` binds the real application router to oRPC's fetch adapter and constructs
-context from the current auth session for each request. Keep the CSRF plugin
-paired with the frontend client. It must run behind the HTTP boundary's Access,
-origin, identity and body-admission gates; it does not duplicate those gates.
 `@my-tuums/api/rest/server` (`createWorkerRest`) binds the REST surface at
-`/api/v1` the same way — one shared session lookup, the same services and the
-same content-free failure logging — with the shared gates (session, consent,
+`/api/v1` — one shared session lookup, services and content-free failure logging
+— with the shared gates (session, consent,
 onboarding, roles, rate limits, NUL, maintenance, cookie-write CSRF) as Hono
 middleware in `packages/api/src/rest/middleware.ts`. REST bodies keep the small
 cap except the multipart profile-image `PUT /api/v1/me/images/{kind}`, the
-multipart `POST /api/v1/posts`, and the multipart `POST /api/v1/messages`, which share `/rpc`'s session-gated large-body
+multipart `POST /api/v1/posts`, and the multipart `POST /api/v1/messages`, which share session-gated large-body
 admission, ceiling and exclusive slot.
 The contract in `packages/api/src/rest/contract.ts` is the web-importable half;
 the OpenAPI file is generated from it.
-A request-level oRPC interceptor logs one content-free `api_failed` event for an
-unexpected procedure failure — request ID, matched procedure path, error class
-name and, only when it looks like one, a database code. Messages, stacks,
-causes, SQL, parameters, input and URLs stay out; expected errors and
-disconnects are not logged, and logging cannot change the response.
-`application.ts` composes Access validation, the HTTP boundary, real auth/RPC,
+`application.ts` composes Access validation, the HTTP boundary, real auth/REST,
 image authorizers and video capability delivery, database health and public page
 metadata. Construct it with one environment's services, asset binding and media
 resources. `index.ts` constructs those services from validated environment
@@ -199,19 +190,6 @@ its Cloudflare Container preserves Node connection-time DNS and TLS validation.
 The transport throws `LinkServiceUnavailableError` for HTTP 429, 500, 503, 504 or a
 throwing service call (not for the caller's own abort); the API retries that after
 a minute instead of caching "no card" for a week.
-
-`../src/native-rpc-media.test.ts` exercises this composition through the
-Postgres harness with real RPC/auth, Postgres, R2, Images and both Durable
-Object counters. Outgoing email, static assets and external preview networking
-are synthetic; video uploads are outside this fixture. The native multipart test
-uses the same oRPC client version as the browser. It exercises private originals,
-private post attachments, derived variants, malformed uploads, deletion/cleanup,
-real session and CSRF refusal, alternate-host/Access rejection and public page
-metadata. Stream instrumentation inside workerd proves the eleventh sign-in
-attempt is rejected without a read after ten accepted admissions, and a
-lengthless body stops at the byte limit with cancellation and a 413 response.
-Bundle metadata confirms no AWS SDK, Sharp or Undici implementation is emitted.
-Hosted provider behavior remains unverified; this fixture is never deployed.
 
 ## Deployment entrypoint and artifact checks
 
@@ -255,9 +233,8 @@ requires all three pairs. Deployments supply the matching public Google client
 ID for One Tap. OAuth callbacks, email, Stream and secure preview networking are
 covered by hosted release checks.
 
-The RPC handler retains the configured-origin CORS plugin before CSRF admission.
-Size rejections at the transport boundary use oRPC's documented JSON error
-envelope for RPC requests; auth keeps its own plain HTTP rejection. Response
+The REST API deliberately sends no cross-origin CORS headers. Size rejections
+use the REST error envelope; auth keeps its own plain HTTP rejection. Response
 `Vary` values retain existing fields and add `Accept-Encoding` without duplicate
 case variants; Cloudflare handles compression. The E2E HTTP suite checks these
 contracts over the wire. `tests/e2e-entry.ts` composes the same services with

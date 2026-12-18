@@ -8,10 +8,6 @@ guarded local test databases and the maintenance/deploy CLIs. It serves data
 only — no HTTP. Times are `timestamptz(3)`, real JSON is `jsonb`, and text IDs
 stay text.
 
-`drizzle-d1/` and `src/copy/` stay frozen as the D1-to-Postgres copy tool's
-source fixture (see [Maintenance and deploy tooling](#maintenance-and-deploy-tooling));
-the app, local development and hosted deployments all run on Postgres.
-
 ## Start here
 
 | File                                 | Why                                                                                                                |
@@ -19,7 +15,6 @@ the app, local development and hosted deployments all run on Postgres.
 | `src/index.ts`                       | `createPgPool`, `createPgDatabase`, `PgDatabase`, `pingDb`; the one int8 parser.                                   |
 | `src/schema/app.ts`                  | The hand-written tables from [the table design](../../docs/postgres-design.md); `src/schema/auth.ts` is generated. |
 | `src/testing/index.ts`               | Guarded `_test` Postgres databases copied from one migrated template.                                              |
-| `src/copy/`                          | The D1-to-Postgres copy plan, checksums, report and load (reads a D1 export).                                      |
 | `drizzle.config.ts`                  | The pg schema and the `drizzle-pg/` output directory.                                                              |
 | `scripts/maintenance-environment.ts` | The guarded local/preview/production targets every maintenance CLI opens.                                          |
 | `scripts/deploy-preview.ts`          | The one deployment implementation (`deploy:preview --target=preview                                                | production`). |
@@ -39,7 +34,6 @@ the app, local development and hosted deployments all run on Postgres.
 | Change which resources a CLI may open      | `scripts/maintenance-environment.ts`                             | its test; every CLI that imports it                                                                                                                                                                                          |
 | Change deployment ordering or admission    | `scripts/deploy-preview.ts`, `scripts/preview-deploy-checks.ts`  | `docs/operations.md`, `.github/CONTEXT.md`                                                                                                                                                                                   |
 | Add a maintenance script                   | `scripts/`                                                       | the `scripts` entry in `package.json`                                                                                                                                                                                        |
-| Copy D1 data into Postgres                 | `src/copy/` (plan, checksums, load)                              | `scripts/copy.ts`; a changed table or shape needs its plan entry and a test in `src/copy.test.ts`                                                                                                                            |
 | Edit the games fixture                     | `fixtures/games.json`                                            | hand-authored seed data (never generated); `packages/api`'s `games-fixture.test.ts` pins its contract, and its seeder uploads `fixtures/covers/`                                                                             |
 
 ## Invariants
@@ -104,22 +98,16 @@ Drizzle-generated baseline, `0001_triggers.sql` the hand-written triggers,
 `0002_unaccent.sql` and `0003_search_fold.sql` the search fold, and later files
 Drizzle-generated except where noted as hand-written.
 
-`drizzle-d1/` is frozen: the copy tool builds its SQLite source fixture from it
-(`./copy/testing`), and it records the old D1 history — nothing applies it any
-more. The D1 databases themselves stay untouched until 2027-01-05
-([operations](../../docs/operations.md#resource-identities)).
-
 ## Postgres layout
 
-The schema and migrations live in `src/schema/` and `drizzle-pg/`; the frozen
-`drizzle-d1/` history is not reused. 39 tables (the design's 43 minus `rate_limit`,
+The schema and migrations live in `src/schema/` and `drizzle-pg/`. 39 tables (the design's 43 minus `rate_limit`,
 `post_media_upload` and the three `game_catalog_*` tables, plus
 `game_catalog_lease`), auth tables hand-copied from the `auth` CLI's pg-adapter
 output with `timestamptz(3)`, and text IDs throughout.
 
 | Path                           | What it is                                                                                                        |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `src/schema/`                  | `pgTable` schema; `src/schema/auth.ts` mirrors Better Auth 1.6.25's pg adapter, `src/schema/app.ts` is the design |
+| `src/schema/`                  | `pgTable` schema; `src/schema/auth.ts` mirrors Better Auth 1.7.30's pg adapter, `src/schema/app.ts` is the design |
 | `src/index.ts`                 | Explicit pool + database; parses int8 as a number in one place                                                    |
 | `src/migrate.ts`               | `runPgMigrations(pool, folder)` through Drizzle's own ledger                                                      |
 | `src/testing/index.ts`         | `createPgTestDatabase()` — copies a migrated template, drops the copy                                             |
@@ -153,19 +141,6 @@ output with `timestamptz(3)`, and text IDs throughout.
 
 ## Maintenance and deploy tooling
 
-- `scripts/copy.ts` (`pnpm db:copy <d1.sqlite> [--resume]`) is the
-  D1-to-Postgres copy from plan 003 (archived; `git show ad05285:plans/003-postgres-switch.md`). The
-  source is opened read-only; the target must be freshly migrated and empty
-  unless `--resume` continues from the first table that does not match. It
-  prints a per-table report (duplicates the Postgres keys will refuse, NUL,
-  invalid JSON, integer overflow, missing parents, parent cycles, stale cleanup
-  and unfinished catalog rows) before writing, loads parents before children
-  with every user trigger disabled as the migration role (which owns the
-  tables; no superuser is available on PlanetScale), resets the identity
-  sequence, recomputes `game.favorite_count`, re-enables the triggers, then
-  compares every table's row count and checksum and validates every foreign
-  key and the trigger state. It prints only host and database, and never writes
-  to a remote resource.
 - `scripts/admin.ts` backs `pnpm db:promote <username> <role>` (bootstrap-only:
   refuses once an admin exists, atomically) and `pnpm db:grant:founder <username>`
   (refuses a re-grant; capped at three holders). Both accept
@@ -199,7 +174,6 @@ output with `timestamptz(3)`, and text IDs throughout.
 | `./request-database`                                        | the per-request Worker database (`withRequestDatabase`)    | `apps/server`, `apps/jobs`                                  |
 | `./testing`                                                 | guarded `_test` Postgres databases, `pgTestUrl`            | `src/*.test.ts`, `packages/api` tests, `e2e`                |
 | `./development`                                             | local development create/migrate/reset lifecycle           | `pnpm dev`, `pnpm dev:db:reset`                             |
-| `./copy`, `./copy/testing`                                  | the D1-to-Postgres copy tool and its SQLite source fixture | `scripts/copy.ts`, the copy tests                           |
 | `./maintenance-environment`, `./target`, `./confirm`        | guarded CLI targets and the typed confirmation             | Node maintenance CLIs                                       |
 | `./promote`, `./grant-founder-badge`, `./stamp-join-badges` | bootstrap and badge-stamping helpers                       | `scripts/admin.ts`, `packages/auth`, API tests              |
 
@@ -212,7 +186,6 @@ direction is one way.
 | -------------------- | --------------------------------------------- | ---------------------------------------------------- |
 | `src/schema/auth.ts` | `pnpm --filter @my-tuums/db db:generate:auth` | yes                                                  |
 | `drizzle-pg/`        | `pnpm db:generate`                            | yes — generated DDL plus the hand-written migrations |
-| `drizzle-d1/`        | none — frozen copy-tool fixture               | yes, never regenerated                               |
 
 ## Verification
 
@@ -228,8 +201,7 @@ and `pnpm --filter @my-tuums/db test:unit` runs the script tests.
 idempotency and `drizzle-kit generate` drift, the schema parity audit, every
 kept CHECK and trigger (positive and refused), the new unique keys, account and
 5,000-reply deletion, NUL/ordering/millisecond/count behaviour, the list queries'
-EXPLAIN plans, and the D1-to-Postgres copy (rich fixture, every refusal,
-interrupted resume, 200,000 rows).
+EXPLAIN plans.
 
 ## Further reading
 

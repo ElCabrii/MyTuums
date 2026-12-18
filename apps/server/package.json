@@ -25,19 +25,17 @@
     "@my-tuums/api": "workspace:*",
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
-    "@orpc/server": "^1.5.0",
-    "hono": "4.13.24",
+    "hono": "5.0.1",
     "jose": "6.3.1",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@my-tuums/tsconfig": "workspace:*",
-    "@orpc/client": "1.14.13",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
     "sharp": "^0.35.6",
     "tsup": "^8.5.1",
     "tsx": "^4.23.15",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }

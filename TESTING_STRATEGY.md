@@ -6,6 +6,9 @@ The goal is not coverage. It is **confidence per unit of maintenance cost and
 feedback time**. A suite developers trust and run is worth more than a larger
 one they skip.
 
+The application API contract is REST at `/api/v1`; HTTP gates and error
+envelopes are tested through REST, while `/rpc` remains reserved as a 404.
+
 ## Verification levels
 
 | Level         | Command            | Needs                                                        | Use it                                                    |
@@ -17,6 +20,10 @@ one they skip.
 
 CI's `Verify` job runs `pnpm verify:ci`, which is `pnpm verify` without the Postgres suites; the `Postgres suites` job runs those, so together they cover `pnpm verify`. Narrower still
 while iterating: `pnpm --filter @my-tuums/web exec vitest run src/atoms/like.test.ts`.
+
+Every PR checks OpenAPI compatibility; branch CI runs
+`bash scripts/generate-native-clients.sh` when its inputs are modified; see
+[.github/CONTEXT.md](.github/CONTEXT.md).
 
 `verify:fast` runs builds, static checks, migration metadata checks and
 `pnpm test:fast`: the API/auth/db/link-fetcher unit suites, the server pure

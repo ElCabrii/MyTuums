@@ -12,13 +12,13 @@ would have blocked every later production deploy, was removed in PR #475.
 
 ## Execution order & status
 
-| Plan                                                     | Title                                                                    | Priority | Effort | Depends on                  | Status                                                 |
-| -------------------------------------------------------- | ------------------------------------------------------------------------ | -------- | ------ | --------------------------- | ------------------------------------------------------ |
-| [001](001-ci-run-postgres-suites-once.md)                | Run the Postgres suites once per `main` CI run                           | P1       | S      | —                           | DONE (#477)                                            |
-| [002](002-privacy-policy-name-the-database-processor.md) | Privacy policy and legal notice name the real database and its processor | P1       | S      | owner decisions in the plan | DONE (#478)                                            |
-| [003](003-delete-d1-replay-suites.md)                    | Delete the frozen D1 replay suites and their 25 MB of fixtures           | P2       | S      | —                           | DONE (#481)                                            |
-| [004](004-web-drop-orpc-client.md)                       | Remove the dead oRPC client from the web app; REST-derived post types    | P2       | M      | —                           | DONE (#479)                                            |
-| [005](005-retire-the-rpc-bridge.md)                      | Retire the `/rpc` bridge and the oRPC layer (two PRs)                    | P3       | L      | 004; not before 2026-12-28  | IN PROGRESS: part A #482; part B not before 2026-12-28 |
+| Plan                                                     | Title                                                                    | Priority | Effort | Depends on                  | Status      |
+| -------------------------------------------------------- | ------------------------------------------------------------------------ | -------- | ------ | --------------------------- | ----------- |
+| [001](001-ci-run-postgres-suites-once.md)                | Run the Postgres suites once per `main` CI run                           | P1       | S      | —                           | DONE (#477) |
+| [002](002-privacy-policy-name-the-database-processor.md) | Privacy policy and legal notice name the real database and its processor | P1       | S      | owner decisions in the plan | DONE (#478) |
+| [003](003-delete-d1-replay-suites.md)                    | Delete the frozen D1 replay suites and their 25 MB of fixtures           | P2       | S      | —                           | DONE (#481) |
+| [004](004-web-drop-orpc-client.md)                       | Remove the dead oRPC client from the web app; REST-derived post types    | P2       | M      | —                           | DONE (#479) |
+| [005](005-retire-the-rpc-bridge.md)                      | Retire the `/rpc` bridge and the oRPC layer (two PRs)                    | P3       | L      | 004                         | DONE        |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -26,23 +26,16 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 
 - 005 requires 004: the web's `Post`/`Thread` types are derived from the server's
   oRPC router until 004 lands, so deleting the routers first breaks the web build.
-- 005 Part B waits until 2026-12-28 so tabs opened on the pre-REST bundle have aged out.
+- 005 Part B's date gate was waived by the owner because there are no users.
 - 001 and 003 both touch CI time; they are independent and can land in either order.
 
 ## Findings not yet planned (real, lower leverage — plan on request)
 
-- **D1 copy tool and `drizzle-d1/`** (`packages/db/src/copy/`, `packages/db/scripts/copy.ts`,
-  ~3k lines plus ~70k lines of frozen snapshots, and the five remaining `*.d1.json`
-  fixtures): delete on or after 2027-01-05, when the D1 databases themselves go
-  (`packages/db/CONTEXT.md`). Before then they are the only path back from a D1 backup.
-- **REST layout consistency**: games, search, notifications, push and users are still
-  inline in `packages/api/src/rest/server.ts` (862 lines) and `packages/api/src/rest/contract.ts`
-  (891 lines) while later areas use `rest/<area>/{contract,routes,wire}.ts`; the same
-  user-card schema and wire function are restated ~6 times; six REST test files
-  hand-roll the helper that `packages/api/src/testing/rest.ts` already provides. A pure move plus a
-  shared `userCard`; best after 005 so the parity tests are gone.
-
 ## Done outside the numbered plans
+
+- D1 copy tooling, frozen migrations and remaining fixtures removed; the owner waived the retention gate.
+
+- REST layout consistency (done): games, search, notifications, push and users moved to `rest/<area>/{contract,routes,wire}.ts`, matching the other areas; the shared user card is `packages/api/src/rest/user-card.ts`; three REST suites use `packages/api/src/testing/rest.ts`'s `restRequest`, and the other three keep their own wiring on purpose (games captures failure events, moderation and posts run on the anonymous test services). OpenAPI is byte-identical.
 
 - REST contract tidy: always-null fields typed `null` for the web; the native transform keeps
   Swift, Kotlin and Rust compiling (also repaired a Swift/Kotlin break that shipped in 0.9.0) — #483.

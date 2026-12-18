@@ -70,7 +70,11 @@ describe("WelcomePage two-factor offer", () => {
 
   it("runs the password, QR/backup-code, and TOTP verification steps", async () => {
     vi.mocked(authClient.twoFactor.enable).mockResolvedValueOnce({
-      data: { totpURI: "otpauth://totp/MyTuums:alex", backupCodes: ["backup-one", "backup-two"] },
+      data: {
+        method: "totp",
+        totpURI: "otpauth://totp/MyTuums:alex",
+        backupCodes: ["backup-one", "backup-two"],
+      },
       error: null,
     });
     const store = offerStore();
@@ -110,6 +114,7 @@ describe("WelcomePage two-factor offer", () => {
   it("offers the autofill semantics and the manual-entry key here too", async () => {
     vi.mocked(authClient.twoFactor.enable).mockResolvedValueOnce({
       data: {
+        method: "totp",
         totpURI: "otpauth://totp/MyTuums:alex@example.com?secret=JBSWY3DPEHPK3PXP&issuer=MyTuums",
         backupCodes: ["backup-one"],
       },

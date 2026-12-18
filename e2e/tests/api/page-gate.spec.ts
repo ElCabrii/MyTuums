@@ -11,7 +11,7 @@ import { test, expect } from "@playwright/test";
  * presence.
  *
  * This has to be an `api`-project spec, not a browser one: `apps/web/
- * vite.config.ts` proxies only `/rpc`, `/api/auth` and `/media` to the server
+ * vite.config.ts` proxies API, auth and media requests to the server
  * in dev — every page request is served by Vite itself — so a browser spec's
  * navigation never reaches this server at all. The `chromium` project's own
  * signed-out coverage (`like.spec.ts`'s "the site gate holds a visitor at

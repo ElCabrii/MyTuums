@@ -64,13 +64,10 @@ describe("unlinkProviderAtom", () => {
   it("unlinks the exact account and invalidates the cached list on success", async () => {
     const store = freshStore();
 
-    const ok = await store.set(unlinkProviderAtom, {
-      providerId: "google",
-      accountId: "google-1",
-    });
+    const ok = await store.set(unlinkProviderAtom, { accountId: "account-row-1" });
 
     expect(ok).toBe(true);
-    expect(unlinkAccount).toHaveBeenCalledWith({ providerId: "google", accountId: "google-1" });
+    expect(unlinkAccount).toHaveBeenCalledWith({ accountId: "account-row-1" });
     expect(store.get(queryClientAtom).getQueryState(linkedAccountsQueryKey)?.isInvalidated).toBe(
       true,
     );
@@ -83,10 +80,7 @@ describe("unlinkProviderAtom", () => {
       error: { message: "FAILED_TO_UNLINK_LAST_ACCOUNT" },
     });
 
-    const ok = await store.set(unlinkProviderAtom, {
-      providerId: "credential",
-      accountId: "credential-1",
-    });
+    const ok = await store.set(unlinkProviderAtom, { accountId: "credential-row-1" });
 
     expect(ok).toBe(false);
     expect(store.get(authErrorAtom)).toBe("FAILED_TO_UNLINK_LAST_ACCOUNT");

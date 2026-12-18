@@ -41,7 +41,6 @@
     "db:grant": "pnpm --filter @my-tuums/db db:grant",
     "dev:db:down": "pnpm --filter @my-tuums/db dev:db:down",
     "dev:db:reset": "pnpm --filter @my-tuums/db dev:db:reset",
-    "db:copy": "pnpm --filter @my-tuums/db db:copy",
     "db:rehearse:recovery": "pnpm --filter @my-tuums/db db:rehearse:recovery",
     "openapi:generate": "pnpm --filter @my-tuums/api openapi:generate",
     "openapi:check": "pnpm --filter @my-tuums/api openapi:check",

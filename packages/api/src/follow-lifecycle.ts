@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/server";
 import { AppError } from "./errors.js";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
@@ -52,7 +51,7 @@ async function relationshipChecks(
  * already deleted; the client saw a 500 either way. Keep the outcome and drop
  * the driver's SQL, values and SQLSTATE.
  */
-function deletedActor(): ORPCError<"INTERNAL_SERVER_ERROR", undefined> {
+function deletedActor(): AppError<"INTERNAL_SERVER_ERROR", undefined> {
   return new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });
 }
 

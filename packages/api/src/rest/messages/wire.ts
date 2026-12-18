@@ -7,24 +7,7 @@ import type {
   markMessageRead,
   SentMessage,
 } from "../../messages.js";
-
-type Card = {
-  id: string;
-  name: string;
-  username: string | null;
-  displayUsername: string | null;
-  image: string | null;
-};
-
-function wireCard(card: Card) {
-  return {
-    id: card.id,
-    name: card.name,
-    username: card.username,
-    displayUsername: card.displayUsername,
-    image: card.image,
-  };
-}
+import { wireUserCard } from "../user-card.js";
 
 function wireAttachment(attachment: MessageAttachment) {
   const video = attachment.video;
@@ -58,7 +41,7 @@ type Group = Conversation["group"];
 type LastMessage = Conversation["lastMessage"];
 
 function wireGroup(group: Group) {
-  return group ? { name: group.name, members: group.members.map(wireCard) } : null;
+  return group ? { name: group.name, members: group.members.map(wireUserCard) } : null;
 }
 
 function wireLastMessage(last: LastMessage) {
@@ -90,7 +73,7 @@ export function wireConversation(item: Conversation) {
     lastMessageAt: item.lastMessageAt.toISOString(),
     lastReadAt: item.lastReadAt?.toISOString() ?? null,
     unreadCount: item.unreadCount,
-    user: item.user ? wireCard(item.user) : null,
+    user: item.user ? wireUserCard(item.user) : null,
     group: wireGroup(item.group),
     lastMessage: wireLastMessage(item.lastMessage),
   };
@@ -100,7 +83,7 @@ export function wireMessageRequest(item: Request) {
   return {
     conversationId: item.conversationId,
     lastMessageAt: item.lastMessageAt.toISOString(),
-    user: item.user ? wireCard(item.user) : null,
+    user: item.user ? wireUserCard(item.user) : null,
     group: wireGroup(item.group),
     lastMessage: wireLastMessage(item.lastMessage),
   };
@@ -110,7 +93,7 @@ export function wireThread(thread: Thread) {
   return {
     conversationId: thread.conversationId,
     lastReadAt: thread.lastReadAt?.toISOString() ?? null,
-    user: thread.user ? wireCard(thread.user) : null,
+    user: thread.user ? wireUserCard(thread.user) : null,
     group: wireGroup(thread.group),
     hidden: thread.hidden,
     items: thread.items.map((message) => ({

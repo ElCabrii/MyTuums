@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@my-tuums/auth/rules";
 import { APP_ERROR_CODES } from "./codes.js";
 
 export const isoDateTime = z.iso.datetime();
@@ -22,3 +23,7 @@ export function jsonResponse<Schema extends z.ZodType>(schema: Schema, descripti
 export function errorResponse(description: string) {
   return jsonResponse(restErrorSchema, description);
 }
+
+export const usernameParam = z.object({
+  username: z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MAX_LENGTH),
+});

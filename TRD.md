@@ -20,7 +20,7 @@ contract below tracks the migration on the release/0.9.0 branch.
 
 Intentional deviations from the default stack:
 
-- REST/OpenAPI is replacing oRPC, not introducing Connect/Protobuf.
+- REST/OpenAPI rather than Connect/Protobuf.
 - Direct PlanetScale PgBouncer connections replace Hyperdrive
   because measured preview latency was substantially lower.
 - Server-sent events through Durable Objects provide message
@@ -35,7 +35,7 @@ Intentional deviations from the default stack:
 - apps/server: application Worker, routing and HTTP boundaries.
 - apps/jobs: background Workflows, recovery and scheduled maintenance.
 - apps/link-fetcher: isolated rich-link fetching Container.
-- packages/api: business logic and procedures.
+- packages/api: business logic and REST routes.
 - packages/auth: authentication configuration and account rules.
 - packages/db: schema, migrations and database tooling.
 
@@ -49,16 +49,14 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/api/v1`: every application area (games, search, notifications, push,
   accounts, users, follows, posts and feeds, videos, messages and groups,
   moderation and appeals) uses Hono routes and the generated OpenAPI client.
-- `/rpc`: the oRPC routers stay mounted, unused by the current web bundle,
-  only so tabs opened on a pre-REST bundle keep working; remove them in a
-  later release.
+- `/rpc` is retired and reserved for 404 responses.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
 - `/media/*`: authorized media delivery.
 - `/events/messages`: authenticated SSE invalidations.
 - `/live` and `/health`: operational health endpoints.
 
 See `packages/api/openapi.json` for the REST contract and
-`docs/architecture-target.md` for what remains (native apps, `/rpc` removal).
+`docs/architecture-target.md` for what remains (native apps).
 
 ## Data model
 
@@ -71,9 +69,6 @@ moderation, notifications, games, media and background jobs.
 Enforce ownership, uniqueness and transactional invariants in
 Postgres. Cleanup obligations survive deletion of their owners.
 Apply retention rules documented in docs/product.md.
-
-D1 is no longer an application runtime. Its frozen migration
-fixtures support the historical copy and equivalence tooling.
 
 ## Auth & security
 
@@ -116,10 +111,13 @@ Playwright HTTP and browser journeys against isolated resources.
 - pnpm verify:fast — branch CI, including builds that require Docker.
 - pnpm verify — standard CI verification, including Postgres.
 - pnpm verify:full — standard verification plus E2E.
+- Every PR checks OpenAPI compatibility; branch CI runs `bash scripts/generate-native-clients.sh` when its inputs differ.
 
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-18 — CI generates and compiles the native clients when the API spec changes, and blocks breaking API changes without an api-breaking label — a Swift/Kotlin break shipped unnoticed in 0.9.0 — rejected: running native generation only before releases by hand.
 
 2026-12-12 — Record existing architecture:
 
@@ -179,8 +177,15 @@ service worker (caches only visited chunks).
 
 2026-12-18 — REST fields the server always sends as `null` (`repostedBy` on search and created posts, `ranking` on chronological pages, `editedAt` on created posts, `url` on profile-image removal) are typed `"type": "null"` in `openapi.json`, narrowing the published contract from an untyped nullable value; responses are unchanged. The native-only transform (`scripts/native-openapi.jq`) rewrites them back to `nullable` because openapi-generator has no `Null` type — the contract states exactly what is sent and the web client gets `null` instead of `unknown` — rejected: leaving them untyped, weakening the canonical spec for the native generators.
 
+2026-12-18 — Delete the D1 copy tool, drizzle-d1 history and D1 fixtures; retire the D1 databases — owner waived the 2027-01-05 gate (no users); the production export stays outside the repo — rejected: keeping ~70k lines of frozen tooling.
+
+2026-12-18 — Remove the `/rpc` bridge and oRPC — the owner waived the date gate because there are no users — rejected: keeping a second transport.
+
+2026-12-18 — Upgrade Better Auth and its plugins and CLI to 1.7.30, carrying upstream #12185 as a temporary pnpm patch (`patches/better-auth@1.7.30.patch`) so sanitized `onAPIError` responses are not swallowed and SQL, parameters or tokens are not logged; drop the patch and its `patchedDependencies` entry once a Better Auth release includes #12185; anonymous `/update-user` now returns 401 before checking handle uniqueness, while signed-in probes remain rate-limited. Use the existing required Durable Object custom rate-limit storage with the memory fallback setting to prevent 1.7 from demanding an unused database table; schema generation preserves the existing Postgres timestamps, defaults and uniqueness — rejected: unpatched 1.7 error handling, preserving anonymous handle probing, and adding an unused database rate-limit table.
+
+2026-12-18 — Upgrade Hono to 5.0.1 — keep the HTTP framework current. v5 is ESM-only, moves the runtime adapters to `@hono/*` packages and removes deprecated APIs; `@hono/zod-openapi` stays at 1.6.4, the newest release eligible under the 7-day minimum release age, and its `hono >=4.10.0` peer resolves to 5.0.1 — rejected: staying on 4.x, which gets security fixes only until the end of April 2027.
+
 ## Open questions
 
 - Is REST/OpenAPI still the intended long-term API contract?
-- When can historical D1 migration tooling be retired?
 - What measurable performance and availability targets apply?

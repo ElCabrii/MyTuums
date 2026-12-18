@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { APP_ERROR_CODES, type AppErrorCode } from "./rest/codes.js";
 
@@ -8,32 +7,41 @@ import { APP_ERROR_CODES, type AppErrorCode } from "./rest/codes.js";
  * fixed list in `./rest/codes.js` — a new code is a reviewed change to that
  * list, not a string someone typed.
  *
- * `AppError` extends `ORPCError` on purpose: the oRPC layer therefore needs
- * no mapping step, because an `AppError` built from the same code and options
- * IS the wire error oRPC served before the class existed — same `toJSON()`,
- * same status, same `data`. The integration suite runs unchanged to prove it.
- * The REST layer catches it and answers the one error format:
- * `{ "error": { "code", "message", "details" } }`, with `details` carrying
- * what oRPC calls `data`.
+ * The REST layer catches it and answers `{ error: { code, message, details } }`.
  */
-/** Mirrors oRPC's own options type (its `data` is required unless TData allows undefined). */
-type ORPCErrorOptions<TData> = ErrorOptions & {
-  defined?: boolean;
+type AppErrorOptions<TData> = ErrorOptions & {
   status?: number;
   message?: string;
 } & (undefined extends TData ? { data?: TData } : { data: TData });
 
-export class AppError<TCode extends AppErrorCode = AppErrorCode, TData = unknown> extends ORPCError<
-  TCode,
-  TData
-> {
-  constructor(code: TCode, options?: ORPCErrorOptions<TData>) {
-    // SAFETY: oRPC's rest parameter is a conditional tuple that TS resolves
-    // differently per toolchain; the options object is structurally exactly it.
-    super(code, options as never);
+const defaults = {
+  BAD_REQUEST: { status: 400, message: "Bad Request" },
+  UNAUTHORIZED: { status: 401, message: "Unauthorized" },
+  FORBIDDEN: { status: 403, message: "Forbidden" },
+  NOT_FOUND: { status: 404, message: "Not Found" },
+  CONFLICT: { status: 409, message: "Conflict" },
+  PRECONDITION_FAILED: { status: 412, message: "Precondition Failed" },
+  TOO_MANY_REQUESTS: { status: 429, message: "Too Many Requests" },
+  PAYLOAD_TOO_LARGE: { status: 413, message: "Payload Too Large" },
+  NOT_IMPLEMENTED: { status: 501, message: "Not Implemented" },
+  SERVICE_UNAVAILABLE: { status: 503, message: "Service Unavailable" },
+  INTERNAL_SERVER_ERROR: { status: 500, message: "Internal Server Error" },
+} satisfies Record<AppErrorCode, { status: number; message: string }>;
+
+export class AppError<TCode extends AppErrorCode = AppErrorCode, TData = unknown> extends Error {
+  readonly code: TCode;
+  readonly status: number;
+  readonly data: TData;
+
+  constructor(code: TCode, options?: AppErrorOptions<TData>) {
+    super(options?.message || defaults[code].message, options);
+    this.code = code;
+    this.status = options?.status ?? defaults[code].status;
+    // SAFETY: absent data matches the original error's optional-data behavior.
+    this.data = options?.data as TData;
   }
 
-  /** The REST error body's `details` field — oRPC's `data`. */
+  /** The REST error body's `details` field. */
   get details(): TData {
     return this.data;
   }
@@ -50,11 +58,11 @@ export function restErrorBody(error: { code: string; message: string; data?: unk
   };
 }
 
-/** The content-free record of one unexpected failure, logged like api.ts logs them. */
+/** The content-free record of one unexpected REST failure. */
 export interface ApiFailureEvent {
   event: "api_failed";
   requestId: string;
-  /** The matched procedure, such as "post.create" — never the caller's URL. */
+  /** The matched route, such as "POST /api/v1/posts" — never the caller's URL. */
   procedure: string;
   /** The error's class name, or "Error" when it is not a usable identifier. */
   error: string;
@@ -71,10 +79,9 @@ export function failureDetails(cause: unknown) {
   const name = cause instanceof Error ? cause.constructor.name : "Error";
   return {
     error: errorName.safeParse(name).success ? name : "Error",
-    // oRPC's own errors (AppError included) have the same shape, so only a
-    // non-oRPC cause can hold a database code.
+    // Application errors have a code too, but it is not a database code.
     code:
-      (cause instanceof ORPCError ? undefined : databaseCode.safeParse(cause).data?.code) ??
+      (cause instanceof AppError ? undefined : databaseCode.safeParse(cause).data?.code) ??
       causedByDatabaseCode.safeParse(cause).data?.cause.code,
   };
 }

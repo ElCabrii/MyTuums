@@ -10,15 +10,7 @@ import {
 } from "../../constants.js";
 import { checkSendMessage, sendMessageFields } from "../../message-input.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf } from "../schema.js";
-
-/** A person on a conversation header or a group's member list. */
-const cardSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  username: z.string().nullable(),
-  displayUsername: z.string().nullable(),
-  image: z.string().nullable(),
-});
+import { userCardSchema } from "../user-card.js";
 
 const attachmentSchema = z.object({
   id: z.string(),
@@ -53,7 +45,7 @@ const attachmentSchema = z.object({
 });
 
 /** The group a conversation is, or null for a one-to-one chat. */
-const groupSchema = z.object({ name: z.string(), members: z.array(cardSchema) }).nullable();
+const groupSchema = z.object({ name: z.string(), members: z.array(userCardSchema) }).nullable();
 
 const lastMessageSchema = z
   .object({
@@ -81,7 +73,7 @@ const conversationItem = z.object({
   lastMessageAt: isoDateTime,
   lastReadAt: isoDateTime.nullable(),
   unreadCount: z.number().int(),
-  user: cardSchema.nullable(),
+  user: userCardSchema.nullable(),
   group: groupSchema,
   lastMessage: lastMessageSchema,
 });
@@ -90,7 +82,7 @@ export const conversationPageSchema = pageOf(conversationItem);
 const requestItem = z.object({
   conversationId: z.string(),
   lastMessageAt: isoDateTime,
-  user: cardSchema.nullable(),
+  user: userCardSchema.nullable(),
   group: groupSchema,
   lastMessage: lastMessageSchema,
 });
@@ -109,7 +101,7 @@ const threadMessage = z.object({
 export const threadPageSchema = pageOf(threadMessage).extend({
   conversationId: z.string(),
   lastReadAt: isoDateTime.nullable(),
-  user: cardSchema.nullable(),
+  user: userCardSchema.nullable(),
   group: groupSchema,
   hidden: z.boolean(),
 });
@@ -122,7 +114,7 @@ export const conversationRefSchema = z.object({ conversationId: z.string() });
 export const conversationWithUserSchema = z.object({
   conversationId: z.string().nullable(),
   hidden: z.boolean(),
-  user: cardSchema.nullable(),
+  user: userCardSchema.nullable(),
 });
 export const readCursorSchema = z.object({
   lastReadAt: isoDateTime.nullable(),

@@ -23,8 +23,7 @@ type SignUpEmailBody = {
  * accessible-name computation makes of the label span, which joins text from
  * separate elements with a space — so the trailing `auth_register_terms_after`
  * period arrives as " ." and the full string would pin that quirk rather than
- * the copy. `stringContaining` also keeps punctuation in the messages from
- * being read as regex metacharacters.
+ * the copy.
  */
 const legalNameParts = [
   m.auth_register_terms_before().trim(),
@@ -49,7 +48,11 @@ describe("RegisterPage — Legal acceptance (issue #153)", () => {
     const legalBox = screen.getByRole("checkbox");
     expect(legalBox).not.toBeChecked();
     for (const part of legalNameParts) {
-      expect(legalBox).toHaveAccessibleName(expect.stringContaining(part));
+      // jest-dom 8 types the name as string | RegExp, so the substring check is a
+      // regex with the part escaped: the copy's punctuation matches literally.
+      expect(legalBox).toHaveAccessibleName(
+        new RegExp(part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+      );
     }
     expect(screen.getByRole("link", { name: m.legal_terms_of_service() })).toHaveAttribute(
       "href",

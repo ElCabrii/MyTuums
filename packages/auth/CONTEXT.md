@@ -31,8 +31,8 @@ pass `createAuthRateLimitStorage` from `src/rate-limit-storage.ts`, backed by th
 `AuthRateLimitCounter` Durable Object in `apps/server/worker`. Existing endpoint
 rules, plugin rules and trusted IP normalization remain Better Auth-owned.
 The adapter preserves the current inactivity window, hashes counter names and
-propagates failures. The default database storage remains for isolated auth
-integration tests; hosted Workers use their independent Durable Object binding. The adapter's required `consume` prevents selecting the older
+propagates failures. Schema generation uses memory; integration tests inject a
+memory adapter and hosted Workers inject their Durable Object binding. The adapter's required `consume` prevents selecting the older
 non-atomic get/set request path. No auth schema change is needed.
 
 ## Failure diagnostics
@@ -44,7 +44,7 @@ or email capabilities and must never be forwarded. Unexpected HTTP failures emit
 Known API errors retain their status; framework warnings/errors emit
 `auth_diagnostic` with severity only.
 
-Better Call 1.3.7 logs non-API failures after Better Auth's callback returns.
+Better Call logs non-API failures after Better Auth's callback returns.
 Converting those failures to a sanitized APIError prevents that second leak;
 configuring Better Auth's logger alone is insufficient. The actual workerd/Postgres
 regression in `apps/server/src/native-auth-email.test.ts` captures runtime logs,
@@ -144,8 +144,7 @@ Each of these is a deliberate, non-default setting. The inline comment in
   alone: `lastLoginMethod({ storeInDatabase: true })` updates the row it just
   created from inside the same sign-up request, and that update carries no
   consent fields. Enforcement for every other path is the REST gate
-  `requireLegalConsent` in `packages/api/src/rest/middleware.ts` (and the `/rpc`
-  bridge's `protectedProcedure`), which refuses an account whose
+  `requireLegalConsent` in `packages/api/src/rest/middleware.ts`, which refuses an account whose
   record is absent or stale; both read `hasCurrentLegalConsent` from
   `src/rules.ts`.
 - **OAuth credentials are all-or-nothing per provider.** A half-set pair must
@@ -160,8 +159,8 @@ Each of these is a deliberate, non-default setting. The inline comment in
 - **The `customRules` rate limits are security controls** — sign-in, the 2FA
   challenge, the mail-sending endpoints, and handle lookups. Sign-up allows
   three attempts per 60 seconds; `/is-username-available` and `/update-user`
-  each allow ten. The latter's username hook runs before its session guard,
-  so anonymous requests count too. Actionable handle errors are deliberately
+  each allow ten. The latter's session guard runs before its username hook,
+  so anonymous requests cannot probe handles. Actionable handle errors are deliberately
   retained with bounded probing; see `docs/security.md` for the trade-off.
   `createAuth({ rateLimitEnabled: false })` is the E2E and integration-test
   escape hatch only, because one IP drives those suites.
@@ -234,7 +233,9 @@ Each of these is a deliberate, non-default setting. The inline comment in
   untranslated.
 - The better-auth family is pinned as one unit in the workspace catalog. Bump
   core and plugins together — `packages/api` verifies behaviour against these
-  internals.
+  internals. Better Auth 1.7.30 carries `patches/better-auth@1.7.30.patch`
+  (upstream #12185) so `onAPIError` cannot swallow the sanitized error; drop it
+  once a release includes that fix, and re-check `native-auth-email.test.ts`.
 
 ## Generated files
 
