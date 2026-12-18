@@ -111,14 +111,13 @@ Playwright HTTP and browser journeys against isolated resources.
 - pnpm verify:fast — branch CI, including builds that require Docker.
 - pnpm verify — standard CI verification, including Postgres.
 - pnpm verify:full — standard verification plus E2E.
+- Every PR checks OpenAPI compatibility; branch CI runs `bash scripts/generate-native-clients.sh` when its inputs differ.
 
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
-2026-12-18 — Upgrade Hono to 5.0.1 — keep the HTTP framework current. v5 is ESM-only, moves the runtime adapters to `@hono/*` packages and removes deprecated APIs; `@hono/zod-openapi` stays at 1.6.4, the newest release eligible under the 7-day minimum release age, and its `hono >=4.10.0` peer resolves to 5.0.1 — rejected: staying on 4.x, which gets security fixes only until the end of April 2027.
-
-2026-12-18 — Upgrade Better Auth and its plugins and CLI to 1.7.30, carrying upstream #12185 as a temporary pnpm patch (`patches/better-auth@1.7.30.patch`) so sanitized `onAPIError` responses are not swallowed and SQL, parameters or tokens are not logged; drop the patch and its `patchedDependencies` entry once a Better Auth release includes #12185; anonymous `/update-user` now returns 401 before checking handle uniqueness, while signed-in probes remain rate-limited. Use the existing required Durable Object custom rate-limit storage with the memory fallback setting to prevent 1.7 from demanding an unused database table; schema generation preserves the existing Postgres timestamps, defaults and uniqueness — rejected: unpatched 1.7 error handling, preserving anonymous handle probing, and adding an unused database rate-limit table.
+2026-12-18 — CI generates and compiles the native clients when the API spec changes, and blocks breaking API changes without an api-breaking label — a Swift/Kotlin break shipped unnoticed in 0.9.0 — rejected: running native generation only before releases by hand.
 
 2026-12-12 — Record existing architecture:
 
@@ -181,6 +180,10 @@ service worker (caches only visited chunks).
 2026-12-18 — Delete the D1 copy tool, drizzle-d1 history and D1 fixtures; retire the D1 databases — owner waived the 2027-01-05 gate (no users); the production export stays outside the repo — rejected: keeping ~70k lines of frozen tooling.
 
 2026-12-18 — Remove the `/rpc` bridge and oRPC — the owner waived the date gate because there are no users — rejected: keeping a second transport.
+
+2026-12-18 — Upgrade Better Auth and its plugins and CLI to 1.7.30, carrying upstream #12185 as a temporary pnpm patch (`patches/better-auth@1.7.30.patch`) so sanitized `onAPIError` responses are not swallowed and SQL, parameters or tokens are not logged; drop the patch and its `patchedDependencies` entry once a Better Auth release includes #12185; anonymous `/update-user` now returns 401 before checking handle uniqueness, while signed-in probes remain rate-limited. Use the existing required Durable Object custom rate-limit storage with the memory fallback setting to prevent 1.7 from demanding an unused database table; schema generation preserves the existing Postgres timestamps, defaults and uniqueness — rejected: unpatched 1.7 error handling, preserving anonymous handle probing, and adding an unused database rate-limit table.
+
+2026-12-18 — Upgrade Hono to 5.0.1 — keep the HTTP framework current. v5 is ESM-only, moves the runtime adapters to `@hono/*` packages and removes deprecated APIs; `@hono/zod-openapi` stays at 1.6.4, the newest release eligible under the 7-day minimum release age, and its `hono >=4.10.0` peer resolves to 5.0.1 — rejected: staying on 4.x, which gets security fixes only until the end of April 2027.
 
 ## Open questions
 
