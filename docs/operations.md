@@ -237,7 +237,10 @@ secret cannot alter values already baked into the browser bundle.
 ### Raising native client minimums
 
 The app Worker's `MIN_CLIENT_IOS`, `MIN_CLIENT_ANDROID` and
-`MIN_CLIENT_DESKTOP` vars are non-secret numeric `MAJOR.MINOR.PATCH` versions.
+`MIN_CLIENT_DESKTOP` vars are non-secret plain `MAJOR.MINOR.PATCH` versions
+with at most nine digits per numeric component. A client may include SemVer
+prerelease and build identifiers in its at-most-64-character header: build
+metadata is ignored, and an equal-core prerelease is below the release minimum.
 Empty or unset disables that platform's gate. To raise a minimum, first ensure
 the replacement app is available to users, then change the relevant variable in
 the target environment's `apps/server/wrangler.*.jsonc` and deploy through the

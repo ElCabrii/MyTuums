@@ -173,7 +173,11 @@ session, consent, onboarding, role, rate limit, CSRF, NUL-byte refusal) and then
 call service modules. Every failure is one error body with a stable `code`.
 
 Native apps send `X-MyTuums-Client: <platform>/<version>`, with platform
-`ios`, `android` or `desktop` and a numeric `MAJOR.MINOR.PATCH` version.
+`ios`, `android` or `desktop` and a SemVer `MAJOR.MINOR.PATCH` version,
+optionally with prerelease and build identifiers. Headers are at most 64
+characters; each numeric core component has at most nine digits. Minimums
+are plain releases. Build metadata is ignored, and a prerelease is older than
+the release with the same core.
 The REST middleware rejects malformed headers with 400 `BAD_REQUEST` and
 versions below the configured platform minimum with 426 `CLIENT_TOO_OLD` and
 `details: { platform, minimum }`. No header means no gate (the web sends none).

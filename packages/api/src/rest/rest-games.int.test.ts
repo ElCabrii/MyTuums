@@ -1,8 +1,8 @@
-import { user } from "@my-tuums/db/schema";
+import { gameFavorite, user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
 import { auth, closeDb, db, webOrigin, appealToken } from "../testing/runtime.js";
@@ -145,12 +145,25 @@ describe("GET /api/v1/games", () => {
       expect(
         (await rest("/api/v1/games", { headers: { "x-mytuums-client": "ios/1.4.2" } })).status,
       ).toBe(200);
+      expect(
+        (await rest("/api/v1/games", { headers: { "x-mytuums-client": "ios/1.4.2+123" } })).status,
+      ).toBe(200);
+      expect(
+        (await rest("/api/v1/games", { headers: { "x-mytuums-client": "ios/1.4.2-rc.1" } })).status,
+      ).toBe(426);
+      expect(
+        (await rest("/api/v1/games", { headers: { "x-mytuums-client": "ios/1.4.3-rc.1" } })).status,
+      ).toBe(200);
       expect((await rest("/api/v1/games")).status).toBe(200);
       const malformed = await rest("/api/v1/games", {
         headers: { "x-mytuums-client": "web/1.0.0" },
       });
       expect(malformed.status).toBe(400);
       expect(await malformed.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+      expect(
+        (await rest("/api/v1/games", { headers: { "x-mytuums-client": "ios/1.4.2-rc..1" } }))
+          .status,
+      ).toBe(400);
     } finally {
       clientMinimums = {};
     }
@@ -206,6 +219,59 @@ describe("GET /api/v1/games", () => {
     expect(response.status).toBe(200);
     expect(gamesPageSchema.parse(body)).toEqual({ items: [], nextCursor: null });
   });
+});
+
+it("refuses an outdated client's write before the session, handler, data or rate budget change", async () => {
+  const member = await createTestUser();
+  const limiter = createRateLimiter();
+  const key = `${RATE_LIMITS.favoriteGame.name}:user:${member.id}`;
+  await limiter.consume(key, RATE_LIMITS.favoriteGame);
+  const before = await db.select().from(gameFavorite).where(eq(gameFavorite.userId, member.id));
+  let sessionLookups = 0;
+  let rateLimitCalls = 0;
+  const handlerWrite = vi.spyOn(db, "execute");
+  try {
+    const response = await app.fetch(
+      new Request("https://mytuums.test/api/v1/me/favorite-games/game-5", {
+        method: "PUT",
+        headers: {
+          cookie: `better-auth.session_token=${member.sessionCookie}`,
+          "x-mytuums-client": "ios/1.4.1",
+        },
+      }),
+      {
+        services: {
+          ...services(),
+          rateLimiter: {
+            consume(key, policy) {
+              rateLimitCalls += 1;
+              return limiter.consume(key, policy);
+            },
+          },
+        },
+        getSession(headers) {
+          sessionLookups += 1;
+          return getSession(headers);
+        },
+        observe: () => {},
+        requestId: "old-client-write",
+        clientMinimums: { ios: "1.4.2" },
+      },
+    );
+    expect(response.status).toBe(426);
+    expect(await response.json()).toMatchObject({ error: { code: "CLIENT_TOO_OLD" } });
+    expect(sessionLookups).toBe(0);
+    expect(handlerWrite).not.toHaveBeenCalled();
+    expect(rateLimitCalls).toBe(0);
+    expect(await db.select().from(gameFavorite).where(eq(gameFavorite.userId, member.id))).toEqual(
+      before,
+    );
+    expect((await limiter.consume(key, RATE_LIMITS.favoriteGame)).remaining).toBe(
+      RATE_LIMITS.favoriteGame.limit - 2,
+    );
+  } finally {
+    handlerWrite.mockRestore();
+  }
 });
 
 describe("GET /api/v1/games/{slug}", () => {

@@ -1,14 +1,18 @@
 import { AppError, restErrorBody } from "../errors.js";
 
-export const clientVersionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+export const clientVersionPattern =
+  /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$(?![\s\S])/;
+const clientHeaderPattern =
+  /^(ios|android|desktop)\/((?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8}))(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$(?![\s\S])/;
 export type ClientPlatform = "ios" | "android" | "desktop";
 export type ClientMinimums = Partial<Record<ClientPlatform, string>>;
 
-/** Components are compared as decimal strings, so even very large versions remain exact. */
+/** Minimums are plain releases; build metadata does not affect precedence. */
 export function clientVersionError(header: string | null, minimums: ClientMinimums) {
   if (header === null) return null;
-  const match = /^(ios|android|desktop)\/(.+)$/.exec(header);
-  if (!match || !clientVersionPattern.test(match[2] ?? "")) {
+  const match = header.length <= 64 ? clientHeaderPattern.exec(header) : null;
+  const prerelease = match?.[3];
+  if (!match || prerelease?.split(".").some((part) => /^0\d+$/.test(part))) {
     throw new AppError("BAD_REQUEST", { message: "Invalid client version header." });
   }
   // SAFETY: the matched platform is restricted to these three literals.
@@ -24,7 +28,7 @@ export function clientVersionError(header: string | null, minimums: ClientMinimu
     if (a.length !== b.length) return a.length < b.length ? { platform, minimum } : null;
     if (a !== b) return a < b ? { platform, minimum } : null;
   }
-  return null;
+  return prerelease ? { platform, minimum } : null;
 }
 
 export function clientVersionResponse(header: string | null, minimums: ClientMinimums) {

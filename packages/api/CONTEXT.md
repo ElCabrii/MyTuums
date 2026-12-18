@@ -26,7 +26,11 @@ notifications, push, games, search, and account/users/follows.
 `/events/messages` (the MessageHub stream) is not part of the API.
 
 The global REST version gate reads `X-MyTuums-Client` as
-`ios|android|desktop/MAJOR.MINOR.PATCH`. A malformed header gets 400
+`<platform>/<semver>`: `ios`, `android` or `desktop`, a numeric
+`MAJOR.MINOR.PATCH` core with up to nine digits per component, and optional
+SemVer prerelease and build identifiers. The header limit is 64 characters.
+Minimums are plain releases; builds do not affect precedence, and an equal-core
+prerelease is older than its release minimum. A malformed header gets 400
 `BAD_REQUEST`; a version below its configured platform minimum gets 426
 `CLIENT_TOO_OLD` with `{ platform, minimum }` in `details`. Missing headers
 are ungated. Auth, media and health stay outside this middleware. The dedicated
