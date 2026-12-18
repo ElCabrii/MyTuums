@@ -3,7 +3,7 @@
   "version": "0.6.2",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.1.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": "^24.15.0 || >=26.0.0"
   },
@@ -48,23 +48,23 @@
     "test:native-openapi": "bash scripts/test-native-openapi.sh"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20260908.1",
+    "@cloudflare/workers-types": "5.20261209.1",
     "@eslint/js": "^10.0.1",
     "@my-tuums/tsconfig": "workspace:*",
-    "@oxlint/plugins": "1.78.0",
+    "@oxlint/plugins": "1.97.0",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
-    "eslint": "^10.8.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "lighthouse": "^13.4.1",
+    "lighthouse": "^13.8.0",
     "miniflare": "5.20261208.1",
-    "oxlint": "1.78.0",
-    "prettier": "^3.9.6",
+    "oxlint": "1.97.0",
+    "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "tsx": "^4.19.0",
-    "turbo": "^2.10.7",
+    "tsx": "^4.23.15",
+    "turbo": "^2.11.14",
     "typescript": "catalog:",
-    "typescript-eslint": "^8.65.0",
+    "typescript-eslint": "^8.75.0",
     "wrangler": "4.173.1"
   }
 }

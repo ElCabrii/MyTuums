@@ -14,15 +14,15 @@
   "dependencies": {
     "@my-tuums/api": "workspace:*",
     "@my-tuums/db": "workspace:*",
-    "drizzle-orm": "^0.45.2"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20260908.1",
+    "@cloudflare/workers-types": "5.20261209.1",
     "@my-tuums/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
     "miniflare": "5.20261208.1",
-    "vitest": "^4.1.10",
+    "vitest": "^4.1.12",
     "wrangler": "4.173.1"
   }
 }

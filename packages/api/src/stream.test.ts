@@ -11,6 +11,7 @@ function provider() {
   let exists = true;
   const value: StreamVideo = {
     id: uid,
+    customerCode: "test",
     creator,
     thumbnail: "",
     thumbnailTimestampPct: 0,
@@ -55,7 +56,7 @@ function provider() {
         },
         update: unused,
         generateToken: () => Promise.resolve("synthetic.header.signature"),
-        captions: { upload: unused, generate: unused, list: unused, delete: unused },
+        captions: { upload: unused, generate: unused, list: unused, get: unused, delete: unused },
         downloads: { generate: unused, get: unused, delete: unused },
       };
     },

@@ -11,15 +11,15 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.10.1",
+    "@axe-core/playwright": "4.13.0",
     "@better-auth/utils": "catalog:",
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
     "@my-tuums/tsconfig": "workspace:*",
-    "@playwright/test": "^1.62.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
-    "drizzle-orm": "^0.45.2",
+    "drizzle-orm": "^0.45.4",
     "miniflare": "5.20261208.1",
     "zod": "catalog:"
   },
