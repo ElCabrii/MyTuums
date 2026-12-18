@@ -117,6 +117,8 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
+2026-12-18 — Upgrade tsup to 9.0.0 for the link-fetcher Container bundle and the server's test builds — its Node ≥22.18 floor is met by the repo's Node 24, and output is unchanged — rejected: staying on 8.x, or replacing tsup (upstream calls it unmaintained) inside a dependency bump.
+
 2026-12-18 — Upgrade Paraglide JS to 3.5.1 in the web and branding apps while retaining their existing message-format plugins and locale strategies — keep the localization compiler current without changing English or French copy — rejected: remaining on 2.x or changing message plugins in the same upgrade.
 
 2026-12-18 — CI generates and compiles the native clients when the API spec changes, and blocks breaking API changes without an api-breaking label — a Swift/Kotlin break shipped unnoticed in 0.9.0 — rejected: running native generation only before releases by hand.
