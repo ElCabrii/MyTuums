@@ -7,12 +7,16 @@ import { containsText as containsTextPg } from "./search-text.js";
 
 /**
  * Every folding key the generated dictionary knows, checked on Postgres
- * for whether it finds itself. The bug this pins is folding only
+ * against itself and its generated folded form in both directions. The bug this pins is folding only
  * the query in JavaScript while the column folds in SQL, which loses
  * characters whose two folds disagree.
  */
 
 const KEYS = [...SEARCH_FOLDING.keys()];
+
+// These known asymmetric folds are part of the current search contract.
+const neitherDirection = new Set(Array.from("ǶȠꞬꞮꞭꟅꞲꟆẛ"));
+const reverseMisses = new Set(Array.from("ΊΐΪίϊἰἱἲἳἴἵἶἷἸἹἺἻἼἽἾἿὶίιῐῑῒΐῖῗῘῙῚΊ𝚰𝛊𝛪𝜄𝜤𝜾𝝞𝝸𝞘𝞲Ιι"));
 
 let database: PgDatabase;
 
@@ -23,14 +27,21 @@ afterAll(async () => {
   await closeDb();
 });
 
-it("every folding key finds itself on Postgres", async () => {
-  const misses: string[] = [];
+it("matches every folding key and its folded form in both directions", async () => {
   for (const key of KEYS) {
-    const result = await database.execute<{ found: boolean }>(
-      sql`select ${containsTextPg(sql`${key}`, key)} as found`,
+    const folded = (
+      SEARCH_FOLDING.get(key) ?? key.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
+    ).toLowerCase();
+    const result = await database.execute<{ self: boolean; forward: boolean; reverse: boolean }>(
+      sql`select
+        ${containsTextPg(sql`${key}`, key)} as self,
+        ${containsTextPg(sql`${key}`, folded)} as forward,
+        ${containsTextPg(sql`${folded}`, key)} as reverse`,
     );
-    if (!result.rows[0].found) misses.push(key);
+    expect(result.rows[0], `${key} vs ${folded}`).toEqual({
+      self: true,
+      forward: !neitherDirection.has(key),
+      reverse: !neitherDirection.has(key) && !reverseMisses.has(key),
+    });
   }
-  console.log(`self-find misses: ${misses.length}`, misses.slice(0, 20));
-  expect(misses).toEqual([]);
 });

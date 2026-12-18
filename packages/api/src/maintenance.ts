@@ -1,5 +1,5 @@
 /**
- * Maintenance mode's one definition, read by the D1 app, the Postgres app and
+ * Maintenance mode's one definition, read by the Postgres app and
  * the jobs Worker. During the database copy the site stays readable while no
  * request writes; the operator deploys with `MAINTENANCE_MODE:writes-blocked`
  * and deploys again with `off` when the checks pass. See docs/operations.md.

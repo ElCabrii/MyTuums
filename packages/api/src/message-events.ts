@@ -64,6 +64,6 @@ export async function publishMessageEvent(
   try {
     await notifier.notify(userId, event);
   } catch {
-    // D1 already committed the truth; the next refetch reconciles.
+    // Postgres already committed the truth; the next refetch reconciles.
   }
 }

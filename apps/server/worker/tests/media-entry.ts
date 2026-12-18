@@ -5,7 +5,7 @@ interface Env {
   IMAGES: ImagesBinding;
 }
 
-// Synthetic admission decisions isolate delivery from the D1 authorization
+// Synthetic admission decisions isolate delivery from the database authorization
 // suites. This entrypoint is never a deployment target.
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
