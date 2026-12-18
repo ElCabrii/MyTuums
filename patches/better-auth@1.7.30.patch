@@ -1,0 +1,17 @@
+diff --git a/dist/api/index.mjs b/dist/api/index.mjs
+index 9082167a86d2d7232638ae75944f74b2132fa0a1..c72339dad1a3a873de840677d3be257578132648 100644
+--- a/dist/api/index.mjs
++++ b/dist/api/index.mjs
+@@ -200,8 +200,11 @@ const router = (ctx, options) => {
+ 			if (options.onAPIError?.throw) throw e;
+ 			if (options.onAPIError?.onError) {
+ 				try {
+-					await options.onAPIError.onError(e, ctx);
++					const replacement = await options.onAPIError.onError(e, ctx);
++					if (isAPIError(replacement)) throw replacement;
+ 				} catch (hookError) {
++					// shortcut: drop this upstream #12185 patch when Better Auth ships the fix.
++					if (isAPIError(hookError)) throw hookError;
+ 					ctx.logger.error("onAPIError.onError threw", hookError);
+ 				}
+ 				return;

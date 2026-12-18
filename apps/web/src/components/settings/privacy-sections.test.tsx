@@ -65,8 +65,8 @@ describe("LinkedAccountsSection", () => {
     ]);
     const queryClient = createTestQueryClient();
     queryClient.setQueryData(linkedAccountsQueryKey, [
-      { providerId: "credential", accountId: "credential-1" },
-      { providerId: "google", accountId: "google-1" },
+      { id: "row-credential", providerId: "credential", accountId: "credential-1" },
+      { id: "row-google", providerId: "google", accountId: "google-1" },
     ]);
     await renderWithProviders(<LinkedAccountsSection />, { queryClient, signedInAs: true });
     const user = userEvent.setup();
@@ -79,10 +79,7 @@ describe("LinkedAccountsSection", () => {
 
     await user.click(screen.getByRole("button", { name: m.settings_linked_unlink() }));
     await waitFor(() =>
-      expect(authClient.unlinkAccount).toHaveBeenCalledWith({
-        providerId: "google",
-        accountId: "google-1",
-      }),
+      expect(authClient.unlinkAccount).toHaveBeenCalledWith({ accountId: "row-google" }),
     );
   });
 

@@ -29,7 +29,11 @@ beforeEach(() => {
 describe("TwoFactorSection", () => {
   it("runs the password, QR/backup-code, and TOTP verification steps", async () => {
     vi.mocked(authClient.twoFactor.enable).mockResolvedValueOnce({
-      data: { totpURI: "otpauth://totp/MyTuums:alex", backupCodes: ["backup-one", "backup-two"] },
+      data: {
+        method: "totp",
+        totpURI: "otpauth://totp/MyTuums:alex",
+        backupCodes: ["backup-one", "backup-two"],
+      },
       error: null,
     });
     const store = createStore();
@@ -76,7 +80,7 @@ describe("TwoFactorSection", () => {
 
   it("discards the generated secret on cancel and disables action controls while pending", async () => {
     vi.mocked(authClient.twoFactor.enable).mockResolvedValueOnce({
-      data: { totpURI: "otpauth://secret", backupCodes: ["one-time-code"] },
+      data: { method: "totp", totpURI: "otpauth://secret", backupCodes: ["one-time-code"] },
       error: null,
     });
     const store = createStore();
@@ -122,7 +126,7 @@ describe("TwoFactorSection — enrolment fallbacks (issue #169)", () => {
 
   async function reachSetupPanel(store: ReturnType<typeof createStore>) {
     vi.mocked(authClient.twoFactor.enable).mockResolvedValueOnce({
-      data: { totpURI: TOTP_URI, backupCodes: ["backup-one"] },
+      data: { method: "totp", totpURI: TOTP_URI, backupCodes: ["backup-one"] },
       error: null,
     });
     await renderWithProviders(<TwoFactorSection />, { store, signedInAs: true });
@@ -213,7 +217,7 @@ describe("TwoFactorSection — enrolment fallbacks (issue #169)", () => {
 
   it("offers no fallback when the URI carries no secret to show", async () => {
     vi.mocked(authClient.twoFactor.enable).mockResolvedValueOnce({
-      data: { totpURI: "otpauth://secret", backupCodes: ["backup-one"] },
+      data: { method: "totp", totpURI: "otpauth://secret", backupCodes: ["backup-one"] },
       error: null,
     });
     const store = createStore();

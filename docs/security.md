@@ -160,8 +160,8 @@ charge, then read — is the module's invariant, not the procedure's.
   so someone registering or changing their handle can choose another.
   `/sign-up/email` accepts three attempts per 60 seconds, including failures;
   `/is-username-available` and `/update-user` each accept ten. The username
-  plugin's update hook checks uniqueness before the endpoint's session guard,
-  making that path an anonymous lookup too. Budgets are separate per path and
+  endpoint's session guard runs before the username uniqueness check, so
+  anonymous `/update-user` probes return 401. Budgets are separate per path and
   resolved client IP; a deployment proxy must provide trustworthy client IP
   headers; malformed or missing proxy identities are rejected at HTTP ingress. These limits reduce
   harvesting and sign-up email abuse; they do not make public handles secret
@@ -620,7 +620,10 @@ view-history store to leak.
 - Native auth/provider diagnostics must not include credentials, recipients,
   SQL parameters, media keys or capability URLs. Better Auth receives a safe
   logger; its API-error hook converts unexpected failures to a generic 500
-  APIError so Better Call cannot log the raw exception afterward. Moderation
+  APIError so Better Call cannot log the raw exception afterward. Better Auth
+  1.7.30 swallows that thrown error without the carried patch
+  `patches/better-auth@1.7.30.patch` (upstream #12185), so the patch is what
+  keeps the generic 500 and the no-raw-log guarantee. Moderation
   mail failures retain only the generated request identifier. Local workerd
   and API regressions enforce these properties; hosted log inspection remains
   a deployment gate.

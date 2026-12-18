@@ -107,7 +107,7 @@ output with `timestamptz(3)`, and text IDs throughout.
 
 | Path                           | What it is                                                                                                        |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `src/schema/`                  | `pgTable` schema; `src/schema/auth.ts` mirrors Better Auth 1.6.25's pg adapter, `src/schema/app.ts` is the design |
+| `src/schema/`                  | `pgTable` schema; `src/schema/auth.ts` mirrors Better Auth 1.7.30's pg adapter, `src/schema/app.ts` is the design |
 | `src/index.ts`                 | Explicit pool + database; parses int8 as a number in one place                                                    |
 | `src/migrate.ts`               | `runPgMigrations(pool, folder)` through Drizzle's own ledger                                                      |
 | `src/testing/index.ts`         | `createPgTestDatabase()` — copies a migrated template, drops the copy                                             |

@@ -120,6 +120,12 @@ export const startTwoFactorSetupAtom = atom(null, async (get, set): Promise<bool
       return false;
     }
 
+    // The plugin's default method is TOTP; 1.7 types the response as a union.
+    if (res.data.method !== "totp") {
+      set(authErrorAtom, m.common_something_went_wrong());
+      return false;
+    }
+
     set(twoFactorSetupAtom, {
       totpURI: res.data.totpURI,
       backupCodes: res.data.backupCodes,

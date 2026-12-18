@@ -51,12 +51,7 @@ export function LinkedAccountsSection() {
                     className="text-destructive text-xs"
                     disabled={isBusy || isLastMethod}
                     title={isLastMethod ? m.settings_linked_last_method() : undefined}
-                    onClick={() =>
-                      void unlinkProvider({
-                        providerId: account.providerId,
-                        accountId: account.accountId,
-                      })
-                    }
+                    onClick={() => void unlinkProvider({ accountId: account.id })}
                   >
                     {m.settings_linked_unlink()}
                   </Button>
