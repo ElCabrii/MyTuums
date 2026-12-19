@@ -2,7 +2,12 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import { getClientIp } from "@my-tuums/auth/client-ip";
 import { nativeRedirectUrl, parseNativeAuthorization } from "@my-tuums/auth/native";
 import { AppError } from "../../errors.js";
-import { issueAuthorizationCode, redeemAuthorizationCode } from "../../native-auth.js";
+import {
+  issueAuthorizationCode,
+  pruneNativeSessions,
+  redeemAuthorizationCode,
+  requireFreshLogin,
+} from "../../native-auth.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
 import {
   noNulInput,
@@ -27,7 +32,9 @@ export function registerNativeRoutes(app: OpenAPIHono<RestEnv>) {
     },
     async (c) => {
       const user = c.get("user");
-      if (!user) throw new AppError("UNAUTHORIZED");
+      const current = c.get("session");
+      if (!user || !current) throw new AppError("UNAUTHORIZED");
+      requireFreshLogin(current.session.createdAt);
       const parsed = parseNativeAuthorization(c.req.valid("json"));
       if (!parsed.ok) throw new AppError("BAD_REQUEST", { message: `Invalid ${parsed.reason}.` });
       const code = await issueAuthorizationCode(c.get("services").db, user.id, parsed.value);
@@ -61,6 +68,8 @@ export function registerNativeRoutes(app: OpenAPIHono<RestEnv>) {
         ipAddress: getClientIp(headers),
         userAgent: headers.get("user-agent"),
       });
+      // After the insert, so two parallel exchanges still converge on ten.
+      await pruneNativeSessions(c.get("services").db, redeemed.userId);
       return c.json({ token: session.token, expiresAt: session.expiresAt.toISOString() }, 200);
     },
   );

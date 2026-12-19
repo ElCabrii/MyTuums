@@ -36,13 +36,19 @@ apps) with [PKCE](https://www.rfc-editor.org/rfc/rfc7636).
 Cancel redirects to `redirect_uri?error=access_denied&state=S` without calling
 the server.
 
+Approving needs a browser login from the last 10 minutes. Otherwise the server
+answers 403 `FORBIDDEN` ("Sign in again to approve this app.") and the consent
+page offers "Sign in again", which signs out and returns through `/login` to the
+same authorize URL. For a desktop app the page also shows the loopback address
+the code will be sent to.
+
 ## Endpoints
 
-| Endpoint                             | Caller                 | Notes                                                                                                                           |
-| ------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /native/authorize`              | the system browser     | A web page. Validates the parameters with the server's own rules and refuses an invalid request before showing a button.        |
-| `POST /api/v1/native/authorizations` | the signed-in web page | Cookie only; a bearer token is refused (403). Rate limit 10 per minute per account. Returns the redirect URL carrying the code. |
-| `POST /api/v1/native/sessions`       | the app, no cookie     | Exchanges the code. Rate limit 20 per minute per client address. Returns `{ token, expiresAt }`.                                |
+| Endpoint                             | Caller                 | Notes                                                                                                                                                                |
+| ------------------------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /native/authorize`              | the system browser     | A web page. Validates the parameters with the server's own rules and refuses an invalid request before showing a button.                                             |
+| `POST /api/v1/native/authorizations` | the signed-in web page | Cookie only, from a session under 10 minutes old; a bearer token is refused (403). Rate limit 10 per minute per account. Returns the redirect URL carrying the code. |
+| `POST /api/v1/native/sessions`       | the app, no cookie     | Exchanges the code. Rate limit 20 per minute per client address. Returns `{ token, expiresAt }`.                                                                     |
 
 Errors reuse the existing codes: `BAD_REQUEST` (unknown, used, expired or
 mismatched code, all with one message), `FORBIDDEN` (the account is banned),
@@ -81,9 +87,13 @@ Adding a custom scheme or a universal link is a code change to
 `Authorization: Bearer <token>`. It is a normal Better Auth session, stored in
 the `session` table next to the browser's, with `client_platform` and
 `device_name` filled in. The bare session token without the signature is not
-accepted: `list-sessions` shows raw tokens to the web app.
+accepted: `list-sessions` shows raw tokens to the web app. The token never
+appears in a `/api/auth` response (the Worker strips Better Auth's
+`set-auth-token` header), so a web page cannot read one.
 
-Sessions last 7 days and slide forward on use, like the browser's.
+Sessions last 7 days and slide forward on use, like the browser's. An account
+keeps at most 10 native logins: when an eleventh is issued the oldest ends, and
+that app gets 401 at its next request.
 
 ### Where a token works
 
@@ -91,11 +101,11 @@ Better Auth's `bearer()` plugin accepts the header on every endpoint it
 reaches, so the Worker decides where it is allowed
 (`bearerAllowed` in `worker-request-handler.ts`, route order step 2b):
 
-| Accepted                                                                                                               | Refused with 403 (`FORBIDDEN`)                                                                                                                                                           |
-| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/api/v1/*` except `POST /api/v1/native/authorizations`                                                                | every page and asset, `/events/messages`, `/api/auth/admin/*` (404 first)                                                                                                                |
-| `/media/*`                                                                                                             | the rest of `/api/auth/*`: sign-up and sign-in, password, email and profile changes, two-factor, passkeys, account linking, account deletion, `revoke-sessions`, `revoke-other-sessions` |
-| `GET /api/auth/get-session`, `GET /api/auth/list-sessions`, `POST /api/auth/sign-out`, `POST /api/auth/revoke-session` |                                                                                                                                                                                          |
+| Accepted                                                | Refused with 403 (`FORBIDDEN`)                                                                                                                                                                                              |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/v1/*` except `POST /api/v1/native/authorizations` | every page and asset, `/events/messages`, `/api/auth/admin/*` (404 first)                                                                                                                                                   |
+| `/media/*`                                              | the rest of `/api/auth/*`: sign-up and sign-in, password, email and profile changes, two-factor, passkeys, account linking, account deletion, `list-sessions`, `revoke-session`, `revoke-sessions`, `revoke-other-sessions` |
+| `GET /api/auth/get-session`, `POST /api/auth/sign-out`  |                                                                                                                                                                                                                             |
 
 A request that carries a session cookie and a bearer token is refused with 400
 (`BAD_REQUEST`), never resolved in favour of either. An app should not keep a

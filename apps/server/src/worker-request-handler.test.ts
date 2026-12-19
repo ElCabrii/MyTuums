@@ -1798,7 +1798,7 @@ describe("native bearer tokens", () => {
     return { calls, deps };
   }
 
-  it("is accepted on the REST API, media and the four session endpoints", async () => {
+  it("is accepted on the REST API, media and the two session endpoints", async () => {
     const { calls, deps } = spies();
     const handle = await fixture(deps);
     const accepted: [string, string][] = [
@@ -1806,15 +1806,13 @@ describe("native bearer tokens", () => {
       ["POST", "/api/v1/native/sessions"],
       ["GET", "/media/posts/a.jpg"],
       ["GET", "/api/auth/get-session"],
-      ["GET", "/api/auth/list-sessions"],
       ["POST", "/api/auth/sign-out"],
-      ["POST", "/api/auth/revoke-session"],
     ];
     for (const [method, path] of accepted) {
       const response = await handle(request(path, { method, headers: bearer }));
       expect(response.status, `${method} ${path}`).toBe(200);
     }
-    expect(calls).toMatchObject({ rest: 2, auth: 4, session: 1 });
+    expect(calls).toMatchObject({ rest: 2, auth: 2, session: 1 });
   });
 
   it("resolves the login for media and for a large upload by its bearer token", async () => {
@@ -1859,6 +1857,9 @@ describe("native bearer tokens", () => {
       ["POST", "/api/auth/two-factor/enable"],
       ["POST", "/api/auth/two-factor/disable"],
       ["GET", "/api/auth/passkey/generate-register-options"],
+      // A stolen app token cannot see or end the account's web sessions.
+      ["GET", "/api/auth/list-sessions"],
+      ["POST", "/api/auth/revoke-session"],
       ["POST", "/api/auth/revoke-sessions"],
       ["POST", "/api/auth/revoke-other-sessions"],
       ["POST", "/api/auth/link-social"],
@@ -1921,5 +1922,42 @@ describe("native bearer tokens", () => {
     );
     expect(basic.status).toBe(200);
     expect(calls.rest).toBe(1);
+  });
+});
+
+describe("set-auth-token", () => {
+  /** What Better Auth's bearer plugin adds to every response that sets the session cookie. */
+  function leakyAuth(exposed: string | null): Partial<WorkerRequestDependencies> {
+    return {
+      handleAuth: () => {
+        const headers = new Headers({ "set-auth-token": "session.signature" });
+        headers.append("set-cookie", "better-auth.session_token=session.signature; HttpOnly");
+        headers.append("set-cookie", "better-auth.last_used_login_method=email; Path=/");
+        if (exposed !== null) headers.set("access-control-expose-headers", exposed);
+        return Promise.resolve(Response.json({ ok: true }, { headers }));
+      },
+    };
+  }
+
+  it("never leaves an auth response, and the cookies stay", async () => {
+    const handle = await fixture(leakyAuth("set-auth-token"));
+    for (const [method, path] of [
+      ["POST", "/api/auth/sign-in/email"],
+      ["GET", "/api/auth/get-session"],
+      ["POST", "/api/auth/two-factor/verify-totp"],
+    ]) {
+      const response = await handle(request(path, { method }));
+      expect(response.headers.get("set-auth-token"), path).toBeNull();
+      expect(response.headers.get("access-control-expose-headers"), path).toBeNull();
+      expect(response.headers.getSetCookie(), path).toHaveLength(2);
+      expect(await response.json()).toEqual({ ok: true });
+    }
+  });
+
+  it("removes only its own name from a shared expose list", async () => {
+    const handle = await fixture(leakyAuth("X-Other, set-auth-token, Retry-After"));
+    const response = await handle(request("/api/auth/sign-in/email", { method: "POST" }));
+    expect(response.headers.get("access-control-expose-headers")).toBe("X-Other, Retry-After");
+    expect(response.headers.get("set-auth-token")).toBeNull();
   });
 });

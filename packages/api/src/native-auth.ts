@@ -1,7 +1,13 @@
-import { eq, sql } from "drizzle-orm";
-import { NATIVE_CODE_TTL_SECONDS, type NativeAuthorization } from "@my-tuums/auth/native";
+import { and, desc, eq, isNotNull, notInArray, sql } from "drizzle-orm";
+import {
+  NATIVE_AUTHORIZE_FRESH_SECONDS,
+  NATIVE_CODE_TTL_SECONDS,
+  NATIVE_FRESH_LOGIN_MESSAGE,
+  NATIVE_SESSIONS_PER_USER,
+  type NativeAuthorization,
+} from "@my-tuums/auth/native";
 import type { PgDatabase } from "@my-tuums/db";
-import { nativeAuthorizationCode, user } from "@my-tuums/db/schema";
+import { nativeAuthorizationCode, session, user } from "@my-tuums/db/schema";
 import { AppError } from "./errors.js";
 
 /**
@@ -41,11 +47,9 @@ export async function issueAuthorizationCode(
 ): Promise<string> {
   const code = base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const codeHash = await hashCode(code);
-  // Expired rows are removed by the next issuance, which is also the only way
-  // rows are created, so the table stays as small as the live codes.
-  await db
-    .delete(nativeAuthorizationCode)
-    .where(sql`${nativeAuthorizationCode.expiresAt} <= now()`);
+  // Also purged by the maintenance Workflow; doing it here keeps the table
+  // small even where that has not run yet.
+  await cleanupNativeAuthorizationCodes(db);
   await db.insert(nativeAuthorizationCode).values({
     codeHash,
     userId,
@@ -112,4 +116,32 @@ export async function redeemAuthorizationCode(
     throw new AppError("FORBIDDEN", { message: "Your account is banned." });
   }
   return { userId: row.userId, platform, deviceName: row.deviceName };
+}
+
+/** Refuses a browser session older than ten minutes, so approving an app needs a recent login. */
+export function requireFreshLogin(createdAt: Date | string, now = Date.now()): void {
+  if (now - new Date(createdAt).getTime() > NATIVE_AUTHORIZE_FRESH_SECONDS * 1000) {
+    throw new AppError("FORBIDDEN", { message: NATIVE_FRESH_LOGIN_MESSAGE });
+  }
+}
+
+/** Ends the account's oldest native logins beyond the newest ten; browser sessions are untouched. */
+export async function pruneNativeSessions(db: PgDatabase, userId: string): Promise<void> {
+  const isNative = and(eq(session.userId, userId), isNotNull(session.clientPlatform));
+  const newest = db
+    .select({ id: session.id })
+    .from(session)
+    .where(isNative)
+    .orderBy(desc(session.createdAt), desc(session.id))
+    .limit(NATIVE_SESSIONS_PER_USER);
+  await db.delete(session).where(and(isNative, notInArray(session.id, newest)));
+}
+
+/** Removes codes nobody redeemed; the maintenance Workflow calls it, and issuance does too. */
+export async function cleanupNativeAuthorizationCodes(
+  db: Pick<PgDatabase, "delete">,
+): Promise<void> {
+  await db
+    .delete(nativeAuthorizationCode)
+    .where(sql`${nativeAuthorizationCode.expiresAt} <= now()`);
 }

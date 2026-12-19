@@ -20,6 +20,16 @@ export const NATIVE_APP_REDIRECT_URIS: readonly string[] = ["mytuums://auth/call
 
 /** An authorization code is redeemed within a minute or it is worthless. */
 export const NATIVE_CODE_TTL_SECONDS = 60;
+/**
+ * Approving an app needs a browser login from the last ten minutes, so a
+ * session that was left open (or stolen) cannot be turned into a durable app
+ * login by one click. Measured from `session.createdAt`, which refreshes never move.
+ */
+export const NATIVE_AUTHORIZE_FRESH_SECONDS = 600;
+/** The server's answer to a stale browser session; the consent page keys on it. */
+export const NATIVE_FRESH_LOGIN_MESSAGE = "Sign in again to approve this app.";
+/** An account keeps at most this many native logins; issuing one more ends the oldest. */
+export const NATIVE_SESSIONS_PER_USER = 10;
 export const NATIVE_DEVICE_NAME_MAX_LENGTH = 64;
 export const NATIVE_STATE_MAX_LENGTH = 256;
 

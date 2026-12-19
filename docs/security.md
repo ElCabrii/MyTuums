@@ -218,12 +218,17 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
   or `http://127.0.0.1` / `[::1]` with a port and plain path; never `localhost`)
   before the consent screen and again before issue. Issuing a code needs the
   browser cookie, a same-origin request and the consent click; a bearer token
-  cannot issue codes, so a stolen token cannot create more logins.
+  cannot issue codes, so a stolen token cannot create more logins. The browser
+  session must also be under ten minutes old (`session.createdAt`; refreshes do
+  not move it), so a session left open or stolen cannot be turned into a
+  durable app login with one request; the consent page sends the person back
+  through sign-in. An account keeps at most ten native logins: issuing the next
+  ends the oldest. No "new app login" email is sent yet (follow-up).
 - **A bearer token works only where a native app needs it.** Better Auth's
   `bearer({ requireSignature: true })` turns the header into a session cookie
   on any endpoint, so the Worker refuses it (403) everywhere except `/api/v1/*`
-  (minus code issue), `/media/*` and `get-session`, `list-sessions`,
-  `sign-out` and `revoke-session`. Pages, sign-up, password, email, 2FA,
+  (minus code issue), `/media/*` and `get-session` and `sign-out`: a stolen
+  app token cannot list or end the account's web sessions. Pages, sign-up, password, email, 2FA,
   passkey, account-linking and deletion endpoints, `revoke-sessions` and the
   message stream therefore reject a token. A request with a cookie and a token
   is refused (400). `worker-request-handler.test.ts` lists the refused paths.
@@ -232,6 +237,11 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
   ending it from the web, a password reset, a ban or "sign out everywhere"
   stops the app at its next request (`rest-native.int.test.ts` proves each).
   The unsigned token that `list-sessions` shows the web is not accepted.
+  Better Auth's bearer plugin also adds `set-auth-token: <signed token>` (and
+  exposes it to cross-origin script) to every response that sets the session
+  cookie; the Worker strips it from every `/api/auth` response, so page script
+  cannot turn the HttpOnly cookie into a portable 7-day token under XSS. The
+  only way to obtain a token is `POST /api/v1/native/sessions`.
   A banned account cannot redeem a code, and the `session_refuse_banned`
   trigger refuses the insert as well.
 - **Tokens live in the OS credential store** (Keychain, Keystore, keyring), never

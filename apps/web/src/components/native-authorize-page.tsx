@@ -1,11 +1,14 @@
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Loader2, MonitorSmartphone, TriangleAlert } from "lucide-react";
 import { parseNativeAuthorization, type NativeAuthorizationInput } from "@my-tuums/auth/native";
 import {
   allowNativeAuthorizeAtom,
   denyNativeAuthorizeAtom,
+  loginIsStaleAtom,
   nativeAuthorizeStateAtom,
 } from "@/atoms/native-authorize";
+import { signOutAtom } from "@/atoms/auth";
 import { viewerHandleAtom } from "@/atoms/session";
 import { ErrorBanner } from "@/components/error-banner";
 import { PageCard } from "@/components/page-card";
@@ -33,6 +36,10 @@ export function NativeAuthorizePage({ search }: { search: NativeAuthorizationInp
   const handle = useAtomValue(viewerHandleAtom);
   const allow = useSetAtom(allowNativeAuthorizeAtom);
   const deny = useSetAtom(denyNativeAuthorizeAtom);
+  const loginIsStale = useAtomValue(loginIsStaleAtom);
+  const signOut = useSetAtom(signOutAtom);
+  const navigate = useNavigate();
+  const here = useLocation({ select: (location) => location.href });
 
   if (!parsed.ok) {
     return (
@@ -49,6 +56,21 @@ export function NativeAuthorizePage({ search }: { search: NativeAuthorizationInp
   const request = parsed.value;
   const device = request.deviceName ?? nativePlatformLabel(request.platform);
   const busy = state.status === "pending" || state.status === "redirecting";
+  const needsFreshLogin = loginIsStale || state.status === "needs-fresh-login";
+  // A desktop app listens on a loopback port; showing it lets the person see
+  // where the code is going (a mobile app's scheme is fixed and not worth a line).
+  const target = request.platform === "desktop" ? new URL(request.redirectUri).host : null;
+
+  // Back through the normal login (every method), which returns to this page
+  // with a brand-new session.
+  const signInAgain = async () => {
+    try {
+      await signOut();
+      void navigate({ to: "/login", search: { redirect: here } });
+    } catch (error) {
+      console.error("Failed to sign out", error);
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-10">
@@ -62,6 +84,14 @@ export function NativeAuthorizePage({ search }: { search: NativeAuthorizationInp
           <p className="text-muted-foreground text-xs">
             {nativePlatformLabel(request.platform)} · {m.native_authorize_warning()}
           </p>
+          {target !== null && (
+            <p className="text-muted-foreground text-xs">{m.native_authorize_target({ target })}</p>
+          )}
+          {needsFreshLogin && (
+            <p className="text-sm" role="status">
+              {m.native_authorize_reauth_description()}
+            </p>
+          )}
         </div>
         {state.status === "failed" && <ErrorBanner message={state.message} />}
         {state.status === "redirecting" && (
@@ -81,14 +111,20 @@ export function NativeAuthorizePage({ search }: { search: NativeAuthorizationInp
           >
             {m.native_authorize_deny()}
           </Button>
-          <Button
-            className="flex-1 gap-2 rounded-full"
-            disabled={busy}
-            onClick={() => void allow(request)}
-          >
-            {busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
-            {m.native_authorize_allow()}
-          </Button>
+          {needsFreshLogin ? (
+            <Button className="flex-1 rounded-full" onClick={() => void signInAgain()}>
+              {m.native_authorize_reauth()}
+            </Button>
+          ) : (
+            <Button
+              className="flex-1 gap-2 rounded-full"
+              disabled={busy}
+              onClick={() => void allow(request)}
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
+              {m.native_authorize_allow()}
+            </Button>
+          )}
         </div>
       </PageCard>
     </div>

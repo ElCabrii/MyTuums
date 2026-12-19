@@ -68,8 +68,8 @@ function hasCredential(request: Request): boolean {
 
 /**
  * Where a native app's `Authorization: Bearer` token works: the REST API,
- * media, and the four Better Auth endpoints an app needs to read, list and end
- * its logins. Better Auth's bearer plugin accepts the header on every endpoint
+ * media, and the two Better Auth endpoints an app needs to read and end its own
+ * login (it cannot list or end the account's other sessions). Better Auth's bearer plugin accepts the header on every endpoint
  * it reaches, so this list is the whole policy: nothing else (pages, sign-up,
  * password, email and 2FA changes, passkey registration, account deletion,
  * the message stream) may be driven with a token. Minting more logins is
@@ -77,9 +77,7 @@ function hasCredential(request: Request): boolean {
  */
 const BEARER_AUTH_ENDPOINTS: ReadonlyMap<string, string> = new Map([
   ["/api/auth/get-session", "GET"],
-  ["/api/auth/list-sessions", "GET"],
   ["/api/auth/sign-out", "POST"],
-  ["/api/auth/revoke-session", "POST"],
 ]);
 const COOKIE_ONLY_REST_PATH = "/api/v1/native/authorizations";
 
@@ -87,6 +85,33 @@ function bearerAllowed(method: string, path: string): boolean {
   if (path === COOKIE_ONLY_REST_PATH) return false;
   if (prefix(path, "/api/v1") || prefix(path, "/media")) return true;
   return BEARER_AUTH_ENDPOINTS.get(path) === method;
+}
+
+/**
+ * Better Auth's bearer plugin answers every response that sets the session
+ * cookie with `set-auth-token: <signed session token>` and exposes it to
+ * cross-origin JS. Page script must never read a portable token while the
+ * cookie is HttpOnly, so no `/api/auth` response carries it; a native app gets
+ * its token only from `POST /api/v1/native/sessions`.
+ */
+function withoutAuthToken(response: Response): Response {
+  const exposed = response.headers.get("access-control-expose-headers");
+  if (!response.headers.has("set-auth-token") && exposed === null) return response;
+  const headers = new Headers(response.headers);
+  headers.delete("set-auth-token");
+  if (exposed !== null) {
+    const kept = exposed
+      .split(",")
+      .map((name) => name.trim())
+      .filter((name) => name !== "" && name.toLowerCase() !== "set-auth-token");
+    if (kept.length > 0) headers.set("access-control-expose-headers", kept.join(", "));
+    else headers.delete("access-control-expose-headers");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function canonicalPath(path: string): string | null {
@@ -465,10 +490,12 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     return next();
   });
 
-  app.all("/api/auth/*", (c) => {
+  app.all("/api/auth/*", async (c) => {
     const declared = c.get("declared");
     if (declared !== null && declared > WORKER_AUTH_MAX_BODY_BYTES) return payloadTooLarge(c);
-    return handleBoundedAuth(c.req.raw, (bounded) => deps.handleAuth(bounded));
+    return withoutAuthToken(
+      await handleBoundedAuth(c.req.raw, (bounded) => deps.handleAuth(bounded)),
+    );
   });
 
   // The reserved-/api 404 below catches every other /api path.

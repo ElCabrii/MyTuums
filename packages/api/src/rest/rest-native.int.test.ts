@@ -3,7 +3,8 @@ import { nativeAuthorizationCode, session, verification } from "@my-tuums/db/sch
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { codeChallengeOf } from "../native-auth.js";
+import { NATIVE_FRESH_LOGIN_MESSAGE, NATIVE_SESSIONS_PER_USER } from "@my-tuums/auth/native";
+import { cleanupNativeAuthorizationCodes, codeChallengeOf } from "../native-auth.js";
 import { createRateLimiter, RATE_LIMITS } from "../rate-limit.js";
 import {
   createPasswordTestUser,
@@ -268,7 +269,98 @@ describe("native sign-in handshake", () => {
   });
 });
 
+describe("approving an app needs a recent login", () => {
+  async function ageLogin(account: TestUser, minutes: number) {
+    await db
+      .update(session)
+      .set({ createdAt: new Date(Date.now() - minutes * 60_000) })
+      .where(eq(session.id, account.session.session.id));
+  }
+  const authorizeAs = async (account: TestUser) =>
+    restRequest(
+      "/api/v1/native/authorizations",
+      jsonRequest("POST", await authorizationBody()),
+      await freshSessionFor(account),
+    );
+
+  it("refuses a browser login older than ten minutes and issues no code", async () => {
+    const account = await createTestUser();
+    await ageLogin(account, 11);
+    const response = await authorizeAs(account);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      error: { code: "FORBIDDEN", message: NATIVE_FRESH_LOGIN_MESSAGE },
+    });
+    expect(await db.select().from(nativeAuthorizationCode)).toHaveLength(0);
+  });
+
+  it("accepts one just inside the window, and a refresh does not extend it", async () => {
+    const account = await createTestUser();
+    await ageLogin(account, 9);
+    expect((await authorizeAs(account)).status).toBe(200);
+    // Reading the session slides expiry and updated_at, never created_at.
+    await db
+      .update(session)
+      .set({ updatedAt: new Date() })
+      .where(eq(session.id, account.session.session.id));
+    await ageLogin(account, 11);
+    expect((await authorizeAs(account)).status).toBe(403);
+  });
+});
+
+describe("unredeemed codes", () => {
+  it("are purged once expired, live ones stay (the maintenance duty)", async () => {
+    const account = await createTestUser();
+    await authorize(account);
+    await authorize(account);
+    const [expired] = await db.select().from(nativeAuthorizationCode);
+    await db
+      .update(nativeAuthorizationCode)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(nativeAuthorizationCode.codeHash, expired?.codeHash ?? ""));
+    await cleanupNativeAuthorizationCodes(db);
+    const left = await db.select().from(nativeAuthorizationCode);
+    expect(left).toHaveLength(1);
+    expect(left[0]?.codeHash).not.toBe(expired?.codeHash);
+  });
+});
+
+describe("native logins per account", () => {
+  it("keeps ten: issuing an eleventh ends the oldest, and leaves browser sessions alone", async () => {
+    const account = await createTestUser();
+    const tokens: string[] = [];
+    for (let attempt = 0; attempt < NATIVE_SESSIONS_PER_USER + 1; attempt++) {
+      tokens.push((await nativeLogin(account)).token);
+      // created_at orders them; keep the clock moving between inserts.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const rows = await db.select().from(session).where(eq(session.userId, account.id));
+    expect(rows.filter((row) => row.clientPlatform !== null)).toHaveLength(
+      NATIVE_SESSIONS_PER_USER,
+    );
+    expect(rows.filter((row) => row.clientPlatform === null)).toHaveLength(1);
+    expect((await meWith(tokens[0] ?? "")).status).toBe(401);
+    expect((await meWith(tokens[1] ?? "")).status).toBe(200);
+    expect((await meWith(tokens.at(-1) ?? "")).status).toBe(200);
+  });
+});
+
 describe("bearer authentication", () => {
+  it("is not how a page learns a token: Better Auth emits set-auth-token, the Worker strips it", async () => {
+    // Canary for the strip in worker-request-handler.ts: if the plugin stops
+    // emitting this header the Worker rule is dead code and can go.
+    const account = await createPasswordTestUser();
+    const response = await auth.handler(
+      new Request("http://localhost:3001/api/auth/sign-in/email", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:3001" },
+        body: JSON.stringify({ email: account.email, password: account.password }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-auth-token")).toBeTruthy();
+  });
+
   it("refuses a bare session token, which list-sessions shows to the web", async () => {
     const account = await createTestUser();
     const { token } = await nativeLogin(account);

@@ -120,3 +120,27 @@ test("an invalid redirect never reaches a consent button", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "This sign-in link isn't valid" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Allow" })).toHaveCount(0);
 });
+
+test("no auth response hands page script a session token", async () => {
+  const visitor = await playwrightRequest.newContext({
+    baseURL: E2E.webUrl,
+    storageState: { cookies: [], origins: [] },
+  });
+  const signedIn = await visitor.post("/api/auth/sign-in/email", {
+    headers: { origin: E2E.webUrl },
+    data: { email: ALICE.email, password: ALICE.password },
+  });
+  expect(signedIn.status()).toBe(200);
+  expect(signedIn.headersArray().some((header) => header.name.toLowerCase() === "set-cookie")).toBe(
+    true,
+  );
+  const session = await visitor.get("/api/auth/get-session");
+  expect(session.status()).toBe(200);
+  for (const response of [signedIn, session]) {
+    expect(response.headers()["set-auth-token"]).toBeUndefined();
+    expect(response.headers()["access-control-expose-headers"] ?? "").not.toMatch(
+      /set-auth-token/i,
+    );
+  }
+  await visitor.dispose();
+});

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { z } from "zod";
 import userEvent from "@testing-library/user-event";
-import type { NativeAuthorizationInput } from "@my-tuums/auth/native";
+import { NATIVE_FRESH_LOGIN_MESSAGE, type NativeAuthorizationInput } from "@my-tuums/auth/native";
 import { installTestRestFetch, RestApiError } from "@/api/rest-client";
+import { authClient } from "@/lib/auth-client";
+import { setTestSession, setTestSignedOut, signedInSession } from "@/test/auth-fixture";
 import { renderWithProviders } from "@/test/render";
 import { m } from "@/paraglide/messages.js";
 import { NativeAuthorizePage } from "./native-authorize-page";
@@ -93,5 +95,56 @@ describe("NativeAuthorizePage", () => {
       signedInAs: true,
     });
     expect(screen.getAllByText(new RegExp(m.native_platform_ios())).length).toBeGreaterThan(0);
+  });
+
+  it("shows where a desktop app is listening, and nothing for a mobile app", async () => {
+    const desktop = await renderWithProviders(
+      <NativeAuthorizePage
+        search={search({ platform: "desktop", redirect_uri: "http://[::1]:51234/callback" })}
+      />,
+      { signedInAs: true },
+    );
+    expect(
+      screen.getByText(m.native_authorize_target({ target: "[::1]:51234" })),
+    ).toBeInTheDocument();
+    desktop.unmount();
+
+    await renderWithProviders(<NativeAuthorizePage search={search()} />, { signedInAs: true });
+    expect(screen.queryByText(/on this computer|sur cet ordinateur/)).not.toBeInTheDocument();
+  });
+
+  it("asks an old browser login to sign in again before offering Allow", async () => {
+    const stale = new Date(Date.now() - 11 * 60 * 1000);
+    const { router } = await renderWithProviders(<NativeAuthorizePage search={search()} />, {
+      initialPath: `/native/authorize?${new URLSearchParams(search())}`,
+    });
+    act(() => setTestSession(signedInSession({}, stale)));
+    expect(
+      screen.queryByRole("button", { name: m.native_authorize_allow() }),
+    ).not.toBeInTheDocument();
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: m.native_authorize_reauth() }));
+    await waitFor(() => expect(authClient.signOut).toHaveBeenCalled());
+    act(() => setTestSignedOut());
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    // The login returns here with the app's parameters intact.
+    expect(new URLSearchParams(router.state.location.searchStr).get("redirect")).toContain(
+      "/native/authorize?platform=ios",
+    );
+    expect(rest).not.toHaveBeenCalled();
+  });
+
+  it("turns the server's stale-login refusal into the same sign-in-again step", async () => {
+    rest.mockRejectedValue(
+      new RestApiError(403, { code: "FORBIDDEN", message: NATIVE_FRESH_LOGIN_MESSAGE }),
+    );
+    await renderWithProviders(<NativeAuthorizePage search={search()} />, { signedInAs: true });
+    await userEvent.setup().click(screen.getByRole("button", { name: m.native_authorize_allow() }));
+    expect(
+      await screen.findByRole("button", { name: m.native_authorize_reauth() }),
+    ).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
   });
 });

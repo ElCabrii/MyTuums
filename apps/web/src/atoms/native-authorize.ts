@@ -1,8 +1,14 @@
 import { atom } from "jotai";
-import { nativeRedirectUrl, type NativeAuthorization } from "@my-tuums/auth/native";
+import {
+  NATIVE_AUTHORIZE_FRESH_SECONDS,
+  NATIVE_FRESH_LOGIN_MESSAGE,
+  nativeRedirectUrl,
+  type NativeAuthorization,
+} from "@my-tuums/auth/native";
 import { postApiV1NativeAuthorizations } from "@/api/generated/api";
 import type { PostApiV1NativeAuthorizationsBody } from "@/api/generated/model";
 import { RestApiError } from "@/api/rest-client";
+import { sessionAtom } from "@/atoms/session";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -14,8 +20,18 @@ export const nativeAuthorizeStateAtom = atom<
   | { status: "idle" }
   | { status: "pending" }
   | { status: "redirecting"; redirectUrl: string }
+  | { status: "needs-fresh-login" }
   | { status: "failed"; message: string }
 >({ status: "idle" });
+
+/** True when the browser login is too old for the server to let it approve an app. */
+export const loginIsStaleAtom = atom((get) => {
+  const createdAt = get(sessionAtom).data?.session.createdAt;
+  return (
+    createdAt !== undefined &&
+    Date.now() - new Date(createdAt).getTime() > NATIVE_AUTHORIZE_FRESH_SECONDS * 1000
+  );
+});
 
 /** Navigation lives behind an atom write so a test can observe it without a real page load. */
 function leaveFor(url: string) {
@@ -39,6 +55,10 @@ export const allowNativeAuthorizeAtom = atom(
       set(nativeAuthorizeStateAtom, { status: "redirecting", redirectUrl });
       leaveFor(redirectUrl);
     } catch (error) {
+      if (error instanceof RestApiError && error.message === NATIVE_FRESH_LOGIN_MESSAGE) {
+        set(nativeAuthorizeStateAtom, { status: "needs-fresh-login" });
+        return;
+      }
       set(nativeAuthorizeStateAtom, {
         status: "failed",
         message:
