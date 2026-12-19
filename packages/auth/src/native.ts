@@ -47,6 +47,8 @@ export const CODE_VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
 const STATE = /^[!-~]+$/;
 /** Control (Cc) and format (Cf, which includes bidi overrides) characters. */
 const HIDDEN_CHARACTERS = /[\p{Cc}\p{Cf}]/u;
+/** A URL scheme: the name is shown in the new-login email, where it would become an attacker link. */
+const URL_SCHEME = /:\/\//;
 
 /**
  * `http://127.0.0.1:<port>/<path>` or `http://[::1]:<port>/<path>` (RFC 8252
@@ -102,7 +104,11 @@ export function parseNativeAuthorization(
   if (state.length > NATIVE_STATE_MAX_LENGTH || !STATE.test(state))
     return { ok: false, reason: "state" };
   const deviceName = (input.device_name ?? "").trim();
-  if ([...deviceName].length > NATIVE_DEVICE_NAME_MAX_LENGTH || HIDDEN_CHARACTERS.test(deviceName))
+  if (
+    [...deviceName].length > NATIVE_DEVICE_NAME_MAX_LENGTH ||
+    HIDDEN_CHARACTERS.test(deviceName) ||
+    URL_SCHEME.test(deviceName)
+  )
     return { ok: false, reason: "device_name" };
   return {
     ok: true,
