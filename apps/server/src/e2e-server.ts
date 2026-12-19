@@ -42,7 +42,7 @@ async function bundleWithWrangler(name: string, entry: string, outfile: string):
     JSON.stringify({
       name: `e2e-${name}`,
       main: entry,
-      compatibility_date: "2026-09-11",
+      compatibility_date: "2026-12-08",
       compatibility_flags: ["nodejs_compat"],
     }),
   );
@@ -140,7 +140,7 @@ try {
       {
         config: {
           name: "e2e-application",
-          compatibilityDate: "2026-09-11",
+          compatibilityDate: "2026-12-08",
           compatibilityFlags: ["nodejs_compat"],
           manifest: {
             mainModule: "index.js",
@@ -205,7 +205,7 @@ try {
       {
         config: {
           name: "e2e-stream",
-          compatibilityDate: "2026-09-11",
+          compatibilityDate: "2026-12-08",
           manifest: {
             mainModule: "stream.js",
             modules: {
@@ -218,7 +218,7 @@ try {
       {
         config: {
           name: "e2e-jobs",
-          compatibilityDate: "2026-09-11",
+          compatibilityDate: "2026-12-08",
           compatibilityFlags: ["nodejs_compat"],
           manifest: {
             mainModule: "jobs.js",

@@ -74,7 +74,7 @@ export async function createPgWorker(
   const worker: WorkerOptions = {
     config: {
       name: "pg-worker-test",
-      compatibilityDate: "2026-09-11",
+      compatibilityDate: "2026-12-08",
       compatibilityFlags: ["nodejs_compat"],
       manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents } } },
       exports: {
@@ -127,7 +127,7 @@ export async function createPgWorker(
   const providers: WorkerOptions = {
     config: {
       name: "pg-providers",
-      compatibilityDate: "2026-09-11",
+      compatibilityDate: "2026-12-08",
       manifest: {
         mainModule: "providers.js",
         modules: {

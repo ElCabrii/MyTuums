@@ -18,7 +18,7 @@ const runtime = new Miniflare({
     {
       config: {
         name: "message-hub-test",
-        compatibilityDate: "2026-09-10",
+        compatibilityDate: "2026-12-08",
         manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents } } },
         exports: { MessageHub: { type: "durable-object", storage: "sqlite" } },
         env: {

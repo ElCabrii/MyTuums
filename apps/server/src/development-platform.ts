@@ -23,7 +23,7 @@ async function bundle(name: string, entry: string, outDir: string): Promise<stri
     JSON.stringify({
       name: `development-${name}`,
       main: entry,
-      compatibility_date: "2026-09-12",
+      compatibility_date: "2026-12-08",
       compatibility_flags: ["nodejs_compat"],
     }),
   );
@@ -83,7 +83,7 @@ export async function createDevelopmentPlatform(
   function config(name: string, module: string, contents: string): WorkerOptions["config"] {
     return {
       name,
-      compatibilityDate: "2026-09-12",
+      compatibilityDate: "2026-12-08",
       compatibilityFlags: ["nodejs_compat"],
       manifest: {
         mainModule: `${module}.js`,

@@ -19,7 +19,7 @@ function createRuntime(resourcePersistencePath?: string) {
       {
         config: {
           name: "rate-limit-test",
-          compatibilityDate: "2026-09-10",
+          compatibilityDate: "2026-12-08",
           manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents } } },
           exports: { RateLimitCounter: { type: "durable-object", storage: "sqlite" } },
           env: {
