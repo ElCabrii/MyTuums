@@ -74,7 +74,7 @@ describe("SessionsSection", () => {
     });
     const { router } = await renderWithProviders(<SessionsSection />, {
       signedInAs: true,
-      initialPath: "/settings/account",
+      initialPath: "/settings/account?tab=security",
     });
     const button = await screen.findByRole("button", { name: m.sessions_reauth() });
     expect(screen.getByText(m.sessions_reauth_description())).toBeInTheDocument();
@@ -86,8 +86,9 @@ describe("SessionsSection", () => {
     await waitFor(() => expect(authClient.signOut).toHaveBeenCalled());
     act(() => setTestSignedOut());
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    // The Logins card lives on the Security tab, so that is where the login returns.
     expect(new URLSearchParams(router.state.location.searchStr).get("redirect")).toBe(
-      "/settings/account",
+      "/settings/account?tab=security",
     );
   });
 

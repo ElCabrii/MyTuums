@@ -1,6 +1,14 @@
 import { m } from "@/paraglide/messages.js";
 
+/**
+ * Better Auth's code for a step it refuses on an old login (a 403). `authErrorAtom`
+ * holds it as-is, so the settings banner can offer "Sign in again" instead of
+ * server text, and `localizeAuthError` writes the sentence.
+ */
+export const SESSION_NOT_FRESH = "SESSION_NOT_FRESH";
+
 const validationMessages = {
+  [SESSION_NOT_FRESH]: () => m.settings_fresh_login_required(),
   "Username is required.": () => m.validation_username_required(),
   "Username must be between 3 and 20 characters long.": () => m.validation_username_length(),
   "Username can only contain letters, numbers, underscores, and hyphens.": () =>

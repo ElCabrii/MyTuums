@@ -261,6 +261,7 @@
   "sessions_error": "Couldn't load your logins.",
   "sessions_reauth_description": "For your security, confirm it's you before seeing your logins. Sign in again to continue.",
   "sessions_reauth": "Sign in again",
+  "settings_fresh_login_required": "For your security, sign in again before making this change.",
   "settings_title": "Account settings",
   "settings_subtitle": "Manage your account, sign-in methods, privacy, and preferences.",
   "settings_group_profile": "Profile",

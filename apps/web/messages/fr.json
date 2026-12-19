@@ -261,6 +261,7 @@
   "sessions_error": "Impossible de charger vos connexions.",
   "sessions_reauth_description": "Pour votre sécurité, confirmez votre identité avant de voir vos connexions. Reconnectez-vous pour continuer.",
   "sessions_reauth": "Se reconnecter",
+  "settings_fresh_login_required": "Pour votre sécurité, reconnectez-vous avant d'effectuer cette modification.",
   "settings_title": "Paramètres du compte",
   "settings_subtitle": "Gérez votre compte, vos méthodes de connexion, votre confidentialité et vos préférences.",
   "settings_group_profile": "Profil",
