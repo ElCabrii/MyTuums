@@ -30,6 +30,13 @@ export const NATIVE_AUTHORIZE_FRESH_SECONDS = 600;
 export const NATIVE_FRESH_LOGIN_MESSAGE = "Sign in again to approve this app.";
 /** An account keeps at most this many native logins; issuing one more ends the oldest. */
 export const NATIVE_SESSIONS_PER_USER = 10;
+/**
+ * A native login lasts 30 days from its last use; browser sessions keep Better
+ * Auth's 7. It is extended once a day, the same cadence as the browser's
+ * `updateAge`, so an app used weekly never has to sign in again.
+ */
+export const NATIVE_SESSION_SECONDS = 30 * 24 * 60 * 60;
+export const NATIVE_SESSION_REFRESH_SECONDS = 24 * 60 * 60;
 export const NATIVE_DEVICE_NAME_MAX_LENGTH = 64;
 export const NATIVE_STATE_MAX_LENGTH = 256;
 

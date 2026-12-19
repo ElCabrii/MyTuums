@@ -94,7 +94,9 @@ Native apps sign in through the system browser (RFC 8252 with PKCE) and
 receive a Better Auth session as a bearer token (`bearer()` plugin with
 `requireSignature`); the session row carries `client_platform` and
 `device_name`, and the app never sees a credential. Tokens are revocable like
-any session and are accepted only on the routes listed above.
+any session and are accepted only on the routes listed above. Native logins
+last 30 days, extended on use; browser sessions keep 7 days. Each new native
+login emails the account owner.
 
 Enforce authorization and moderation roles server-side.
 Validate media access, isolate outbound fetching and keep
@@ -224,3 +226,5 @@ service worker (caches only visited chunks).
 - What measurable performance and availability targets apply?
 
 2026-12-19 — Native clients decode unknown error codes, so a new API error code is additive for installed apps: Swift enables the generator's `enumUnknownDefaultCase`, and Kotlin (gson never decodes to the unknown case) and Rust (no such option) get a plain string for `error.code` from `scripts/native-openapi.jq`, with the known values in its description; the canonical spec and web client keep the exact `APP_ERROR_CODES` enum — adding `CLIENT_TOO_OLD` produced 472 oasdiff breaking errors and would have broken decoding in shipped apps — rejected: opening the canonical enum (loses web exhaustiveness), switching Kotlin to moshi, hand-patching generated code.
+
+2026-12-19 — Native sessions last 30 days sliding, web unchanged (7 days); the account owner gets an email on each new native login (platform, device, time and a link to Settings, Security, Logins; never the token, code or address) — owner decision. The expiry is written by `createNativeSession` and extended once a day by `slideNativeSession` after each session read, because Better Auth only refreshes in the last 6 days of its 7-day window; a `databaseHooks.session.update.before` hook keeps that refresh from cutting a native session back to 7 days. The email is sent after the session commits and is best-effort (a failure is logged content-free and never fails the exchange), in the account's saved language or English. The API contract is unchanged — rejected: raising the global `expiresIn` to 30 days (every browser request would write a session refresh), a separate native session table, failing the exchange when the email cannot be sent.

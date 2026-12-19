@@ -1,9 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { nativeAuthorizationCode, session, verification } from "@my-tuums/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { user } from "@my-tuums/db/schema";
 import { z } from "zod";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { NATIVE_FRESH_LOGIN_MESSAGE, NATIVE_SESSIONS_PER_USER } from "@my-tuums/auth/native";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  NATIVE_FRESH_LOGIN_MESSAGE,
+  NATIVE_SESSION_SECONDS,
+  NATIVE_SESSIONS_PER_USER,
+} from "@my-tuums/auth/native";
 import { cleanupNativeAuthorizationCodes, codeChallengeOf } from "../native-auth.js";
 import { createRateLimiter, RATE_LIMITS } from "../rate-limit.js";
 import {
@@ -12,6 +17,7 @@ import {
   freshSessionFor,
   setUserRole,
   sessionHeaders,
+  testEmailSender,
   truncateAll,
   type TestUser,
 } from "../testing/harness.js";
@@ -101,6 +107,22 @@ async function ban(target: TestUser) {
     jsonRequest("POST", { reason: "abuse" }),
     await freshSessionFor(moderator),
   );
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The stored expiry of the one native login, as a distance from now. */
+async function nativeExpiresInMs(account: TestUser) {
+  const rows = await db.select().from(session).where(eq(session.userId, account.id));
+  const native = rows.find((row) => row.clientPlatform !== null);
+  return (native?.expiresAt.getTime() ?? 0) - Date.now();
+}
+
+async function setNativeExpiry(account: TestUser, fromNowMs: number) {
+  await db
+    .update(session)
+    .set({ expiresAt: new Date(Date.now() + fromNowMs) })
+    .where(and(eq(session.userId, account.id), isNotNull(session.clientPlatform)));
 }
 
 const asApp = (token: string) => ({ headers: { authorization: `Bearer ${token}` } });
@@ -342,6 +364,100 @@ describe("native logins per account", () => {
     expect((await meWith(tokens[0] ?? "")).status).toBe(401);
     expect((await meWith(tokens[1] ?? "")).status).toBe(200);
     expect((await meWith(tokens.at(-1) ?? "")).status).toBe(200);
+  });
+});
+
+describe("native login lifetime", () => {
+  it("lasts 30 days from the exchange", async () => {
+    const account = await createTestUser();
+    const { expiresAt } = await nativeLogin(account);
+    expect(new Date(expiresAt).getTime() - Date.now()).toBeGreaterThan(
+      NATIVE_SESSION_SECONDS * 1000 - 60_000,
+    );
+    expect(await nativeExpiresInMs(account)).toBeGreaterThan(29 * DAY);
+  });
+
+  // Idle for 20 days: Better Auth's own refresh (last 6 days of 7) would not
+  // fire, so only the daily slide extends it.
+  it("slides back to 30 days when used after a day", async () => {
+    const account = await createTestUser();
+    const { token } = await nativeLogin(account);
+    await setNativeExpiry(account, 10 * DAY);
+    expect((await meWith(token)).status).toBe(200);
+    expect(await nativeExpiresInMs(account)).toBeGreaterThan(29 * DAY);
+  });
+
+  // Inside Better Auth's own refresh window the 7-day write would cut it back.
+  it("is not cut back to 7 days by Better Auth's refresh", async () => {
+    const account = await createTestUser();
+    const { token } = await nativeLogin(account);
+    await setNativeExpiry(account, 3 * DAY);
+    const response = await auth.handler(
+      new Request("http://localhost:3001/api/auth/get-session", {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(await nativeExpiresInMs(account)).toBeGreaterThan(29 * DAY);
+  });
+
+  it("leaves a browser session at 7 days", async () => {
+    const account = await createTestUser();
+    await db
+      .update(session)
+      .set({ expiresAt: new Date(Date.now() + 3 * DAY) })
+      .where(eq(session.id, account.session.session.id));
+    expect((await restRequest("/api/v1/me", {}, account)).status).toBe(200);
+    const [row] = await db.select().from(session).where(eq(session.id, account.session.session.id));
+    const left = (row?.expiresAt.getTime() ?? 0) - Date.now();
+    expect(left).toBeGreaterThan(6 * DAY);
+    expect(left).toBeLessThanOrEqual(7 * DAY);
+  });
+});
+
+describe("new native login email", () => {
+  const sent = () => vi.mocked(testEmailSender.send);
+
+  it("tells the owner once, with platform and device, and nothing secret", async () => {
+    const account = await createTestUser();
+    const code = await authorize(account);
+    const { token } = loginBody.parse(await (await exchange({ code })).json());
+    expect(sent()).toHaveBeenCalledTimes(1);
+    const email = sent().mock.calls[0]?.[0];
+    expect(email?.to).toBe(account.session.user.email);
+    expect(email?.subject).toBe("New sign-in to the MyTuums app");
+    expect(email?.text).toContain('iOS app on "Gab\'s iPhone"');
+    expect(email?.text).toContain("http://localhost:3001/settings/account");
+    for (const secret of [token, code, VERIFIER]) {
+      expect(email?.text).not.toContain(secret);
+      expect(email?.html).not.toContain(secret);
+    }
+  });
+
+  it("is in French for an account that prefers it", async () => {
+    const account = await createTestUser();
+    await db.update(user).set({ localePreference: "fr" }).where(eq(user.id, account.id));
+    await nativeLogin(account);
+    expect(sent().mock.calls[0]?.[0].subject).toBe("Nouvelle connexion à l'app MyTuums");
+  });
+
+  it("is not sent when the exchange fails", async () => {
+    const code = await authorize(await createTestUser());
+    expect((await exchange({ code, code_verifier: "w".repeat(50) })).status).toBe(400);
+    expect(sent()).not.toHaveBeenCalled();
+  });
+
+  it("never fails the exchange when sending fails", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    sent().mockRejectedValueOnce(new Error("alice@example.com is not deliverable"));
+    const account = await createTestUser();
+    const response = await exchange({ code: await authorize(account) });
+    expect(response.status).toBe(200);
+    expect(error).toHaveBeenCalledWith({
+      event: "native_sign_in_email_failed",
+      requestId: "rest-test-request-id",
+    });
+    error.mockRestore();
   });
 });
 
