@@ -60,7 +60,7 @@ export default {
     JSON.stringify({
       name: "pg-request-test",
       main: "entry.js",
-      compatibility_date: "2026-09-10",
+      compatibility_date: "2026-12-08",
       compatibility_flags: ["nodejs_compat"],
     }),
   );
@@ -86,7 +86,7 @@ export default {
       {
         config: {
           name: "pg-request-test",
-          compatibilityDate: "2026-09-10",
+          compatibilityDate: "2026-12-08",
           compatibilityFlags: ["nodejs_compat"],
           manifest: {
             mainModule: "entry.js",

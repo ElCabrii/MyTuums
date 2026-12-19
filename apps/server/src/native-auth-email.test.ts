@@ -30,7 +30,7 @@ it("renders emails in workerd, verifies Postgres accounts, and keeps provider/da
       JSON.stringify({
         name: "auth-email-pg-test",
         main: fileURLToPath(new URL("../worker/tests/auth-email-entry.ts", import.meta.url)),
-        compatibility_date: "2026-09-11",
+        compatibility_date: "2026-12-08",
         compatibility_flags: ["nodejs_compat"],
       }),
     );
@@ -52,7 +52,7 @@ it("renders emails in workerd, verifies Postgres accounts, and keeps provider/da
         {
           config: {
             name: "auth-email-test",
-            compatibilityDate: "2026-09-11",
+            compatibilityDate: "2026-12-08",
             compatibilityFlags: ["nodejs_compat"],
             manifest: {
               mainModule: "index.js",

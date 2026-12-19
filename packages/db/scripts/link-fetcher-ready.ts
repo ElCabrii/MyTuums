@@ -18,7 +18,7 @@ export async function waitForLinkFetcher(environment: "preview" | "production"):
       JSON.stringify({
         name: "mytuums-link-readiness",
         account_id: "734f3b84571b1967e6940140a0b7d75f",
-        compatibility_date: "2026-09-12",
+        compatibility_date: "2026-12-08",
         services: [
           {
             binding: "LINK_FETCHER",

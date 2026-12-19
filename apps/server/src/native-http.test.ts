@@ -43,7 +43,7 @@ it("runs admission, bounded bodies, private routing and headers in the actual Wo
         {
           config: {
             name: "http-test",
-            compatibilityDate: "2026-09-10",
+            compatibilityDate: "2026-12-08",
             manifest: {
               mainModule: "index.js",
               modules: {

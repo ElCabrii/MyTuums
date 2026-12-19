@@ -57,7 +57,7 @@ describe.skipIf(!reachable)("Postgres scheduled job in maintenance mode", () => 
         {
           config: {
             name: "pg-jobs",
-            compatibilityDate: "2026-09-10",
+            compatibilityDate: "2026-12-08",
             compatibilityFlags: ["nodejs_compat"],
             manifest: {
               mainModule: "index.js",

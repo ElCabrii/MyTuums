@@ -29,7 +29,7 @@ it("signs and verifies legacy-compatible appeal tokens in workerd without Node c
         {
           config: {
             name: "appeal-test",
-            compatibilityDate: "2026-09-11",
+            compatibilityDate: "2026-12-08",
             manifest: {
               mainModule: "index.js",
               modules: {
