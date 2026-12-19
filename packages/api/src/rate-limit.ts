@@ -276,6 +276,18 @@ export const RATE_LIMITS = {
    * brisk two-way exchange while bounding the message-request abuse vector.
    */
   messageSend: { name: "messageSend", limit: 60, windowMs: MINUTE },
+  /**
+   * Issuing a native-app authorization code from a signed-in browser. A person
+   * signs an app in a handful of times in their life; ten a minute leaves room
+   * for retries and bounds the unexpired rows one account can create.
+   */
+  nativeAuthorize: { name: "nativeAuthorize", limit: 10, windowMs: MINUTE },
+  /**
+   * Redeeming a code with no session, so it is keyed on the client address
+   * (`publicRateLimit`). The code is 256 random bits and works once, so this
+   * only bounds database work and a client stuck in a retry loop.
+   */
+  nativeExchange: { name: "nativeExchange", limit: 20, windowMs: MINUTE },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 /**

@@ -38,20 +38,21 @@ URLs remain disabled.
 `apps/server/src/worker-request-handler.ts` and
 `packages/api/src/constants.ts`):
 
-| Surface                                    | Notes                                                                                                                                  |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /live`                                | native process liveness; no DB or session; environment admission still applies                                                         |
-| `GET /health`                              | exact match, DB-backed, returns `{"status":"ok"}`                                                                                      |
-| `/api/auth/*`                              | better-auth's own endpoints, minus `/api/auth/admin/*`                                                                                 |
-| Paths in `SIGNED_OUT_PATHS`                | the auth and legal pages, plus `/verify-email` and `/appeal`                                                                           |
-| `/post/<id>` permalinks                    | the app's public read surface (0.4.0) — see below                                                                                      |
-| `/games` and `/games/<slug>`               | public game directory pages                                                                                                            |
-| `GET /api/v1/games*`                       | public game catalog reads (REST, plan 004)                                                                                             |
-| `/media/*`                                 | session-optional; every key is still authorized per viewer                                                                             |
-| The branding page                          | `about.mytuums.com` — a separate Worker with built SPA assets                                                                          |
-| Static assets                              | anything with a file extension — the SPA cannot boot otherwise                                                                         |
-| `POST /api/v1/appeals`                     | the appeal intake: capability-gated, not session-gated — see below                                                                     |
-| post thread, list (reply modes), link card | session-optional reads; the list admits an anonymous caller only on its `parentId`/`continuationRootId` modes — the permalink's halves |
+| Surface                                    | Notes                                                                                                                                   |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /live`                                | native process liveness; no DB or session; environment admission still applies                                                          |
+| `GET /health`                              | exact match, DB-backed, returns `{"status":"ok"}`                                                                                       |
+| `/api/auth/*`                              | better-auth's own endpoints, minus `/api/auth/admin/*`                                                                                  |
+| Paths in `SIGNED_OUT_PATHS`                | the auth and legal pages, plus `/verify-email` and `/appeal`                                                                            |
+| `/post/<id>` permalinks                    | the app's public read surface (0.4.0) — see below                                                                                       |
+| `/games` and `/games/<slug>`               | public game directory pages                                                                                                             |
+| `GET /api/v1/games*`                       | public game catalog reads (REST, plan 004)                                                                                              |
+| `/media/*`                                 | session-optional; every key is still authorized per viewer                                                                              |
+| The branding page                          | `about.mytuums.com` — a separate Worker with built SPA assets                                                                           |
+| Static assets                              | anything with a file extension — the SPA cannot boot otherwise                                                                          |
+| `POST /api/v1/native/sessions`             | a native app redeeming its one-time code; PKCE-bound, single-use, rate-limited by client address — see [native sign-in](native-auth.md) |
+| `POST /api/v1/appeals`                     | the appeal intake: capability-gated, not session-gated — see below                                                                      |
+| post thread, list (reply modes), link card | session-optional reads; the list admits an anonymous caller only on its `parentId`/`continuationRootId` modes — the permalink's halves  |
 
 **`/api/auth/admin/*` returns 404 before the auth handler sees it.** The
 better-auth admin plugin gates on its own `adminRoles` option, which cannot
@@ -199,6 +200,43 @@ charge, then read — is the module's invariant, not the procedure's.
   account must be able to appeal without first being asked to accept
   anything.
 
+### Native app sign-in
+
+Full flow and allow-list: [native-auth.md](native-auth.md).
+
+- **The app never handles credentials.** It signs in through the system
+  browser with PKCE (RFC 8252, RFC 7636); every login method, passkeys and
+  two-factor included, runs on the website. The app receives only a bearer
+  token. A native password form, the OAuth password grant and long-lived API
+  keys were rejected: the first puts the password in the app and cannot use
+  passkeys, the others cannot be ended per device with the existing session
+  list.
+- **The code is the weak point, so it is small.** 256 random bits, stored as a
+  hash, 60 seconds, deleted on first use (even with a wrong verifier), bound to
+  the account, challenge, redirect and platform. Every failure answers alike.
+  A redirect is checked against an exact allow-list (`mytuums://auth/callback`,
+  or `http://127.0.0.1` / `[::1]` with a port and plain path; never `localhost`)
+  before the consent screen and again before issue. Issuing a code needs the
+  browser cookie, a same-origin request and the consent click; a bearer token
+  cannot issue codes, so a stolen token cannot create more logins.
+- **A bearer token works only where a native app needs it.** Better Auth's
+  `bearer({ requireSignature: true })` turns the header into a session cookie
+  on any endpoint, so the Worker refuses it (403) everywhere except `/api/v1/*`
+  (minus code issue), `/media/*` and `get-session`, `list-sessions`,
+  `sign-out` and `revoke-session`. Pages, sign-up, password, email, 2FA,
+  passkey, account-linking and deletion endpoints, `revoke-sessions` and the
+  message stream therefore reject a token. A request with a cookie and a token
+  is refused (400). `worker-request-handler.test.ts` lists the refused paths.
+  Adding a path to `bearerAllowed` is a security change.
+- **The token is a normal session.** Database-backed, no cookie cache, so
+  ending it from the web, a password reset, a ban or "sign out everywhere"
+  stops the app at its next request (`rest-native.int.test.ts` proves each).
+  The unsigned token that `list-sessions` shows the web is not accepted.
+  A banned account cannot redeem a code, and the `session_refuse_banned`
+  trigger refuses the insert as well.
+- **Tokens live in the OS credential store** (Keychain, Keystore, keyring), never
+  in files or logs; the server logs no token or code.
+
 ### Redirects
 
 `?redirect=` round-trips through OAuth, so nothing in its path is trusted.
@@ -246,10 +284,11 @@ lookup), so deriving it earlier would mean doing that work twice. It is never
 keyed on an IP, so the "no anonymous IP-keyed bucket" property holds there
 too.
 
-The fifteen policies in `packages/api/src/rate-limit.ts` are per-minute:
+The seventeen policies in `packages/api/src/rate-limit.ts` are per-minute:
 read 300, like 120, bookmark 120, favoriteGame 120, follow 60, repost 60,
 write 15, upload 10, search 120, report 20, block 30, moderate 60,
-notification markRead 60, linkCard 300 and messageSend 60. The `linkCard`
+notification markRead 60, linkCard 300, messageSend 60, nativeAuthorize 10
+(per account) and nativeExchange 20 (per client address, `publicRateLimit`). The `linkCard`
 tier is sized like `read` because its middleware charges every call —
 cache-served cards included — and a feed asks for one card per post.
 

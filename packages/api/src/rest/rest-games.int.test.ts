@@ -105,6 +105,7 @@ async function rest(path: string, init: RequestInit = {}, testUser?: TestUser): 
   return app.fetch(request, {
     services: services(),
     getSession,
+    createNativeSession: () => Promise.reject(new Error("These routes mint no native session.")),
     observe: (event) => failures.push(event),
     requestId: "rest-test-request-id",
     clientMinimums,
@@ -586,6 +587,7 @@ describe("gates", () => {
     const response = await probe.fetch(new Request("https://mytuums.test/api/v1/__probe"), {
       services: services(),
       getSession,
+      createNativeSession: () => Promise.reject(new Error("These routes mint no native session.")),
       observe: (event) => failures.push(event),
       requestId: "rest-test-request-id",
     });

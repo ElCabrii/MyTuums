@@ -146,6 +146,9 @@ const fakeAuthClient = {
   // time rather than a type error.
   changePassword: vi.fn(() => Promise.resolve({ data: {}, error: null })),
   listAccounts: vi.fn(() => Promise.resolve({ data: [], error: null })),
+  getSession: vi.fn(() => Promise.resolve({ data: null, error: null })),
+  listSessions: vi.fn(() => Promise.resolve({ data: [], error: null })),
+  revokeSession: vi.fn(() => Promise.resolve({ data: { status: true }, error: null })),
   linkSocial: vi.fn(() => Promise.resolve({ data: {}, error: null })),
   unlinkAccount: vi.fn(() => Promise.resolve({ data: {}, error: null })),
   twoFactor: {

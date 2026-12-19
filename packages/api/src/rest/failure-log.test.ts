@@ -27,6 +27,7 @@ function failingRequest(thrown: Error, observe: (event: ApiFailureEvent) => void
   });
   return createWorkerRest(
     () => Promise.resolve(null),
+    () => Promise.reject(new Error("These routes mint no native session.")),
     services,
     observe,
   )(new Request("https://mytuums.test/api/v1/games"), "request-1");

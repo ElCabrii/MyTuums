@@ -59,7 +59,14 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   `CLIENT_TOO_OLD` plus `{ platform, minimum }`; malformed headers get 400.
   Requests without the header and non-REST surfaces are not version-gated.
 - `/rpc` is retired and reserved for 404 responses.
+- `/api/v1/native/*`: native sign-in. `POST /native/authorizations` (cookie only)
+  issues a 60-second single-use code; `POST /native/sessions` (no session) redeems
+  it with a PKCE verifier for `{ token, expiresAt }`, a bearer token sent as
+  `Authorization: Bearer`. See `docs/native-auth.md`.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
+  A bearer token is accepted only on `get-session`, `list-sessions`, `sign-out`
+  and `revoke-session` here, on `/api/v1/*` (except `POST /native/authorizations`)
+  and on `/media/*`; everywhere else it is refused with 403.
 - `/media/*`: authorized media delivery.
 - `/events/messages`: authenticated SSE invalidations.
 - `/live` and `/health`: operational health endpoints.
@@ -83,6 +90,12 @@ Apply retention rules documented in docs/product.md.
 
 Better Auth supports verified password authentication, OAuth,
 passkeys and two-factor authentication.
+
+Native apps sign in through the system browser (RFC 8252 with PKCE) and
+receive a Better Auth session as a bearer token (`bearer()` plugin with
+`requireSignature`); the session row carries `client_platform` and
+`device_name`, and the app never sees a credential. Tokens are revocable like
+any session and are accepted only on the routes listed above.
 
 Enforce authorization and moderation roles server-side.
 Validate media access, isolate outbound fetching and keep
@@ -125,6 +138,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-19 — Native apps sign in through the system browser with PKCE (RFC 8252), reusing the web login, and receive a Better Auth session as a bearer token — the web login already handles every method (password, Google, Discord, Twitch, passkey, two-factor), the app never sees a credential, and the token is an ordinary session that the existing sessions list, password reset and ban already revoke. Better Auth's `bearer({ requireSignature: true })` is enabled, but the Worker admits `Authorization: Bearer` only on `/api/v1/*` (not `POST /native/authorizations`), `/media/*` and four `/api/auth` session endpoints (403 elsewhere, 400 with a cookie too), because the plugin otherwise accepts it on every endpoint. Data model: `session.client_platform` and `session.device_name` (nullable) and `native_authorization_code` (hashed code, challenge, redirect, platform, 60-second expiry; migration `0009_native_sign_in`). The code exchange binds `redirect_uri` as well as the verifier (RFC 6749 4.1.3), so the body is `{ code, code_verifier, redirect_uri }`; the allow-list is a code constant (`NATIVE_APP_REDIRECT_URIS`), not environment config, so changing it is a reviewed change; `localhost` is refused (RFC 8252 8.3). No error-code enum value was added — rejected: a native password form or the OAuth password grant (the app would handle the password and could not use passkeys or social login), long-lived API keys (not revocable per device from the existing list, no expiry), accepting the bearer token everywhere the plugin would, a new `INVALID_GRANT` error code (closed enum).
 
 2026-12-18 — Upgrade tsup to 9.0.0 for the link-fetcher Container bundle and the server's test builds — its Node ≥22.18 floor is met by the repo's Node 24, and output is unchanged — rejected: staying on 8.x, or replacing tsup (upstream calls it unmaintained) inside a dependency bump.
 

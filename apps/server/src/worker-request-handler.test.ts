@@ -1771,3 +1771,155 @@ describe("maintenance mode", () => {
     ).toBe(200);
   });
 });
+
+describe("native bearer tokens", () => {
+  const bearer = { authorization: "Bearer app.token" };
+
+  function spies() {
+    const calls = { auth: 0, rest: 0, session: 0, asset: 0, stream: 0 };
+    const deps: Partial<WorkerRequestDependencies> = {
+      handleAuth: () => {
+        calls.auth += 1;
+        return Promise.resolve(Response.json({ route: "auth" }));
+      },
+      handleRest: () => {
+        calls.rest += 1;
+        return Promise.resolve(Response.json({ route: "rest" }));
+      },
+      resolveSession: () => {
+        calls.session += 1;
+        return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+      },
+      streamMessageEvents: () => {
+        calls.stream += 1;
+        return Promise.resolve(new Response("stream"));
+      },
+    };
+    return { calls, deps };
+  }
+
+  it("is accepted on the REST API, media and the four session endpoints", async () => {
+    const { calls, deps } = spies();
+    const handle = await fixture(deps);
+    const accepted: [string, string][] = [
+      ["GET", "/api/v1/me"],
+      ["POST", "/api/v1/native/sessions"],
+      ["GET", "/media/posts/a.jpg"],
+      ["GET", "/api/auth/get-session"],
+      ["GET", "/api/auth/list-sessions"],
+      ["POST", "/api/auth/sign-out"],
+      ["POST", "/api/auth/revoke-session"],
+    ];
+    for (const [method, path] of accepted) {
+      const response = await handle(request(path, { method, headers: bearer }));
+      expect(response.status, `${method} ${path}`).toBe(200);
+    }
+    expect(calls).toMatchObject({ rest: 2, auth: 4, session: 1 });
+  });
+
+  it("resolves the login for media and for a large upload by its bearer token", async () => {
+    const { calls, deps } = spies();
+    const handle = await fixture({
+      ...deps,
+      resolveMedia: (_key, viewer) => Promise.resolve(new Response(`viewer:${viewer}`)),
+    });
+    const media = await handle(request("/media/messages/a.jpg", { headers: bearer }));
+    expect(await media.text()).toBe("viewer:viewer");
+    const upload = await handle(
+      request("/api/v1/posts", {
+        method: "POST",
+        headers: {
+          ...bearer,
+          "content-type": "multipart/form-data; boundary=x",
+          "content-length": String(RPC_SMALL_BODY_BYTES + 1),
+        },
+        body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+      }),
+    );
+    expect(upload.status).toBe(200);
+    expect(calls.session).toBe(2);
+  });
+
+  it("is refused everywhere else, before any handler runs", async () => {
+    const { calls, deps } = spies();
+    const handle = await fixture(deps);
+    const refused: [string, string][] = [
+      ["GET", "/"],
+      ["GET", "/settings/account"],
+      ["GET", "/login"],
+      ["GET", "/native/authorize"],
+      ["GET", "/assets/ok.js"],
+      ["GET", "/events/messages"],
+      ["POST", "/api/auth/sign-up/email"],
+      ["POST", "/api/auth/sign-in/email"],
+      ["POST", "/api/auth/change-password"],
+      ["POST", "/api/auth/change-email"],
+      ["POST", "/api/auth/update-user"],
+      ["POST", "/api/auth/delete-user"],
+      ["POST", "/api/auth/two-factor/enable"],
+      ["POST", "/api/auth/two-factor/disable"],
+      ["GET", "/api/auth/passkey/generate-register-options"],
+      ["POST", "/api/auth/revoke-sessions"],
+      ["POST", "/api/auth/revoke-other-sessions"],
+      ["POST", "/api/auth/link-social"],
+      // The allowed endpoints with the wrong method, and aliases of refused ones.
+      ["GET", "/api/auth/sign-out"],
+      ["POST", "/api/auth/get-session"],
+      ["POST", "/api/auth/sign-out/../change-password"],
+      ["POST", "/api/auth/sign-out/%2e%2e/change-password"],
+      ["POST", "/api/auth/sign-out%2F..%2Fchange-password"],
+      ["POST", "/api/auth/sign-out/extra"],
+      // Minting more logins is for the browser session only.
+      ["POST", "/api/v1/native/authorizations"],
+    ];
+    for (const [method, path] of refused) {
+      const response = await handle(request(path, { method, headers: bearer }));
+      expect(response.status, `${method} ${path}`).toBe(403);
+      expect(await response.json(), `${method} ${path}`).toMatchObject({
+        error: { code: "FORBIDDEN" },
+      });
+    }
+    expect(calls).toEqual({ auth: 0, rest: 0, session: 0, asset: 0, stream: 0 });
+  });
+
+  it("keeps the admin endpoints a plain 404", async () => {
+    const { calls, deps } = spies();
+    const handle = await fixture(deps);
+    const response = await handle(
+      request("/api/auth/admin/list-users", { method: "POST", headers: bearer }),
+    );
+    expect(response.status).toBe(404);
+    expect(calls.auth).toBe(0);
+  });
+
+  it("refuses a request that carries both a session cookie and a bearer token", async () => {
+    const { calls, deps } = spies();
+    const handle = await fixture(deps);
+    const headers = { ...bearer, cookie: "__Secure-better-auth.session_token=cookie.value" };
+    for (const [method, path] of [
+      ["GET", "/api/v1/me"],
+      ["GET", "/media/posts/a.jpg"],
+      ["GET", "/api/auth/get-session"],
+      ["POST", "/api/auth/sign-out"],
+    ]) {
+      const response = await handle(request(path, { method, headers }));
+      expect(response.status, `${method} ${path}`).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+    }
+    expect(calls).toEqual({ auth: 0, rest: 0, session: 0, asset: 0, stream: 0 });
+  });
+
+  it("reads the scheme as Better Auth does, and ignores other schemes", async () => {
+    const { calls, deps } = spies();
+    const handle = await fixture(deps);
+    for (const authorization of ["bearer app.token", "BEARER app.token", "Bearer\tapp.token"]) {
+      const response = await handle(request("/settings", { headers: { authorization } }));
+      expect(response.status, authorization).toBe(403);
+    }
+    const basic = await handle(
+      request("/api/v1/me", { headers: { authorization: "Basic dXNlcjpwYXNz" } }),
+    );
+    expect(basic.status).toBe(200);
+    expect(calls.rest).toBe(1);
+  });
+});

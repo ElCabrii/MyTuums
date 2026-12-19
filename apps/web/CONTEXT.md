@@ -43,6 +43,15 @@ app's build from the same origin.
 
 ## Invariants
 
+- **`/native/authorize` is a consent page, not a login page.** The server page
+  gate sends a signed-out visitor through the normal `/login` and back, so every
+  method works and the app never sees a credential. The page validates with
+  `@my-tuums/auth/native` (the server's own rules), shows Allow/Cancel and never
+  offers a button for an invalid request; Allow posts to
+  `/api/v1/native/authorizations` and follows the redirect the server builds,
+  Cancel redirects with `error=access_denied`. `src/components/settings/sessions-section.tsx`
+  lists every login (browsers and native apps) and ends one by token.
+
 - **Composers share one media picker.** `src/components/composer-media-dialog.tsx`
   opens from Add media; `src/components/composer-form.tsx` accepts either images
   or one video and owns validation. Separate subtitle uploads are unavailable.

@@ -1,0 +1,343 @@
+import { createHash, randomUUID } from "node:crypto";
+import { nativeAuthorizationCode, session, verification } from "@my-tuums/db/schema";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { codeChallengeOf } from "../native-auth.js";
+import { createRateLimiter, RATE_LIMITS } from "../rate-limit.js";
+import {
+  createPasswordTestUser,
+  createTestUser,
+  freshSessionFor,
+  setUserRole,
+  sessionHeaders,
+  truncateAll,
+  type TestUser,
+} from "../testing/harness.js";
+import { jsonRequest, restRequest } from "../testing/rest.js";
+import { auth, closeDb, db } from "../testing/runtime.js";
+
+/**
+ * Native-app sign-in over the REST app and the real Better Auth instance: the
+ * authorize / exchange handshake, bearer authentication, and the revocation
+ * guarantee (a login ended on the web stops the app at its next request).
+ * Which paths accept a bearer token is the Worker's rule, tested in
+ * apps/server/src/worker-request-handler.test.ts.
+ */
+
+beforeEach(truncateAll);
+afterAll(async () => {
+  await truncateAll();
+  await closeDb();
+});
+
+const redirectBody = z.object({ redirectUrl: z.string() });
+const loginBody = z.object({ token: z.string(), expiresAt: z.string() });
+
+const REDIRECT = "mytuums://auth/callback";
+const VERIFIER = "v".repeat(43) + "-._~";
+
+async function authorizationBody(overrides: Record<string, string> = {}, verifier = VERIFIER) {
+  return {
+    platform: "ios",
+    redirect_uri: REDIRECT,
+    code_challenge: await codeChallengeOf(verifier),
+    code_challenge_method: "S256",
+    state: "state-123",
+    device_name: "Gab's iPhone",
+    ...overrides,
+  };
+}
+
+/** What the signed-in browser does on "Allow": returns the code from the redirect. */
+async function authorize(
+  account: TestUser,
+  overrides: Record<string, string> = {},
+  verifier = VERIFIER,
+) {
+  const response = await restRequest(
+    "/api/v1/native/authorizations",
+    jsonRequest("POST", await authorizationBody(overrides, verifier)),
+    account,
+  );
+  expect(response.status).toBe(200);
+  const { redirectUrl } = redirectBody.parse(await response.json());
+  const url = new URL(redirectUrl);
+  expect(`${url.protocol}//${url.host}${url.pathname}`).toBe(REDIRECT);
+  expect(url.searchParams.get("state")).toBe("state-123");
+  const code = url.searchParams.get("code");
+  if (!code) throw new Error("the redirect carried no code");
+  return code;
+}
+
+function exchange(
+  body: { code: string; code_verifier?: string; redirect_uri?: string },
+  services = {},
+) {
+  return restRequest(
+    "/api/v1/native/sessions",
+    jsonRequest("POST", { code_verifier: VERIFIER, redirect_uri: REDIRECT, ...body }),
+    undefined,
+    services,
+  );
+}
+
+async function nativeLogin(account: TestUser) {
+  const response = await exchange({ code: await authorize(account) });
+  expect(response.status).toBe(200);
+  const login = loginBody.parse(await response.json());
+  // Every revocation test below starts from a login that demonstrably works.
+  expect((await meWith(login.token)).status).toBe(200);
+  return login;
+}
+
+/** A moderator bans the account, which must also end every login it holds. */
+async function ban(target: TestUser) {
+  const moderator = await createTestUser();
+  await setUserRole(moderator.id, "admin");
+  return restRequest(
+    `/api/v1/moderation/users/${target.id}/bans`,
+    jsonRequest("POST", { reason: "abuse" }),
+    await freshSessionFor(moderator),
+  );
+}
+
+const asApp = (token: string) => ({ headers: { authorization: `Bearer ${token}` } });
+const meWith = (token: string) => restRequest("/api/v1/me", asApp(token));
+
+describe("native sign-in handshake", () => {
+  it("issues a login for the app that is separate from the browser's", async () => {
+    const account = await createTestUser();
+    const { token, expiresAt } = await nativeLogin(account);
+
+    expect(new Date(expiresAt).getTime()).toBeGreaterThan(Date.now());
+    expect(await (await meWith(token)).json()).toMatchObject({ id: account.id });
+
+    const rows = await db.select().from(session).where(eq(session.userId, account.id));
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row.clientPlatform === "ios")).toMatchObject({
+      deviceName: "Gab's iPhone",
+    });
+  });
+
+  it("stores only a hash of the code, and nothing more than a minute away", async () => {
+    const account = await createTestUser();
+    const code = await authorize(account);
+    const [row] = await db.select().from(nativeAuthorizationCode);
+    expect(row?.codeHash).not.toBe(code);
+    expect(row?.codeHash).not.toBe(createHash("sha256").update(code).digest("base64url"));
+    const lifetime = (row?.expiresAt.getTime() ?? 0) - (row?.createdAt.getTime() ?? 0);
+    expect(lifetime).toBeLessThanOrEqual(60_000);
+  });
+
+  it("accepts a desktop loopback redirect", async () => {
+    const account = await createTestUser();
+    const redirect = "http://127.0.0.1:51789/callback";
+    const response = await restRequest(
+      "/api/v1/native/authorizations",
+      jsonRequest("POST", await authorizationBody({ platform: "desktop", redirect_uri: redirect })),
+      account,
+    );
+    expect(response.status).toBe(200);
+    const { redirectUrl } = redirectBody.parse(await response.json());
+    const url = new URL(redirectUrl);
+    expect(url.origin + url.pathname).toBe(redirect);
+    const done = await exchange({
+      code: url.searchParams.get("code") ?? "",
+      redirect_uri: redirect,
+    });
+    expect(done.status).toBe(200);
+  });
+
+  it("refuses to issue a code for a redirect outside the allow-list", async () => {
+    const account = await createTestUser();
+    for (const redirect_uri of [
+      "https://evil.example/callback",
+      "http://127.0.0.1.evil.com:8080/callback",
+      "http://localhost:8080/callback",
+      "mytuums://auth/callback?x=1",
+    ]) {
+      const response = await restRequest(
+        "/api/v1/native/authorizations",
+        jsonRequest("POST", await authorizationBody({ redirect_uri })),
+        account,
+      );
+      expect(response.status, redirect_uri).toBe(400);
+    }
+    expect(await db.select().from(nativeAuthorizationCode)).toHaveLength(0);
+  });
+
+  it("issues codes only to a signed-in browser session", async () => {
+    const response = await restRequest(
+      "/api/v1/native/authorizations",
+      jsonRequest("POST", await authorizationBody()),
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it("refuses a cross-site request for a code", async () => {
+    const account = await createTestUser();
+    const init = jsonRequest("POST", await authorizationBody());
+    const response = await restRequest(
+      "/api/v1/native/authorizations",
+      { ...init, headers: { ...init.headers, origin: "https://evil.example" } },
+      account,
+    );
+    expect(response.status).toBe(403);
+    expect(await db.select().from(nativeAuthorizationCode)).toHaveLength(0);
+  });
+
+  it("redeems a code once", async () => {
+    const code = await authorize(await createTestUser());
+    expect((await exchange({ code })).status).toBe(200);
+    const again = await exchange({ code });
+    expect(again.status).toBe(400);
+    expect(await again.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+  });
+
+  it("refuses an expired code", async () => {
+    const code = await authorize(await createTestUser());
+    await db.update(nativeAuthorizationCode).set({ expiresAt: new Date(Date.now() - 1000) });
+    expect((await exchange({ code })).status).toBe(400);
+  });
+
+  it("refuses the wrong verifier, and the code is spent by the attempt", async () => {
+    const account = await createTestUser();
+    const code = await authorize(account);
+    const wrong = await exchange({ code, code_verifier: "w".repeat(50) });
+    expect(wrong.status).toBe(400);
+    expect((await exchange({ code })).status).toBe(400);
+    expect(await db.select().from(session).where(eq(session.userId, account.id))).toHaveLength(1);
+  });
+
+  it("refuses a different redirect than the one the code was issued for", async () => {
+    const code = await authorize(await createTestUser());
+    const response = await exchange({ code, redirect_uri: "http://127.0.0.1:9999/callback" });
+    expect(response.status).toBe(400);
+  });
+
+  it("refuses a code that was never issued", async () => {
+    const response = await exchange({ code: randomUUID() });
+    expect(response.status).toBe(400);
+  });
+
+  it("answers every failure the same way", async () => {
+    const code = await authorize(await createTestUser());
+    const bodies = [
+      await (await exchange({ code: "unknown" })).text(),
+      await (await exchange({ code, code_verifier: "w".repeat(50) })).text(),
+      await (await exchange({ code })).text(),
+    ];
+    expect(new Set(bodies).size).toBe(1);
+  });
+
+  it("rate-limits redemption by client address", async () => {
+    const rateLimiter = createRateLimiter();
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt <= RATE_LIMITS.nativeExchange.limit; attempt++) {
+      statuses.push((await exchange({ code: "unknown" }, { rateLimiter })).status);
+    }
+    expect(statuses.slice(0, RATE_LIMITS.nativeExchange.limit)).toEqual(
+      Array(RATE_LIMITS.nativeExchange.limit).fill(400),
+    );
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  it("rate-limits issuing codes per account", async () => {
+    const account = await createTestUser();
+    const rateLimiter = createRateLimiter();
+    let last = 0;
+    for (let attempt = 0; attempt <= RATE_LIMITS.nativeAuthorize.limit; attempt++) {
+      const response = await restRequest(
+        "/api/v1/native/authorizations",
+        jsonRequest("POST", await authorizationBody()),
+        account,
+        { rateLimiter },
+      );
+      last = response.status;
+    }
+    expect(last).toBe(429);
+  });
+
+  it("does not issue a login to an account banned after the code was issued", async () => {
+    const account = await createTestUser();
+    const code = await authorize(account);
+    expect((await ban(account)).status).toBe(200);
+    expect((await exchange({ code })).status).toBe(403);
+    expect(await db.select().from(session).where(eq(session.userId, account.id))).toHaveLength(0);
+  });
+});
+
+describe("bearer authentication", () => {
+  it("refuses a bare session token, which list-sessions shows to the web", async () => {
+    const account = await createTestUser();
+    const { token } = await nativeLogin(account);
+    const raw = token.split(".")[0] ?? "";
+    expect((await meWith(raw)).status).toBe(401);
+    expect((await meWith(`${token}x`)).status).toBe(401);
+    expect((await meWith(token)).status).toBe(200);
+  });
+});
+
+describe("revocation stops the app at its next request", () => {
+  it("ending the login from the web sessions list", async () => {
+    const account = await createTestUser();
+    const { token } = await nativeLogin(account);
+    const headers = sessionHeaders(account);
+    const listed = await auth.api.listSessions({ headers });
+    const native = listed.find((entry) => entry.clientPlatform === "ios");
+    expect(native).toMatchObject({ deviceName: "Gab's iPhone" });
+    await auth.api.revokeSession({ headers, body: { token: native?.token ?? "" } });
+
+    expect((await meWith(token)).status).toBe(401);
+    // The browser's own login is untouched.
+    expect(await auth.api.getSession({ headers })).not.toBeNull();
+  });
+
+  it("signing out everywhere", async () => {
+    const account = await createTestUser();
+    const { token } = await nativeLogin(account);
+    await auth.api.revokeSessions({ headers: sessionHeaders(account) });
+    expect((await meWith(token)).status).toBe(401);
+  });
+
+  it("the app signing itself out", async () => {
+    const account = await createTestUser();
+    const { token } = await nativeLogin(account);
+    const response = await auth.handler(
+      new Request("http://localhost:3001/api/auth/sign-out", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect((await meWith(token)).status).toBe(401);
+    expect(await auth.api.getSession({ headers: sessionHeaders(account) })).not.toBeNull();
+  });
+
+  it("a password reset", async () => {
+    const account = await createPasswordTestUser();
+    const { token } = await nativeLogin(account);
+
+    const resetToken = randomUUID();
+    await db.insert(verification).values({
+      id: randomUUID(),
+      identifier: `reset-password:${resetToken}`,
+      value: account.id,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    await auth.api.resetPassword({ body: { newPassword: "a-new-Passw0rd!", token: resetToken } });
+
+    expect((await meWith(token)).status).toBe(401);
+  });
+
+  it("a ban", async () => {
+    const account = await createTestUser();
+    const { token } = await nativeLogin(account);
+
+    expect((await ban(account)).status).toBe(200);
+
+    expect((await meWith(token)).status).toBe(401);
+  });
+});

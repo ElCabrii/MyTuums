@@ -208,6 +208,9 @@ export interface AuthClientSurface {
   updateUser?: AuthClientAction;
   changePassword?: AuthClientAction;
   listAccounts?: AuthClientAction;
+  getSession?: AuthClientAction;
+  listSessions?: AuthClientAction;
+  revokeSession?: AuthClientAction;
   linkSocial?: AuthClientAction;
   unlinkAccount?: AuthClientAction;
   twoFactor?: {

@@ -8,10 +8,10 @@
 
 ## Steps
 
-1. **Sign-in.** Design it first. A password, Google, Discord, Twitch or passkey login must all
+1. **Sign-in — done.** Design it first. A password, Google, Discord, Twitch or passkey login must all
    work, and the app must never see the password. Better Auth's bearer plugin is one option,
    but its docs warn that careless use is unsafe.
-2. **Tokens.** Store them safely on the device. Let people see and end each login. Never accept
+2. **Tokens — done** (server and web; apps store the token per [native-auth.md](../docs/native-auth.md#what-the-app-must-do)). Store them safely on the device. Let people see and end each login. Never accept
    a token on web pages or login-admin routes.
 3. **Sign in with Apple.** Check Apple's rules at that time. This needs a paid Apple account.
 4. **Links and passkeys.** Serve the two files that connect each app to our site.

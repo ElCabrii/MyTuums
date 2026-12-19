@@ -14,6 +14,7 @@ import {
 import { registerGameRoutes } from "./games/routes.js";
 import { registerMessageRoutes } from "./messages/routes.js";
 import { registerModerationRoutes } from "./moderation/routes.js";
+import { registerNativeRoutes } from "./native/routes.js";
 import { registerNotificationRoutes } from "./notifications/routes.js";
 import { registerPostRoutes } from "./posts/routes.js";
 import { registerPushRoutes } from "./push/routes.js";
@@ -25,6 +26,7 @@ import {
   csrfProtection,
   maintenanceWrites,
   requestContext,
+  type RestBindings,
   type RestEnv,
 } from "./middleware.js";
 import type { ClientMinimums } from "./client-version.js";
@@ -151,6 +153,7 @@ export function createRestApp() {
   registerVideoRoutes(app);
   registerMessageRoutes(app);
   registerModerationRoutes(app);
+  registerNativeRoutes(app);
 
   // Unknown /api/v1 paths answer in the same error format, not the SPA's 404.
   app.all("*", (c) =>
@@ -166,6 +169,7 @@ export function createRestApp() {
  */
 export function createWorkerRest(
   getSession: (headers: Headers) => Promise<Context["session"]>,
+  createNativeSession: RestBindings["createNativeSession"],
   services: ApiServices,
   observe: (event: ApiFailureEvent) => void,
   clientMinimums?: ClientMinimums,
@@ -173,6 +177,13 @@ export function createWorkerRest(
   const app = createRestApp();
   return (request: Request, requestId: string): Promise<Response> =>
     Promise.resolve(
-      app.fetch(request, { services, getSession, observe, requestId, clientMinimums }),
+      app.fetch(request, {
+        services,
+        getSession,
+        createNativeSession,
+        observe,
+        requestId,
+        clientMinimums,
+      }),
     );
 }

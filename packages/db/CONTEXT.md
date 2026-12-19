@@ -38,6 +38,12 @@ stay text.
 
 ## Invariants
 
+- **`native_authorization_code`** holds a native app's one-minute sign-in
+  code as a hash (primary key), bound to user, PKCE challenge, redirect and
+  platform; rows are deleted on redemption and expired rows on the next
+  issuance. `session.client_platform` and `device_name` label native logins
+  (migration `0009_native_sign_in`).
+
 - **Connections are explicit.** No database is constructed at module import;
   callers supply the environment's `DATABASE_URL` and get one pool per request
   or Workflow step. Test databases are guarded `_test` Postgres databases.

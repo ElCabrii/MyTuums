@@ -161,6 +161,7 @@ reasons and owning source files are in [CONTEXT.md](CONTEXT.md).
 | [docs/product.md](docs/product.md)                             | what does the app do, and what do we call it?      |
 | [docs/operations.md](docs/operations.md)                       | how do I run, deploy and maintain it?              |
 | [docs/security.md](docs/security.md)                           | what is exposed, and what must not break?          |
+| [docs/native-auth.md](docs/native-auth.md)                     | how does a native app sign in and call the API?    |
 | [docs/videos.md](docs/videos.md)                               | how do videos upload, process and play?            |
 | [docs/browser-notifications.md](docs/browser-notifications.md) | how does browser push work and get configured?     |
 | [TESTING_STRATEGY.md](TESTING_STRATEGY.md)                     | does this change need a test, and at which layer?  |
