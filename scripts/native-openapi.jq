@@ -45,13 +45,23 @@ def kotlin_numeric_literals: walk(
   then . + {minimum: .enum[0], maximum: .enum[0]} | del(.enum)
   else . end);
 
+# Adding an error code must not break installed apps. Swift opens the enum through the generator's
+# enumUnknownDefaultCase; Kotlin's gson and Rust have no such option, so their code is a plain string.
+def open_error_codes: walk(
+  if type == "object" and (.properties.error.properties.code | type == "object" and has("enum"))
+  then .properties.error.properties.code |= {
+    type: "string",
+    description: ("Known values: " + (.enum | join(", ")) + ". Newer servers may send others.")}
+  else . end);
+
 if $target != "swift" and $target != "kotlin" and $target != "rust" then
   error("Expected swift, kotlin or rust")
 else
   untyped_null |
-  if $target == "kotlin" then kotlin_numeric_literals
+  if $target == "kotlin" then kotlin_numeric_literals | open_error_codes
   else
     (if $target == "swift" then swift_composites else . end) |
+    (if $target == "rust" then open_error_codes else . end) |
     .paths |= map_values(map_values(
       if type == "object" and (.responses | type == "object") then
         .responses |= (if $target == "swift" then swift else rust end)

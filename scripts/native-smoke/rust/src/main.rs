@@ -1,5 +1,4 @@
 use mytuums_client::apis::{configuration::Configuration, games_api, users_api, Error};
-use mytuums_client::models::_api_v1_games_get_default_response_error::Code;
 
 fn check(ok: bool, what: &str) {
     println!("{} {what}", if ok { "ok  " } else { "FAIL" });
@@ -21,11 +20,21 @@ fn main() {
                 return check(false, "rust: a 404 has a typed body");
             };
             let error = body.error;
-            check(error.code == Code::NotFound, "rust: code NOT_FOUND");
+            check(error.code == "NOT_FOUND", "rust: code NOT_FOUND");
             check(error.message == "No such game", "rust: message");
             check(error.details.flatten().map(|d| d.to_string()).as_deref() == Some(r#"{"slug":"missing"}"#), "rust: details");
         }
         _ => check(false, "rust: a 404 is a ResponseError"),
+    }
+
+    match games_api::api_v1_games_slug_get(&config, "future", None) {
+        Err(Error::ResponseError(response)) => match response.entity {
+            Some(games_api::ApiV1GamesSlugGetError::DefaultResponse(body)) => {
+                check(body.error.code == "SOME_FUTURE_CODE", "rust: unknown code decodes as its string")
+            }
+            _ => check(false, "rust: an unknown-code 404 has a typed body"),
+        },
+        _ => check(false, "rust: an unknown-code 404 is a ResponseError"),
     }
 
     let dir = std::env::temp_dir().join(format!("smoke-{}", std::process::id()));

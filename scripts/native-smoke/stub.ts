@@ -1,6 +1,7 @@
 // Loopback stand-in for /api/v1 used by the native client smoke programs.
 // Prints its port, then answers two requests:
 //   GET /api/v1/games/missing   -> the API's 404 error body
+//   GET /api/v1/games/future    -> a 404 whose error code no client knows yet
 //   PUT /api/v1/me/images/avatar -> the Content-Type each multipart part arrived with
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -26,6 +27,10 @@ const server = createServer((req, res) => {
           details: { slug: "missing" },
         },
       });
+      return;
+    }
+    if (req.method === "GET" && url.startsWith("/api/v1/games/future")) {
+      json(404, { error: { code: "SOME_FUTURE_CODE", message: "From the future", details: null } });
       return;
     }
     if (req.method === "PUT" && url === "/api/v1/me/images/avatar") {

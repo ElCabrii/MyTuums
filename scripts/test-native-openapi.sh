@@ -81,3 +81,18 @@ for target in swift rust; do
   jq -en --arg target "$target" --argjson before "$literals" --argjson after \
     "$(jq --arg target "$target" -f scripts/native-openapi.jq <<<"$literals")" '$after == $before' >/dev/null
 done
+
+# Kotlin and Rust: an error `code` enum becomes an open string, so a new server code still decodes.
+# Swift keeps the enum; the generator's enumUnknownDefaultCase makes it open.
+codes=$(jq -n '{paths: {"/fixture": {get: {responses: {"404": {content: {"application/json": {schema: {
+  properties: {error: {properties: {
+    code: {type: "string", enum: ["NOT_FOUND", "BAD_REQUEST"]},
+    other: {type: "string", enum: ["a"]}}}}}}}}}}}}}')
+swift=$(jq --arg target swift -f scripts/native-openapi.jq <<<"$codes")
+jq -en --argjson before "$codes" --argjson after "$swift" '$after == $before' >/dev/null
+for target in kotlin rust; do
+  jq --arg target "$target" -f scripts/native-openapi.jq <<<"$codes" |
+    jq -e '.paths["/fixture"].get.responses | to_entries[0].value.content["application/json"].schema.properties.error.properties |
+      .code == {type: "string", description: "Known values: NOT_FOUND, BAD_REQUEST. Newer servers may send others."} and
+      .other.enum == ["a"]' >/dev/null
+done
