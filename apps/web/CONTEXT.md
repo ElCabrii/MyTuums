@@ -50,7 +50,10 @@ app's build from the same origin.
   offers a button for an invalid request; Allow posts to
   `/api/v1/native/authorizations` and follows the redirect the server builds,
   Cancel redirects with `error=access_denied`. `src/components/settings/sessions-section.tsx`
-  lists every login (browsers and native apps) and ends one by token.
+  lists every login (browsers and native apps) and ends one by token. Better Auth
+  refuses `list-sessions` on an old browser login (`SESSION_NOT_FRESH`); the card
+  answers with a "Sign in again" prompt (`use-sign-in-again.ts`, shared with the
+  consent page), never an empty list.
 
 - **Composers share one media picker.** `src/components/composer-media-dialog.tsx`
   opens from Add media; `src/components/composer-form.tsx` accepts either images

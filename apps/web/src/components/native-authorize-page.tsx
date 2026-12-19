@@ -1,4 +1,3 @@
-import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Loader2, MonitorSmartphone, TriangleAlert } from "lucide-react";
 import { parseNativeAuthorization, type NativeAuthorizationInput } from "@my-tuums/auth/native";
@@ -8,11 +7,11 @@ import {
   loginIsStaleAtom,
   nativeAuthorizeStateAtom,
 } from "@/atoms/native-authorize";
-import { signOutAtom } from "@/atoms/auth";
 import { viewerHandleAtom } from "@/atoms/session";
 import { ErrorBanner } from "@/components/error-banner";
 import { PageCard } from "@/components/page-card";
 import { Button } from "@/components/ui/button";
+import { useSignInAgain } from "@/hooks/use-sign-in-again";
 import { m } from "@/paraglide/messages.js";
 
 export function nativePlatformLabel(platform: string | null | undefined): string {
@@ -37,9 +36,7 @@ export function NativeAuthorizePage({ search }: { search: NativeAuthorizationInp
   const allow = useSetAtom(allowNativeAuthorizeAtom);
   const deny = useSetAtom(denyNativeAuthorizeAtom);
   const loginIsStale = useAtomValue(loginIsStaleAtom);
-  const signOut = useSetAtom(signOutAtom);
-  const navigate = useNavigate();
-  const here = useLocation({ select: (location) => location.href });
+  const signInAgain = useSignInAgain();
 
   if (!parsed.ok) {
     return (
@@ -60,17 +57,6 @@ export function NativeAuthorizePage({ search }: { search: NativeAuthorizationInp
   // A desktop app listens on a loopback port; showing it lets the person see
   // where the code is going (a mobile app's scheme is fixed and not worth a line).
   const target = request.platform === "desktop" ? new URL(request.redirectUri).host : null;
-
-  // Back through the normal login (every method), which returns to this page
-  // with a brand-new session.
-  const signInAgain = async () => {
-    try {
-      await signOut();
-      void navigate({ to: "/login", search: { redirect: here } });
-    } catch (error) {
-      console.error("Failed to sign out", error);
-    }
-  };
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-10">

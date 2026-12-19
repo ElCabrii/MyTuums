@@ -1,17 +1,28 @@
 import { useSetAtom, useAtomValue } from "jotai";
-import { MonitorSmartphone, X } from "lucide-react";
+import { AlertCircle, MonitorSmartphone, X } from "lucide-react";
 import { authPendingAtom } from "@/atoms/auth";
-import { revokeSessionAtom, sessionsAtom, type LoginSession } from "@/atoms/sessions";
+import {
+  revokeSessionAtom,
+  NEEDS_FRESH_LOGIN,
+  sessionsAtom,
+  type LoginSession,
+} from "@/atoms/sessions";
 import { nativePlatformLabel } from "@/components/native-authorize-page";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/settings/section";
+import { useSignInAgain } from "@/hooks/use-sign-in-again";
 import { formatDateTime } from "@/lib/format";
+import { describeUserAgent } from "@/lib/user-agent";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
 function loginName(login: LoginSession): string {
-  if (login.clientPlatform === null) return m.sessions_browser();
-  return login.deviceName ?? nativePlatformLabel(login.clientPlatform);
+  if (login.clientPlatform !== null) {
+    return login.deviceName ?? nativePlatformLabel(login.clientPlatform);
+  }
+  const { browser, system } = describeUserAgent(login.userAgent);
+  if (browser === null) return m.sessions_browser();
+  return system === null ? browser : m.sessions_browser_on({ browser, system });
 }
 
 /**
@@ -20,9 +31,10 @@ function loginName(login: LoginSession): string {
  * deletes its session row, which is what stops an app at its next request.
  */
 export function SessionsSection() {
-  const { data: logins, isPending } = useAtomValue(sessionsAtom);
+  const sessions = useAtomValue(sessionsAtom);
   const revoke = useSetAtom(revokeSessionAtom);
   const isBusy = useAtomValue(authPendingAtom);
+  const signInAgain = useSignInAgain();
 
   return (
     <Section
@@ -30,11 +42,33 @@ export function SessionsSection() {
       description={m.sessions_section_description()}
       icon={<MonitorSmartphone className="h-5 w-5" />}
     >
-      {isPending ? (
+      {sessions.isPending ? (
         <p className="text-muted-foreground text-xs">{m.sessions_loading()}</p>
+      ) : sessions.isError ? (
+        <div
+          role="alert"
+          className="border-destructive/20 bg-destructive/10 text-destructive flex items-start gap-3 rounded-xl border p-3 text-sm"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="space-y-2">
+            <p className="text-xs">{m.sessions_error()}</p>
+            <Button variant="outline" size="sm" onClick={() => void sessions.refetch()}>
+              {m.common_try_again()}
+            </Button>
+          </div>
+        </div>
+      ) : sessions.data === NEEDS_FRESH_LOGIN ? (
+        <div className="border-border/50 bg-background/40 flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm" role="status">
+            {m.sessions_reauth_description()}
+          </p>
+          <Button className="shrink-0 rounded-full" onClick={() => void signInAgain()}>
+            {m.sessions_reauth()}
+          </Button>
+        </div>
       ) : (
         <ul className="space-y-2">
-          {logins?.map((login) => {
+          {sessions.data.map((login) => {
             const name = loginName(login);
             return (
               <li
