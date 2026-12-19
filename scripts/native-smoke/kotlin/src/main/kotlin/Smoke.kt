@@ -20,9 +20,17 @@ fun main(args: Array<String>) {
     } catch (e: ClientException) {
         val body = Serializer.gson.fromJson((e.response as ClientError<*>).body as String, ApiV1GamesGet400Response::class.java).error
         check(e.statusCode == 404, "kotlin: status 404")
-        check(body.code == org.openapitools.client.models.ApiV1GamesGet400ResponseError.Code.NOT_FOUND, "kotlin: code NOT_FOUND")
+        check(body.code == "NOT_FOUND", "kotlin: code NOT_FOUND")
         check(body.message == "No such game", "kotlin: message")
         check(body.details.toString() == "{slug=missing}", "kotlin: details")
+    }
+
+    try {
+        GamesApi(base).apiV1GamesSlugGet("future")
+        check(false, "kotlin: an unknown-code 404 throws")
+    } catch (e: ClientException) {
+        val body = Serializer.gson.fromJson((e.response as ClientError<*>).body as String, ApiV1GamesGet400Response::class.java).error
+        check(body.code == "SOME_FUTURE_CODE", "kotlin: unknown code decodes as its string")
     }
 
     val dir = kotlin.io.path.createTempDirectory().toFile()

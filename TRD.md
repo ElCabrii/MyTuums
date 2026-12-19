@@ -208,3 +208,5 @@ service worker (caches only visited chunks).
 
 - Is REST/OpenAPI still the intended long-term API contract?
 - What measurable performance and availability targets apply?
+
+2026-12-19 — Native clients decode unknown error codes, so a new API error code is additive for installed apps: Swift enables the generator's `enumUnknownDefaultCase`, and Kotlin (gson never decodes to the unknown case) and Rust (no such option) get a plain string for `error.code` from `scripts/native-openapi.jq`, with the known values in its description; the canonical spec and web client keep the exact `APP_ERROR_CODES` enum — adding `CLIENT_TOO_OLD` produced 472 oasdiff breaking errors and would have broken decoding in shipped apps — rejected: opening the canonical enum (loses web exhaustiveness), switching Kotlin to moshi, hand-patching generated code.

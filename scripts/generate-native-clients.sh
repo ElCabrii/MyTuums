@@ -35,7 +35,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PWD/$OUT:/out" \
   "$GENERATOR_IMAGE" generate \
   -g swift6 -i /spec/swift.json -o /out/swift \
-  --additional-properties packageName=MyTuumsClient,library=urlsession
+  --additional-properties packageName=MyTuumsClient,library=urlsession,enumUnknownDefaultCase=true
 docker run --rm --user "$(id -u):$(id -g)" \
   -v "$native_specs:/spec:ro" \
   -v "$PWD/$OUT:/out" \
