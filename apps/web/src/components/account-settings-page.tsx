@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, LockKeyhole, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { handleOf } from "@/lib/user";
@@ -8,8 +8,10 @@ import { authErrorAtom } from "@/atoms/auth";
 import { viewerAtom } from "@/atoms/session";
 import { openTwoFactorPanelAtom } from "@/atoms/two-factor";
 import { resetPasskeyFormsAtom } from "@/atoms/passkey";
-import { localizeAuthError } from "@/lib/auth-error-message";
+import { localizeAuthError, SESSION_NOT_FRESH } from "@/lib/auth-error-message";
 import { ErrorBanner } from "@/components/error-banner";
+import { Button } from "@/components/ui/button";
+import { useSignInAgain } from "@/hooks/use-sign-in-again";
 import { HandleSection } from "@/components/settings/handle-section";
 import { PasswordSection } from "@/components/settings/password-section";
 import { PreferencesSection } from "@/components/settings/preferences-section";
@@ -24,10 +26,19 @@ import { BlockedUsersSection } from "@/components/settings/blocked-users-section
 import { SignOutSection } from "@/components/settings/sign-out-section";
 import { m } from "@/paraglide/messages.js";
 
+const routeApi = getRouteApi("/settings/account");
+
+/** The tabs, in order; `?tab=` names one and the first is the default. */
+export const SETTINGS_TABS = ["account", "security", "privacy", "preferences"] as const;
+type SettingsTab = (typeof SETTINGS_TABS)[number];
+
 export function AccountSettingsPage() {
   const viewer = useAtomValue(viewerAtom);
   const error = useAtomValue(authErrorAtom);
   const setError = useSetAtom(authErrorAtom);
+  const { tab = "account" } = routeApi.useSearch();
+  const navigate = useNavigate();
+  const signInAgain = useSignInAgain();
 
   const resetPasskeyForms = useSetAtom(resetPasskeyFormsAtom);
   const closePanel = useSetAtom(openTwoFactorPanelAtom);
@@ -63,7 +74,19 @@ export function AccountSettingsPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="account" onValueChange={() => setError(null)} className="gap-6">
+      <Tabs
+        value={tab}
+        onValueChange={(next: SettingsTab) => {
+          setError(null);
+          // Account is the default, so its URL stays plain.
+          void navigate({
+            to: "/settings/account",
+            search: next === "account" ? {} : { tab: next },
+            replace: true,
+          });
+        }}
+        className="gap-6"
+      >
         <TabsList
           aria-label={m.settings_title()}
           className="grid w-full grid-cols-2 gap-1 rounded-2xl p-1 group-data-horizontal/tabs:h-auto sm:flex sm:rounded-full"
@@ -85,7 +108,18 @@ export function AccountSettingsPage() {
             {m.settings_group_preferences()}
           </TabsTrigger>
         </TabsList>
-        {error && <ErrorBanner message={localizeAuthError(error)} />}
+        {error && (
+          <ErrorBanner
+            message={localizeAuthError(error)}
+            action={
+              error === SESSION_NOT_FRESH && (
+                <Button variant="outline" size="sm" onClick={() => void signInAgain()}>
+                  {m.sessions_reauth()}
+                </Button>
+              )
+            }
+          />
+        )}
         <TabsContent value="account" keepMounted className="space-y-5">
           <h2 className="font-semibold">{m.settings_account_intro()}</h2>
           <div className="bg-muted/40 rounded-2xl border p-4">

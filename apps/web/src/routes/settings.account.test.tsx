@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTestQueryClient } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
+import { setTestSocialProviders } from "@/test/auth-fixture";
 import userEvent from "@testing-library/user-event";
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { authClient } from "@/lib/auth-client";
 import { createStore } from "jotai";
 import { authErrorAtom } from "@/atoms/auth";
 import { linkedAccountsQueryKey } from "@/atoms/linked-accounts";
@@ -68,6 +70,80 @@ describe("AccountSettingsPage", () => {
     act(() => store.set(authErrorAtom, "One shared failure"));
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByRole("alert")).toHaveTextContent("One shared failure");
+  });
+
+  it("keeps the tab in the URL, with Account as the plain default", async () => {
+    const { router } = await renderWithProviders(<AccountSettingsPage />, {
+      queryClient: seededSettingsClient(),
+      initialPath: "/settings/account?tab=privacy",
+      signedInAs: true,
+    });
+    expect(screen.getByRole("tab", { name: m.settings_group_privacy() })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: m.settings_group_security() }));
+    await waitFor(() => expect(router.state.location.searchStr).toBe("?tab=security"));
+    await user.click(screen.getByRole("tab", { name: m.settings_group_account() }));
+    await waitFor(() => expect(router.state.location.searchStr).toBe(""));
+  });
+
+  // Better Auth answers 403 SESSION_NOT_FRESH on an old login; the banner used to be the only trace.
+  it("offers Sign in again when unlinking an account needs a fresh login", async () => {
+    setTestSocialProviders([{ id: "google", label: "Google" }]);
+    vi.mocked(authClient.unlinkAccount).mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: "SESSION_NOT_FRESH",
+        message: "Session is not fresh",
+        status: 403,
+        statusText: "Forbidden",
+      },
+    });
+    const queryClient = seededSettingsClient();
+    queryClient.setQueryData(linkedAccountsQueryKey, [
+      { id: "row-credential", providerId: "credential", accountId: "credential-1" },
+      { id: "row-google", providerId: "google", accountId: "google-1" },
+    ]);
+    await renderWithProviders(<AccountSettingsPage />, {
+      queryClient,
+      initialPath: "/settings/account",
+      signedInAs: true,
+    });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: m.settings_linked_unlink() }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(m.settings_fresh_login_required());
+
+    await userEvent.setup().click(within(alert).getByRole("button", { name: m.sessions_reauth() }));
+    // Where it returns to is pinned with the hook, in sessions-section.test.tsx.
+    await waitFor(() => expect(authClient.signOut).toHaveBeenCalled());
+  });
+
+  it("offers Sign in again when adding a passkey needs a fresh login", async () => {
+    vi.mocked(authClient.passkey.addPasskey).mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: "SESSION_NOT_FRESH",
+        message: "Session is not fresh",
+        status: 403,
+        statusText: "Forbidden",
+      },
+    });
+    await renderWithProviders(<AccountSettingsPage />, {
+      queryClient: seededSettingsClient(),
+      initialPath: "/settings/account?tab=security",
+      signedInAs: true,
+    });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: m.passkey_add() }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(m.settings_fresh_login_required());
+
+    await userEvent.setup().click(within(alert).getByRole("button", { name: m.sessions_reauth() }));
+    await waitFor(() => expect(authClient.signOut).toHaveBeenCalled());
   });
 
   it("scrubs passkey drafts and the two-factor secret when the route unmounts", async () => {

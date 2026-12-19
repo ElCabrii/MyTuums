@@ -13,6 +13,7 @@ import { Route as LoginRoute } from "./login";
 import { Route as RegisterRoute } from "./register";
 import { Route as ResetPasswordRoute } from "./reset-password";
 import { Route as SearchRoute } from "./search";
+import { Route as SettingsRoute } from "./settings.account";
 import { Route as TwoFactorRoute } from "./two-factor";
 import { Route as VerifyEmailRoute } from "./verify-email";
 
@@ -44,6 +45,7 @@ const routeTree = rootRoute.addChildren([
   routeAt("/register", RegisterRoute.options.validateSearch),
   routeAt("/reset-password", ResetPasswordRoute.options.validateSearch),
   routeAt("/search", SearchRoute.options.validateSearch),
+  routeAt("/settings/account", SettingsRoute.options.validateSearch),
   routeAt("/two-factor", TwoFactorRoute.options.validateSearch),
   routeAt("/verify-email", VerifyEmailRoute.options.validateSearch),
 ]);
@@ -152,6 +154,23 @@ describe("search params the app writes read back unchanged", () => {
       status: "success",
       search: { game: "1942" },
     });
+  });
+});
+
+describe("the settings tab", () => {
+  it("reads a known tab, and treats anything else as no tab (Account)", async () => {
+    await expect(load("/settings/account?tab=security")).resolves.toEqual({
+      status: "success",
+      search: { tab: "security" },
+    });
+    for (const href of [
+      "/settings/account",
+      "/settings/account?tab=bogus",
+      "/settings/account?tab=",
+      "/settings/account?tab=1",
+    ]) {
+      await expect(load(href)).resolves.toEqual({ status: "success", search: {} });
+    }
   });
 });
 

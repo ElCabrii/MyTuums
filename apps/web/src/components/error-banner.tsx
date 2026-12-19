@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
 
 /**
@@ -10,10 +11,13 @@ import { AlertCircle } from "lucide-react";
 export function ErrorBanner({
   message,
   title,
+  action,
   className,
 }: {
   message: string;
   title?: string;
+  /** A way forward under the message, such as a "Sign in again" button. */
+  action?: ReactNode;
   className?: string;
 }) {
   return (
@@ -30,7 +34,10 @@ export function ErrorBanner({
           <p className="text-destructive/90 mt-0.5 text-xs">{message}</p>
         </div>
       ) : (
-        <p>{message}</p>
+        <div className="space-y-2">
+          <p>{message}</p>
+          {action}
+        </div>
       )}
     </div>
   );
