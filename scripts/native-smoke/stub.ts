@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 type Reply =
-  | { error: { code: string; message: string; details?: { slug: string } } }
+  | { error: { code: string; message: string; details?: { slug: string } | null } }
   | { kind: "avatar"; url: string; originalUrl: string };
 
 const server = createServer((req, res) => {
