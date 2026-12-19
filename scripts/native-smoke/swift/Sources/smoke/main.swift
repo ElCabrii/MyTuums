@@ -40,6 +40,18 @@ do {
     check(body.details == .dictionary(["slug": .string("missing")]), "swift: details")
 }
 
+do {
+    _ = try await GamesAPI.apiV1GamesSlugGet(slug: "future", apiConfiguration: config)
+    check(false, "swift: an unknown-code 404 throws")
+} catch {
+    guard case let .error(_, data, _, _) = error, let data else {
+        check(false, "swift: an unknown-code 404 carries its body")
+        exit(1)
+    }
+    let body = try JSONDecoder().decode(ApiV1GamesGet400Response.self, from: data).error
+    check(body.code == .unknownDefaultOpenApi, "swift: unknown code decodes as the unknown case")
+}
+
 let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 let original = dir.appendingPathComponent("original.png")

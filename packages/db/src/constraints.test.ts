@@ -66,6 +66,7 @@ void test("the schema carries every CHECK the design keeps, and nothing else", a
     "moderation_email.moderation_email_attempts",
     "moderation_email.moderation_email_lease",
     "moderation_email.moderation_email_locale",
+    "native_authorization_code.native_authorization_code_platform",
     "notification.notification_action_ref",
     "notification.notification_not_self",
     "notification.notification_post_ref",

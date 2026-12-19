@@ -38,6 +38,7 @@ identities are in [docs/operations.md](docs/operations.md).
 | Browser push (subscriptions, delivery, keys)               | [packages/api/CONTEXT.md](packages/api/CONTEXT.md), [docs/browser-notifications.md](docs/browser-notifications.md) |
 | Video upload, processing, playback                         | [docs/videos.md](docs/videos.md), [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                                     |
 | Sign-in, OAuth providers, sessions, auth email             | [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                                                               |
+| Native app sign-in, bearer tokens                          | [docs/native-auth.md](docs/native-auth.md), [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                   |
 | Schema, migrations, test databases                         | [packages/db/CONTEXT.md](packages/db/CONTEXT.md)                                                                   |
 | End-to-end journeys                                        | [e2e/CONTEXT.md](e2e/CONTEXT.md)                                                                                   |
 | Workflows, CI jobs                                         | [.github/CONTEXT.md](.github/CONTEXT.md)                                                                           |
@@ -69,8 +70,8 @@ to the owning context.
 - **The browser-safe subpaths stay dependency-free.**
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
-  `@my-tuums/api/roles`, `@my-tuums/api/rest/contract` and
-  `@my-tuums/auth/rules` must never import
+  `@my-tuums/api/roles`, `@my-tuums/api/rest/contract`,
+  `@my-tuums/auth/rules` and `@my-tuums/auth/native` must never import
   `@my-tuums/db`; the web app imports them, and `eslint.config.ts` enforces
   both halves: apps/web may import only these subpaths (plus types from the
   API root), and these modules may not import server, database or runtime
@@ -162,6 +163,7 @@ What belongs in which suite, and when a test deserves to exist at all:
 - [docs/product.md](docs/product.md) — implemented behaviour and vocabulary.
 - [docs/operations.md](docs/operations.md) — environments, resource identities, deploys, CI.
 - [docs/security.md](docs/security.md) — trust boundaries and sensitive invariants.
+- [docs/native-auth.md](docs/native-auth.md) — native app sign-in and bearer tokens.
 - [docs/videos.md](docs/videos.md) — video upload, processing and playback.
 - [docs/browser-notifications.md](docs/browser-notifications.md) — browser push.
 - [TESTING_STRATEGY.md](TESTING_STRATEGY.md) — the test portfolio and its rules.

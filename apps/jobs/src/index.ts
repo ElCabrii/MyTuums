@@ -26,6 +26,7 @@ import {
   failStreamVideo,
   jobIntentInsert,
   pruneExpiredNotifications,
+  cleanupNativeAuthorizationCodes,
   monitorDispatchedJobs,
   createR2Storage,
   cleanupMediaIntents,
@@ -336,6 +337,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
           );
         } catch {
           throw new Error("Media cleanup is temporarily unavailable.");
+        }
+      });
+      await duty("clean-native-codes", async () => {
+        try {
+          await withDb(this.env, (db) => cleanupNativeAuthorizationCodes(db));
+        } catch {
+          throw new Error("Native sign-in code cleanup is temporarily unavailable.");
         }
       });
       await duty("clean-catalog-versions", async () => {

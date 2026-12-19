@@ -22,7 +22,7 @@ function createRuntime(resourcePersistencePath?: string) {
       {
         config: {
           name: "auth-counter-test",
-          compatibilityDate: "2026-09-10",
+          compatibilityDate: "2026-12-08",
           manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents } } },
           exports: { AuthRateLimitCounter: { type: "durable-object", storage: "sqlite" } },
           env: {

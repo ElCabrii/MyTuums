@@ -955,6 +955,35 @@ export const pushSubscription = pgTable(
   ],
 );
 
+/**
+ * A one-minute, single-use code that a signed-in browser issues for a native
+ * app (docs/native-auth.md). Only the SHA-256 of the code is stored; redeeming
+ * it deletes the row, so a code works once whether or not the exchange succeeds.
+ */
+export const nativeAuthorizationCode = pgTable(
+  "native_authorization_code",
+  {
+    codeHash: text("code_hash").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    codeChallenge: text("code_challenge").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    platform: text("platform").notNull(),
+    deviceName: text("device_name"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    expiresAt: ts("expires_at").notNull(),
+  },
+  (t) => [
+    check(
+      "native_authorization_code_platform",
+      sql`${t.platform} in ('ios', 'android', 'desktop')`,
+    ),
+    index("native_authorization_code_user_idx").on(t.userId),
+    index("native_authorization_code_expires_idx").on(t.expiresAt),
+  ],
+);
+
 /** The notification-insert trigger commits delivery obligations with the event. */
 export const pushDelivery = pgTable(
   "push_delivery",

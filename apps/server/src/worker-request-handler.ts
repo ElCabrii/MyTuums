@@ -57,6 +57,63 @@ function hasSessionCookie(request: Request): boolean {
   );
 }
 
+function hasBearer(request: Request): boolean {
+  return /^bearer\s/i.test(request.headers.get("authorization") ?? "");
+}
+
+/** The login a request presents: a session cookie, or a native app's bearer token. */
+function hasCredential(request: Request): boolean {
+  return hasSessionCookie(request) || hasBearer(request);
+}
+
+/**
+ * Where a native app's `Authorization: Bearer` token works: the REST API,
+ * media, and the two Better Auth endpoints an app needs to read and end its own
+ * login (it cannot list or end the account's other sessions). Better Auth's bearer plugin accepts the header on every endpoint
+ * it reaches, so this list is the whole policy: nothing else (pages, sign-up,
+ * password, email and 2FA changes, passkey registration, account deletion,
+ * the message stream) may be driven with a token. Minting more logins is
+ * cookie-only too, so a stolen token cannot outlive its own revocation.
+ */
+const BEARER_AUTH_ENDPOINTS: ReadonlyMap<string, string> = new Map([
+  ["/api/auth/get-session", "GET"],
+  ["/api/auth/sign-out", "POST"],
+]);
+const COOKIE_ONLY_REST_PATH = "/api/v1/native/authorizations";
+
+function bearerAllowed(method: string, path: string): boolean {
+  if (path === COOKIE_ONLY_REST_PATH) return false;
+  if (prefix(path, "/api/v1") || prefix(path, "/media")) return true;
+  return BEARER_AUTH_ENDPOINTS.get(path) === method;
+}
+
+/**
+ * Better Auth's bearer plugin answers every response that sets the session
+ * cookie with `set-auth-token: <signed session token>` and exposes it to
+ * cross-origin JS. Page script must never read a portable token while the
+ * cookie is HttpOnly, so no `/api/auth` response carries it; a native app gets
+ * its token only from `POST /api/v1/native/sessions`.
+ */
+function withoutAuthToken(response: Response): Response {
+  const exposed = response.headers.get("access-control-expose-headers");
+  if (!response.headers.has("set-auth-token") && exposed === null) return response;
+  const headers = new Headers(response.headers);
+  headers.delete("set-auth-token");
+  if (exposed !== null) {
+    const kept = exposed
+      .split(",")
+      .map((name) => name.trim())
+      .filter((name) => name !== "" && name.toLowerCase() !== "set-auth-token");
+    if (kept.length > 0) headers.set("access-control-expose-headers", kept.join(", "));
+    else headers.delete("access-control-expose-headers");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 function canonicalPath(path: string): string | null {
   try {
     const segments: string[] = [];
@@ -388,6 +445,21 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
 
   app.all("/api/auth/admin/*", () => reply(404, "Not found"));
 
+  // A bearer token is for native apps on the routes above only. One request
+  // never carries two logins: with a cookie as well it is refused rather than
+  // resolved in favour of either.
+  app.use(async (c, next) => {
+    if (!hasBearer(c.req.raw)) return next();
+    const refusal = !bearerAllowed(c.req.method, c.req.path)
+      ? new AppError("FORBIDDEN", { message: "A bearer token is not accepted here." })
+      : hasSessionCookie(c.req.raw)
+        ? new AppError("BAD_REQUEST", {
+            message: "Send a session cookie or a bearer token, not both.",
+          })
+        : null;
+    return refusal ? Response.json(restErrorBody(refusal), { status: refusal.status }) : next();
+  });
+
   // Refuse outdated uploads before session lookup, admission, or body buffering.
   app.use(async (c, next) => {
     if (!prefix(c.req.path, "/api/v1")) return next();
@@ -418,10 +490,12 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     return next();
   });
 
-  app.all("/api/auth/*", (c) => {
+  app.all("/api/auth/*", async (c) => {
     const declared = c.get("declared");
     if (declared !== null && declared > WORKER_AUTH_MAX_BODY_BYTES) return payloadTooLarge(c);
-    return handleBoundedAuth(c.req.raw, (bounded) => deps.handleAuth(bounded));
+    return withoutAuthToken(
+      await handleBoundedAuth(c.req.raw, (bounded) => deps.handleAuth(bounded)),
+    );
   });
 
   // The reserved-/api 404 below catches every other /api path.
@@ -453,7 +527,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     if (large) {
       const crossSite = crossSiteUpload(request, origin);
       if (crossSite) return crossSite;
-      const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+      const session = hasCredential(request) ? await deps.resolveSession(request) : null;
       if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
       if (largeRpcInFlight >= WORKER_LARGE_RPC_CAPACITY) return reply(503, "Server busy");
       largeRpcInFlight += 1;
@@ -475,7 +549,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     const request = c.req.raw;
     if (request.method !== "GET" && request.method !== "HEAD")
       return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
-    const session = hasSessionCookie(request) ? await deps.resolveSession(request) : null;
+    const session = hasCredential(request) ? await deps.resolveSession(request) : null;
     if (session?.kind === "unavailable") return reply(503, "Service unavailable");
     // Pass the decoded, unnormalized key to its authorizer: normalization must
     // never turn a traversal-shaped object key into a valid stored object.

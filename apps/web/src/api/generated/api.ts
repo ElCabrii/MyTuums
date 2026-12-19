@@ -431,6 +431,19 @@ import type {
   OpenAppeal429,
   OpenAppeal503,
   OpenAppealBody,
+  PostApiV1NativeAuthorizations200,
+  PostApiV1NativeAuthorizations400,
+  PostApiV1NativeAuthorizations401,
+  PostApiV1NativeAuthorizations403,
+  PostApiV1NativeAuthorizations429,
+  PostApiV1NativeAuthorizations503,
+  PostApiV1NativeAuthorizationsBody,
+  PostApiV1NativeSessions200,
+  PostApiV1NativeSessions400,
+  PostApiV1NativeSessions403,
+  PostApiV1NativeSessions429,
+  PostApiV1NativeSessions503,
+  PostApiV1NativeSessionsBody,
   PostPage,
   PostReplyPage,
   PreviewAppeal200,
@@ -8358,4 +8371,156 @@ export function useListModerationActions<TData = Awaited<ReturnType<typeof listM
 
 
 
+
+export const getPostApiV1NativeAuthorizationsUrl = () => {
+
+
+
+
+  return `/api/v1/native/authorizations`
+}
+
+/**
+ * Cookie-authenticated and same-origin only: a bearer token is refused here, so a native login cannot mint further logins.
+ * @summary Approve a native app's sign-in and issue its one-time code
+ */
+export const postApiV1NativeAuthorizations = async (postApiV1NativeAuthorizationsBody?: PostApiV1NativeAuthorizationsBody, options?: Parameters<typeof restFetch>[1]): Promise<PostApiV1NativeAuthorizations200> => {
+
+  return restFetch<PostApiV1NativeAuthorizations200>(getPostApiV1NativeAuthorizationsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(postApiV1NativeAuthorizationsBody)
+  }
+);}
+
+
+
+
+
+export const getPostApiV1NativeAuthorizationsMutationKey = () => ['postApiV1NativeAuthorizations'] as const;
+
+export const getPostApiV1NativeAuthorizationsMutationOptions = <TError = ErrorType<PostApiV1NativeAuthorizations400 | PostApiV1NativeAuthorizations401 | PostApiV1NativeAuthorizations403 | PostApiV1NativeAuthorizations429 | PostApiV1NativeAuthorizations503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1NativeAuthorizations>>, TError,PostApiV1NativeAuthorizationsMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1NativeAuthorizations>>, TError,PostApiV1NativeAuthorizationsMutationVariables, TContext> => {
+
+const mutationKey = getPostApiV1NativeAuthorizationsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1NativeAuthorizations>>, PostApiV1NativeAuthorizationsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postApiV1NativeAuthorizations(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1NativeAuthorizationsMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1NativeAuthorizations>>>
+    export type PostApiV1NativeAuthorizationsMutationBody = PostApiV1NativeAuthorizationsBody | undefined
+    export type PostApiV1NativeAuthorizationsMutationError = ErrorType<PostApiV1NativeAuthorizations400 | PostApiV1NativeAuthorizations401 | PostApiV1NativeAuthorizations403 | PostApiV1NativeAuthorizations429 | PostApiV1NativeAuthorizations503>
+    export type PostApiV1NativeAuthorizationsMutationVariables = {data?: PostApiV1NativeAuthorizationsBody}
+
+    /**
+ * Cookie-authenticated and same-origin only: a bearer token is refused here, so a native login cannot mint further logins.
+ * @summary Approve a native app's sign-in and issue its one-time code
+ */
+export const usePostApiV1NativeAuthorizations = <TError = ErrorType<PostApiV1NativeAuthorizations400 | PostApiV1NativeAuthorizations401 | PostApiV1NativeAuthorizations403 | PostApiV1NativeAuthorizations429 | PostApiV1NativeAuthorizations503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1NativeAuthorizations>>, TError,PostApiV1NativeAuthorizationsMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1NativeAuthorizations>>,
+        TError,
+        PostApiV1NativeAuthorizationsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostApiV1NativeAuthorizationsMutationOptions(options), queryClient);
+    }
+
+export const getPostApiV1NativeSessionsUrl = () => {
+
+
+
+
+  return `/api/v1/native/sessions`
+}
+
+/**
+ * No session is needed. The code works once and expires after a minute; every failure answers alike.
+ * @summary Exchange a one-time code and PKCE verifier for a bearer token
+ */
+export const postApiV1NativeSessions = async (postApiV1NativeSessionsBody?: PostApiV1NativeSessionsBody, options?: Parameters<typeof restFetch>[1]): Promise<PostApiV1NativeSessions200> => {
+
+  return restFetch<PostApiV1NativeSessions200>(getPostApiV1NativeSessionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(postApiV1NativeSessionsBody)
+  }
+);}
+
+
+
+
+
+export const getPostApiV1NativeSessionsMutationKey = () => ['postApiV1NativeSessions'] as const;
+
+export const getPostApiV1NativeSessionsMutationOptions = <TError = ErrorType<PostApiV1NativeSessions400 | PostApiV1NativeSessions403 | PostApiV1NativeSessions429 | PostApiV1NativeSessions503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1NativeSessions>>, TError,PostApiV1NativeSessionsMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1NativeSessions>>, TError,PostApiV1NativeSessionsMutationVariables, TContext> => {
+
+const mutationKey = getPostApiV1NativeSessionsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1NativeSessions>>, PostApiV1NativeSessionsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postApiV1NativeSessions(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1NativeSessionsMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1NativeSessions>>>
+    export type PostApiV1NativeSessionsMutationBody = PostApiV1NativeSessionsBody | undefined
+    export type PostApiV1NativeSessionsMutationError = ErrorType<PostApiV1NativeSessions400 | PostApiV1NativeSessions403 | PostApiV1NativeSessions429 | PostApiV1NativeSessions503>
+    export type PostApiV1NativeSessionsMutationVariables = {data?: PostApiV1NativeSessionsBody}
+
+    /**
+ * No session is needed. The code works once and expires after a minute; every failure answers alike.
+ * @summary Exchange a one-time code and PKCE verifier for a bearer token
+ */
+export const usePostApiV1NativeSessions = <TError = ErrorType<PostApiV1NativeSessions400 | PostApiV1NativeSessions403 | PostApiV1NativeSessions429 | PostApiV1NativeSessions503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1NativeSessions>>, TError,PostApiV1NativeSessionsMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1NativeSessions>>,
+        TError,
+        PostApiV1NativeSessionsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostApiV1NativeSessionsMutationOptions(options), queryClient);
+    }
 

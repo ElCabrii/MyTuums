@@ -1,4 +1,4 @@
-import type { Auth } from "@my-tuums/auth";
+import { createNativeSession, type Auth } from "@my-tuums/auth";
 import { pingDb, type PgDatabase } from "@my-tuums/db";
 import { createRequestScope } from "@my-tuums/db/request-database";
 import {
@@ -109,6 +109,7 @@ export async function createWorkerApplicationPg(
     handleAuth: (request) => auth.handler(request),
     handleRest: createWorkerRest(
       session,
+      (input) => createNativeSession(auth, input),
       services,
       (event) => console.error(event),
       options.clientMinimums,

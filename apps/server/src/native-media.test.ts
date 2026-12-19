@@ -27,7 +27,7 @@ it("serves authorized R2 images and derives bounded variants in the Worker runti
         {
           config: {
             name: "media-test",
-            compatibilityDate: "2026-09-11",
+            compatibilityDate: "2026-12-08",
             manifest: {
               mainModule: "index.js",
               modules: {

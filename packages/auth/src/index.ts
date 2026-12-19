@@ -3,7 +3,7 @@ import type { AuthRateLimitStorage } from "./rate-limit-storage.js";
 import { betterAuth } from "better-auth";
 import { APIError, isAPIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin, lastLoginMethod, oneTap, twoFactor, username } from "better-auth/plugins";
+import { admin, bearer, lastLoginMethod, oneTap, twoFactor, username } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { i18n } from "@better-auth/i18n";
 import type { PgDatabase } from "@my-tuums/db";
@@ -192,6 +192,13 @@ export function configureAuth({
     session: {
       cookieCache: { enabled: false },
       disableSessionRefresh,
+      // Which app and device a native login belongs to, so the sessions list
+      // can name it (null for browser sessions). Written only by
+      // `createNativeSession`, never from a request body.
+      additionalFields: {
+        clientPlatform: { type: "string", required: false, input: false },
+        deviceName: { type: "string", required: false, input: false },
+      },
     },
 
     emailAndPassword: {
@@ -350,6 +357,17 @@ export function configureAuth({
     },
 
     plugins: [
+      // Native apps authenticate with `Authorization: Bearer <signed session
+      // token>` instead of a cookie. The plugin turns that header into the
+      // session cookie for ANY endpoint it reaches, so the Worker admits the
+      // header only on the few routes a native app needs
+      // (apps/server/src/worker-request-handler.ts); this plugin must never be
+      // the thing that decides where a bearer token works.
+      // `requireSignature` refuses a bare session token: `list-sessions` shows
+      // raw tokens, and only the signed form that `createNativeSession` hands
+      // out may authenticate.
+      bearer({ requireSignature: true }),
+
       // The bounds, charset and canonical lowercase form come from ./rules.js,
       // so the plugin, `usernameInput` in packages/api/src/users.ts and the two
       // forms that claim a handle cannot disagree. Both database columns are
@@ -525,3 +543,4 @@ export {
   type OutgoingEmail,
 } from "./email.js";
 export { PROVIDER_IMAGE_MAX_URL_LENGTH } from "./profile.js";
+export { createNativeSession } from "./native-session.js";

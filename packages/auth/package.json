@@ -16,6 +16,10 @@
       "types": "./src/rules.ts",
       "default": "./src/rules.ts"
     },
+    "./native": {
+      "types": "./src/native.ts",
+      "default": "./src/native.ts"
+    },
     "./client-ip": {
       "types": "./src/client-ip.ts",
       "default": "./src/client-ip.ts"

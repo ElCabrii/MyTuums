@@ -4,6 +4,7 @@
  * writes moved from oRPC to `/api/v1` and that need the HTTP answer (status
  * and error code), not just the service function.
  */
+import { createNativeSession } from "@my-tuums/auth";
 import { appealToken, auth, db, webOrigin } from "./runtime.js";
 import { testEmailSender, testMessageNotifier, testStorage, type TestUser } from "./harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
@@ -43,6 +44,7 @@ export function restRequest(
         ...services,
       },
       getSession,
+      createNativeSession: (input) => createNativeSession(auth, input),
       observe: () => {
         /* Unexpected 500s surface as status codes in these suites. */
       },

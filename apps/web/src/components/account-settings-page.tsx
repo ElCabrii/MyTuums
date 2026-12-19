@@ -18,6 +18,7 @@ import { AnalyticsSection } from "@/components/settings/analytics-section";
 import { FollowRequestsSection } from "@/components/settings/follow-requests-section";
 import { TwoFactorSection } from "@/components/settings/two-factor-section";
 import { PasskeySection } from "@/components/settings/passkey-section";
+import { SessionsSection } from "@/components/settings/sessions-section";
 import { LinkedAccountsSection } from "@/components/settings/linked-accounts-section";
 import { BlockedUsersSection } from "@/components/settings/blocked-users-section";
 import { SignOutSection } from "@/components/settings/sign-out-section";
@@ -100,6 +101,7 @@ export function AccountSettingsPage() {
           <PasswordSection />
           <TwoFactorSection />
           <PasskeySection />
+          <SessionsSection />
         </TabsContent>
         <TabsContent value="privacy" keepMounted className="space-y-5">
           <h2 className="font-semibold">{m.settings_privacy_intro()}</h2>

@@ -53,6 +53,16 @@ tests and the maintenance CLIs.
 
 ## Invariants
 
+- `Authorization: Bearer` (a native app's token) is accepted only where
+  `bearerAllowed` says: `/api/v1/*` except `POST /api/v1/native/authorizations`,
+  `/media/*`, and `get-session` and `sign-out`. No `/api/auth` response carries
+  `set-auth-token` (Better Auth's bearer plugin adds it; `withoutAuthToken`
+  strips it and its `Access-Control-Expose-Headers` entry).
+  Anywhere else it is 403 before any handler runs, and with a session cookie as
+  well it is 400. The credential check for `/media` and large uploads accepts
+  either credential. Pinned by `src/worker-request-handler.test.ts`; see
+  [docs/native-auth.md](../../docs/native-auth.md).
+
 - Exact-host admission precedes all routes/assets. Preview requires a verified
   Access JWT; only the fixed production origin can use public mode.
   workers.dev and preview URLs stay disabled; application auth remains underneath.

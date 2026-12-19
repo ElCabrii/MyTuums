@@ -2,7 +2,7 @@
   "name": "mytuums-preview-link-fetcher",
   "account_id": "734f3b84571b1967e6940140a0b7d75f",
   "main": "worker/index.ts",
-  "compatibility_date": "2026-09-12",
+  "compatibility_date": "2026-12-08",
   "workers_dev": false,
   "preview_urls": false,
   "containers": [

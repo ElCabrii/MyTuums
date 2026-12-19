@@ -182,6 +182,8 @@ function createTestRouteTree(ui: ReactNode) {
     // has to exist in the tree for `Route.useSearch()` to resolve, same as
     // `/search` and `/appeal` above.
     stubRoute("/two-factor"),
+    // native-authorize-page.test.tsx mounts the real consent page as `ui`.
+    stubRoute("/native/authorize"),
   ]);
 }
 

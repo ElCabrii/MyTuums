@@ -34,7 +34,8 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   database row enforces the original thirty-minute deadline, including time spent queued.
   Retry exhaustion fails the submission atomically. Minute recovery expires
   overdue work even if its Workflow is absent or terminated. Minute duties run
-  independently: a failing duty is logged by step name only, the remaining duties
+  independently (including `clean-native-codes`, which deletes expired native
+  sign-in codes): a failing duty is logged by step name only, the remaining duties
   still run, and the instance then ends errored.
 - Cron commits a stable maintenance intent before dispatch. Monday at 04:00 UTC
   also commits a pruning intent. Pruning uses 250-row batches, at most 100 steps

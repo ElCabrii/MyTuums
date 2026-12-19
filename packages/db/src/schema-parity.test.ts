@@ -43,7 +43,14 @@ const D1_TABLES = {
   session: {
     columns:
       "id, expires_at, token, created_at, updated_at, ip_address, user_agent, user_id, impersonated_by",
-    audit: { table: "session" },
+    audit: {
+      table: "session",
+      added: {
+        client_platform:
+          "which native app (ios, android or desktop) a login belongs to; null for a browser session",
+        device_name: "the device name the app sent when it signed in; null for a browser session",
+      },
+    },
   },
   two_factor: {
     columns: "id, secret, backup_codes, user_id, verified, failed_verification_count, locked_until",
@@ -297,6 +304,12 @@ const NEW_TABLES = {
     reason:
       "plan 003 item 8: one row names the environment so a Worker cannot start against another environment's database; the deploy/grant tool writes it and the app only reads it",
   },
+  native_authorization_code: {
+    columns:
+      "code_hash, user_id, code_challenge, redirect_uri, platform, device_name, created_at, expires_at",
+    reason:
+      "native app sign-in: a one-minute, single-use authorization code stored as a hash and bound to the PKCE challenge and redirect (docs/native-auth.md)",
+  },
   // `__drizzle_migrations` lives in the `drizzle` schema, not public.
 } satisfies Record<string, { columns: string; reason: string }>;
 
@@ -334,7 +347,7 @@ const actualColumns = async (): Promise<Map<string, Set<string>>> => {
 void test("every D1 table and column is kept, changed or dropped on purpose", async () => {
   const actual = await actualColumns();
   assert.equal(Object.keys(D1_TABLES).length, 43);
-  assert.equal(actual.size, 40);
+  assert.equal(actual.size, 41);
 
   for (const [d1Table, { columns, audit }] of d1Entries) {
     const d1Columns = list(columns);

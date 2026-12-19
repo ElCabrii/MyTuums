@@ -54,7 +54,7 @@ async function buildEntry(name: string, entry: string): Promise<string> {
     JSON.stringify({
       name: `pg-jobs-${name}-test`,
       main: entry,
-      compatibility_date: "2026-09-10",
+      compatibility_date: "2026-12-08",
       compatibility_flags: ["nodejs_compat"],
     }),
   );
@@ -129,7 +129,7 @@ if (reachable) {
       {
         config: {
           name: "jobs",
-          compatibilityDate: "2026-09-10",
+          compatibilityDate: "2026-12-08",
           compatibilityFlags: ["nodejs_compat"],
           manifest: {
             mainModule: "index.js",
@@ -236,7 +236,7 @@ if (reachable) {
       {
         config: {
           name: "stream-fixture",
-          compatibilityDate: "2026-09-10",
+          compatibilityDate: "2026-12-08",
           compatibilityFlags: ["nodejs_compat"],
           manifest: {
             mainModule: "index.js",
