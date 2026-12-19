@@ -1,0 +1,147 @@
+import { and, desc, eq, isNotNull, notInArray, sql } from "drizzle-orm";
+import {
+  NATIVE_AUTHORIZE_FRESH_SECONDS,
+  NATIVE_CODE_TTL_SECONDS,
+  NATIVE_FRESH_LOGIN_MESSAGE,
+  NATIVE_SESSIONS_PER_USER,
+  type NativeAuthorization,
+} from "@my-tuums/auth/native";
+import type { PgDatabase } from "@my-tuums/db";
+import { nativeAuthorizationCode, session, user } from "@my-tuums/db/schema";
+import { AppError } from "./errors.js";
+
+/**
+ * The server half of the native-app sign-in (docs/native-auth.md): a signed-in
+ * browser issues a one-minute, single-use code bound to the app's PKCE
+ * challenge and redirect; the app redeems it for a login of its own.
+ */
+
+const INVALID_CODE = "Invalid or expired authorization code.";
+
+function base64Url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+}
+
+async function sha256(value: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+
+/** RFC 7636 `S256`: the unpadded base64url SHA-256 of the verifier. */
+export async function codeChallengeOf(verifier: string): Promise<string> {
+  return base64Url(await sha256(verifier));
+}
+
+/** Only this hash is stored, so a database read cannot redeem a code. */
+async function hashCode(code: string): Promise<string> {
+  return base64Url(await sha256(`native-authorization-code:${code}`));
+}
+
+/** Stores a fresh code for the user and returns it; it is shown once, in the redirect. */
+export async function issueAuthorizationCode(
+  db: PgDatabase,
+  userId: string,
+  authorization: NativeAuthorization,
+): Promise<string> {
+  const code = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const codeHash = await hashCode(code);
+  // Also purged by the maintenance Workflow; doing it here keeps the table
+  // small even where that has not run yet.
+  await cleanupNativeAuthorizationCodes(db);
+  await db.insert(nativeAuthorizationCode).values({
+    codeHash,
+    userId,
+    codeChallenge: authorization.codeChallenge,
+    redirectUri: authorization.redirectUri,
+    platform: authorization.platform,
+    deviceName: authorization.deviceName,
+    expiresAt: sql`now() + make_interval(secs => ${NATIVE_CODE_TTL_SECONDS})`,
+  });
+  return code;
+}
+
+export interface RedeemedCode {
+  userId: string;
+  platform: NativeAuthorization["platform"];
+  deviceName: string | null;
+}
+
+/**
+ * Consumes a code. The row is deleted before anything else is checked, so a
+ * code is single-use even when the verifier or redirect is wrong, and every
+ * failure (unknown, reused, expired, wrong verifier, wrong redirect) answers
+ * identically.
+ */
+export async function redeemAuthorizationCode(
+  db: PgDatabase,
+  input: { code: string; codeVerifier: string; redirectUri: string },
+): Promise<RedeemedCode> {
+  const [row] = await db
+    .delete(nativeAuthorizationCode)
+    .where(eq(nativeAuthorizationCode.codeHash, await hashCode(input.code)))
+    .returning({
+      userId: nativeAuthorizationCode.userId,
+      codeChallenge: nativeAuthorizationCode.codeChallenge,
+      redirectUri: nativeAuthorizationCode.redirectUri,
+      platform: nativeAuthorizationCode.platform,
+      deviceName: nativeAuthorizationCode.deviceName,
+      expired: sql<boolean>`${nativeAuthorizationCode.expiresAt} <= now()`,
+    });
+  if (
+    !row ||
+    row.expired ||
+    row.redirectUri !== input.redirectUri ||
+    row.codeChallenge !== (await codeChallengeOf(input.codeVerifier))
+  ) {
+    throw new AppError("BAD_REQUEST", { message: INVALID_CODE });
+  }
+  const platform = row.platform;
+  if (platform !== "ios" && platform !== "android" && platform !== "desktop") {
+    throw new AppError("BAD_REQUEST", { message: INVALID_CODE });
+  }
+
+  // A ban removes every login and forbids new ones; an app signing in after
+  // the code was issued must not slip past it.
+  const [account] = await db
+    .select({ banned: user.banned, banExpires: user.banExpires })
+    .from(user)
+    .where(eq(user.id, row.userId));
+  if (!account) throw new AppError("BAD_REQUEST", { message: INVALID_CODE });
+  if (
+    account.banned &&
+    (account.banExpires === null || account.banExpires.getTime() > Date.now())
+  ) {
+    throw new AppError("FORBIDDEN", { message: "Your account is banned." });
+  }
+  return { userId: row.userId, platform, deviceName: row.deviceName };
+}
+
+/** Refuses a browser session older than ten minutes, so approving an app needs a recent login. */
+export function requireFreshLogin(createdAt: Date | string, now = Date.now()): void {
+  if (now - new Date(createdAt).getTime() > NATIVE_AUTHORIZE_FRESH_SECONDS * 1000) {
+    throw new AppError("FORBIDDEN", { message: NATIVE_FRESH_LOGIN_MESSAGE });
+  }
+}
+
+/** Ends the account's oldest native logins beyond the newest ten; browser sessions are untouched. */
+export async function pruneNativeSessions(db: PgDatabase, userId: string): Promise<void> {
+  const isNative = and(eq(session.userId, userId), isNotNull(session.clientPlatform));
+  const newest = db
+    .select({ id: session.id })
+    .from(session)
+    .where(isNative)
+    .orderBy(desc(session.createdAt), desc(session.id))
+    .limit(NATIVE_SESSIONS_PER_USER);
+  await db.delete(session).where(and(isNative, notInArray(session.id, newest)));
+}
+
+/** Removes codes nobody redeemed; the maintenance Workflow calls it, and issuance does too. */
+export async function cleanupNativeAuthorizationCodes(
+  db: Pick<PgDatabase, "delete">,
+): Promise<void> {
+  await db
+    .delete(nativeAuthorizationCode)
+    .where(sql`${nativeAuthorizationCode.expiresAt} <= now()`);
+}

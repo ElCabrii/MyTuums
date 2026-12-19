@@ -1,3 +1,4 @@
+import type { createNativeSession } from "@my-tuums/auth";
 import { getClientIp } from "@my-tuums/auth/client-ip";
 import {
   hasCompletedOnboarding,
@@ -28,6 +29,10 @@ export interface RestBindings {
   services: ApiServices;
   /** The one session lookup the Worker already shares per request. */
   getSession: (headers: Headers) => Promise<Context["session"]>;
+  /** Mints a native app's login; the Worker binds it to its one auth instance. */
+  createNativeSession: (
+    input: Parameters<typeof createNativeSession>[1],
+  ) => ReturnType<typeof createNativeSession>;
   observe: (event: import("../errors.js").ApiFailureEvent) => void;
   requestId: string;
   clientMinimums?: ClientMinimums;

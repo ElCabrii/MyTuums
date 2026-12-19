@@ -1,6 +1,7 @@
 import { gameRoutes } from "./games/contract.js";
 import { messageRoutes } from "./messages/contract.js";
 import { moderationRoutes } from "./moderation/contract.js";
+import { nativeRoutes } from "./native/contract.js";
 import { notificationRoutes } from "./notifications/contract.js";
 import { postRoutes } from "./posts/contract.js";
 import { pushRoutes } from "./push/contract.js";
@@ -45,4 +46,5 @@ export const restRoutes = [
   ...videoRoutes,
   ...messageRoutes,
   ...moderationRoutes,
+  ...nativeRoutes,
 ] as const;

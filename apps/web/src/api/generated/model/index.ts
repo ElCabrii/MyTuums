@@ -15667,3 +15667,296 @@ export type ListModerationActions429 = {
   error: ListModerationActions429Error;
 };
 
+export type PostApiV1NativeAuthorizationsBodyPlatform = typeof PostApiV1NativeAuthorizationsBodyPlatform[keyof typeof PostApiV1NativeAuthorizationsBodyPlatform];
+
+
+export const PostApiV1NativeAuthorizationsBodyPlatform = {
+  ios: 'ios',
+  android: 'android',
+  desktop: 'desktop',
+} as const;
+
+export type PostApiV1NativeAuthorizationsBodyCodeChallengeMethod = typeof PostApiV1NativeAuthorizationsBodyCodeChallengeMethod[keyof typeof PostApiV1NativeAuthorizationsBodyCodeChallengeMethod];
+
+
+export const PostApiV1NativeAuthorizationsBodyCodeChallengeMethod = {
+  S256: 'S256',
+} as const;
+
+export type PostApiV1NativeAuthorizationsBody = {
+  platform: PostApiV1NativeAuthorizationsBodyPlatform;
+  /** @maxLength 256 */
+  redirect_uri: string;
+  /** @maxLength 128 */
+  code_challenge: string;
+  code_challenge_method: PostApiV1NativeAuthorizationsBodyCodeChallengeMethod;
+  /** @maxLength 512 */
+  state: string;
+  /** @maxLength 512 */
+  device_name?: string;
+};
+
+export type PostApiV1NativeAuthorizations200 = {
+  redirectUrl: string;
+};
+
+export type PostApiV1NativeAuthorizations400ErrorCode = typeof PostApiV1NativeAuthorizations400ErrorCode[keyof typeof PostApiV1NativeAuthorizations400ErrorCode];
+
+
+export const PostApiV1NativeAuthorizations400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1NativeAuthorizations400Error = {
+  code: PostApiV1NativeAuthorizations400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1NativeAuthorizations400 = {
+  error: PostApiV1NativeAuthorizations400Error;
+};
+
+export type PostApiV1NativeAuthorizations401ErrorCode = typeof PostApiV1NativeAuthorizations401ErrorCode[keyof typeof PostApiV1NativeAuthorizations401ErrorCode];
+
+
+export const PostApiV1NativeAuthorizations401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1NativeAuthorizations401Error = {
+  code: PostApiV1NativeAuthorizations401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1NativeAuthorizations401 = {
+  error: PostApiV1NativeAuthorizations401Error;
+};
+
+export type PostApiV1NativeAuthorizations403ErrorCode = typeof PostApiV1NativeAuthorizations403ErrorCode[keyof typeof PostApiV1NativeAuthorizations403ErrorCode];
+
+
+export const PostApiV1NativeAuthorizations403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1NativeAuthorizations403Error = {
+  code: PostApiV1NativeAuthorizations403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1NativeAuthorizations403 = {
+  error: PostApiV1NativeAuthorizations403Error;
+};
+
+export type PostApiV1NativeAuthorizations429ErrorCode = typeof PostApiV1NativeAuthorizations429ErrorCode[keyof typeof PostApiV1NativeAuthorizations429ErrorCode];
+
+
+export const PostApiV1NativeAuthorizations429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1NativeAuthorizations429Error = {
+  code: PostApiV1NativeAuthorizations429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1NativeAuthorizations429 = {
+  error: PostApiV1NativeAuthorizations429Error;
+};
+
+export type PostApiV1NativeAuthorizations503ErrorCode = typeof PostApiV1NativeAuthorizations503ErrorCode[keyof typeof PostApiV1NativeAuthorizations503ErrorCode];
+
+
+export const PostApiV1NativeAuthorizations503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1NativeAuthorizations503Error = {
+  code: PostApiV1NativeAuthorizations503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1NativeAuthorizations503 = {
+  error: PostApiV1NativeAuthorizations503Error;
+};
+
+export type PostApiV1NativeSessionsBody = {
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  code: string;
+  /** @pattern ^[A-Za-z0-9._~-]{43,128}$ */
+  code_verifier: string;
+  /** @maxLength 256 */
+  redirect_uri: string;
+};
+
+export type PostApiV1NativeSessions200 = {
+  token: string;
+  expiresAt: string;
+};
+
+export type PostApiV1NativeSessions400ErrorCode = typeof PostApiV1NativeSessions400ErrorCode[keyof typeof PostApiV1NativeSessions400ErrorCode];
+
+
+export const PostApiV1NativeSessions400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1NativeSessions400Error = {
+  code: PostApiV1NativeSessions400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1NativeSessions400 = {
+  error: PostApiV1NativeSessions400Error;
+};
+
+export type PostApiV1NativeSessions403ErrorCode = typeof PostApiV1NativeSessions403ErrorCode[keyof typeof PostApiV1NativeSessions403ErrorCode];
+
+
+export const PostApiV1NativeSessions403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1NativeSessions403Error = {
+  code: PostApiV1NativeSessions403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1NativeSessions403 = {
+  error: PostApiV1NativeSessions403Error;
+};
+
+export type PostApiV1NativeSessions429ErrorCode = typeof PostApiV1NativeSessions429ErrorCode[keyof typeof PostApiV1NativeSessions429ErrorCode];
+
+
+export const PostApiV1NativeSessions429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1NativeSessions429Error = {
+  code: PostApiV1NativeSessions429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1NativeSessions429 = {
+  error: PostApiV1NativeSessions429Error;
+};
+
+export type PostApiV1NativeSessions503ErrorCode = typeof PostApiV1NativeSessions503ErrorCode[keyof typeof PostApiV1NativeSessions503ErrorCode];
+
+
+export const PostApiV1NativeSessions503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1NativeSessions503Error = {
+  code: PostApiV1NativeSessions503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1NativeSessions503 = {
+  error: PostApiV1NativeSessions503Error;
+};
+

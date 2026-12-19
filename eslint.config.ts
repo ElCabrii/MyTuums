@@ -107,7 +107,7 @@ export default tseslint.config(
             },
             {
               name: "@my-tuums/auth",
-              message: "apps/web may import only @my-tuums/auth/rules.",
+              message: "apps/web may import only @my-tuums/auth/rules and @my-tuums/auth/native.",
             },
             {
               name: "@my-tuums/db",
@@ -125,8 +125,8 @@ export default tseslint.config(
               message: "apps/web may import only the browser-safe API subpaths.",
             },
             {
-              group: ["@my-tuums/auth/*", "!@my-tuums/auth/rules"],
-              message: "apps/web may import only @my-tuums/auth/rules.",
+              group: ["@my-tuums/auth/*", "!@my-tuums/auth/rules", "!@my-tuums/auth/native"],
+              message: "apps/web may import only @my-tuums/auth/rules and @my-tuums/auth/native.",
             },
             {
               group: ["@my-tuums/db/*"],
@@ -142,7 +142,7 @@ export default tseslint.config(
   {
     files: [
       "packages/api/src/{constants,badges,dimensions,post-image,post-image-validation,roles}.ts",
-      "packages/auth/src/rules.ts",
+      "packages/auth/src/{rules,native}.ts",
     ],
     rules: {
       "@typescript-eslint/no-restricted-imports": [

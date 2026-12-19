@@ -117,6 +117,16 @@ error-code enum for it.
 
 ## Invariants
 
+- **Native sign-in is two routes and one table.** `src/native-auth.ts` issues
+  and redeems the one-minute code (`native_authorization_code`, hashed, deleted
+  on first use whatever the outcome); `src/rest/native/` exposes
+  `POST /api/v1/native/authorizations` (browser cookie only) and
+  `POST /api/v1/native/sessions` (no session, IP-limited), which mints the
+  login through `RestBindings.createNativeSession`. Failures reuse
+  `BAD_REQUEST`/`FORBIDDEN`/`TOO_MANY_REQUESTS`; the closed error-code enum gets
+  no native value. `src/rest/rest-native.int.test.ts` covers the handshake and
+  that revoking from the web, a password reset and a ban each stop the bearer.
+
 ### Gates and limits
 
 - **Exactly one REST route is reachable without a session and is not a public

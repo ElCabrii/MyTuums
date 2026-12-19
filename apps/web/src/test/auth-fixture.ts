@@ -57,7 +57,7 @@ export interface TestSessionUser {
 }
 
 export interface TestSessionValue {
-  data: { user: TestSessionUser } | null;
+  data: { user: TestSessionUser; session?: { id: string; createdAt: Date } } | null;
   isPending: boolean;
   isRefetching: boolean;
   /**
@@ -146,6 +146,9 @@ const fakeAuthClient = {
   // time rather than a type error.
   changePassword: vi.fn(() => Promise.resolve({ data: {}, error: null })),
   listAccounts: vi.fn(() => Promise.resolve({ data: [], error: null })),
+  getSession: vi.fn(() => Promise.resolve({ data: null, error: null })),
+  listSessions: vi.fn(() => Promise.resolve({ data: [], error: null })),
+  revokeSession: vi.fn(() => Promise.resolve({ data: { status: true }, error: null })),
   linkSocial: vi.fn(() => Promise.resolve({ data: {}, error: null })),
   unlinkAccount: vi.fn(() => Promise.resolve({ data: {}, error: null })),
   twoFactor: {
@@ -233,9 +236,14 @@ export function patchTestSessionUser(patch: Partial<TestSessionUser>): void {
   });
 }
 
-export function signedInSession(user: Partial<TestSessionUser> = {}): TestSessionValue {
+export function signedInSession(
+  user: Partial<TestSessionUser> = {},
+  /** When this login began; a stale one makes the native consent page ask for a fresh sign-in. */
+  createdAt = new Date(),
+): TestSessionValue {
   return {
     data: {
+      session: { id: "test-session", createdAt },
       user: {
         id: crypto.randomUUID(),
         name: "Alex Mercer",
