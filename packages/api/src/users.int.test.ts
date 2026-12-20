@@ -1,7 +1,17 @@
-import { closeDb } from "./testing/runtime.js";
-import { userBlock } from "@my-tuums/db/schema";
+import { closeDb, db } from "./testing/runtime.js";
+import { follow, followRequest, user, userBlock } from "@my-tuums/db/schema";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { userCardColumns, getProfileByUsername, listFollowers, listFollowing } from "./users.js";
+import {
+  acceptRequestAndReport,
+  userCardColumns,
+  getProfileByUsername,
+  listFollowers,
+  listFollowing,
+  listFollowRequests,
+} from "./users.js";
+import { searchUsers } from "./search.js";
+import { listBlockedUsers } from "./moderation.js";
 import { anonContext, createTestUser, setUserBan, truncateAll } from "./testing/harness.js";
 import { followUser } from "./follow-lifecycle.js";
 
@@ -265,5 +275,129 @@ describe("user.followers / user.following target visibility", () => {
       viewerId: viewer.id,
     });
     expect(following).toEqual({ items: [], nextCursor: null });
+  });
+});
+
+describe("follow-request inbox", () => {
+  it("refuses a malformed cursor on every ported list", async () => {
+    const viewer = await createTestUser();
+    const hub = await createTestUser({ username: "cursorhub" });
+
+    await expect(
+      listFollowers(db, { username: "cursorhub", viewerId: viewer.id, cursor: "garbage" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      listFollowing(db, { username: "cursorhub", viewerId: viewer.id, cursor: "garbage" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      listFollowRequests(db, { viewerId: hub.id, cursor: "garbage" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      searchUsers(db, { q: "cursor", viewerId: viewer.id, cursor: "garbage" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("reports the acceptor's own back-edge when accepting a request", async () => {
+    const target = await createTestUser();
+    const requester = await createTestUser();
+    await db.update(user).set({ isPrivate: true }).where(eq(user.id, target.id));
+    await db.insert(followRequest).values({ requesterId: requester.id, targetId: target.id });
+
+    const result = await acceptRequestAndReport(db, {
+      requesterId: requester.id,
+      targetId: target.id,
+    });
+    expect(result).toEqual({ userId: requester.id, followerCount: 1, viewerIsFollowing: false });
+
+    // When the acceptor already follows the requester, the profile-shaped flag
+    // reports that back edge.
+    const other = await createTestUser();
+    const otherRequester = await createTestUser();
+    await db.update(user).set({ isPrivate: true }).where(eq(user.id, other.id));
+    await db.insert(follow).values({ followerId: other.id, followingId: otherRequester.id });
+    await db.insert(followRequest).values({ requesterId: otherRequester.id, targetId: other.id });
+    expect(
+      await acceptRequestAndReport(db, { requesterId: otherRequester.id, targetId: other.id }),
+    ).toEqual({ userId: otherRequester.id, followerCount: 1, viewerIsFollowing: true });
+  });
+
+  it("shows a banned requester's row to nobody and keeps the inbox viewer-keyed", async () => {
+    const target = await createTestUser();
+    const banned = await createTestUser();
+    const visible = await createTestUser();
+    const stranger = await createTestUser();
+    await db.update(user).set({ isPrivate: true }).where(eq(user.id, target.id));
+    await setUserBan(banned.id, { reason: "spam", expiresAt: new Date("2030-01-01T00:00:00Z") });
+    await db.insert(followRequest).values([
+      { requesterId: banned.id, targetId: target.id },
+      { requesterId: visible.id, targetId: target.id },
+    ]);
+
+    const page = await listFollowRequests(db, { viewerId: target.id });
+    expect(page.items.map((item) => item.id)).toEqual([visible.id]);
+    const strangerPage = await listFollowRequests(db, { viewerId: stranger.id });
+    expect(strangerPage).toEqual({ items: [], nextCursor: null });
+    // The request rows are untouched: this is a read filter, not a delete.
+    const remaining = await db
+      .select({ requesterId: followRequest.requesterId })
+      .from(followRequest)
+      .where(eq(followRequest.targetId, target.id));
+    expect(remaining).toHaveLength(2);
+  });
+
+  it("keeps the request row when the target switches public, and removes it on approval", async () => {
+    const target = await createTestUser();
+    const requester = await createTestUser();
+    await db.update(user).set({ isPrivate: true }).where(eq(user.id, target.id));
+    await db.insert(followRequest).values({ requesterId: requester.id, targetId: target.id });
+
+    await db.update(user).set({ isPrivate: false }).where(eq(user.id, target.id));
+    expect(
+      await db
+        .select({ requesterId: followRequest.requesterId })
+        .from(followRequest)
+        .where(
+          and(eq(followRequest.requesterId, requester.id), eq(followRequest.targetId, target.id)),
+        ),
+    ).toHaveLength(1);
+
+    await acceptRequestAndReport(db, { requesterId: requester.id, targetId: target.id });
+    expect(
+      await db.select().from(followRequest).where(eq(followRequest.targetId, target.id)),
+    ).toHaveLength(0);
+    expect(await db.select().from(follow).where(eq(follow.followingId, target.id))).toHaveLength(1);
+  });
+});
+
+describe("blocked list and search bounds", () => {
+  it("does not list a blocked member and does list a banned one on the blocked list", async () => {
+    const viewer = await createTestUser();
+    const blocked = await createTestUser();
+    const banned = await createTestUser();
+    await setUserBan(banned.id, { reason: "spam", expiresAt: null });
+    await db.insert(userBlock).values([
+      { blockerId: viewer.id, blockedId: blocked.id },
+      { blockerId: viewer.id, blockedId: banned.id },
+    ]);
+
+    const { items } = await listBlockedUsers(db, viewer.id);
+    expect(items.map((item) => item.id).sort()).toEqual([blocked.id, banned.id].sort());
+    expect(Object.keys(items[0])).not.toContain("email");
+  });
+
+  it("treats a NUL or over-length query as no results", async () => {
+    const viewer = await createTestUser();
+    const [row] = await db.select({ id: user.id }).from(user).where(eq(user.id, viewer.id));
+    expect(row?.id).toBe(viewer.id);
+
+    // A NUL query matches nothing; it never reaches SQL.
+    expect(await searchUsers(db, { q: "ali\u0000ce", viewerId: viewer.id })).toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    expect(await searchUsers(db, { q: "x".repeat(200), viewerId: viewer.id })).toEqual({
+      items: [],
+      nextCursor: null,
+    });
   });
 });
