@@ -27,6 +27,8 @@ import {
   jobIntentInsert,
   pruneExpiredNotifications,
   cleanupNativeAuthorizationCodes,
+  purgeDeletedAccounts,
+  queueDeletionReminders,
   monitorDispatchedJobs,
   createR2Storage,
   cleanupMediaIntents,
@@ -306,6 +308,26 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
           console.error({ event: "maintenance_duty_failed", duty: name });
         }
       };
+      // Account deletion (docs/product.md): reminders queue before delivery so
+      // they go out in this run, and the purge precedes the media and Stream
+      // cleanup that clears the debt its deletions record. Batches are bounded;
+      // anything left waits for the next minute.
+      await duty("queue-deletion-reminders", async () => {
+        try {
+          return await withDb(this.env, async (db) => ({
+            queued: await queueDeletionReminders(db),
+          }));
+        } catch {
+          throw new Error("Account deletion reminders are temporarily unavailable.");
+        }
+      });
+      await duty("purge-deleted-accounts", { timeout: "2 minutes" }, async () => {
+        try {
+          return await withDb(this.env, (db) => purgeDeletedAccounts(db));
+        } catch {
+          throw new Error("Account purge is temporarily unavailable.");
+        }
+      });
       await duty("clean-moderation-email", async () => {
         try {
           return await withDb(this.env, (db) => cleanupModerationEmails(db));

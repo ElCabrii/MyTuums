@@ -113,6 +113,7 @@ error-code enum for it.
 | Change link-card fetching or purging                          | `src/link-card-http.ts` (wire guard), `src/link-card.ts` (cache, purge), `src/link-card-node.ts` (Container transport)                                                   | `src/link-card-http.test.ts`, `link-card.int.test.ts`; `apps/link-fetcher/CONTEXT.md`                                                                                                                                                                    |
 | Change media URLs or variants                                 | `src/constants.ts` (`MEDIA_VARIANT_WIDTHS`, `mediaVariantKey`), `src/r2-storage.ts`                                                                                      | `apps/server/worker/media.ts` (Cloudflare Images generates the variants), `src/reconcile-media.ts`, the web app's `srcset` builders                                                                                                                      |
 | Add a shared constant for the web app                         | `src/constants.ts`                                                                                                                                                       | must stay free of `@my-tuums/db`                                                                                                                                                                                                                         |
+| Change account deletion (grace, hiding, purge, emails)        | `src/account-deletion.ts`, `src/visibility.ts` (`deactivatedOf`), `src/rest/account/`                                                                                    | `../auth/src/rules.ts` (grace days), `../db/src/account-deletion.ts`, `src/moderation-email-content.ts` + `../auth/src/email.ts` (the two notices), `apps/jobs` duties, `docs/product.md`                                                                |
 | Change an account rule                                        | `../auth/src/rules.ts`                                                                                                                                                   | not `src/constants.ts` — see the invariant below                                                                                                                                                                                                         |
 
 ## Invariants
@@ -126,6 +127,20 @@ error-code enum for it.
   `BAD_REQUEST`/`FORBIDDEN`/`TOO_MANY_REQUESTS`; the closed error-code enum gets
   no native value. `src/rest/rest-native.int.test.ts` covers the handshake and
   that revoking from the web, a password reset and a ban each stop the bearer.
+
+- **Account deletion is one module and one predicate.** `src/account-deletion.ts`
+  holds the request (one transaction: dates, sessions, native codes, the
+  confirmation notice), the reminder queue and the purge; `src/rest/account/`
+  exposes `POST`/`DELETE /api/v1/me/deletion` with no consent or onboarding
+  gate. A deactivated account (`user.deletion_requested_at` set) is hidden by
+  `deactivatedOf` in `src/visibility.ts`, folded into `invisibleAuthorOf`,
+  `invisibleUser` (profile 404), `visibleUser`, `visibleNotification` and the
+  message, group and follow writers (`directClosed`, `LockedUser.deactivated`).
+  Moderation views keep `bannedOf`, so a deactivated account never reads as
+  banned. Cancelling is `@my-tuums/db/account-deletion` (also called by the auth
+  sign-in hook). `rest-account-deletion.int.test.ts` covers the routes and
+  visibility, `account-deletion.int.test.ts` the purge and reminders and
+  `account-deletion.auth.int.test.ts` the sign-in cancel.
 
 ### Gates and limits
 

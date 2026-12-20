@@ -417,3 +417,24 @@ export function isLocalePreference<Value>(value: Value): value is Value & Locale
 export const THEME_PREFERENCE_INVALID_MESSAGE = "Please choose a valid theme.";
 /** Rejection for a locale outside {@link LOCALE_PREFERENCES}. */
 export const LOCALE_PREFERENCE_INVALID_MESSAGE = "Please choose a valid language.";
+
+// --------------------------------------------------------------------------
+// Account deletion
+// --------------------------------------------------------------------------
+
+/**
+ * Asking to delete an account deactivates it at once and purges it this many
+ * days later. Signing in during that time cancels the deletion (owner
+ * decision, 2026-12-19). The server stores the resulting date, so changing the
+ * constant never moves an account already scheduled.
+ */
+export const ACCOUNT_DELETION_GRACE_DAYS = 30;
+/** The reminder email goes out this many days before the purge. */
+export const ACCOUNT_DELETION_REMINDER_DAYS = 3;
+/** The answer to a request from a login older than ten minutes; the settings dialog keys on it. */
+export const ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE = "Sign in again to delete your account.";
+/**
+ * Set (readable by page script, no secret in it) by the sign-in that cancelled a
+ * pending deletion, so the app can say so once. The app clears it after showing it.
+ */
+export const DELETION_CANCELLED_COOKIE = "mytuums_deletion_cancelled";

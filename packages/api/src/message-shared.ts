@@ -17,6 +17,17 @@ export function otherOfConversation(me: string) {
     then ${conversation.userBId} else ${conversation.userAId} end)`;
 }
 
+/**
+ * A direct conversation the viewer can no longer open: blocked in either
+ * direction, or the other person's account waits for its deletion (they cannot
+ * be messaged, and their thread stays out of sight until they sign back in).
+ */
+export function directClosed(me: string, other: string | SQLWrapper) {
+  return sql`(${blockedBetween(me, other)}
+    or exists (select 1 from "user" closed
+      where closed.id = ${other} and closed.deletion_requested_at is not null))`;
+}
+
 /** A joined member of a group conversation, independent of inbox hiding. */
 export function joinedGroup(conversationId: string | SQLWrapper, viewerId: string) {
   return sql`exists (select 1 from conversation_participant gp
@@ -62,7 +73,7 @@ export function requestVisible(me: string) {
         where joined.conversation_id = ${conversation.id} and joined.membership = 'joined')
       and (${conversationParticipant.invitedBy} is null
         or not ${blockedBetween(me, conversationParticipant.invitedBy)})
-    else not ${blockedBetween(me, otherOfConversation(me))} end)`;
+    else not ${directClosed(me, otherOfConversation(me))} end)`;
 }
 
 /** The joined members of a group, as the wire card array (D1's order: user id). */

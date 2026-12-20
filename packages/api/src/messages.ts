@@ -15,7 +15,12 @@ import {
   previewMediaKind,
   type MessageAttachment,
 } from "./message-media.js";
-import { groupMembersSelection, otherOfConversation, requestVisible } from "./message-shared.js";
+import {
+  directClosed,
+  groupMembersSelection,
+  otherOfConversation,
+  requestVisible,
+} from "./message-shared.js";
 import { keysetPage } from "./pagination.js";
 import { lockGroup, lockUsers, withTransactionRetry } from "./transactions.js";
 import { userCardColumns } from "./users.js";
@@ -197,7 +202,8 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
             exists (
               select 1 from "user" where "user".id = ${senderId} and not ${bannedOf(user)}
             ) as sender_eligible,
-            exists (select 1 from "user" where "user".id = ${recipientId}) as recipient_exists,
+            exists (select 1 from "user" where "user".id = ${recipientId}
+              and "user".deletion_requested_at is null) as recipient_exists,
             ${blockedBetween(senderId, recipientId)} as blocked,
             (select id from conversation
               where user_a_id = ${userAId} and user_b_id = ${userBId}) as conversation_id`);
@@ -458,7 +464,7 @@ export async function listConversations(
             eq(conversationParticipant.userId, me),
             eq(conversationParticipant.status, "active"),
             eq(conversationParticipant.membership, "joined"),
-            sql`(${conversation.kind} = 'group' or not ${blockedBetween(me, otherOfConversation(me))})`,
+            sql`(${conversation.kind} = 'group' or not ${directClosed(me, otherOfConversation(me))})`,
             cursorFilter,
           ),
         )
@@ -564,7 +570,7 @@ export async function getMessageThread(
         eq(conversationParticipant.conversationId, args.conversationId),
         eq(conversationParticipant.userId, me),
         eq(conversationParticipant.membership, "joined"),
-        sql`(${conversation.kind} = 'group' or not ${blockedBetween(me, otherOfConversation(me))})`,
+        sql`(${conversation.kind} = 'group' or not ${directClosed(me, otherOfConversation(me))})`,
       ),
     )
     .limit(1);
@@ -634,7 +640,7 @@ export async function messageUnreadCount(db: Pick<PgDatabase, "execute">, viewer
           and (${conversationParticipant.lastReadAt} is null
             or ${message.createdAt} > ${conversationParticipant.lastReadAt})
           and (${conversation.kind} = 'group'
-            or not ${blockedBetween(viewerId, otherOfConversation(viewerId))})
+            or not ${directClosed(viewerId, otherOfConversation(viewerId))})
       ) as unread,
       (select count(*) from ${conversationParticipant}
         inner join ${conversation}
@@ -764,7 +770,7 @@ export async function conversationWithUser(
       user: userCardColumns(),
     })
     .from(user)
-    .where(and(eq(user.id, userId), sql`not ${blockedBetween(viewerId, userId)}`))
+    .where(and(eq(user.id, userId), sql`not ${directClosed(viewerId, userId)}`))
     .limit(1);
   return {
     conversationId: row?.conversationId ?? null,

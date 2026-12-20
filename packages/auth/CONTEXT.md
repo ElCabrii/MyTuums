@@ -101,6 +101,17 @@ false`) and returns the signed token. `bearer({ requireSignature: true })`
   `apps/server/src/worker-request-handler.ts`, not here. Flow, endpoints and
   the app's duties: [docs/native-auth.md](../../docs/native-auth.md).
 
+- **A sign-in cancels a pending account deletion, and the plugin doing it must
+  stay below `twoFactor`.** The `account-deletion-cancel` plugin (end of the
+  list in `src/index.ts`) reads `ctx.context.newSession` in an after-hook;
+  Better Auth runs plugin hooks in list order and the two-factor plugin clears
+  `newSession` while a second factor is owed, so a password alone cannot cancel.
+  It calls `cancelAccountDeletionPg` and sets the one-use
+  `DELETION_CANCELLED_COOKIE` the web app reads for its notice. The grace and
+  reminder lengths and the stale-login message live in `src/rules.ts`; the two
+  emails in `src/email.ts`. `packages/api/src/account-deletion.auth.int.test.ts`
+  runs the production instance.
+
 Each of these is a deliberate, non-default setting. The inline comment in
 `src/index.ts` is the primary record; this is the index.
 

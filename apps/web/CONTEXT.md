@@ -52,6 +52,15 @@ app's build from the same origin.
   Cancel redirects with `error=access_denied`. `src/components/settings/sessions-section.tsx`
   lists every login (browsers and native apps) and ends one by token.
 
+- **Account deletion lives in Settings → Account.** `delete-account-section.tsx`
+  is the danger-zone card and its dialog (typed handle, or the email before a
+  handle exists); `src/atoms/account-deletion.ts` holds the state, the one write and
+  the "deletion was cancelled" notice (a toast read from the one-use cookie the
+  cancelling sign-in sets). A login over ten minutes old sends the person through
+  `/login` and back, like the native consent page; after success the dialog ends
+  in a full page load because the account has no session left. The wording is in
+  `messages/` (`settings_delete_*`, `account_deletion_cancelled`).
+
 - **Composers share one media picker.** `src/components/composer-media-dialog.tsx`
   opens from Add media; `src/components/composer-form.tsx` accepts either images
   or one video and owns validation. Separate subtitle uploads are unavailable.

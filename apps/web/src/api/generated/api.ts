@@ -100,6 +100,11 @@ import type {
   DeclineMessageRequest404,
   DeclineMessageRequest429,
   DeclineMessageRequest503,
+  DeleteApiV1MeDeletion200,
+  DeleteApiV1MeDeletion401,
+  DeleteApiV1MeDeletion403,
+  DeleteApiV1MeDeletion429,
+  DeleteApiV1MeDeletion503,
   DeleteApiV1MeFavoriteGamesSlug200,
   DeleteApiV1MeFavoriteGamesSlug400,
   DeleteApiV1MeFavoriteGamesSlug401,
@@ -431,6 +436,13 @@ import type {
   OpenAppeal429,
   OpenAppeal503,
   OpenAppealBody,
+  PostApiV1MeDeletion200,
+  PostApiV1MeDeletion400,
+  PostApiV1MeDeletion401,
+  PostApiV1MeDeletion403,
+  PostApiV1MeDeletion429,
+  PostApiV1MeDeletion503,
+  PostApiV1MeDeletionBody,
   PostApiV1NativeAuthorizations200,
   PostApiV1NativeAuthorizations400,
   PostApiV1NativeAuthorizations401,
@@ -8522,5 +8534,157 @@ export const usePostApiV1NativeSessions = <TError = ErrorType<PostApiV1NativeSes
         TContext
       > => {
       return useMutation(getPostApiV1NativeSessionsMutationOptions(options), queryClient);
+    }
+
+export const getPostApiV1MeDeletionUrl = () => {
+
+
+
+
+  return `/api/v1/me/deletion`
+}
+
+/**
+ * Needs a sign-in from the last ten minutes. Signs the account out everywhere and hides it at once; its data is deleted after the grace period, and signing in again before then cancels the deletion. Repeating the request while one is pending changes nothing.
+ * @summary Request deletion of the signed-in account
+ */
+export const postApiV1MeDeletion = async (postApiV1MeDeletionBody?: PostApiV1MeDeletionBody, options?: Parameters<typeof restFetch>[1]): Promise<PostApiV1MeDeletion200> => {
+
+  return restFetch<PostApiV1MeDeletion200>(getPostApiV1MeDeletionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(postApiV1MeDeletionBody)
+  }
+);}
+
+
+
+
+
+export const getPostApiV1MeDeletionMutationKey = () => ['postApiV1MeDeletion'] as const;
+
+export const getPostApiV1MeDeletionMutationOptions = <TError = ErrorType<PostApiV1MeDeletion400 | PostApiV1MeDeletion401 | PostApiV1MeDeletion403 | PostApiV1MeDeletion429 | PostApiV1MeDeletion503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeDeletion>>, TError,PostApiV1MeDeletionMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeDeletion>>, TError,PostApiV1MeDeletionMutationVariables, TContext> => {
+
+const mutationKey = getPostApiV1MeDeletionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postApiV1MeDeletion>>, PostApiV1MeDeletionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postApiV1MeDeletion(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostApiV1MeDeletionMutationResult = NonNullable<Awaited<ReturnType<typeof postApiV1MeDeletion>>>
+    export type PostApiV1MeDeletionMutationBody = PostApiV1MeDeletionBody | undefined
+    export type PostApiV1MeDeletionMutationError = ErrorType<PostApiV1MeDeletion400 | PostApiV1MeDeletion401 | PostApiV1MeDeletion403 | PostApiV1MeDeletion429 | PostApiV1MeDeletion503>
+    export type PostApiV1MeDeletionMutationVariables = {data?: PostApiV1MeDeletionBody}
+
+    /**
+ * Needs a sign-in from the last ten minutes. Signs the account out everywhere and hides it at once; its data is deleted after the grace period, and signing in again before then cancels the deletion. Repeating the request while one is pending changes nothing.
+ * @summary Request deletion of the signed-in account
+ */
+export const usePostApiV1MeDeletion = <TError = ErrorType<PostApiV1MeDeletion400 | PostApiV1MeDeletion401 | PostApiV1MeDeletion403 | PostApiV1MeDeletion429 | PostApiV1MeDeletion503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postApiV1MeDeletion>>, TError,PostApiV1MeDeletionMutationVariables, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postApiV1MeDeletion>>,
+        TError,
+        PostApiV1MeDeletionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostApiV1MeDeletionMutationOptions(options), queryClient);
+    }
+
+export const getDeleteApiV1MeDeletionUrl = () => {
+
+
+
+
+  return `/api/v1/me/deletion`
+}
+
+/**
+ * Signing in cancels a pending deletion by itself; this is the explicit form. Safe to repeat.
+ * @summary Cancel a pending account deletion
+ */
+export const deleteApiV1MeDeletion = async ( options?: Parameters<typeof restFetch>[1]): Promise<DeleteApiV1MeDeletion200> => {
+
+  return restFetch<DeleteApiV1MeDeletion200>(getDeleteApiV1MeDeletionUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteApiV1MeDeletionMutationKey = () => ['deleteApiV1MeDeletion'] as const;
+
+export const getDeleteApiV1MeDeletionMutationOptions = <TError = ErrorType<DeleteApiV1MeDeletion401 | DeleteApiV1MeDeletion403 | DeleteApiV1MeDeletion429 | DeleteApiV1MeDeletion503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1MeDeletion>>, TError,void, TContext>, request?: SecondParameter<typeof restFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1MeDeletion>>, TError,void, TContext> => {
+
+const mutationKey = getDeleteApiV1MeDeletionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteApiV1MeDeletion>>, void> = () => {
+
+
+          return  deleteApiV1MeDeletion(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteApiV1MeDeletionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteApiV1MeDeletion>>>
+
+    export type DeleteApiV1MeDeletionMutationError = ErrorType<DeleteApiV1MeDeletion401 | DeleteApiV1MeDeletion403 | DeleteApiV1MeDeletion429 | DeleteApiV1MeDeletion503>
+
+
+    /**
+ * Signing in cancels a pending deletion by itself; this is the explicit form. Safe to repeat.
+ * @summary Cancel a pending account deletion
+ */
+export const useDeleteApiV1MeDeletion = <TError = ErrorType<DeleteApiV1MeDeletion401 | DeleteApiV1MeDeletion403 | DeleteApiV1MeDeletion429 | DeleteApiV1MeDeletion503>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteApiV1MeDeletion>>, TError,void, TContext>, request?: SecondParameter<typeof restFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteApiV1MeDeletion>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDeleteApiV1MeDeletionMutationOptions(options), queryClient);
     }
 

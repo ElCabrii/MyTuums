@@ -44,6 +44,14 @@ stay text.
   issuance. `session.client_platform` and `device_name` label native logins
   (migration `0009_native_sign_in`).
 
+- **`user.deletion_*`** (migration `0010_account_deletion`; nullable) hold a
+  pending account deletion: `deletion_requested_at` deactivates the account,
+  `deletion_scheduled_for` is the promised purge date (partial index
+  `user_deletion_scheduled_idx` serves the purge and reminder scans) and
+  `deletion_reminded_at` makes the reminder once-only. They are declared as auth
+  `additionalFields` (`input: false`, `returned: false`), so
+  `patch-auth-schema.ts` also adds the index. `src/account-deletion.ts` is the
+  shared cancel.
 - **Connections are explicit.** No database is constructed at module import;
   callers supply the environment's `DATABASE_URL` and get one pool per request
   or Workflow step. Test databases are guarded `_test` Postgres databases.

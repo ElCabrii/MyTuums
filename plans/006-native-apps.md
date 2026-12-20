@@ -19,7 +19,7 @@
    private content out of notifications.
 6. **Versions — done.** The server can refuse an app that is too old with a typed 426 response.
 7. **Safe changes.** CI blocks a change that would break an app already installed.
-8. **Account deletion.** App stores ask for it. It is a product decision, so ask the owner.
+8. **Account deletion — done.** Owner decision (2026-12-19): delete after a 30-day grace period. `POST` and `DELETE /api/v1/me/deletion` work with a bearer token; signing in during the grace period cancels. Lifecycle: [docs/product.md](../docs/product.md#account-deletion); client duties: [docs/native-auth.md](../docs/native-auth.md#account-deletion).
 
 9. **Live updates.** Compare today's streams with sleeping WebSockets on cost before choosing.
 

@@ -68,6 +68,7 @@ export function MentionsLegales() {
         {m.legal_notice_s5_p1_after()}
       </p>
       <p>{m.legal_notice_s5_p2()}</p>
+      <p>{m.legal_notice_s5_p3()}</p>
 
       <h2>{m.legal_notice_s6_title()}</h2>
       <p>{m.legal_notice_s6_p1()}</p>

@@ -11,6 +11,7 @@ import {
   type ApiFailureEvent,
   type AppErrorCode,
 } from "../errors.js";
+import { registerAccountDeletionRoutes } from "./account/routes.js";
 import { registerGameRoutes } from "./games/routes.js";
 import { registerMessageRoutes } from "./messages/routes.js";
 import { registerModerationRoutes } from "./moderation/routes.js";
@@ -154,6 +155,7 @@ export function createRestApp() {
   registerMessageRoutes(app);
   registerModerationRoutes(app);
   registerNativeRoutes(app);
+  registerAccountDeletionRoutes(app);
 
   // Unknown /api/v1 paths answer in the same error format, not the SPA's 404.
   app.all("*", (c) =>

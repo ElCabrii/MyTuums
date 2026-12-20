@@ -288,6 +288,12 @@ export const RATE_LIMITS = {
    * only bounds database work and a client stuck in a retry loop.
    */
   nativeExchange: { name: "nativeExchange", limit: 20, windowMs: MINUTE },
+  /**
+   * Requesting or cancelling an account deletion. Each success is one
+   * confirmation email at most (a repeat sends none), and a person does this
+   * once, so a handful a minute only bounds a client stuck in a loop.
+   */
+  accountDeletion: { name: "accountDeletion", limit: 5, windowMs: MINUTE },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 /**

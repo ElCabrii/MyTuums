@@ -99,7 +99,9 @@ export async function followUser(db: PgDatabase, requesterId: string, targetId: 
 
   return relationshipTransaction(db, requesterId, targetId, async (tx, users) => {
     const target = users.get(targetId);
-    if (!target) throw new AppError("NOT_FOUND", { message: "No such user." });
+    // A deactivated account (deletion pending) looks like a missing one.
+    if (!target || target.deactivated)
+      throw new AppError("NOT_FOUND", { message: "No such user." });
     if (!users.has(requesterId)) throw deletedActor();
 
     const { blocked, edge, requested } = await relationshipChecks(tx, requesterId, targetId);

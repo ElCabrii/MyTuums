@@ -51,11 +51,72 @@ name, and bio. Image changes save immediately; name and bio use Save. Closing
 with unsaved text asks whether to discard it. The handle stays in account settings.
 
 Settings groups existing controls into Account (email address, handle, linked
-accounts, sign-out), Security (password, two-factor authentication, passkeys),
+accounts, sign-out, account deletion), Security (password, two-factor authentication, passkeys),
 Privacy (private account, follow requests, blocked users, analytics consent),
 and Preferences (default theme and language). Switching categories preserves
 form drafts until leaving settings. The device theme selector is in the account
 menu; the navigation bar has no standalone theme button.
+
+### Account deletion
+
+Owner decision (2026-12-19): **delete after a 30-day grace period.** Settings →
+Account has a "Delete account" card; the native apps call the same REST routes
+(`POST` and `DELETE /api/v1/me/deletion`, cookie or bearer), because the app
+stores require deletion inside the app.
+
+**Request.** It needs a sign-in from the last ten minutes (the dialog sends the
+person through sign-in again, as the native consent page does), the typed handle
+in the dialog (the email address for an account with no handle yet) and an
+explicit `confirm: true` in the API. It works for any signed-in account, even
+one that never finished onboarding. The account is then **deactivated** at once:
+
+- every login ends, browser and native, along with unredeemed native sign-in
+  codes and browser-push subscriptions; an open message stream ends at its next
+  reauthorization, at most ten minutes later;
+- the profile answers "no such user" (not the suspended stub a ban shows), and
+  its posts, replies and reposts, avatar and banner disappear from feeds,
+  threads, search, suggestions, follower lists and game pages;
+- it cannot be followed or messaged, invited to a group, or found by the
+  composer's @ completion; a direct conversation with it leaves the other person's inbox and
+  requests, and no new notification is created for it or from it (a moderation
+  notice still reaches it);
+- a confirmation email says when the purge happens and that signing in cancels
+  it. Repeating the request changes nothing and sends nothing more.
+
+Moderation keeps working on a deactivated account: a ban, an appeal and a report
+behave as they do today, and moderators' ban views do not show a deactivated
+account as banned.
+
+**Cancel.** The owner signing in during the grace period cancels the deletion:
+the dates clear, the profile and content are visible again, any unsent
+confirmation or reminder email is withdrawn, and the app shows "Your account
+deletion was cancelled" once. Every sign-in method counts (password, social,
+passkey, two-factor), but a password alone does not cancel for an account that
+still owes a second factor. `DELETE /api/v1/me/deletion` is the explicit form
+for a client that is already signed in. A **password reset does not cancel**: it
+proves control of the inbox but is not a sign-in, and it ends every login; the
+sign-in that follows cancels. A native app cannot cancel by itself, because its
+login ended; the person signs in through the browser first.
+
+**Reminder.** From three days before the purge, the minute duty queues one more
+email that repeats the date; each account gets it once.
+
+**Purge.** The maintenance Workflow's `purge-deleted-accounts` duty hard-deletes
+accounts whose `deletion_scheduled_for` has passed, ten per minute, oldest
+first. Each deletion re-checks the deadline, so a sign-in racing it wins, and a
+replay finds nothing to do. Deleting the `user` row is the whole job: foreign
+keys and database triggers do the rest exactly as for any account deletion, and
+the media and Stream cleanup duties then remove the objects.
+
+| Deleted with the account                                                                                                                                                                                                                                                                                                                                             | Kept                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The profile (name, handle, email, bio, date of birth, preferences), avatar and banner objects, logins, linked and OAuth accounts, passkeys and two-factor secrets, badges, favourite games (counts move back), push subscriptions, queued emails and rank snapshots.                                                                                                 | **Moderation records:** the audit log of moderation actions (the actor link is cleared) and the reports other people filed about its posts, account and messages, with their evidence snapshots, as they are kept today. |
+| Posts, replies and reposts it wrote, **with every reply under them by other people**, their image attachments and Stream videos, likes, bookmarks, follows and follow requests in both directions, blocks, reports and appeals it filed, notifications it received, and the notifications others got from its actions (the actor link clears, so they stop listing). | Posts by others that **quote** its posts (the quote shows as unavailable), group conversations and their other members' messages, and link cards (shared web content).                                                   |
+| Its messages (a tombstone is a row delete here), and every **direct** conversation it was in, including the other person's side of it: a direct thread cannot exist with one participant. In a **group** only its membership and messages go.                                                                                                                        | Cleanup debt (ids only, no text) until the objects are removed; empty Stream video tombstones for 24 hours; technical backups for up to 90 days, per the privacy policy.                                                 |
+
+A moderator or administrator who deletes their account loses the role with the
+row. If that was the last administrator, an operator promotes another with
+`pnpm db:promote`, which works while no administrator exists.
 
 ## Posts, replies, likes, follows
 
@@ -341,7 +402,9 @@ Leaving or removal closes thread/media access and removes the conversation
 from the inbox. A fresh invitation and acceptance restore the whole history,
 including messages sent during the absence. Hiding is only inbox curation,
 not leaving. Account deletion removes that account's messages under existing
-cleanup rules, but does not delete the group's other members or history.
+cleanup rules once the grace period ends (see
+[Account deletion](#account-deletion)), but does not delete the group's other
+members or history.
 
 Invitations do not reserve seats; joins atomically enforce ten members. A
 repeated pending invitation does not create another request or notification.

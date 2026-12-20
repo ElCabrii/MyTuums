@@ -4,7 +4,7 @@
 // which runs the CLI and then ./scripts/patch-auth-schema.ts (that script's
 // header explains what it changes and why). Application tables live in
 // ./app.ts so regeneration never clobbers them.
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   pgTable,
   text,
@@ -15,42 +15,65 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-export const user = pgTable("user", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
-  emailVerified: boolean("email_verified").default(false).notNull(),
-  image: text("image"),
-  createdAt: timestamp("created_at", { withTimezone: true, precision: 3, mode: "date" })
-    .defaultNow()
-    .notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3, mode: "date" })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-  username: text("username").unique(),
-  displayUsername: text("display_username"),
-  role: text("role"),
-  banned: boolean("banned").default(false),
-  banReason: text("ban_reason"),
-  banExpires: timestamp("ban_expires", { withTimezone: true, precision: 3, mode: "date" }),
-  twoFactorEnabled: boolean("two_factor_enabled").default(false),
-  lastLoginMethod: text("last_login_method"),
-  dateOfBirth: timestamp("date_of_birth", { withTimezone: true, precision: 3, mode: "date" }),
-  bio: text("bio"),
-  bannerImage: text("banner_image"),
-  imageOriginal: text("image_original"),
-  bannerImageOriginal: text("banner_image_original"),
-  themePreference: text("theme_preference"),
-  localePreference: text("locale_preference"),
-  legalAcceptedAt: timestamp("legal_accepted_at", {
-    withTimezone: true,
-    precision: 3,
-    mode: "date",
-  }),
-  legalVersion: text("legal_version"),
-  isPrivate: boolean("is_private").default(false),
-});
+export const user = pgTable(
+  "user",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull().unique(),
+    emailVerified: boolean("email_verified").default(false).notNull(),
+    image: text("image"),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3, mode: "date" })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3, mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    username: text("username").unique(),
+    displayUsername: text("display_username"),
+    role: text("role"),
+    banned: boolean("banned").default(false),
+    banReason: text("ban_reason"),
+    banExpires: timestamp("ban_expires", { withTimezone: true, precision: 3, mode: "date" }),
+    twoFactorEnabled: boolean("two_factor_enabled").default(false),
+    lastLoginMethod: text("last_login_method"),
+    dateOfBirth: timestamp("date_of_birth", { withTimezone: true, precision: 3, mode: "date" }),
+    bio: text("bio"),
+    bannerImage: text("banner_image"),
+    imageOriginal: text("image_original"),
+    bannerImageOriginal: text("banner_image_original"),
+    themePreference: text("theme_preference"),
+    localePreference: text("locale_preference"),
+    legalAcceptedAt: timestamp("legal_accepted_at", {
+      withTimezone: true,
+      precision: 3,
+      mode: "date",
+    }),
+    legalVersion: text("legal_version"),
+    isPrivate: boolean("is_private").default(false),
+    deletionRequestedAt: timestamp("deletion_requested_at", {
+      withTimezone: true,
+      precision: 3,
+      mode: "date",
+    }),
+    deletionScheduledFor: timestamp("deletion_scheduled_for", {
+      withTimezone: true,
+      precision: 3,
+      mode: "date",
+    }),
+    deletionRemindedAt: timestamp("deletion_reminded_at", {
+      withTimezone: true,
+      precision: 3,
+      mode: "date",
+    }),
+  },
+  (table) => [
+    index("user_deletion_scheduled_idx")
+      .on(table.deletionScheduledFor)
+      .where(sql`${table.deletionScheduledFor} is not null`),
+  ],
+);
 
 export const session = pgTable(
   "session",

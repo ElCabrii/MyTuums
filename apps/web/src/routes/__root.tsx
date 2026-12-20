@@ -10,6 +10,7 @@ import { LegalConsentDialog } from "@/components/legal-consent-dialog";
 import { AnalyticsConsent } from "@/components/analytics-consent";
 import { ChangelogDialog } from "@/components/changelog-dialog";
 import { Toaster } from "@/components/ui/sonner";
+import { deletionCancelledNoticeEffect } from "@/atoms/account-deletion";
 import { resolvedThemeAtom, themeClassEffect } from "@/atoms/theme";
 import { localeDocumentEffect, localePreferenceEffect } from "@/atoms/locale";
 import { isSignedInAtom, sessionSettledAtom, sessionSettledEffect } from "@/atoms/session";
@@ -52,6 +53,9 @@ function RootLayout() {
   // here (before the splash branch below) so the latch is alive even while
   // the splash is the only thing on screen.
   useAtomValue(sessionSettledEffect);
+
+  // Says once that a sign-in cancelled a pending account deletion.
+  useAtomValue(deletionCancelledNoticeEffect);
 
   // Here rather than per-route so no future route can forget it: an OAuth
   // sign-up with no handle yet is sent to /welcome from wherever it lands.

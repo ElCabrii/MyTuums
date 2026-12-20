@@ -1,12 +1,13 @@
 import { clientIpOptions } from "./client-ip.js";
 import type { AuthRateLimitStorage } from "./rate-limit-storage.js";
 import { betterAuth } from "better-auth";
-import { APIError, isAPIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, bearer, lastLoginMethod, oneTap, twoFactor, username } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { i18n } from "@better-auth/i18n";
 import type { PgDatabase } from "@my-tuums/db";
+import { cancelAccountDeletionPg } from "@my-tuums/db/account-deletion";
 import { stampJoinBadgesPg } from "@my-tuums/db/stamp-join-badges";
 import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
@@ -14,6 +15,7 @@ import { shortenedName, validateProfileFieldsHook, type ImageWritePolicy } from 
 import { validateLegalAcceptanceHook } from "./legal.js";
 import { rejectNullCharacters } from "./nul.js";
 import {
+  DELETION_CANCELLED_COOKIE,
   isAllowedUsernameCharset,
   normalizeUsername,
   USERNAME_CANONICAL_WRITE_MESSAGE,
@@ -115,6 +117,7 @@ export function createAuth({ db, ...options }: AuthOptions) {
     ...options,
     database: drizzleAdapter(db, { provider: "pg" }),
     onUserCreated: (id) => stampJoinBadgesPg(db, id),
+    onSignedIn: (id) => cancelAccountDeletionPg(db, id),
   });
 }
 
@@ -129,9 +132,12 @@ export function configureAuth({
   disableSessionRefresh = false,
   database,
   onUserCreated,
+  onSignedIn,
 }: Omit<AuthOptions, "db" | "rateLimitStorage"> & {
   database: ReturnType<typeof drizzleAdapter>;
   onUserCreated: (id: string) => Promise<void>;
+  /** Resolves true when this sign-in cancelled a pending account deletion. */
+  onSignedIn: (id: string) => Promise<boolean>;
   rateLimitStorage?: AuthRateLimitStorage;
 }) {
   // customStorage is what keeps limits shared across isolates; without it Better Auth would count per isolate.
@@ -316,6 +322,13 @@ export function configureAuth({
         // Writable via `updateUser` (settings toggle); no hook validation
         // needed beyond the boolean type.
         isPrivate: { type: "boolean", required: false, defaultValue: false },
+
+        // Account deletion (docs/product.md): written only by packages/api
+        // (request, cancel, purge) and the sign-in hook below, never by a
+        // client, and never part of a session response.
+        deletionRequestedAt: { type: "date", required: false, input: false, returned: false },
+        deletionScheduledFor: { type: "date", required: false, input: false, returned: false },
+        deletionRemindedAt: { type: "date", required: false, input: false, returned: false },
       },
     },
 
@@ -472,6 +485,33 @@ export function configureAuth({
         detection: ["cookie", "header"],
         localeCookie: "PARAGLIDE_LOCALE",
       }),
+
+      // A sign-in cancels a pending account deletion. This reads
+      // `newSession` AFTER the two-factor plugin's own hook (it must stay below
+      // `twoFactor` in this list): that hook clears `newSession` while a second
+      // factor is still owed, so a password alone cannot cancel a deletion for
+      // an account protected by 2FA; the session minted by the code check can.
+      // The cookie only lets the app tell the person once; it carries no data.
+      {
+        id: "account-deletion-cancel",
+        hooks: {
+          after: [
+            {
+              matcher: () => true,
+              handler: createAuthMiddleware(async (ctx) => {
+                const created = ctx.context.newSession;
+                if (!created || !(await onSignedIn(created.user.id))) return;
+                ctx.setCookie(DELETION_CANCELLED_COOKIE, "1", {
+                  path: "/",
+                  maxAge: 600,
+                  sameSite: "lax",
+                  secure: webOrigin.startsWith("https:"),
+                });
+              }),
+            },
+          ],
+        },
+      },
     ],
 
     trustedOrigins: [webOrigin],

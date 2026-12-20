@@ -71,6 +71,13 @@
       "when": 1797675418697,
       "tag": "0009_native_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797720909054,
+      "tag": "0010_account_deletion",
+      "breakpoints": true
     }
   ]
 }

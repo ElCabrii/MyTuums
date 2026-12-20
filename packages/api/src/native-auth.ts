@@ -105,10 +105,16 @@ export async function redeemAuthorizationCode(
   // A ban removes every login and forbids new ones; an app signing in after
   // the code was issued must not slip past it.
   const [account] = await db
-    .select({ banned: user.banned, banExpires: user.banExpires })
+    .select({
+      banned: user.banned,
+      banExpires: user.banExpires,
+      deactivated: sql<boolean>`${user.deletionRequestedAt} is not null`,
+    })
     .from(user)
     .where(eq(user.id, row.userId));
-  if (!account) throw new AppError("BAD_REQUEST", { message: INVALID_CODE });
+  // A deactivated account (deletion pending) gets no new login from a code
+  // issued before the request; signing in through the browser cancels it first.
+  if (!account || account.deactivated) throw new AppError("BAD_REQUEST", { message: INVALID_CODE });
   if (
     account.banned &&
     (account.banExpires === null || account.banExpires.getTime() > Date.now())
@@ -118,10 +124,17 @@ export async function redeemAuthorizationCode(
   return { userId: row.userId, platform, deviceName: row.deviceName };
 }
 
-/** Refuses a browser session older than ten minutes, so approving an app needs a recent login. */
-export function requireFreshLogin(createdAt: Date | string, now = Date.now()): void {
+/**
+ * Refuses a login older than ten minutes, so approving an app (and deleting an
+ * account) needs a recent sign-in. `message` is what the caller's page keys on.
+ */
+export function requireFreshLogin(
+  createdAt: Date | string,
+  message: string = NATIVE_FRESH_LOGIN_MESSAGE,
+  now = Date.now(),
+): void {
   if (now - new Date(createdAt).getTime() > NATIVE_AUTHORIZE_FRESH_SECONDS * 1000) {
-    throw new AppError("FORBIDDEN", { message: NATIVE_FRESH_LOGIN_MESSAGE });
+    throw new AppError("FORBIDDEN", { message });
   }
 }
 

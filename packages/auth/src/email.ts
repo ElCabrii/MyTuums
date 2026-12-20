@@ -110,7 +110,11 @@ const ACTION_LABELS = {
     en: "Appeal this decision",
     fr: "Contester cette décision",
   },
-} satisfies Record<"verify" | "reset" | "appeal", Record<EmailLocale, string>>;
+  keepAccount: {
+    en: "Sign in to keep my account",
+    fr: "Me connecter pour conserver mon compte",
+  },
+} satisfies Record<"verify" | "reset" | "appeal" | "keepAccount", Record<EmailLocale, string>>;
 
 /** The email locale for this request: the PARAGLIDE_LOCALE cookie when it is exactly "fr", else the base locale. */
 export function localeFromRequest(headers: Headers | undefined): EmailLocale {
@@ -147,6 +151,14 @@ function formatDateTime(date: Date, locale: EmailLocale): string {
   });
 }
 
+/** A calendar date in UTC, so the purge day reads the same wherever the mail is opened. */
+function formatUtcDate(date: Date, locale: EmailLocale): string {
+  return `${date.toLocaleDateString(locale === "fr" ? "fr-FR" : "en-US", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  })} (UTC)`;
+}
+
 /**
  * The "your post" block of a removal notice.
  *
@@ -181,7 +193,57 @@ interface RemovalArgs {
   appealUrl: string;
 }
 
+/** What an account-deletion notice is built from: the purge date and the plain sign-in link. */
+interface AccountDeletionArgs {
+  scheduledFor: Date;
+  signInUrl: string;
+}
+
 const copy = {
+  /**
+   * Account deletion (docs/product.md). Neither message carries a secret: the
+   * link is the public sign-in page, and signing in is itself the cancellation.
+   */
+  accountDeletion: {
+    scheduled: {
+      en: ({ scheduledFor, signInUrl }: AccountDeletionArgs) => ({
+        subject: "Your MyTuums account is scheduled for deletion",
+        text:
+          `You asked us to delete your MyTuums account. It is deactivated now: your profile and ` +
+          `posts are hidden from other people.\n\n` +
+          `Your account and its data will be permanently deleted on ${formatUtcDate(scheduledFor, "en")}. ` +
+          `If you change your mind, sign in before then and the deletion is cancelled and ` +
+          `everything comes back.\n\n${signInUrl}\n\n` +
+          `If you didn't ask for this, sign in now to cancel it and change your password.`,
+      }),
+      fr: ({ scheduledFor, signInUrl }: AccountDeletionArgs) => ({
+        subject: "La suppression de votre compte MyTuums est programmée",
+        text:
+          `Vous avez demandé la suppression de votre compte MyTuums. Il est désactivé dès maintenant : ` +
+          `votre profil et vos publications sont masqués aux autres personnes.\n\n` +
+          `Votre compte et ses données seront définitivement supprimés le ${formatUtcDate(scheduledFor, "fr")}. ` +
+          `Si vous changez d'avis, connectez-vous avant cette date : la suppression est annulée et ` +
+          `tout est rétabli.\n\n${signInUrl}\n\n` +
+          `Si vous n'êtes pas à l'origine de cette demande, connectez-vous maintenant pour l'annuler et changez votre mot de passe.`,
+      }),
+    },
+    reminder: {
+      en: ({ scheduledFor, signInUrl }: AccountDeletionArgs) => ({
+        subject: "Your MyTuums account will be deleted soon",
+        text:
+          `Your MyTuums account will be permanently deleted on ${formatUtcDate(scheduledFor, "en")}.\n\n` +
+          `To keep it, sign in before then: the deletion is cancelled and your profile and posts ` +
+          `come back.\n\n${signInUrl}`,
+      }),
+      fr: ({ scheduledFor, signInUrl }: AccountDeletionArgs) => ({
+        subject: "Votre compte MyTuums sera bientôt supprimé",
+        text:
+          `Votre compte MyTuums sera définitivement supprimé le ${formatUtcDate(scheduledFor, "fr")}.\n\n` +
+          `Pour le conserver, connectez-vous avant cette date : la suppression est annulée et votre ` +
+          `profil et vos publications reviennent.\n\n${signInUrl}`,
+      }),
+    },
+  },
   otp: {
     en: (otp: string) => ({
       subject: "Your MyTuums verification code",
@@ -409,6 +471,36 @@ export async function passwordResetEmail(
   return brandedEmail(webOrigin, copy.reset[locale](url), locale, {
     action: { url, label: ACTION_LABELS.reset[locale] },
   });
+}
+
+/** Builds the confirmation sent when an account deletion is requested. */
+export async function accountDeletionScheduledEmail(
+  webOrigin: string,
+  scheduledFor: Date,
+  locale: EmailLocale,
+): Promise<Omit<OutgoingEmail, "to">> {
+  const signInUrl = new URL("/login", webOrigin).href;
+  return brandedEmail(
+    webOrigin,
+    copy.accountDeletion.scheduled[locale]({ scheduledFor, signInUrl }),
+    locale,
+    { action: { url: signInUrl, label: ACTION_LABELS.keepAccount[locale] } },
+  );
+}
+
+/** Builds the reminder sent a few days before the purge. */
+export async function accountDeletionReminderEmail(
+  webOrigin: string,
+  scheduledFor: Date,
+  locale: EmailLocale,
+): Promise<Omit<OutgoingEmail, "to">> {
+  const signInUrl = new URL("/login", webOrigin).href;
+  return brandedEmail(
+    webOrigin,
+    copy.accountDeletion.reminder[locale]({ scheduledFor, signInUrl }),
+    locale,
+    { action: { url: signInUrl, label: ACTION_LABELS.keepAccount[locale] } },
+  );
 }
 
 /** Builds the post-removal notice copy — describes the post and links the appeal. */

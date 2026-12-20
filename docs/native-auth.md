@@ -139,8 +139,21 @@ On a 401 the app should discard its token and start the flow again.
 - Send `X-MyTuums-Client: <platform>/<semver>` so the
   [version gate](../TRD.md#api-contract) can ask an old app to update.
 
+## Account deletion
+
+App stores require deleting an account inside the app. A signed-in app calls
+`POST /api/v1/me/deletion` with `{ "confirm": true }` (the app should make the
+person type their handle first). The login must be under ten minutes old, else
+the answer is 403 `FORBIDDEN` with the message "Sign in again to delete your
+account."; the app then runs the sign-in flow above again and retries. On success
+the account is deactivated and every login of it, the app's included, ends at
+once, so the app should discard its token and show the returned `scheduledFor`
+date. Signing in again (through the browser, as always) before that date cancels
+the deletion; `DELETE /api/v1/me/deletion` is the explicit form for a client that
+is already signed in. Rules and what is deleted: [docs/product.md](product.md#account-deletion).
+
 ## Not covered
 
 Sign in with Apple (needs a paid Apple account), the app-link association files
-(they need app identifiers), push notifications, account deletion and a native
-message stream are later steps of [plan 006](../plans/006-native-apps.md).
+(they need app identifiers), push notifications and a native message stream are
+later steps of [plan 006](../plans/006-native-apps.md).

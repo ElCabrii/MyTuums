@@ -59,6 +59,10 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   `CLIENT_TOO_OLD` plus `{ platform, minimum }`; malformed headers get 400.
   Requests without the header and non-REST surfaces are not version-gated.
 - `/rpc` is retired and reserved for 404 responses.
+- `/api/v1/me/deletion`: `POST` deactivates the signed-in account and schedules
+  its deletion 30 days out (needs a login under ten minutes old and
+  `{ confirm: true }`; cookie or bearer); `DELETE` cancels. Signing in also
+  cancels. See `docs/product.md` ("Account deletion").
 - `/api/v1/native/*`: native sign-in. `POST /native/authorizations` (cookie only)
   issues a 60-second single-use code; `POST /native/sessions` (no session) redeems
   it with a PKCE verifier for `{ token, expiresAt }`, a bearer token sent as
@@ -80,6 +84,11 @@ Better Auth owns its generated authentication tables.
 
 Application entities cover posts, relationships, messages,
 moderation, notifications, games, media and background jobs.
+
+`user.deletion_requested_at`, `deletion_scheduled_for` and `deletion_reminded_at`
+(nullable; migration `0010_account_deletion`, partial index on the schedule) hold
+a pending account deletion: the account is deactivated while set and hard-deleted
+by the maintenance Workflow once the schedule has passed.
 
 Enforce ownership, uniqueness and transactional invariants in
 Postgres. Cleanup obligations survive deletion of their owners.
@@ -137,6 +146,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-19 — Account deletion is self-service with a 30-day grace period (owner decision: "delete after 30 days' grace") — app stores require in-app deletion, and a grace period lets a mistaken or coerced request be undone. `POST /api/v1/me/deletion` (fresh login under ten minutes, `confirm: true`) sets `user.deletion_requested_at` and `deletion_scheduled_for` (= +30 days, stored so a later change of the constant never moves a promised date), deletes every session and unredeemed native code, and deactivates the account: every visibility predicate that hides a banned account also hides it, the profile answers 404 and it cannot be followed, messaged or invited. A sign-in cancels (a Better Auth plugin after-hook below `twoFactor`, so a password alone cannot cancel for a two-factor account), as does `DELETE /api/v1/me/deletion`; a password reset deliberately does not (it is not a sign-in and ends every login). The `purge-deleted-accounts` duty in the maintenance Workflow hard-deletes accounts past their date, ten per minute, through the existing `user` row delete, so foreign-key cascades and cleanup-intent triggers remove media and Stream videos as for any account deletion; moderation evidence is kept as before. The confirmation and the three-day reminder reuse the `moderation_email` outbox (two new content kinds, source ids prefixed `account-deletion:`) rather than a second queue. Data model: three nullable `user` columns and a partial index (migration `0010_account_deletion`, additive); the closed error-code enum gains no value — rejected: immediate hard delete (no undo), Better Auth's `deleteUser` plugin (a second path, email-link flow, no grace), a separate `account_deletion` table (an extra join in every feed visibility predicate), deriving the date from the request time (a changed constant would move promised dates), cancelling on password reset.
 
 2026-12-19 — Native apps sign in through the system browser with PKCE (RFC 8252), reusing the web login, and receive a Better Auth session as a bearer token — the web login already handles every method (password, Google, Discord, Twitch, passkey, two-factor), the app never sees a credential, and the token is an ordinary session that the existing sessions list, password reset and ban already revoke. Better Auth's `bearer({ requireSignature: true })` is enabled, but the Worker admits `Authorization: Bearer` only on `/api/v1/*` (not `POST /native/authorizations`), `/media/*` and two `/api/auth` endpoints, `get-session` and `sign-out` (403 elsewhere, 400 with a cookie too), because the plugin otherwise accepts it on every endpoint; the Worker also strips the plugin's `set-auth-token` response header so page script never reads a portable token. Approving an app needs a browser login under ten minutes old (`FORBIDDEN` otherwise, and the page sends the person through sign-in again), an account keeps at most ten native logins (the oldest ends), and unredeemed codes are purged by the maintenance Workflow. Data model: `session.client_platform` and `session.device_name` (nullable) and `native_authorization_code` (hashed code, challenge, redirect, platform, 60-second expiry; migration `0009_native_sign_in`). The code exchange binds `redirect_uri` as well as the verifier (RFC 6749 4.1.3), so the body is `{ code, code_verifier, redirect_uri }`; the allow-list is a code constant (`NATIVE_APP_REDIRECT_URIS`), not environment config, so changing it is a reviewed change; `localhost` is refused (RFC 8252 8.3). No error-code enum value was added — rejected: a native password form or the OAuth password grant (the app would handle the password and could not use passkeys or social login), long-lived API keys (not revocable per device from the existing list, no expiry), accepting the bearer token everywhere the plugin would, a new `INVALID_GRANT` error code (closed enum).
 
