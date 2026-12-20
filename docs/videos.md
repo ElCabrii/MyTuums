@@ -19,10 +19,12 @@ Each submitted video commits a stable Workflow intent with its private pending
 post. A Workflow polls Stream and publishes only while the database still permits it.
 Selection and upload completion are not author consent to publish. Processing
 expires after thirty minutes; abandoned uploads expire after twenty-four hours.
-An account may hold three unfinished uploads (`uploading` and not expired); the
-insert in `begin` (`POST /api/v1/videos`) enforces it, and a cancelled, finished or expired upload
-frees its place. A failed Stream request is cancelled at once, so it frees its
-place while its cleanup record stays. Minute maintenance enforces deadlines even
+An account may hold three unposted uploads (`uploading` or `uploaded`, and not
+expired): a finished upload keeps its place until it is posted or sent, cancelled
+or expires, so stored video per account stays bounded. The insert in `begin`
+(`POST /api/v1/videos`) enforces it. A submitted video (`queued` onward) no longer
+counts. A failed Stream request is cancelled at once, so it frees its place while
+its cleanup record stays. Minute maintenance enforces deadlines even
 when the original Workflow never ran.
 
 Monitoring removes completed intents, restarts errored instances under the same

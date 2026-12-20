@@ -90,7 +90,7 @@ export function createVideoUploads(db: PgDatabase, stream: StreamService, jobs: 
           if (!author.rows[0]) throw new VideoLifecycleError("not_found");
           const counted = await tx.execute<{ n: number }>(sql`
             select count(*)::int as n from video
-            where author_id = ${authorId} and state = 'uploading'
+            where author_id = ${authorId} and state in ('uploading', 'uploaded')
               and expires_at > ${timestamp}`);
           if ((counted.rows[0]?.n ?? 0) >= VIDEO_MAX_UNFINISHED_UPLOADS) return null;
           const [row] = await tx

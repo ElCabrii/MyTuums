@@ -352,8 +352,8 @@ error-code enum for it.
   stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, so a
   saved card with an image is never swapped for one without. A refused address,
   port, redirect or size is never `unavailable`.
-- **Three unfinished video uploads per account.** `begin`'s insert counts
-  live `uploading` rows in the same statement (`VIDEO_MAX_UNFINISHED_UPLOADS`),
+- **Three unposted video uploads per account.** `begin`'s insert counts
+  live `uploading` and `uploaded` rows (finished but not yet posted or sent) in the same statement (`VIDEO_MAX_UNFINISHED_UPLOADS`),
   so concurrent requests cannot pass it; refusal is `TOO_MANY_REQUESTS` before
   Stream is contacted.
 - **Video submissions are not posts.** Tus upload completion cannot publish; an

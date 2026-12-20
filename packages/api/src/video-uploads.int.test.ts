@@ -219,7 +219,7 @@ it("recovers provider completion after an interrupted status request and repeate
   expect(await uploads.finish(upload.id, owner.id)).toEqual({ id: upload.id, state: "uploaded" });
 });
 
-it("allows three unfinished uploads per account and frees a place when one ends", async () => {
+it("allows three unposted uploads per account and frees a place when one is posted, cancelled or expires", async () => {
   const owner = await createTestUser();
   const other = await createTestUser();
   const { objects, uploads } = provider();
@@ -236,8 +236,12 @@ it("allows three unfinished uploads per account and frees a place when one ends"
   await uploads.begin(owner.id, 10);
   await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
 
+  // A finished upload that is not yet posted still holds its place, so stored
+  // video per account stays bounded; posting or cancelling frees it.
   for (const object of objects.values()) object.uploaded = true;
   await uploads.finish(second.id, owner.id);
+  await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
+  await db.update(video).set({ state: "queued" }).where(eq(video.id, second.id));
   await uploads.begin(owner.id, 10);
   await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
 
@@ -294,7 +298,7 @@ it("tells the caller the limit through the video.begin procedure", async () => {
     api.video.begin({ ...contextFor(owner), videoUploads: uploads }, { byteSize: 10 }),
   ).rejects.toMatchObject({
     code: "TOO_MANY_REQUESTS",
-    message: "You already have 3 unfinished video uploads. Finish or cancel one, then try again.",
+    message: "You already have 3 unposted video uploads. Post or cancel one, then try again.",
     data: { code: "VIDEO_UPLOAD_LIMIT" },
   });
 });

@@ -20,7 +20,7 @@ export async function videoAction<T>(action: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (error instanceof VideoLifecycleError && error.reason === "limit")
       throw new AppError("TOO_MANY_REQUESTS", {
-        message: `You already have ${VIDEO_MAX_UNFINISHED_UPLOADS} unfinished video uploads. Finish or cancel one, then try again.`,
+        message: `You already have ${VIDEO_MAX_UNFINISHED_UPLOADS} unposted video uploads. Post or cancel one, then try again.`,
         data: { code: "VIDEO_UPLOAD_LIMIT" },
       });
     if (error instanceof VideoLifecycleError)
