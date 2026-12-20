@@ -97,6 +97,7 @@ function RequestsEntry() {
       <Button
         variant="secondary"
         className="w-full justify-between"
+        nativeButton={false}
         render={
           <Link
             to="/messages/requests"

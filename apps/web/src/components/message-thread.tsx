@@ -287,6 +287,7 @@ function ThreadHeader({
         size="icon"
         className="md:hidden"
         aria-label={m.messages_back()}
+        nativeButton={false}
         render={<Link to="/messages" />}
       >
         <ArrowLeft className="h-5 w-5" aria-hidden="true" />

@@ -112,6 +112,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
               <Button
                 size="sm"
                 disabled={busy}
+                nativeButton={false}
                 render={
                   <Link
                     to="/messages/$conversationId"
