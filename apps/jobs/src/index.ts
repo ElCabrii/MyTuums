@@ -164,7 +164,10 @@ export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
               }
             },
           )
-          .catch(() => "waiting" as const);
+          .catch(() => {
+            console.error({ event: "video_poll_failed", poll });
+            return "waiting" as const;
+          });
         if (result === "done") return { videoId: id };
         await step.sleep(`wait-${poll}`, "20 seconds");
       }
