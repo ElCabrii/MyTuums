@@ -135,6 +135,7 @@
     "@my-tuums/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
+    "better-auth": "catalog:",
     "tsx": "4.23.15",
     "vitest": "^5.1.2"
   }
