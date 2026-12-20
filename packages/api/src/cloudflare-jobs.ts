@@ -12,7 +12,7 @@ export { pruneExpiredNotifications } from "./notification-retention.js";
 export { pruneModerationRecords } from "./moderation-retention.js";
 export { createR2Storage } from "./r2-storage.js";
 export { cleanupMediaIntents, readMediaReferences } from "./media-intents.js";
-export { reconcileMedia } from "./reconcile-media.js";
+export { MediaReconcileRefusedError, reconcileMedia } from "./reconcile-media.js";
 export { createIgdbTransport, syncGamesCatalog } from "./games-sync.js";
 export { translateGameSummaries } from "./game-translations.js";
 export { CatalogAlreadyCurrent, cleanupGameCatalogLease } from "./game-catalog.js";

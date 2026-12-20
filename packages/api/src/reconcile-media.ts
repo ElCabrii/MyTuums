@@ -11,6 +11,8 @@ export interface ReconcileMediaDeps {
   storage: Pick<ObjectStorageMaintenance, "listByPrefix" | "removeMany">;
   /** Must include pending uploads and published paths together, after all listings finish. */
   readReferences: () => Promise<MediaReferenceRow[]>;
+  /** Delete even when the orphan count looks implausible. Only an operator who has checked sets it. */
+  force?: boolean;
 }
 
 export interface ReconcileMediaResult {
@@ -20,11 +22,33 @@ export interface ReconcileMediaResult {
   deleted: number;
 }
 
+/**
+ * An empty or far-behind reference list (a database restored from an old backup)
+ * makes every object look orphaned. Refuse when more than half of the listed
+ * objects would go AND at least this many: the largest orphan set any test
+ * deletes legitimately is 5, so 20 keeps local development and tiny buckets
+ * unblocked while a real bucket is protected.
+ */
+export const MEDIA_RECONCILE_MIN_REFUSED = 20;
+
+export class MediaReconcileRefusedError extends Error {
+  constructor(
+    readonly listed: number,
+    readonly orphaned: number,
+  ) {
+    super(
+      `Media cleanup refused: ${orphaned} of ${listed} listed objects have no reference, so the database may not match this bucket. Nothing was deleted.`,
+    );
+    this.name = "MediaReconcileRefusedError";
+  }
+}
+
 const PREFIXES = ["avatars/", "banners/", "posts/", "messages/", "link-cards/", "games/"] as const;
 
 export async function reconcileMedia({
   storage,
   readReferences,
+  force = false,
 }: ReconcileMediaDeps): Promise<ReconcileMediaResult> {
   // Order matters: list the bucket BEFORE reading the rows. Anything not
   // listed here is not a deletion candidate, no matter what the rows say a
@@ -60,10 +84,22 @@ export async function reconcileMedia({
 
   console.log(`scanning ${rows.length} media references; ${referenced.size} referenced objects`);
 
+  const orphansByPrefix = new Map(
+    PREFIXES.map((prefix) => [
+      prefix,
+      listedByPrefix.get(prefix)!.filter((key) => !referenced.has(key)),
+    ]),
+  );
+  const orphaned = [...orphansByPrefix.values()].reduce((sum, keys) => sum + keys.length, 0);
+  if (!force && orphaned >= MEDIA_RECONCILE_MIN_REFUSED && orphaned * 2 > listed) {
+    console.error({ event: "media_reconcile_refused", listed, orphaned });
+    throw new MediaReconcileRefusedError(listed, orphaned);
+  }
+
   let deleted = 0;
   for (const prefix of PREFIXES) {
     const keys = listedByPrefix.get(prefix)!;
-    const orphans = keys.filter((key) => !referenced.has(key));
+    const orphans = orphansByPrefix.get(prefix)!;
     if (orphans.length > 0) {
       const removed = await storage.removeMany(orphans);
       deleted += removed;

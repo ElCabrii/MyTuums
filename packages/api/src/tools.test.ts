@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
@@ -142,6 +142,30 @@ it("reconcile deletes only the orphan and is safe to run twice", async () => {
     log: () => {},
   });
   expect(second.deleted).toBe(0);
+});
+
+it("reconcile refuses to delete a bucket the database no longer matches, unless forced", async () => {
+  await mkdir(join(dir, "avatars/restored"), { recursive: true });
+  for (let index = 0; index < 25; index++)
+    await writeFile(
+      join(
+        dir,
+        `avatars/restored/${String(index).padStart(8, "0")}-1111-4111-8111-111111111111.webp`,
+      ),
+      new Uint8Array([1]),
+    );
+  const run = (force?: boolean) =>
+    runReconcileMediaPg({
+      target,
+      force,
+      storage: createDirectoryStorage(dir),
+      confirm: confirmHost(target.host),
+      log: () => {},
+    });
+  await expect(run()).rejects.toMatchObject({ name: "MediaReconcileRefusedError" });
+  expect(await readdir(join(dir, "avatars/restored"))).toHaveLength(25);
+  await run(true);
+  expect(await readdir(join(dir, "avatars/restored"))).toHaveLength(0);
 });
 
 it("add game reports an existing catalog row without contacting IGDB", async () => {

@@ -8,13 +8,15 @@ import { ask } from "@my-tuums/db/confirm";
 import { resolvePgTarget, targetLabel, PgTargetError, type PgTarget } from "@my-tuums/db/target";
 import type { ObjectStorageMaintenance } from "../src/object-storage.js";
 import { readMediaReferences } from "../src/media-intents.js";
-import { reconcileMedia } from "../src/reconcile-media.js";
+import { MediaReconcileRefusedError, reconcileMedia } from "../src/reconcile-media.js";
 import { confirmMediaTarget, openMediaStorage } from "./media.js";
 
 export async function runReconcileMediaPg(options: {
   target?: PgTarget;
   environment?: MaintenanceEnvironment;
   remote?: boolean;
+  /** `--force`: delete even when most objects look orphaned. */
+  force?: boolean;
   storage?: ObjectStorageMaintenance;
   confirm?: (question: string) => Promise<string>;
   log?: (line: string) => void;
@@ -35,6 +37,7 @@ export async function runReconcileMediaPg(options: {
     const { listed, deleted } = await reconcileMedia({
       storage,
       readReferences: () => readMediaReferences(db),
+      force: options.force,
     });
     log(`Done: listed ${listed}, deleted ${deleted}, kept ${listed - deleted}.`);
     return { listed, deleted };
@@ -50,6 +53,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       options: {
         environment: { type: "string", default: "local" },
         remote: { type: "boolean", default: false },
+        force: { type: "boolean", default: false },
       },
       allowPositionals: false,
     });
@@ -57,12 +61,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await runReconcileMediaPg({
       environment: resolveMaintenanceEnvironment(values.environment, remote),
       remote,
+      force: values.force === true,
     });
   } catch (error) {
     console.error(
       error instanceof PgTargetError
         ? error.message
-        : "Media reconciliation failed. Check DATABASE_URL, the selected environment and applied migrations.",
+        : error instanceof MediaReconcileRefusedError
+          ? `${error.message} If the database is correct, rerun with --force.`
+          : "Media reconciliation failed. Check DATABASE_URL, the selected environment and applied migrations.",
     );
     process.exitCode = 1;
   }

@@ -406,13 +406,13 @@ error-code enum for it.
 
 ## Verification
 
-| Command                                                                       | Covers                                                                        |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `pnpm --filter @my-tuums/api test:unit`                                       | pure logic; must pass with no database                                        |
-| `pnpm db:test:setup` then `pnpm --filter @my-tuums/api test:integration`      | real services, REST routes and auth over an ephemeral local Postgres database |
-| `pnpm --filter @my-tuums/api lint` / `typecheck`                              | this package alone                                                            |
-| `pnpm --filter @my-tuums/api reconcile:media`                                 | reap objects no row points at (local by default)                              |
-| `pnpm --filter @my-tuums/api prune:notifications --apply --retention-days=90` | delete notifications past the shared horizon (moderation exempt)              |
+| Command                                                                       | Covers                                                                                |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `pnpm --filter @my-tuums/api test:unit`                                       | pure logic; must pass with no database                                                |
+| `pnpm db:test:setup` then `pnpm --filter @my-tuums/api test:integration`      | real services, REST routes and auth over an ephemeral local Postgres database         |
+| `pnpm --filter @my-tuums/api lint` / `typecheck`                              | this package alone                                                                    |
+| `pnpm --filter @my-tuums/api reconcile:media`                                 | reap objects no row points at (local by default; refuses if most would go, `--force`) |
+| `pnpm --filter @my-tuums/api prune:notifications --apply --retention-days=90` | delete notifications past the shared horizon (moderation exempt)                      |
 
 Suites split by filename: `*.test.ts` is unit (no I/O), `*.int.test.ts` is
 integration. Each integration file gets its own ephemeral `_test` Postgres

@@ -1,3 +1,4 @@
+import { NonRetryableError } from "cloudflare:workflows";
 import {
   WorkflowEntrypoint,
   type WorkflowEvent,
@@ -35,6 +36,7 @@ import {
   cleanupMediaIntents,
   cleanupGameCatalogLease,
   readMediaReferences,
+  MediaReconcileRefusedError,
   reconcileMedia,
   syncGamesCatalog,
   translateGameSummaries,
@@ -258,6 +260,13 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   }
 }
 
+// A refusal repeats on retry, so it ends the run failed at once (never forced here).
+function inventoryFailure(refused: boolean): Error {
+  return refused
+    ? new NonRetryableError("Media cleanup refused: too many objects look unreferenced.")
+    : new Error("Media inventory recovery is temporarily unavailable.");
+}
+
 type Duty = () => Promise<Rpc.Serializable<unknown>>;
 
 export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
@@ -277,8 +286,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               readReferences: () => readMediaReferences(db),
             }),
           );
-        } catch {
-          throw new Error("Media inventory recovery is temporarily unavailable.");
+        } catch (error) {
+          throw inventoryFailure(error instanceof MediaReconcileRefusedError);
         }
       });
     } else if (prune) {

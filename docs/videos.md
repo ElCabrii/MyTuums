@@ -51,7 +51,12 @@ R2 stores images and covers privately. Minute maintenance drains cleanup intents
 a daily inventory lists objects before reading a consistent Postgres reference snapshot.
 Keep the database, R2 bucket and Stream namespace isolated by environment. Do not
 clear debt by deleting lifecycle or outbox rows. After a database restore, pause cleanup
-until the restored database and provider inventories are reconciled.
+until the restored database and provider inventories are reconciled. The daily
+inventory also checks itself: if at least 20 listed objects have no reference and
+that is more than half of all listed objects, it deletes nothing, logs
+`media_reconcile_refused` with the two counts and ends the Workflow run failed. An
+operator who has checked the database runs `reconcile:media --force`; the
+scheduled run has no override.
 
 ## Migrations
 

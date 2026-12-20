@@ -696,6 +696,23 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     expect(await storage.listByPrefix("games/")).toHaveLength(1);
   }, 30_000);
 
+  it("ends the daily inventory failed, deleting nothing, when most objects look orphaned", async () => {
+    const storage = createR2Storage(workflows.MEDIA);
+    const keys = Array.from(
+      { length: 25 },
+      (_, index) =>
+        `avatars/restored/${String(index).padStart(8, "0")}-1111-4111-8111-111111111111.webp`,
+    );
+    for (const key of keys) await storage.put(key, new Uint8Array([1]), "image/webp");
+    const id = `inventory-${Date.now() + 1}`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    await expect
+      .poll(async () => (await instance.status()).status, { timeout: 20_000 })
+      .toBe("errored");
+    expect(await storage.listByPrefix("avatars/restored/")).toHaveLength(25);
+    await storage.removeMany(keys);
+  }, 30_000);
+
   it("paginates R2 listings and deletes more than one provider batch", async () => {
     const storage = createR2Storage(workflows.MEDIA);
     for (let offset = 0; offset < 1001; offset += 50)
