@@ -227,7 +227,7 @@ describe("two writers on one pair", () => {
         await race(
           () => followUser(one.db, `${S.followPrivate}-c`, `${S.followPrivate}-a`),
           // The same statement Better Auth's updateUser issues; the real path
-          // is pinned in privacy.test.ts.
+          // is pinned in privacy.int.test.ts.
           () =>
             two.db
               .update(pgSchema.user)

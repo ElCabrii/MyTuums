@@ -20,7 +20,7 @@ import { getThread } from "./posts.js";
  * The write-side refusals and idempotency the D1 suites pin: missing or hidden
  * targets, ownership, tombstones, empty-text rules, repeat writes, and the
  * attachment/video cleanup a delete records. Success races live in
- * `posts.concurrent.test.ts`.
+ * `posts.concurrent.int.test.ts`.
  */
 
 let pgDb: PgTestDatabase;
