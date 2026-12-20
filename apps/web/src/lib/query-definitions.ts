@@ -413,13 +413,22 @@ export interface GameListParams {
 }
 
 /**
- * The REST key prefixes favorite writes invalidate (plan 004 step 7): every
- * directory listing, and every profile's favorites rail. The generated keys
- * start with the route path, so a bare path element matches all of its
- * pages and never a neighbouring route.
+ * What favorite writes invalidate (plan 004 step 7): every directory listing,
+ * and every profile's favorites rail. The listing's generated key starts with
+ * the bare route path, so a prefix matches all of its pages. The rail's first
+ * element embeds the username (`/api/v1/users/<name>/favorite-games`) and
+ * query keys match whole elements, so "every rail" is a predicate.
  */
 export const gameListQueryKeyPrefix = ["/api/v1/games"] as const;
-export const profileFavoritesQueryKeyPrefix = ["/api/v1/users"] as const;
+
+const [favoritesRailStart = "", favoritesRailEnd = ""] =
+  getGetApiV1UsersUsernameFavoriteGamesQueryKey("\0")[0].split("\0");
+
+/** Every profile's favorites-rail query, whichever user. */
+export function isFavoritesRailKey(queryKey: readonly unknown[]): boolean {
+  const path = String(queryKey[0]);
+  return path.startsWith(favoritesRailStart) && path.endsWith(favoritesRailEnd);
+}
 
 /**
  * The REST key prefixes the visibility sweeps invalidate (plan 005 step 3):
