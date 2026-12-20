@@ -59,7 +59,7 @@ import {
 import { LinkedText } from "@/components/linked-text";
 import { formatRelativeTime } from "@/lib/format";
 import { handleOf } from "@/lib/user";
-import { createPostAttachment } from "@/lib/media";
+import { stageImages } from "@/lib/media";
 import {
   createVoiceRecorder,
   formatVoiceDuration,
@@ -68,7 +68,6 @@ import {
   type RecordedVoice,
 } from "@/lib/voice-recorder";
 import { preflightVideo, type VideoPreflightRejection } from "@/lib/video-preflight";
-import { acceptPostImage } from "@my-tuums/api/post-image";
 import {
   MESSAGE_BODY_MAX_LENGTH,
   MESSAGE_IMAGE_MAX_BYTES,
@@ -563,22 +562,6 @@ function ReportMessageAction({
 }
 
 /**
- * Reads selected bytes through the browser's FileReader contract (jsdom
- * included) so the shared image acceptance can sniff what the user picked.
- */
-function readFileBytes(file: File): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (reader.result instanceof ArrayBuffer) resolve(new Uint8Array(reader.result));
-      else reject(new Error("Unable to read the selected image."));
-    };
-    reader.onerror = () => reject(reader.error ?? new Error("Unable to read the selected image."));
-    reader.readAsArrayBuffer(file);
-  });
-}
-
-/**
  * The message composer: Enter sends, and the one media GROUP a message may
  * carry is chosen here — up to four images through the shared picker and
  * re-encode pipeline, one video through the shared Stream upload state, or
@@ -736,44 +719,13 @@ function Composer({
     imageSelectionRef.current = selectionId;
     setMediaError(null);
     setValidating(true);
-    const next = [...images];
-    let totalBytes = next.reduce((sum, attachment) => sum + attachment.file.size, 0);
-    let nextError: string | null = null;
-    for (const file of files) {
-      if (file.size <= 0 || file.size > MESSAGE_IMAGE_MAX_BYTES) {
-        nextError ??= m.post_image_invalid();
-        continue;
-      }
-      if (next.length >= MESSAGE_IMAGE_MAX_COUNT) {
-        nextError = m.post_image_limit();
-        break;
-      }
-      let accepted: boolean;
-      try {
-        accepted = acceptPostImage(await readFileBytes(file), file.type).ok;
-      } catch {
-        accepted = false;
-      }
-      if (!accepted) {
-        nextError ??= m.post_image_invalid();
-        continue;
-      }
-      let processed: File;
-      try {
-        processed = await createPostAttachment(file);
-      } catch {
-        nextError ??= m.post_image_invalid();
-        continue;
-      }
-      if (totalBytes + processed.size > MESSAGE_IMAGE_MAX_TOTAL_BYTES) {
-        nextError = m.post_image_limit();
-        break;
-      }
-      next.push({ id: crypto.randomUUID(), file: processed });
-      totalBytes += processed.size;
-    }
+    const { next, error } = await stageImages(files, images, {
+      maxBytes: MESSAGE_IMAGE_MAX_BYTES,
+      maxCount: MESSAGE_IMAGE_MAX_COUNT,
+      maxTotalBytes: MESSAGE_IMAGE_MAX_TOTAL_BYTES,
+    });
     if (selectionId !== imageSelectionRef.current) return;
-    if (nextError) setMediaError(nextError);
+    if (error) setMediaError(error === "limit" ? m.post_image_limit() : m.post_image_invalid());
     setImages(next);
     setValidating(false);
   };
