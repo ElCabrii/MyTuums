@@ -132,9 +132,7 @@ describe("AppealPage — the four card states", () => {
     await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
-    expect(
-      await screen.findByRole("heading", { name: m.appeal_error_title() }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.appeal_error_title());
     expect(screen.getByText("You can only appeal your own posts.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: m.auth_log_in() })).not.toBeInTheDocument();
   });
@@ -168,11 +166,32 @@ describe("AppealPage — the four card states", () => {
     await user.type(screen.getByLabelText(m.appeal_field_reason()), "a".repeat(20));
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
-    expect(
-      await screen.findByRole("heading", { name: m.appeal_error_title() }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.appeal_error_title());
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: m.auth_log_in() })).not.toBeInTheDocument();
+  });
+
+  it("keeps the form and the typed reason after a failure that is not the link's fault, so the person can submit again", async () => {
+    moderationApi.openAppeal.mockRejectedValueOnce(
+      new RestApiError(503, { code: "SERVICE_UNAVAILABLE", message: "Try again soon." }),
+    );
+    moderationApi.openAppeal.mockResolvedValueOnce({ appealId: "appeal-1", status: "open" });
+    await renderWithProviders(<AppealPage />, { initialPath: "/appeal?token=some-token" });
+
+    const user = userEvent.setup();
+    const reason = "It was a misunderstanding";
+    await user.type(screen.getByLabelText(m.appeal_field_reason()), reason);
+    await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again soon.");
+    expect(screen.getByLabelText(m.appeal_field_reason())).toHaveValue(reason);
+    const submit = screen.getByRole("button", { name: m.appeal_submit() });
+    expect(submit).toBeEnabled();
+
+    await user.click(submit);
+    expect(
+      await screen.findByRole("heading", { name: m.appeal_success_title() }),
+    ).toBeInTheDocument();
   });
 
   it("falls back to the generic body when the error carries no message", async () => {
