@@ -370,7 +370,8 @@ makes the server dial out (issue #260):
   Worker only sends it a bounded URL request) and **every** resolved address must
   be global unicast before any request is made. Loopback, RFC 1918 private,
   link-local (including `169.254.169.254`), CGNAT, unique-local, NAT64 (both
-  the well-known and local-use blocks), Teredo, benchmarking, multicast and
+  the well-known and local-use blocks), Teredo, 6to4, the deprecated
+  IPv4-compatible `::/96` and site-local `fec0::/10` blocks, benchmarking, multicast and
   the reserved/documentation ranges of both families are refused, as is
   anything unparseable — fail closed. IPv4-mapped IPv6 is refused outright in
   **both** spellings: the URL parser canonicalizes `[::ffff:127.0.0.1]` to

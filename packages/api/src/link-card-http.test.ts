@@ -75,6 +75,15 @@ describe("isGlobalUnicastAddress", () => {
     ["2001:0:1234:abcd::1", "Teredo 2001::/32"],
     ["2001:2::123", "benchmarking 2001:2::/48"],
     ["100::", "discard-only"],
+    // `::/96` (deprecated IPv4-compatible) embeds an IPv4 address the same way
+    // the mapped block does; the URL parser canonicalizes the dotted spelling
+    // to hex, so both are pinned.
+    ["::127.0.0.1", "IPv4-compatible loopback, dotted spelling"],
+    ["::7f00:1", "IPv4-compatible loopback, hex spelling (the canonicalized form)"],
+    ["::a9fe:a9fe", "IPv4-compatible cloud metadata 169.254.169.254, hex spelling"],
+    ["2002:7f00:1::1", "6to4 of 127.0.0.1"],
+    ["2002:a9fe:a9fe::1", "6to4 of the cloud metadata address 169.254.169.254"],
+    ["fec0::1", "deprecated site-local, start of fec0::/10"],
   ])("refuses the IPv6 address %s (%s)", (address) => {
     expect(isGlobalUnicastAddress(address)).toBe(false);
   });

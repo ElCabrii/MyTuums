@@ -164,16 +164,19 @@ function cidrRange(firstAddress: bigint, bits: number): readonly [bigint, bigint
 
 /**
  * Refused IPv6 ranges — the special-purpose blocks of the IANA registry that
- * could name a host a URL points at: the unspecified and loopback singles,
- * IPv4-mapped (in BOTH spellings — see `isGlobalUnicastAddress`), the
- * well-known and local-use NAT64 blocks, discard-only, Teredo, benchmarking,
- * documentation, unique local, link-local and multicast. Registry blocks that
- * are pure protocol machinery rather than host addresses (ORCHID, 6to4, the
+ * could name a host a URL points at: the deprecated IPv4-compatible block
+ * `::/96` (the unspecified and loopback singles included), IPv4-mapped (in
+ * BOTH spellings — see `isGlobalUnicastAddress`), the well-known and local-use
+ * NAT64 blocks, discard-only, Teredo, benchmarking, documentation, 6to4,
+ * unique local, link-local, site-local and multicast. Blocks that embed an
+ * IPv4 address (`::/96`, 6to4) are listed even though they are deprecated:
+ * a relay could carry the connection to the embedded host. Registry blocks
+ * that are pure protocol machinery rather than host addresses (ORCHID, the
  * AS112 anycast) have no page behind them, so they are not listed — refusing
  * the ranges that do name hosts is what keeps the answer "non-global ⇒ no".
  */
 const REFUSED_IPV6_RANGES: ReadonlyArray<readonly [bigint, bigint]> = [
-  [0n, 1n], // :: (unspecified) and ::1 (loopback)
+  cidrRange(0n, 96), // ::/96 — deprecated IPv4-compatible block; contains :: (unspecified) and ::1 (loopback)
   // Each literal is the CIDR's first address, written out: `::ffff:0:0/96`,
   // `64:ff9b:1::/48`, … — the shift is the count of trailing zero groups,
   // not a derived constant, so a wrong table entry is visible as one.
@@ -184,8 +187,10 @@ const REFUSED_IPV6_RANGES: ReadonlyArray<readonly [bigint, bigint]> = [
   cidrRange(0x2001n << 112n, 32), // Teredo — tunnels through arbitrary peers
   cidrRange(0x20010002n << 96n, 48), // benchmarking
   cidrRange(0x20010db8n << 96n, 32), // documentation
+  cidrRange(0x2002n << 112n, 16), // 6to4 — embeds an IPv4 address in bits 16-47, deprecated
   cidrRange(0xfc00n << 112n, 7), // unique local
   cidrRange(0xfe80n << 112n, 10), // link-local
+  cidrRange(0xfec0n << 112n, 10), // site-local — deprecated, never global
   cidrRange(0xff00n << 112n, 8), // multicast
 ];
 
