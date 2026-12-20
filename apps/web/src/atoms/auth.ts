@@ -493,7 +493,10 @@ export const signUpAtom = atom(null, async (_get, set, fields: SignUpArgs): Prom
 export const signOutAtom = atom(null, async (get, set): Promise<void> => {
   set(authPendingAtom, true);
   try {
-    await authClient.signOut();
+    // The client resolves a refused request as `{ error }` rather than throwing;
+    // stop before any teardown, since the server session is still live.
+    const res = await authClient.signOut();
+    if (res.error) throw new Error(res.error.message || "Sign-out failed");
     // Not redundant with the line above — see `lib/session-sync.ts`. Without
     // it the caller navigates while the session store still reports the old
     // user, and `useRedirectWhenSignedIn` bounces them back.

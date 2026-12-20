@@ -89,4 +89,30 @@ describe("useSignOut", () => {
     expect(store.get(authErrorAtom)).toBe(m.common_something_went_wrong());
     consoleError.mockRestore();
   });
+
+  // Better Auth's client resolves a refused request as `{ error }` instead of
+  // rejecting, so without a check the person would be sent to /login (and the
+  // caches wiped) while the server still holds their session.
+  it("stays signed in, keeps the caches and surfaces the error when the server refuses the sign-out", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(authClient.signOut).mockResolvedValueOnce({
+      data: null,
+      error: { status: 500, statusText: "Internal Server Error", message: "boom" },
+    });
+
+    const store = createStore();
+    const { router, queryClient } = await renderWithProviders(<SignOutButton />, {
+      store,
+      initialPath: "/settings/account",
+      signedInAs: true,
+    });
+    queryClient.setQueryData(["viewer-owned"], "still here");
+
+    await userEvent.setup().click(screen.getByRole("button", { name: m.auth_sign_out() }));
+
+    await waitFor(() => expect(store.get(authErrorAtom)).toBe(m.common_something_went_wrong()));
+    expect(router.state.location.pathname).toBe("/settings/account");
+    expect(queryClient.getQueryData(["viewer-owned"])).toBe("still here");
+    consoleError.mockRestore();
+  });
 });
