@@ -40,7 +40,8 @@ import { viewerIdAtom } from "@/atoms/session";
 import { reportDialogAtom } from "@/atoms/dialog-targets";
 import type { ComposerAttachment } from "@/atoms/composer";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
@@ -282,16 +283,13 @@ function ThreadHeader({
     // never scrolls, so the sticky constraint pushes instead of pins),
     // covering the first messages exactly as far as it moved.
     <header className="border-border bg-background flex shrink-0 items-center gap-3 border-b px-4 py-3">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="md:hidden"
+      <Link
+        to="/messages"
         aria-label={m.messages_back()}
-        nativeButton={false}
-        render={<Link to="/messages" />}
+        className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "md:hidden")}
       >
         <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-      </Button>
+      </Link>
       <Avatar className="h-9 w-9 shrink-0">
         {image && <AvatarImage src={image} alt="" />}
         <AvatarFallback>{displayName.slice(0, 1).toUpperCase()}</AvatarFallback>

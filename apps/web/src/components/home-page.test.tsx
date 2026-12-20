@@ -162,7 +162,7 @@ describe("HomePage", () => {
       "true",
     );
     expect(screen.getByText(m.feed_empty_following())).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: m.feed_find_people() }));
+    await user.click(screen.getByRole("link", { name: m.feed_find_people() }));
     expect(router.state.location.pathname).toBe("/discover");
   });
 

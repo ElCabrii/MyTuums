@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { useEffect, useRef } from "react";
 import { Bell, Compass, Gamepad2, Home, Mail, Shield } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { SearchBox } from "@/components/search-box";
 import { AccountMenu } from "@/components/account-menu";
 import { unreadCountAtom } from "@/atoms/notifications";
@@ -71,42 +72,35 @@ export function Header() {
             <span className="sr-only">{m.nav_home()}</span>
           </Link>
           <nav aria-label={m.nav_primary()} className="hidden shrink-0 items-center gap-1 md:flex">
-            <Button variant="ghost" nativeButton={false} render={<Link to="/" />}>
+            <Link to="/" className={buttonVariants({ variant: "ghost" })}>
               <Home className="size-4" />
               {m.nav_home()}
-            </Button>
-            <Button variant="ghost" nativeButton={false} render={<Link to="/discover" />}>
+            </Link>
+            <Link to="/discover" className={buttonVariants({ variant: "ghost" })}>
               <Compass className="size-4" />
               {m.nav_discover()}
-            </Button>
-            <Button variant="ghost" nativeButton={false} render={<Link to="/games" />}>
+            </Link>
+            <Link to="/games" className={buttonVariants({ variant: "ghost" })}>
               <Gamepad2 className="size-4" />
               {m.nav_games()}
-            </Button>
+            </Link>
           </nav>
         </div>
         <div className="min-w-0 md:order-last md:col-span-2 md:pb-3 2xl:order-none 2xl:col-span-1 2xl:mx-auto 2xl:w-full 2xl:max-w-md 2xl:pb-0">
           <SearchBox />
         </div>
         <div className="flex min-h-16 shrink-0 items-center justify-end gap-1 sm:gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            nativeButton={false}
-            render={
-              <Link
-                to="/notifications"
-                title={m.nav_notifications()}
-                aria-label={
-                  unreadCount > 0
-                    ? unreadCount === 1
-                      ? m.nav_notifications_unread_one({ count: unreadCount })
-                      : m.nav_notifications_unread_many({ count: unreadCount })
-                    : m.nav_notifications()
-                }
-                className="relative"
-              />
+          <Link
+            to="/notifications"
+            title={m.nav_notifications()}
+            aria-label={
+              unreadCount > 0
+                ? unreadCount === 1
+                  ? m.nav_notifications_unread_one({ count: unreadCount })
+                  : m.nav_notifications_unread_many({ count: unreadCount })
+                : m.nav_notifications()
             }
+            className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative")}
           >
             <Bell className="h-5 w-5" />
             {unreadCount > 0 && (
@@ -117,28 +111,21 @@ export function Header() {
                 {unreadCount > 99 ? "99+" : unreadCount}
               </span>
             )}
-          </Button>
+          </Link>
           {/* The messages Mail action: the same ghost icon badge treatment as
               the bell, one slot to its left (issue #408). The badge is the
               inbox's unread messages; message requests never tick it. */}
-          <Button
-            variant="ghost"
-            size="icon"
-            nativeButton={false}
-            render={
-              <Link
-                to="/messages"
-                title={m.nav_messages()}
-                aria-label={
-                  messageCount > 0
-                    ? messageCount === 1
-                      ? m.nav_messages_unread_one({ count: messageCount })
-                      : m.nav_messages_unread_many({ count: messageCount })
-                    : m.nav_messages()
-                }
-                className="relative"
-              />
+          <Link
+            to="/messages"
+            title={m.nav_messages()}
+            aria-label={
+              messageCount > 0
+                ? messageCount === 1
+                  ? m.nav_messages_unread_one({ count: messageCount })
+                  : m.nav_messages_unread_many({ count: messageCount })
+                : m.nav_messages()
             }
+            className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative")}
           >
             <Mail className="h-5 w-5" />
             {messageCount > 0 && (
@@ -149,27 +136,21 @@ export function Header() {
                 {messageCount > 99 ? "99+" : messageCount}
               </span>
             )}
-          </Button>
+          </Link>
           {/* The moderation entry is the same ghost icon button as the bell —
               hand-rolling it as a bare link left it a size and a hit-area
               apart from every icon around it. The unsized Shield picks up the
               Button's 16px SVG rule, matching the rest of the row. */}
           {isModerator && (
-            <Button
-              variant="ghost"
-              size="icon"
-              nativeButton={false}
-              render={
-                <Link
-                  to="/moderation"
-                  title={m.moderation_nav()}
-                  aria-label={m.moderation_nav()}
-                  activeProps={{ className: "bg-muted text-primary" }}
-                />
-              }
+            <Link
+              to="/moderation"
+              title={m.moderation_nav()}
+              aria-label={m.moderation_nav()}
+              activeProps={{ className: "bg-muted text-primary" }}
+              className={buttonVariants({ variant: "ghost", size: "icon" })}
             >
               <Shield />
-            </Button>
+            </Link>
           )}
           <div className="hidden items-center gap-2 md:flex">
             <AccountMenu />

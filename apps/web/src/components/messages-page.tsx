@@ -7,7 +7,8 @@ import { getLocale } from "@/paraglide/runtime.js";
 import { Inbox, MailQuestion, Users } from "lucide-react";
 import { conversationsAtom, messagesUnreadAtom } from "@/atoms/messages";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaginatedState } from "@/components/paginated-state";
 import { documentTitle } from "@/lib/document-head";
@@ -94,19 +95,15 @@ function RequestsEntry() {
   const count = unread.data?.requestCount ?? 0;
   return (
     <div className="px-4 pb-2">
-      <Button
-        variant="secondary"
-        className="w-full justify-between"
-        nativeButton={false}
-        render={
-          <Link
-            to="/messages/requests"
-            className="no-underline"
-            aria-label={
-              count > 0 ? m.messages_requests_entry_with_count({ count }) : m.messages_requests()
-            }
-          />
+      <Link
+        to="/messages/requests"
+        aria-label={
+          count > 0 ? m.messages_requests_entry_with_count({ count }) : m.messages_requests()
         }
+        className={cn(
+          buttonVariants({ variant: "secondary" }),
+          "w-full justify-between no-underline",
+        )}
       >
         <span className="flex items-center gap-2">
           <MailQuestion className="h-4 w-4" aria-hidden="true" />
@@ -117,7 +114,7 @@ function RequestsEntry() {
             {count > 99 ? "99+" : count}
           </span>
         )}
-      </Button>
+      </Link>
     </div>
   );
 }
@@ -174,15 +171,14 @@ function ConversationRow({ item }: { item: ConversationItem }) {
   const preview = `${last?.body && !item.group && last.senderId !== item.user?.id ? `${m.messages_you()}: ` : ""}${messagePreview(last)}`;
 
   return (
-    <Button
-      variant="ghost"
-      nativeButton={false}
-      className={`h-auto w-full items-start justify-start gap-3 p-3 text-left ${
-        item.unreadCount > 0 ? "border-primary/40 bg-primary/5" : ""
-      }`}
-      render={
-        <Link to="/messages/$conversationId" params={{ conversationId: item.conversationId }} />
-      }
+    <Link
+      to="/messages/$conversationId"
+      params={{ conversationId: item.conversationId }}
+      className={cn(
+        buttonVariants({ variant: "ghost" }),
+        "h-auto w-full items-start justify-start gap-3 p-3 text-left",
+        item.unreadCount > 0 && "border-primary/40 bg-primary/5",
+      )}
     >
       <Avatar className="h-10 w-10 shrink-0">
         {item.user?.image && <AvatarImage src={item.user?.image} alt="" />}
@@ -202,6 +198,6 @@ function ConversationRow({ item }: { item: ConversationItem }) {
           )}
         </span>
       </span>
-    </Button>
+    </Link>
   );
 }

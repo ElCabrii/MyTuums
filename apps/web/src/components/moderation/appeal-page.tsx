@@ -11,7 +11,8 @@ import {
   resetAppealReasonEffect,
 } from "@/atoms/moderation";
 import { isSignedInAtom } from "@/atoms/session";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { Textarea } from "@/components/ui/textarea";
 import { m } from "@/paraglide/messages.js";
@@ -161,9 +162,9 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
       <>
         <h1 className="text-xl font-bold tracking-tight">{m.appeal_missing_title()}</h1>
         <p className="text-muted-foreground text-sm">{m.appeal_missing_body()}</p>
-        <Button nativeButton={false} render={<Link to="/" className="gap-1.5" />}>
+        <Link to="/" className={cn(buttonVariants(), "gap-1.5")}>
           {m.common_back_to_home()}
-        </Button>
+        </Link>
       </>
     );
   }

@@ -16,7 +16,8 @@ import { useRedirectWhenSignedIn } from "@/hooks/use-redirect-when-signed-in";
 import { localizeAuthError } from "@/lib/auth-error-message";
 import { ErrorBanner } from "@/components/error-banner";
 import { PageCard } from "@/components/page-card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { Input } from "@/components/ui/input";
 import { CheckCircle2, Loader2, Mail } from "lucide-react";
 import { m } from "@/paraglide/messages.js";
@@ -76,14 +77,16 @@ function ForgotPasswordPage() {
               <p className="text-muted-foreground text-sm">{m.auth_forgot_check_email_hint()}</p>
             </div>
 
-            <Button
-              className="h-11 w-full gap-2 rounded-2xl text-base font-medium"
-              nativeButton={false}
-              render={<Link to="/login" className="gap-2" />}
+            <Link
+              to="/login"
+              className={cn(
+                buttonVariants(),
+                "h-11 w-full gap-2 rounded-2xl text-base font-medium",
+              )}
             >
               <Mail className="h-4 w-4" />
               <span>{m.auth_forgot_back_to_login()}</span>
-            </Button>
+            </Link>
           </>
         ) : (
           <>
