@@ -37,10 +37,11 @@ function invalidateLinkedAccounts(queryClient: QueryClient): Promise<void> {
  * Sends the browser off to link another provider. Resolves only on failure —
  * a successful handoff navigates away.
  *
- * This is also the only route onto the account for a provider excluded from
- * `trustedProviders` server-side (Twitch — see packages/auth/src/social.ts):
- * automatic linking on an email match is refused for those, so the person
- * links deliberately from here instead.
+ * For a provider excluded from `trustedProviders` server-side (Discord and
+ * Twitch — see packages/auth/src/social.ts) Better Auth enforces the provider's
+ * own "email verified" flag on this explicit link too, and the provider email
+ * must match the signed-in account's email (`allowDifferentEmails` is not set).
+ * So linking one of them from here needs a provider-verified, matching email.
  */
 export const linkProviderAtom = atom(
   null,

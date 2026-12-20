@@ -79,11 +79,16 @@ export function createSocialProviders(credentials: {
    * an arbitrary email on a provider account could claim a MyTuums account by
    * signing in through it.
    *
-   * Google and Discord both expose a trustworthy verification signal. Twitch is
-   * excluded on purpose: the exclusion makes a matching-email sign-in require
-   * the provider's own email to be verified — when it is not, the attempt is
+   * Being on this list makes better-auth SKIP the provider's own "email
+   * verified" flag, so only a provider whose addresses can be relied on without
+   * it belongs here. Google is the only one: its flag comes from a signed ID
+   * token for an address Google itself hosts or has verified in practice, though
+   * `email_verified` can be false — keeping it trusted is an accepted
+   * assumption, not a guarantee. Discord and Twitch both report whether the
+   * address is verified; leaving them off is what makes better-auth read that
+   * flag — a matching-email sign-in with an unverified provider address is
    * REFUSED ("account not linked" — better-auth's oauth2/link-account.mjs)
-   * rather than silently linked. When BOTH the Twitch email and the local
+   * rather than silently linked. When BOTH the provider's email and the local
    * account's email are verified, the link still happens silently, exactly as
    * it would for a trusted provider.
    *
@@ -95,9 +100,7 @@ export function createSocialProviders(credentials: {
    * for implicit linking to be *offered* at all; the verified-email gate above
    * it decides per account.
    */
-  const trustedProviders = ["google", "discord"].filter((id) =>
-    configuredSocialProviders.includes(id),
-  );
+  const trustedProviders = ["google"].filter((id) => configuredSocialProviders.includes(id));
 
   return { socialProviders, trustedProviders };
 }

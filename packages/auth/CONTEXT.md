@@ -174,8 +174,9 @@ Each of these is a deliberate, non-default setting. The inline comment in
   never render a button that fails at the token exchange. The entrypoint must
   validate optional pairs before passing `createAuth` its provider configuration.
 - **`trustedProviders` is the account-linking control**, not a convenience
-  list: google and discord only, intersected with the providers actually
-  configured, and gated per account by a verified email.
+  list: google only, intersected with the providers actually configured, and
+  gated per account by a verified email. Discord and twitch are deliberately
+  off it, so their own email-verified flag is enforced.
 - **`oneTap()` registers unconditionally and `trustedOrigins` is
   `[webOrigin]`.** The web client never calls One Tap without
   `VITE_GOOGLE_CLIENT_ID`.
