@@ -84,7 +84,7 @@ export const NOTIFICATION_TYPES = [
  * Maximum length of a private message body, in characters, after trimming
  * (issue #408). Mirrors the `message_body_length` check in
  * packages/db/src/schema/app.ts — a JS length can only be longer than
- * SQLite's count for the same string, so zod's bound is the binding one.
+ * Postgres's count for the same string, so zod's bound is the binding one.
  */
 export const MESSAGE_BODY_MAX_LENGTH = 2000;
 
