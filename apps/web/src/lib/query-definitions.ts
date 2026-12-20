@@ -22,7 +22,6 @@ import { RestApiError } from "@/api/rest-client";
 import {
   createFeedSnapshot,
   getApiV1Games,
-  getApiV1Me,
   getApiV1MeFollowRequests,
   getApiV1Notifications,
   getApiV1SearchPosts,
@@ -33,7 +32,6 @@ import {
   getApiV1UsersUsernameFollowing,
   getGetApiV1GamesQueryKey,
   getGetApiV1GamesSlugQueryOptions,
-  getGetApiV1MeQueryKey,
   getGetApiV1NotificationsQueryKey,
   getGetApiV1NotificationsUnreadCountQueryOptions,
   getGetApiV1SearchPostsQueryKey,
@@ -96,7 +94,6 @@ import {
   hydrateFollowListPage,
   hydrateConversationListPage,
   hydrateFollowRequestPage,
-  hydrateMe,
   hydrateMessageRequestPage,
   hydrateMessageThread,
   hydrateModerationCaseDetail,
@@ -388,7 +385,6 @@ export const profileQueryKeyPrefix = ["/api/v1/users"] as const;
 export const followersQueryKeyPrefix = ["/api/v1/users/followers"] as const;
 export const followingQueryKeyPrefix = ["/api/v1/users/following"] as const;
 export const followRequestsQueryKeyPrefix = ["/api/v1/me/follow-requests"] as const;
-export const meQueryKey = getGetApiV1MeQueryKey();
 
 /** One profile's cache key — every handle's entry sits under the same prefix. */
 export const profileQueryKey = (username: string) => [...profileQueryKeyPrefix, username] as const;
@@ -396,17 +392,6 @@ export const followersQueryKey = (username: string) =>
   [...followersQueryKeyPrefix, username] as const;
 export const followingQueryKey = (username: string) =>
   [...followingQueryKeyPrefix, username] as const;
-
-/** The caller's own session user, every wire date revived. */
-export function meQueryOptions() {
-  return {
-    ...queryOptions({
-      queryKey: meQueryKey,
-      queryFn: ({ signal }) => getApiV1Me({ signal }).then(hydrateMe),
-    }),
-    retry: retryUnlessClientError,
-  };
-}
 
 export function profileQueryOptions(username: string) {
   return {

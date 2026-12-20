@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  dateOfBirthInputValue,
   dateOfBirthToIso,
   validateDateOfBirth,
   validateEmail,
@@ -442,23 +441,5 @@ describe("validateDateOfBirth", () => {
 describe("date-of-birth wire formats", () => {
   it("round-trips YYYY-MM-DD through UTC midnight", () => {
     expect(dateOfBirthToIso("1995-01-01")).toBe("1995-01-01T00:00:00.000Z");
-    expect(dateOfBirthInputValue(new Date("1995-01-01T00:00:00.000Z"))).toBe("1995-01-01");
-    expect(dateOfBirthInputValue("1995-01-01T00:00:00.000Z")).toBe("1995-01-01");
-  });
-
-  it("yields '' for anything unparseable", () => {
-    expectTable(
-      [
-        [null, ""],
-        [undefined, ""],
-        ["", ""],
-        ["garbage", ""],
-      ] as const,
-      (value) => {
-        // SAFETY: the fixture table feeds every entry through the one parsing
-        // entry-point under test; the cast keeps the table heterogeneous.
-        return dateOfBirthInputValue(value);
-      },
-    );
   });
 });
