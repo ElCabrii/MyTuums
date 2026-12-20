@@ -273,108 +273,133 @@ function writeBucketMarker(input: PgDeployInput): void {
   );
 }
 
-const versionsSchema = z.object({ versions: z.array(z.object({ version_id: z.string() })) });
+// `deployments status --json`: the versions of the latest deployment.
+const deploymentSchema = z.object({ versions: z.array(z.object({ version_id: z.string() })) });
+// `versions view --json`: bindings are read loosely; only MAINTENANCE_MODE's own entry is held to a shape.
 const versionSchema = z.object({
-  resources: z.object({
-    bindings: z.array(
-      z.object({ type: z.string(), name: z.string(), text: z.string().optional() }),
-    ),
-  }),
+  resources: z.object({ bindings: z.array(z.record(z.string(), z.unknown())) }),
+});
+const maintenanceBindingSchema = z.object({
+  type: z.literal("plain_text"),
+  name: z.literal("MAINTENANCE_MODE"),
+  text: z.enum(MAINTENANCE_MODES),
 });
 
-/** The one wrangler read the freeze check makes; JSON only, no secret values. */
-function wranglerJson<T>(
-  target: PgDeployTarget,
-  role: "app" | "jobs",
-  args: string[],
-  schema: z.ZodType<T>,
-): T {
+/** Wrangler prints nothing before `--json` output (printBanner is off), but skip any leading line. */
+export function parseWranglerJson<T>(stdout: string, schema: z.ZodType<T>): T {
+  const start = stdout.search(/[{[]/u);
+  if (start < 0) throw new PgDeployError("wrangler returned no JSON.");
+  return schema.parse(JSON.parse(stdout.slice(start)));
+}
+
+/** The version ids of the latest deployment; none at all is unreadable, never "open". */
+export function deploymentVersionIds(stdout: string): string[] {
+  const { versions } = parseWranglerJson(stdout, deploymentSchema);
+  if (versions.length === 0) throw new PgDeployError("The latest deployment lists no versions.");
+  return versions.map((version) => version.version_id);
+}
+
+/**
+ * A version's MAINTENANCE_MODE. The Worker reads an absent variable as `off`;
+ * a binding of that name with any other type or value is refused.
+ */
+export function versionMaintenance(stdout: string): MaintenanceMode {
+  const { bindings } = parseWranglerJson(stdout, versionSchema).resources;
+  const binding = bindings.find((item) => item.name === "MAINTENANCE_MODE");
+  return binding === undefined ? "off" : maintenanceBindingSchema.parse(binding).text;
+}
+
+/**
+ * Only wrangler's own wording: the CLI's "has no deployments" error and the
+ * Workers API's not-found code. Any other failure (a missing config, a bad
+ * login, the network) is not "never deployed".
+ */
+export function isNeverDeployed(stderr: string): boolean {
+  return /The Worker \S+ has no deployments\.|\[code: 10007\]/u.test(stderr);
+}
+
+/** Runs one wrangler read for a Worker and returns stdout; a failure carries stderr. */
+type WranglerRead = (args: string[]) => string;
+
+function wranglerRead(target: PgDeployTarget, role: "app" | "jobs"): WranglerRead {
   const filter = role === "app" ? "@my-tuums/server" : "@my-tuums/jobs";
-  try {
-    const output = execFileSync(
-      "pnpm",
-      [
-        "--filter",
-        filter,
-        "exec",
-        "wrangler",
-        ...args,
-        "--json",
-        "--config",
-        `wrangler.${target}.jsonc`,
-      ],
-      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
-    return schema.parse(JSON.parse(output));
-  } catch (error) {
-    // SAFETY: execFileSync rejects with the child's stderr attached.
-    const stderr = (error as { stderr?: string | Buffer }).stderr?.toString().trim() ?? "";
-    throw new PgDeployError(stderr || "wrangler returned no JSON.");
-  }
+  return (args) => {
+    try {
+      return execFileSync(
+        "pnpm",
+        [
+          "--filter",
+          filter,
+          "exec",
+          "wrangler",
+          ...args,
+          "--json",
+          "--config",
+          `wrangler.${target}.jsonc`,
+        ],
+        { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (error) {
+      // SAFETY: execFileSync rejects with the child's stderr attached.
+      const stderr = (error as { stderr?: string | Buffer }).stderr?.toString().trim() ?? "";
+      throw new PgDeployError(stderr || "wrangler failed without output.");
+    }
+  };
+}
+
+function unreadable(target: PgDeployTarget, role: "app" | "jobs", cause: unknown): PgDeployError {
+  const detail = (cause instanceof Error ? cause.message : String(cause)).slice(0, 300);
+  return new PgDeployError(
+    `Cannot read the live MAINTENANCE_MODE of ${workerName(target, role)}; refusing to deploy without ` +
+      `knowing whether writes are frozen. Pass --maintenance=writes-blocked or --maintenance=off to ` +
+      `deploy anyway. Detail: ${detail}`,
+  );
 }
 
 /**
  * The live `MAINTENANCE_MODE` of a deployed Worker, from the Workers API with
  * the token the deploy already uses; null when the Worker has never been
- * deployed. An absent variable is `off`, as the Worker itself reads it.
+ * deployed. Every other failure of either read refuses with one message.
  */
-export function readLiveMaintenance(target: PgDeployTarget, role: "app" | "jobs"): string | null {
-  const worker = workerName(target, role);
-  let versions: z.infer<typeof versionsSchema>["versions"];
+export function readLiveMaintenance(
+  target: PgDeployTarget,
+  role: "app" | "jobs",
+  read: WranglerRead = wranglerRead(target, role),
+): MaintenanceMode | null {
+  let status: string;
   try {
-    versions = wranglerJson(target, role, ["deployments", "status"], versionsSchema).versions;
+    status = read(["deployments", "status"]);
   } catch (error) {
-    // Wording unverified against a hosted account; if it differs, this fails closed.
-    if (
-      error instanceof PgDeployError &&
-      /no deployments|does not exist|10007/iu.test(error.message)
-    )
-      return null;
-    throw new PgDeployError(
-      `Cannot read the live MAINTENANCE_MODE of ${worker}; refusing to deploy without knowing ` +
-        "whether writes are frozen. Pass --maintenance=off or --maintenance=writes-blocked to deploy anyway.",
-    );
+    if (error instanceof PgDeployError && isNeverDeployed(error.message)) return null;
+    throw unreadable(target, role, error);
   }
-  const modes = versions.map(({ version_id }) => {
-    const version = wranglerJson(target, role, ["versions", "view", version_id], versionSchema);
-    const binding = version.resources.bindings.find((item) => item.name === "MAINTENANCE_MODE");
-    return binding === undefined
-      ? "off"
-      : binding.type === "plain_text"
-        ? (binding.text ?? "")
-        : binding.type;
-  });
-  return modes.includes("writes-blocked")
-    ? "writes-blocked"
-    : (modes.find((m) => m !== "off") ?? "off");
+  try {
+    const modes = deploymentVersionIds(status).map((id) =>
+      versionMaintenance(read(["versions", "view", id])),
+    );
+    return modes.includes("writes-blocked") ? "writes-blocked" : "off";
+  } catch (error) {
+    throw unreadable(target, role, error);
+  }
 }
 
 /**
  * An explicit `--maintenance` is always obeyed. Without it the deploy keeps
  * the live mode: it proceeds with `off` when both Workers are open, and
- * refuses when either is frozen, when the two disagree, or when a mode cannot
- * be read (fail closed). A Worker that has never been deployed has nothing to
- * protect.
+ * refuses when either is frozen or a mode cannot be read (fail closed). A
+ * Worker that has never been deployed has nothing to protect.
  */
 export function resolveMaintenance(
   target: PgDeployTarget,
   explicit: MaintenanceMode | undefined,
-  read: (role: "app" | "jobs") => string | null = (role) => readLiveMaintenance(target, role),
+  read: (role: "app" | "jobs") => MaintenanceMode | null = (role) =>
+    readLiveMaintenance(target, role),
 ): MaintenanceMode {
   if (explicit !== undefined) return explicit;
   const live = (["app", "jobs"] as const).map((role) => ({
     worker: workerName(target, role),
     mode: read(role),
   }));
-  const unknown = live.find(
-    ({ mode }) => mode !== null && !MAINTENANCE_MODES.some((m) => m === mode),
-  );
-  if (unknown) {
-    throw new PgDeployError(
-      `${unknown.worker} reports MAINTENANCE_MODE "${unknown.mode}", which is neither off nor writes-blocked; ` +
-        "pass --maintenance=off or --maintenance=writes-blocked to say which you mean.",
-    );
-  }
   if (live.some(({ mode }) => mode === "writes-blocked")) {
     const state = live.map(({ worker, mode }) => `${worker}: ${mode ?? "not deployed"}`).join(", ");
     throw new PgDeployError(
@@ -384,10 +409,9 @@ export function resolveMaintenance(
   }
   return "off";
 }
-
 export function pgDeploySteps(
   input: PgDeployInput,
-  readMaintenance?: (role: "app" | "jobs") => string | null,
+  readMaintenance?: (role: "app" | "jobs") => MaintenanceMode | null,
 ): PgDeployStep[] {
   assertMigrationTarget(input.target, input.migrationTarget, input.environment);
   const target = input.target;
@@ -474,6 +498,19 @@ export function pgDeploySteps(
         `--jurisdiction eu --config apps/server/wrangler.${target}.jsonc`,
       run: () => Promise.resolve(writeBucketMarker(input)),
     },
+    // The build and migrations take minutes: look again just before the Workers are replaced.
+    // Safe to refuse here: migrations are additive and a rerun finishes the deploy (docs/operations.md).
+    ...(input.maintenance === undefined
+      ? [
+          {
+            description: `re-read the live MAINTENANCE_MODE of ${workerName(target, "app")} and ${workerName(target, "jobs")}; stop if writes became frozen`,
+            run: () =>
+              Promise.resolve().then(() => {
+                maintenance = resolveMaintenance(target, input.maintenance, readMaintenance);
+              }),
+          },
+        ]
+      : []),
     {
       description: `pnpm ${planned("@my-tuums/jobs").join(" ")}`,
       run: () =>

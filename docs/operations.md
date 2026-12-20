@@ -472,17 +472,22 @@ for `--maintenance`:
   token the deploy already uses, as its very first step: before the build,
   migrations or any Worker is touched. If both are `off` (or the variable is
   absent) it deploys with `off`. If either is `writes-blocked`, if they
-  disagree, or if a value cannot be read, it stops with nothing changed and
-  names both flags. A Worker that has never been deployed has nothing to
-  protect; if the mode of a new environment cannot be read, pass
-  `--maintenance=off`.
+  disagree, or if anything cannot be read (wrangler or the API failing, a
+  deployment with no versions, a `MAINTENANCE_MODE` that is not the plain text
+  `off` or `writes-blocked`), it stops with nothing changed and names both
+  flags. A Worker that wrangler reports as never deployed (`has no deployments`
+  or API code 10007) has nothing to protect; if the mode of a new environment
+  cannot be read for any other reason, pass `--maintenance=off`.
 
 So a merge that lands during a freeze makes the CI deploy fail rather than reopen
 writes. Re-run it after the copy: when the freeze is lifted it passes unchanged.
 To deploy on purpose during a freeze, run the command by hand with
 `--maintenance=writes-blocked` (deploy and keep the freeze) or
-`--maintenance=off` (lift it). The check reads the mode once at the start, so
-set the freeze before a deploy starts, not while one runs.
+`--maintenance=off` (lift it). The mode is read at the start and once more just
+before the two Workers are replaced (after the build and migrations, which are
+backward compatible, so stopping there is safe: fix the cause and rerun). A
+freeze set in the minutes between those two reads is caught only by the second;
+set the freeze before a deploy starts.
 
 ```bash
 # On, while writes must stay blocked (copy, incident).
