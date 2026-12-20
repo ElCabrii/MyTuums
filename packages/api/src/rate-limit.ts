@@ -289,7 +289,7 @@ export const RATE_LIMITS = {
    */
   nativeExchange: { name: "nativeExchange", limit: 20, windowMs: MINUTE },
   /**
-   * Requesting or cancelling an account deletion. Each success is one
+   * Requesting an account deletion. Each success is one
    * confirmation email at most (a repeat sends none), and a person does this
    * once, so a handful a minute only bounds a client stuck in a loop.
    */

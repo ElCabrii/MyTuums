@@ -8,10 +8,10 @@ in [the target page](../docs/architecture-target.md), the table design in
 
 ## Open
 
-| Plan                      | Result                                  | Needs owner's OK         | Status                                                |
-| ------------------------- | --------------------------------------- | ------------------------ | ----------------------------------------------------- |
-| [005](005-rest-areas.md)  | All areas use REST at `/api/v1`         | no                       | DONE (#459–#472); advisor plan 005 retires the bridge |
-| [006](006-native-apps.md) | Native apps can sign in and use the API | **yes, before starting** | TODO                                                  |
+| Plan                      | Result                                  | Needs owner's OK         | Status                                                                                                       |
+| ------------------------- | --------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| [005](005-rest-areas.md)  | All areas use REST at `/api/v1`         | no                       | DONE (#459–#472); advisor plan 005 retires the bridge                                                        |
+| [006](006-native-apps.md) | Native apps can sign in and use the API | **yes, before starting** | IN PROGRESS: steps 1, 2, 6, 7, 8 done; 3 Apple, 4 links and passkeys, 5 notifications, 9 live updates remain |
 
 ## Done (history)
 

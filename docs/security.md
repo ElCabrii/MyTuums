@@ -612,7 +612,7 @@ never existed, so the block itself does not leak. A banned profile resolves so
 the UI can show a suspension stub, but `getProfileByUsername` redacts its authored
 profile fields, relationship counts and viewer relationship state first. A
 private profile still resolves for everyone so the client can render the
-locked notice; its posts, replies, follower/following lists, search rows and
+locked notice; its posts, replies, follower/following lists and
 media rows hide from non-followers at the query layer (`privatePostHidden`,
 `privateUserHidden`, `canViewPostMedia`), and `follow` becomes a request.
 Privacy and block checks execute inside the same transaction as the relationship
