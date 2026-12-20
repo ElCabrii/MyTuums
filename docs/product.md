@@ -109,7 +109,11 @@ every login; the sign-in that follows cancels. A native app cannot cancel by
 itself, because its login ended; the person signs in through the browser first.
 
 **Reminder.** From three days before the purge, the minute duty queues one more
-email that repeats the date; each account gets it once.
+email that repeats the date; each account gets it once. The confirmation and the
+reminder expire at the purge date instead of after a day, and delivery is retried
+with growing delays for about 34 hours (twelve attempts), so an email outage
+delays them instead of dropping them; an outage longer than that still drops the
+email, and an address that is refused for good fails at once.
 
 **Purge.** The maintenance Workflow's `purge-deleted-accounts` duty hard-deletes
 accounts whose `deletion_scheduled_for` has passed, ten per minute, oldest

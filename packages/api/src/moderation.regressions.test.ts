@@ -251,7 +251,7 @@ describe("cleanup lease regression", () => {
         (id, source_id, user_id, locale, content, attempts, next_attempt_at,
          lease_id, lease_until, created_at, expires_at)
        select gen_random_uuid()::text, gen_random_uuid()::text, $1, 'en',
-         '{"kind":"post_restored"}'::jsonb, 6, clock_timestamp(),
+         '{"kind":"post_restored"}'::jsonb, 12, clock_timestamp(),
          gen_random_uuid()::text, clock_timestamp() + interval '10 minutes',
          clock_timestamp(), clock_timestamp() + interval '1 day'
        from generate_series(1, 100)`,
@@ -263,7 +263,7 @@ describe("cleanup lease regression", () => {
       userId: recipient,
       locale: "en",
       content: { kind: "post_restored" },
-      attempts: 6,
+      attempts: 12,
       createdAt: sql`clock_timestamp()`,
       expiresAt: sql`clock_timestamp() + interval '1 day'`,
     });

@@ -16,7 +16,11 @@ import {
   user,
   verification,
 } from "@my-tuums/db/schema";
-import { purgeDeletedAccounts, queueDeletionReminders } from "./account-deletion.js";
+import {
+  purgeDeletedAccounts,
+  queueDeletionReminders,
+  requestAccountDeletion,
+} from "./account-deletion.js";
 import { deliverModerationEmails } from "./moderation-email.js";
 import {
   createTestUser,
@@ -430,6 +434,30 @@ describe("the reminder email", () => {
     const queued = await db.select().from(moderationEmail);
     expect(queued.map((row) => row.userId)).toEqual([soon.id]);
     expect(queued[0]?.content).toMatchObject({ kind: "account_deletion_reminder" });
+  });
+
+  it("keeps the reminder deliverable until the purge date", async () => {
+    const soon = await createTestUser();
+    await schedule(soon.id, 2);
+
+    await queueDeletionReminders(db);
+
+    const [queued] = await db.select().from(moderationEmail);
+    const [account] = await db.select().from(user).where(eq(user.id, soon.id));
+    expect(queued?.expiresAt).toEqual(account?.deletionScheduledFor);
+  });
+
+  it("keeps the confirmation deliverable until the purge date", async () => {
+    const account = await createTestUser();
+
+    const { scheduledFor } = await requestAccountDeletion(db, {
+      userId: account.id,
+      fallbackLocale: "en",
+    });
+
+    const [queued] = await db.select().from(moderationEmail);
+    expect(queued?.content).toMatchObject({ kind: "account_deletion_scheduled" });
+    expect(queued?.expiresAt).toEqual(scheduledFor);
   });
 
   it("is delivered in the account's language and carries no secret", async () => {
