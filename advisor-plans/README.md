@@ -55,7 +55,7 @@ plans 023–025 and the run-3 items under "Findings not yet planned".
 | [016](016-small-api-hardening.md)                                       | Address guard refuses every embedded-IPv4 form; post moderation types a missing author                                 | P3       | S      | —                           | IN REVIEW (#517; approved; CI green)                                                            |
 | [017](017-one-database-suite-per-subject-named-int.md)                  | Database tests are named `*.int.test.ts`, one file per subject; `DB_TESTS` list deleted                                | P2       | M      | 009                         | IN REVIEW (#524, stacked on #518; approved after fixes)                                         |
 | [018](018-remove-sqlite-and-rpc-leftovers.md)                           | No SQLite-era dead code; REST body limits no longer named after RPC                                                    | P3       | S      | —                           | IN REVIEW (#519; approved)                                                                      |
-| [019](019-unverified-provider-email-never-becomes-the-account-email.md) | A Discord or Twitch sign-up never claims an email the provider has not verified                                        | P1       | S      | 006; owner approval         | BLOCKED: placeholder accounts cannot set a real email; owner must choose (see Dependency notes) |
+| [019](019-unverified-provider-email-never-becomes-the-account-email.md) | A Discord or Twitch sign-up never claims an email the provider has not verified                                        | P1       | S      | 006; owner approval         | TODO: owner chose option 1 on 2026-12-21 — refuse a first sign-up whose provider email is unverified (see Dependency notes) |
 | [020](020-hidden-account-conditions-come-from-visibility.md)            | "Deactivated or banned" is written once, in `visibility.ts`                                                            | P3       | S      | —                           | IN REVIEW (#526; reviewed by the team lead; full suite passes)                                  |
 | [021](021-one-image-staging-function-for-both-composers.md)             | Both composers stage picked images through one function                                                                | P3       | M      | 011                         | IN REVIEW (#525, stacked on #520; now also makes 20 navigation links real links)                |
 | [022](022-remaining-two-store-and-assertion-free-suites.md)             | No API test compares a function with itself across two databases, and none only prints                                 | P2       | M      | 017                         | IN REVIEW (#527, stacked on #524; approved)                                                     |
@@ -88,7 +88,9 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   chooses: (1) refuse a first sign-up whose provider email is unverified, with
   a "verify your email with Discord/Twitch first" message (smallest, reverses a
   documented choice); (2) add a verified change-email flow, then apply 019 (a
-  new feature and auth endpoint); (3) leave it.
+  new feature and auth endpoint); (3) leave it. Owner decision 2026-12-21:
+  option 1 — refuse the sign-up and tell the person to verify their email
+  with Discord/Twitch first; build a change-email flow later if it matters.
 - 013 edits the same file as 008 and is stacked on its branch.
 - 017 edits the same config file as 009 and is stacked on its branch. The
   weak-suite rewrite and parallel test files (below, unplanned) come after 017.
