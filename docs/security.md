@@ -147,10 +147,11 @@ charge, then read — is the module's invariant, not the procedure's.
   refuses to boot on one.
 - **`trustedOrigins` is `[webOrigin]` only.** Automatic account linking is
   restricted to `trustedProviders` in `packages/auth/src/social.ts` — google
-  and discord, intersected with the providers actually configured, and gated
-  per account by a verified email. That list is the control deciding whether
-  an OAuth identity may attach to an existing account; twitch is deliberately
-  not on it.
+  only, intersected with the providers actually configured, and gated per
+  account by a verified email. That list is the control deciding whether an
+  OAuth identity may attach to an existing account; discord and twitch are
+  deliberately not on it, so a matching-email sign-in through them needs the
+  provider's own email to be verified.
 - **Better Auth's own rate limits** use a dedicated SQLite Durable Object
   namespace and cover the
   security-sensitive endpoints (sign-in, sign-up, handle lookups, the 2FA

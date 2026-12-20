@@ -38,7 +38,7 @@ function invalidateLinkedAccounts(queryClient: QueryClient): Promise<void> {
  * a successful handoff navigates away.
  *
  * This is also the only route onto the account for a provider excluded from
- * `trustedProviders` server-side (Twitch — see packages/auth/src/social.ts):
+ * `trustedProviders` server-side (Discord and Twitch — see packages/auth/src/social.ts):
  * automatic linking on an email match is refused for those, so the person
  * links deliberately from here instead.
  */
