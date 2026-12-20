@@ -166,9 +166,30 @@ it("the continuation walks 1,270 posts with no repeats at page sizes 5 and 20", 
     throw new Error("continuation walk did not terminate");
   }
 
+  // The promised order: latest event descending, post id descending. A post's
+  // event is its newest repost, or its own creation when no repost counts:
+  // `following` only counts reposts by people the viewer follows, and the
+  // seeded reposters are strangers, so there the event is the post's own time.
+  const expectedOrder = (scope: RankScope): string[] => {
+    const eventOf = new Map(posts.map((seeded) => [seeded.id, seeded.createdAt.getTime()]));
+    if (scope !== "following") {
+      for (const repost of reposts) {
+        eventOf.set(
+          repost.postId,
+          Math.max(eventOf.get(repost.postId) ?? 0, repost.createdAt.getTime()),
+        );
+      }
+    }
+    return [...eventOf]
+      .sort(([idA, atA], [idB, atB]) => atB - atA || (idA < idB ? 1 : idA > idB ? -1 : 0))
+      .map(([id]) => id);
+  };
+
   for (const scope of ["global", "following", "discover"] as const) {
+    const expected = expectedOrder(scope);
     for (const pageSize of [5, 20]) {
       const items = await walk(scope, pageSize);
+      expect(items, `${scope} ${pageSize} order`).toEqual(expected);
       expect(new Set(items).size, `${scope} ${pageSize} repeats`).toBe(items.length);
       // Three reposts per post still surface each post once.
       expect(items, `${scope} ${pageSize} length`).toHaveLength(posts.length);
