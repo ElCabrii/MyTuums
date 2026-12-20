@@ -100,6 +100,7 @@ export function wireThread(thread: Thread) {
       id: message.id,
       senderId: message.senderId,
       senderName: message.senderName,
+      senderDeleted: message.senderDeleted,
       body: message.body,
       createdAt: message.createdAt.toISOString(),
       deletedAt: message.deletedAt?.toISOString() ?? null,

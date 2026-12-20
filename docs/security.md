@@ -255,6 +255,44 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
 - **Tokens live in the OS credential store** (Keychain, Keystore, keyring), never
   in files or logs; the server logs no token or code.
 
+### Account deletion
+
+`POST /api/v1/me/deletion` (docs/product.md, "Account deletion") is the one
+irreversible-looking action a stolen session could take, so it needs more than a
+session: a login under ten minutes old (`requireFreshLogin`, the native consent
+rule, so a session left open or lifted from a device cannot start it) and an
+explicit `confirm: true`. A bearer token may call it (it is under
+`/api/v1/*`); a moderator, staff member or admin is refused until the role is
+handed back (`FORBIDDEN`), before the freshness check. Better Auth's own `/api/auth/delete-user` stays refused and
+unconfigured, so there is one deletion path. It is rate limited per account
+(`accountDeletion`) and never gated on consent or onboarding.
+
+- **Deactivation is immediate and revocable only by signing in.** The request
+  commits the dates, deletes every session (and so the browser-push
+  subscriptions bound to them) and every unredeemed native code in one
+  transaction. A code issued earlier cannot redeem for a deactivated account.
+- **Signing in is the cancel, and a password alone is not a sign-in for a
+  two-factor account.** The `account-deletion-cancel` plugin's after-hook reads
+  `newSession`, which the two-factor plugin's own hook has already cleared
+  while a second factor is owed; it must stay below `twoFactor` in the plugin
+  list (`account-deletion.auth.int.test.ts` pins this). A password reset
+  revokes sessions but is not a sign-in, so it does not cancel. The
+  `mytuums_deletion_cancelled` cookie carries no data and no authority.
+- **The emails hold no capability.** Confirmation and reminder link to the plain
+  sign-in page; nothing in them can be replayed.
+- **The purge is conservative.** `purge-deleted-accounts` deletes only rows whose
+  stored `deletion_scheduled_for` has passed, re-checking that in the delete
+  itself, ten at a time, and runs inside the jobs Worker's environment-identity
+  check like every duty. Tests use local `_test` databases only.
+- **What survives is what already survived, for a bounded time.** Audit and
+  report evidence has no foreign key to the account and outlives it by design
+  (see Moderation authority), but not forever: the weekly pruning job deletes
+  resolved reports and moderation actions 12 months after their decision, and
+  never an unresolved report, an open appeal or a ban or suspension in force.
+  Reports the account filed, its appeals and its messages go with it. A post
+  other people replied to survives as an author-less, text-less tombstone
+  (docs/product.md), which holds no personal data.
+
 ### Redirects
 
 `?redirect=` round-trips through OAuth, so nothing in its path is trusted.
@@ -302,11 +340,11 @@ lookup), so deriving it earlier would mean doing that work twice. It is never
 keyed on an IP, so the "no anonymous IP-keyed bucket" property holds there
 too.
 
-The seventeen policies in `packages/api/src/rate-limit.ts` are per-minute:
+The eighteen policies in `packages/api/src/rate-limit.ts` are per-minute:
 read 300, like 120, bookmark 120, favoriteGame 120, follow 60, repost 60,
 write 15, upload 10, search 120, report 20, block 30, moderate 60,
-notification markRead 60, linkCard 300, messageSend 60, nativeAuthorize 10
-(per account) and nativeExchange 20 (per client address, `publicRateLimit`). The `linkCard`
+notification markRead 60, linkCard 300, messageSend 60, nativeAuthorize 10,
+accountDeletion 5 (both per account) and nativeExchange 20 (per client address, `publicRateLimit`). The `linkCard`
 tier is sized like `read` because its middleware charges every call —
 cache-served cards included — and a feed asks for one card per post.
 

@@ -73,6 +73,7 @@ void test("the schema carries every CHECK the design keeps, and nothing else", a
     "notification.notification_type",
     "notification.notification_video_actor",
     "notification.notification_video_ref",
+    "post.post_account_tombstone",
     "post_attachment.post_attachment_byte_size",
     "post_attachment.post_attachment_content_type",
     "post_attachment.post_attachment_dimensions",

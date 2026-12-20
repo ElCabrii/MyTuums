@@ -39,6 +39,7 @@ identities are in [docs/operations.md](docs/operations.md).
 | Video upload, processing, playback                         | [docs/videos.md](docs/videos.md), [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                                     |
 | Sign-in, OAuth providers, sessions, auth email             | [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                                                               |
 | Native app sign-in, bearer tokens                          | [docs/native-auth.md](docs/native-auth.md), [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                   |
+| Account deletion (request, cancel, purge, emails)          | [docs/product.md](docs/product.md#account-deletion), [packages/api/CONTEXT.md](packages/api/CONTEXT.md)            |
 | Schema, migrations, test databases                         | [packages/db/CONTEXT.md](packages/db/CONTEXT.md)                                                                   |
 | End-to-end journeys                                        | [e2e/CONTEXT.md](e2e/CONTEXT.md)                                                                                   |
 | Workflows, CI jobs                                         | [.github/CONTEXT.md](.github/CONTEXT.md)                                                                           |

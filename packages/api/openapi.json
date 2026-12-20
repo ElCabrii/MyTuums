@@ -119,6 +119,9 @@
           "unavailable": {
             "type": "boolean"
           },
+          "accountDeleted": {
+            "type": "boolean"
+          },
           "private": {
             "type": "boolean"
           },
@@ -494,6 +497,7 @@
           "deleted",
           "removedReason",
           "unavailable",
+          "accountDeleted",
           "private",
           "createdAt",
           "editedAt",
@@ -711,6 +715,9 @@
             "nullable": true
           },
           "unavailable": {
+            "type": "boolean"
+          },
+          "accountDeleted": {
             "type": "boolean"
           },
           "private": {
@@ -1092,6 +1099,7 @@
           "deleted",
           "removedReason",
           "unavailable",
+          "accountDeleted",
           "private",
           "createdAt",
           "editedAt",
@@ -1133,6 +1141,9 @@
             "nullable": true
           },
           "unavailable": {
+            "type": "boolean"
+          },
+          "accountDeleted": {
             "type": "boolean"
           },
           "private": {
@@ -1290,6 +1301,7 @@
           "deleted",
           "removedReason",
           "unavailable",
+          "accountDeleted",
           "private",
           "createdAt",
           "editedAt",
@@ -1328,6 +1340,9 @@
             "nullable": true
           },
           "unavailable": {
+            "type": "boolean"
+          },
+          "accountDeleted": {
             "type": "boolean"
           },
           "private": {
@@ -1475,6 +1490,7 @@
           "deleted",
           "removedReason",
           "unavailable",
+          "accountDeleted",
           "private",
           "createdAt",
           "editedAt",
@@ -3865,6 +3881,9 @@
                           "unavailable": {
                             "type": "boolean"
                           },
+                          "accountDeleted": {
+                            "type": "boolean"
+                          },
                           "private": {
                             "type": "boolean"
                           },
@@ -4206,6 +4225,7 @@
                           "deleted",
                           "removedReason",
                           "unavailable",
+                          "accountDeleted",
                           "private",
                           "createdAt",
                           "editedAt",
@@ -19302,6 +19322,9 @@
                           "senderName": {
                             "type": "string"
                           },
+                          "senderDeleted": {
+                            "type": "boolean"
+                          },
                           "body": {
                             "type": "string",
                             "nullable": true
@@ -19420,6 +19443,7 @@
                           "id",
                           "senderId",
                           "senderName",
+                          "senderDeleted",
                           "body",
                           "createdAt",
                           "deletedAt",
@@ -32036,6 +32060,288 @@
           },
           "403": {
             "description": "The account is banned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Maintenance mode: writes are paused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/deletion": {
+      "post": {
+        "summary": "Request deletion of the signed-in account",
+        "description": "Needs a sign-in from the last ten minutes. Signs the account out everywhere and hides it at once; its data is deleted after the grace period, and signing in again before then cancels the deletion. Repeating the request while one is pending changes nothing.",
+        "tags": [
+          "me"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The account is deactivated and scheduled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "requestedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "scheduledFor": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "requestedAt",
+                    "scheduledFor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The confirmation is missing or malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BAD_REQUEST",
+                            "UNAUTHORIZED",
+                            "FORBIDDEN",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "PRECONDITION_FAILED",
+                            "TOO_MANY_REQUESTS",
+                            "PAYLOAD_TOO_LARGE",
+                            "NOT_IMPLEMENTED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_SERVER_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The sign-in is older than ten minutes (sign in again), the account holds a moderator, staff or admin role (hand it back first), or a cross-origin write was refused",
             "content": {
               "application/json": {
                 "schema": {

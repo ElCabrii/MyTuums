@@ -169,6 +169,7 @@ export interface PostItem {
   /** @nullable */
   removedReason: string | null;
   unavailable: boolean;
+  accountDeleted: boolean;
   private: boolean;
   createdAt: string;
   /** @nullable */
@@ -390,6 +391,7 @@ export interface BookmarkedPost {
   /** @nullable */
   removedReason: string | null;
   unavailable: boolean;
+  accountDeleted: boolean;
   private: boolean;
   createdAt: string;
   /** @nullable */
@@ -475,6 +477,7 @@ export interface SubmittedVideoPost {
   /** @nullable */
   removedReason: string | null;
   unavailable: boolean;
+  accountDeleted: boolean;
   private: boolean;
   createdAt: string;
   /** @nullable */
@@ -538,6 +541,7 @@ export interface CreatedPost {
   /** @nullable */
   removedReason: string | null;
   unavailable: boolean;
+  accountDeleted: boolean;
   private: boolean;
   createdAt: string;
   /** @nullable */
@@ -1828,6 +1832,7 @@ export type GetApiV1SearchPosts200ItemsItem = {
   /** @nullable */
   removedReason: string | null;
   unavailable: boolean;
+  accountDeleted: boolean;
   private: boolean;
   createdAt: string;
   /** @nullable */
@@ -9655,6 +9660,7 @@ export type ListThread200ItemsItem = {
   id: string;
   senderId: string;
   senderName: string;
+  senderDeleted: boolean;
   /** @nullable */
   body: string | null;
   createdAt: string;
@@ -15958,5 +15964,149 @@ export type PostApiV1NativeSessions503Error = {
 
 export type PostApiV1NativeSessions503 = {
   error: PostApiV1NativeSessions503Error;
+};
+
+export type PostApiV1MeDeletionBody = {
+  confirm: boolean;
+};
+
+export type PostApiV1MeDeletion200 = {
+  requestedAt: string;
+  scheduledFor: string;
+};
+
+export type PostApiV1MeDeletion400ErrorCode = typeof PostApiV1MeDeletion400ErrorCode[keyof typeof PostApiV1MeDeletion400ErrorCode];
+
+
+export const PostApiV1MeDeletion400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1MeDeletion400Error = {
+  code: PostApiV1MeDeletion400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1MeDeletion400 = {
+  error: PostApiV1MeDeletion400Error;
+};
+
+export type PostApiV1MeDeletion401ErrorCode = typeof PostApiV1MeDeletion401ErrorCode[keyof typeof PostApiV1MeDeletion401ErrorCode];
+
+
+export const PostApiV1MeDeletion401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1MeDeletion401Error = {
+  code: PostApiV1MeDeletion401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1MeDeletion401 = {
+  error: PostApiV1MeDeletion401Error;
+};
+
+export type PostApiV1MeDeletion403ErrorCode = typeof PostApiV1MeDeletion403ErrorCode[keyof typeof PostApiV1MeDeletion403ErrorCode];
+
+
+export const PostApiV1MeDeletion403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1MeDeletion403Error = {
+  code: PostApiV1MeDeletion403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1MeDeletion403 = {
+  error: PostApiV1MeDeletion403Error;
+};
+
+export type PostApiV1MeDeletion429ErrorCode = typeof PostApiV1MeDeletion429ErrorCode[keyof typeof PostApiV1MeDeletion429ErrorCode];
+
+
+export const PostApiV1MeDeletion429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1MeDeletion429Error = {
+  code: PostApiV1MeDeletion429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1MeDeletion429 = {
+  error: PostApiV1MeDeletion429Error;
+};
+
+export type PostApiV1MeDeletion503ErrorCode = typeof PostApiV1MeDeletion503ErrorCode[keyof typeof PostApiV1MeDeletion503ErrorCode];
+
+
+export const PostApiV1MeDeletion503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type PostApiV1MeDeletion503Error = {
+  code: PostApiV1MeDeletion503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type PostApiV1MeDeletion503 = {
+  error: PostApiV1MeDeletion503Error;
 };
 

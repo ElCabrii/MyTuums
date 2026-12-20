@@ -179,7 +179,8 @@ async function fetchAuthoredCandidates(
     const rows = await db
       .select({
         postId: post.id,
-        authorId: post.authorId,
+        // Inner-joined to `user`, so never an account tombstone's null.
+        authorId: sql<string>`${post.authorId}`,
         content: post.content,
         createdAt: post.createdAt,
         likeCount: likeCountOf(post.id),
@@ -227,7 +228,7 @@ async function fetchRepostCandidates(
       // A name no table in the correlated count subqueries carries, so a raw
       // `sql` reference to it resolves to this derived row, not to `post.id`.
       postId: sql<string>`${post.id}`.as("rank_post_id"),
-      authorId: post.authorId,
+      authorId: sql<string>`${post.authorId}`.as("rank_author_id"),
       content: post.content,
       createdAt: post.createdAt,
       reposterId: sql<string>`${rankReposter.id}`.as("reposter_id"),
@@ -887,7 +888,7 @@ export async function suggestRankAuthorIds(
   const rows = await db
     .select({
       postId: post.id,
-      authorId: post.authorId,
+      authorId: sql<string>`${post.authorId}`,
       content: post.content,
       followed: sql<boolean>`exists (
         select 1 from ${follow}

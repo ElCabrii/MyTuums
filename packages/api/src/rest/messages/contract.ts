@@ -92,6 +92,8 @@ const threadMessage = z.object({
   id: z.string(),
   senderId: z.string(),
   senderName: z.string(),
+  /** The sender's account is deactivated or deleted: `senderId` and `senderName` are blank. */
+  senderDeleted: z.boolean(),
   /** Null once the message is deleted. */
   body: z.string().nullable(),
   createdAt: isoDateTime,

@@ -44,6 +44,25 @@ stay text.
   issuance. `session.client_platform` and `device_name` label native logins
   (migration `0009_native_sign_in`).
 
+- **`user.deletion_*`** (migration `0010_account_deletion`; nullable) hold a
+  pending account deletion: `deletion_requested_at` deactivates the account,
+  `deletion_scheduled_for` is the promised purge date (partial index
+  `user_deletion_scheduled_idx` serves the purge and reminder scans) and
+  `deletion_reminded_at` makes the reminder once-only. They are declared as auth
+  `additionalFields` (`input: false`, `returned: false`), so
+  `patch-auth-schema.ts` also adds the index. `src/account-deletion.ts` is the
+  shared cancel.
+- **`post.author_id` is nullable for exactly one reason** (migrations
+  `0011_post_account_tombstone` and `0012_account_post_tombstones`): the
+  `user_posts_tombstoned` `BEFORE DELETE` trigger on `user` keeps each post of
+  the deleted account that another account replied to, at any depth, as a
+  tombstone (`author_id` null, `content` empty, `deleted_at` set, likes,
+  reposts, bookmarks, edits, notifications and attachments removed, Stream
+  videos retired) and deletes the account's other posts with their reply
+  subtrees; childless tombstones are deleted upward. The CHECK
+  `post_account_tombstone` makes any other null author a refusal. The trigger
+  runs before the unchanged `ON DELETE CASCADE` foreign keys and covers every
+  deletion path, not only the purge.
 - **Connections are explicit.** No database is constructed at module import;
   callers supply the environment's `DATABASE_URL` and get one pool per request
   or Workflow step. Test databases are guarded `_test` Postgres databases.
@@ -118,7 +137,7 @@ output with `timestamptz(3)`, and text IDs throughout.
 | `src/migrate.ts`               | `runPgMigrations(pool, folder)` through Drizzle's own ledger                                                      |
 | `src/testing/index.ts`         | `createPgTestDatabase()` — copies a migrated template, drops the copy                                             |
 | `drizzle-pg/0000_init.sql`     | Drizzle-generated DDL for the whole schema                                                                        |
-| `drizzle-pg/0001_triggers.sql` | The 13 hand-written trigger functions and triggers                                                                |
+| `drizzle-pg/0001_triggers.sql` | The 13 hand-written trigger functions and triggers (`0012` adds `user_posts_tombstoned`)                          |
 
 - **Five D1 triggers are gone on purpose.** `user_delete_post_tree` is replaced by
   `post.parent_id ... ON DELETE CASCADE`; `game_favorite_move_count`,

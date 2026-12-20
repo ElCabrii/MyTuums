@@ -26,7 +26,10 @@ import {
   failStreamVideo,
   jobIntentInsert,
   pruneExpiredNotifications,
+  pruneModerationRecords,
   cleanupNativeAuthorizationCodes,
+  purgeDeletedAccounts,
+  queueDeletionReminders,
   monitorDispatchedJobs,
   createR2Storage,
   cleanupMediaIntents,
@@ -279,15 +282,20 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
         const more = await step.do(`prune-${batch}`, async () => {
           try {
             return await withDb(this.env, async (db) => {
-              const result = await pruneExpiredNotifications(db);
-              if (batch === 99 && result.hasMore) {
+              // Notifications, then the moderation records past their twelve
+              // months (docs/product.md); either one with more left keeps the
+              // loop, and then the continuation intent, going.
+              const notifications = await pruneExpiredNotifications(db);
+              const moderation = await pruneModerationRecords(db);
+              const hasMore = notifications.hasMore || moderation.hasMore;
+              if (batch === 99 && hasMore) {
                 const next = `prune-${prune[1]}-${Number(prune[2]) + 1}`;
                 await jobIntentInsert(db, { id: next, kind: "maintenance", entityId: next });
               }
-              return result.hasMore;
+              return hasMore;
             });
           } catch {
-            throw new Error("Notification pruning is temporarily unavailable.");
+            throw new Error("Pruning is temporarily unavailable.");
           }
         });
         if (!more) break;
@@ -306,6 +314,26 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
           console.error({ event: "maintenance_duty_failed", duty: name });
         }
       };
+      // Account deletion (docs/product.md): reminders queue before delivery so
+      // they go out in this run, and the purge precedes the media and Stream
+      // cleanup that clears the debt its deletions record. Batches are bounded;
+      // anything left waits for the next minute.
+      await duty("queue-deletion-reminders", async () => {
+        try {
+          return await withDb(this.env, async (db) => ({
+            queued: await queueDeletionReminders(db),
+          }));
+        } catch {
+          throw new Error("Account deletion reminders are temporarily unavailable.");
+        }
+      });
+      await duty("purge-deleted-accounts", { timeout: "2 minutes" }, async () => {
+        try {
+          return await withDb(this.env, (db) => purgeDeletedAccounts(db));
+        } catch {
+          throw new Error("Account purge is temporarily unavailable.");
+        }
+      });
       await duty("clean-moderation-email", async () => {
         try {
           return await withDb(this.env, (db) => cleanupModerationEmails(db));

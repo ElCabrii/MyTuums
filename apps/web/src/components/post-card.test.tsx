@@ -414,6 +414,25 @@ describe("PostCard", () => {
     });
   });
 
+  describe("the deleted-account stub", () => {
+    it("says only that the post was deleted: no author, no actions", async () => {
+      const post = makePost({
+        deleted: true,
+        accountDeleted: true,
+        content: null,
+        author: { id: "", name: "", username: null, displayUsername: null, image: null },
+        replyCount: 2,
+      });
+      await renderWithProviders(<PostCard post={post} />, { signedInAs: true });
+
+      expect(screen.getByText(m.post_account_deleted_stub())).toBeInTheDocument();
+      expect(screen.queryByText(m.post_deleted_stub())).not.toBeInTheDocument();
+      expect(screen.queryByText(m.user_unknown())).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(m.moderation_kebab())).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: `${m.post_like()} 0` })).not.toBeInTheDocument();
+    });
+  });
+
   describe("content rendering", () => {
     it.each([
       ["post", null],

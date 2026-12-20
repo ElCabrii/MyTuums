@@ -59,7 +59,15 @@ const D1_TABLES = {
   user: {
     columns:
       "id, name, email, email_verified, image, created_at, updated_at, username, display_username, role, banned, ban_reason, ban_expires, two_factor_enabled, last_login_method, date_of_birth, bio, banner_image, image_original, banner_image_original, theme_preference, locale_preference, legal_accepted_at, legal_version, is_private",
-    audit: { table: "user" },
+    audit: {
+      table: "user",
+      added: {
+        deletion_requested_at:
+          "when the owner asked for deletion; set means the account is deactivated until the purge",
+        deletion_scheduled_for: "the promised purge date, stored so a later change never moves it",
+        deletion_reminded_at: "when the reminder email was queued, so it goes out once",
+      },
+    },
   },
   verification: {
     columns: "id, identifier, value, expires_at, created_at, updated_at",
