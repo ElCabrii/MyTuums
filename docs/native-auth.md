@@ -171,8 +171,9 @@ account."; the app then runs the sign-in flow above again and retries. On succes
 the account is deactivated and every login of it, the app's included, ends at
 once, so the app should discard its token and show the returned `scheduledFor`
 date. Signing in again (through the browser, as always) before that date cancels
-the deletion; `DELETE /api/v1/me/deletion` is the explicit form for a client that
-is already signed in. Rules and what is deleted: [docs/product.md](product.md#account-deletion).
+the deletion; there is no cancel call. A moderator, staff member or admin gets
+403 `FORBIDDEN` "Hand back your moderation role first." and cannot delete the
+account until the role is removed. Rules and what is deleted: [docs/product.md](product.md#account-deletion).
 
 ## Not covered
 

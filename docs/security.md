@@ -261,8 +261,9 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
 irreversible-looking action a stolen session could take, so it needs more than a
 session: a login under ten minutes old (`requireFreshLogin`, the native consent
 rule, so a session left open or lifted from a device cannot start it) and an
-explicit `confirm: true`. A bearer token may call it and its cancel (they are
-under `/api/v1/*`); Better Auth's own `/api/auth/delete-user` stays refused and
+explicit `confirm: true`. A bearer token may call it (it is under
+`/api/v1/*`); a moderator, staff member or admin is refused until the role is
+handed back (`FORBIDDEN`), before the freshness check. Better Auth's own `/api/auth/delete-user` stays refused and
 unconfigured, so there is one deletion path. It is rate limited per account
 (`accountDeletion`) and never gated on consent or onboarding.
 
@@ -283,9 +284,14 @@ unconfigured, so there is one deletion path. It is rate limited per account
   stored `deletion_scheduled_for` has passed, re-checking that in the delete
   itself, ten at a time, and runs inside the jobs Worker's environment-identity
   check like every duty. Tests use local `_test` databases only.
-- **What survives is what already survived.** Audit and report evidence has no
-  foreign key to the account and outlives it by design (see Moderation
-  authority); reports the account filed, its appeals and its messages go with it.
+- **What survives is what already survived, for a bounded time.** Audit and
+  report evidence has no foreign key to the account and outlives it by design
+  (see Moderation authority), but not forever: the weekly pruning job deletes
+  resolved reports and moderation actions 12 months after their decision, and
+  never an unresolved report, an open appeal or a ban or suspension in force.
+  Reports the account filed, its appeals and its messages go with it. A post
+  other people replied to survives as an author-less, text-less tombstone
+  (docs/product.md), which holds no personal data.
 
 ### Redirects
 

@@ -61,8 +61,9 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/rpc` is retired and reserved for 404 responses.
 - `/api/v1/me/deletion`: `POST` deactivates the signed-in account and schedules
   its deletion 30 days out (needs a login under ten minutes old and
-  `{ confirm: true }`; cookie or bearer); `DELETE` cancels. Signing in also
-  cancels. See `docs/product.md` ("Account deletion").
+  `{ confirm: true }`; cookie or bearer; refused with `FORBIDDEN` while the
+  account holds a moderator, staff or admin role). Signing in cancels. See
+  `docs/product.md` ("Account deletion").
 - `/api/v1/native/*`: native sign-in. `POST /native/authorizations` (cookie only)
   issues a 60-second single-use code; `POST /native/sessions` (no session) redeems
   it with a PKCE verifier for `{ token, expiresAt }`, a bearer token sent as
@@ -88,7 +89,14 @@ moderation, notifications, games, media and background jobs.
 `user.deletion_requested_at`, `deletion_scheduled_for` and `deletion_reminded_at`
 (nullable; migration `0010_account_deletion`, partial index on the schedule) hold
 a pending account deletion: the account is deactivated while set and hard-deleted
-by the maintenance Workflow once the schedule has passed.
+by the maintenance Workflow once the schedule has passed. `post.author_id` is
+nullable (migration `0011`): null only on an account tombstone, a post of a
+deleted account that other people replied to, kept empty so the thread survives
+(trigger `user_posts_tombstoned`, migration `0012`; a CHECK ties it to
+`deleted_at` and empty content; the wire gains `accountDeleted` and, on thread
+messages, `senderDeleted`). Resolved reports and moderation actions are deleted
+12 months after their decision by the weekly pruning Workflow, never an
+unresolved report, an open appeal or a ban or suspension still in force.
 
 Enforce ownership, uniqueness and transactional invariants in
 Postgres. Cleanup obligations survive deletion of their owners.
@@ -148,6 +156,12 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-20 — Moderation records are kept 12 months after the decision, then deleted automatically (owner decision: purposes are documenting decisions, handling appeals and protecting users) — resolved reports (with their evidence snapshots, dated by `resolved_at`) and moderation actions (dated by `created_at`, pushed out by a later appeal review; their appeals go with them) are deleted in 250-row batches by the existing Monday pruning Workflow (`pruneModerationRecords`), no new column; never an unresolved report, an open appeal and the action it contests, the record of a ban or suspension still in force, or the resolved reports about a still-banned account. Enforcement reads only the `user` row and `post.removed_at`, not these records; they are kept because the person appeals through the action. The privacy policy states the period — rejected: keeping them indefinitely, deleting at account purge (the evidence would not outlive the account it concerns), a new daily duty (the weekly job already prunes in bounded, resumable batches).
+
+2026-12-20 — Other people's replies survive an account purge (owner decision) — a post of the account that someone else replied to, at any depth, becomes a tombstone: `post.author_id` null (migration `0011`: nullable plus CHECK `post_account_tombstone`), empty content, `deleted_at` set, no attachments (cleanup intents fire), likes, reposts, bookmarks, edits or notifications; every other post of the account is deleted with its replies; a childless tombstone is deleted. The logic is a `BEFORE DELETE` trigger on `user` (migration `0012`, `user_posts_tombstoned`) so an administrator's deletion and the grace-period purge behave alike, and it runs before the unchanged `ON DELETE CASCADE` foreign keys. Thread reads left-join the author; feeds, search, bookmarks and reposts inner-join it and never see one. API: additive `accountDeleted` on post items and `senderDeleted` on thread messages (the compatibility check exits 0); a tombstone's author is the blank card `unavailable` posts already use — rejected: a sentinel "deleted user" row (it would leak into search, counts and admin lists), a soft tombstone that keeps `author_id` (the `user` row is deleted, and the cascade would take the post with it), changing `parent_id` away from `CASCADE`, deleting the replies as before.
+
+2026-12-20 — Direct messages stay as they are: deleting an account deletes every direct conversation for both people (owner decision, stated plainly in `docs/product.md`); in a group a deactivated member leaves the member list and its messages read "Deleted account". `DELETE /api/v1/me/deletion` is removed before release: nothing used it and no state holds a live session while deactivated, because the request ends every login and signing in cancels. A moderator, staff member or admin must hand the role back before deleting (`FORBIDDEN`, no new error code); an admin has nobody above to remove it, so an operator does.
 
 2026-12-19 — Account deletion is self-service with a 30-day grace period (owner decision: "delete after 30 days' grace") — app stores require in-app deletion, and a grace period lets a mistaken or coerced request be undone. `POST /api/v1/me/deletion` (fresh login under ten minutes, `confirm: true`) sets `user.deletion_requested_at` and `deletion_scheduled_for` (= +30 days, stored so a later change of the constant never moves a promised date), deletes every session and unredeemed native code, and deactivates the account: every visibility predicate that hides a banned account also hides it, the profile answers 404 and it cannot be followed, messaged or invited. A sign-in cancels (a Better Auth plugin after-hook below `twoFactor`, so a password alone cannot cancel for a two-factor account), as does `DELETE /api/v1/me/deletion`; a password reset deliberately does not (it is not a sign-in and ends every login). The `purge-deleted-accounts` duty in the maintenance Workflow hard-deletes accounts past their date, ten per minute, through the existing `user` row delete, so foreign-key cascades and cleanup-intent triggers remove media and Stream videos as for any account deletion; moderation evidence is kept as before. The confirmation and the three-day reminder reuse the `moderation_email` outbox (two new content kinds, source ids prefixed `account-deletion:`) rather than a second queue. Data model: three nullable `user` columns and a partial index (migration `0010_account_deletion`, additive); the closed error-code enum gains no value — rejected: immediate hard delete (no undo), Better Auth's `deleteUser` plugin (a second path, email-link flow, no grace), a separate `account_deletion` table (an extra join in every feed visibility predicate), deriving the date from the request time (a changed constant would move promised dates), cancelling on password reset.
 

@@ -52,6 +52,17 @@ stay text.
   `additionalFields` (`input: false`, `returned: false`), so
   `patch-auth-schema.ts` also adds the index. `src/account-deletion.ts` is the
   shared cancel.
+- **`post.author_id` is nullable for exactly one reason** (migrations
+  `0011_post_account_tombstone` and `0012_account_post_tombstones`): the
+  `user_posts_tombstoned` `BEFORE DELETE` trigger on `user` keeps each post of
+  the deleted account that another account replied to, at any depth, as a
+  tombstone (`author_id` null, `content` empty, `deleted_at` set, likes,
+  reposts, bookmarks, edits, notifications and attachments removed, Stream
+  videos retired) and deletes the account's other posts with their reply
+  subtrees; childless tombstones are deleted upward. The CHECK
+  `post_account_tombstone` makes any other null author a refusal. The trigger
+  runs before the unchanged `ON DELETE CASCADE` foreign keys and covers every
+  deletion path, not only the purge.
 - **Connections are explicit.** No database is constructed at module import;
   callers supply the environment's `DATABASE_URL` and get one pool per request
   or Workflow step. Test databases are guarded `_test` Postgres databases.

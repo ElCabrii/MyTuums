@@ -75,6 +75,10 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   and returns only counts. Their cascades record the media and Stream cleanup
   that `clean-media` and `clean-stream` then perform, which is why the purge runs
   before them. Replays find nothing to do.
+- The weekly pruning instance also runs `pruneModerationRecords` in each batch:
+  resolved reports and moderation actions older than 12 months after their
+  decision, 250 of each per step, never an open case or a ban in force
+  (docs/product.md, "Moderation records").
 - The `deliver-browser-push` duty sends at most 25 leased browser-push deliveries
   per minute (`deliverPushNotifications`). It runs only when the optional
   `WEB_PUSH_PRIVATE_JWK` secret is set; without it the duty is skipped and the

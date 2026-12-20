@@ -25,7 +25,7 @@ import {
   testEmailSender,
   truncateAll,
 } from "./testing/harness.js";
-import { restRequest } from "./testing/rest.js";
+import { jsonRequest, restRequest } from "./testing/rest.js";
 import { appealToken, closeDb, db, webOrigin } from "./testing/runtime.js";
 
 /**
@@ -318,6 +318,12 @@ describe("replies by other people survive a purge", () => {
     expect(await ids("/api/v1/me/bookmarks")).toEqual([]);
     const like = await restRequest(`/api/v1/posts/${own?.id}/like`, { method: "PUT" }, other);
     expect(like.status).toBe(404);
+    const reported = await restRequest(
+      "/api/v1/reports",
+      jsonRequest("POST", { targetType: "post", targetId: own?.id, reason: "spam" }),
+      other,
+    );
+    expect(reported.status).toBe(404);
   });
 
   it("keeps the whole chain: a reply by the account between two others' posts", async () => {

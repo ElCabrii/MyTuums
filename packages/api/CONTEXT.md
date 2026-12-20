@@ -131,16 +131,33 @@ error-code enum for it.
 - **Account deletion is one module and one predicate.** `src/account-deletion.ts`
   holds the request (one transaction: dates, sessions, native codes, the
   confirmation notice), the reminder queue and the purge; `src/rest/account/`
-  exposes `POST`/`DELETE /api/v1/me/deletion` with no consent or onboarding
-  gate. A deactivated account (`user.deletion_requested_at` set) is hidden by
+  exposes `POST /api/v1/me/deletion` (no cancel route: signing in cancels) with
+  no consent or onboarding gate; a moderator, staff member or admin is refused
+  with `FORBIDDEN` until the role is handed back. A deactivated account (`user.deletion_requested_at` set) is hidden by
   `deactivatedOf` in `src/visibility.ts`, folded into `invisibleAuthorOf`,
   `invisibleUser` (profile 404), `visibleUser`, `visibleNotification` and the
   message, group and follow writers (`directClosed`, `LockedUser.deactivated`).
   Moderation views keep `bannedOf`, so a deactivated account never reads as
   banned. Cancelling is `@my-tuums/db/account-deletion` (also called by the auth
-  sign-in hook). `rest-account-deletion.int.test.ts` covers the routes and
-  visibility, `account-deletion.int.test.ts` the purge and reminders and
-  `account-deletion.auth.int.test.ts` the sign-in cancel.
+  sign-in hook). `rest-account-deletion.int.test.ts` covers the route and
+  visibility, `account-deletion.int.test.ts` the purge, the reply tombstones and
+  reminders and `account-deletion.auth.int.test.ts` the sign-in cancel.
+- **A post can have no author: the account tombstone.** `post.author_id` is null
+  only for a post of a purged account that others replied to (database trigger
+  `user_posts_tombstoned`; `deleted_at` is set, content empty). Thread readers
+  (`getThread`, the reply list, continuations, `visiblePostAuthorId`) left-join
+  `user` and read the author through `postSelection`'s blank card, and
+  `invisibleAuthor` treats a null author as visible; every feed, search,
+  bookmark, repost, ranking and write path inner-joins `user`, so a tombstone
+  never reaches them, and reporting one is refused. Add a new post reader with an
+  inner join unless it is a thread reader. `selectReplyBranch` takes a nullable
+  focused author.
+- **Moderation records are pruned, not kept.** `src/moderation-retention.ts`
+  (`pruneModerationRecords`, run by the weekly pruning Workflow) deletes
+  resolved reports and moderation actions 12 months after their decision, and
+  never an open appeal's action, an unresolved report, or a ban or suspension in
+  force (`moderationActionState.current`). `moderation-retention.int.test.ts`
+  pins what it spares.
 
 ### Gates and limits
 
@@ -220,8 +237,9 @@ error-code enum for it.
   and `deleted_at` (the author's own, idempotent, no audit row, nothing to appeal).
   `postSelection` nulls content for either — author included, hence
   `moderation.appealPreview`. The post search route and `post.list` exclude
-  author-deleted rows; `post.thread` keeps stubs. Hard account deletion removes the reply-descendant
-  set through the account cascade.
+  author-deleted rows; `post.thread` keeps stubs. Hard account deletion keeps
+  posts other people replied to as author-less tombstones and removes the rest
+  of the reply-descendant set through the account cascade.
 - **`post.edit` rewrites text only.** It reuses `postContentInput`, records each
   superseded text in `post_edit` in the same transaction (so concurrent editors lose no
   version), is idempotent for equal text, never moves `created_at`, and is refused

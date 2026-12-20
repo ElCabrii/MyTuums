@@ -65,7 +65,9 @@ app's build from the same origin.
   the "deletion was cancelled" notice (a toast read from the one-use cookie the
   cancelling sign-in sets). A login over ten minutes old sends the person through
   `/login` and back, like the native consent page; after success the dialog ends
-  in a full page load because the account has no session left. The wording is in
+  in a full page load because the account has no session left. A moderator,
+  staff member or admin sees "Hand back your moderation role first" instead of
+  the form (known from the role, or from the server's refusal). The wording is in
   `messages/` (`settings_delete_*`, `account_deletion_cancelled`).
 
 - **Composers share one media picker.** `src/components/composer-media-dialog.tsx`

@@ -309,6 +309,35 @@ release, so a mixed rollout during the deploy keeps both versions working. If a
 deploy fails after migrations were applied, fix the cause and rerun the
 deployment; never undo a schema change by hand.
 
+## Backups and exports
+
+The privacy policy promises that residual copies of erased data leave backups
+"within a maximum of 90 days" after the erasure (docs/product.md, "Account
+deletion"). Two rules keep that true:
+
+- **Automatic PlanetScale backups.** Verified on 2026-12-20 with
+  `pscale backup list mytuums <branch> --org gabriel-debure` for both branches
+  (`main` = production `eab22b4uq5d1`, `preview` `5cvdpl88im3b`): one backup
+  every 12 hours (02:45 and 14:45 UTC), unprotected, each expiring about two days
+  after it is taken, so four are kept at a time. Nothing in the repository sets
+  or changes that schedule; if a branch's backup schedule is ever edited, confirm
+  with the same command that no automatic backup outlives 90 days.
+- **Anything else is removed within 90 days of its creation.** That covers a
+  custom or manual PlanetScale backup, any backup marked protected (protection
+  stops the expiry, so it needs its own calendar entry), and any export, dump
+  or snapshot outside the database: files on an operator's machine, the
+  `*-archive` R2 buckets and the like. Do not create one without a removal date.
+  `pscale backup --help` lists the commands that remove a backup; an expired
+  automatic backup needs no action.
+
+Existing exceptions, which the owner may extend explicitly: the retired D1
+exports in `~/mytuums-backups` on the operator's machine
+(`production-d1-2026-12-06.sql`, due 2027-03-06;
+`mytuums-preview-d1-2026-12-18.sql` and `mytuums-production-d1-2026-12-18.sql`,
+due 2027-03-18). The two archive R2 buckets in
+[Resource identities](#resource-identities) hold pre-Cloudflare snapshots whose
+creation date is not recorded here; they need the same decision.
+
 ## Observability
 
 Hosted app, branding and jobs configurations enable observability and upload
