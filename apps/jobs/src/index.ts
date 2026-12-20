@@ -124,41 +124,45 @@ export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
       throw new Error("Invalid video identifier.");
     try {
       for (let poll = 0; poll < 90; poll += 1) {
-        const result = await step.do(
-          `process-${poll}`,
-          {
-            retries: { limit: 3, delay: "5 seconds", backoff: "exponential" },
-            timeout: "2 minutes",
-          },
-          async () => {
-            try {
-              const stream = streamService(this.env);
-              return await withDb(this.env, (db) =>
-                advanceStreamVideo(
-                  db,
-                  {
-                    status: (videoId, uid) => stream.status(videoId, uid),
-                    uploadCaptions: (videoId, uid, language, text) =>
-                      stream.uploadCaptions(
-                        videoId,
-                        uid,
-                        language,
-                        new ReadableStream<Uint8Array>({
-                          start(controller) {
-                            controller.enqueue(new TextEncoder().encode(text));
-                            controller.close();
-                          },
-                        }),
-                      ),
-                  },
-                  id,
-                ),
-              );
-            } catch {
-              throw new Error("Video processing step is temporarily unavailable.");
-            }
-          },
-        );
+        // A poll whose retries are all spent costs this poll, not the video: the
+        // 90-poll budget and the database deadline still bound the processing.
+        const result = await step
+          .do(
+            `process-${poll}`,
+            {
+              retries: { limit: 3, delay: "5 seconds", backoff: "exponential" },
+              timeout: "2 minutes",
+            },
+            async () => {
+              try {
+                const stream = streamService(this.env);
+                return await withDb(this.env, (db) =>
+                  advanceStreamVideo(
+                    db,
+                    {
+                      status: (videoId, uid) => stream.status(videoId, uid),
+                      uploadCaptions: (videoId, uid, language, text) =>
+                        stream.uploadCaptions(
+                          videoId,
+                          uid,
+                          language,
+                          new ReadableStream<Uint8Array>({
+                            start(controller) {
+                              controller.enqueue(new TextEncoder().encode(text));
+                              controller.close();
+                            },
+                          }),
+                        ),
+                    },
+                    id,
+                  ),
+                );
+              } catch {
+                throw new Error("Video processing step is temporarily unavailable.");
+              }
+            },
+          )
+          .catch(() => "waiting" as const);
         if (result === "done") return { videoId: id };
         await step.sleep(`wait-${poll}`, "20 seconds");
       }
