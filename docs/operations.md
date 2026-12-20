@@ -22,13 +22,14 @@ The checked-in Wrangler files are the source of truth (`wrangler.preview.jsonc`,
 | Access (application) | `32aef62f-57e1-4940-9def-c11c2a58e878`, policy `00c33257-20eb-4937-9869-62e52c7c695b`, audience `ACCESS_AUDIENCE` in `apps/server/wrangler.preview.jsonc` | none: `ACCESS_MODE=public` for the two fixed hosts    |
 
 The archive buckets hold pre-Cloudflare data snapshots (they can contain sessions
-and verification capabilities). No Worker binds them and no cleanup job may. Mail
+and verification capabilities). They are being emptied by a one-day expiry rule
+and then deleted (owner decision, 2026-12-20); no Worker binds them. Mail
 is sent by Cloudflare Email Service from `noreply@mytuums.com`. R2 API calls
 outside Wrangler must send `cf-r2-jurisdiction: eu`; a location hint is not enough.
 The archive buckets and Access ids are recorded from the retired migration
 records, not from code: re-verify them in the dashboard before relying on them.
 
-**History.** Preview and production ran on D1 until 2026-12-06. Both D1 databases (`mytuums-preview` and `mytuums-production`) were deleted on 2026-12-18 after their exports were verified. The production export was byte-identical to the 2026-12-06 export (44 tables, 67,794 rows). Exports are kept outside the repository; restoration would require a manual import.
+**History.** Preview and production ran on D1 until 2026-12-06. Both D1 databases (`mytuums-preview` and `mytuums-production`) were deleted on 2026-12-18 after their exports were verified. The production export was byte-identical to the 2026-12-06 export (44 tables, 67,794 rows). The exports themselves were deleted on 2026-12-20 (owner decision), so no D1 copy remains.
 
 ## Configuration
 
@@ -330,13 +331,11 @@ deletion"). Two rules keep that true:
   `pscale backup --help` lists the commands that remove a backup; an expired
   automatic backup needs no action.
 
-Existing exceptions, which the owner may extend explicitly: the retired D1
-exports in `~/mytuums-backups` on the operator's machine
-(`production-d1-2026-12-06.sql`, due 2027-03-06;
-`mytuums-preview-d1-2026-12-18.sql` and `mytuums-production-d1-2026-12-18.sql`,
-due 2027-03-18). The two archive R2 buckets in
-[Resource identities](#resource-identities) hold pre-Cloudflare snapshots whose
-creation date is not recorded here; they need the same decision.
+Removed on the owner's decision of 2026-12-20: the retired D1 exports in
+`~/mytuums-backups` on the operator's machine were deleted that day, and both
+archive R2 buckets were given a lifecycle rule (`purge-all`) that expires every
+object after one day, after which the empty buckets are deleted. No exception
+to the 90-day rule remains.
 
 ## Observability
 
