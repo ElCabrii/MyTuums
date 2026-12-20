@@ -134,33 +134,40 @@ export async function queueDeletionReminders(db: PgDatabase, limit = 25): Promis
  * nothing left to do. Deleting the row is the whole job: its foreign-key
  * cascades remove owned rows, and the database triggers record cleanup intents
  * for media and Stream videos, which the other maintenance duties then remove
- * (docs/product.md, "Account deletion").
+ * (docs/product.md, "Account deletion"). An account whose delete fails is
+ * skipped and counted in `failed`; it stays due and is tried again next run.
  */
 export async function purgeDeletedAccounts(
   db: PgDatabase,
   limit = 10,
-): Promise<{ purged: number; hasMore: boolean }> {
+): Promise<{ purged: number; failed: number; hasMore: boolean }> {
   const due = await db.execute<{ id: string }>(sql`
     select id from "user"
     where deletion_scheduled_for is not null and deletion_scheduled_for <= ${clock}
     order by deletion_scheduled_for, id
     limit ${limit + 1}`);
   let purged = 0;
+  let failed = 0;
   for (const { id } of due.rows.slice(0, limit)) {
-    const removed = await withTransactionRetry(() =>
-      db.transaction(async (tx) => {
-        const result = await tx.execute<{ id: string }>(sql`
-          delete from "user"
-          where id = ${id} and deletion_scheduled_for is not null
-            and deletion_scheduled_for <= ${clock}
-          returning id`);
-        // Opaque reset and two-factor challenges hold the id as their value.
-        if (result.rows.length > 0)
-          await tx.execute(sql`delete from verification where value = ${id}`);
-        return result.rows.length;
-      }),
-    );
-    purged += removed;
+    try {
+      purged += await withTransactionRetry(() =>
+        db.transaction(async (tx) => {
+          const result = await tx.execute<{ id: string }>(sql`
+            delete from "user"
+            where id = ${id} and deletion_scheduled_for is not null
+              and deletion_scheduled_for <= ${clock}
+            returning id`);
+          // Opaque reset and two-factor challenges hold the id as their value.
+          if (result.rows.length > 0)
+            await tx.execute(sql`delete from verification where value = ${id}`);
+          return result.rows.length;
+        }),
+      );
+    } catch {
+      // One account that cannot be deleted must not stop the ones behind it.
+      // The caller reports the count; the account stays first in line.
+      failed += 1;
+    }
   }
-  return { purged, hasMore: due.rows.length > limit };
+  return { purged, failed, hasMore: due.rows.length > limit };
 }

@@ -329,7 +329,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
       });
       await duty("purge-deleted-accounts", { timeout: "2 minutes" }, async () => {
         try {
-          return await withDb(this.env, (db) => purgeDeletedAccounts(db));
+          const result = await withDb(this.env, (db) => purgeDeletedAccounts(db));
+          if (result.failed > 0) {
+            // Counts only: which accounts failed is read from the database.
+            console.error({ event: "account_purge_failed", failed: result.failed });
+            failedDuties.push("purge-deleted-accounts");
+          }
+          return result;
         } catch {
           throw new Error("Account purge is temporarily unavailable.");
         }

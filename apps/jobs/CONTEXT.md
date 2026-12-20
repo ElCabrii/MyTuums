@@ -72,7 +72,10 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   commits the once-only reminder email for accounts within three days of their
   purge; `purge-deleted-accounts` hard-deletes at most ten accounts whose
   `deletion_scheduled_for` has passed, re-checking the deadline in each delete,
-  and returns only counts. Their cascades record the media and Stream cleanup
+  and returns only counts. An account whose delete fails is skipped and counted
+  (`failed`), logged as `account_purge_failed`, fails that maintenance run, and
+  is tried again every minute until it succeeds, without holding back the
+  accounts behind it. Their cascades record the media and Stream cleanup
   that `clean-media` and `clean-stream` then perform, which is why the purge runs
   before them. Replays find nothing to do.
 - The weekly pruning instance also runs `pruneModerationRecords` in each batch:
