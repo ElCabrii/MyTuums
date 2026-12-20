@@ -134,12 +134,15 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil((async () => {
-    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const windows = all.filter((client) => new URL(client.url).origin === self.location.origin);
+    const sameOrigin = (client) => new URL(client.url).origin === self.location.origin;
+    const windows = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).filter(sameOrigin);
     const inbox = windows.find((client) => new URL(client.url).pathname === "/notifications");
     if (inbox) return inbox.focus();
-    // navigate() rejects for a window this worker does not control: open a new one then.
-    const moved = windows[0] && (await windows[0].navigate("/notifications").catch(() => null));
+    // navigate() rejects for a window this worker does not control, and a worker cannot read client.controller:
+    // matchAll without includeUncontrolled lists only the controlled ones.
+    const controlled = new Set((await self.clients.matchAll({ type: "window" })).map((client) => client.id));
+    const target = windows.find((client) => controlled.has(client.id));
+    const moved = target && (await target.navigate("/notifications").catch(() => null));
     if (moved) return moved.focus();
     return self.clients.openWindow("/notifications");
   })());

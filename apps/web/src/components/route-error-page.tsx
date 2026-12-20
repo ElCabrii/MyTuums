@@ -1,6 +1,7 @@
 import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageCard } from "@/components/page-card";
+import { useDocumentHead } from "@/hooks/use-document-head";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -10,6 +11,8 @@ import { m } from "@/paraglide/messages.js";
  * offers one way out, a full reload.
  */
 export function RouteErrorPage() {
+  useDocumentHead(m.common_something_went_wrong());
+
   return (
     <div className="container mx-auto max-w-md px-4 py-16">
       <PageCard className="space-y-4 text-center">

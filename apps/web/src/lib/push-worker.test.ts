@@ -74,12 +74,17 @@ it.each([
 });
 
 type AppWindow = {
+  id?: string;
+  controlled?: boolean;
   url: string;
   focus(): Promise<void>;
   navigate?(url: string): Promise<AppWindow | null>;
 };
 
 async function clickNotification(windows: AppWindow[]) {
+  windows.forEach((client, index) => {
+    client.id = String(index);
+  });
   const opened: string[] = [];
   const handlers = new Map<string, (event: WorkerEvent) => void>();
   runInVmSandbox(serviceWorkerSource("shell", "runtime", []), {
@@ -87,7 +92,10 @@ async function clickNotification(windows: AppWindow[]) {
     self: {
       location: { origin: "https://mytuums.com" },
       clients: {
-        matchAll: () => Promise.resolve(windows),
+        matchAll: (options?: { includeUncontrolled?: boolean }) =>
+          Promise.resolve(
+            windows.filter((client) => options?.includeUncontrolled || client.controlled !== false),
+          ),
         openWindow: (url: string) => {
           opened.push(url);
           return Promise.resolve();
@@ -139,4 +147,32 @@ it("opens a new window when the open app window cannot be navigated", async () =
     },
   ]);
   expect(opened).toEqual(["/notifications"]);
+});
+
+it("navigates a controlled app window even when an uncontrolled one is listed first", async () => {
+  const navigated: string[] = [];
+  let focused = false;
+  const controlled: AppWindow = {
+    url: "https://mytuums.com/settings/account",
+    focus: () => {
+      focused = true;
+      return Promise.resolve();
+    },
+    navigate: (url) => {
+      navigated.push(url);
+      return Promise.resolve(controlled);
+    },
+  };
+  const opened = await clickNotification([
+    {
+      url: "https://mytuums.com/",
+      controlled: false,
+      focus: () => Promise.resolve(),
+      navigate: () => Promise.reject(new TypeError("uncontrolled client")),
+    },
+    controlled,
+  ]);
+  expect(navigated).toEqual(["/notifications"]);
+  expect(focused).toBe(true);
+  expect(opened).toEqual([]);
 });
