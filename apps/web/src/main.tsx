@@ -7,6 +7,7 @@ import { Provider } from "jotai";
 import { queryClient } from "@/lib/query-client";
 import { store } from "@/lib/store";
 import { promotePrintStylesheet } from "@/lib/promote-print-stylesheet";
+import { RouteErrorPage } from "@/components/route-error-page";
 import { registerServiceWorker } from "@/lib/register-service-worker";
 import { parseSearch, stringifySearch } from "@/lib/search-params";
 import { routeTree } from "./routeTree.gen";
@@ -21,7 +22,12 @@ registerServiceWorker();
 // The single router for the app, built from the Vite-generated route tree.
 // Its search codec hands every route its query values as text; see
 // lib/search-params.ts for why the router's JSON parsing cannot be kept.
-const router = createRouter({ routeTree, parseSearch, stringifySearch });
+const router = createRouter({
+  routeTree,
+  parseSearch,
+  stringifySearch,
+  defaultErrorComponent: RouteErrorPage,
+});
 
 // Registers the router's generated types (routeTree.gen.ts) with TanStack
 // Router, which is what makes typed navigation, params and search resolve
