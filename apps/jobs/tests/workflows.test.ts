@@ -474,6 +474,56 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     ]);
   }, 30_000);
 
+  it("prunes moderation records twelve months after their decision, never an open case", async () => {
+    const [reporter, subject] = [randomUUID(), randomUUID()];
+    for (const id of [reporter, subject]) {
+      await pool().query(
+        `insert into "user" (id, email, name, email_verified) values ($1, $2, 'Synthetic', true)`,
+        [id, `${id}@example.test`],
+      );
+    }
+    const old = "now() - interval '13 months'";
+    for (const [target, resolved] of [
+      ["resolved-old", old],
+      ["resolved-recent", "now() - interval '2 months'"],
+      ["unresolved-old", "null"],
+    ] as const) {
+      await pool().query(
+        `insert into report (reporter_id, target_type, target_id, reason, snapshot_text, created_at, resolved_at)
+         values ($1, 'post', $2, 'spam', 'evidence', ${old}, ${resolved})`,
+        [reporter, target],
+      );
+    }
+    const [closed, contested] = [randomUUID(), randomUUID()];
+    for (const id of [closed, contested]) {
+      await pool().query(
+        `insert into moderation_action (id, action, actor_id, target_type, target_id, details, created_at)
+         values ($1, 'post_removed', $2, 'post', $3, '{}'::jsonb, ${old})`,
+        [id, reporter, id],
+      );
+    }
+    await pool().query(
+      `insert into appeal (id, action_id, appellant_id, token_nonce, reason, status)
+       values ($1, $2, $3, $1, 'Please look again', 'open')`,
+      [randomUUID(), contested, subject],
+    );
+    const id = `prune-${Date.now()}-0`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    expect((await completed(instance)).output).toEqual({ jobId: id });
+    expect(
+      (await rows<{ target_id: string }>("select target_id from report order by target_id")).map(
+        (row) => row.target_id,
+      ),
+    ).toEqual(["resolved-recent", "unresolved-old"]);
+    expect(
+      (
+        await rows<{ id: string }>("select id from moderation_action where id = any($1)", [
+          [closed, contested],
+        ])
+      ).map((row) => row.id),
+    ).toEqual([contested]);
+  }, 30_000);
+
   it("does not expose an HTTP handler", async () => {
     const worker = await runtime!.getWorker("jobs");
     await expect(worker.fetch("https://jobs.test/")).rejects.toThrow("does not export a fetch()");

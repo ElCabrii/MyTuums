@@ -26,6 +26,7 @@ import {
   failStreamVideo,
   jobIntentInsert,
   pruneExpiredNotifications,
+  pruneModerationRecords,
   cleanupNativeAuthorizationCodes,
   purgeDeletedAccounts,
   queueDeletionReminders,
@@ -281,15 +282,20 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
         const more = await step.do(`prune-${batch}`, async () => {
           try {
             return await withDb(this.env, async (db) => {
-              const result = await pruneExpiredNotifications(db);
-              if (batch === 99 && result.hasMore) {
+              // Notifications, then the moderation records past their twelve
+              // months (docs/product.md); either one with more left keeps the
+              // loop, and then the continuation intent, going.
+              const notifications = await pruneExpiredNotifications(db);
+              const moderation = await pruneModerationRecords(db);
+              const hasMore = notifications.hasMore || moderation.hasMore;
+              if (batch === 99 && hasMore) {
                 const next = `prune-${prune[1]}-${Number(prune[2]) + 1}`;
                 await jobIntentInsert(db, { id: next, kind: "maintenance", entityId: next });
               }
-              return result.hasMore;
+              return hasMore;
             });
           } catch {
-            throw new Error("Notification pruning is temporarily unavailable.");
+            throw new Error("Pruning is temporarily unavailable.");
           }
         });
         if (!more) break;
