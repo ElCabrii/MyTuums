@@ -168,25 +168,31 @@ it("resolves a post case after its author's account is deleted", async () => {
 
 it("never lets a moderator act after losing their rank", async () => {
   const admin = await user("admin");
-  let acted = 0;
+  const ban = (staff: string, target: string) =>
+    banUser(context(), { userId: target, actorId: staff, actorRole: "staff", reason: "r" });
+  const demote = (staff: string) =>
+    setRole(context(), { userId: staff, actorId: admin, actorRole: "admin", role: "user" });
+  // In a fixed order a ranked moderator can ban and a demoted one cannot, so the racing
+  // rounds below do not depend on either side winning one of them.
+  const moderator = await user("staff");
+  await ban(moderator, await user());
+  await demote(moderator);
+  await expect(ban(moderator, await user())).rejects.toBeInstanceOf(AppError);
   for (let round = 0; round < ROUNDS; round += 1) {
     const [staff, target] = [await user("staff"), await user()];
     await overlap(
       round,
-      () => banUser(context(), { userId: target, actorId: staff, actorRole: "staff", reason: "r" }),
-      () => setRole(context(), { userId: staff, actorId: admin, actorRole: "admin", role: "user" }),
+      () => ban(staff, target),
+      () => demote(staff),
     );
-    const [bad] = await rows<{ bans: number; late: number }>(
-      `select count(*)::int as bans, count(*) filter (where ban.created_at > demotion.created_at)::int as late
+    const [bad] = await rows<{ late: number }>(
+      `select count(*) filter (where ban.created_at > demotion.created_at)::int as late
        from moderation_action ban, moderation_action demotion
        where ban.actor_id = $1 and demotion.target_id = $1 and demotion.action = 'role_changed'`,
       [staff],
     );
     expect(bad.late).toBe(0);
-    acted += bad.bans;
   }
-  expect(acted).toBeGreaterThan(0);
-  expect(acted).toBeLessThan(ROUNDS);
 });
 
 it("never lets a demoted moderator remove a post or review an appeal", async () => {
@@ -281,71 +287,87 @@ it("closes each report once when a case is resolved while the post is removed", 
 
 it("never leaves an appeal open on a decision that changed at the same moment", async () => {
   const admin = await user("admin");
-  const opened: Record<string, number> = {};
+  const by = { actorId: admin, actorRole: "admin" };
+  const cases = {
+    unban: async () => {
+      const target = await user();
+      await rows(`update "user" set banned = true where id = $1`, [target]);
+      const id = await action("user_banned", "user", target, admin);
+      return { id, target, change: () => unbanUser(context(), { userId: target, ...by }) };
+    },
+    newerBan: async () => {
+      const target = await user();
+      await rows(
+        `update "user" set banned = true, ban_expires = now() + interval '1 day' where id = $1`,
+        [target],
+      );
+      const id = await action("user_suspended", "user", target, admin);
+      return {
+        id,
+        target,
+        change: () => banUser(context(), { userId: target, ...by, reason: "r" }),
+      };
+    },
+    role: async () => {
+      const target = await user("moderator");
+      const id = await action("role_changed", "user", target, admin);
+      await rows("alter table moderation_action disable trigger user");
+      await rows(
+        `update moderation_action set details = '{"oldRole":"user","newRole":"moderator"}' where id = $1`,
+        [id],
+      );
+      await rows("alter table moderation_action enable trigger user");
+      return {
+        id,
+        target,
+        change: () => setRole(context(), { userId: target, ...by, role: "user" }),
+      };
+    },
+    restore: async () => {
+      const target = await user();
+      const postId = await post(target);
+      await rows(
+        "update post set removed_at = now(), removed_by = $2, removed_reason = 'r' where id = $1",
+        [postId, admin],
+      );
+      const id = await action("post_removed", "post", postId, admin);
+      return { id, target, change: () => restorePost(context(), { postId, ...by }) };
+    },
+  };
+  const open = async (id: string, target: string) =>
+    openAppeal(db, {
+      token: await token(id, target),
+      reason: "please look again",
+      appealToken: signer,
+    });
+  const openAppeals = (id: string) =>
+    rows("select status from appeal where action_id = $1 and status = 'open'", [id]);
+  // In a fixed order the intake works, and a changed decision cannot be appealed. That
+  // keeps the racing rounds below from passing only because no intake ever succeeds.
+  for (const [name, prepare] of Object.entries(cases)) {
+    const first = await prepare();
+    await expect(open(first.id, first.target), name).resolves.toMatchObject({ status: "open" });
+    expect(await openAppeals(first.id), name).toHaveLength(1);
+    await first.change();
+    expect(await openAppeals(first.id), name).toEqual([]);
+
+    const second = await prepare();
+    await second.change();
+    await expect(open(second.id, second.target), name).rejects.toBeInstanceOf(AppError);
+    expect(await openAppeals(second.id), name).toEqual([]);
+  }
   for (let round = 0; round < ROUNDS; round += 1) {
-    const by = { actorId: admin, actorRole: "admin" };
-    const cases = {
-      unban: async () => {
-        const target = await user();
-        await rows(`update "user" set banned = true where id = $1`, [target]);
-        const id = await action("user_banned", "user", target, admin);
-        return { id, target, change: () => unbanUser(context(), { userId: target, ...by }) };
-      },
-      newerBan: async () => {
-        const target = await user();
-        await rows(
-          `update "user" set banned = true, ban_expires = now() + interval '1 day' where id = $1`,
-          [target],
-        );
-        const id = await action("user_suspended", "user", target, admin);
-        return {
-          id,
-          target,
-          change: () => banUser(context(), { userId: target, ...by, reason: "r" }),
-        };
-      },
-      role: async () => {
-        const target = await user("moderator");
-        const id = await action("role_changed", "user", target, admin);
-        await rows("alter table moderation_action disable trigger user");
-        await rows(
-          `update moderation_action set details = '{"oldRole":"user","newRole":"moderator"}' where id = $1`,
-          [id],
-        );
-        await rows("alter table moderation_action enable trigger user");
-        return {
-          id,
-          target,
-          change: () => setRole(context(), { userId: target, ...by, role: "user" }),
-        };
-      },
-      restore: async () => {
-        const target = await user();
-        const postId = await post(target);
-        await rows(
-          "update post set removed_at = now(), removed_by = $2, removed_reason = 'r' where id = $1",
-          [postId, admin],
-        );
-        const id = await action("post_removed", "post", postId, admin);
-        return { id, target, change: () => restorePost(context(), { postId, ...by }) };
-      },
-    };
     for (const [name, prepare] of Object.entries(cases)) {
       const { id, target, change } = await prepare();
       const link = await token(id, target);
-      const [intake] = await overlap(
+      await overlap(
         round,
         () => openAppeal(db, { token: link, reason: "please look again", appealToken: signer }),
         change,
       );
-      if (intake.status === "fulfilled") opened[name] = (opened[name] ?? 0) + 1;
-      expect(
-        await rows("select status from appeal where action_id = $1 and status = 'open'", [id]),
-        name,
-      ).toEqual([]);
+      expect(await openAppeals(id), name).toEqual([]);
     }
   }
-  expect(Object.keys(opened).sort()).toEqual(["newerBan", "restore", "role", "unban"]);
 }, 60_000);
 
 it("answers cleanly when an account is deleted during any moderation write", async () => {
