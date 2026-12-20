@@ -57,11 +57,11 @@ plans 023–025 and the run-3 items under "Findings not yet planned".
 | [018](018-remove-sqlite-and-rpc-leftovers.md)                           | No SQLite-era dead code; REST body limits no longer named after RPC                                                    | P3       | S      | —                           | IN REVIEW (#519; approved)                                                                      |
 | [019](019-unverified-provider-email-never-becomes-the-account-email.md) | A Discord or Twitch sign-up never claims an email the provider has not verified                                        | P1       | S      | 006; owner approval         | BLOCKED: placeholder accounts cannot set a real email; owner must choose (see Dependency notes) |
 | [020](020-hidden-account-conditions-come-from-visibility.md)            | "Deactivated or banned" is written once, in `visibility.ts`                                                            | P3       | S      | —                           | IN REVIEW (#526; reviewed by the team lead; full suite passes)                                  |
-| [021](021-one-image-staging-function-for-both-composers.md)             | Both composers stage picked images through one function                                                                | P3       | M      | 011                         | IN REVIEW (#525, stacked on #520; approved)                                                     |
-| [022](022-remaining-two-store-and-assertion-free-suites.md)             | No API test compares a function with itself across two databases, and none only prints                                 | P2       | M      | 017                         | IN PROGRESS                                                                                     |
-| [023](023-web-flows-recover-from-failures.md)                           | Seven web flows no longer strand the person, lose input, or keep the previous person's state                           | P2       | M      | 012                         | IN PROGRESS                                                                                     |
-| [024](024-video-and-media-jobs-fail-safe.md)                            | A short outage no longer fails a video; the upload cap bounds stored video; media cleanup refuses to delete everything | P1       | S      | —                           | IN PROGRESS                                                                                     |
-| [025](025-deploys-keep-a-write-freeze.md)                               | A routine deploy cannot lift a write freeze                                                                            | P1       | S–M    | owner approval              | IN PROGRESS                                                                                     |
+| [021](021-one-image-staging-function-for-both-composers.md)             | Both composers stage picked images through one function                                                                | P3       | M      | 011                         | IN REVIEW (#525, stacked on #520; now also makes 20 navigation links real links)                |
+| [022](022-remaining-two-store-and-assertion-free-suites.md)             | No API test compares a function with itself across two databases, and none only prints                                 | P2       | M      | 017                         | IN REVIEW (#527, stacked on #524; approved)                                                     |
+| [023](023-web-flows-recover-from-failures.md)                           | Seven web flows no longer strand the person, lose input, or keep the previous person's state                           | P2       | M      | 012                         | IN REVIEW (#528, stacked on #523; reviewed by the team lead)                                    |
+| [024](024-video-and-media-jobs-fail-safe.md)                            | A short outage no longer fails a video; the upload cap bounds stored video; media cleanup refuses to delete everything | P1       | S      | —                           | IN REVIEW (#530; cap rule and cleanup threshold need owner approval)                            |
+| [025](025-deploys-keep-a-write-freeze.md)                               | A routine deploy cannot lift a write freeze                                                                            | P1       | S–M    | owner approval              | IN REVIEW (#529; approved after fixes; needs owner approval; unproven until a real deploy)      |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -94,6 +94,10 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
   weak-suite rewrite and parallel test files (below, unplanned) come after 017.
 - 014 and 016 need the security review required for login and outbound-fetch changes.
 - 021 touches the composer half of `message-thread.tsx` and is stacked on 011.
+- Suggested merge order into the release branch (stacked ones after their base):
+  #514 → #516; #513; #512 (needs the `api-breaking` label); #515; #517; #518 →
+  #524 → #527; #519; #520 → #525; #521; #522; #523 → #528; #526; #529; #530;
+  #511 (these plans) at any point.
 - Merging: the open pull requests conflict with each other only in `TRD.md`, where several add one entry at the top of the Decisions log; keep both entries.
 - `user.banned` is nullable, which is why two spellings of "not banned" exist (see 020). Making it NOT NULL needs a migration and the owner's approval; not planned.
 - 010 waits for three owner answers recorded in the plan. Its version number is
@@ -119,6 +123,13 @@ Vetted against the code at `132fd0b` in run 2.
 - **Stale "as D1" and "twin of" comments** across `packages/api/src`
   (tech-debt, S). A sweep touches many files; do it last so it conflicts with
   nothing.
+- **Two navigation links still announced as buttons** (accessibility, S): the
+  two `Button nativeButton={false} render={<Link …/>}` sites in
+  `apps/web/src/components/moderation/case-dialog.tsx`; #525 converted the
+  other 21 but #512 owns that file. Do with the sweep below.
+- **Two web tests time out under machine load** (tests, S, investigate):
+  `profile-edit-dialog.test.tsx` and `settings.account.test.tsx` hit their
+  5-second timeout when several suites run at once and pass alone.
 - **Dead code and stale comments, one sweep, last** (tech-debt, S–M; touches
   many files, so it waits until the open pull requests are merged).
   `stampTierBadge` in `badge-stamping.ts` (no production caller);
