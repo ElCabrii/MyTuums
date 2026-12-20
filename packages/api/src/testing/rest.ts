@@ -11,6 +11,7 @@ import { createLinkFetchTransport } from "../link-card-node.js";
 import { createRateLimiter } from "../rate-limit.js";
 import { createRestApp } from "../rest/server.js";
 import type { ApiServices, Context } from "../context.js";
+import type { RestBindings } from "../rest/middleware.js";
 
 const app = createRestApp();
 const linkTransport = createLinkFetchTransport();
@@ -22,6 +23,8 @@ export function restRequest(
   init: RequestInit = {},
   testUser?: TestUser,
   services: Partial<ApiServices> = {},
+  /** A seam for the one binding a test must interpose on, e.g. to race the exchange. */
+  createNativeSessionOverride?: RestBindings["createNativeSession"],
 ): Promise<Response> {
   const headers = new Headers(init.headers);
   if (testUser) headers.set("cookie", `better-auth.session_token=${testUser.sessionCookie}`);
@@ -44,7 +47,8 @@ export function restRequest(
         ...services,
       },
       getSession,
-      createNativeSession: (input) => createNativeSession(auth, input),
+      createNativeSession:
+        createNativeSessionOverride ?? ((input) => createNativeSession(auth, input)),
       observe: () => {
         /* Unexpected 500s surface as status codes in these suites. */
       },

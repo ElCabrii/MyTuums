@@ -9,6 +9,8 @@ import {
   NATIVE_SESSION_SECONDS,
   NATIVE_SESSIONS_PER_USER,
 } from "@my-tuums/auth/native";
+import { createNativeSession } from "@my-tuums/auth";
+import { requestAccountDeletion } from "../account-deletion.js";
 import { cleanupNativeAuthorizationCodes, codeChallengeOf } from "../native-auth.js";
 import { createRateLimiter, RATE_LIMITS } from "../rate-limit.js";
 import {
@@ -32,7 +34,14 @@ import { auth, closeDb, db } from "../testing/runtime.js";
  * apps/server/src/worker-request-handler.test.ts.
  */
 
-beforeEach(truncateAll);
+// The seam between the exchange's account check and the session insert: a test
+// sets `beforeSessionInsert` to land a deletion request in that gap.
+let beforeSessionInsert: (() => Promise<void>) | undefined;
+
+beforeEach(async () => {
+  beforeSessionInsert = undefined;
+  await truncateAll();
+});
 afterAll(async () => {
   await truncateAll();
   await closeDb();
@@ -86,6 +95,10 @@ function exchange(
     jsonRequest("POST", { code_verifier: VERIFIER, redirect_uri: REDIRECT, ...body }),
     undefined,
     services,
+    async (input) => {
+      await beforeSessionInsert?.();
+      return createNativeSession(auth, input);
+    },
   );
 }
 
@@ -289,6 +302,18 @@ describe("native sign-in handshake", () => {
     expect((await exchange({ code })).status).toBe(403);
     expect(await db.select().from(session).where(eq(session.userId, account.id))).toHaveLength(0);
   });
+
+  it("an exchange that races a deletion request leaves no login", async () => {
+    const account = await createTestUser();
+    const code = await authorize(account);
+    beforeSessionInsert = async () => {
+      await requestAccountDeletion(db, { userId: account.id, fallbackLocale: "en" });
+    };
+    const response = await exchange({ code });
+    expect(response.status).toBe(400);
+    expect(await response.text()).not.toContain("token");
+    expect(await db.select().from(session).where(eq(session.userId, account.id))).toHaveLength(0);
+  });
 });
 
 describe("approving an app needs a recent login", () => {
@@ -444,6 +469,16 @@ describe("new native login email", () => {
   it("is not sent when the exchange fails", async () => {
     const code = await authorize(await createTestUser());
     expect((await exchange({ code, code_verifier: "w".repeat(50) })).status).toBe(400);
+    expect(sent()).not.toHaveBeenCalled();
+  });
+
+  it("is not sent when a deletion request raced the exchange", async () => {
+    const account = await createTestUser();
+    const code = await authorize(account);
+    beforeSessionInsert = async () => {
+      await requestAccountDeletion(db, { userId: account.id, fallbackLocale: "en" });
+    };
+    expect((await exchange({ code })).status).toBe(400);
     expect(sent()).not.toHaveBeenCalled();
   });
 

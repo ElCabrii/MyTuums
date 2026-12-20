@@ -54,6 +54,12 @@ Errors reuse the existing codes: `BAD_REQUEST` (unknown, used, expired or
 mismatched code, all with one message), `FORBIDDEN` (the account is banned),
 `TOO_MANY_REQUESTS`. The error-code enum is closed and has no native-only value.
 
+The exchange checks the account twice: a deactivated account (deletion pending) is
+refused before the login is created, and once it exists the check repeats, so a
+deletion request that committed in between removes the new login and gets the same
+`BAD_REQUEST`, with no token and no new-login email. A ban in that gap is refused by
+the `session_refuse_banned` database trigger.
+
 ### The authorization code
 
 256 random bits, shown once in the redirect, stored only as a hash. It lives 60

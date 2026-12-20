@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNotNull, notInArray, sql } from "drizzle-orm";
 import { nativeSignInEmail } from "@my-tuums/auth";
 import {
   NATIVE_AUTHORIZE_FRESH_SECONDS,
@@ -11,6 +11,7 @@ import type { PgDatabase } from "@my-tuums/db";
 import { nativeAuthorizationCode, session, user } from "@my-tuums/db/schema";
 import type { EmailSender } from "./context.js";
 import { AppError } from "./errors.js";
+import { deactivated } from "./visibility.js";
 
 /**
  * The server half of the native-app sign-in (docs/native-auth.md): a signed-in
@@ -166,6 +167,33 @@ export async function notifyNativeSignIn(
   } catch {
     console.error({ event: "native_sign_in_email_failed", requestId });
   }
+}
+
+/**
+ * The exchange's second account check, run once the session row exists. The
+ * first check and Better Auth's insert are separate steps, so a deletion request
+ * that committed between them has already deleted every login but this one.
+ * Once the row is committed, a later request deletes it with the rest. A ban
+ * needs no twin: the `session_refuse_banned` trigger refuses the insert itself.
+ * Removes the account's native logins and refuses the exchange like any invalid code.
+ */
+export async function revokeIfAccountClosed(db: PgDatabase, userId: string): Promise<void> {
+  const revoked = await db
+    .delete(session)
+    .where(
+      and(
+        eq(session.userId, userId),
+        isNotNull(session.clientPlatform),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(user)
+            .where(and(eq(user.id, userId), deactivated)),
+        ),
+      ),
+    )
+    .returning({ id: session.id });
+  if (revoked.length > 0) throw new AppError("BAD_REQUEST", { message: INVALID_CODE });
 }
 
 /** Ends the account's oldest native logins beyond the newest ten; browser sessions are untouched. */
