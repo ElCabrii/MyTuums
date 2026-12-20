@@ -1086,7 +1086,7 @@
   "moderation_report_title_message": "Report this message",
   "moderation_case_target_message": "a reported private message",
   "moderation_case_message_gone": "The message was deleted along with its sender's account; the report's evidence stands below.",
-  "moderation_case_target_gone": "This post or account no longer exists. The reports below are what remains; close the case to finish it.",
+  "moderation_case_target_gone": "This post or account no longer exists. The reports below are what remains.",
   "moderation_case_context_title": "The exchange as reported",
   "moderation_case_deleted_badge": "Deleted",
   "moderation_queue_target_message": "Message",

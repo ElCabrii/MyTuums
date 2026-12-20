@@ -209,7 +209,7 @@ function CaseBody({ detail }: { detail: ModerationCaseDetail }) {
       {detail.target.kind === "unavailable" && (
         <Alert>
           <AlertCircle />
-          <AlertTitle>{m.moderation_case_target_gone()}</AlertTitle>
+          <AlertDescription>{m.moderation_case_target_gone()}</AlertDescription>
         </Alert>
       )}
 
@@ -836,6 +836,10 @@ function ActionsSection({ detail }: { detail: ModerationCaseDetail }) {
   const targetUser = detail.target.kind === "user" ? detail.target : null;
   const targetMessage = detail.target.kind === "message" ? detail.target : null;
   const hasOpenReports = detail.reports.some(isOpenReport);
+
+  // A gone target has no target actions, so once its reports are closed the
+  // card would be an empty shell.
+  if (detail.target.kind === "unavailable" && !hasOpenReports) return null;
 
   return (
     <Card size="sm">
