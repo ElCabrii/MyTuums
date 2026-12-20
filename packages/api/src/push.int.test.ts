@@ -87,6 +87,14 @@ it("only queues future notifications, and rolls back delivery with its cause", a
     }),
   ).rejects.toThrow();
   expect(await db.select().from(pushDelivery)).toHaveLength(0);
+  // A caller's own failure after a successful insert rolls the delivery back too.
+  await expect(
+    db.transaction(async (tx) => {
+      await notificationInsert(tx, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
+      throw new Error("cause failed");
+    }),
+  ).rejects.toThrow("cause failed");
+  expect(await db.select().from(pushDelivery)).toHaveLength(0);
   await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
   expect(await db.select().from(pushDelivery)).toHaveLength(1);
   await subscribeFor(viewer, "https://web.push.apple.com/test");

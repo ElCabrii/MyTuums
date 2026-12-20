@@ -285,6 +285,12 @@ describe("post video resources, from the Postgres twin", () => {
   it("builds a bounded preview index and refuses odd or past-duration preview times", async () => {
     const item = await published();
     const { prefix } = item;
+    // Six seconds, so `preview-6` sits exactly AT the duration: the boundary
+    // is `>=`, and a `>` would serve it.
+    await db
+      .update(video)
+      .set(videoPlaybackColumns({ width: 640, height: 360, duration: 6, captionLanguage: "en" }))
+      .where(eq(video.id, item.id));
     const previews = await resolveVideoMedia(
       db,
       tokenStream(),
@@ -296,6 +302,9 @@ describe("post video resources, from the Postgres twin", () => {
       expect(previews.body).toContain("/media/videos/");
       expect(previews.body.split("-->").length).toBe(4);
     }
+    expect(
+      await resolveVideoMedia(db, tokenStream(), `${prefix}preview-4.jpg`, item.author.id),
+    ).toBeTruthy();
     expect(
       await resolveVideoMedia(db, tokenStream(), `${prefix}preview-6.jpg`, item.author.id),
     ).toBeNull();

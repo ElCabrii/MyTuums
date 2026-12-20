@@ -73,6 +73,9 @@ describe("D1 follow lifecycle", () => {
     const requester = await createTestUser();
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, target.id));
     await followUser(requester.context.db, requester.id, target.id);
+    expect(
+      await db.select().from(notification).where(eq(notification.type, "follow_request")),
+    ).toHaveLength(1);
     const accept = () =>
       acceptRequestAndReport(target.context.db, { requesterId: requester.id, targetId: target.id });
     const undo = await failWrites("insert on follow");

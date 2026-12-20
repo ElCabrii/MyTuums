@@ -336,6 +336,7 @@ describe("post.linkCard", () => {
 
     const [row] = await db.select().from(linkCard).where(eq(linkCard.url, pageUrl));
     expect(row?.title).toBeNull();
+    expect(row?.domain).toBeNull();
   });
 
   it("keeps serving the stale card when a revalidation fetch fails — the row keeps its card too", async () => {
@@ -457,9 +458,13 @@ describe("post.linkCard", () => {
 
     it("still caches a refused address and a dead target for the whole window", async () => {
       const user = await createTestUser();
+      let refusedFetches = 0;
       const refused: LinkFetchTransport = {
         lookup: () => Promise.resolve(["10.0.0.8"]),
-        fetch: () => Promise.reject(new Error("must not be reached")),
+        fetch: () => {
+          refusedFetches += 1;
+          return Promise.reject(new Error("must not be reached"));
+        },
       };
       const dead = scriptedTransport({ html: undefined });
       for (const [path, transport] of [
@@ -470,6 +475,9 @@ describe("post.linkCard", () => {
         expect(await resolveLinkCard(contextWithTransport(user, transport), target)).toBeNull();
         expect(staleIn(await rowFor(target))).toBeGreaterThan(LINK_CARD_REFRESH_MS - 10_000);
       }
+      // The address guard refused it: nothing was ever dialled, which a network
+      // failure would not show.
+      expect(refusedFetches).toBe(0);
     });
 
     it("leaves a card purged while the service was down purged", async () => {

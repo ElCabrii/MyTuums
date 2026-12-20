@@ -197,15 +197,17 @@ describe("replaceProfileMedia", () => {
       .set({ image: "https://lh3.googleusercontent.com/a/abc", imageOriginal: null })
       .where(eq(user.id, alice.id));
     const remove = vi.spyOn(testStorage, "remove");
-
-    const result = await replaceProfileMedia(alice.context.db, testStorage, alice.id, {
-      ...replaceInput("avatar"),
-    });
-
+    let result: Awaited<ReturnType<typeof replaceProfileMedia>>;
+    try {
+      result = await replaceProfileMedia(alice.context.db, testStorage, alice.id, {
+        ...replaceInput("avatar"),
+      });
+      // No object was ever deleted for the provider URL.
+      expect(remove).not.toHaveBeenCalled();
+    } finally {
+      remove.mockRestore();
+    }
     expect(testStorageObjects.has(result.url.replace("/media/", ""))).toBe(true);
-    // No object was ever deleted for the provider URL.
-    expect(remove).not.toHaveBeenCalled();
-    remove.mockRestore();
     const fresh = [...testStorageObjects.keys()].filter((key) =>
       key.startsWith(`avatars/${alice.id}/`),
     );
@@ -232,12 +234,15 @@ describe("removeProfileMedia", () => {
     const alice = await createTestUser();
     const remove = vi.spyOn(testStorage, "remove");
 
-    const result = await removeProfileMedia(alice.context.db, testStorage, alice.id, "banner");
+    try {
+      const result = await removeProfileMedia(alice.context.db, testStorage, alice.id, "banner");
 
-    expect(result).toEqual({ kind: "banner", url: null });
-    expect(testStorageObjects.size).toBe(0);
-    expect(remove).not.toHaveBeenCalled();
-    remove.mockRestore();
+      expect(result).toEqual({ kind: "banner", url: null });
+      expect(testStorageObjects.size).toBe(0);
+      expect(remove).not.toHaveBeenCalled();
+    } finally {
+      remove.mockRestore();
+    }
   });
 
   it("clears a provider URL's columns but never tries to delete the remote object", async () => {
@@ -248,13 +253,16 @@ describe("removeProfileMedia", () => {
       .where(eq(user.id, alice.id));
     const remove = vi.spyOn(testStorage, "remove");
 
-    await removeProfileMedia(alice.context.db, testStorage, alice.id, "avatar");
+    try {
+      await removeProfileMedia(alice.context.db, testStorage, alice.id, "avatar");
 
-    const stored = await storedImage(alice);
-    expect(stored.image).toBeNull();
-    expect(testStorageObjects.size).toBe(0);
-    expect(remove).not.toHaveBeenCalled();
-    remove.mockRestore();
+      const stored = await storedImage(alice);
+      expect(stored.image).toBeNull();
+      expect(testStorageObjects.size).toBe(0);
+      expect(remove).not.toHaveBeenCalled();
+    } finally {
+      remove.mockRestore();
+    }
   });
 });
 
