@@ -64,6 +64,33 @@ describe("DeleteAccountSection", () => {
     expect(assign).toHaveBeenCalledWith("/login");
   });
 
+  it("keeps the dialog open while the request runs, so its outcome is shown", async () => {
+    let accept!: () => void;
+    rest.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          accept = () =>
+            resolve({
+              requestedAt: "2027-01-01T10:00:00.000Z",
+              scheduledFor: "2027-01-31T10:00:00.000Z",
+            });
+        }),
+    );
+    await renderWithProviders(<DeleteAccountSection />, { signedInAs: true });
+    const user = await openDialog();
+    const handle = screen.getByText(/@\w+/).textContent?.match(/@\w+/)?.[0] ?? "";
+    await user.type(screen.getByRole("textbox"), handle);
+    await user.click(screen.getByRole("button", { name: m.settings_delete_submit() }));
+    await waitFor(() => expect(rest).toHaveBeenCalled());
+
+    expect(screen.getByRole("button", { name: m.settings_delete_keep() })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+
+    act(() => accept());
+    expect(await screen.findByText(m.settings_delete_done_title())).toBeInTheDocument();
+  });
+
   it("asks an old login to sign in again, and sends nothing", async () => {
     const stale = new Date(Date.now() - 11 * 60 * 1000);
     const { router } = await renderWithProviders(<DeleteAccountSection />, {
