@@ -23,8 +23,16 @@ import {
   appealReviewFamily,
   banUserAtom,
   blockedUsersAtom,
+  caseBanReasonAtom,
+  caseDialogAtom,
+  caseRemoveReasonAtom,
+  clearModerationFamilies,
   reportAtom,
   resolveAtom,
+  roleSelectAtom,
+  setRoleDialogAtom,
+  setTeamSearchAtom,
+  teamSearchInputAtom,
   unblockAtom,
 } from "@/atoms/moderation";
 // `onSuccess` reaches the app's ONE store's client (via `get(queryClientAtom)`
@@ -249,5 +257,25 @@ describe("moderation action cache sweeps", () => {
     );
 
     mutationUnsub();
+  });
+});
+
+describe("clearModerationFamilies", () => {
+  it("closes the open dialogs and empties the drafts and team search, so the next staff member starts clean", () => {
+    singletonStore.set(caseDialogAtom, { targetType: "post", targetId: "post-1" });
+    singletonStore.set(setRoleDialogAtom, { userId: "u1", handle: "kim", currentRole: "user" });
+    singletonStore.set(caseRemoveReasonAtom, "half-typed reason");
+    singletonStore.set(caseBanReasonAtom, "another draft");
+    singletonStore.set(roleSelectAtom, "moderator");
+    singletonStore.set(setTeamSearchAtom, "kim");
+
+    clearModerationFamilies();
+
+    expect(singletonStore.get(caseDialogAtom)).toBeNull();
+    expect(singletonStore.get(setRoleDialogAtom)).toBeNull();
+    expect(singletonStore.get(caseRemoveReasonAtom)).toBe("");
+    expect(singletonStore.get(caseBanReasonAtom)).toBe("");
+    expect(singletonStore.get(roleSelectAtom)).toBe("");
+    expect(singletonStore.get(teamSearchInputAtom)).toBe("");
   });
 });
