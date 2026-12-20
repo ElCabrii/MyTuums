@@ -113,6 +113,29 @@ it("retains recipient order while a temporary refusal backs off", async () => {
   }
 });
 
+it("keeps retrying a notice that failed six times, and retires one at twelve", async () => {
+  const { args } = await removal();
+  await removePostEffect(anonContext, args);
+  const delivered: OutgoingEmail[] = [];
+  const context = {
+    ...anonContext,
+    emailSender: {
+      send(email: OutgoingEmail) {
+        delivered.push(email);
+        return Promise.resolve();
+      },
+    },
+  };
+  await anonContext.db.update(moderationEmail).set({ attempts: 6, nextAttemptAt: new Date(0) });
+  expect(await cleanupModerationEmails(anonContext.db)).toEqual({ removed: 0, failed: 0 });
+  expect(await deliverModerationEmails(context)).toEqual({ sent: 1, retry: 0, failed: 0 });
+  expect(await anonContext.db.select().from(moderationEmail)).toEqual([]);
+
+  await removePostEffect(anonContext, { ...args, postId: (await removal()).target.id });
+  await anonContext.db.update(moderationEmail).set({ attempts: 12 });
+  expect(await cleanupModerationEmails(anonContext.db)).toEqual({ removed: 0, failed: 1 });
+});
+
 it("fences a late sender after an expired lease is recovered", async () => {
   const { args } = await removal();
   await removePostEffect(anonContext, args);
