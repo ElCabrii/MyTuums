@@ -1,6 +1,6 @@
 import {
   parseMediaVariantKey,
-  RPC_MAX_BODY_BYTES,
+  LARGE_BODY_MAX_BYTES,
   SERVED_AUDIO_TYPES,
 } from "@my-tuums/api/constants";
 import { isAllowedImageType, isSafeObjectKey } from "@my-tuums/api/image";
@@ -41,7 +41,8 @@ async function imageBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Arra
       const chunk = await reader.read();
       if (chunk.done) break;
       length += chunk.value.byteLength;
-      if (length > RPC_MAX_BODY_BYTES) throw new Error("Transformed image exceeds the size limit.");
+      if (length > LARGE_BODY_MAX_BYTES)
+        throw new Error("Transformed image exceeds the size limit.");
       chunks.push(chunk.value);
     }
   } finally {
@@ -128,7 +129,7 @@ export function createWorkerMediaResolver(deps: MediaDependencies) {
       !contentType ||
       !isAllowedImageType(contentType) ||
       contentType === "image/gif" ||
-      base.size > RPC_MAX_BODY_BYTES ||
+      base.size > LARGE_BODY_MAX_BYTES ||
       generating
     )
       return base;

@@ -1,4 +1,4 @@
-import { RPC_MAX_BODY_BYTES } from "./constants.js";
+import { LARGE_BODY_MAX_BYTES } from "./constants.js";
 import type { ObjectStorageMaintenance } from "./object-storage.js";
 
 // Only the R2 operations consumed here belong in the binding contract. In
@@ -52,7 +52,7 @@ export function createR2Storage(bucket: R2StorageBinding): R2Storage {
       // This buffered API exists for image transforms. Source uploads already
       // obey the smaller slot limits; unexpected large objects must not exhaust
       // Worker memory. HTTP delivery will use the bucket's streaming body.
-      if (object.size > RPC_MAX_BODY_BYTES) {
+      if (object.size > LARGE_BODY_MAX_BYTES) {
         await object.body.cancel();
         throw new Error("Stored image exceeds the processing size limit.");
       }

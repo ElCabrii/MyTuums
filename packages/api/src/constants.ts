@@ -93,7 +93,7 @@ export const MESSAGE_BODY_MAX_LENGTH = 2000;
  * carries up to four images under the same per-file and batch budgets, or one
  * voice note, or one Stream video. One message holds at most one media GROUP
  * — images, or a voice note, or a video — so the largest legitimate RPC body
- * stays inside `RPC_MAX_BODY_BYTES`'s derivation below.
+ * stays inside `LARGE_BODY_MAX_BYTES`'s derivation below.
  */
 export const MESSAGE_IMAGE_MAX_COUNT = POST_ATTACHMENT_MAX_COUNT;
 export const MESSAGE_IMAGE_MAX_BYTES = POST_ATTACHMENT_MAX_BYTES;
@@ -632,7 +632,7 @@ export const GAME_PLATFORMS_MAX = 10;
  * bodies carry no Content-Length and are bounded at this ceiling by oRPC's
  * BodyLimitPlugin (wired in `apps/server/src/index.ts`).
  */
-export const RPC_MAX_BODY_BYTES =
+export const LARGE_BODY_MAX_BYTES =
   Math.max(
     POST_ATTACHMENT_MAX_TOTAL_BYTES,
     // One message carries at most one media group: the image batch, or one
@@ -648,7 +648,7 @@ export const RPC_MAX_BODY_BYTES =
  * require a session for large or lengthless bodies and share one upload slot.
  * The signed-out appeal requires a declared length and uses this small cap.
  */
-export const RPC_SMALL_BODY_BYTES = 16 * 1024;
+export const SMALL_BODY_MAX_BYTES = 16 * 1024;
 
 /**
  * The URL prefix under which uploaded images are served, and the marker that
