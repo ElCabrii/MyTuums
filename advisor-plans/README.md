@@ -8,7 +8,7 @@ conditions, and update your row when done.
 | Run | Date       | Audited commit                            | Effort   | Focus                         | Plans   |
 | --- | ---------- | ----------------------------------------- | -------- | ----------------------------- | ------- |
 | 1   | 2026-12-14 | `03e9f63` (release 0.9.0)                 | standard | less code and less complexity | 001–005 |
-| 2   | 2026-12-20 | `132fd0b` (`origin/main`, release 0.10.2) | standard | all categories                | 006–019 |
+| 2   | 2026-12-20 | `132fd0b` (`origin/main`, release 0.10.2) | standard | all categories                | 006–021 |
 
 Run 2 started non-interactive: nobody was available to choose findings, so the
 skill's default applied and plans 006–010 were written for the top five
@@ -38,18 +38,20 @@ would have blocked every later production deploy, was removed in PR #475.
 | [005](005-retire-the-rpc-bridge.md)                                     | Retire the `/rpc` bridge and the oRPC layer (two PRs)                                   | P3       | L      | 004                         | DONE                                                                                            |
 | [006](006-discord-not-a-trusted-linking-provider.md)                    | A Discord sign-in links to an existing account only when its email is verified          | P1       | S      | —                           | IN REVIEW (#513; approved by reviewer and security review)                                      |
 | [007](007-moderation-case-opens-when-target-is-gone.md)                 | A moderator can open and close a case whose post or account no longer exists            | P1       | M      | —                           | IN REVIEW (#512; approved; needs owner's `api-breaking` label)                                  |
-| [008](008-account-purge-survives-one-failing-account.md)                | One account that cannot be purged no longer blocks every later account purge            | P1       | S      | —                           | IN REVIEW (#514; approved)                                                                      |
-| [009](009-delete-duplicate-and-self-comparing-postgres-suites.md)       | Drop a duplicate test file and three suites that compare a function with itself         | P2       | S      | —                           | IN PROGRESS                                                                                     |
-| [010](010-app-version-and-release-notes-follow-the-release.md)          | The app shows its real version, with release notes; a release cannot ship without both  | P2       | S      | owner decisions in the plan | TODO                                                                                            |
-| [011](011-thread-marks-read-on-return-to-tab.md)                        | An open thread marks its newest message read when the tab becomes visible again         | P2       | S      | —                           | TODO                                                                                            |
-| [012](012-web-dead-code-and-small-fixes.md)                             | No dead web exports; a notification click reuses an open window; translated error page  | P3       | S      | —                           | TODO                                                                                            |
-| [013](013-deletion-emails-survive-an-email-outage.md)                   | Deletion confirmation and reminder emails survive a day-long email outage               | P2       | S      | 008                         | IN PROGRESS                                                                                     |
-| [014](014-native-sign-in-cannot-outrun-a-deletion-or-ban.md)            | A native sign-in that races a deletion or ban leaves no live login                      | P2       | S      | —                           | IN PROGRESS                                                                                     |
-| [015](015-docs-say-what-the-code-does.md)                               | The documents no longer state six things the code contradicts                           | P3       | S      | —                           | TODO                                                                                            |
-| [016](016-small-api-hardening.md)                                       | Address guard refuses every embedded-IPv4 form; post moderation types a missing author  | P3       | S      | —                           | TODO                                                                                            |
-| [017](017-one-database-suite-per-subject-named-int.md)                  | Database tests are named `*.int.test.ts`, one file per subject; `DB_TESTS` list deleted | P2       | M      | 009                         | TODO                                                                                            |
-| [018](018-remove-sqlite-and-rpc-leftovers.md)                           | No SQLite-era dead code; REST body limits no longer named after RPC                     | P3       | S      | —                           | TODO                                                                                            |
+| [008](008-account-purge-survives-one-failing-account.md)                | One account that cannot be purged no longer blocks every later account purge            | P1       | S      | —                           | IN REVIEW (#514; approved; CI green)                                                            |
+| [009](009-delete-duplicate-and-self-comparing-postgres-suites.md)       | Drop a duplicate test file and three suites that compare a function with itself         | P2       | S      | —                           | IN REVIEW (#518; approved)                                                                      |
+| [010](010-app-version-and-release-notes-follow-the-release.md)          | The app shows its real version, with release notes; a release cannot ship without both  | P2       | S      | owner decisions in the plan | IN REVIEW (#522; default owner decisions need approval)                                         |
+| [011](011-thread-marks-read-on-return-to-tab.md)                        | An open thread marks its newest message read when the tab becomes visible again         | P2       | S      | —                           | IN REVIEW (#520; approved; verified in a browser)                                               |
+| [012](012-web-dead-code-and-small-fixes.md)                             | No dead web exports; a notification click reuses an open window; translated error page  | P3       | S      | —                           | IN PROGRESS                                                                                     |
+| [013](013-deletion-emails-survive-an-email-outage.md)                   | Deletion confirmation and reminder emails survive a day-long email outage               | P2       | S      | 008                         | IN REVIEW (#516, stacked on #514; widened to the outbox retry window)                           |
+| [014](014-native-sign-in-cannot-outrun-a-deletion-or-ban.md)            | A native sign-in that races a deletion or ban leaves no live login                      | P2       | S      | —                           | IN REVIEW (#515; approved after security fixes)                                                 |
+| [015](015-docs-say-what-the-code-does.md)                               | The documents no longer state six things the code contradicts                           | P3       | S      | —                           | IN REVIEW (#521)                                                                                |
+| [016](016-small-api-hardening.md)                                       | Address guard refuses every embedded-IPv4 form; post moderation types a missing author  | P3       | S      | —                           | IN REVIEW (#517; approved by security review; IPv6 is now an allow-list)                        |
+| [017](017-one-database-suite-per-subject-named-int.md)                  | Database tests are named `*.int.test.ts`, one file per subject; `DB_TESTS` list deleted | P2       | M      | 009                         | IN PROGRESS (stacked on #518)                                                                   |
+| [018](018-remove-sqlite-and-rpc-leftovers.md)                           | No SQLite-era dead code; REST body limits no longer named after RPC                     | P3       | S      | —                           | IN REVIEW (#519; approved)                                                                      |
 | [019](019-unverified-provider-email-never-becomes-the-account-email.md) | A Discord or Twitch sign-up never claims an email the provider has not verified         | P1       | S      | 006; owner approval         | BLOCKED: placeholder accounts cannot set a real email; owner must choose (see Dependency notes) |
+| [020](020-hidden-account-conditions-come-from-visibility.md)            | "Deactivated or banned" is written once, in `visibility.ts`                             | P3       | S      | —                           | TODO                                                                                            |
+| [021](021-one-image-staging-function-for-both-composers.md)             | Both composers stage picked images through one function                                 | P3       | M      | 011                         | TODO                                                                                            |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -81,7 +83,9 @@ Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJE
 - 017 edits the same config file as 009 and is stacked on its branch. The
   weak-suite rewrite and parallel test files (below, unplanned) come after 017.
 - 014 and 016 need the security review required for login and outbound-fetch changes.
-- 011 and a later composer clean-up both touch `message-thread.tsx`: 011 first.
+- 021 touches the composer half of `message-thread.tsx` and is stacked on 011.
+- Merging: the open pull requests conflict with each other only in `TRD.md`, where several add one entry at the top of the Decisions log; keep both entries.
+- `user.banned` is nullable, which is why two spellings of "not banned" exist (see 020). Making it NOT NULL needs a migration and the owner's approval; not planned.
 - 010 waits for three owner answers recorded in the plan. Its version number is
   the number of the release branch it lands in, so do it last in a release.
 
@@ -102,14 +106,6 @@ Vetted against the code at `132fd0b` in run 2.
 - **Run the API Postgres suite's files in parallel** (dx, M, MED risk; after
   the item above). `fileParallelism: false` (`packages/api/vitest.config.ts`)
   although every file already gets its own database. Needs a measured plan.
-- **"Hidden account" is restated in raw SQL** (tech-debt, M, MED risk).
-  `packages/api/src/visibility.ts` owns `bannedOf`/`deactivatedOf`, but
-  `message-shared.ts:28,95`, `messages.ts:206`, `message-groups.ts:46,132`,
-  `transactions.ts:90,146` and `push-delivery.ts:92` write the same conditions
-  by hand. Waits for 013, 014 and 016 to land (same package, moving target).
-- **Composer media selection is written twice** (tech-debt, M).
-  `apps/web/src/components/composer-form.tsx:200-287` and
-  `message-thread.tsx:696-761`. Waits for 011 (same file).
 - **Stale "as D1" and "twin of" comments** across `packages/api/src`
   (tech-debt, S). A sweep touches many files; do it last so it conflicts with
   nothing.
