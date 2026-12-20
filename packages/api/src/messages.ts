@@ -203,7 +203,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
               select 1 from "user" where "user".id = ${senderId} and not ${bannedOf(user)}
             ) as sender_eligible,
             exists (select 1 from "user" where "user".id = ${recipientId}
-              and "user".deletion_requested_at is null) as recipient_exists,
+              and not ${deactivated}) as recipient_exists,
             ${blockedBetween(senderId, recipientId)} as blocked,
             (select id from conversation
               where user_a_id = ${userAId} and user_b_id = ${userBId}) as conversation_id`);

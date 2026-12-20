@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
+import { deactivated } from "./visibility.js";
 
 /** The transaction handle `PgDatabase.transaction` hands its callback. */
 export type PgTx = Parameters<Parameters<PgDatabase["transaction"]>[0]>[0];
@@ -87,7 +88,7 @@ export async function lockUsers(
     is_private: boolean | null;
     deactivated: boolean;
   }>(sql`
-    select id, is_private, deletion_requested_at is not null as deactivated from "user"
+    select id, is_private, ${deactivated} as deactivated from "user"
     where id = any(${sql.param(ordered)})
     order by id
     for no key update`);
@@ -143,7 +144,7 @@ export async function lockUserState(
     ban_expires: Date | string | null;
     deactivated: boolean;
   }>(sql`
-    select id, is_private, role, banned, ban_expires, deletion_requested_at is not null as deactivated
+    select id, is_private, role, banned, ban_expires, ${deactivated} as deactivated
     from "user"
     where id = any(${sql.param(ordered)})
     order by id

@@ -4,6 +4,7 @@ import type { PgDatabase } from "@my-tuums/db";
 import { conversation, conversationParticipant } from "@my-tuums/db/schema";
 import { GROUP_MEMBER_LIMIT } from "./constants.js";
 import { blockedMember, eligibleAccount, invitationBudget } from "./message-shared.js";
+import { deactivated } from "./visibility.js";
 import { lockGroup, lockUsers, withTransactionRetry, type PgTx } from "./transactions.js";
 
 /**
@@ -43,7 +44,7 @@ export async function createGroup(db: PgDatabase, args: CreateGroupArgs) {
           ${eligibleAccount(args.creatorId)} as creator_eligible,
           ${invitationBudget(args.creatorId, ids.length)} as budget_ok,
           (select count(*) from "user"
-            where id = any(${sql.param(ids)}) and deletion_requested_at is null) as recipients`);
+            where id = any(${sql.param(ids)}) and not ${deactivated}) as recipients`);
       const row = checked.rows[0];
       if (!row?.creator_eligible || row.recipients !== ids.length || !row.budget_ok) {
         throw new AppError("BAD_REQUEST", {
@@ -129,7 +130,7 @@ export async function inviteToGroup(
       }>(sql`
         select
           exists (select 1 from "user" where "user".id = ${args.userId}
-            and "user".deletion_requested_at is null) as target_exists,
+            and not ${deactivated}) as target_exists,
           ${invitationBudget(args.actorId, 1)} as budget_ok,
           (select count(*) from conversation_participant
             where conversation_id = ${args.conversationId} and membership = 'joined')
