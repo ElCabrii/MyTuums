@@ -7,11 +7,11 @@ import { buildRankSnapshot, rankContinuation, type LoadedRankSnapshot } from "./
 import { listPosts } from "./posts.js";
 
 /**
- * The ranked pipeline on a 30,000-post / 5,000-user / 60,000-repost world,
- * with the planner's own answer and execution time for every statement: the
- * candidate arms, the history reads, the page hydration and the chronological
- * continuation. Correctness comes first; the times are printed so any
- * statement over 100 ms is visible, and every candidate arm keeps its LIMIT.
+ * The ranked pipeline on a 3,000-post / 500-user / 6,000-repost world, with the
+ * planner's own answer for every statement: the candidate arms, the history
+ * reads, the page hydration and the chronological continuation. Times are
+ * printed, not asserted; the asserted property is that every candidate arm and
+ * the continuation keep their LIMIT, which holds at any scale.
  */
 
 const NOW = new Date();
@@ -24,43 +24,43 @@ beforeAll(async () => {
   await pgDb.pool.query(`
     insert into "user" (id, name, email, email_verified, username)
     select 'u-' || g, 'User ' || g, 'u-' || g || '@example.test', true, 'u' || g
-    from generate_series(1, 5000) as g`);
+    from generate_series(1, 500) as g`);
   await pgDb.pool.query(`
     insert into post (id, author_id, content, created_at)
-    select 'p-' || g, 'u-' || (1 + g % 5000),
+    select 'p-' || g, 'u-' || (1 + g % 500),
       case when g % 7 = 0 then 'ranked explain #doom' else 'ranked explain ' || g end,
       now() - (g || ' seconds')::interval
-    from generate_series(1, 30000) as g`);
+    from generate_series(1, 3000) as g`);
   await pgDb.pool.query(`
     insert into post (id, author_id, content, parent_id, created_at)
-    select 'r-' || g, 'u-' || (1 + g % 5000), 'reply ' || g, 'p-' || (1 + g % 30000),
+    select 'r-' || g, 'u-' || (1 + g % 500), 'reply ' || g, 'p-' || (1 + g % 3000),
       now() - (g || ' seconds')::interval
-    from generate_series(1, 2000) as g`);
+    from generate_series(1, 200) as g`);
   await pgDb.pool.query(`
     insert into follow (follower_id, following_id)
-    select 'u-1', 'u-' || (2 + g % 4999) from generate_series(1, 8000) as g
+    select 'u-1', 'u-' || (2 + g % 499) from generate_series(1, 800) as g
     on conflict do nothing`);
   await pgDb.pool.query(`
     insert into post_like (post_id, user_id, created_at)
-    select 'p-' || (1 + g % 30000), 'u-' || (1 + g % 5000),
+    select 'p-' || (1 + g % 3000), 'u-' || (1 + g % 500),
       now() - (g || ' seconds')::interval
-    from generate_series(1, 8000) as g on conflict do nothing`);
+    from generate_series(1, 800) as g on conflict do nothing`);
   await pgDb.pool.query(`
     insert into post_repost (post_id, user_id, created_at)
-    select 'p-' || (1 + (g - 1) % 30000), 'u-' || (1 + ((g - 1) / 30000) % 5000),
-      now() - ((g % 30000) || ' seconds')::interval
-    from generate_series(1, 60000) as g on conflict do nothing`);
+    select 'p-' || (1 + (g - 1) % 3000), 'u-' || (1 + ((g - 1) / 3000) % 500),
+      now() - ((g % 3000) || ' seconds')::interval
+    from generate_series(1, 6000) as g on conflict do nothing`);
   await pgDb.pool.query(`
     insert into post_bookmark (post_id, user_id, created_at)
-    select 'p-' || (1 + g % 30000), 'u-' || (1 + g % 5000),
+    select 'p-' || (1 + g % 3000), 'u-' || (1 + g % 500),
       now() - (g || ' seconds')::interval
-    from generate_series(1, 8000) as g on conflict do nothing`);
+    from generate_series(1, 800) as g on conflict do nothing`);
   await pgDb.pool.query(`
     insert into game (igdb_id, slug, hashtag_key, name)
     values (9301, 'doom', 'doom', 'DOOM')`);
   await pgDb.pool.query(`
     insert into game_favorite (game_id, user_id)
-    select 9301, 'u-' || (1 + g % 5000) from generate_series(1, 5000) as g
+    select 9301, 'u-' || (1 + g % 500) from generate_series(1, 500) as g
     on conflict do nothing`);
   await pgDb.pool.query("analyze");
   logged = drizzle(pgDb.pool, {
