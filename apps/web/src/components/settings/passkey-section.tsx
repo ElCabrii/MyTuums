@@ -55,9 +55,9 @@ export function PasskeySection() {
                   className="flex flex-1 items-center gap-2"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void renamePasskey({ id: passkey.id, name: nameDraft }).then(() =>
-                      startRenaming(null),
-                    );
+                    void renamePasskey({ id: passkey.id, name: nameDraft }).then((renamed) => {
+                      if (renamed) startRenaming(null);
+                    });
                   }}
                 >
                   <Input
