@@ -444,7 +444,11 @@ matching private bucket. It refuses to delete (and exits non-zero) when at least
 20 listed objects are unreferenced and they are more than half of all listed
 objects, which is what a restore from an old backup looks like; once you have
 checked that the database is the right one, add `--force`. The scheduled daily
-inventory has no such override: a refusal ends its Workflow run failed. Notification pruning is a dry run unless `--apply` is
+inventory has no such override: a refusal makes its Workflow run error, and the job
+monitor restarts it with backoff (capped at one hour), each time listing the bucket
+again and logging `media_reconcile_refused`, until the database is right or you run
+the command with `--force`. The guard stops a wipe (more than half, at least 20),
+not a partial loss; after a restore, pause cleanup first. Notification pruning is a dry run unless `--apply` is
 present. Promotion remains bootstrap-only after the first admin exists, and
 founder grants enforce the three-holder cap atomically.
 

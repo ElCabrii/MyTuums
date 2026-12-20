@@ -56,9 +56,13 @@ clear debt by deleting lifecycle or outbox rows. After a database restore, pause
 until the restored database and provider inventories are reconciled. The daily
 inventory also checks itself: if at least 20 listed objects have no reference and
 that is more than half of all listed objects, it deletes nothing, logs
-`media_reconcile_refused` with the two counts and ends the Workflow run failed. An
-operator who has checked the database runs `reconcile:media --force`; the
-scheduled run has no override.
+`media_reconcile_refused` with the two counts and the Workflow run errors. The job
+monitor then restarts the errored inventory with backoff (capped at one hour; only
+`recover-*` runs are retired), so it keeps listing the bucket and logging the
+refusal until the database is right or an operator who has checked it runs
+`reconcile:media --force`; the scheduled run has no override. The guard stops a
+wipe (more than half, at least 20), not a partial loss: after a restore, pausing
+cleanup first remains the real protection.
 
 ## Migrations
 
