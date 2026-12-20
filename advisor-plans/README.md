@@ -5,10 +5,11 @@ migration plans. Execute in the order below unless the dependencies say
 otherwise. Each executor: read the plan fully before starting, honour its STOP
 conditions, and update your row when done.
 
-| Run | Date       | Audited commit                            | Effort   | Focus                         | Plans   |
-| --- | ---------- | ----------------------------------------- | -------- | ----------------------------- | ------- |
-| 1   | 2026-12-14 | `03e9f63` (release 0.9.0)                 | standard | less code and less complexity | 001–005 |
-| 2   | 2026-12-20 | `132fd0b` (`origin/main`, release 0.10.2) | standard | all categories                | 006–022 |
+| Run | Date       | Audited commit                             | Effort   | Focus                         | Plans   |
+| --- | ---------- | ------------------------------------------ | -------- | ----------------------------- | ------- |
+| 1   | 2026-12-14 | `03e9f63` (release 0.9.0)                  | standard | less code and less complexity | 001–005 |
+| 2   | 2026-12-20 | `132fd0b` (`origin/main`, release 0.10.2)  | standard | all categories                | 006–022 |
+| 3   | 2026-12-20 | release branch with 006–021 merged locally | standard | areas run 2 did not reach     | 023–025 |
 
 Run 2 started non-interactive: nobody was available to choose findings, so the
 skill's default applied and plans 006–010 were written for the top five
@@ -27,32 +28,40 @@ the checkout before executing them.
 Already done outside these plans: the one-release asset-handoff deploy step, which
 would have blocked every later production deploy, was removed in PR #475.
 
+Run 3 (2026-12-20, second audit pass on the merged result of plans 006–021,
+covering what run 2 did not reach: video and Stream, push, notifications,
+ranked feed, deploy scripts, sign-in flows, moderation views, caches) produced
+plans 023–025 and the run-3 items under "Findings not yet planned".
+
 ## Execution order & status
 
-| Plan                                                                    | Title                                                                                   | Priority | Effort | Depends on                  | Status                                                                                          |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------- | ------ | --------------------------- | ----------------------------------------------------------------------------------------------- |
-| [001](001-ci-run-postgres-suites-once.md)                               | Run the Postgres suites once per `main` CI run                                          | P1       | S      | —                           | DONE (#477)                                                                                     |
-| [002](002-privacy-policy-name-the-database-processor.md)                | Privacy policy and legal notice name the real database and its processor                | P1       | S      | owner decisions in the plan | DONE (#478)                                                                                     |
-| [003](003-delete-d1-replay-suites.md)                                   | Delete the frozen D1 replay suites and their 25 MB of fixtures                          | P2       | S      | —                           | DONE (#481)                                                                                     |
-| [004](004-web-drop-orpc-client.md)                                      | Remove the dead oRPC client from the web app; REST-derived post types                   | P2       | M      | —                           | DONE (#479)                                                                                     |
-| [005](005-retire-the-rpc-bridge.md)                                     | Retire the `/rpc` bridge and the oRPC layer (two PRs)                                   | P3       | L      | 004                         | DONE                                                                                            |
-| [006](006-discord-not-a-trusted-linking-provider.md)                    | A Discord sign-in links to an existing account only when its email is verified          | P1       | S      | —                           | IN REVIEW (#513; approved by reviewer and security review)                                      |
-| [007](007-moderation-case-opens-when-target-is-gone.md)                 | A moderator can open and close a case whose post or account no longer exists            | P1       | M      | —                           | IN REVIEW (#512; approved; needs owner's `api-breaking` label)                                  |
-| [008](008-account-purge-survives-one-failing-account.md)                | One account that cannot be purged no longer blocks every later account purge            | P1       | S      | —                           | IN REVIEW (#514; approved; CI green)                                                            |
-| [009](009-delete-duplicate-and-self-comparing-postgres-suites.md)       | Drop a duplicate test file and three suites that compare a function with itself         | P2       | S      | —                           | IN REVIEW (#518; approved; CI green)                                                            |
-| [010](010-app-version-and-release-notes-follow-the-release.md)          | The app shows its real version, with release notes; a release cannot ship without both  | P2       | S      | owner decisions in the plan | IN REVIEW (#522; approved; default owner decisions need approval)                               |
-| [011](011-thread-marks-read-on-return-to-tab.md)                        | An open thread marks its newest message read when the tab becomes visible again         | P2       | S      | —                           | IN REVIEW (#520; approved; verified in a browser; CI green)                                     |
-| [012](012-web-dead-code-and-small-fixes.md)                             | No dead web exports; a notification click reuses an open window; translated error page  | P3       | S      | —                           | IN REVIEW (#523; approved)                                                                      |
-| [013](013-deletion-emails-survive-an-email-outage.md)                   | Deletion confirmation and reminder emails survive a day-long email outage               | P2       | S      | 008                         | IN REVIEW (#516, stacked on #514; approved after fixes; full suite passes)                      |
-| [014](014-native-sign-in-cannot-outrun-a-deletion-or-ban.md)            | A native sign-in that races a deletion or ban leaves no live login                      | P2       | S      | —                           | IN REVIEW (#515; approved; CI green)                                                            |
-| [015](015-docs-say-what-the-code-does.md)                               | The documents no longer state six things the code contradicts                           | P3       | S      | —                           | IN REVIEW (#521; reviewed by the team lead)                                                     |
-| [016](016-small-api-hardening.md)                                       | Address guard refuses every embedded-IPv4 form; post moderation types a missing author  | P3       | S      | —                           | IN REVIEW (#517; approved; CI green)                                                            |
-| [017](017-one-database-suite-per-subject-named-int.md)                  | Database tests are named `*.int.test.ts`, one file per subject; `DB_TESTS` list deleted | P2       | M      | 009                         | IN REVIEW (#524, stacked on #518; approved after fixes)                                         |
-| [018](018-remove-sqlite-and-rpc-leftovers.md)                           | No SQLite-era dead code; REST body limits no longer named after RPC                     | P3       | S      | —                           | IN REVIEW (#519; approved)                                                                      |
-| [019](019-unverified-provider-email-never-becomes-the-account-email.md) | A Discord or Twitch sign-up never claims an email the provider has not verified         | P1       | S      | 006; owner approval         | BLOCKED: placeholder accounts cannot set a real email; owner must choose (see Dependency notes) |
-| [020](020-hidden-account-conditions-come-from-visibility.md)            | "Deactivated or banned" is written once, in `visibility.ts`                             | P3       | S      | —                           | IN PROGRESS                                                                                     |
-| [021](021-one-image-staging-function-for-both-composers.md)             | Both composers stage picked images through one function                                 | P3       | M      | 011                         | IN REVIEW (#525, stacked on #520)                                                               |
-| [022](022-remaining-two-store-and-assertion-free-suites.md)             | No API test compares a function with itself across two databases, and none only prints  | P2       | M      | 017                         | IN PROGRESS                                                                                     |
+| Plan                                                                    | Title                                                                                                                  | Priority | Effort | Depends on                  | Status                                                                                          |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------- | ------ | --------------------------- | ----------------------------------------------------------------------------------------------- |
+| [001](001-ci-run-postgres-suites-once.md)                               | Run the Postgres suites once per `main` CI run                                                                         | P1       | S      | —                           | DONE (#477)                                                                                     |
+| [002](002-privacy-policy-name-the-database-processor.md)                | Privacy policy and legal notice name the real database and its processor                                               | P1       | S      | owner decisions in the plan | DONE (#478)                                                                                     |
+| [003](003-delete-d1-replay-suites.md)                                   | Delete the frozen D1 replay suites and their 25 MB of fixtures                                                         | P2       | S      | —                           | DONE (#481)                                                                                     |
+| [004](004-web-drop-orpc-client.md)                                      | Remove the dead oRPC client from the web app; REST-derived post types                                                  | P2       | M      | —                           | DONE (#479)                                                                                     |
+| [005](005-retire-the-rpc-bridge.md)                                     | Retire the `/rpc` bridge and the oRPC layer (two PRs)                                                                  | P3       | L      | 004                         | DONE                                                                                            |
+| [006](006-discord-not-a-trusted-linking-provider.md)                    | A Discord sign-in links to an existing account only when its email is verified                                         | P1       | S      | —                           | IN REVIEW (#513; approved by reviewer and security review)                                      |
+| [007](007-moderation-case-opens-when-target-is-gone.md)                 | A moderator can open and close a case whose post or account no longer exists                                           | P1       | M      | —                           | IN REVIEW (#512; approved; needs owner's `api-breaking` label)                                  |
+| [008](008-account-purge-survives-one-failing-account.md)                | One account that cannot be purged no longer blocks every later account purge                                           | P1       | S      | —                           | IN REVIEW (#514; approved; CI green)                                                            |
+| [009](009-delete-duplicate-and-self-comparing-postgres-suites.md)       | Drop a duplicate test file and three suites that compare a function with itself                                        | P2       | S      | —                           | IN REVIEW (#518; approved; CI green)                                                            |
+| [010](010-app-version-and-release-notes-follow-the-release.md)          | The app shows its real version, with release notes; a release cannot ship without both                                 | P2       | S      | owner decisions in the plan | IN REVIEW (#522; approved; default owner decisions need approval)                               |
+| [011](011-thread-marks-read-on-return-to-tab.md)                        | An open thread marks its newest message read when the tab becomes visible again                                        | P2       | S      | —                           | IN REVIEW (#520; approved; verified in a browser; CI green)                                     |
+| [012](012-web-dead-code-and-small-fixes.md)                             | No dead web exports; a notification click reuses an open window; translated error page                                 | P3       | S      | —                           | IN REVIEW (#523; approved)                                                                      |
+| [013](013-deletion-emails-survive-an-email-outage.md)                   | Deletion confirmation and reminder emails survive a day-long email outage                                              | P2       | S      | 008                         | IN REVIEW (#516, stacked on #514; approved after fixes; full suite passes)                      |
+| [014](014-native-sign-in-cannot-outrun-a-deletion-or-ban.md)            | A native sign-in that races a deletion or ban leaves no live login                                                     | P2       | S      | —                           | IN REVIEW (#515; approved; CI green)                                                            |
+| [015](015-docs-say-what-the-code-does.md)                               | The documents no longer state six things the code contradicts                                                          | P3       | S      | —                           | IN REVIEW (#521; reviewed by the team lead)                                                     |
+| [016](016-small-api-hardening.md)                                       | Address guard refuses every embedded-IPv4 form; post moderation types a missing author                                 | P3       | S      | —                           | IN REVIEW (#517; approved; CI green)                                                            |
+| [017](017-one-database-suite-per-subject-named-int.md)                  | Database tests are named `*.int.test.ts`, one file per subject; `DB_TESTS` list deleted                                | P2       | M      | 009                         | IN REVIEW (#524, stacked on #518; approved after fixes)                                         |
+| [018](018-remove-sqlite-and-rpc-leftovers.md)                           | No SQLite-era dead code; REST body limits no longer named after RPC                                                    | P3       | S      | —                           | IN REVIEW (#519; approved)                                                                      |
+| [019](019-unverified-provider-email-never-becomes-the-account-email.md) | A Discord or Twitch sign-up never claims an email the provider has not verified                                        | P1       | S      | 006; owner approval         | BLOCKED: placeholder accounts cannot set a real email; owner must choose (see Dependency notes) |
+| [020](020-hidden-account-conditions-come-from-visibility.md)            | "Deactivated or banned" is written once, in `visibility.ts`                                                            | P3       | S      | —                           | IN REVIEW (#526; reviewed by the team lead; full suite passes)                                  |
+| [021](021-one-image-staging-function-for-both-composers.md)             | Both composers stage picked images through one function                                                                | P3       | M      | 011                         | IN REVIEW (#525, stacked on #520; approved)                                                     |
+| [022](022-remaining-two-store-and-assertion-free-suites.md)             | No API test compares a function with itself across two databases, and none only prints                                 | P2       | M      | 017                         | IN PROGRESS                                                                                     |
+| [023](023-web-flows-recover-from-failures.md)                           | Seven web flows no longer strand the person, lose input, or keep the previous person's state                           | P2       | M      | 012                         | IN PROGRESS                                                                                     |
+| [024](024-video-and-media-jobs-fail-safe.md)                            | A short outage no longer fails a video; the upload cap bounds stored video; media cleanup refuses to delete everything | P1       | S      | —                           | IN PROGRESS                                                                                     |
+| [025](025-deploys-keep-a-write-freeze.md)                               | A routine deploy cannot lift a write freeze                                                                            | P1       | S–M    | owner approval              | IN PROGRESS                                                                                     |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -110,6 +119,33 @@ Vetted against the code at `132fd0b` in run 2.
 - **Stale "as D1" and "twin of" comments** across `packages/api/src`
   (tech-debt, S). A sweep touches many files; do it last so it conflicts with
   nothing.
+- **Dead code and stale comments, one sweep, last** (tech-debt, S–M; touches
+  many files, so it waits until the open pull requests are merged).
+  `stampTierBadge` in `badge-stamping.ts` (no production caller);
+  `hydrateMe` in `apps/web/src/api/rest-dates.ts`; `directory-storage.ts`;
+  the D1 "compatibility" functions in `game-catalog.ts:267-371`
+  (`stageGameCatalog` and `cleanupGameCatalogVersions` have no reference at
+  all); unused package subpaths `./games-sync` and `./sql` in
+  `packages/api/package.json`; unused exports (`GROUP_JOIN_LIMIT`,
+  `MessageDatabase`, `MessageVoiceInputType`, `MessageVoiceInput`,
+  `ObservedRankEntry`, `StreamPlayback`); test-only helpers living in
+  production files (`countingPg`, `createRateLimiter`, `restoreRoleEffect`,
+  `queueInput`, `resolveInput`); about 179 comment lines that describe D1 or a
+  "twin" file as present, and a stale comment at `users.ts:47`.
+- **Push delivery is one global queue without per-device coalescing** (perf,
+  M, MED confidence). `packages/api/src/push-delivery.ts:42-48` sends at most
+  25 pushes a minute across all users, one per notification per device,
+  although they collapse into one alert at the push service; a burst for one
+  person delays everyone else's, and notices older than a day are dropped.
+- **Image-crop dialog has no keyboard path** (accessibility, M).
+  `apps/web/src/components/settings/image-crop-dialog.tsx:333-341`: panning
+  and zoom are pointer and wheel only.
+- **Lower-confidence items from run 3** (investigate first): a push
+  subscription still bound to another account's stale session refuses
+  re-subscribe (`push.ts:47-56`); the games-sync lease and its Workflow step
+  timeout are both 30 minutes (`game-catalog.ts:46`, `apps/jobs/src/index.ts:188`);
+  IGDB covers are fully buffered before the size cap and the token request
+  carries the client secret in the query string (`igdb.ts:365,470-473`).
 - **Inbox and count queries that scale with history** (perf, M–L, unmeasured).
   The inbox preview is a `DISTINCT ON` over whole conversations
   (`packages/api/src/messages.ts:398-444`); like, repost and reply counts are
