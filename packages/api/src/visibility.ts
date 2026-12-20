@@ -22,6 +22,7 @@ export type UserVisibilityColumns = {
   id: AnyPgColumn;
   banned: AnyPgColumn;
   banExpires: AnyPgColumn;
+  deletionRequestedAt: AnyPgColumn;
   isPrivate: AnyPgColumn;
 };
 
@@ -41,13 +42,27 @@ export function bannedOf(u: Pick<UserVisibilityColumns, "banned" | "banExpires">
 /** `bannedOf` over the un-aliased `user` table. */
 export const effectivelyBanned = bannedOf(user);
 
+/**
+ * True while the account waits for its deletion (docs/product.md): the owner
+ * asked for it and the grace period has not ended. Such an account is hidden
+ * from everyone, like a ban, but is not a moderation state, so the profile
+ * answers 404 rather than the suspended stub and moderators' ban views ignore it.
+ */
+export function deactivatedOf(u: Pick<UserVisibilityColumns, "deletionRequestedAt">) {
+  return sql<boolean>`(${u.deletionRequestedAt} is not null)`.mapWith(Boolean);
+}
+
+/** `deactivatedOf` over the un-aliased `user` table. */
+export const deactivated = deactivatedOf(user);
+
 export function invisibleAuthorOf(
   viewerId: string | null,
   authorId: AnyPgColumn,
-  u: Pick<UserVisibilityColumns, "banned" | "banExpires">,
+  u: Pick<UserVisibilityColumns, "banned" | "banExpires" | "deletionRequestedAt">,
 ) {
   return sql<boolean>`(
     ${bannedOf(u)}
+    or ${deactivatedOf(u)}
     or exists (
       select 1 from ${userBlock}
       where ${userBlock.blockerId} = ${authorId} and ${userBlock.blockedId} = ${viewerId}
@@ -59,9 +74,17 @@ export function invisibleAuthorOf(
   )`.mapWith(Boolean);
 }
 
-/** The author of the `post` row an outer query is over, seen from `viewerId`. */
+/**
+ * The author of the `post` row an outer query is over, seen from `viewerId`.
+ * An account tombstone has no author (`post.author_id is null`, migration
+ * 0012): there is nobody to hide, so a thread query that left-joins `user`
+ * keeps it. Inner-joining queries never see one, which is how feeds, search
+ * and bookmarks stay free of tombstones.
+ */
 export function invisibleAuthor(viewerId: string | null) {
-  return invisibleAuthorOf(viewerId, post.authorId, user);
+  return sql<boolean>`(${post.authorId} is not null and ${invisibleAuthorOf(viewerId, post.authorId, user)})`.mapWith(
+    Boolean,
+  );
 }
 
 /**
@@ -91,12 +114,15 @@ export function blockedWithOf(viewerId: string | null, u: Pick<UserVisibilityCol
   )`.mapWith(Boolean);
 }
 
-/** The `user` row an outer query is over, blocked in either direction by `viewerId`. */
+/**
+ * The `user` row an outer query is over, when `viewerId` may not look it up by
+ * handle: blocked in either direction, or waiting for deletion.
+ */
 export function invisibleUser(viewerId: string | null) {
-  return blockedWithOf(viewerId, user);
+  return sql<boolean>`(${deactivated} or ${blockedWithOf(viewerId, user)})`.mapWith(Boolean);
 }
 
-/** The full user-list filter: an active ban hides, a block in either direction hides. */
+/** The full user-list filter: an active ban or a pending deletion hides, a block in either direction hides. */
 export function visibleUser(viewerId: string | null) {
   return sql<boolean>`(not ${effectivelyBanned} and not ${invisibleUser(viewerId)})`.mapWith(
     Boolean,

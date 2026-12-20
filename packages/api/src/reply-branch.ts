@@ -2,7 +2,7 @@
 export interface ReplyBranchNode {
   id: string;
   parentId: string;
-  authorId: string;
+  authorId: string | null;
   createdAt: Date;
 }
 
@@ -24,9 +24,11 @@ function comparePosts(a: ReplyBranchNode, b: ReplyBranchNode): number {
  */
 export function selectReplyBranch(
   rootPostId: string,
-  focusedAuthorId: string,
+  focusedAuthorId: string | null,
   descendants: readonly ReplyBranchNode[],
 ): ReplyBranchNode[] {
+  // An account tombstone has no author, so no branch follows from it.
+  if (focusedAuthorId === null) return [];
   const byId = new Map(descendants.map((node) => [node.id, node]));
   const joiningPost = descendants
     .filter((node) => node.authorId === focusedAuthorId)

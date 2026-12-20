@@ -40,6 +40,10 @@
       "types": "./src/request-database.ts",
       "default": "./src/request-database.ts"
     },
+    "./account-deletion": {
+      "types": "./src/account-deletion.ts",
+      "default": "./src/account-deletion.ts"
+    },
     "./stamp-join-badges": {
       "types": "./src/stamp-join-badges.ts",
       "default": "./src/stamp-join-badges.ts"

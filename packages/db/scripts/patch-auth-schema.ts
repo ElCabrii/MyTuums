@@ -1,5 +1,6 @@
-// Preserve the Postgres design's timestamptz(3), defaults and account unique
-// index; refuse SQLite output and the unused database rate-limit table.
+// Preserve the Postgres design's timestamptz(3), defaults, the account unique
+// index and the account-deletion purge index on the user table; refuse SQLite
+// output and the unused database rate-limit table.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -46,6 +47,20 @@ if (!body.includes('uniqueIndex("account_provider_account_unique")'))
 body = body.replace(
   '  index,\n} from "drizzle-orm/pg-core";',
   '  index,\n  uniqueIndex,\n} from "drizzle-orm/pg-core";',
+);
+// The purge and the reminder walk only accounts waiting for deletion, so the
+// index holds just those rows (the generator cannot express a partial index).
+body = body.replace(
+  'import { relations } from "drizzle-orm";',
+  'import { relations, sql } from "drizzle-orm";',
+);
+const userEnd =
+  '  deletionRemindedAt: timestamp("deletion_reminded_at", { withTimezone: true, precision: 3, mode: "date" }),\n});';
+if (!body.includes(userEnd)) throw new Error("Expected generated user deletion columns");
+body = body.replace(
+  userEnd,
+  userEnd.slice(0, -4) +
+    '\n},\n(table) => [\n  index("user_deletion_scheduled_idx")\n    .on(table.deletionScheduledFor)\n    .where(sql`${table.deletionScheduledFor} is not null`),\n]);',
 );
 // Existing schema defaults are retained to support direct writers.
 for (const table of ["session", "account"]) {

@@ -186,7 +186,7 @@ async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
 
         let postRow: {
           id: string;
-          authorId: string;
+          authorId: string | null;
           removedAt: Date | null;
           deletedAt: Date | null;
         } | null = null;

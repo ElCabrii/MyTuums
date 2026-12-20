@@ -70,7 +70,7 @@ export async function sendMessageWithMedia(
   const [state] = await db
     .select({
       recipientExists:
-        sql<boolean>`exists (select 1 from ${user} where ${user.id} = ${recipientId})`.mapWith(
+        sql<boolean>`exists (select 1 from ${user} where ${user.id} = ${recipientId} and ${user.deletionRequestedAt} is null)`.mapWith(
           Boolean,
         ),
       blocked: blockedBetween(senderId, recipientId).mapWith(Boolean),

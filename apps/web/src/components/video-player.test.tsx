@@ -115,7 +115,7 @@ it("keeps quality and speed options within the fullscreen player", async () => {
   fireEvent(document, new Event("fullscreenchange"));
   for (const label of ["Video quality", "Playback speed"]) {
     await user.click(screen.getByRole("combobox", { name: label }));
-    expect(player).toContainElement(screen.getByRole("listbox"));
+    expect(player).toContainElement(await screen.findByRole("listbox"));
     await user.keyboard("{Escape}");
   }
 });

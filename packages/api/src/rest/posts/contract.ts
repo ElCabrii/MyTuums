@@ -47,6 +47,8 @@ const postFields = z.object({
   deleted: z.boolean(),
   removedReason: z.string().nullable(),
   unavailable: z.boolean(),
+  /** The author's account was deleted; the post survives only as a "Deleted post" for its replies. */
+  accountDeleted: z.boolean(),
   private: z.boolean(),
   createdAt: isoDateTime,
   editedAt: isoDateTime.nullable(),

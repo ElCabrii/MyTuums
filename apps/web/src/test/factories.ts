@@ -102,6 +102,7 @@ export function makePost(overrides: Partial<Post> = {}): Post {
     removedReason: null,
     editedAt: null,
     unavailable: false,
+    accountDeleted: false,
     private: false,
     ...overrides,
     parent: overrides.parent ?? null,

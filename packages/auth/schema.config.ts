@@ -14,4 +14,5 @@ export const auth = configureAuth({
   rateLimitEnabled: false,
   sendEmail: () => Promise.reject(new Error("Schema generation cannot send email")),
   onUserCreated: () => Promise.reject(new Error("Schema generation cannot create users")),
+  onSignedIn: () => Promise.reject(new Error("Schema generation cannot sign anyone in")),
 });

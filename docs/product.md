@@ -54,11 +54,128 @@ name, and bio. Image changes save immediately; name and bio use Save. Closing
 with unsaved text asks whether to discard it. The handle stays in account settings.
 
 Settings groups existing controls into Account (email address, handle, linked
-accounts, sign-out), Security (password, two-factor authentication, passkeys),
+accounts, sign-out, account deletion), Security (password, two-factor authentication, passkeys),
 Privacy (private account, follow requests, blocked users, analytics consent),
 and Preferences (default theme and language). Switching categories preserves
 form drafts until leaving settings. The device theme selector is in the account
 menu; the navigation bar has no standalone theme button.
+
+### Account deletion
+
+Owner decision (2026-12-19): **delete after a 30-day grace period.** Settings →
+Account has a "Delete account" card; the native apps call the same REST route
+(`POST /api/v1/me/deletion`, cookie or bearer), because the app stores require
+deletion inside the app.
+
+**Request.** It needs a sign-in from the last ten minutes (the dialog sends the
+person through sign-in again, as the native consent page does), the typed handle
+in the dialog (the email address for an account with no handle yet) and an
+explicit `confirm: true` in the API. It works for any signed-in account, even
+one that never finished onboarding, **except one that holds a moderator, staff
+or admin role**: that role goes back first (`FORBIDDEN`, "Hand back your
+moderation role first."; the dialog says so). Someone above a moderator or staff
+member removes the role in the moderation desk; an administrator has nobody above
+them, so an operator changes the role in the database. The account is then
+**deactivated** at once:
+
+- every login ends, browser and native, along with unredeemed native sign-in
+  codes and browser-push subscriptions; an open message stream ends at its next
+  reauthorization, at most ten minutes later;
+- the profile answers "no such user" (not the suspended stub a ban shows), and
+  its posts, replies and reposts, avatar and banner disappear from feeds,
+  threads, search, suggestions, follower lists and game pages;
+- it cannot be followed or messaged, invited to a group, or found by the
+  composer's @ completion; a direct conversation with it leaves the other person's inbox and
+  requests, and no new notification is created for it or from it (a moderation
+  notice still reaches it). In a **group** conversation it leaves the member
+  list and its earlier messages show a sender named "Deleted account", with no
+  name or avatar;
+- a confirmation email says when the purge happens and that signing in cancels
+  it. Repeating the request changes nothing and sends nothing more.
+
+Moderation keeps working on a deactivated account: a ban, an appeal and a report
+behave as they do today, and moderators' ban views do not show a deactivated
+account as banned.
+
+**Cancel.** The owner signing in during the grace period cancels the deletion:
+the dates clear, the profile and content are visible again, any unsent
+confirmation or reminder email is withdrawn, and the app shows "Your account
+deletion was cancelled" once. Every sign-in method counts (password, social,
+passkey, two-factor), but a password alone does not cancel for an account that
+still owes a second factor. There is no separate cancel call: every login ended
+with the request, so signing in is the only way back. A **password reset does
+not cancel**: it proves control of the inbox but is not a sign-in, and it ends
+every login; the sign-in that follows cancels. A native app cannot cancel by
+itself, because its login ended; the person signs in through the browser first.
+
+**Reminder.** From three days before the purge, the minute duty queues one more
+email that repeats the date; each account gets it once.
+
+**Purge.** The maintenance Workflow's `purge-deleted-accounts` duty hard-deletes
+accounts whose `deletion_scheduled_for` has passed, ten per minute, oldest
+first. Each deletion re-checks the deadline, so a sign-in racing it wins, and a
+replay finds nothing to do. Deleting the `user` row is the whole job: foreign
+keys and database triggers do the rest exactly as for any account deletion, and
+the media and Stream cleanup duties then remove the objects. A **ban placed
+during the grace period goes with the account**, exactly as an administrator's
+deletion of the account does today; nothing carries it to a later sign-up.
+
+| Deleted with the account                                                                                                                                                                                                                                                                                                                                                                                        | Kept                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The profile (name, handle, email, bio, date of birth, preferences), avatar and banner objects, logins, linked and OAuth accounts, passkeys and two-factor secrets, badges, favourite games (counts move back), push subscriptions, queued emails and rank snapshots.                                                                                                                                            | **Moderation records** for 12 months after each decision, then deleted automatically (see [Moderation records](#moderation-records)): the audit log of moderation actions (the actor link is cleared) and the reports other people filed about its posts, account and messages, with their evidence snapshots. |
+| Posts, replies and reposts it wrote, their image attachments and Stream videos, likes, bookmarks, follows and follow requests in both directions, blocks, reports and appeals it filed, notifications it received, and the notifications others got from its actions (the actor link clears, so they stop listing). A post that **nobody else replied to** goes whole, with the account's own replies under it. | A post that **other people replied to** stays as an empty "Deleted post" tombstone ([below](#replies-by-other-people)). Posts by others that **quote** its posts (the quote shows as unavailable), group conversations and their other members' messages, and link cards (shared web content).                 |
+| Its messages (a tombstone is a row delete here), and every **direct** conversation it was in, **for both people**: the other person loses that conversation and everything in it, because a direct thread cannot exist with one participant. This is deliberate (owner decision, 2026-12-20). In a **group** only its membership and messages go.                                                               | Cleanup debt (ids only, no text) until the objects are removed; empty Stream video tombstones for 24 hours; technical backups for up to 90 days, per the privacy policy.                                                                                                                                       |
+
+#### Replies by other people
+
+Owner decision (2026-12-20): **other people's replies survive.** When an account
+is purged, a post of its that someone else replied to, at any depth, is kept as a
+**tombstone** instead of being deleted with its replies. The tombstone has no
+author (`post.author_id` is null), no text, no images or video (the cleanup
+records still fire), no likes, reposts, bookmarks, edit history or
+notifications, and shows no removal state: it reads "Deleted post" (EN) and
+"Publication supprimée" (FR). Posts of the account that nobody else answered, and
+the account's own replies beneath them, are deleted as before; a reply of the
+account that other people answered is a tombstone too, so the thread stays
+connected. A tombstone with no reply left is deleted, so none outlives its
+thread.
+
+Replies that were hidden because the author soft-deleted the post (the author's
+own delete hides the whole branch) become visible again once the post is a
+tombstone, under the "Deleted post" placeholder. That follows the owner's rule
+that other people's replies survive.
+
+Where it shows: as the ancestor of a reply, as the focused post at its own URL
+with its replies listed beneath, and among the replies of its parent, counted in
+that parent's reply count. It never appears in a feed, search, profile,
+bookmark list or notification, cannot be liked, replied to, quoted, reported or
+moderated, and counts as a deleted post for every reader. The database does this
+in a `BEFORE DELETE` trigger on `user` (migration `0012`), so an
+administrator's deletion of an account behaves the same as the purge. The wire
+carries the additive post field `accountDeleted`, with a blank author card.
+
+#### Moderation records
+
+Owner decision (2026-12-20): **kept for 12 months after the decision, then
+deleted automatically.** The purposes are documenting moderation decisions,
+handling appeals, and protecting other users. The weekly pruning Workflow
+(Mondays 04:00 UTC) deletes, in batches of 250:
+
+- **resolved reports**, with their evidence snapshots, 12 months after
+  `resolved_at`;
+- **moderation actions**, 12 months after `created_at`, together with the appeal
+  against them (an appeal reviewed later pushes its action's date out).
+
+Never deleted: an unresolved report; an open appeal and the action it contests;
+the record of a ban or suspension still in force, the resolved reports about a
+still-banned account, and the resolved reports about a target while an appeal
+against an action on that same target is open or was reviewed within the 12
+months. Enforcement itself reads only the `user` row (`banned`,
+`ban_expires`) and `post.removed_at`, not these records; they are kept because
+the person appeals through the action. An unresolved report about a purged account or
+a tombstoned post stays in the moderation queue until a moderator resolves it,
+which starts its 12-month clock. Deleting an account does not change this
+clock, and the retention applies to every account, deleted or not.
 
 ## Posts, replies, likes, follows
 
@@ -344,7 +461,10 @@ Leaving or removal closes thread/media access and removes the conversation
 from the inbox. A fresh invitation and acceptance restore the whole history,
 including messages sent during the absence. Hiding is only inbox curation,
 not leaving. Account deletion removes that account's messages under existing
-cleanup rules, but does not delete the group's other members or history.
+cleanup rules once the grace period ends (see
+[Account deletion](#account-deletion)), but does not delete the group's other
+members or history. While an account waits for its deletion it leaves the member
+list and its messages read "Deleted account".
 
 Invitations do not reserve seats; joins atomically enforce ten members. A
 repeated pending invitation does not create another request or notification.
@@ -765,7 +885,10 @@ post (that is the author's own act — see below), purged post.
 it is a tombstone rather than a row delete, but fresh feeds and profiles omit
 it; its own URL and thread context render the stub. It is not a moderation
 action: nothing is audited, nobody is emailed, there is nothing to appeal, and
-it cannot be restored. _Avoid:_ removed post, withdrawn post.
+it cannot be restored. A post of a purged account that others replied to is the
+same tombstone with no author at all ("Deleted post"; see
+[Replies by other people](#replies-by-other-people)). _Avoid:_ removed post,
+withdrawn post.
 
 **Edited post** — a post whose author rewrote its text after publishing. The
 row carries the last edit time and every surface renders an "Edited" marker;
@@ -840,8 +963,10 @@ _Avoid:_ lifetime suspension, permaban.
 
 **Audit log** — the append-only record of every moderation action: who did
 what to whom, when, and why. Readable by staff and admin only. It is the
-evidence behind appeals and the review of a moderator's work. _Avoid:_ action
-history, moderation log.
+evidence behind appeals and the review of a moderator's work. An entry is
+deleted 12 months after its decision unless an appeal is open or a ban or
+suspension it records is still in force ([Moderation records](#moderation-records)).
+_Avoid:_ action history, moderation log.
 
 **Appeal** — a request by the affected user to reconsider a moderation action.
 Opened from the notification email or a removed-post stub, reviewed by any

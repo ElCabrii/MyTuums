@@ -342,6 +342,59 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     ).toBe(1);
   }, 30_000);
 
+  it("purges accounts past their grace period and sends the reminder once through the maintenance Workflow", async () => {
+    const overdue = randomUUID();
+    const warned = randomUUID();
+    const waiting = randomUUID();
+    const day = 24 * 60 * 60 * 1000;
+    for (const [id, scheduledIn] of [
+      [overdue, -1],
+      [warned, 2],
+      [waiting, 20],
+    ] as const) {
+      await pool().query(
+        `insert into "user" (id, email, name, email_verified, locale_preference,
+           deletion_requested_at, deletion_scheduled_for)
+         values ($1, $2, 'Synthetic leaving account', true, 'fr', $3, $4)`,
+        [
+          id,
+          `${id}@example.test`,
+          new Date(Date.now() + (scheduledIn - 30) * day),
+          new Date(Date.now() + scheduledIn * day),
+        ],
+      );
+    }
+    const id = `recover-${Date.now()}`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    expect((await completed(instance)).output).toEqual({ jobId: id });
+
+    expect(
+      await rows<{ id: string }>(`select id from "user" where id = any($1)`, [
+        [overdue, warned, waiting],
+      ]),
+    ).toEqual(expect.arrayContaining([{ id: warned }, { id: waiting }]));
+    expect(await rows(`select id from "user" where id = $1`, [overdue])).toEqual([]);
+    const mail = await rows<{ recipient: string; subject: string; body: string }>(
+      "select recipient, subject, body from test_email where recipient like $1",
+      ["%@example.test"],
+    );
+    const reminders = mail.filter((message) => message.recipient === `${warned}@example.test`);
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0]?.subject).toBe("Votre compte MyTuums sera bientôt supprimé");
+    expect(reminders[0]?.body).toContain("https://preview.mytuums.com/login");
+
+    await instance.restart();
+    await completed(instance);
+    expect(
+      (
+        await rows<{ count: number }>(
+          "select count(*)::int as count from test_email where recipient = $1",
+          [`${warned}@example.test`],
+        )
+      )[0]?.count,
+    ).toBe(1);
+  }, 30_000);
+
   it("executes the bundled video Workflow against Postgres and a native stream through RPC", async () => {
     const authorId = randomUUID();
     const id = randomUUID();
@@ -419,6 +472,56 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     expect(await rows<{ type: string }>("select type from notification")).toMatchObject([
       { type: "moderation" },
     ]);
+  }, 30_000);
+
+  it("prunes moderation records twelve months after their decision, never an open case", async () => {
+    const [reporter, subject] = [randomUUID(), randomUUID()];
+    for (const id of [reporter, subject]) {
+      await pool().query(
+        `insert into "user" (id, email, name, email_verified) values ($1, $2, 'Synthetic', true)`,
+        [id, `${id}@example.test`],
+      );
+    }
+    const old = "now() - interval '13 months'";
+    for (const [target, resolved] of [
+      ["resolved-old", old],
+      ["resolved-recent", "now() - interval '2 months'"],
+      ["unresolved-old", "null"],
+    ] as const) {
+      await pool().query(
+        `insert into report (reporter_id, target_type, target_id, reason, snapshot_text, created_at, resolved_at)
+         values ($1, 'post', $2, 'spam', 'evidence', ${old}, ${resolved})`,
+        [reporter, target],
+      );
+    }
+    const [closed, contested] = [randomUUID(), randomUUID()];
+    for (const id of [closed, contested]) {
+      await pool().query(
+        `insert into moderation_action (id, action, actor_id, target_type, target_id, details, created_at)
+         values ($1, 'post_removed', $2, 'post', $3, '{}'::jsonb, ${old})`,
+        [id, reporter, id],
+      );
+    }
+    await pool().query(
+      `insert into appeal (id, action_id, appellant_id, token_nonce, reason, status)
+       values ($1, $2, $3, $1, 'Please look again', 'open')`,
+      [randomUUID(), contested, subject],
+    );
+    const id = `prune-${Date.now()}-0`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    expect((await completed(instance)).output).toEqual({ jobId: id });
+    expect(
+      (await rows<{ target_id: string }>("select target_id from report order by target_id")).map(
+        (row) => row.target_id,
+      ),
+    ).toEqual(["resolved-recent", "unresolved-old"]);
+    expect(
+      (
+        await rows<{ id: string }>("select id from moderation_action where id = any($1)", [
+          [closed, contested],
+        ])
+      ).map((row) => row.id),
+    ).toEqual([contested]);
   }, 30_000);
 
   it("does not expose an HTTP handler", async () => {

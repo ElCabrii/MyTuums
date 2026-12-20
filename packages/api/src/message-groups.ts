@@ -42,7 +42,8 @@ export async function createGroup(db: PgDatabase, args: CreateGroupArgs) {
         select
           ${eligibleAccount(args.creatorId)} as creator_eligible,
           ${invitationBudget(args.creatorId, ids.length)} as budget_ok,
-          (select count(*) from "user" where id = any(${sql.param(ids)})) as recipients`);
+          (select count(*) from "user"
+            where id = any(${sql.param(ids)}) and deletion_requested_at is null) as recipients`);
       const row = checked.rows[0];
       if (!row?.creator_eligible || row.recipients !== ids.length || !row.budget_ok) {
         throw new AppError("BAD_REQUEST", {
@@ -127,7 +128,8 @@ export async function inviteToGroup(
         clear: boolean;
       }>(sql`
         select
-          exists (select 1 from "user" where "user".id = ${args.userId}) as target_exists,
+          exists (select 1 from "user" where "user".id = ${args.userId}
+            and "user".deletion_requested_at is null) as target_exists,
           ${invitationBudget(args.actorId, 1)} as budget_ok,
           (select count(*) from conversation_participant
             where conversation_id = ${args.conversationId} and membership = 'joined')

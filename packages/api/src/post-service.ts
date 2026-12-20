@@ -101,6 +101,7 @@ export async function createPost(
     removedReason: null,
     editedAt: null,
     unavailable: false,
+    accountDeleted: false,
     private: false,
     author: {
       id: author.id,
@@ -165,8 +166,8 @@ export async function createPost(
     quotedPostId: input.quotedPostId ?? null,
     isPrivate,
     attachments: postAttachmentRows(prepared),
-    parentAuthorId: parent?.authorId,
-    quotedAuthorId: quoted?.authorId,
+    parentAuthorId: parent?.authorId ?? undefined,
+    quotedAuthorId: quoted?.authorId ?? undefined,
     imageUpload: storage !== null,
   });
 

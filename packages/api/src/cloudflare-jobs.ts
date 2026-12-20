@@ -6,8 +6,10 @@ export { failStreamVideo, expireStreamProcessing } from "./stream-processing.js"
 export { cleanStreamUploads, expireStreamUploads } from "./stream-cleanup.js";
 export { createStreamService } from "./stream.js";
 export { createJobDispatcher, jobIntentInsert, monitorDispatchedJobs } from "./jobs.js";
+export { purgeDeletedAccounts, queueDeletionReminders } from "./account-deletion.js";
 export { cleanupNativeAuthorizationCodes } from "./native-auth.js";
 export { pruneExpiredNotifications } from "./notification-retention.js";
+export { pruneModerationRecords } from "./moderation-retention.js";
 export { createR2Storage } from "./r2-storage.js";
 export { cleanupMediaIntents, readMediaReferences } from "./media-intents.js";
 export { reconcileMedia } from "./reconcile-media.js";

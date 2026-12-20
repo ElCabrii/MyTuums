@@ -1,0 +1,2 @@
+ALTER TABLE "post" ALTER COLUMN "author_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "post" ADD CONSTRAINT "post_account_tombstone" CHECK ("post"."author_id" is not null or ("post"."deleted_at" is not null and "post"."content" = '' and "post"."removed_at" is null and not "post"."is_private"));

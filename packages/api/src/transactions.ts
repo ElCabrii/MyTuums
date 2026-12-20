@@ -68,6 +68,8 @@ export async function withTransactionRetry<T>(run: () => Promise<T>): Promise<T>
 export interface LockedUser {
   id: string;
   isPrivate: boolean | null;
+  /** The owner asked for deletion and the grace period is running. */
+  deactivated: boolean;
 }
 
 /**
@@ -80,12 +82,20 @@ export async function lockUsers(
   ids: readonly string[],
 ): Promise<{ rows: LockedUser[]; byId: Map<string, LockedUser> }> {
   const ordered = [...new Set(ids)].sort();
-  const result = await tx.execute<{ id: string; is_private: boolean | null }>(sql`
-    select id, is_private from "user"
+  const result = await tx.execute<{
+    id: string;
+    is_private: boolean | null;
+    deactivated: boolean;
+  }>(sql`
+    select id, is_private, deletion_requested_at is not null as deactivated from "user"
     where id = any(${sql.param(ordered)})
     order by id
     for no key update`);
-  const rows = result.rows.map((row) => ({ id: row.id, isPrivate: row.is_private }));
+  const rows = result.rows.map((row) => ({
+    id: row.id,
+    isPrivate: row.is_private,
+    deactivated: row.deactivated,
+  }));
   return { rows, byId: new Map(rows.map((row) => [row.id, row])) };
 }
 
@@ -131,14 +141,17 @@ export async function lockUserState(
     role: string | null;
     banned: boolean | null;
     ban_expires: Date | string | null;
+    deactivated: boolean;
   }>(sql`
-    select id, is_private, role, banned, ban_expires from "user"
+    select id, is_private, role, banned, ban_expires, deletion_requested_at is not null as deactivated
+    from "user"
     where id = any(${sql.param(ordered)})
     order by id
     for no key update`);
   const rows = result.rows.map((row) => ({
     id: row.id,
     isPrivate: row.is_private,
+    deactivated: row.deactivated,
     role: row.role,
     banned: row.banned,
     banExpires: row.ban_expires === null ? null : new Date(row.ban_expires),

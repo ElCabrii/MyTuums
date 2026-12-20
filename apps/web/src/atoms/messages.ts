@@ -175,7 +175,7 @@ export function seedFirstMessageThread(
         hidden: false,
         group: null,
         user,
-        items: [{ ...message, senderName: "", deletedAt: null }],
+        items: [{ ...message, senderName: "", senderDeleted: false, deletedAt: null }],
         nextCursor: null,
       },
     ],
@@ -292,6 +292,7 @@ export const sendMessageAtom = atomWithMutation<
                           id: optimisticId,
                           senderId: viewerId,
                           senderName: "",
+                          senderDeleted: false,
                           body,
                           createdAt: new Date(),
                           deletedAt: null,
@@ -345,7 +346,7 @@ export const sendMessageAtom = atomWithMutation<
                   ? {
                       ...page,
                       items: [
-                        { ...message, senderName: "", deletedAt: null },
+                        { ...message, senderName: "", senderDeleted: false, deletedAt: null },
                         // Drop the optimistic row AND any copy the SSE-driven
                         // refetch may already have landed — one message, once.
                         ...page.items.filter((item) => !item.pending && item.id !== message.id),

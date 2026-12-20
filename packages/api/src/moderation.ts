@@ -1,5 +1,5 @@
 import { AppError } from "./errors.js";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
 import {
@@ -151,7 +151,8 @@ export async function reportContent(
         const [target] = await tx
           .select({ content: post.content })
           .from(post)
-          .where(eq(post.id, args.targetId))
+          // An account tombstone (no author) has nothing left to report.
+          .where(and(eq(post.id, args.targetId), isNotNull(post.authorId)))
           .limit(1);
         if (!target) {
           throw new AppError("NOT_FOUND", { message: "The thing you reported doesn't exist." });

@@ -229,6 +229,9 @@ export function PostCard({
   // actions do not. Which stub renders still depends on which one it is; only
   // "is it gone" is shared.
   const isGone = post.removed || post.deleted || post.unavailable;
+  // The tombstone of a deleted account (docs/product.md): no author to name,
+  // so the avatar and byline go; it stays openable for the replies under it.
+  const hidesAuthor = post.unavailable || post.accountDeleted;
   // The one URL a post may preview (issue #260): the first the linkifier
   // recognizes, normalized exactly as the inline anchor renders it. Computed
   // once here so the card component mounts only when there is something to
@@ -366,7 +369,7 @@ export function PostCard({
         </p>
       )}
       <div className="flex gap-3">
-        {!post.unavailable &&
+        {!hidesAuthor &&
           (authorHandle ? (
             <ProfileLink
               username={authorHandle}
@@ -379,7 +382,7 @@ export function PostCard({
             authorAvatar
           ))}
         <div className="min-w-0 flex-1">
-          {!post.unavailable && (
+          {!hidesAuthor && (
             /* One row, always (issue #278): the row itself never wraps and
                the timestamp and kebab never fold, so the name is what gives.
                `min-w-0` lets the anchor shrink inside the row, and `flex-1`
@@ -538,6 +541,10 @@ export function PostCard({
                   {m.moderation_post_removed_appeal()}
                 </Link>
               )}
+            </div>
+          ) : post.accountDeleted ? (
+            <div className="border-border/60 bg-muted/30 mb-3 rounded-lg border p-3">
+              <p className="text-muted-foreground text-sm">{m.post_account_deleted_stub()}</p>
             </div>
           ) : post.deleted ? (
             /* The author's own delete. Its own stub, not the removal one: no

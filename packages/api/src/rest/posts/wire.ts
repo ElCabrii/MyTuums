@@ -40,6 +40,7 @@ function wirePostFields(item: ReadPost | CreatedPost) {
     deleted: item.deleted,
     removedReason: item.removedReason,
     unavailable: item.unavailable,
+    accountDeleted: item.accountDeleted,
     private: item.private,
     createdAt: item.createdAt.toISOString(),
     editedAt: item.editedAt?.toISOString() ?? null,
