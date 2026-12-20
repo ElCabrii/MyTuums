@@ -37,7 +37,7 @@ Plan 006 closed the linking variant of this; this closes the sign-up variant.
 - How Better Auth 1.7.30 creates the account (read in `node_modules`, do not
   edit): the Discord provider builds the user with
   `emailVerified: profile.verified` and Twitch with
-  `emailVerified: profile.email_verified`; `dist/oauth2/link-account.mjs`
+  `emailVerified: profile.email_verified`; the file dist/oauth2/link-account.mjs
   looks up an existing link first (a returning person signs in whatever their
   email's state), and only for a first sign-up calls
   `createUser({ …, email, emailVerified: userInfo.emailVerified })`, then sends
@@ -85,7 +85,7 @@ Plan 006 closed the linking variant of this; this closes the sign-up variant.
    when the hook throws: read how `handleOAuthUserInfo`'s caller turns a thrown
    `APIError` or a returned `error` into the redirect, and what code string
    arrives.
-2. **Tests first.** Extend `packages/api/src/auth-linking.int.test.ts` (it
+2. **Tests first.** Extend the test file packages/api/src/auth-linking.int.test.ts (added by plan 006) (it
    already drives `handleOAuthUserInfo` against the real database): a first
    Discord sign-up with `emailVerified: false` and a real-looking address is
    refused, and afterwards there is no `user` row with that email, no `account`
@@ -114,7 +114,7 @@ Plan 006 closed the linking variant of this; this closes the sign-up variant.
 ## Scope
 
 **In scope**: `packages/auth/src/` (`index.ts`, `social.ts`, `rules.ts` and
-the file that holds `validateUserCreate`), `packages/api/src/auth-linking.int.test.ts`,
+the file that holds `validateUserCreate`), the test file packages/api/src/auth-linking.int.test.ts (added by plan 006),
 `apps/web/src/lib/auth-error-message.ts` and its test, the two message files,
 the docs above, `TRD.md`.
 
