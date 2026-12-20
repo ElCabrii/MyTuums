@@ -373,7 +373,7 @@ and push runs are never cancelled mid-deployment.
 PRs targeting `main` and pushes to `main` run the release checks:
 `Verify` (`pnpm verify:ci`), native browser E2E, the private Container image build
 and the Postgres suites. A release PR needs its version and release notes: from a
-`release/<version>` branch, `Verify` fails unless the root and `apps/web`
+`release/<version>` branch (the version is plain MAJOR.MINOR.PATCH), `Verify` fails unless the root and `apps/web`
 `package.json` versions equal `<version>` and `apps/web/changelog/<version>.en.md`
 and `.fr.md` exist (a maintenance release still needs one honest line). The
 footer version and the "What's new" dialog read that version.

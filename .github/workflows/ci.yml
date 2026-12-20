@@ -44,6 +44,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
         run: |
           expected="${HEAD_REF#release/}"
+          case "$expected" in *[!0-9.]*|"") echo "::error::Release branches must be named release/MAJOR.MINOR.PATCH."; exit 1;; esac
           actual="$(node -p "require('./apps/web/package.json').version")"
           root="$(node -p "require('./package.json').version")"
           if [ "$actual" != "$expected" ] || [ "$root" != "$expected" ]; then
