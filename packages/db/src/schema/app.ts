@@ -123,7 +123,10 @@ export const mediaIntent = pgTable(
  * `parent_id` is ON DELETE CASCADE, unlike the D1 NO ACTION: the design replaces
  * the `user_delete_post_tree` trigger with Postgres's own recursive cascade, so
  * hard-deleting a post (only account deletion does that; `post.delete` stays a
- * tombstone) removes its whole reply subtree in one statement.
+ * tombstone) removes its whole reply subtree in one statement. Account deletion
+ * first keeps every post other people replied to as an author-less tombstone
+ * (`user_posts_tombstoned`, migration 0012), so the cascade only ever reaches
+ * posts with nobody else beneath them.
  */
 export const post = pgTable(
   "post",
@@ -132,9 +135,11 @@ export const post = pgTable(
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
     // `user.id` is text (BetterAuth's own id format), so the FK must be too.
-    authorId: text("author_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+    // Null only on an account tombstone (migration 0011): the purged author's
+    // post kept because other people replied to it. A CHECK ties it to
+    // `deleted_at` and an empty `content`, and the `user` delete trigger is the
+    // only writer.
+    authorId: text("author_id").references(() => user.id, { onDelete: "cascade" }),
     content: text("content").notNull(),
     // A self-reference needs the explicit callback return type for the same
     // reason as on D1: without it the inferred type refers to `post` while
@@ -167,6 +172,10 @@ export const post = pgTable(
     // The reply list under a single post.
     index("post_parent_created_idx").on(t.parentId, t.createdAt, t.id),
     index("post_removed_by_idx").on(t.removedBy),
+    check(
+      "post_account_tombstone",
+      sql`${t.authorId} is not null or (${t.deletedAt} is not null and ${t.content} = '' and ${t.removedAt} is null and not ${t.isPrivate})`,
+    ),
   ],
 );
 

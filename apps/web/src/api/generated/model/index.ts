@@ -169,6 +169,7 @@ export interface PostItem {
   /** @nullable */
   removedReason: string | null;
   unavailable: boolean;
+  accountDeleted: boolean;
   private: boolean;
   createdAt: string;
   /** @nullable */
@@ -390,6 +391,7 @@ export interface BookmarkedPost {
   /** @nullable */
   removedReason: string | null;
   unavailable: boolean;
+  accountDeleted: boolean;
   private: boolean;
   createdAt: string;
   /** @nullable */
@@ -475,6 +477,7 @@ export interface SubmittedVideoPost {
   /** @nullable */
   removedReason: string | null;
   unavailable: boolean;
+  accountDeleted: boolean;
   private: boolean;
   createdAt: string;
   /** @nullable */
@@ -538,6 +541,7 @@ export interface CreatedPost {
   /** @nullable */
   removedReason: string | null;
   unavailable: boolean;
+  accountDeleted: boolean;
   private: boolean;
   createdAt: string;
   /** @nullable */
@@ -1828,6 +1832,7 @@ export type GetApiV1SearchPosts200ItemsItem = {
   /** @nullable */
   removedReason: string | null;
   unavailable: boolean;
+  accountDeleted: boolean;
   private: boolean;
   createdAt: string;
   /** @nullable */

@@ -118,7 +118,10 @@ const ACTION_LABELS = {
     en: "Review my logins",
     fr: "Voir mes connexions",
   },
-} satisfies Record<"verify" | "reset" | "appeal" | "keepAccount" | "logins", Record<EmailLocale, string>>;
+} satisfies Record<
+  "verify" | "reset" | "appeal" | "keepAccount" | "logins",
+  Record<EmailLocale, string>
+>;
 
 /** The email locale for this request: the PARAGLIDE_LOCALE cookie when it is exactly "fr", else the base locale. */
 export function localeFromRequest(headers: Headers | undefined): EmailLocale {

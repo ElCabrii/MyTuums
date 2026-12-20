@@ -197,10 +197,14 @@ const repostCount = sql<number>`(
   select count(*) from ${postRepost} where ${postRepost.postId} = ${outerPost("id")}
 )`;
 
-/** Author-deleted replies are excluded so the count matches the reply feed. */
+/**
+ * Author-deleted replies are excluded so the count matches the reply feed. An
+ * account tombstone (no author) is listed there, so it is counted.
+ */
 const replyCount = sql<number>`(
   select count(*) from ${post} as reply
-  where reply.parent_id = ${outerPost("id")} and reply.deleted_at is null
+  where reply.parent_id = ${outerPost("id")}
+    and (reply.deleted_at is null or reply.author_id is null)
 )`;
 
 function viewerHasLiked(viewerId: string | null) {
@@ -246,7 +250,17 @@ export const postSelection = (viewerId: string | null) => ({
   quoted: quotedPreview(viewerId),
   quotedPrivate: quotedPrivateFlag(viewerId),
   attachments: postAttachments,
-  author: userCardColumns(),
+  // The thread queries left-join `user`: an account tombstone has no author,
+  // and its card is the blank one `unavailable` posts already carry. Plain SQL
+  // fields, not columns, so Drizzle never collapses the object to null.
+  accountDeleted: sql<boolean>`${post.authorId} is null`.mapWith(Boolean),
+  author: {
+    id: sql<string>`coalesce(${user.id}, '')`,
+    name: sql<string>`coalesce(${user.name}, '')`,
+    username: sql<string | null>`${user.username}`,
+    displayUsername: sql<string | null>`${user.displayUsername}`,
+    image: sql<string | null>`${user.image}`,
+  },
   likeCount,
   replyCount,
   repostCount,
@@ -267,20 +281,25 @@ export type RepostAttribution = {
 
 type ReplyDescendant = ReplyBranchNode & { rootPostId: string };
 
+/**
+ * The author of a post the viewer may see: `undefined` when it is hidden or
+ * absent, `null` for an account tombstone (visible, but no one to follow a
+ * branch of).
+ */
 async function visiblePostAuthorId(
   db: Pick<PgDatabase, "select">,
   viewerId: string | null,
   postId: string,
-): Promise<string | undefined> {
+): Promise<{ authorId: string | null } | undefined> {
   const [visiblePost] = await db
     .select({ authorId: post.authorId })
     .from(post)
-    .innerJoin(user, eq(user.id, post.authorId))
+    .leftJoin(user, eq(user.id, post.authorId))
     .where(
       and(eq(post.id, postId), not(invisibleAuthor(viewerId)), not(privatePostHidden(viewerId))),
     )
     .limit(1);
-  return visiblePost?.authorId;
+  return visiblePost;
 }
 
 /**
@@ -300,7 +319,7 @@ async function visiblePostAuthorId(
 async function replyContinuationPages(args: {
   db: PgDatabase;
   viewerId: string | null;
-  focusedAuthorId: string;
+  focusedAuthorId: string | null;
   rootPostIds: readonly string[];
   limit: number;
   cursors?: ReadonlyMap<string, string>;
@@ -377,7 +396,7 @@ async function replyContinuationPages(args: {
   const visibleRows = await args.db
     .select(postSelection(args.viewerId))
     .from(post)
-    .innerJoin(user, eq(user.id, post.authorId))
+    .leftJoin(user, eq(user.id, post.authorId))
     .where(
       and(
         textIn(post.id, selectedIds),
@@ -595,6 +614,7 @@ async function feedEventPage(
         deleted: false,
         removedReason: null,
         unavailable: true,
+        accountDeleted: false,
         parentId: null,
         parent: null,
         quotedPostId: null,
@@ -661,7 +681,7 @@ async function hydrateRankedSlice(args: {
   const postIds = [...new Set(args.slice.map((item) => item.postId))];
   const selection = {
     ...postSelection(args.viewerId),
-    authorId: post.authorId,
+    authorId: sql<string>`${post.authorId}`,
     rawContent: post.content,
     removedAt: post.removedAt,
     deletedAt: post.deletedAt,
@@ -1035,7 +1055,7 @@ export async function listPosts(
     const [rootReply] = await db
       .select({ parentId: post.parentId })
       .from(post)
-      .innerJoin(user, eq(user.id, post.authorId))
+      .leftJoin(user, eq(user.id, post.authorId))
       .where(
         and(
           eq(post.id, input.continuationRootId),
@@ -1048,15 +1068,15 @@ export async function listPosts(
       throw new AppError("NOT_FOUND", { message: "Reply not found." });
     }
 
-    const focusedAuthorId = await visiblePostAuthorId(db, viewerId, rootReply.parentId);
-    if (!focusedAuthorId) {
+    const focused = await visiblePostAuthorId(db, viewerId, rootReply.parentId);
+    if (!focused) {
       throw new AppError("NOT_FOUND", { message: "Post not found." });
     }
 
     const [continuation] = await replyContinuationPages({
       db,
       viewerId,
-      focusedAuthorId,
+      focusedAuthorId: focused.authorId,
       rootPostIds: [input.continuationRootId],
       limit,
       cursors: input.cursor ? new Map([[input.continuationRootId, input.cursor]]) : undefined,
@@ -1112,7 +1132,9 @@ export async function listPosts(
   }
 
   const filters = [
-    isNull(post.deletedAt),
+    // An account tombstone (no author) stays listed so the replies beneath it
+    // remain reachable; an author's own delete still hides its whole branch.
+    or(isNull(post.deletedAt), isNull(post.authorId)),
     eq(post.parentId, input.parentId),
     input.authorId ? eq(post.authorId, input.authorId) : undefined,
     not(invisibleAuthor(viewerId)),
@@ -1133,7 +1155,7 @@ export async function listPosts(
       db
         .select(selection)
         .from(post)
-        .innerJoin(user, eq(user.id, post.authorId))
+        .leftJoin(user, eq(user.id, post.authorId))
         .where(and(...filters, cursorFilter))
         .orderBy(desc(post.createdAt), desc(post.id))
         .limit(limit + 1),
@@ -1141,13 +1163,13 @@ export async function listPosts(
 
   if (page.items.length === 0) return { ...page, gameMentions: {}, ranking: null };
 
-  const focusedAuthorId = await visiblePostAuthorId(db, viewerId, input.parentId);
-  if (!focusedAuthorId) return { ...page, continuations: [], gameMentions: {}, ranking: null };
+  const focused = await visiblePostAuthorId(db, viewerId, input.parentId);
+  if (!focused) return { ...page, continuations: [], gameMentions: {}, ranking: null };
 
   const continuations = await replyContinuationPages({
     db,
     viewerId,
-    focusedAuthorId,
+    focusedAuthorId: focused.authorId,
     rootPostIds: page.items.map((item) => item.id),
     limit: THREAD_REPLY_BRANCH_INITIAL_SIZE,
   });
@@ -1173,7 +1195,7 @@ export async function getThread(db: PgDatabase, args: { postId: string; viewerId
   const [focused] = await db
     .select(postSelection(viewerId))
     .from(post)
-    .innerJoin(user, eq(user.id, post.authorId))
+    .leftJoin(user, eq(user.id, post.authorId))
     .where(
       and(
         eq(post.id, args.postId),
@@ -1201,7 +1223,7 @@ export async function getThread(db: PgDatabase, args: { postId: string; viewerId
     Object.entries(selection).map(([key, value]) =>
       key === "author"
         ? sql`jsonb_build_object(
-            'id', ${user.id}, 'name', ${user.name}, 'username', ${user.username},
+            'id', coalesce(${user.id}, ''), 'name', coalesce(${user.name}, ''), 'username', ${user.username},
             'displayUsername', ${user.displayUsername}, 'image', ${user.image}
           ) as ${sql.identifier("author")}`
         : sql`${value} as ${sql.identifier(key)}`,
@@ -1224,7 +1246,7 @@ export async function getThread(db: PgDatabase, args: { postId: string; viewerId
       select ${projection}, chain.depth
       from chain
       join ${post} on ${post.id} = chain.id
-      join ${user} on ${user.id} = ${post.authorId}
+      left join ${user} on ${user.id} = ${post.authorId}
       where chain.depth > 0
         and not ${invisibleAuthor(viewerId)}
         and not ${privatePostHidden(viewerId)}

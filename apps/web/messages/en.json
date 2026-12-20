@@ -442,6 +442,7 @@
   "post_delete_submit": "Delete",
   "post_delete_error": "Couldn't delete this post.",
   "post_deleted_stub": "This post was deleted by its author.",
+  "post_account_deleted_stub": "Deleted post",
   "reply_action": "Reply",
   "reply_placeholder": "Post your reply...",
   "reply_publish_error": "Could not publish your reply. Please try again.",

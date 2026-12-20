@@ -236,7 +236,8 @@ export async function moderatePost(
         .from(post)
         .where(eq(post.id, args.postId))
         .limit(1);
-      if (!pre) throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
+      // An account tombstone has no author and nothing left to moderate.
+      if (!pre?.authorId) throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
       const locked = await lockUserState(tx, [args.actorId, pre.authorId]);
       return moderatePostTx(tx, args, locked.byId);
     }),

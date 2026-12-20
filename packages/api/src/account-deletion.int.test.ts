@@ -1,4 +1,5 @@
 import { eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   mediaIntent,
@@ -7,6 +8,10 @@ import {
   notification,
   post,
   postAttachment,
+  postBookmark,
+  postEdit,
+  postLike,
+  postRepost,
   report,
   user,
   verification,
@@ -102,7 +107,7 @@ describe("purging deactivated accounts", () => {
       .set({ image: "/media/profiles/leaving.webp", imageOriginal: "/media/profiles/leaving.png" })
       .where(eq(user.id, leaving.id));
     const [own] = await seedPosts(leaving.id, 1);
-    const [reply] = await seedPosts(other.id, 1, { parentId: own?.id ?? "" });
+    const [reply] = await seedPosts(leaving.id, 1, { parentId: own?.id ?? "" });
     await db.insert(postAttachment).values({
       postId: own?.id ?? "",
       position: 0,
@@ -123,7 +128,7 @@ describe("purging deactivated accounts", () => {
     await purgeDeletedAccounts(db);
 
     expect(await exists(leaving.id)).toBe(false);
-    // Their post and the replies under it go with them; other people's own posts stay.
+    // Their post and their own replies under it go with them (nobody else replied).
     expect(
       await db
         .select({ id: post.id })
@@ -196,6 +201,183 @@ describe("purging deactivated accounts", () => {
     const listed = await restRequest("/api/v1/notifications", {}, author);
     expect(listed.status).toBe(200);
     expect(await listed.json()).toMatchObject({ items: [] });
+  });
+});
+
+const thread = z.object({
+  post: z.object({}).loose(),
+  ancestors: z.array(z.object({}).loose()),
+});
+
+/** The blank card and flags an account tombstone carries on the wire. */
+const tombstone = (id: string) => ({
+  id,
+  content: null,
+  deleted: true,
+  accountDeleted: true,
+  removed: false,
+  removedReason: null,
+  private: false,
+  attachments: [],
+  likeCount: 0,
+  repostCount: 0,
+  viewerHasLiked: false,
+  viewerHasBookmarked: false,
+  author: { id: "", name: "", username: null, displayUsername: null, image: null },
+});
+
+const purge = async (id: string) => {
+  await schedule(id, -1);
+  await purgeDeletedAccounts(db);
+};
+
+describe("replies by other people survive a purge", () => {
+  it("keeps the post as a tombstone: no author, text or media, reachable from its replies", async () => {
+    const leaving = await createTestUser();
+    const other = await createTestUser();
+    const [own] = await seedPosts(leaving.id, 1);
+    const ownId = own?.id ?? "";
+    const [reply] = await seedPosts(other.id, 1, { parentId: ownId });
+    const replyId = reply?.id ?? "";
+    // The account's own reply to that reply, and a post nobody answered: both go.
+    const [ownReply] = await seedPosts(leaving.id, 1, { parentId: replyId });
+    const [unanswered] = await seedPosts(leaving.id, 1);
+    await db.insert(postAttachment).values({
+      postId: ownId,
+      position: 0,
+      mediaPath: "/media/posts/tombstoned.webp",
+      contentType: "image/webp",
+      byteSize: 10,
+      width: 1,
+      height: 1,
+    });
+    await db.insert(postLike).values({ postId: ownId, userId: other.id });
+    await db.insert(postBookmark).values({ postId: ownId, userId: other.id });
+    await db.insert(postRepost).values({ postId: ownId, userId: other.id });
+    await db.insert(postEdit).values({ postId: ownId, content: "an earlier draft" });
+    await db.insert(notification).values({
+      id: "n-reply",
+      recipientId: other.id,
+      actorId: leaving.id,
+      type: "like",
+      postId: ownId,
+    });
+
+    await purge(leaving.id);
+
+    const [kept] = await db.select().from(post).where(eq(post.id, ownId));
+    expect(kept).toMatchObject({ authorId: null, content: "", quotedPostId: null });
+    expect(kept?.deletedAt).toBeInstanceOf(Date);
+    const gone = await db
+      .select({ id: post.id })
+      .from(post)
+      .where(inArray(post.id, [ownReply?.id ?? "", unanswered?.id ?? ""]));
+    expect(gone).toEqual([]);
+    expect((await db.select({ id: post.id }).from(post).where(eq(post.id, replyId))).length).toBe(
+      1,
+    );
+    for (const table of [postLike, postBookmark, postRepost, postEdit]) {
+      expect(await db.select().from(table).where(eq(table.postId, ownId))).toEqual([]);
+    }
+    expect(await db.select({ id: notification.id }).from(notification)).toEqual([]);
+    const cleanup = await db.select().from(mediaIntent).where(eq(mediaIntent.kind, "cleanup"));
+    expect(cleanup.flatMap((row) => row.paths)).toContain("/media/posts/tombstoned.webp");
+
+    // The thread still works: the reply names the tombstone as its ancestor, the tombstone
+    // opens with its replies below, and the count includes the reply under it.
+    const fromReply = thread.parse(
+      await (await restRequest(`/api/v1/posts/${replyId}`, {}, other)).json(),
+    );
+    expect(fromReply.ancestors).toMatchObject([tombstone(ownId)]);
+    const focused = await restRequest(`/api/v1/posts/${ownId}`, {}, other);
+    expect(focused.status).toBe(200);
+    expect(thread.parse(await focused.json()).post).toMatchObject({
+      ...tombstone(ownId),
+      replyCount: 1,
+    });
+    const replies = await restRequest(`/api/v1/posts/${ownId}/replies`, {}, other);
+    expect((await replies.json()).items.map((item: { id: string }) => item.id)).toEqual([replyId]);
+  });
+
+  it("stays out of feeds, search, profiles, bookmarks and reposts", async () => {
+    const leaving = await createTestUser();
+    const other = await createTestUser();
+    const [own] = await seedPosts(leaving.id, 1);
+    await seedPosts(other.id, 1, { parentId: own?.id ?? "" });
+    await db.insert(postRepost).values({ postId: own?.id ?? "", userId: other.id });
+    await purge(leaving.id);
+
+    const ids = async (path: string) =>
+      ((await (await restRequest(path, {}, other)).json()).items as { id: string }[]).map(
+        (item) => item.id,
+      );
+    expect(await ids("/api/v1/feeds/global")).not.toContain(own?.id);
+    expect(await ids(`/api/v1/users/${other.id}/posts?kind=all&includeReposts=true`)).not.toContain(
+      own?.id,
+    );
+    expect(await ids("/api/v1/search/posts?q=seed")).not.toContain(own?.id);
+    expect(await ids("/api/v1/me/bookmarks")).toEqual([]);
+    const like = await restRequest(`/api/v1/posts/${own?.id}/like`, { method: "PUT" }, other);
+    expect(like.status).toBe(404);
+  });
+
+  it("keeps the whole chain: a reply by the account between two others' posts", async () => {
+    const leaving = await createTestUser();
+    const other = await createTestUser();
+    const [root] = await seedPosts(other.id, 1);
+    const [middle] = await seedPosts(leaving.id, 1, { parentId: root?.id ?? "" });
+    const [leaf] = await seedPosts(other.id, 1, { parentId: middle?.id ?? "" });
+    // A moderator removal on the middle post does not survive as a "removed" tombstone.
+    await db
+      .update(post)
+      .set({ removedAt: new Date(), removedReason: "spam" })
+      .where(eq(post.id, middle?.id ?? ""));
+
+    await purge(leaving.id);
+
+    const fromLeaf = thread.parse(
+      await (await restRequest(`/api/v1/posts/${leaf?.id}`, {}, other)).json(),
+    );
+    expect(fromLeaf.ancestors.map((ancestor) => ancestor.id)).toEqual([root?.id, middle?.id]);
+    expect(fromLeaf.ancestors[1]).toMatchObject(tombstone(middle?.id ?? ""));
+    const listed = await restRequest(`/api/v1/posts/${root?.id}/replies`, {}, other);
+    const [item] = (await listed.json()).items;
+    expect(item).toMatchObject({ ...tombstone(middle?.id ?? ""), replyCount: 1 });
+  });
+
+  it("removes a tombstone once its last reply is gone", async () => {
+    const leaving = await createTestUser();
+    const other = await createTestUser();
+    const [own] = await seedPosts(leaving.id, 1);
+    await seedPosts(other.id, 1, { parentId: own?.id ?? "" });
+    await purge(leaving.id);
+    expect(await db.select({ id: post.id }).from(post)).toHaveLength(2);
+
+    await purge(other.id);
+
+    expect(await db.select({ id: post.id }).from(post)).toEqual([]);
+  });
+
+  it("applies to any deletion of the account, not only the purge", async () => {
+    const leaving = await createTestUser();
+    const other = await createTestUser();
+    const [own] = await seedPosts(leaving.id, 1);
+    const [reply] = await seedPosts(other.id, 1, { parentId: own?.id ?? "" });
+    await db.delete(user).where(eq(user.id, leaving.id));
+    const rows = await db.select({ id: post.id, authorId: post.authorId }).from(post);
+    expect(rows.map((row) => row.id).sort()).toEqual([own?.id, reply?.id].sort());
+    expect(rows.find((row) => row.id === own?.id)?.authorId).toBeNull();
+  });
+
+  it("refuses a database row that is neither a post nor a tombstone", async () => {
+    const author = await createTestUser();
+    const [seeded] = await seedPosts(author.id, 1);
+    await expect(
+      db
+        .update(post)
+        .set({ authorId: null })
+        .where(eq(post.id, seeded?.id ?? "")),
+    ).rejects.toMatchObject({ cause: { constraint: "post_account_tombstone" } });
   });
 });
 

@@ -442,6 +442,7 @@
   "post_delete_submit": "Supprimer",
   "post_delete_error": "Impossible de supprimer cette publication.",
   "post_deleted_stub": "Cette publication a été supprimée par son auteur.",
+  "post_account_deleted_stub": "Publication supprimée",
   "reply_action": "Répondre",
   "reply_placeholder": "Publiez votre réponse...",
   "reply_publish_error": "Impossible de publier votre réponse. Veuillez réessayer.",

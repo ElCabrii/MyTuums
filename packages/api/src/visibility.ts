@@ -74,9 +74,17 @@ export function invisibleAuthorOf(
   )`.mapWith(Boolean);
 }
 
-/** The author of the `post` row an outer query is over, seen from `viewerId`. */
+/**
+ * The author of the `post` row an outer query is over, seen from `viewerId`.
+ * An account tombstone has no author (`post.author_id is null`, migration
+ * 0012): there is nobody to hide, so a thread query that left-joins `user`
+ * keeps it. Inner-joining queries never see one, which is how feeds, search
+ * and bookmarks stay free of tombstones.
+ */
 export function invisibleAuthor(viewerId: string | null) {
-  return invisibleAuthorOf(viewerId, post.authorId, user);
+  return sql<boolean>`(${post.authorId} is not null and ${invisibleAuthorOf(viewerId, post.authorId, user)})`.mapWith(
+    Boolean,
+  );
 }
 
 /**

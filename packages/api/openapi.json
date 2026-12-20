@@ -119,6 +119,9 @@
           "unavailable": {
             "type": "boolean"
           },
+          "accountDeleted": {
+            "type": "boolean"
+          },
           "private": {
             "type": "boolean"
           },
@@ -494,6 +497,7 @@
           "deleted",
           "removedReason",
           "unavailable",
+          "accountDeleted",
           "private",
           "createdAt",
           "editedAt",
@@ -711,6 +715,9 @@
             "nullable": true
           },
           "unavailable": {
+            "type": "boolean"
+          },
+          "accountDeleted": {
             "type": "boolean"
           },
           "private": {
@@ -1092,6 +1099,7 @@
           "deleted",
           "removedReason",
           "unavailable",
+          "accountDeleted",
           "private",
           "createdAt",
           "editedAt",
@@ -1133,6 +1141,9 @@
             "nullable": true
           },
           "unavailable": {
+            "type": "boolean"
+          },
+          "accountDeleted": {
             "type": "boolean"
           },
           "private": {
@@ -1290,6 +1301,7 @@
           "deleted",
           "removedReason",
           "unavailable",
+          "accountDeleted",
           "private",
           "createdAt",
           "editedAt",
@@ -1328,6 +1340,9 @@
             "nullable": true
           },
           "unavailable": {
+            "type": "boolean"
+          },
+          "accountDeleted": {
             "type": "boolean"
           },
           "private": {
@@ -1475,6 +1490,7 @@
           "deleted",
           "removedReason",
           "unavailable",
+          "accountDeleted",
           "private",
           "createdAt",
           "editedAt",
@@ -3865,6 +3881,9 @@
                           "unavailable": {
                             "type": "boolean"
                           },
+                          "accountDeleted": {
+                            "type": "boolean"
+                          },
                           "private": {
                             "type": "boolean"
                           },
@@ -4206,6 +4225,7 @@
                           "deleted",
                           "removedReason",
                           "unavailable",
+                          "accountDeleted",
                           "private",
                           "createdAt",
                           "editedAt",
