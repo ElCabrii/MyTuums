@@ -1121,6 +1121,30 @@ describe("case", () => {
       api.moderation.case(contextFor(mod), { targetType: "user", targetId: randomUUID() }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: "This account doesn't exist." });
   });
+
+  it("opens a case whose post or account is gone, with its reports and an unavailable target", async () => {
+    const reporter = await createTestUser();
+    const mod = await moderatorUser();
+    // Reports outlive a purged account and a tombstoned post on purpose
+    // (docs/product.md): the case must stay readable so it can be closed.
+    const gonePostId = randomUUID();
+    const goneUserId = randomUUID();
+    await seedReport(reporter.id, "post", gonePostId, "spam");
+    await seedReport(reporter.id, "user", goneUserId, "harassment");
+
+    for (const [targetType, targetId] of [
+      ["post", gonePostId],
+      ["user", goneUserId],
+    ] as const) {
+      const result = await api.moderation.case(contextFor(mod), { targetType, targetId });
+      expect(result.target).toEqual({ kind: "unavailable" });
+      expect(result.reports).toHaveLength(1);
+      expect(result.targetType).toBe(targetType);
+      expect(result.targetId).toBe(targetId);
+    }
+
+    await clearQueueFixtures();
+  });
 });
 
 describe("resolve", () => {
