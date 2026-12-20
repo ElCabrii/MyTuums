@@ -2,14 +2,19 @@ import { and, eq, like } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createNativeSession } from "@my-tuums/auth";
-import { ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE } from "@my-tuums/auth/rules";
+import {
+  ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE,
+  ACCOUNT_DELETION_STAFF_MESSAGE,
+} from "@my-tuums/auth/rules";
 import { moderationEmail, nativeAuthorizationCode, session, user } from "@my-tuums/db/schema";
+import { cancelAccountDeletionPg } from "@my-tuums/db/account-deletion";
 import { api } from "../testing/api.js";
 import {
   contextFor,
   createTestUser,
   freshSessionFor,
   seedPosts,
+  setUserRole,
   testEmailSender,
   truncateAll,
   type TestUser,
@@ -20,7 +25,7 @@ import { auth, closeDb, db, testHelpers } from "../testing/runtime.js";
 /**
  * Account deletion over the REST app and the real Better Auth instance: the
  * request's gates, what it revokes, who can still see the account, and the
- * explicit cancel. The purge and the emails' timing live in
+ * restore. The purge and the emails' timing live in
  * account-deletion.int.test.ts; the sign-in cancel in
  * account-deletion.auth.int.test.ts.
  */
@@ -116,6 +121,27 @@ describe("requesting deletion", () => {
     expect(await db.select().from(session).where(eq(session.userId, account.id))).toHaveLength(1);
     expect(testEmailSender.send).not.toHaveBeenCalled();
   });
+
+  it.each(["moderator", "staff", "admin"] as const)(
+    "refuses a %s until the role is handed back, even with a fresh login",
+    async (role) => {
+      const account = await createTestUser();
+      await setUserRole(account.id, role);
+      const staff = await freshSessionFor(account);
+      const refused = await restRequest("/api/v1/me/deletion", confirm, staff);
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toMatchObject({
+        error: { code: "FORBIDDEN", message: ACCOUNT_DELETION_STAFF_MESSAGE },
+      });
+      expect(await pendingRow(account.id)).toEqual({ requestedAt: null, scheduledFor: null });
+      expect(await db.select().from(session).where(eq(session.userId, account.id))).toHaveLength(1);
+
+      await setUserRole(account.id, "user");
+      expect(
+        (await restRequest("/api/v1/me/deletion", confirm, await freshSessionFor(account))).status,
+      ).toBe(200);
+    },
+  );
 
   it("works without finished onboarding, and needs a session", async () => {
     const account = await createTestUser();
@@ -302,7 +328,7 @@ describe("a deactivated account", () => {
     });
   });
 
-  it("is restored, with everything it had, when the owner cancels", async () => {
+  it("is restored, with everything it had, when the owner signs back in", async () => {
     const leaving = await createTestUser();
     const stranger = await createTestUser();
     const target = { id: leaving.id, username: leaving.session.user.username ?? "" };
@@ -311,10 +337,9 @@ describe("a deactivated account", () => {
     await restRequest("/api/v1/me/deletion", confirm, await freshSessionFor(leaving));
     expect(await seenBy(stranger, target)).toMatchObject({ profile: 404 });
 
-    // The owner signs back in (a new session) and cancels explicitly.
-    const back = await signInAgain(leaving);
-    const cancelled = await restRequest("/api/v1/me/deletion", { method: "DELETE" }, back);
-    expect(await cancelled.json()).toEqual({ cancelled: true });
+    // Signing back in cancels (the Better Auth hook in account-deletion.auth.int.test.ts
+    // runs exactly this); everything it hid returns.
+    expect(await cancelAccountDeletionPg(db, leaving.id)).toBe(true);
     expect(await pendingRow(leaving.id)).toEqual({ requestedAt: null, scheduledFor: null });
     expect(await db.select().from(moderationEmail)).toHaveLength(0);
 
@@ -326,29 +351,7 @@ describe("a deactivated account", () => {
     });
 
     // Cancelling again is a no-op, not an error.
-    const again = await restRequest("/api/v1/me/deletion", { method: "DELETE" }, back);
-    expect(await again.json()).toEqual({ cancelled: false });
-  });
-
-  it("lets a native bearer cancel", async () => {
-    const account = await createTestUser();
-    await db
-      .update(user)
-      .set({ deletionRequestedAt: new Date(), deletionScheduledFor: new Date(Date.now() + DAY) })
-      .where(eq(user.id, account.id));
-    const native = await createNativeSession(auth, {
-      userId: account.id,
-      platform: "android",
-      deviceName: null,
-      ipAddress: null,
-      userAgent: null,
-    });
-    const response = await restRequest("/api/v1/me/deletion", {
-      method: "DELETE",
-      headers: { authorization: `Bearer ${native.token}` },
-    });
-    expect(await response.json()).toEqual({ cancelled: true });
-    expect((await pendingRow(account.id))?.requestedAt).toBeNull();
+    expect(await cancelAccountDeletionPg(db, leaving.id)).toBe(false);
   });
 
   it("withdraws a queued reminder and keeps unrelated moderation notices", async () => {
@@ -364,7 +367,7 @@ describe("a deactivated account", () => {
       },
       { id: "b", sourceId: "some-action", userId: account.id, locale: "en", content: {} },
     ]);
-    await restRequest("/api/v1/me/deletion", { method: "DELETE" }, account);
+    await cancelAccountDeletionPg(db, account.id);
     const rows = await db
       .select({ sourceId: moderationEmail.sourceId })
       .from(moderationEmail)

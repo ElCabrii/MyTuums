@@ -3,9 +3,10 @@ import { errorResponse, isoDateTime, jsonResponse } from "../schema.js";
 
 /**
  * Self-service account deletion with a 30-day grace period (docs/product.md,
- * "Account deletion"). Both routes work with the browser cookie or a native
- * app's bearer token, and neither needs consent or onboarding: an account that
- * never finished signing up can still be deleted.
+ * "Account deletion"). The route works with the browser cookie or a native
+ * app's bearer token and needs neither consent nor onboarding: an account that
+ * never finished signing up can still be deleted. There is no cancel route:
+ * signing in is the cancellation.
  */
 export const requestAccountDeletionBodySchema = z.object({
   /**
@@ -21,11 +22,6 @@ export const accountDeletionResultSchema = z.object({
   requestedAt: isoDateTime,
   /** When it will be permanently deleted unless the owner signs in first. */
   scheduledFor: isoDateTime,
-});
-
-export const accountDeletionCancelResultSchema = z.object({
-  /** False when no deletion was pending. */
-  cancelled: z.boolean(),
 });
 
 /** `POST /api/v1/me/deletion` — deactivate the account now and schedule its deletion. */
@@ -46,31 +42,11 @@ export const requestAccountDeletionRoute = createRoute({
     400: errorResponse("The confirmation is missing or malformed"),
     401: errorResponse("Not signed in"),
     403: errorResponse(
-      "The sign-in is older than ten minutes (sign in again), or a cross-origin write was refused",
+      "The sign-in is older than ten minutes (sign in again), the account holds a moderator, staff or admin role (hand it back first), or a cross-origin write was refused",
     ),
     429: errorResponse("Rate limited"),
     503: errorResponse("Maintenance mode: writes are paused"),
   },
 });
 
-/** `DELETE /api/v1/me/deletion` — cancel a pending deletion. */
-export const cancelAccountDeletionRoute = createRoute({
-  method: "delete",
-  path: "/api/v1/me/deletion",
-  summary: "Cancel a pending account deletion",
-  description:
-    "Signing in cancels a pending deletion by itself; this is the explicit form. Safe to repeat.",
-  tags: ["me"],
-  responses: {
-    200: jsonResponse(accountDeletionCancelResultSchema, "Whether a deletion was cancelled"),
-    401: errorResponse("Not signed in"),
-    403: errorResponse("Cross-origin write refused"),
-    429: errorResponse("Rate limited"),
-    503: errorResponse("Maintenance mode: writes are paused"),
-  },
-});
-
-export const accountDeletionRoutes = [
-  requestAccountDeletionRoute,
-  cancelAccountDeletionRoute,
-] as const;
+export const accountDeletionRoutes = [requestAccountDeletionRoute] as const;

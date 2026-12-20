@@ -4,12 +4,13 @@ import { atomWithMutation } from "jotai-tanstack-query";
 import { toast } from "sonner";
 import {
   ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE,
+  ACCOUNT_DELETION_STAFF_MESSAGE,
   DELETION_CANCELLED_COOKIE,
 } from "@my-tuums/auth/rules";
 import { postApiV1MeDeletion } from "@/api/generated/api";
 import { RestApiError } from "@/api/rest-client";
 import { loginIsStaleAtom } from "@/atoms/native-authorize";
-import { isSignedInAtom } from "@/atoms/session";
+import { isModeratorAtom, isSignedInAtom } from "@/atoms/session";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -32,6 +33,15 @@ export const deleteAccountNeedsFreshLoginAtom = atom((get) => {
   return (
     get(loginIsStaleAtom) ||
     (error instanceof RestApiError && error.message === ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE)
+  );
+});
+
+/** A moderator, staff member or admin hands the role back before deleting; known up front or from the refusal. */
+export const deleteAccountBlockedByRoleAtom = atom((get) => {
+  const { error } = get(deleteAccountAtom);
+  return (
+    get(isModeratorAtom) ||
+    (error instanceof RestApiError && error.message === ACCOUNT_DELETION_STAFF_MESSAGE)
   );
 });
 

@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { z } from "zod";
-import { ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE } from "@my-tuums/auth/rules";
+import {
+  ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE,
+  ACCOUNT_DELETION_STAFF_MESSAGE,
+} from "@my-tuums/auth/rules";
 import { installTestRestFetch, RestApiError } from "@/api/rest-client";
 import { authClient } from "@/lib/auth-client";
 import { setTestSession, setTestSignedOut, signedInSession } from "@/test/auth-fixture";
@@ -96,6 +99,29 @@ describe("DeleteAccountSection", () => {
     expect(
       await screen.findByRole("button", { name: m.settings_delete_reauth_button() }),
     ).toBeInTheDocument();
+  });
+
+  it("tells a moderator to hand the role back first, and offers no way to send the request", async () => {
+    await renderWithProviders(<DeleteAccountSection />, { signedInAs: { role: "moderator" } });
+    await openDialog();
+    expect(screen.getByText(m.settings_delete_staff())).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: m.settings_delete_submit() }),
+    ).not.toBeInTheDocument();
+    expect(rest).not.toHaveBeenCalled();
+  });
+
+  it("shows the same step when the server refuses a role the page did not know about", async () => {
+    rest.mockRejectedValue(
+      new RestApiError(403, { code: "FORBIDDEN", message: ACCOUNT_DELETION_STAFF_MESSAGE }),
+    );
+    await renderWithProviders(<DeleteAccountSection />, { signedInAs: true });
+    const user = await openDialog();
+    const handle = screen.getByText(/@\w+/).textContent?.match(/@\w+/)?.[0] ?? "";
+    await user.type(screen.getByRole("textbox"), handle);
+    await user.click(screen.getByRole("button", { name: m.settings_delete_submit() }));
+    expect(await screen.findByText(m.settings_delete_staff())).toBeInTheDocument();
   });
 
   it("closes without sending anything when the person keeps the account", async () => {

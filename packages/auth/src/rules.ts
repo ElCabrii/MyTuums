@@ -433,6 +433,8 @@ export const ACCOUNT_DELETION_GRACE_DAYS = 30;
 export const ACCOUNT_DELETION_REMINDER_DAYS = 3;
 /** The answer to a request from a login older than ten minutes; the settings dialog keys on it. */
 export const ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE = "Sign in again to delete your account.";
+/** The answer to a moderator, staff member or admin: the role goes back first (docs/product.md). */
+export const ACCOUNT_DELETION_STAFF_MESSAGE = "Hand back your moderation role first.";
 /**
  * Set (readable by page script, no secret in it) by the sign-in that cancelled a
  * pending deletion, so the app can say so once. The app clears it after showing it.

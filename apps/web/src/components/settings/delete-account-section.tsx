@@ -5,6 +5,7 @@ import { signOutAtom } from "@/atoms/auth";
 import {
   confirmationMatches,
   deleteAccountAtom,
+  deleteAccountBlockedByRoleAtom,
   deleteAccountConfirmationAtom,
   deleteAccountDialogAtom,
   deleteAccountNeedsFreshLoginAtom,
@@ -53,6 +54,7 @@ function DeleteAccountDialog() {
   const [typed, setTyped] = useAtom(deleteAccountConfirmationAtom);
   const deletion = useAtomValue(deleteAccountAtom);
   const needsFreshLogin = useAtomValue(deleteAccountNeedsFreshLoginAtom);
+  const blockedByRole = useAtomValue(deleteAccountBlockedByRoleAtom);
   const viewer = useAtomValue(viewerAtom);
   const handle = useAtomValue(viewerHandleAtom);
   const signOut = useSetAtom(signOutAtom);
@@ -120,7 +122,20 @@ function DeleteAccountDialog() {
                   {m.settings_delete_privacy_link()}
                 </a>
               </p>
-              {needsFreshLogin ? (
+              {blockedByRole ? (
+                <>
+                  <p className="text-sm" role="status">
+                    {m.settings_delete_staff()}
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="w-full rounded-full"
+                    onClick={() => close(false)}
+                  >
+                    {m.settings_delete_keep()}
+                  </Button>
+                </>
+              ) : needsFreshLogin ? (
                 <>
                   <p className="text-sm" role="status">
                     {m.settings_delete_reauth()}

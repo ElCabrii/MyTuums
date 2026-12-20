@@ -1,10 +1,7 @@
 import { sql } from "drizzle-orm";
 import { ACCOUNT_DELETION_GRACE_DAYS, ACCOUNT_DELETION_REMINDER_DAYS } from "@my-tuums/auth/rules";
 import type { PgDatabase } from "@my-tuums/db";
-import {
-  ACCOUNT_DELETION_EMAIL_PREFIX,
-  cancelAccountDeletionPg,
-} from "@my-tuums/db/account-deletion";
+import { ACCOUNT_DELETION_EMAIL_PREFIX } from "@my-tuums/db/account-deletion";
 import { AppError } from "./errors.js";
 import { lockUsers, withTransactionRetry } from "./transactions.js";
 
@@ -90,11 +87,6 @@ export async function requestAccountDeletion(
       };
     }),
   );
-}
-
-/** Cancels a pending deletion. Resolves false when nothing was pending. */
-export function cancelAccountDeletion(db: PgDatabase, userId: string): Promise<boolean> {
-  return cancelAccountDeletionPg(db, userId);
 }
 
 /**
