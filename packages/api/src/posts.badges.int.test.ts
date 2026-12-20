@@ -5,7 +5,7 @@ import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing"
 import { addPostReaction, removePostReaction } from "./post-reactions.js";
 
 /**
- * The post-like badge family, which `badges.test.ts` leaves to the posts part:
+ * The post-like badge family, which `badges.int.test.ts` leaves to the posts part:
  * the like that first passes the 10,000 threshold stamps `noticed`, a retry
  * does not mint a second notice, unliking never withdraws the tier, and a
  * failed badge write rolls the like and its notice back with it.

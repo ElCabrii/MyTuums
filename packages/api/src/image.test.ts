@@ -619,7 +619,7 @@ describe("isSafeObjectKey", () => {
       [`games/123-co1r7e.jpg.w320.webp`, true],
       [`games/123-co1r7e.jpg.w640.webp`, true],
       // Any `.w<N>.webp` parses structurally — which widths this app actually
-      // mints is `parseMediaVariantKey`'s to say (pinned in media.test.ts).
+      // mints is `parseMediaVariantKey`'s to say (pinned in media.int.test.ts).
       [`games/123-co1r7e.jpg.w1280.webp`, true],
     ]);
   });

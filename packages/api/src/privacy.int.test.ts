@@ -1,12 +1,18 @@
 import { api } from "./testing/api.js";
-import { closeDb, db } from "./testing/runtime.js";
-import { eq } from "drizzle-orm";
+import { auth, closeDb, db } from "./testing/runtime.js";
+import { eq, sql } from "drizzle-orm";
 
 import { post, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import { listNotifications } from "./notifications.js";
-import { contextFor, createTestUser, seedPosts, truncateAll } from "./testing/harness.js";
+import {
+  contextFor,
+  createTestUser,
+  seedPosts,
+  sessionHeaders,
+  truncateAll,
+} from "./testing/harness.js";
 import {
   followUser,
   rejectFollowRequest,
@@ -418,4 +424,157 @@ describe("account privacy (issue #328)", () => {
     });
     expect(forCarol.items.map((i) => i.id)).not.toContain(bob.id);
   });
+});
+
+/**
+ * The REAL privacy switch: Better Auth's `updateUser`, not a local helper.
+ * The switch is one `UPDATE "user" SET is_private` whose row lock is the same
+ * lock every relationship transaction takes first.
+ *
+ * Each round holds the switch inside an AFTER UPDATE trigger (so its row lock
+ * is held and its transaction is in flight), starts a follow, then lets both
+ * finish. The follow must wait behind the switch and create a request, never
+ * an edge: a private account gained no unapproved follower.
+ */
+describe("updateUser racing follow", () => {
+  const GATE = 918_273;
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  let target: Awaited<ReturnType<typeof createTestUser>>;
+  let follower: Awaited<ReturnType<typeof createTestUser>>;
+  type Gate = {
+    query(text: string, params?: unknown[]): Promise<{ rowCount: number | null }>;
+    release(): void;
+  };
+  let gate: Gate;
+
+  async function waitFor(check: () => Promise<boolean>, label: string): Promise<void> {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (await check()) return;
+      await sleep(5);
+    }
+    throw new Error(`timed out waiting for ${label}`);
+  }
+
+  async function switching(): Promise<boolean> {
+    const result = await db.execute(
+      sql`select 1 from pg_locks where locktype = 'advisory' and not granted`,
+    );
+    return result.rows.length > 0;
+  }
+
+  async function followState(): Promise<{ edge: boolean; request: number; isPrivate: boolean }> {
+    const [edge, request, userRow] = await Promise.all([
+      db.execute(
+        sql`select 1 from follow where follower_id = ${follower.id} and following_id = ${target.id}`,
+      ),
+      db.execute<{ count: number }>(
+        sql`select count(*)::int as count from follow_request where requester_id = ${follower.id} and target_id = ${target.id}`,
+      ),
+      db.execute<{ is_private: boolean }>(
+        sql`select is_private from "user" where id = ${target.id}`,
+      ),
+    ]);
+    return {
+      edge: edge.rows.length === 1,
+      request: request.rows[0].count,
+      isPrivate: userRow.rows[0].is_private,
+    };
+  }
+
+  async function resetPair(): Promise<void> {
+    await setPrivate(target.id, false);
+    await db.execute(
+      sql`delete from follow where follower_id = ${follower.id} and following_id = ${target.id}`,
+    );
+    await db.execute(
+      sql`delete from follow_request where requester_id = ${follower.id} and target_id = ${target.id}`,
+    );
+  }
+
+  beforeAll(async () => {
+    target = await createTestUser();
+    follower = await createTestUser();
+
+    // AFTER UPDATE: the row lock is already held while the trigger waits, so a
+    // follow that starts now genuinely blocks behind the switch.
+    await db.execute(
+      sql.raw(`create function gate_privacy() returns trigger
+      language plpgsql as $$ begin perform pg_advisory_xact_lock(${GATE}); return NEW; end $$`),
+    );
+    await db.execute(sql`create trigger gate_privacy after update of is_private on "user"
+      for each row when (old.is_private is distinct from new.is_private)
+      execute function gate_privacy()`);
+
+    // SAFETY: drizzle's node-postgres handle keeps its pool on `$client`; the
+    // schema-derived type omits it (as in `runClientSql`).
+    gate = await (db as typeof db & { $client: { connect(): Promise<Gate> } }).$client.connect();
+  });
+  afterAll(async () => {
+    await gate.query("select pg_advisory_unlock_all()");
+    gate.release();
+    await db.execute(sql`drop trigger gate_privacy on "user"`);
+    await db.execute(sql`drop function gate_privacy()`);
+  });
+
+  it("serializes updateUser against follow, so a private switch never gains an unapproved follower", async () => {
+    const headers = sessionHeaders(target);
+    for (let round = 0; round < 100; round += 1) {
+      await resetPair();
+
+      await gate.query("select pg_advisory_lock($1)", [GATE]);
+      try {
+        // The real app path: Better Auth writes isPrivate.
+        // SAFETY: `isPrivate` is a declared additional field; the generated
+        // client body type lists only Better Auth's own user columns.
+        const switchResult = auth.api.updateUser({
+          body: { isPrivate: true },
+          headers,
+        } as Parameters<typeof auth.api.updateUser>[0]);
+        await waitFor(switching, "the privacy update to hold its row lock");
+
+        const followResult = followUser(db, follower.id, target.id);
+        // Give the follow time to reach the row lock before releasing the switch.
+        await sleep(5);
+        await gate.query("select pg_advisory_unlock($1)", [GATE]);
+
+        await switchResult;
+        const result = await followResult;
+        const state = await followState();
+
+        expect(state.isPrivate, `round ${round}`).toBe(true);
+        expect(result, `round ${round}`).toEqual({
+          userId: target.id,
+          followerCount: 0,
+          viewerIsFollowing: false,
+          requested: true,
+        });
+        expect(state.edge, `round ${round}`).toBe(false);
+        expect(state.request, `round ${round}`).toBe(1);
+      } finally {
+        await gate.query("select pg_advisory_unlock($1)", [GATE]);
+      }
+    }
+  }, 120_000);
+
+  it("leaves one coherent state when updateUser and follow start together", async () => {
+    const headers = sessionHeaders(target);
+    for (let round = 0; round < 100; round += 1) {
+      await resetPair();
+
+      const [, result] = await Promise.all([
+        // SAFETY: same additional field as above.
+        auth.api.updateUser({ body: { isPrivate: true }, headers } as Parameters<
+          typeof auth.api.updateUser
+        >[0]),
+        followUser(db, follower.id, target.id),
+      ]);
+      const state = await followState();
+
+      // Neither outcome is mixed: an approved edge or a pending request, never
+      // both, and never an edge the follow did not report.
+      expect(state.edge && state.request > 0, `round ${round}`).toBe(false);
+      expect(result.viewerIsFollowing, `round ${round}`).toBe(state.edge);
+    }
+  }, 120_000);
 });
