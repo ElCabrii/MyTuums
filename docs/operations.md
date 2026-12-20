@@ -132,7 +132,10 @@ for example `postgres.<branch id>`) and app role are recorded in
 pooled address or a database/bucket marker naming another environment refuses
 before anything is deployed. The deploy also lists both Workers' secret names
 with `wrangler secret list` and refuses unless each carries `DATABASE_URL`,
-naming the Worker. `--dry-run` prints the checks without running them:
+naming the Worker. Before either of those, a deploy without `--maintenance`
+reads both Workers' live `MAINTENANCE_MODE` and stops if writes are frozen (see
+[Write maintenance mode](#write-maintenance-mode)). `--dry-run` prints the checks
+without running them:
 
 ```bash
 MIGRATION_DATABASE_URL=... pnpm --filter @my-tuums/db deploy:preview --target=preview
@@ -458,16 +461,37 @@ API mutations, auth POSTs, uploads, media writes and push subscriptions answer
 503, and the jobs Cron writes nothing. Workflows that are already running are
 not cancelled; wait for them to finish.
 
-It is a Worker variable passed on every deploy, not a secret: the deploy
-command always writes it to both Workers, so a deploy during the copy cannot
-reopen writes by falling back to the committed default (`off`), and a secret
-cannot silently keep the site read-only afterwards.
+It is a Worker variable passed on every deploy, not a secret, so a secret cannot
+silently keep the site read-only afterwards. The deploy command has no default
+for `--maintenance`:
+
+- **With the flag**, both Workers get exactly that value. The live mode is not
+  read.
+- **Without it** (every CI deploy), the deploy reads `MAINTENANCE_MODE` from the
+  currently deployed app and jobs Workers through the Workers API, with the
+  token the deploy already uses, as its very first step: before the build,
+  migrations or any Worker is touched. If both are `off` (or the variable is
+  absent) it deploys with `off`. If either is `writes-blocked`, if they
+  disagree, or if a value cannot be read, it stops with nothing changed and
+  names both flags. A Worker that has never been deployed has nothing to
+  protect; if the mode of a new environment cannot be read, pass
+  `--maintenance=off`.
+
+So a merge that lands during a freeze makes the CI deploy fail rather than reopen
+writes. Re-run it after the copy: when the freeze is lifted it passes unchanged.
+To deploy on purpose during a freeze, run the command by hand with
+`--maintenance=writes-blocked` (deploy and keep the freeze) or
+`--maintenance=off` (lift it). The check reads the mode once at the start, so
+set the freeze before a deploy starts, not while one runs.
 
 ```bash
 # On, while writes must stay blocked (copy, incident).
 pnpm --filter @my-tuums/db deploy:preview --target=preview --maintenance=writes-blocked
 
-# Off, when the copy and its checks pass (the default).
+# Off, when the copy and its checks pass.
+pnpm --filter @my-tuums/db deploy:preview --target=preview --maintenance=off
+
+# No flag: keeps the live mode, and stops while writes are frozen.
 pnpm --filter @my-tuums/db deploy:preview --target=preview
 ```
 

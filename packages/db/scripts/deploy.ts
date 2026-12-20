@@ -11,7 +11,12 @@ import {
   requireDeploymentBranch,
   waitForPreviewChecks,
 } from "./preview-deploy-checks.js";
-import { MAINTENANCE_MODES, type MaintenanceMode, workerDeployArgs } from "./worker-deploy.js";
+import {
+  LIVE_MODE,
+  MAINTENANCE_MODES,
+  type MaintenanceMode,
+  workerDeployArgs,
+} from "./worker-deploy.js";
 import {
   assertHostedTarget,
   readPgEnvironments,
@@ -115,8 +120,11 @@ export interface PgDeployInput {
   bucketName: string;
   webOrigin: string;
   migrationTarget: PgTarget;
-  /** Written to both Workers on every deploy; `writes-blocked` during a copy. */
-  maintenance: MaintenanceMode;
+  /**
+   * Written to both Workers on every deploy. Undefined means no `--maintenance`
+   * flag: the first step keeps the live mode, or refuses during a freeze.
+   */
+  maintenance: MaintenanceMode | undefined;
 }
 
 export interface PgDeployStep {
@@ -265,16 +273,147 @@ function writeBucketMarker(input: PgDeployInput): void {
   );
 }
 
-export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
+const versionsSchema = z.object({ versions: z.array(z.object({ version_id: z.string() })) });
+const versionSchema = z.object({
+  resources: z.object({
+    bindings: z.array(
+      z.object({ type: z.string(), name: z.string(), text: z.string().optional() }),
+    ),
+  }),
+});
+
+/** The one wrangler read the freeze check makes; JSON only, no secret values. */
+function wranglerJson<T>(
+  target: PgDeployTarget,
+  role: "app" | "jobs",
+  args: string[],
+  schema: z.ZodType<T>,
+): T {
+  const filter = role === "app" ? "@my-tuums/server" : "@my-tuums/jobs";
+  try {
+    const output = execFileSync(
+      "pnpm",
+      [
+        "--filter",
+        filter,
+        "exec",
+        "wrangler",
+        ...args,
+        "--json",
+        "--config",
+        `wrangler.${target}.jsonc`,
+      ],
+      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+    return schema.parse(JSON.parse(output));
+  } catch (error) {
+    // SAFETY: execFileSync rejects with the child's stderr attached.
+    const stderr = (error as { stderr?: string | Buffer }).stderr?.toString().trim() ?? "";
+    throw new PgDeployError(stderr || "wrangler returned no JSON.");
+  }
+}
+
+/**
+ * The live `MAINTENANCE_MODE` of a deployed Worker, from the Workers API with
+ * the token the deploy already uses; null when the Worker has never been
+ * deployed. An absent variable is `off`, as the Worker itself reads it.
+ */
+export function readLiveMaintenance(target: PgDeployTarget, role: "app" | "jobs"): string | null {
+  const worker = workerName(target, role);
+  let versions: z.infer<typeof versionsSchema>["versions"];
+  try {
+    versions = wranglerJson(target, role, ["deployments", "status"], versionsSchema).versions;
+  } catch (error) {
+    // Wording unverified against a hosted account; if it differs, this fails closed.
+    if (
+      error instanceof PgDeployError &&
+      /no deployments|does not exist|10007/iu.test(error.message)
+    )
+      return null;
+    throw new PgDeployError(
+      `Cannot read the live MAINTENANCE_MODE of ${worker}; refusing to deploy without knowing ` +
+        "whether writes are frozen. Pass --maintenance=off or --maintenance=writes-blocked to deploy anyway.",
+    );
+  }
+  const modes = versions.map(({ version_id }) => {
+    const version = wranglerJson(target, role, ["versions", "view", version_id], versionSchema);
+    const binding = version.resources.bindings.find((item) => item.name === "MAINTENANCE_MODE");
+    return binding === undefined
+      ? "off"
+      : binding.type === "plain_text"
+        ? (binding.text ?? "")
+        : binding.type;
+  });
+  return modes.includes("writes-blocked")
+    ? "writes-blocked"
+    : (modes.find((m) => m !== "off") ?? "off");
+}
+
+/**
+ * An explicit `--maintenance` is always obeyed. Without it the deploy keeps
+ * the live mode: it proceeds with `off` when both Workers are open, and
+ * refuses when either is frozen, when the two disagree, or when a mode cannot
+ * be read (fail closed). A Worker that has never been deployed has nothing to
+ * protect.
+ */
+export function resolveMaintenance(
+  target: PgDeployTarget,
+  explicit: MaintenanceMode | undefined,
+  read: (role: "app" | "jobs") => string | null = (role) => readLiveMaintenance(target, role),
+): MaintenanceMode {
+  if (explicit !== undefined) return explicit;
+  const live = (["app", "jobs"] as const).map((role) => ({
+    worker: workerName(target, role),
+    mode: read(role),
+  }));
+  const unknown = live.find(
+    ({ mode }) => mode !== null && !MAINTENANCE_MODES.some((m) => m === mode),
+  );
+  if (unknown) {
+    throw new PgDeployError(
+      `${unknown.worker} reports MAINTENANCE_MODE "${unknown.mode}", which is neither off nor writes-blocked; ` +
+        "pass --maintenance=off or --maintenance=writes-blocked to say which you mean.",
+    );
+  }
+  if (live.some(({ mode }) => mode === "writes-blocked")) {
+    const state = live.map(({ worker, mode }) => `${worker}: ${mode ?? "not deployed"}`).join(", ");
+    throw new PgDeployError(
+      `Writes are frozen (${state}); nothing was changed. Pass --maintenance=writes-blocked to deploy and ` +
+        "keep the freeze, or --maintenance=off to lift it on purpose.",
+    );
+  }
+  return "off";
+}
+
+export function pgDeploySteps(
+  input: PgDeployInput,
+  readMaintenance?: (role: "app" | "jobs") => string | null,
+): PgDeployStep[] {
   assertMigrationTarget(input.target, input.migrationTarget, input.environment);
   const target = input.target;
-  const appDeploy = workerDeployArgs(
-    "@my-tuums/server",
-    `wrangler.${target}.jsonc`,
-    input.maintenance,
-  );
+  // Set by the first step; every Worker deploy reads it only after that ran.
+  let maintenance = input.maintenance;
+  const mode = (): MaintenanceMode => {
+    if (maintenance === undefined)
+      throw new PgDeployError("The maintenance mode was not resolved.");
+    return maintenance;
+  };
+  const planned = (app: "@my-tuums/jobs" | "@my-tuums/server") =>
+    workerDeployArgs(app, `wrangler.${target}.jsonc`, maintenance ?? LIVE_MODE);
 
   const steps: PgDeployStep[] = [
+    {
+      description:
+        maintenance === undefined
+          ? `read the live MAINTENANCE_MODE of ${workerName(target, "app")} and ${workerName(target, "jobs")}; stop if writes are frozen`
+          : `use the explicit MAINTENANCE_MODE:${maintenance}; the live mode is not read`,
+      // A refusal rejects like every other step's failure.
+      run: () =>
+        Promise.resolve().then(() => {
+          maintenance = resolveMaintenance(target, maintenance, readMaintenance);
+          console.log(`Both Workers will be deployed with MAINTENANCE_MODE:${maintenance}.`);
+        }),
+    },
     {
       description: `check ${target} database and bucket identity markers, and that the database holds the copied accounts`,
       run: () => checkMarkers(input),
@@ -336,15 +475,18 @@ export function pgDeploySteps(input: PgDeployInput): PgDeployStep[] {
       run: () => Promise.resolve(writeBucketMarker(input)),
     },
     {
-      description: `pnpm ${workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.jsonc`, input.maintenance).join(" ")}`,
+      description: `pnpm ${planned("@my-tuums/jobs").join(" ")}`,
       run: () =>
         Promise.resolve(
-          pnpm(workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.jsonc`, input.maintenance)),
+          pnpm(workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.jsonc`, mode())),
         ),
     },
     {
-      description: `pnpm ${appDeploy.join(" ")}`,
-      run: () => Promise.resolve(pnpm(appDeploy)),
+      description: `pnpm ${planned("@my-tuums/server").join(" ")}`,
+      run: () =>
+        Promise.resolve(
+          pnpm(workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, mode())),
+        ),
     },
   ];
 
@@ -425,7 +567,7 @@ async function assertDeployment(target: PgDeployTarget) {
 export async function runPgDeploy(options: {
   target: PgDeployTarget;
   dryRun: boolean;
-  maintenance: MaintenanceMode;
+  maintenance: MaintenanceMode | undefined;
 }): Promise<void> {
   const { target, dryRun, maintenance } = options;
   const environments = readPgEnvironments();
@@ -493,13 +635,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       options: {
         target: { type: "string", default: "preview" },
         "dry-run": { type: "boolean", default: false },
-        maintenance: { type: "string", default: "off" },
+        maintenance: { type: "string" },
       },
     });
     await runPgDeploy({
       target: z.enum(["preview", "production"]).parse(values.target),
       dryRun: values["dry-run"] === true,
-      maintenance: z.enum(MAINTENANCE_MODES).parse(values.maintenance),
+      maintenance: z.enum(MAINTENANCE_MODES).optional().parse(values.maintenance),
     });
   } catch (error) {
     console.error(
