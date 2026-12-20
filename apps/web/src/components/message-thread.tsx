@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
@@ -86,6 +86,12 @@ import { GroupDetailsButton } from "@/components/message-group-dialog";
 import type { ConversationItem } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
+const subscribeToTabVisibility = (onChange: () => void) => {
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+};
+const isTabVisible = () => document.visibilityState === "visible";
+
 /**
  * One open conversation (issue #408): bubbles oldest-to-newest, safe
  * linkification via `LinkedText` (the same component posts render through),
@@ -96,7 +102,8 @@ import { m } from "@/paraglide/messages.js";
 export function MessageThreadPane({ conversationId }: { conversationId: string }) {
   const thread = useAtomValue(messageThreadFamily(conversationId));
   const viewerId = useAtomValue(viewerIdAtom);
-  const markRead = useAtomValue(markThreadReadAtom);
+  const { mutate: markReadMutate } = useAtomValue(markThreadReadAtom);
+  const tabVisible = useSyncExternalStore(subscribeToTabVisibility, isTabVisible);
   const hide = useAtomValue(hideConversationAtom);
   const navigate = useNavigate();
   // The newest message this view has acknowledged — the loop guard for the
@@ -107,7 +114,7 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
     () => thread.data?.pages.flatMap((page) => page.items) ?? [],
     [thread.data],
   );
-  const oldestFirst = [...messages].reverse();
+  const oldestFirst = useMemo(() => [...messages].reverse(), [messages]);
   const header = thread.data?.pages[0];
   const other = header?.user ?? null;
   const handle = handleOf(other);
@@ -149,15 +156,26 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
     if (
       !newest ||
       newest.pending ||
-      document.visibilityState !== "visible" ||
+      !tabVisible ||
       acknowledged.current === newest.id ||
       (lastReadAt !== null && newest.createdAt <= lastReadAt)
     ) {
       return;
     }
-    acknowledged.current = newest.id;
-    markRead.mutate({ conversationId, lastSeenMessageId: newest.id });
-  }, [messages, lastReadAt, markRead, conversationId]);
+    const id = newest.id;
+    acknowledged.current = id;
+    // A failed request is sent again on the next evaluation (a data change or
+    // the tab returning) — never by a timer. `mutate` is stable, so the failed
+    // mutation's own state change does not re-run this effect into a loop.
+    markReadMutate(
+      { conversationId, lastSeenMessageId: id },
+      {
+        onError: () => {
+          if (acknowledged.current === id) acknowledged.current = null;
+        },
+      },
+    );
+  }, [messages, lastReadAt, markReadMutate, conversationId, tabVisible]);
 
   // Leaving a group (or being removed from it) resets this thread, and the
   // refetch is then a NOT_FOUND. That is "gone", not a load failure: return to
