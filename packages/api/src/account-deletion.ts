@@ -77,7 +77,7 @@ export async function requestAccountDeletion(
           case when u.locale_preference in ('en', 'fr') then u.locale_preference
             else ${args.fallbackLocale} end,
           ${JSON.stringify({ kind: "account_deletion_scheduled", scheduledFor: scheduledFor.getTime() })}::jsonb,
-          0, ${clock}, null, null, null, ${clock}, ${clock} + interval '1 day'
+          0, ${clock}, null, null, null, ${clock}, u.deletion_scheduled_for
         from "user" u where u.id = ${args.userId}`);
       return {
         requestedAt: new Date(row.requested_at),
@@ -119,7 +119,7 @@ export async function queueDeletionReminders(db: PgDatabase, limit = 25): Promis
         case when m.locale_preference in ('en', 'fr') then m.locale_preference else 'en' end,
         jsonb_build_object('kind', 'account_deletion_reminder',
           'scheduledFor', floor(extract(epoch from m.deletion_scheduled_for) * 1000)::bigint),
-        0, ${clock}, null, null, null, ${clock}, ${clock} + interval '1 day'
+        0, ${clock}, null, null, null, ${clock}, m.deletion_scheduled_for
       from marked m
       returning user_id
     )
