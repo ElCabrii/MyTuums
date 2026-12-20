@@ -537,7 +537,7 @@ describe("two writers on one post", () => {
     }
   }, 120_000);
 
-  it("delete account vs reply: the cascade removes the reply, or the reply never lands", async () => {
+  it("delete account vs reply: the reply never lands, or it survives under a tombstone", async () => {
     const [one, two] = await Promise.all([connect(), connect()]);
     try {
       for (let round = 0; round < ROUNDS; round += 1) {
@@ -545,7 +545,7 @@ describe("two writers on one post", () => {
         const parentId = `r-da-post-${round}`;
         const replyId = `r-da-reply-${round}`;
         await insertPost(parentId, "r-da-a", "parent");
-        const results = await race(
+        const [published] = await race(
           () =>
             publishPost(one.db, {
               postId: replyId,
@@ -558,17 +558,22 @@ describe("two writers on one post", () => {
             }),
           () => two.db.execute(sql`delete from "user" where id = ${"r-da-a"}`),
         );
-        for (const result of results) {
-          if (result.status === "rejected") {
-            expect(errorCode(result)).toBe("NOT_FOUND");
-          }
+        // The user row lock orders the two: a reply that committed first keeps
+        // its parent as a tombstone (docs/product.md); one that lost finds no parent.
+        const landed = published.status === "fulfilled";
+        if (!landed) expect(errorCode(published)).toBe("NOT_FOUND");
+        const rows = async (id: string) =>
+          scalar("select count(*)::int as n from post where id = $1", [id]);
+        expect(await rows(parentId)).toBe(landed ? 1 : 0);
+        expect(await rows(replyId)).toBe(landed ? 1 : 0);
+        if (landed) {
+          expect(
+            await scalar(
+              "select count(*)::int as n from post where id = $1 and author_id is null",
+              [parentId],
+            ),
+          ).toBe(1);
         }
-        expect(await scalar("select count(*)::int as n from post where id = $1", [parentId])).toBe(
-          0,
-        );
-        expect(await scalar("select count(*)::int as n from post where id = $1", [replyId])).toBe(
-          0,
-        );
         expect(
           await scalar("select count(*)::int as n from notification where post_id = $1", [replyId]),
         ).toBe(0);

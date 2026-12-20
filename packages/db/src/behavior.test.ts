@@ -23,7 +23,7 @@ after(async () => {
 const count = async (sql: string, values: unknown[] = []) =>
   Number((await db.pool.query<{ count: string }>(sql, values)).rows[0].count);
 
-void test("deleting an account removes its rows, cascades descendants and keeps evidence", async () => {
+void test("deleting an account removes its rows, keeps replies by others under a tombstone and keeps evidence", async () => {
   const author = await insertUser(db.pool, { image: "/media/profile/author.webp" });
   const other = await insertUser(db.pool);
 
@@ -55,11 +55,21 @@ void test("deleting an account removes its rows, cascades descendants and keeps 
   await db.pool.query('delete from "user" where id = $1', [author]);
 
   assert.equal(await count('select count(*)::int as count from "user" where id = $1', [author]), 0);
-  // The author's post and the other author's reply both go: parent_id cascades.
-  assert.equal(
-    await count("select count(*)::int as count from post where id = any($1)", [[postId, replyId]]),
-    0,
+  // The other author's reply survives, and the post it hangs under stays as an
+  // author-less tombstone (trigger user_posts_tombstoned, migration 0012).
+  const tombstone = await db.pool.query<{
+    author_id: string | null;
+    content: string;
+    deleted: boolean;
+  }>("select author_id, content, deleted_at is not null as deleted from post where id = $1", [
+    postId,
+  ]);
+  assert.deepEqual(tombstone.rows, [{ author_id: null, content: "", deleted: true }]);
+  const reply = await db.pool.query<{ author_id: string; deleted: boolean }>(
+    "select author_id, deleted_at is not null as deleted from post where id = $1",
+    [replyId],
   );
+  assert.deepEqual(reply.rows, [{ author_id: other, deleted: false }]);
   // A quote is a reference, not a thread edge: it survives, dangling.
   const quoting = await db.pool.query("select quoted_post_id from post where id = $1", [quotingId]);
   assert.deepEqual(quoting.rows, [{ quoted_post_id: postId }]);

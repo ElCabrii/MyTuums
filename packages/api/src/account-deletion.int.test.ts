@@ -101,7 +101,6 @@ describe("purging deactivated accounts", () => {
 
   it("removes what the account owned and records the media cleanup it leaves behind", async () => {
     const leaving = await createTestUser();
-    const other = await createTestUser();
     await db
       .update(user)
       .set({ image: "/media/profiles/leaving.webp", imageOriginal: "/media/profiles/leaving.png" })

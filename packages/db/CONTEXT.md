@@ -137,7 +137,7 @@ output with `timestamptz(3)`, and text IDs throughout.
 | `src/migrate.ts`               | `runPgMigrations(pool, folder)` through Drizzle's own ledger                                                      |
 | `src/testing/index.ts`         | `createPgTestDatabase()` — copies a migrated template, drops the copy                                             |
 | `drizzle-pg/0000_init.sql`     | Drizzle-generated DDL for the whole schema                                                                        |
-| `drizzle-pg/0001_triggers.sql` | The 13 hand-written trigger functions and triggers                                                                |
+| `drizzle-pg/0001_triggers.sql` | The 13 hand-written trigger functions and triggers (`0012` adds `user_posts_tombstoned`)                          |
 
 - **Five D1 triggers are gone on purpose.** `user_delete_post_tree` is replaced by
   `post.parent_id ... ON DELETE CASCADE`; `game_favorite_move_count`,
