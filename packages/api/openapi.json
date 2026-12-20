@@ -16564,7 +16564,7 @@
             }
           },
           "429": {
-            "description": "Rate limited, or three uploads are unfinished (`error.details.code` is VIDEO_UPLOAD_LIMIT)",
+            "description": "Rate limited, or three videos are uploaded but not yet posted (`error.details.code` is VIDEO_UPLOAD_LIMIT)",
             "content": {
               "application/json": {
                 "schema": {

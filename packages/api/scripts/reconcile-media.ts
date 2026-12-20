@@ -47,30 +47,38 @@ export async function runReconcileMediaPg(options: {
   }
 }
 
+/** The command line, parsed; `--force` only skips the implausible-deletion refusal. */
+export function reconcileMediaOptions(args: string[]) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      environment: { type: "string", default: "local" },
+      remote: { type: "boolean", default: false },
+      force: { type: "boolean", default: false },
+    },
+    allowPositionals: false,
+  });
+  const remote = values.remote === true;
+  return {
+    environment: resolveMaintenanceEnvironment(values.environment, remote),
+    remote,
+    force: values.force === true,
+  };
+}
+
+export function reconcileMediaFailure(error: Error): string {
+  return error instanceof PgTargetError
+    ? error.message
+    : error instanceof MediaReconcileRefusedError
+      ? `${error.message} If the database is correct, rerun with --force.`
+      : "Media reconciliation failed. Check DATABASE_URL, the selected environment and applied migrations.";
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
-    const { values } = parseArgs({
-      options: {
-        environment: { type: "string", default: "local" },
-        remote: { type: "boolean", default: false },
-        force: { type: "boolean", default: false },
-      },
-      allowPositionals: false,
-    });
-    const remote = values.remote === true;
-    await runReconcileMediaPg({
-      environment: resolveMaintenanceEnvironment(values.environment, remote),
-      remote,
-      force: values.force === true,
-    });
+    await runReconcileMediaPg(reconcileMediaOptions(process.argv.slice(2)));
   } catch (error) {
-    console.error(
-      error instanceof PgTargetError
-        ? error.message
-        : error instanceof MediaReconcileRefusedError
-          ? `${error.message} If the database is correct, rerun with --force.`
-          : "Media reconciliation failed. Check DATABASE_URL, the selected environment and applied migrations.",
-    );
+    console.error(reconcileMediaFailure(error instanceof Error ? error : new Error()));
     process.exitCode = 1;
   }
 }
