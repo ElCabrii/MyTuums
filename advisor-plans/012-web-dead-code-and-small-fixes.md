@@ -20,7 +20,7 @@ default error screen.
 ## Current state (verify each with the given command before acting)
 
 1. **Dead code.**
-   - `apps/web/src/components/mode-toggle.tsx` exports `ModeToggle`; nothing
+   - apps/web/src/components/mode-toggle.tsx exports `ModeToggle`; nothing
      imports it. `grep -rn "mode-toggle\|ModeToggle" apps/web/src | grep -v "components/mode-toggle.tsx"` → no output.
    - `apps/web/src/lib/query-definitions.ts:391-409` exports `meQueryKey` and
      `meQueryOptions`; nothing outside the file uses them.

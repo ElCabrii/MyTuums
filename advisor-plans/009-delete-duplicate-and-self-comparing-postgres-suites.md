@@ -146,10 +146,10 @@ Facts to confirm before deleting (Step 1 gives the commands):
 
 **In scope** (the only files you should modify or delete):
 
-- `packages/api/src/games-sync.test.ts` (delete)
-- `packages/api/src/posts.random.test.ts` (delete)
-- `packages/api/src/messages.random.test.ts` (delete)
-- `packages/api/src/posts.ranked.random.test.ts` (delete)
+- packages/api/src/games-sync.test.ts (delete)
+- packages/api/src/posts.random.test.ts (delete)
+- packages/api/src/messages.random.test.ts (delete)
+- packages/api/src/posts.ranked.random.test.ts (delete)
 - `packages/api/vitest.config.ts` (remove four `DB_TESTS` entries)
 - `advisor-plans/README.md` (status row)
 

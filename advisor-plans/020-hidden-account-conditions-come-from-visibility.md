@@ -64,7 +64,7 @@ and judge each; these are the ones known at the planned commit):
 row whose `banned` is NULL, `bannedOf` is NULL, so `not bannedOf(...)` is NULL
 and a `where` drops the row; `push-delivery.ts` deliberately treats NULL as
 "not banned" with `coalesce`. A test pins the NULL behaviour of the shared
-predicate (`packages/api/src/visibility.test.ts`, the `nullBan` user). So the
+predicate (packages/api/src/visibility.test.ts, the `nullBan` user). So the
 push site is a different rule, not a copy: do not replace it; add a one-line
 comment there saying why it differs, and report it.
 
