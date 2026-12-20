@@ -67,6 +67,9 @@ describe("canViewProfileMedia", () => {
     // The untouched file is the owner's alone, even though the display object
     // renders for everyone.
     expect(await canViewProfileMedia(anonContext.db, original, viewer.id)).toBe(false);
+    // Signed out is a null viewer: the same two answers.
+    expect(await canViewProfileMedia(anonContext.db, display, null)).toBe(true);
+    expect(await canViewProfileMedia(anonContext.db, original, null)).toBe(false);
   });
 
   it("authorizes GIF display and original keys under the same visibility rules", async () => {
@@ -153,6 +156,9 @@ describe("canViewProfileMedia", () => {
     );
     expect(
       await canViewProfileMedia(anonContext.db, "posts/owner-1/post-1/att-1.png", owner.id),
+    ).toBe(false);
+    expect(
+      await canViewProfileMedia(anonContext.db, `avatars/${owner.id}/not-a-uuid.webp`, owner.id),
     ).toBe(false);
   });
 
