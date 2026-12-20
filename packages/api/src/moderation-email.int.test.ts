@@ -113,27 +113,68 @@ it("retains recipient order while a temporary refusal backs off", async () => {
   }
 });
 
-it("keeps retrying a notice that failed six times, and retires one at twelve", async () => {
+/** One queued notice, set to `attempts` already made and due now. */
+async function queuedAfter(attempts: number) {
   const { args } = await removal();
   await removePostEffect(anonContext, args);
-  const delivered: OutgoingEmail[] = [];
-  const context = {
-    ...anonContext,
-    emailSender: {
-      send(email: OutgoingEmail) {
-        delivered.push(email);
-        return Promise.resolve();
+  await anonContext.db.update(moderationEmail).set({ attempts, nextAttemptAt: new Date(0) });
+}
+
+function sender(outcome: "works" | "temporary refusal") {
+  const calls: OutgoingEmail[] = [];
+  return {
+    calls,
+    context: {
+      ...anonContext,
+      emailSender: {
+        send(email: OutgoingEmail) {
+          calls.push(email);
+          return outcome === "works"
+            ? Promise.resolve()
+            : Promise.reject(new EmailDeliveryError(true));
+        },
       },
     },
   };
-  await anonContext.db.update(moderationEmail).set({ attempts: 6, nextAttemptAt: new Date(0) });
-  expect(await cleanupModerationEmails(anonContext.db)).toEqual({ removed: 0, failed: 0 });
-  expect(await deliverModerationEmails(context)).toEqual({ sent: 1, retry: 0, failed: 0 });
-  expect(await anonContext.db.select().from(moderationEmail)).toEqual([]);
+}
 
-  await removePostEffect(anonContext, { ...args, postId: (await removal()).target.id });
-  await anonContext.db.update(moderationEmail).set({ attempts: 12 });
+it("still delivers a notice that has already failed six times", async () => {
+  await queuedAfter(6);
+  const { calls, context } = sender("works");
+  expect(await deliverModerationEmails(context)).toEqual({ sent: 1, retry: 0, failed: 0 });
+  expect(calls).toHaveLength(1);
+  expect(await anonContext.db.select().from(moderationEmail)).toEqual([]);
+});
+
+it("makes a twelfth attempt, and gives up for good when it fails", async () => {
+  await queuedAfter(11);
+  const { calls, context } = sender("temporary refusal");
+  const diagnostics = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(await deliverModerationEmails(context)).toEqual({ sent: 0, retry: 0, failed: 1 });
+    expect(calls).toHaveLength(1);
+    const [row] = await anonContext.db.select().from(moderationEmail);
+    expect(row).toMatchObject({ attempts: 12 });
+    expect(row.failedAt).not.toBeNull();
+
+    await anonContext.db.update(moderationEmail).set({ nextAttemptAt: new Date(0) });
+    expect(await deliverModerationEmails(context)).toEqual({ sent: 0, retry: 0, failed: 0 });
+    expect(calls).toHaveLength(1);
+  } finally {
+    diagnostics.mockRestore();
+  }
+});
+
+it("does not retire a notice at eleven attempts", async () => {
+  await queuedAfter(11);
+  expect(await cleanupModerationEmails(anonContext.db)).toEqual({ removed: 0, failed: 0 });
+});
+
+it("retires a notice whose twelfth attempt was interrupted", async () => {
+  await queuedAfter(12);
   expect(await cleanupModerationEmails(anonContext.db)).toEqual({ removed: 0, failed: 1 });
+  const [row] = await anonContext.db.select().from(moderationEmail);
+  expect(row.failedAt).not.toBeNull();
 });
 
 it("fences a late sender after an expired lease is recovered", async () => {
