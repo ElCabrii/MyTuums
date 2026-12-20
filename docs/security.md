@@ -369,11 +369,20 @@ makes the server dial out (issue #260):
   or none. The `linkCard` tier still rates anonymous reads by IP.
 - The hostname is resolved inside the private link-fetcher Container (the app
   Worker only sends it a bounded URL request) and **every** resolved address must
-  be global unicast before any request is made. Loopback, RFC 1918 private,
-  link-local (including `169.254.169.254`), CGNAT, unique-local, NAT64 (both
-  the well-known and local-use blocks), Teredo, benchmarking, multicast and
-  the reserved/documentation ranges of both families are refused, as is
-  anything unparseable — fail closed. IPv4-mapped IPv6 is refused outright in
+  be global unicast before any request is made. IPv4 is a deny-list of the
+  special-purpose blocks: loopback, RFC 1918 private, link-local (including
+  `169.254.169.254`), CGNAT, benchmarking, the documentation, reserved and
+  multicast ranges. IPv6 is an allow-list: only `2000::/3`, the one block IANA
+  allocates for global unicast, is accepted, minus the special-purpose blocks
+  inside it (Teredo `2001::/32`, benchmarking `2001:2::/48`, documentation
+  `2001:db8::/32` and `3fff::/20`, and 6to4 `2002::/16`). Everything outside
+  `2000::/3` — unspecified, loopback, IPv4-mapped, IPv4-compatible and
+  IPv4-translated, NAT64, discard-only, SRv6, unique-local, link-local,
+  site-local, multicast and all unassigned space outside `2000::/3` — is
+  refused without being listed, so a block the registry adds tomorrow is
+  refused by default. Unassigned space inside `2000::/3` is allowed: it is
+  unroutable, and listing the RIR allocations would need constant upkeep. Anything
+  unparseable is refused too — fail closed. IPv4-mapped IPv6 is refused outright in
   **both** spellings: the URL parser canonicalizes `[::ffff:127.0.0.1]` to
   the hex form `[::ffff:7f00:1]`, so judging only the dotted spelling judged
   nothing a request can actually carry. The same table is re-applied at

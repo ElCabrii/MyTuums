@@ -67,8 +67,11 @@ export class LinkServiceUnavailableError extends Error {
  * cloud-metadata 169.254.169.254), CGNAT shared, benchmarking, the three
  * TEST-NETs, the reserved and multicast halves of the space, and the
  * this-network and assignment blocks. Refusing special-purpose ranges rather
- * than allowing "not private" is what makes the answer "non-global ⇒ no" —
- * a range added to the registry tomorrow is refused until it is listed here.
+ * than allowing "not private" is what makes the answer "non-global ⇒ no" for
+ * what the registry lists today. IPv4 stays a deny-list because nearly the
+ * whole space is global, so a special-purpose block the registry adds
+ * tomorrow is allowed until it is listed here; IPv6 is an allow-list for the
+ * opposite reason (see `GLOBAL_UNICAST_IPV6`).
  */
 const REFUSED_IPV4_CIDRS = [
   "0.0.0.0/8",
@@ -163,41 +166,45 @@ function cidrRange(firstAddress: bigint, bits: number): readonly [bigint, bigint
 }
 
 /**
- * Refused IPv6 ranges — the special-purpose blocks of the IANA registry that
- * could name a host a URL points at: the unspecified and loopback singles,
- * IPv4-mapped (in BOTH spellings — see `isGlobalUnicastAddress`), the
- * well-known and local-use NAT64 blocks, discard-only, Teredo, benchmarking,
- * documentation, unique local, link-local and multicast. Registry blocks that
- * are pure protocol machinery rather than host addresses (ORCHID, 6to4, the
- * AS112 anycast) have no page behind them, so they are not listed — refusing
- * the ranges that do name hosts is what keeps the answer "non-global ⇒ no".
+ * IPv6 is an allow-list, unlike IPv4: IANA has allocated exactly one block for
+ * global unicast, `2000::/3`, and everything outside it is reserved or
+ * special-purpose (unspecified, loopback, IPv4-mapped, IPv4-compatible,
+ * IPv4-translated, NAT64, discard-only, SRv6, unique local, link-local,
+ * site-local, multicast, and all other unassigned space outside it). An address
+ * outside `2000::/3` is refused without being listed, so a block the registry
+ * adds tomorrow is refused by default — the answer stays "non-global ⇒ no".
+ */
+const GLOBAL_UNICAST_IPV6 = cidrRange(0x2000n << 112n, 3);
+
+/**
+ * The special-purpose blocks INSIDE `2000::/3`, refused on top of the allow
+ * rule: Teredo, benchmarking, both documentation blocks (`2001:db8::/32`,
+ * `3fff::/20`) and 6to4, which embeds an IPv4 address and is deprecated (a
+ * relay could carry the connection to it). The rest of `2001::/23` (anycast
+ * service addresses, AMT, ORCHID/ORCHIDv2, DETs) and the AS112 delegations
+ * (`2001:4:112::/48`, `2620:4f:8000::/48`) stay allowed: each is public anycast
+ * or unroutable identifiers, with no internal host behind it.
  */
 const REFUSED_IPV6_RANGES: ReadonlyArray<readonly [bigint, bigint]> = [
-  [0n, 1n], // :: (unspecified) and ::1 (loopback)
-  // Each literal is the CIDR's first address, written out: `::ffff:0:0/96`,
-  // `64:ff9b:1::/48`, … — the shift is the count of trailing zero groups,
+  // Each literal is the CIDR's first address, written out: `2001::/32`,
+  // `2001:2::/48`, … — the shift is the count of trailing zero groups,
   // not a derived constant, so a wrong table entry is visible as one.
-  cidrRange(0xffff00000000n, 96), // IPv4-mapped, both spellings — the IPv4 it lands on is where the socket goes
-  cidrRange(0x64ff9bn << 96n, 96), // NAT64 well-known — reaches IPv4 space by gateway policy
-  cidrRange(0x64ff9b0001n << 80n, 48), // NAT64 local use
-  cidrRange(0x100n << 112n, 64), // discard-only
   cidrRange(0x2001n << 112n, 32), // Teredo — tunnels through arbitrary peers
   cidrRange(0x20010002n << 96n, 48), // benchmarking
   cidrRange(0x20010db8n << 96n, 32), // documentation
-  cidrRange(0xfc00n << 112n, 7), // unique local
-  cidrRange(0xfe80n << 112n, 10), // link-local
-  cidrRange(0xff00n << 112n, 8), // multicast
+  cidrRange(0x3fffn << 112n, 20), // documentation (RFC 9637), ends at 3fff:fff:ffff:…
+  cidrRange(0x2002n << 112n, 16), // 6to4 — embeds an IPv4 address in bits 16-47, deprecated
 ];
 
 /**
  * Whether `address` is a global unicast target this app is willing to fetch.
  *
- * The one address family that can denote another — IPv4-mapped IPv6
- * (`::ffff:a.b.c.d` and its hex spelling `::ffff:aabb:ccdd`) — is refused
- * outright, in both spellings, by the table above: the socket a mapped
- * literal opens lands on the IPv4 address it carries, and no legitimate
- * target is published in that form, so there is no global case to delegate
- * to. Every special-purpose range of either family is refused; anything
+ * IPv4 is judged by the deny-list above, IPv6 by the allow rule above
+ * (`2000::/3` minus the listed blocks). IPv4-mapped IPv6 (`::ffff:a.b.c.d` and
+ * its hex spelling `::ffff:aabb:ccdd`) is never unwrapped and judged as the
+ * IPv4 it carries: the socket a mapped literal opens lands on that IPv4
+ * address, and no legitimate target is published in that form, so it is
+ * refused outright, in both spellings, for lying outside `2000::/3`. Anything
  * unparseable is refused (fail closed).
  */
 export function isGlobalUnicastAddress(address: string): boolean {
@@ -208,6 +215,8 @@ export function isGlobalUnicastAddress(address: string): boolean {
   if (address.includes(":")) {
     const ipv6 = parseIpv6(address);
     if (ipv6 === null) return false;
+    const [globalFirst, globalLast] = GLOBAL_UNICAST_IPV6;
+    if (ipv6 < globalFirst || ipv6 > globalLast) return false;
     return !REFUSED_IPV6_RANGES.some(([first, last]) => ipv6 >= first && ipv6 <= last);
   }
 
