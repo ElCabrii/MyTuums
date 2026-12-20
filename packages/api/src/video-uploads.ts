@@ -29,6 +29,38 @@ async function lockVideo(tx: PgTx, id: string, authorId: string) {
   return locked.rows[0];
 }
 
+/**
+ * The one cancel transition, run inside the caller's transaction: the state
+ * change fires the database trigger that records the Stream cleanup debt, so no
+ * provider call happens here. `begin` reuses it to discard the oldest draft.
+ */
+async function cancelIn(tx: PgTx, id: string, authorId: string): Promise<void> {
+  const row = await lockVideo(tx, id, authorId);
+  if (!row || row.author_id !== authorId) throw new VideoLifecycleError("not_found");
+  if (row.state === "published") throw new VideoLifecycleError("unavailable");
+  await tx
+    .update(video)
+    .set({
+      state: "cancelled",
+      uploadUrl: null,
+      playbackWidth: null,
+      playbackHeight: null,
+      playbackDurationSeconds: null,
+      playbackCaptionLanguage: null,
+    })
+    .where(
+      and(
+        eq(video.id, id),
+        eq(video.authorId, authorId),
+        notInArray(video.state, ["published", "failed", "cancelled", "deleted"]),
+      ),
+    );
+  await tx.delete(videoSubmission).where(
+    sql`${videoSubmission.videoId} in (select id from video
+        where id = ${id} and author_id = ${authorId} and state = 'cancelled')`,
+  );
+}
+
 /** Native Stream uploads; post text is stored only by explicit submission. */
 export function createVideoUploads(db: PgDatabase, stream: StreamService, jobs: JobDispatcher) {
   async function owned(id: string, authorId: string) {
@@ -45,34 +77,7 @@ export function createVideoUploads(db: PgDatabase, stream: StreamService, jobs: 
   }
 
   async function cancel(id: string, authorId: string): Promise<void> {
-    await withTransactionRetry(() =>
-      db.transaction(async (tx) => {
-        const row = await lockVideo(tx, id, authorId);
-        if (!row || row.author_id !== authorId) throw new VideoLifecycleError("not_found");
-        if (row.state === "published") throw new VideoLifecycleError("unavailable");
-        await tx
-          .update(video)
-          .set({
-            state: "cancelled",
-            uploadUrl: null,
-            playbackWidth: null,
-            playbackHeight: null,
-            playbackDurationSeconds: null,
-            playbackCaptionLanguage: null,
-          })
-          .where(
-            and(
-              eq(video.id, id),
-              eq(video.authorId, authorId),
-              notInArray(video.state, ["published", "failed", "cancelled", "deleted"]),
-            ),
-          );
-        await tx.delete(videoSubmission).where(
-          sql`${videoSubmission.videoId} in (select id from video
-              where id = ${id} and author_id = ${authorId} and state = 'cancelled')`,
-        );
-      }),
-    );
+    await withTransactionRetry(() => db.transaction((tx) => cancelIn(tx, id, authorId)));
   }
 
   return {
@@ -80,8 +85,8 @@ export function createVideoUploads(db: PgDatabase, stream: StreamService, jobs: 
       if (!Number.isSafeInteger(byteSize) || byteSize <= 0 || byteSize > VIDEO_MAX_BYTES)
         throw new VideoLifecycleError("unavailable");
       const id = crypto.randomUUID();
-      // Lock the owner, then count and insert in the same transaction, so two
-      // requests at once cannot both take the last place.
+      // Lock the owner, then count, evict and insert in the same transaction, so two
+      // requests at once cannot both take the last place or evict the same video.
       const created = await withTransactionRetry(() =>
         db.transaction(async (tx) => {
           const author = await tx.execute(
@@ -92,7 +97,17 @@ export function createVideoUploads(db: PgDatabase, stream: StreamService, jobs: 
             select count(*)::int as n from video
             where author_id = ${authorId} and state in ('uploading', 'uploaded')
               and expires_at > ${timestamp}`);
-          if ((counted.rows[0]?.n ?? 0) >= VIDEO_MAX_UNFINISHED_UPLOADS) return null;
+          if ((counted.rows[0]?.n ?? 0) >= VIDEO_MAX_UNFINISHED_UPLOADS) {
+            // A finished upload that was never posted lives only in a page's memory,
+            // which a reload loses; discard the oldest one instead of locking the
+            // person out. Three uploads still in progress are refused.
+            const oldest = await tx.execute<{ id: string }>(sql`
+              select id from video
+              where author_id = ${authorId} and state = 'uploaded' and expires_at > ${timestamp}
+              order by created_at, id limit 1`);
+            if (!oldest.rows[0]) return null;
+            await cancelIn(tx, oldest.rows[0].id, authorId);
+          }
           const [row] = await tx
             .insert(video)
             .values({

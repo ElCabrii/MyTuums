@@ -88,7 +88,7 @@ export const beginVideoUploadRoute = createRoute({
     200: jsonResponse(videoUploadSchema, "The reserved upload"),
     ...writeErrors,
     429: errorResponse(
-      "Rate limited, or three videos are uploaded but not yet posted (`error.details.code` is VIDEO_UPLOAD_LIMIT)",
+      "Rate limited, or three uploads are unfinished (`error.details.code` is VIDEO_UPLOAD_LIMIT)",
     ),
   },
 });

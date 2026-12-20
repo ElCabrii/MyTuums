@@ -219,13 +219,14 @@ it("recovers provider completion after an interrupted status request and repeate
   expect(await uploads.finish(upload.id, owner.id)).toEqual({ id: upload.id, state: "uploaded" });
 });
 
-it("allows three unposted uploads per account and frees a place when one is posted, cancelled or expires", async () => {
+it("allows three uploads in progress per account and frees a place when one is cancelled or expires", async () => {
   const owner = await createTestUser();
   const other = await createTestUser();
   const { objects, uploads } = provider();
   const first = await uploads.begin(owner.id, 10);
-  const second = await uploads.begin(owner.id, 10);
+  await uploads.begin(owner.id, 10);
   const third = await uploads.begin(owner.id, 10);
+  // Nothing finished can be discarded, so a fourth in-progress upload is refused.
   await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
   // The refusal happens before the provider is asked for anything.
   expect(objects.size).toBe(3);
@@ -236,21 +237,85 @@ it("allows three unposted uploads per account and frees a place when one is post
   await uploads.begin(owner.id, 10);
   await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
 
-  // A finished upload that is not yet posted still holds its place, so stored
-  // video per account stays bounded; posting or cancelling frees it.
-  for (const object of objects.values()) object.uploaded = true;
-  await uploads.finish(second.id, owner.id);
-  await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
-  await db.update(video).set({ state: "queued" }).where(eq(video.id, second.id));
-  await uploads.begin(owner.id, 10);
-  await expect(uploads.begin(owner.id, 10)).rejects.toMatchObject({ reason: "limit" });
-
   // An expired upload no longer counts, even before the sweep marks it cancelled.
   await db
     .update(video)
     .set({ expiresAt: new Date(0) })
     .where(eq(video.id, third.id));
   await uploads.begin(owner.id, 10);
+});
+
+const unposted = async (authorId: string) =>
+  (await db.select().from(video).where(eq(video.authorId, authorId))).filter((row) =>
+    ["uploading", "uploaded"].includes(row.state),
+  );
+
+async function finishedUploads(count: number) {
+  const owner = await createTestUser();
+  const fake = provider();
+  const ids: string[] = [];
+  for (let index = 0; index < count; index++) ids.push((await fake.uploads.begin(owner.id, 10)).id);
+  for (const object of fake.objects.values()) object.uploaded = true;
+  for (const id of ids) await fake.uploads.finish(id, owner.id);
+  return { owner, ids, ...fake };
+}
+
+it("discards the oldest finished-but-unposted upload when a fourth one starts", async () => {
+  const { owner, ids, uploads } = await finishedUploads(3);
+  const fourth = await uploads.begin(owner.id, 10);
+  const states = new Map(
+    (await db.select().from(video).where(eq(video.authorId, owner.id))).map((row) => [
+      row.id,
+      row.state,
+    ]),
+  );
+  expect(states.get(ids[0])).toBe("cancelled");
+  expect(states.get(ids[1])).toBe("uploaded");
+  expect(states.get(ids[2])).toBe("uploaded");
+  expect(states.get(fourth.id)).toBe("uploading");
+  // The same cleanup record a plain cancel leaves, so Stream's copy is deleted later.
+  expect((await db.select().from(videoCleanup)).map((row) => row.videoId)).toEqual([ids[0]]);
+  // The page that held the evicted draft meets the usual refusal.
+  await expect(uploads.finish(ids[0], owner.id)).rejects.toMatchObject({ reason: "unavailable" });
+});
+
+it("discards a finished upload, never one still in progress, and not a submitted one", async () => {
+  const owner = await createTestUser();
+  const { objects, uploads } = provider();
+  const inProgress = await uploads.begin(owner.id, 10);
+  const finished = await uploads.begin(owner.id, 10);
+  const submitted = await uploads.begin(owner.id, 10);
+  for (const object of objects.values()) object.uploaded = true;
+  await uploads.finish(finished.id, owner.id);
+  await uploads.finish(submitted.id, owner.id);
+  await db.update(video).set({ state: "queued" }).where(eq(video.id, submitted.id));
+  // Two count (in progress, finished); the submitted one is the post's now.
+  await uploads.begin(owner.id, 10);
+  await expect(uploads.begin(owner.id, 10)).resolves.toBeTruthy();
+  const rows = new Map(
+    (await db.select().from(video).where(eq(video.authorId, owner.id))).map((row) => [
+      row.id,
+      row.state,
+    ]),
+  );
+  expect(rows.get(finished.id)).toBe("cancelled");
+  expect(rows.get(submitted.id)).toBe("queued");
+  expect(rows.get(inProgress.id)).toBe("uploading");
+});
+
+it("keeps exactly three unposted videos when two uploads start at once at the cap", async () => {
+  const { owner, ids, uploads } = await finishedUploads(3);
+  const results = await Promise.allSettled([
+    uploads.begin(owner.id, 10),
+    uploads.begin(owner.id, 10),
+  ]);
+  expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+  const live = await unposted(owner.id);
+  expect(live).toHaveLength(3);
+  // Each begin discarded a different video: the two oldest.
+  expect(live.map((row) => row.id)).not.toContain(ids[0]);
+  expect(live.map((row) => row.id)).not.toContain(ids[1]);
+  expect(live.map((row) => row.id)).toContain(ids[2]);
 });
 
 it("lets only three of many simultaneous uploads through", async () => {
@@ -298,7 +363,7 @@ it("tells the caller the limit through the video.begin procedure", async () => {
     api.video.begin({ ...contextFor(owner), videoUploads: uploads }, { byteSize: 10 }),
   ).rejects.toMatchObject({
     code: "TOO_MANY_REQUESTS",
-    message: "You already have 3 unposted video uploads. Post or cancel one, then try again.",
+    message: "You already have 3 unfinished video uploads. Finish or cancel one, then try again.",
     data: { code: "VIDEO_UPLOAD_LIMIT" },
   });
 });
