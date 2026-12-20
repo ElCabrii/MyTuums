@@ -15,7 +15,8 @@ const horizon = sql`clock_timestamp() - ${MODERATION_RECORD_RETENTION_MONTHS} * 
  * deletes its appeal rows with it.
  *
  * Never deleted: an unresolved report, an open appeal (and the action it
- * contests), and the record of a ban or suspension still in force. Enforcement
+ * contests, and the reports about the same target), and the record of a ban or
+ * suspension still in force. Enforcement
  * itself reads only the `user` row (`banned`, `ban_expires`); those records are
  * kept because the account's owner appeals through the action, and the report
  * history is what that decision rests on.
@@ -33,6 +34,12 @@ export async function pruneModerationRecords(db: Pick<PgDatabase, "execute">, ba
               when 'post' then (select p.author_id from post p where p.id = r.target_id)
               else (select m.sender_id from message m where m.id = r.target_id)
             end
+        )
+        and not exists (
+          select 1 from moderation_action ma
+          join appeal a on a.action_id = ma.id
+          where ma.target_type = r.target_type and ma.target_id = r.target_id
+            and (a.status = 'open' or coalesce(a.reviewed_at, a.created_at) >= ${horizon})
         )
       order by r.resolved_at, r.reporter_id, r.target_type, r.target_id
       limit ${batchSize}

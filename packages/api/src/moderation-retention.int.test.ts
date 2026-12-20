@@ -112,6 +112,47 @@ describe("moderation records past twelve months", () => {
     expect(await db.select({ type: report.targetType }).from(report)).toEqual([{ type: "post" }]);
   });
 
+  it("keeps the resolved reports about a target while an appeal against it is open or recent", async () => {
+    const reporter = await createTestUser();
+    const author = await createTestUser();
+    const [open, recent, closed] = await seedPosts(author.id, 3);
+    for (const [target, status, reviewedAt] of [
+      [open, "open", null],
+      [recent, "upheld", monthsAgo(2)],
+      [closed, "upheld", monthsAgo(13)],
+    ] as const) {
+      const id = target?.id ?? "";
+      await action(`action-${id}`, "post_removed", id, monthsAgo(14));
+      await db.insert(appeal).values({
+        id: `appeal-${id}`,
+        actionId: `action-${id}`,
+        appellantId: author.id,
+        tokenNonce: `nonce-${id}`,
+        reason: "no",
+        status,
+        reviewedAt,
+      });
+      await db.insert(report).values({
+        reporterId: reporter.id,
+        targetType: "post",
+        targetId: id,
+        reason: "spam",
+        createdAt: monthsAgo(15),
+        resolvedAt: monthsAgo(14),
+        snapshotText: "evidence",
+      });
+    }
+
+    expect(await pruneModerationRecords(db)).toMatchObject({
+      deletedActions: 1,
+      deletedReports: 1,
+    });
+
+    expect(
+      (await db.select({ id: report.targetId }).from(report)).map((row) => row.id).sort(),
+    ).toEqual([open?.id, recent?.id].sort());
+  });
+
   it("keeps the record of a ban or suspension while it is in force, and no longer after", async () => {
     const banned = await createTestUser();
     const suspended = await createTestUser();

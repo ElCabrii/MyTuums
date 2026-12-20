@@ -397,7 +397,8 @@ export async function lastMessagePreviews(
   }>(sql`
     select distinct on (${message.conversationId})
       ${message.conversationId} as conversation_id,
-      ${message.senderId} as sender_id,
+      case when exists (select 1 from ${user} where ${user.id} = ${message.senderId} and ${deactivated})
+        then '' else ${message.senderId} end as sender_id,
       case when ${message.deletedAt} is null then ${message.body} end as body,
       case when ${message.deletedAt} is null then ${previewMediaKind()} end as media_kind,
       ${message.createdAt} as created_at

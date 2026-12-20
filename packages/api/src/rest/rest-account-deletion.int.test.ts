@@ -318,6 +318,8 @@ describe("a deactivated account", () => {
     ]);
     const inbox = await api.message.conversations(b);
     expect(inbox.items[0]?.group?.members.map((member) => member.id)).not.toContain(leaving.id);
+    // The inbox preview of their last message names no one either.
+    expect(inbox.items[0]?.lastMessage).toMatchObject({ senderId: "", body: "my last words" });
 
     // Signing back in cancels the deletion: the member and the name return.
     await db.update(user).set({ deletionRequestedAt: null }).where(eq(user.id, leaving.id));
@@ -326,6 +328,7 @@ describe("a deactivated account", () => {
       senderId: leaving.id,
       senderDeleted: false,
     });
+    expect((await api.message.conversations(b)).items[0]?.lastMessage?.senderId).toBe(leaving.id);
   });
 
   it("is restored, with everything it had, when the owner signs back in", async () => {

@@ -140,6 +140,11 @@ account that other people answered is a tombstone too, so the thread stays
 connected. A tombstone with no reply left is deleted, so none outlives its
 thread.
 
+Replies that were hidden because the author soft-deleted the post (the author's
+own delete hides the whole branch) become visible again once the post is a
+tombstone, under the "Deleted post" placeholder. That follows the owner's rule
+that other people's replies survive.
+
 Where it shows: as the ancestor of a reply, as the focused post at its own URL
 with its replies listed beneath, and among the replies of its parent, counted in
 that parent's reply count. It never appears in a feed, search, profile,
@@ -162,10 +167,14 @@ handling appeals, and protecting other users. The weekly pruning Workflow
   against them (an appeal reviewed later pushes its action's date out).
 
 Never deleted: an unresolved report; an open appeal and the action it contests;
-the record of a ban or suspension still in force, and the resolved reports about
-a still-banned account. Enforcement itself reads only the `user` row (`banned`,
+the record of a ban or suspension still in force, the resolved reports about a
+still-banned account, and the resolved reports about a target while an appeal
+against an action on that same target is open or was reviewed within the 12
+months. Enforcement itself reads only the `user` row (`banned`,
 `ban_expires`) and `post.removed_at`, not these records; they are kept because
-the person appeals through the action. Deleting an account does not change this
+the person appeals through the action. An unresolved report about a purged account or
+a tombstoned post stays in the moderation queue until a moderator resolves it,
+which starts its 12-month clock. Deleting an account does not change this
 clock, and the retention applies to every account, deleted or not.
 
 ## Posts, replies, likes, follows
