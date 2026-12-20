@@ -371,8 +371,10 @@ makes the server dial out (issue #260):
   be global unicast before any request is made. Loopback, RFC 1918 private,
   link-local (including `169.254.169.254`), CGNAT, unique-local, NAT64 (both
   the well-known and local-use blocks), Teredo, 6to4, the deprecated
-  IPv4-compatible `::/96` and site-local `fec0::/10` blocks, benchmarking, multicast and
-  the reserved/documentation ranges of both families are refused, as is
+  IPv4-compatible `::/96`, IPv4-translated `::ffff:0:0:0/96` and site-local
+  `fec0::/10` blocks, benchmarking, both IPv6 documentation blocks
+  (`2001:db8::/32`, `3fff::/20`), SRv6 SIDs `5f00::/16`, multicast and
+  the reserved/documentation ranges of IPv4 are refused, as is
   anything unparseable — fail closed. IPv4-mapped IPv6 is refused outright in
   **both** spellings: the URL parser canonicalizes `[::ffff:127.0.0.1]` to
   the hex form `[::ffff:7f00:1]`, so judging only the dotted spelling judged

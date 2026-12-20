@@ -48,6 +48,9 @@ describe("isGlobalUnicastAddress", () => {
   it.each([
     ["2606:2800:220:1:248:1893:25c8:1946", "a real global address"],
     ["2a00:1450:4001:81b::200e", "compressed global address"],
+    ["::1:0:0:0", "one group above the SIIT block (::ffff:0:0:0/96), not caught by it"],
+    ["3fff:1000::1", "first address after documentation 3fff::/20"],
+    ["5f01::1", "first /16 after SRv6 SIDs 5f00::/16"],
   ])("accepts the global IPv6 address %s (%s)", (address) => {
     expect(isGlobalUnicastAddress(address)).toBe(true);
   });
@@ -84,6 +87,15 @@ describe("isGlobalUnicastAddress", () => {
     ["2002:7f00:1::1", "6to4 of 127.0.0.1"],
     ["2002:a9fe:a9fe::1", "6to4 of the cloud metadata address 169.254.169.254"],
     ["fec0::1", "deprecated site-local, start of fec0::/10"],
+    ["feff::1", "site-local, inside the last /16 of fec0::/10 (pins the /10 width)"],
+    // IPv4-translated `::ffff:0:0:0/96` (SIIT) is NOT the mapped block: the
+    // `ffff` sits one group lower (`0:0:0:0:ffff:0:x:y`).
+    ["::ffff:0:a00:1", "IPv4-translated (SIIT) 10.0.0.1"],
+    ["::ffff:0:7f00:1", "IPv4-translated (SIIT) 127.0.0.1"],
+    ["::ffff:0:ffff:ffff", "IPv4-translated (SIIT), last address of the block"],
+    ["3fff::1", "documentation 3fff::/20 (RFC 9637)"],
+    ["3fff:fff:ffff::1", "documentation 3fff::/20, inside the last /32 of the block"],
+    ["5f00::1", "SRv6 SIDs 5f00::/16"],
   ])("refuses the IPv6 address %s (%s)", (address) => {
     expect(isGlobalUnicastAddress(address)).toBe(false);
   });

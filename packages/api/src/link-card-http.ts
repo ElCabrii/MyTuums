@@ -166,11 +166,13 @@ function cidrRange(firstAddress: bigint, bits: number): readonly [bigint, bigint
  * Refused IPv6 ranges — the special-purpose blocks of the IANA registry that
  * could name a host a URL points at: the deprecated IPv4-compatible block
  * `::/96` (the unspecified and loopback singles included), IPv4-mapped (in
- * BOTH spellings — see `isGlobalUnicastAddress`), the well-known and local-use
- * NAT64 blocks, discard-only, Teredo, benchmarking, documentation, 6to4,
- * unique local, link-local, site-local and multicast. Blocks that embed an
- * IPv4 address (`::/96`, 6to4) are listed even though they are deprecated:
- * a relay could carry the connection to the embedded host. Registry blocks
+ * BOTH spellings — see `isGlobalUnicastAddress`), IPv4-translated
+ * (`::ffff:0:0:0/96`), the well-known and local-use NAT64 blocks,
+ * discard-only, Teredo, benchmarking, both documentation blocks (`2001:db8::/32`,
+ * `3fff::/20`), SRv6 SIDs, 6to4, unique local, link-local, site-local and
+ * multicast. Blocks that embed an IPv4 address (`::/96`, IPv4-translated,
+ * 6to4) are listed even though they are deprecated:
+ * a relay or translator could carry the connection to the embedded host. Registry blocks
  * that are pure protocol machinery rather than host addresses (ORCHID, the
  * AS112 anycast) have no page behind them, so they are not listed — refusing
  * the ranges that do name hosts is what keeps the answer "non-global ⇒ no".
@@ -181,12 +183,15 @@ const REFUSED_IPV6_RANGES: ReadonlyArray<readonly [bigint, bigint]> = [
   // `64:ff9b:1::/48`, … — the shift is the count of trailing zero groups,
   // not a derived constant, so a wrong table entry is visible as one.
   cidrRange(0xffff00000000n, 96), // IPv4-mapped, both spellings — the IPv4 it lands on is where the socket goes
+  cidrRange(0xffffn << 48n, 96), // IPv4-translated `::ffff:0:0:0/96` (SIIT, deprecated) — `ffff` one group lower than mapped; a translator would carry it to the embedded IPv4
   cidrRange(0x64ff9bn << 96n, 96), // NAT64 well-known — reaches IPv4 space by gateway policy
   cidrRange(0x64ff9b0001n << 80n, 48), // NAT64 local use
   cidrRange(0x100n << 112n, 64), // discard-only
   cidrRange(0x2001n << 112n, 32), // Teredo — tunnels through arbitrary peers
   cidrRange(0x20010002n << 96n, 48), // benchmarking
   cidrRange(0x20010db8n << 96n, 32), // documentation
+  cidrRange(0x3fffn << 112n, 20), // documentation (RFC 9637), ends at 3fff:fff:ffff:…
+  cidrRange(0x5f00n << 112n, 16), // SRv6 SIDs — segment identifiers, not hosts
   cidrRange(0x2002n << 112n, 16), // 6to4 — embeds an IPv4 address in bits 16-47, deprecated
   cidrRange(0xfc00n << 112n, 7), // unique local
   cidrRange(0xfe80n << 112n, 10), // link-local
