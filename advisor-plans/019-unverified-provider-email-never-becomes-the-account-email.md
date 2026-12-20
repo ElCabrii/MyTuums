@@ -1,166 +1,148 @@
-# Plan 019: A Discord or Twitch sign-up never claims an email address the provider has not verified
+# Plan 019: A first sign-up through Discord or Twitch is refused while the provider's email address is unverified
 
-> **Executor instructions**: Follow the steps in order and run every
-> verification. If a STOP condition occurs, stop and report.
+> **Executor instructions**: Investigate first (step 1), then implement the
+> smallest change that holds. If a STOP condition occurs, stop and report.
 >
-> **Depends on plan 006** (same file). Work on top of its branch.
+> **Depends on plan 006** (same files): work on top of its change.
 >
-> **Drift check (run first)**: `git diff --stat 132fd0b..HEAD -- packages/auth/src/social.ts`
-> Plan 006's change to `trustedProviders` and its comment is expected.
->
-> **Needs the owner's approval before merge**: this changes what happens to a
-> group of sign-ups (see "Behaviour change"). The PR must say so.
+> **Owner decision (2026-12-21)**: option 1. Refuse such a sign-up and tell the
+> person to verify their email with Discord or Twitch first. Do NOT build a
+> change-email flow. (An earlier version of this plan gave such accounts a
+> placeholder address; it was dropped because a placeholder account can never
+> set a real address.)
 
 ## Status
 
-- **Priority**: P1 · **Effort**: S · **Risk**: LOW–MED (sign-up behaviour for unverified provider emails) · **Depends on**: 006 · **Category**: security
-- **Planned at**: commit `132fd0b`, 2026-12-20 (found by the security review of plan 006)
+- **Priority**: P1 · **Effort**: S · **Risk**: LOW–MED (sign-up for one group of people) · **Depends on**: 006 · **Category**: security
+- **Planned at**: the release branch with plan 006 applied, 2026-12-21
 
 ## Why this matters
 
 When someone signs up with Discord or Twitch, MyTuums creates the account with
 the email address the provider reports, even when the provider says that
-address is **not verified**, and gives a session at once (deliberate: see
-`docs/security.md`, "it would lock out OAuth accounts whose provider reports an
-unverified address, a flow this app deliberately keeps"). It then sends a
-verification email to that address.
-
-So a person can sign up with a Discord account that carries **someone else's**
-address. The real owner of the address receives "verify your email for
-MyTuums". If they click, the account becomes verified and they are signed in
-to it, but the Discord identity that created it stays linked, so the other
-person keeps access to whatever the owner does there. The owner is also unable
-to register normally, because the address is taken. This is the
-"pre-hijacking" pattern; plan 006 closed the linking variant, this closes the
-sign-up variant.
-
-The repo already has the right tool: when Discord or Twitch reports no email at
-all, the account is created with a placeholder address under the reserved
-`.invalid` domain. An unverified address deserves the same treatment: the
-provider has not shown the person owns it, so it must not become the account's
-address.
+address is not verified, gives a session at once, and sends that address a
+verification email. So a person can sign up with a Discord account carrying
+someone else's address. If the real owner clicks "verify your email for
+MyTuums", the account becomes verified and they are signed in to it, while the
+Discord identity that created it stays linked: the other person keeps access.
+The real owner also cannot register normally, because the address is taken.
+Plan 006 closed the linking variant of this; this closes the sign-up variant.
 
 ## Current state
 
-`packages/auth/src/social.ts`, lines 45-66 at the planned commit:
+- `packages/auth/src/social.ts`: provider registration. Discord and Twitch map
+  only `email` (a placeholder under the reserved `.invalid` domain when the
+  provider reports no email at all, which happens for phone-only Discord
+  accounts). Since plan 006, only Google is a trusted provider.
+- How Better Auth 1.7.30 creates the account (read in `node_modules`, do not
+  edit): the Discord provider builds the user with
+  `emailVerified: profile.verified` and Twitch with
+  `emailVerified: profile.email_verified`; `dist/oauth2/link-account.mjs`
+  looks up an existing link first (a returning person signs in whatever their
+  email's state), and only for a first sign-up calls
+  `createUser({ …, email, emailVerified: userInfo.emailVerified })`, then sends
+  the verification email when `sendOnSignUp` is on.
+- Better Auth's own per-provider option `requireEmailVerification` is NOT
+  enough: it refuses the session only after the user row and the linked
+  account have been created, so the address is still occupied and the
+  verification email still goes out. The refusal must happen before any row is
+  written.
+- `packages/auth/src/index.ts`: `databaseHooks.user.create.before` is
+  `validateUserCreate`, which already rejects invalid sign-ups with English
+  strings from `packages/auth/src/rules.ts` (the single home of every
+  rejection string; the web maps them in `apps/web/src/lib/auth-error-message.ts`).
+- `apps/web/src/lib/auth-error-message.ts`: `oauthErrorMessages` maps the
+  `?error=<code>` values that come back on the OAuth redirect to translated
+  messages (for example `account_not_linked`). An unmapped code renders raw.
+- `docs/security.md` says OAuth accounts whose provider reports an unverified
+  address are "a flow this app deliberately keeps": that sentence changes.
 
-```ts
-if (discord) {
-  socialProviders.discord = {
-    ...discord,
-    // Discord accounts verified by phone alone return no email, and
-    // Better Auth requires one on every user row — without this the flow
-    // dies with `error=email_not_found` after the person has already
-    // consented. `.invalid` is reserved by RFC 2606 precisely so it can
-    // never route, which keeps a placeholder from being mistaken for a
-    // contact address by anything that later sends mail.
-    mapProfileToUser: (profile) => ({
-      email: profile.email ?? `${profile.id}@discord.invalid`,
-    }),
-  };
-}
+## Behaviour to deliver
 
-if (twitch) {
-  socialProviders.twitch = {
-    ...twitch,
-    mapProfileToUser: (profile) => ({
-      email: profile.email ?? `${profile.sub}@twitch.invalid`,
-    }),
-  };
-}
-```
-
-How Better Auth 1.7.30 uses it (read these in `node_modules`, do not edit):
-
-- Discord provider (`@better-auth/core`, dist/social-providers/discord.mjs):
-  builds the user as `{ id, name, email: profile.email, emailVerified: profile.verified, ...userMap }`
-  where `userMap` is our `mapProfileToUser` result, spread last. Twitch
-  (`twitch.mjs`) does the same with `emailVerified: profile.email_verified`.
-- `better-auth` dist/oauth2/link-account.mjs: an existing link (same provider
-  and provider account id) is looked up first, so a returning person signs in
-  to their account whatever its email is. Only a first sign-up reaches
-  `createUser({ …, email: userInfo.email.toLowerCase(), emailVerified: userInfo.emailVerified })`
-  (around line 317), and then
-  `if (isRegister && !user.emailVerified && sendOnSignUp) dispatchVerificationEmail(…)`
-  (around line 364).
-
-How the app treats a placeholder address today: find every use with
-`grep -rn "\.invalid" packages apps docs --include=*.ts --include=*.tsx --include=*.md | grep -v node_modules`
-and read how email sending, the settings page and the welcome flow behave for
-phone-only Discord accounts. That existing behaviour is what unverified-address
-sign-ups will now get.
-
-## Behaviour change (state this in the PR)
-
-- A **first** sign-up through Discord or Twitch whose provider email is
-  unverified gets the placeholder address instead of the reported one, exactly
-  like an account whose provider reports no email. No verification email goes
-  to the reported address.
-- Unchanged: provider-verified emails; Google; every existing account (the
-  mapping runs only when a user row is created; confirm in step 1 that Better
-  Auth does not rewrite the email of an existing user on sign-in:
-  `overrideUserInfoOnSignIn` is not set in `packages/auth/src/index.ts`).
-
-## Scope
-
-**In scope**: `packages/auth/src/social.ts`, packages/auth/src/social.test.ts
-(created by plan 006; extend), `docs/security.md` (the paragraph quoted above
-and the account-linking bullet), `packages/auth/CONTEXT.md` if it describes the
-placeholder, `docs/product.md` only if it describes sign-up emails for social
-accounts, `TRD.md` (one Decisions log entry).
-
-**Out of scope**: `trustedProviders`; Google; the email-verification settings
-in `packages/auth/src/index.ts`; any migration or change to existing accounts;
-the web UI.
+- A FIRST sign-up through Discord or Twitch whose provider email is present
+  but unverified is refused: no `user` row, no `account` row, no session, no
+  verification email. The person lands back on the sign-in page with a
+  translated message telling them to verify their email address with Discord
+  or Twitch and try again.
+- Unchanged: a provider-verified email; Google; a RETURNING person whose
+  provider account is already linked (whatever the email's state today);
+  a Discord or Twitch account with NO email (still created with the
+  placeholder address, as today; that case has no stranger's address to
+  protect, and changing it is outside this decision).
 
 ## Steps
 
-1. **Confirm the premises.** Read the three installed files named above and
-   confirm: (a) `userMap` is spread last for Discord and Twitch; (b) the profile
-   fields are `profile.verified` (Discord) and `profile.email_verified`
-   (Twitch); (c) an existing user's email is not overwritten on sign-in.
-   **Verify**: all three hold. Any that does not is a STOP condition.
-2. **Failing tests first.** In `social.test.ts` add tests that call the
-   configured providers' `mapProfileToUser` directly (it is on the object
-   `createSocialProviders` returns): for Discord, a profile with
-   `{ id: "42", email: "a@example.com", verified: false }` maps to the
-   placeholder `42@discord.invalid`; with `verified: true` it maps to
-   `a@example.com`; with no email it maps to the placeholder. The same three
-   for Twitch with `sub` and `email_verified`.
-   **Verify**: `pnpm --filter @my-tuums/auth exec vitest run src/social.test.ts` → the two "unverified" cases FAIL.
-3. **Fix.** Make each mapping return the reported email only when the provider
-   says it is verified, the placeholder otherwise. Extend the existing comment
-   with one or two lines on why (an unverified address is not proof of
-   ownership; claiming it would let a stranger's sign-up send mail to, and
-   occupy, someone else's address).
-   **Verify**: the test file passes entirely.
-4. **Docs.** `docs/security.md`: where it says OAuth accounts with an
-   unverified provider address are deliberately kept, add that such an account
-   is created with a placeholder address, never the unverified one. `TRD.md`:
-   one Decisions log entry (today's date; decision, reason, rejected
-   alternatives: refusing such sign-ups outright; suppressing only the
-   verification email, which would still leave the address occupied).
-5. `pnpm format`, `pnpm docs:check`, then the repo gate your operator specified.
+1. **Find where to refuse.** Trace a first social sign-up through
+   `link-account.mjs` and decide the earliest clean point that (a) runs only
+   when a user row is about to be created, (b) knows the provider and its
+   verified flag, and (c) produces an error code that reaches the browser's
+   `?error=` redirect. Candidates: the existing
+   `databaseHooks.user.create.before` (`validateUserCreate`: does it receive a
+   context that identifies an OAuth callback and the provider? `emailVerified`
+   is on the data); or wrapping the provider's `getUserInfo`/`mapProfileToUser`
+   (runs for returning people too, so it cannot refuse there without also
+   knowing whether the link exists). Check exactly what the browser receives
+   when the hook throws: read how `handleOAuthUserInfo`'s caller turns a thrown
+   `APIError` or a returned `error` into the redirect, and what code string
+   arrives.
+2. **Tests first.** Extend `packages/api/src/auth-linking.int.test.ts` (it
+   already drives `handleOAuthUserInfo` against the real database): a first
+   Discord sign-up with `emailVerified: false` and a real-looking address is
+   refused, and afterwards there is no `user` row with that email, no `account`
+   row for that provider account, and no email was sent (the test runtime
+   collects mail in `authEmails`); the same with `emailVerified: true` creates
+   the account; a placeholder (`…@discord.invalid`) with `emailVerified: false`
+   still creates the account; a returning person whose link exists signs in
+   although the profile now says unverified. Same pair for Twitch if the code
+   path differs. **Verify**: the refusal case fails before the change.
+3. **Implement** at the point chosen in step 1, with the rejection string
+   defined once in `packages/auth/src/rules.ts` beside the others.
+4. **Web**: map the new error code in `oauthErrorMessages` to a new message
+   key present in both `apps/web/messages/en.json` and `fr.json`, saying what
+   to do: verify the email address with Discord or Twitch, then sign in again.
+   Add the code to whatever test pins that mapping.
+5. **Docs**: `docs/security.md` (the paragraph quoted above and the
+   account-linking bullet), `packages/auth/CONTEXT.md`, `docs/product.md`
+   ("Accounts and authentication") in one sentence; one `TRD.md` Decisions log
+   entry recording the owner's choice and the rejected alternatives (a
+   placeholder address: strands the account; a change-email flow: a new feature
+   and auth endpoint, not now; Better Auth's `requireEmailVerification`: refuses
+   after the rows exist).
+6. Browser check of the message on the sign-in page (load the page with the
+   error code in the query string, both languages), then the repo gate.
+
+## Scope
+
+**In scope**: `packages/auth/src/` (`index.ts`, `social.ts`, `rules.ts` and
+the file that holds `validateUserCreate`), `packages/api/src/auth-linking.int.test.ts`,
+`apps/web/src/lib/auth-error-message.ts` and its test, the two message files,
+the docs above, `TRD.md`.
+
+**Out of scope**: a change-email flow; existing accounts (no migration, no
+clean-up of accounts created earlier); phone-only placeholder accounts;
+Google; password sign-up; `trustedProviders`.
 
 ## Done criteria
 
-- [ ] `pnpm --filter @my-tuums/auth exec vitest run src/social.test.ts` → all pass, 6 new cases
-- [ ] `grep -n "verified" packages/auth/src/social.ts` shows both mappings reading the provider's flag
-- [ ] `pnpm docs:check` exit 0
-- [ ] the PR body has "Behaviour change", "Needs the owner's approval" and `TRD.md changes (needs approval)` sections
-- [ ] only in-scope files changed
+- [ ] the integration tests in step 2 pass and the refusal case failed before the change
+- [ ] no row and no email after a refused sign-up (asserted)
+- [ ] the new code is mapped to a message in English and French
+- [ ] the PR body has "Behaviour change", the owner decision, `TRD.md changes (needs approval)` and a note that a security review is required
 
 ## STOP conditions
 
-- A premise in step 1 does not hold.
-- The app does something harmful with a placeholder address that phone-only
-  accounts already suffer from (for example it tries to deliver mail to it and
-  fails the sign-up): report it instead of proceeding.
-- The TypeScript type of the provider profile lacks the verified field.
+- No point exists that can refuse before the user row is written without
+  patching Better Auth.
+- The refusal cannot be told apart from a returning person's sign-in.
+- The error does not reach the browser as a code the web can map.
 
 ## Maintenance notes
 
-- Needs a security review and the owner's approval before merge.
-- Not handled here: a password account pre-registered with someone else's
-  address becomes usable if that person clicks the verification link. That is
-  the email-verification flow itself; it needs its own decision.
+- The integration test is the guard against a Better Auth upgrade changing
+  the order of account creation; re-read `link-account.mjs` on every upgrade.
+- Not handled: a password account pre-registered with someone else's address
+  becomes usable if that person clicks the verification link. That is the
+  email-verification flow itself and needs its own decision.
+- Not handled: Discord accounts with no email still get a placeholder address
+  and can never set a real one (no password reset, no moderation or new-login
+  email). The owner chose not to build a change-email flow now.
