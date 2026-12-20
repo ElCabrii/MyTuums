@@ -48,9 +48,13 @@ describe("isGlobalUnicastAddress", () => {
   it.each([
     ["2606:2800:220:1:248:1893:25c8:1946", "a real global address"],
     ["2a00:1450:4001:81b::200e", "compressed global address"],
-    ["::1:0:0:0", "one group above the SIIT block (::ffff:0:0:0/96), not caught by it"],
     ["3fff:1000::1", "first address after documentation 3fff::/20"],
-    ["5f01::1", "first /16 after SRv6 SIDs 5f00::/16"],
+    // The edges of global unicast `2000::/3`, the only block IANA hands out.
+    ["2000::1", "first address of 2000::/3"],
+    // Returned 6bone space: IANA lists it as reserved, not as special-purpose,
+    // so it is inside the rule's /3 and nothing in the table refuses it.
+    ["3ffe::1", "inside 2000::/3, in no special block (returned 6bone space)"],
+    ["3fff:ffff::1", "last /32 of 2000::/3, past the end of documentation 3fff::/20"],
   ])("accepts the global IPv6 address %s (%s)", (address) => {
     expect(isGlobalUnicastAddress(address)).toBe(true);
   });
@@ -96,6 +100,16 @@ describe("isGlobalUnicastAddress", () => {
     ["3fff::1", "documentation 3fff::/20 (RFC 9637)"],
     ["3fff:fff:ffff::1", "documentation 3fff::/20, inside the last /32 of the block"],
     ["5f00::1", "SRv6 SIDs 5f00::/16"],
+    // Outside `2000::/3` nothing is global unicast, so these are refused even
+    // though no special-purpose block lists them.
+    ["::1:0:0:0", "reserved ::/8, one group above the SIIT block"],
+    ["5f01::1", "reserved 4000::/3, just past SRv6 SIDs 5f00::/16"],
+    ["1::1", "reserved ::/8"],
+    ["1fff:ffff::1", "reserved 0000::/3, the last /32 before 2000::/3"],
+    ["4000::1", "reserved 4000::/3, the first address after 2000::/3"],
+    ["8000::1", "reserved 8000::/3"],
+    ["e000::1", "reserved e000::/4"],
+    ["fbff::1", "reserved f800::/6, just before unique local fc00::/7"],
   ])("refuses the IPv6 address %s (%s)", (address) => {
     expect(isGlobalUnicastAddress(address)).toBe(false);
   });
