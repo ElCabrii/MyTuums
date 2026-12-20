@@ -19322,6 +19322,9 @@
                           "senderName": {
                             "type": "string"
                           },
+                          "senderDeleted": {
+                            "type": "boolean"
+                          },
                           "body": {
                             "type": "string",
                             "nullable": true
@@ -19440,6 +19443,7 @@
                           "id",
                           "senderId",
                           "senderName",
+                          "senderDeleted",
                           "body",
                           "createdAt",
                           "deletedAt",

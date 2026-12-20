@@ -24,7 +24,7 @@ import {
 import { keysetPage } from "./pagination.js";
 import { lockGroup, lockUsers, withTransactionRetry } from "./transactions.js";
 import { userCardColumns } from "./users.js";
-import { bannedOf, blockedBetween } from "./visibility.js";
+import { bannedOf, blockedBetween, deactivated } from "./visibility.js";
 
 /**
  * The Postgres port of `../messages.ts`: send, the inbox, requests, the thread,
@@ -579,10 +579,16 @@ export async function getMessageThread(
   }
   const { status, kind, name, members, ...visible } = header;
 
+  // A deactivated sender is a "Deleted account": no id, no name. The same blank
+  // card `unavailable` posts carry; it comes back when the account does.
+  const senderDeleted = sql<boolean>`exists (
+    select 1 from ${user} where ${user.id} = ${message.senderId} and ${deactivated})`;
   const selection = {
     id: message.id,
-    senderId: message.senderId,
-    senderName: sql<string>`(select "user".name from "user" where "user".id = ${message.senderId})`,
+    senderId: sql<string>`case when ${senderDeleted} then '' else ${message.senderId} end`,
+    senderName: sql<string>`case when ${senderDeleted} then ''
+      else (select "user".name from "user" where "user".id = ${message.senderId}) end`,
+    senderDeleted: senderDeleted.mapWith(Boolean),
     body: sql<string | null>`case when ${message.deletedAt} is null then ${message.body} end`,
     createdAt: message.createdAt,
     deletedAt: message.deletedAt,

@@ -4,7 +4,9 @@ import { z } from "zod";
 import { createNativeSession } from "@my-tuums/auth";
 import { ACCOUNT_DELETION_FRESH_LOGIN_MESSAGE } from "@my-tuums/auth/rules";
 import { moderationEmail, nativeAuthorizationCode, session, user } from "@my-tuums/db/schema";
+import { api } from "../testing/api.js";
 import {
+  contextFor,
   createTestUser,
   freshSessionFor,
   seedPosts,
@@ -261,6 +263,43 @@ describe("a deactivated account", () => {
     expect(
       await (await restRequest(`/api/v1/users/${leaving.id}/conversation`, {}, friend)).json(),
     ).toMatchObject({ user: null });
+  });
+
+  it("is not a group member any more, and its messages read as a deleted account", async () => {
+    const [a, b, leaving] = [
+      contextFor(await createTestUser()),
+      contextFor(await createTestUser()),
+      await createTestUser(),
+    ];
+    const c = contextFor(leaving);
+    const { conversationId } = await api.message.createGroup(a, {
+      name: "Friends",
+      recipientIds: [b.session!.user.id, leaving.id],
+    });
+    await api.message.join(b, { conversationId });
+    await api.message.join(c, { conversationId });
+    await api.message.send(c, { conversationId, body: "my last words" });
+    const memberIds = async () =>
+      (await api.message.thread(a, { conversationId })).group?.members.map((member) => member.id);
+
+    expect(await memberIds()).toContain(leaving.id);
+    await db.update(user).set({ deletionRequestedAt: new Date() }).where(eq(user.id, leaving.id));
+
+    const thread = await api.message.thread(a, { conversationId });
+    expect(thread.group?.members.map((member) => member.id)).not.toContain(leaving.id);
+    expect(thread.items).toMatchObject([
+      { senderId: "", senderName: "", senderDeleted: true, body: "my last words" },
+    ]);
+    const inbox = await api.message.conversations(b);
+    expect(inbox.items[0]?.group?.members.map((member) => member.id)).not.toContain(leaving.id);
+
+    // Signing back in cancels the deletion: the member and the name return.
+    await db.update(user).set({ deletionRequestedAt: null }).where(eq(user.id, leaving.id));
+    expect(await memberIds()).toContain(leaving.id);
+    expect((await api.message.thread(a, { conversationId })).items[0]).toMatchObject({
+      senderId: leaving.id,
+      senderDeleted: false,
+    });
   });
 
   it("is restored, with everything it had, when the owner cancels", async () => {

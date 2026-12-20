@@ -73,6 +73,7 @@ function pageMessage(overrides: Partial<MessageItem> = {}): MessageItem {
     id: crypto.randomUUID(),
     senderId: OTHER,
     senderName: "Sender",
+    senderDeleted: false,
     body: "text",
     createdAt: new Date(),
     deletedAt: null,
@@ -196,6 +197,38 @@ it("a hidden thread renders its history with the hidden notice above it", async 
       "You hid this conversation — it is not in your messages. Sending a message brings it back.",
     ),
   ).toBeVisible();
+});
+
+it("names a deactivated group sender 'Deleted account', never by name", async () => {
+  const gone = pageMessage({
+    id: "from-gone",
+    body: "my last words",
+    senderId: "",
+    senderName: "",
+    senderDeleted: true,
+  });
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="g-1" />);
+  const group = { name: "Friends", members: [] };
+  const response = {
+    conversationId: "g-1",
+    lastReadAt: null,
+    hidden: false,
+    user: null,
+    group,
+    items: [gone],
+    nextCursor: null,
+  };
+  queryClient.setQueryData(messageThreadQueryOptions("g-1").queryKey, {
+    pages: [response],
+    pageParams: [undefined],
+  });
+  api.thread.mockResolvedValue(response);
+
+  const screen = await render();
+
+  await waitFor(() => expect(screen.getByText("my last words")).toBeVisible());
+  expect(screen.getByText(m.messages_sender_deleted())).toBeVisible();
+  expect(screen.queryByText(m.user_unknown())).not.toBeInTheDocument();
 });
 
 it("the thread header menu offers hide and reports the other user", async () => {

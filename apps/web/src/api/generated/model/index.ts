@@ -9660,6 +9660,7 @@ export type ListThread200ItemsItem = {
   id: string;
   senderId: string;
   senderName: string;
+  senderDeleted: boolean;
   /** @nullable */
   body: string | null;
   createdAt: string;

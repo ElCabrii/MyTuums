@@ -63,6 +63,7 @@ function makeMessage(overrides: Partial<MessageItem> = {}): ThreadItem {
     id: crypto.randomUUID(),
     senderId: OTHER,
     senderName: "Sender",
+    senderDeleted: false,
     body: "a message",
     createdAt: new Date(),
     deletedAt: null,
@@ -239,7 +240,13 @@ it("reconciliation is idempotent when the SSE-driven refetch lands the message b
   // The refetched row carries the full thread-item shape (tombstone field
   // included), exactly as the server would return it.
   seedThread("c-1", [
-    { ...sent, createdAt: new Date(sent.createdAt), senderName: "Sender", deletedAt: null },
+    {
+      ...sent,
+      createdAt: new Date(sent.createdAt),
+      senderName: "Sender",
+      senderDeleted: false,
+      deletedAt: null,
+    },
     ...threadItems("c-1"),
   ]);
   resolveSend(sent);

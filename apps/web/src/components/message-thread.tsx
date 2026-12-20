@@ -421,7 +421,9 @@ function MessageScroll({
               >
                 {showSenders && !mine && (
                   <p className="mb-1 text-xs font-semibold">
-                    {item.senderName || m.user_unknown()}
+                    {item.senderDeleted
+                      ? m.messages_sender_deleted()
+                      : item.senderName || m.user_unknown()}
                   </p>
                 )}
                 {item.pending && item.pendingMedia ? (

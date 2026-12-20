@@ -76,7 +76,7 @@ export function requestVisible(me: string) {
     else not ${directClosed(me, otherOfConversation(me))} end)`;
 }
 
-/** The joined members of a group, as the wire card array (D1's order: user id). */
+/** The joined members of a group, as the wire card array (D1's order: user id). A deactivated account is not listed. */
 export interface GroupMember {
   id: string;
   name: string;
@@ -92,6 +92,7 @@ export function groupMembersSelection() {
       'displayUsername', u.display_username, 'image', u.image) order by u.id)
     from conversation_participant gp inner join "user" u on u.id = gp.user_id
     where gp.conversation_id = ${conversation.id} and gp.membership = 'joined'
+      and u.deletion_requested_at is null
   ), '[]'::jsonb)`;
 }
 

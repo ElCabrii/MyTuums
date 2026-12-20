@@ -1040,6 +1040,7 @@
   "messages_load_error": "Couldn't load your messages.",
   "messages_you": "You",
   "messages_tombstone": "Message deleted",
+  "messages_sender_deleted": "Deleted account",
   "messages_requests": "Message requests",
   "messages_requests_title": "Message requests",
   "messages_requests_intro": "People you don't follow land here first. Accepting moves the conversation to your messages; declining hides it without telling them.",

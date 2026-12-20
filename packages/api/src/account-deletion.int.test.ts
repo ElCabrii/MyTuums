@@ -204,6 +204,7 @@ describe("purging deactivated accounts", () => {
   });
 });
 
+const items = z.object({ items: z.array(z.object({ id: z.string() }).loose()) });
 const thread = z.object({
   post: z.object({}).loose(),
   ancestors: z.array(z.object({}).loose()),
@@ -296,7 +297,7 @@ describe("replies by other people survive a purge", () => {
       replyCount: 1,
     });
     const replies = await restRequest(`/api/v1/posts/${ownId}/replies`, {}, other);
-    expect((await replies.json()).items.map((item: { id: string }) => item.id)).toEqual([replyId]);
+    expect(items.parse(await replies.json()).items.map((item) => item.id)).toEqual([replyId]);
   });
 
   it("stays out of feeds, search, profiles, bookmarks and reposts", async () => {
@@ -308,9 +309,7 @@ describe("replies by other people survive a purge", () => {
     await purge(leaving.id);
 
     const ids = async (path: string) =>
-      ((await (await restRequest(path, {}, other)).json()).items as { id: string }[]).map(
-        (item) => item.id,
-      );
+      items.parse(await (await restRequest(path, {}, other)).json()).items.map((item) => item.id);
     expect(await ids("/api/v1/feeds/global")).not.toContain(own?.id);
     expect(await ids(`/api/v1/users/${other.id}/posts?kind=all&includeReposts=true`)).not.toContain(
       own?.id,
@@ -341,7 +340,7 @@ describe("replies by other people survive a purge", () => {
     expect(fromLeaf.ancestors.map((ancestor) => ancestor.id)).toEqual([root?.id, middle?.id]);
     expect(fromLeaf.ancestors[1]).toMatchObject(tombstone(middle?.id ?? ""));
     const listed = await restRequest(`/api/v1/posts/${root?.id}/replies`, {}, other);
-    const [item] = (await listed.json()).items;
+    const [item] = items.parse(await listed.json()).items;
     expect(item).toMatchObject({ ...tombstone(middle?.id ?? ""), replyCount: 1 });
   });
 

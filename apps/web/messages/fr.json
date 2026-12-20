@@ -1040,6 +1040,7 @@
   "messages_load_error": "Impossible de charger vos messages.",
   "messages_you": "Vous",
   "messages_tombstone": "Message supprimé",
+  "messages_sender_deleted": "Compte supprimé",
   "messages_requests": "Demandes de message",
   "messages_requests_title": "Demandes de message",
   "messages_requests_intro": "Les personnes que vous ne suivez pas arrivent ici d'abord. Accepter déplace la conversation dans vos messages ; refuser la masque sans les prévenir.",
