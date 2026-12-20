@@ -1,4 +1,4 @@
-import { auth, authTest, testHelpers, closeDb, db } from "./testing/runtime.js";
+import { auth, authEmails, authTest, testHelpers, closeDb, db } from "./testing/runtime.js";
 /**
  * The auth-hardening surface, against real BetterAuth and real Postgres.
  *
@@ -11,7 +11,7 @@ import { auth, authTest, testHelpers, closeDb, db } from "./testing/runtime.js";
 import { createHmac, randomUUID } from "node:crypto";
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
-import { desc, eq, like } from "drizzle-orm";
+import { desc, eq, getTableName, like, sql } from "drizzle-orm";
 import {
   BIO_MAX_LENGTH,
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
@@ -20,7 +20,17 @@ import {
   USERNAME_CANONICAL_WRITE_MESSAGE,
 } from "@my-tuums/auth/rules";
 
-import { account, session, twoFactor, user, verification } from "@my-tuums/db/schema";
+import {
+  account,
+  game,
+  gameFavorite,
+  passkey,
+  session,
+  twoFactor,
+  user,
+  userBadge,
+  verification,
+} from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { truncateAll } from "./testing/harness.js";
 
@@ -253,6 +263,50 @@ async function totpFor(totpURI: string): Promise<string> {
   const secret = new TextDecoder().decode(base32.decode(encoded));
   return createOTP(secret, { digits: 6, period: 30 }).totp();
 }
+
+/**
+ * The whole happy path once, first in the file on purpose: the join badge a
+ * sign-up earns depends on how many accounts already exist, and nothing above
+ * this has created one.
+ */
+describe("sign-up to sign-out lifecycle", () => {
+  it("signs up without a session, verifies the email, signs in, reads the session and signs out", async () => {
+    const { email } = await signUpUnverified();
+    expect(await db.select().from(user).where(eq(user.email, email))).toHaveLength(1);
+
+    const verification = authEmails.find((mail) => mail.to === email);
+    expect(verification).toBeDefined();
+    const token = /[?&]token=([^&\s"'<]+)/.exec(
+      `${verification?.text ?? ""} ${verification?.html ?? ""}`,
+    )?.[1];
+    if (!token) throw new Error("verification email carried no token");
+    await auth.api.verifyEmail({ query: { token: decodeURIComponent(token) } });
+
+    const [before] = await db.select().from(user).where(eq(user.email, email));
+    expect(before.emailVerified).toBe(true);
+
+    const signedIn = await auth.api.signInEmail({
+      body: { email, password: PASSWORD },
+      returnHeaders: true,
+    });
+    expect(signedIn.response.user.email).toBe(email);
+    const jar = new CookieJar().absorb(signedIn.headers);
+    expect(jar.headers.get("cookie")).toContain("better-auth.session_token=");
+
+    const resolved = await auth.api.getSession({ headers: jar.headers });
+    expect(resolved?.user.email).toBe(email);
+
+    await auth.api.signOut({ headers: jar.headers });
+    expect(await auth.api.getSession({ headers: jar.headers })).toBeNull();
+
+    // The real instance's create hook stamped a join badge through the pg writer.
+    const badges = await db
+      .select({ badge: userBadge.badge })
+      .from(userBadge)
+      .where(eq(userBadge.userId, before.id));
+    expect(badges.map((row) => row.badge)).toContain("super_early_access");
+  });
+});
 
 /**
  * The email-verification gate (issue #172), against the production instance.
@@ -573,10 +627,20 @@ describe("two-factor enrolment", () => {
     jar.absorb(verified.headers);
 
     const [afterVerify] = await db
-      .select({ twoFactorEnabled: user.twoFactorEnabled })
+      .select({ id: user.id, twoFactorEnabled: user.twoFactorEnabled })
       .from(user)
       .where(eq(user.username, username));
     expect(afterVerify?.twoFactorEnabled).toBe(true);
+
+    // The enrolment row is confirmed, and the stored secret is not the one the
+    // authenticator app scanned.
+    const secretParam = new URL(enabled.totpURI).searchParams.get("secret");
+    const [factor] = await db
+      .select({ secret: twoFactor.secret, verified: twoFactor.verified })
+      .from(twoFactor)
+      .where(eq(twoFactor.userId, afterVerify?.id ?? ""));
+    expect(factor?.verified).toBe(true);
+    expect(factor?.secret).not.toBe(secretParam);
   });
 
   it("uses the app name as the TOTP issuer, so authenticator apps don't all read 'Better Auth'", async () => {
@@ -716,6 +780,24 @@ describe("password policy", () => {
 });
 
 describe("password change", () => {
+  it("changes the password and refuses the old one afterwards", async () => {
+    const { email, headers } = await signUp();
+
+    await auth.api.changePassword({
+      body: { currentPassword: PASSWORD, newPassword: REPLACEMENT_PASSPHRASE },
+      headers,
+    });
+
+    await expect(
+      auth.api.signInEmail({ body: { email, password: PASSWORD } }),
+    ).rejects.toBeTruthy();
+    const newer = await auth.api.signInEmail({
+      body: { email, password: REPLACEMENT_PASSPHRASE },
+      returnHeaders: true,
+    });
+    expect(newer.response.user.email).toBe(email);
+  });
+
   it("refuses a wrong current password", async () => {
     const { jar } = await signUp();
 
@@ -731,6 +813,19 @@ describe("password change", () => {
 });
 
 describe("handles", () => {
+  it("lowercases the handle and refuses a handle that breaks the shared rules", async () => {
+    const { email } = await signUpUnverified({ username: "MixedCase" });
+
+    const [row] = await db
+      .select({ username: user.username, displayUsername: user.displayUsername })
+      .from(user)
+      .where(eq(user.email, email));
+    expect(row).toEqual({ username: "mixedcase", displayUsername: "mixedcase" });
+
+    await expect(signUpUnverified({ username: "has space" })).rejects.toBeTruthy();
+    await expect(signUpUnverified({ username: "x" })).rejects.toBeTruthy();
+  });
+
   it("leaves username null when a user is created without one — the state /welcome exists to resolve", async () => {
     // Created through testUtils rather than sign-up, because that is precisely
     // the shape an OAuth sign-up produces: a real user row with no handle.
@@ -1297,5 +1392,117 @@ describe("password reset", () => {
     await expect(blocked.json()).resolves.toMatchObject({
       message: "Too many requests. Please try again later.",
     });
+  });
+});
+
+describe("sessions, passkeys and linked accounts", () => {
+  async function idOf(email: string): Promise<string> {
+    const [row] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+    return row.id;
+  }
+
+  it("refuses a banned account at sign-in", async () => {
+    const { email } = await signUp();
+    await expect(
+      auth.api.signInEmail({ body: { email, password: PASSWORD } }),
+    ).resolves.toBeTruthy();
+
+    await db
+      .update(user)
+      .set({ banned: true, banReason: "postgres test" })
+      .where(eq(user.email, email));
+
+    await expect(
+      auth.api.signInEmail({ body: { email, password: PASSWORD } }),
+    ).rejects.toMatchObject({ body: { code: "BANNED_USER" } });
+  });
+
+  it("keeps session expiry to the millisecond", async () => {
+    const { email, headers } = await signUp();
+
+    const expiresAt = new Date("2031-02-03T04:05:06.789Z");
+    await db
+      .update(session)
+      .set({ expiresAt })
+      .where(eq(session.userId, await idOf(email)));
+
+    const resolved = await auth.api.getSession({ headers });
+    expect(resolved?.session.expiresAt.getTime()).toBe(expiresAt.getTime());
+  });
+
+  it("stores and reads a passkey row through the new table", async () => {
+    const { email } = await signUpUnverified();
+    const id = await idOf(email);
+
+    await db.insert(passkey).values({
+      id: randomUUID(),
+      userId: id,
+      publicKey: "pk",
+      credentialID: "credential-1",
+      counter: 0,
+      deviceType: "singleDevice",
+      backedUp: false,
+    });
+
+    const rows = await db.select().from(passkey).where(eq(passkey.userId, id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].credentialID).toBe("credential-1");
+  });
+
+  it("links a social account and refuses the same provider+account pair twice", async () => {
+    const first = await signUp();
+    const second = await signUpUnverified();
+    const a = await idOf(first.email);
+    const b = await idOf(second.email);
+
+    await db.insert(account).values({
+      id: randomUUID(),
+      accountId: "provider-account-1",
+      providerId: "google",
+      userId: a,
+    });
+
+    const accounts = await auth.api.listUserAccounts({ headers: first.headers });
+    expect(accounts.map((entry) => entry.providerId)).toContain("google");
+
+    await expect(
+      db.insert(account).values({
+        id: randomUUID(),
+        accountId: "provider-account-1",
+        providerId: "google",
+        userId: b,
+      }),
+    ).rejects.toMatchObject({ cause: { code: "23505" } });
+  });
+
+  it("deletes an account and its rows, moving the favourite count back", async () => {
+    const { email } = await signUp();
+    const id = await idOf(email);
+
+    await db.execute(
+      sql`insert into game (igdb_id, slug, hashtag_key, name) values (99, 'delete-me-game', 'deletemegame', 'Delete Me')`,
+    );
+    await db.insert(gameFavorite).values({ gameId: 99, userId: id });
+    await db.insert(passkey).values({
+      id: randomUUID(),
+      userId: id,
+      publicKey: "pk",
+      credentialID: "c",
+      counter: 0,
+      deviceType: "singleDevice",
+      backedUp: false,
+    });
+
+    await db.delete(user).where(eq(user.id, id));
+
+    for (const table of [session, account, passkey, twoFactor, gameFavorite]) {
+      const remaining = await db.select().from(table).where(eq(table.userId, id));
+      expect(remaining, getTableName(table)).toHaveLength(0);
+    }
+    const [gameRow] = await db
+      .select({ favoriteCount: game.favoriteCount })
+      .from(game)
+      .where(eq(game.igdbId, 99));
+    expect(gameRow.favoriteCount).toBe(0);
   });
 });
