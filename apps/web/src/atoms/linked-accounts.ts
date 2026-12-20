@@ -2,7 +2,7 @@ import { atom } from "jotai";
 import { atomWithQuery, queryClientAtom } from "jotai-tanstack-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { authClient, type SocialProviderId } from "@/lib/auth-client";
-import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
+import { authErrorAtom, authErrorTextOf, authPendingAtom } from "@/atoms/auth";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -82,7 +82,7 @@ export const unlinkProviderAtom = atom(
       // 1.7 selects the account row by its local id, not the provider-side one.
       const res = await authClient.unlinkAccount({ accountId });
       if (res.error) {
-        set(authErrorAtom, res.error.message || m.common_something_went_wrong());
+        set(authErrorAtom, authErrorTextOf(res.error));
         return false;
       }
       await invalidateLinkedAccounts(get(queryClientAtom));

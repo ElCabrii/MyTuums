@@ -30,6 +30,13 @@ export const NATIVE_AUTHORIZE_FRESH_SECONDS = 600;
 export const NATIVE_FRESH_LOGIN_MESSAGE = "Sign in again to approve this app.";
 /** An account keeps at most this many native logins; issuing one more ends the oldest. */
 export const NATIVE_SESSIONS_PER_USER = 10;
+/**
+ * A native login lasts 30 days from its last use; browser sessions keep Better
+ * Auth's 7. It is extended once a day, the same cadence as the browser's
+ * `updateAge`, so an app used weekly never has to sign in again.
+ */
+export const NATIVE_SESSION_SECONDS = 30 * 24 * 60 * 60;
+export const NATIVE_SESSION_REFRESH_SECONDS = 24 * 60 * 60;
 export const NATIVE_DEVICE_NAME_MAX_LENGTH = 64;
 export const NATIVE_STATE_MAX_LENGTH = 256;
 
@@ -40,6 +47,8 @@ export const CODE_VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
 const STATE = /^[!-~]+$/;
 /** Control (Cc) and format (Cf, which includes bidi overrides) characters. */
 const HIDDEN_CHARACTERS = /[\p{Cc}\p{Cf}]/u;
+/** A URL scheme: the name is shown in the new-login email, where it would become an attacker link. */
+const URL_SCHEME = /:\/\//;
 
 /**
  * `http://127.0.0.1:<port>/<path>` or `http://[::1]:<port>/<path>` (RFC 8252
@@ -95,7 +104,11 @@ export function parseNativeAuthorization(
   if (state.length > NATIVE_STATE_MAX_LENGTH || !STATE.test(state))
     return { ok: false, reason: "state" };
   const deviceName = (input.device_name ?? "").trim();
-  if ([...deviceName].length > NATIVE_DEVICE_NAME_MAX_LENGTH || HIDDEN_CHARACTERS.test(deviceName))
+  if (
+    [...deviceName].length > NATIVE_DEVICE_NAME_MAX_LENGTH ||
+    HIDDEN_CHARACTERS.test(deviceName) ||
+    URL_SCHEME.test(deviceName)
+  )
     return { ok: false, reason: "device_name" };
   return {
     ok: true,

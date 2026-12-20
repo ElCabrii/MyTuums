@@ -4,7 +4,7 @@
  * writes moved from oRPC to `/api/v1` and that need the HTTP answer (status
  * and error code), not just the service function.
  */
-import { createNativeSession } from "@my-tuums/auth";
+import { createNativeSession, slideNativeSession } from "@my-tuums/auth";
 import { appealToken, auth, db, webOrigin } from "./runtime.js";
 import { testEmailSender, testMessageNotifier, testStorage, type TestUser } from "./harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
@@ -15,7 +15,7 @@ import type { ApiServices, Context } from "../context.js";
 const app = createRestApp();
 const linkTransport = createLinkFetchTransport();
 const getSession = (headers: Headers): Promise<Context["session"]> =>
-  auth.api.getSession({ headers });
+  auth.api.getSession({ headers }).then((found) => slideNativeSession(auth, found));
 
 export function restRequest(
   path: string,

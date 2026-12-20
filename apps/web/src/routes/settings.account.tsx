@@ -1,9 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AccountSettingsPage } from "@/components/account-settings-page";
+import { z } from "zod";
+import { AccountSettingsPage, SETTINGS_TABS } from "@/components/account-settings-page";
 import { m } from "@/paraglide/messages.js";
 import { pageHead } from "@/lib/document-head";
 
 export const Route = createFileRoute("/settings/account")({
   head: () => pageHead(m.settings_title(), m.settings_document_description(), "/settings/account"),
   component: AccountSettingsPage,
+  /**
+   * `?tab=` picks the settings tab, so a redirect (sign in again) can return
+   * to the one the person was on. It can arrive from outside; anything that is
+   * not a tab reads as no tab, which is Account.
+   */
+  validateSearch: (search) => settingsSearchSchema.parse(search),
 });
+
+const settingsSearchSchema = z.object({ tab: z.enum(SETTINGS_TABS).optional().catch(undefined) });

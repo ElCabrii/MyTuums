@@ -138,6 +138,7 @@ describe("parseNativeAuthorization", () => {
     ],
     ["a device name with a control character", { device_name: "evil\u0000name" }],
     ["a device name with a bidi override", { device_name: "name‮txt" }],
+    ["a device name with a URL", { device_name: "https://evil.example/login" }],
   ])("refuses %s", (_label, overrides) => {
     expect(parseNativeAuthorization(request(overrides)).ok).toBe(false);
   });
