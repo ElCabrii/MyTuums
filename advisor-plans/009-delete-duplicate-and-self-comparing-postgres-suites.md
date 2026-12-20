@@ -72,7 +72,7 @@ Facts to confirm before deleting (Step 1 gives the commands):
   `games-sync.test.ts`'s header still describes itself as the D1 file's twin:
   "The single-game add path (D1 `games-sync.int`'s `addGameToCatalog` block)
   against Postgres." `packages/api/CONTEXT.md:99` names
-  `src/games-sync.int.test.ts` as the test for the catalog sync; nothing names
+  `packages/api/src/games-sync.int.test.ts` as the test for the catalog sync; nothing names
   the other file.
 
 - **The self-comparisons.** Each random suite imports the schema twice under
@@ -329,4 +329,4 @@ Stop and report back (do not improvise) if:
      database; running files in parallel is the largest remaining saving and
      needs its own measured plan.
 - After this lands, `packages/api/CONTEXT.md`'s statement that
-  `src/games-sync.int.test.ts` covers the catalog sync is the whole truth.
+  `packages/api/src/games-sync.int.test.ts` covers the catalog sync is the whole truth.

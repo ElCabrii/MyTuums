@@ -86,7 +86,7 @@ no hardcoded user-visible strings; never hand-format (`pnpm format`).
 ## Scope
 
 **In scope**: the files named above, a new
-`apps/web/src/components/route-error-page.tsx` with a small test beside it,
+apps/web/src/components/route-error-page.tsx with a small test beside it,
 `apps/web/messages/en.json` / `fr.json` (deletions only).
 
 **Out of scope**: `message-thread.tsx`, `composer-form.tsx`, the push

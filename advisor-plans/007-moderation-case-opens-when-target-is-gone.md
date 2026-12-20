@@ -270,7 +270,7 @@ so "unavailable" is the honest answer for it too.
 **Verify**: `pnpm --filter @my-tuums/api exec vitest run --project integration src/moderation.int.test.ts -t "is gone"`
 → the Step 1 test now PASSES (it calls the service directly, not the REST
 mapping). `pnpm --filter @my-tuums/api typecheck` may fail at this point in
-`rest/moderation/wire.ts` or `rest/moderation/routes.ts`, because the REST
+`packages/api/src/rest/moderation/wire.ts` or `packages/api/src/rest/moderation/routes.ts`, because the REST
 mapping does not know the new `kind` yet; that is expected and Step 3 fixes it.
 
 ### Step 3: Add the variant to the contract and the wire mapping
@@ -395,7 +395,7 @@ inspection"). With the local app running (`README.md`, "agent-browser"), sign in
 as a moderator, create a report about a post, delete that post's row (or use an
 orphan report inserted into the local database), open the case from the queue,
 and confirm: the notice shows, the report shows, Dismiss closes it and the case
-leaves the queue. Save a screenshot under `.github/screenshots/moderation-case-gone-target/`.
+leaves the queue. Save a screenshot under .github/screenshots/moderation-case-gone-target/.
 
 **Verify**: the screenshot file exists and shows the notice above the report.
 If you cannot run a browser, say so in your report instead of skipping silently.

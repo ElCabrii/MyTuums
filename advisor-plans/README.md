@@ -18,7 +18,7 @@ so plans 011–018 cover the remaining vetted findings. What is still unplanned,
 and why, is under "Findings not yet planned".
 
 Execution is run by the team lead: each plan goes to a worker in its own
-worktree and comes back as a pull request into `release/0.10.3`. The team lead
+worktree and comes back as a pull request into release/0.10.3. The team lead
 maintains this index; workers do not edit it.
 
 Run 2 audited `origin/main` at `132fd0b`, not the local checkout, which was 25
@@ -201,7 +201,7 @@ Run 2:
   counts correct themselves at purge.
 - **`script-src` allows all of `accounts.google.com`**: defence in depth only,
   no injection point found, and narrowing it risks breaking One Tap.
-- **`pnpm audit --prod`**: one moderate advisory (esbuild development server)
+- **The production dependency audit**: one moderate advisory (esbuild development server)
   reached only through `drizzle-kit`, a build tool. No action.
 - **Dropping the Better Auth patch**: upstream PR #12185 is still open and
   1.7.31 does not include it, so the patch stays.

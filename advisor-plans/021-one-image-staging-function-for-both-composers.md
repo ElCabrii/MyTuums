@@ -23,7 +23,7 @@ check each file's size, stop at the count limit, verify the bytes are a real
 image, re-encode it (which strips location metadata), and keep the batch under
 a total size. That loop is written twice, about 45 lines each, with only the
 three limits differing, and a byte-reading helper is written twice as well
-(a third variant lives in `lib/media.ts`). A change to what images are
+(a third variant lives in `apps/web/src/lib/media.ts`). A change to what images are
 accepted, or a fix to the metadata-stripping step, has to be made in two
 places, and the post copy carries the explanatory comments while the message
 copy has none.
@@ -73,7 +73,7 @@ copy has none.
 
 **In scope**: `apps/web/src/components/composer-form.tsx`,
 `apps/web/src/components/message-thread.tsx` (composer part only),
-`apps/web/src/lib/media.ts` (or one new `apps/web/src/lib/image-staging.ts` if
+`apps/web/src/lib/media.ts` (or one new apps/web/src/lib/image-staging.ts if
 `media.ts` would otherwise import UI messages), one small test file for the
 extracted function.
 
@@ -93,7 +93,7 @@ at the top of `message-thread.tsx`; `components/ui`; any visual change.
    the error (the first "invalid" is kept, a "limit" overrides and stops), and
    that staging continues after an invalid file.
 3. Move `readFileBytes` next to it (one copy). If the wrapper already in
-   `lib/media.ts` can serve the same purpose without changing behaviour, use
+   `apps/web/src/lib/media.ts` can serve the same purpose without changing behaviour, use
    it; if it returns something else, leave it and say so.
 4. Replace both loops with a call. Keep each caller's own state handling as it
    is today (the selection-id guard, which setter runs, `if (next.length !== attachments.length)`

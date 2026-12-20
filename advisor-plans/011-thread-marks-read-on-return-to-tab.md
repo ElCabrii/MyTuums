@@ -75,11 +75,11 @@ useEffect(() => {
 ## Scope
 
 **In scope**: `apps/web/src/components/message-thread.tsx`, its existing test
-file `apps/web/src/components/message-thread.test.tsx` (extend), and
+file apps/web/src/components/message-thread.test.tsx (extend), and
 `apps/web/src/atoms/messages.ts` only if the retry needs it.
 
 **Out of scope**: the server's read-cursor route, the SSE hook
-(`hooks/use-message-events.ts`), the composer code in the same file (lines
+(`apps/web/src/hooks/use-message-events.ts`), the composer code in the same file (lines
 ~550-770), any new atom, any new dependency.
 
 ## Steps

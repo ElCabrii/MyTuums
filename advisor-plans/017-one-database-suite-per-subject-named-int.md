@@ -49,7 +49,7 @@ This plan resolves the rest and makes the file name the only rule.
   titles, so equal titles undercount the overlap.
 - The twin files open their own database with `createPgTestDatabase()` from
   `@my-tuums/db/testing`; the `.int` files use the shared per-file database
-  from `./testing/runtime.js` and the helpers in `./testing/harness.js`
+  from `packages/api/src/testing/runtime.ts` and the helpers in `packages/api/src/testing/harness.ts`
   (`createTestUser`, `truncateAll`, …). `feed-rank.test.ts` is a true unit test
   (not in `DB_TESTS`) beside `feed-rank.int.test.ts`: leave it alone.
 - Test policy (`TESTING_STRATEGY.md`, `AGENTS.md`): "Do not restate an
@@ -79,7 +79,7 @@ any test that is only renamed; the suites plan 018 owns (do not rewrite
    (if `vitest list` is unavailable in this version, run the project with
    `--reporter=json --outputFile=<temp>/before.json` instead). Record the
    total number of tests and files. Then compute the twin pairs:
-   for each `src/X.test.ts` in `DB_TESTS`, does `src/X.int.test.ts` exist?
+   for each src/X.test.ts in `DB_TESTS`, does src/X.int.test.ts exist?
 2. **Rename the files that have no twin**: `git mv src/X.test.ts src/X.int.test.ts`
    for every `DB_TESTS` entry without an existing `.int` file. No content
    change. Fix relative imports between test files if any import a renamed

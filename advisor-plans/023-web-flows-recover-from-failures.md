@@ -4,7 +4,7 @@
 > commit each, test-first where a test is named. Confirm each bug from the code
 > before fixing it; if an item is not a bug as described, skip it and report.
 >
-> **Depends on plan 012** (item 6 edits `lib/query-definitions.ts` next to
+> **Depends on plan 012** (item 6 edits `apps/web/src/lib/query-definitions.ts` next to
 > lines that plan removes). Work on top of its branch.
 
 ## Status
@@ -32,7 +32,7 @@ Paths are under `apps/web/src/`.
    `redirecting` state lingers the same way.
    **Fix**: reset the atom to `{ status: "idle" }` when the consent page mounts
    (and include it in the sign-out teardown inventory in
-   `atoms/session-teardown.ts` if that file lists per-session atoms).
+   `apps/web/src/atoms/session-teardown.ts` if that file lists per-session atoms).
    **Test** (in the page's or atom's existing test file): after a
    `needs-fresh-login` refusal, a remount with a fresh session shows Allow.
 2. **A failed appeal replaces the form with a dead end.**
@@ -54,14 +54,14 @@ Paths are under `apps/web/src/`.
    clears caches and push, and navigates to `/login`, while the cookie session
    is still valid: on a shared device the person believes they signed out.
    **Fix**: when the result carries an error, throw before any teardown so the
-   caller's existing error path (`hooks/use-sign-out.ts`) shows it and nothing
+   caller's existing error path (`apps/web/src/hooks/use-sign-out.ts`) shows it and nothing
    is cleared.
    **Test** (the atom's existing test file): a sign-out that resolves with an
    error clears nothing and surfaces the error.
 4. **A failed passkey rename closes the editor and drops the name.**
    `components/settings/passkey-section.tsx:58-60`:
    `void renamePasskey({ … }).then(() => startRenaming(null));` — the atom
-   returns `false` on failure (`atoms/passkey.ts`), which is ignored.
+   returns `false` on failure (`apps/web/src/atoms/passkey.ts`), which is ignored.
    **Fix**: close only on success, as `handleAdd` in the same file does.
 5. **The delete-account dialog can be dismissed while the request runs.**
    `components/settings/delete-account-section.tsx:78-89`: `close` resets the
@@ -77,7 +77,7 @@ Paths are under `apps/web/src/`.
    `profileFavoritesQueryKeyPrefix = ["/api/v1/users"]`, used by
    `atoms/games.ts:165` after favoriting a game. The generated key for the rail
    is one path string, `` `/api/v1/users/${username}/favorite-games` ``
-   (`api/generated/api.ts`, `getGetApiV1UsersUsernameFavoriteGamesQueryKey` or
+   (`apps/web/src/api/generated/api.ts`, `getGetApiV1UsersUsernameFavoriteGamesQueryKey` or
    the name the generator gave it), and TanStack Query matches key elements
    whole, so the prefix matches no entry.
    **Fix**: invalidate with a `predicate` that matches the favorites-rail key
@@ -85,9 +85,9 @@ Paths are under `apps/web/src/`.
    defined once beside the other key helpers; remove the misleading constant
    and its comment.
    **Test**: a cached favorites rail is marked stale after the favorite write
-   (extend `atoms/games.test.ts`).
+   (extend `apps/web/src/atoms/games.test.ts`).
 7. **Moderation dialog state survives sign-out.**
-   `atoms/moderation.ts`: `caseDialogAtom` (`:218`), `setRoleDialogAtom`
+   `apps/web/src/atoms/moderation.ts`: `caseDialogAtom` (`:218`), `setRoleDialogAtom`
    (`:221-225`), the team search and the reason/note draft atoms are plain
    atoms; `clearModerationFamilies` (`:585-589`) sweeps only three families.
    If a session ends with a case open, the next staff member on that browser
@@ -102,8 +102,8 @@ Paths are under `apps/web/src/`.
 
 **Out of scope**: `components/ui`; new message keys unless an item truly has
 no existing key to use (then add it to both `en.json` and `fr.json` and say
-so); server code; `components/message-thread.tsx`, `composer-form.tsx`,
-`moderation/case-dialog.tsx`, `api/rest-dates.ts`, `api/generated/**` (other
+so); server code; `apps/web/src/components/message-thread.tsx`, `composer-form.tsx`,
+`apps/web/src/components/moderation/case-dialog.tsx`, `apps/web/src/api/rest-dates.ts`, `api/generated/**` (other
 open changes own them); the image-crop dialog's keyboard support (its own plan).
 
 ## Done criteria

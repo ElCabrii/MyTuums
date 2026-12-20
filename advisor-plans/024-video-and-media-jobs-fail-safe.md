@@ -79,7 +79,7 @@ check constraint; `docs/videos.md`) and name exactly which states mean "the
 person still holds this as a draft"; a video already submitted (processing,
 ready, failed) must not count. Update the sentence in `docs/videos.md`.
 
-**Test** (`packages/api/src/videos.int.test.ts` or the file that already tests
+**Test** (packages/api/src/videos.int.test.ts or the file that already tests
 the cap): three finished-but-unposted uploads refuse a fourth `begin` with the
 existing `VIDEO_UPLOAD_LIMIT` error; posting or cancelling one frees a place.
 Check existing tests that rely on finishing to free a place (for example a
@@ -111,7 +111,7 @@ inventory duty and the `reconcile:media` CLI consume the result; the CLI should
 print the refusal and exit non-zero). Add an explicit override for an operator
 who has checked: a `--force` flag on the CLI only, never on the scheduled run.
 
-**Test** (`packages/api/src/tools.int.test.ts` or wherever `reconcileMedia` is
+**Test** (packages/api/src/tools.int.test.ts or wherever `reconcileMedia` is
 tested today): many objects, empty reference set → nothing deleted, refusal
 reported; a normal run with a few orphans still deletes them; the override
 deletes.

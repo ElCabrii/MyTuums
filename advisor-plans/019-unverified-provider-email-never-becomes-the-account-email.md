@@ -72,11 +72,11 @@ if (twitch) {
 
 How Better Auth 1.7.30 uses it (read these in `node_modules`, do not edit):
 
-- Discord provider (`@better-auth/core`, `dist/social-providers/discord.mjs`):
+- Discord provider (`@better-auth/core`, dist/social-providers/discord.mjs):
   builds the user as `{ id, name, email: profile.email, emailVerified: profile.verified, ...userMap }`
   where `userMap` is our `mapProfileToUser` result, spread last. Twitch
   (`twitch.mjs`) does the same with `emailVerified: profile.email_verified`.
-- `better-auth` `dist/oauth2/link-account.mjs`: an existing link (same provider
+- `better-auth` dist/oauth2/link-account.mjs: an existing link (same provider
   and provider account id) is looked up first, so a returning person signs in
   to their account whatever its email is. Only a first sign-up reaches
   `createUser({ …, email: userInfo.email.toLowerCase(), emailVerified: userInfo.emailVerified })`
@@ -103,7 +103,7 @@ sign-ups will now get.
 
 ## Scope
 
-**In scope**: `packages/auth/src/social.ts`, `packages/auth/src/social.test.ts`
+**In scope**: `packages/auth/src/social.ts`, packages/auth/src/social.test.ts
 (created by plan 006; extend), `docs/security.md` (the paragraph quoted above
 and the account-linking bullet), `packages/auth/CONTEXT.md` if it describes the
 placeholder, `docs/product.md` only if it describes sign-up emails for social

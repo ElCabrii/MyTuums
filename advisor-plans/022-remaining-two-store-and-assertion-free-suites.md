@@ -63,7 +63,7 @@ suites; `fileParallelism` and timeouts; other packages.
    survive. An assertion of the form "store B equals store A" is not
    independent.
 3. `posts.ranked.correctness.int.test.ts` and `posts.ranked.cases.int.test.ts`:
-   rewrite against ONE store (the shared `db` from `./testing/runtime.js`).
+   rewrite against ONE store (the shared `db` from `packages/api/src/testing/runtime.ts`).
    Remove the second database, the `copyUser` helper, the `d1*`/`pg*` import
    aliases of the same function, and every "equals the other store" assertion.
    Keep every independent assertion from step 2 and the seeded scale each case

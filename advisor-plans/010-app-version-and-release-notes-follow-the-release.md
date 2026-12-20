@@ -33,7 +33,7 @@ would need rewriting), a different answer to 2 only changes the text you paste.
 
 1. **Does the version shown in the app follow the release number?**
    Recommended: **yes** — `package.json` and `apps/web/package.json` carry the
-   number of the release branch (`release/0.10.3` ships `0.10.3`). →
+   number of the release branch (release/0.10.3 ships `0.10.3`). →
 2. **Release-notes text** for this release, in English and French. A draft is
    in Step 2; edit it or approve it. →
 3. **Guard**: may CI refuse a release PR into `main` when the version does not
@@ -129,7 +129,7 @@ and adds one CI step so a release PR cannot merge with a stale version.
   ```
 
   Release PRs come from a branch named `release/<MAJOR.MINOR.PATCH>` (for
-  example PR #509, `release/0.10.2` → `main`).
+  example PR #509, release/0.10.2 → `main`).
 
 - Conventions that apply:
   - `.github/CONTEXT.md`: "Every action is pinned to a full commit SHA", "Do

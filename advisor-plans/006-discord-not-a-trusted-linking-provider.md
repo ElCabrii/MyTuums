@@ -75,7 +75,7 @@ People whose Discord email is verified notice no change.
   ```
 
 - The Better Auth behaviour this relies on, in the pinned version
-  (`better-auth` 1.7.30, file `dist/oauth2/link-account.mjs` inside
+  (`better-auth` 1.7.30, file dist/oauth2/link-account.mjs inside
   `node_modules`, line 172). Read it to confirm, do not edit it:
 
   ```js
@@ -144,7 +144,7 @@ People whose Discord email is verified notice no change.
 **In scope** (the only files you should modify):
 
 - `packages/auth/src/social.ts`
-- `packages/auth/src/social.test.ts` (create)
+- packages/auth/src/social.test.ts (create)
 - `packages/auth/CONTEXT.md`
 - `docs/security.md`
 - `apps/web/src/atoms/linked-accounts.ts` (comment only)
@@ -187,7 +187,7 @@ re-checked).
 
 ### Step 2: Write the failing test
 
-Create `packages/auth/src/social.test.ts`:
+Create packages/auth/src/social.test.ts:
 
 ```ts
 import { describe, expect, it } from "vitest";
@@ -271,7 +271,7 @@ Run `pnpm format`, then `pnpm verify`.
 
 ## Test plan
 
-- New: `packages/auth/src/social.test.ts`, the two cases in Step 2. They pin
+- New: packages/auth/src/social.test.ts, the two cases in Step 2. They pin
   the list, which is the control; the refusal itself is Better Auth's code and
   is not re-tested here.
 - No integration or browser test: there is no local Discord provider to drive,
@@ -312,7 +312,7 @@ Stop and report back (do not improvise) if:
   review is required before merge (`plans/README.md`).
 - The test pins our list, not Better Auth's check. When Better Auth is upgraded,
   re-run Step 1's grep against the new version; if the condition moved or
-  changed, re-read `oauth2/link-account.mjs` before trusting this control.
+  changed, re-read oauth2/link-account.mjs before trusting this control.
 - If a provider is ever added, default to leaving it off `trustedProviders`.
 - Not done here, on purpose: a check for accounts that may already have been
   linked through an unverified Discord address. With no users yet (the owner
