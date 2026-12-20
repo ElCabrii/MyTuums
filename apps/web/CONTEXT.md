@@ -209,7 +209,8 @@ app's build from the same origin.
   once per version and device, including new and signed-out users, while the
   mandatory legal-consent dialog has priority. A missing file advances the
   stored version silently, and an older cached bundle never overwrites a newer
-  seen version.
+  seen version. Each release sets that version and adds its notes; CI refuses a
+  `release/<version>` PR into `main` without them.
 - **Exactly one effect owns each redirect.** Auth pages call
   `useRedirectWhenSignedIn` and never navigate on success themselves;
   double-navigation races were real bugs.

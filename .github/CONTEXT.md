@@ -45,6 +45,9 @@ gates and the operator fallback are in
 - `Verify` runs `pnpm verify:ci` (`pnpm verify` minus the Postgres suites, which
   the `Postgres suites` job owns), including Worker artifact and native
   Workflow checks. Builds precede lint/typecheck because Vite generates sources.
+  On a PR from `release/<version>`, a first step fails unless both `package.json`
+  versions equal `<version>` and `apps/web/changelog/<version>.{en,fr}.md` exist;
+  the branch name reaches the script through `env`, never inside `run:`.
 - `Native clients` runs `bash scripts/generate-native-clients.sh` (Swift, Kotlin
   and Rust generation, compilation and smoke tests) only when the spec, native
   transform, generator/test scripts or smoke sources change. It cleans old and
