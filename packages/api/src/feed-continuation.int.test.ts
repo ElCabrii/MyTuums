@@ -159,3 +159,69 @@ it("keeps Discover's exact filters and live visibility through the continuation"
   expect(unknown.items).toEqual([]);
   expect(unknown.nextCursor).toBeNull();
 });
+
+it("pages through tied repost and post times without repeating or reordering, at any page size", async () => {
+  const viewer = await createTestUser();
+  const followedAuthor = await createTestUser();
+  const stranger = await createTestUser();
+  const blockedAuthor = await createTestUser();
+  const reposters = [await createTestUser(), await createTestUser(), await createTestUser()];
+  await db.insert(follow).values(
+    [followedAuthor, ...reposters].map((followed) => ({
+      followerId: viewer.id,
+      followingId: followed.id,
+    })),
+  );
+  await db.insert(userBlock).values({ blockerId: viewer.id, blockedId: blockedAuthor.id });
+
+  // 5 post instants and 4 repost instants; repost instants are shared by many
+  // posts, and one equals a post instant. All are old, so the ranking is empty
+  // and every item comes from the continuation.
+  const postTimes = [1, 2, 3, 4, 5].map((day) => new Date(`2020-03-0${day}`));
+  const repostTimes = ["2020-03-03", "2020-03-06", "2020-03-07", "2020-03-08"].map(
+    (day) => new Date(day),
+  );
+  const rows = await db
+    .insert(post)
+    .values([
+      ...Array.from({ length: 32 }, (_, index) => ({
+        authorId: index < 20 ? followedAuthor.id : stranger.id,
+        content: `Tied post ${index}`,
+        createdAt: postTimes[index % postTimes.length],
+      })),
+      // Rows the continuation must skip even though they are reposted below.
+      { authorId: followedAuthor.id, content: "Removed", removedAt: new Date() },
+      { authorId: followedAuthor.id, content: "Deleted", deletedAt: new Date() },
+      { authorId: blockedAuthor.id, content: "Blocked author" },
+    ])
+    .returning({ id: post.id });
+  const skipped = rows.slice(32).map((row) => row.id);
+  await db.insert(postRepost).values([
+    ...rows.slice(0, 28).map((row, index) => ({
+      postId: row.id,
+      userId: reposters[index % reposters.length].id,
+      createdAt: repostTimes[index % repostTimes.length],
+    })),
+    // A second, older repost of the same post must not surface it twice.
+    ...rows.slice(0, 3).map((row, index) => ({
+      postId: row.id,
+      userId: reposters[(index + 1) % reposters.length].id,
+      createdAt: new Date("2020-03-02"),
+    })),
+    ...rows.slice(32).map((row) => ({
+      postId: row.id,
+      userId: reposters[0].id,
+      createdAt: repostTimes[1],
+    })),
+  ]);
+
+  const walks = [];
+  for (const limit of [1, 7, 50]) walks.push(await readAll(viewer, "following", limit));
+  const [single, seven, fifty] = walks;
+  for (const walk of walks) expect(new Set(walk).size).toBe(walk.length);
+  // 20 followed-author posts + 8 reposted stranger posts; the rest stays hidden.
+  expect(fifty).toHaveLength(28);
+  for (const id of skipped) expect(fifty).not.toContain(id);
+  expect(single).toEqual(fifty);
+  expect(seven).toEqual(fifty);
+});
