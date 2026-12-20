@@ -27,7 +27,9 @@ describe("AppealPage — the four card states", () => {
     expect(
       await screen.findByRole("heading", { name: m.appeal_missing_title() }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: m.common_back_to_home() })).toHaveAttribute(
+    // `Button` renders the link as `role="button"` (shadcn's `render` prop),
+    // so this queries by role="button" rather than "link".
+    expect(screen.getByRole("button", { name: m.common_back_to_home() })).toHaveAttribute(
       "href",
       "/",
     );
