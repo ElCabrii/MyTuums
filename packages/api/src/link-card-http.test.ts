@@ -48,14 +48,21 @@ describe("isGlobalUnicastAddress", () => {
   it.each([
     ["2606:2800:220:1:248:1893:25c8:1946", "a real global address"],
     ["2a00:1450:4001:81b::200e", "compressed global address"],
-    ["3fff:1000::1", "first address after documentation 3fff::/20"],
-    // The edges of global unicast `2000::/3`, the only block IANA hands out.
-    ["2000::1", "first address of 2000::/3"],
-    // Returned 6bone space: IANA lists it as reserved, not as special-purpose,
-    // so it is inside the rule's /3 and nothing in the table refuses it.
-    ["3ffe::1", "inside 2000::/3, in no special block (returned 6bone space)"],
-    ["3fff:ffff::1", "last /32 of 2000::/3, past the end of documentation 3fff::/20"],
   ])("accepts the global IPv6 address %s (%s)", (address) => {
+    expect(isGlobalUnicastAddress(address)).toBe(true);
+  });
+
+  // These pin the shape of the IPv6 rule (inside `2000::/3`, in no refused
+  // block), not that a host lives there: some are unallocated or returned space.
+  it.each([
+    ["2000::1", "first address of 2000::/3"],
+    ["3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "last address before documentation 3fff::/20"],
+    ["3fff:1000::1", "first address after documentation 3fff::/20"],
+    ["3fff:ffff::1", "last /32 of 2000::/3"],
+    ["2001:1::1", "just above Teredo 2001::/32 (a public anycast address)"],
+    ["2003::1", "just above 6to4 2002::/16"],
+    ["2620:4f:8000::1", "AS112 delegation, deliberately allowed (public anycast)"],
+  ])("allows %s by the shape of the rule (%s)", (address) => {
     expect(isGlobalUnicastAddress(address)).toBe(true);
   });
 

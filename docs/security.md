@@ -377,8 +377,10 @@ makes the server dial out (issue #260):
   `2001:db8::/32` and `3fff::/20`, and 6to4 `2002::/16`). Everything outside
   `2000::/3` — unspecified, loopback, IPv4-mapped, IPv4-compatible and
   IPv4-translated, NAT64, discard-only, SRv6, unique-local, link-local,
-  site-local, multicast and all unassigned space — is refused without being
-  listed, so a block the registry adds tomorrow is refused by default. Anything
+  site-local, multicast and all unassigned space outside `2000::/3` — is
+  refused without being listed, so a block the registry adds tomorrow is
+  refused by default. Unassigned space inside `2000::/3` is allowed: it is
+  unroutable, and listing the RIR allocations would need constant upkeep. Anything
   unparseable is refused too — fail closed. IPv4-mapped IPv6 is refused outright in
   **both** spellings: the URL parser canonicalizes `[::ffff:127.0.0.1]` to
   the hex form `[::ffff:7f00:1]`, so judging only the dotted spelling judged

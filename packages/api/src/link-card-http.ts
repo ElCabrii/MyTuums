@@ -170,7 +170,7 @@ function cidrRange(firstAddress: bigint, bits: number): readonly [bigint, bigint
  * global unicast, `2000::/3`, and everything outside it is reserved or
  * special-purpose (unspecified, loopback, IPv4-mapped, IPv4-compatible,
  * IPv4-translated, NAT64, discard-only, SRv6, unique local, link-local,
- * site-local, multicast, and the rest of the unassigned space). An address
+ * site-local, multicast, and all other unassigned space outside it). An address
  * outside `2000::/3` is refused without being listed, so a block the registry
  * adds tomorrow is refused by default — the answer stays "non-global ⇒ no".
  */
@@ -180,10 +180,10 @@ const GLOBAL_UNICAST_IPV6 = cidrRange(0x2000n << 112n, 3);
  * The special-purpose blocks INSIDE `2000::/3`, refused on top of the allow
  * rule: Teredo, benchmarking, both documentation blocks (`2001:db8::/32`,
  * `3fff::/20`) and 6to4, which embeds an IPv4 address and is deprecated (a
- * relay could carry the connection to it). Blocks inside `2000::/3` that are
- * pure protocol machinery or globally reachable service addresses (the rest of
- * `2001::/23`: ORCHIDv2, the anycast and AMT addresses; the AS112 delegations)
- * have no page behind them, so they are not listed and stay allowed.
+ * relay could carry the connection to it). The rest of `2001::/23` (anycast
+ * service addresses, AMT, ORCHID/ORCHIDv2, DETs) and the AS112 delegations
+ * (`2001:4:112::/48`, `2620:4f:8000::/48`) stay allowed: each is public anycast
+ * or unroutable identifiers, with no internal host behind it.
  */
 const REFUSED_IPV6_RANGES: ReadonlyArray<readonly [bigint, bigint]> = [
   // Each literal is the CIDR's first address, written out: `2001::/32`,
