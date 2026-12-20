@@ -16,12 +16,14 @@ import { closeDb, db } from "./testing/runtime.js";
 import { createServer, type Server } from "node:http";
 import { eq } from "drizzle-orm";
 
-import { linkCard } from "@my-tuums/db/schema";
+import { linkCard, mediaIntent } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Context } from "./context.js";
 import { createRateLimiter } from "./rate-limit.js";
 import { LINK_CARD_REFRESH_MS, LINK_CARD_RETRY_MS } from "./constants.js";
 import { resolveLinkCard } from "./link-card.js";
+import { cleanupMediaIntents } from "./media-intents.js";
+import { purgeLinkCard } from "./moderation.js";
 import { createLinkFetchTransport } from "./link-card-node.js";
 import { LinkServiceUnavailableError, type LinkFetchTransport } from "./link-card-http.js";
 import {
@@ -29,6 +31,7 @@ import {
   createTestUser,
   freshSessionFor,
   setUserRole,
+  testStorage,
   testStorageObjects,
   truncateAll,
   type TestUser,
@@ -279,6 +282,14 @@ describe("post.linkCard", () => {
     // The image is stored under our own prefix and served from /media/, never
     // hot-linked from the target.
     expect(first.card?.imageUrl).toMatch(/^\/media\/link-cards\/[a-f0-9-]+\.png$/);
+    // One object stored, and the upload intent was consumed by the card row.
+    expect([...testStorageObjects.keys()]).toEqual([first.card?.imageUrl?.slice("/media/".length)]);
+    expect(
+      await db
+        .select()
+        .from(mediaIntent)
+        .where(eq(mediaIntent.scope, `link:${pageUrl}`)),
+    ).toEqual([]);
 
     const second = await api.post.linkCard(contextWithTransport(user, transport), { url: pageUrl });
     expect(second.card).toEqual(first.card);
@@ -624,6 +635,44 @@ describe("moderation.purgeLinkCard", () => {
     });
     expect(refetchAttempt.card).toBeNull();
     expect(transport.htmlRequests).toBe(1);
+  });
+
+  it("purges the card during a fetch and the purge wins", async () => {
+    const user = await createTestUser();
+    const moderator = await moderatorUser();
+    const target = url("/purge-during-fetch");
+    await db.insert(linkCard).values({
+      id: crypto.randomUUID(),
+      url: target,
+      domain: "example.com",
+      title: "Old title",
+      fetchedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
+    });
+    const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+    const purging: LinkFetchTransport = {
+      ...transport,
+      fetch: async (page, init) => {
+        if (page.pathname !== "/cover.png") {
+          await purgeLinkCard(db, testStorage, {
+            url: target,
+            actorId: moderator.id,
+            reason: "Removed",
+          });
+        }
+        return transport.fetch(page, init);
+      },
+    };
+
+    expect(await resolveLinkCard(contextWithTransport(user, purging), target)).toBeNull();
+    const [row] = await db.select().from(linkCard).where(eq(linkCard.url, target));
+    expect(row).toMatchObject({ title: null, imageMediaPath: null, purgedBy: moderator.id });
+
+    await db
+      .update(mediaIntent)
+      .set({ readyAt: new Date(0) })
+      .where(eq(mediaIntent.scope, `link:${target}`));
+    await cleanupMediaIntents(db, testStorage, `link:${target}`);
+    expect(testStorageObjects.size).toBe(0);
   });
 
   it("refuses a caller below the moderation hierarchy, and a URL with no card", async () => {
