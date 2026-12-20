@@ -114,7 +114,11 @@ const ACTION_LABELS = {
     en: "Sign in to keep my account",
     fr: "Me connecter pour conserver mon compte",
   },
-} satisfies Record<"verify" | "reset" | "appeal" | "keepAccount", Record<EmailLocale, string>>;
+  logins: {
+    en: "Review my logins",
+    fr: "Voir mes connexions",
+  },
+} satisfies Record<"verify" | "reset" | "appeal" | "keepAccount" | "logins", Record<EmailLocale, string>>;
 
 /** The email locale for this request: the PARAGLIDE_LOCALE cookie when it is exactly "fr", else the base locale. */
 export function localeFromRequest(headers: Headers | undefined): EmailLocale {
@@ -144,10 +148,11 @@ const ROLE_LABEL = new Map<string, Record<EmailLocale, string>>([
  * Formats a date for email copy — long date and short time in the email's own
  * locale, so a suspension email names the exact hour it lifts, not just the day.
  */
-function formatDateTime(date: Date, locale: EmailLocale): string {
+function formatDateTime(date: Date, locale: EmailLocale, timeZone?: string): string {
   return date.toLocaleString(locale === "fr" ? "fr-FR" : "en-US", {
     dateStyle: "long",
     timeStyle: "short",
+    timeZone,
   });
 }
 
@@ -158,6 +163,20 @@ function formatUtcDate(date: Date, locale: EmailLocale): string {
     timeZone: "UTC",
   })} (UTC)`;
 }
+
+/** What the sign-in notice says about the new app login; never the token, code or address. */
+interface NativeSignInArgs {
+  platform: "ios" | "android" | "desktop";
+  deviceName: string | null;
+  at: Date;
+  loginsUrl: string;
+}
+
+const NATIVE_PLATFORM_LABEL = {
+  ios: { en: "iOS", fr: "iOS" },
+  android: { en: "Android", fr: "Android" },
+  desktop: { en: "desktop", fr: "ordinateur" },
+} satisfies Record<NativeSignInArgs["platform"], Record<EmailLocale, string>>;
 
 /**
  * The "your post" block of a removal notice.
@@ -243,6 +262,26 @@ const copy = {
           `profil et vos publications reviennent.\n\n${signInUrl}`,
       }),
     },
+  },
+  nativeSignIn: {
+    en: ({ platform, deviceName, at, loginsUrl }: NativeSignInArgs) => ({
+      subject: "New sign-in to the MyTuums app",
+      text:
+        `Your MyTuums account was just signed in to from the ${NATIVE_PLATFORM_LABEL[platform].en} app` +
+        `${deviceName ? ` on "${deviceName}"` : ""}.\n\n` +
+        `When: ${formatDateTime(at, "en", "UTC")} UTC\n\n` +
+        `If this was you, there is nothing to do. If it wasn't, end this login in ` +
+        `Settings > Security > Logins, then change your password:\n${loginsUrl}`,
+    }),
+    fr: ({ platform, deviceName, at, loginsUrl }: NativeSignInArgs) => ({
+      subject: "Nouvelle connexion à l'app MyTuums",
+      text:
+        `Votre compte MyTuums vient d'être connecté depuis l'app ${NATIVE_PLATFORM_LABEL[platform].fr}` +
+        `${deviceName ? ` sur « ${deviceName} »` : ""}.\n\n` +
+        `Quand : ${formatDateTime(at, "fr", "UTC")} UTC\n\n` +
+        `Si c'était vous, il n'y a rien à faire. Sinon, mettez fin à cette connexion dans ` +
+        `Paramètres > Sécurité > Connexions, puis changez votre mot de passe :\n${loginsUrl}`,
+    }),
   },
   otp: {
     en: (otp: string) => ({
@@ -501,6 +540,18 @@ export async function accountDeletionReminderEmail(
     locale,
     { action: { url: signInUrl, label: ACTION_LABELS.keepAccount[locale] } },
   );
+}
+
+/** Builds the notice sent to the account owner when a native app signs in. */
+export async function nativeSignInEmail(
+  webOrigin: string,
+  args: Omit<NativeSignInArgs, "loginsUrl">,
+  locale: EmailLocale,
+): Promise<Omit<OutgoingEmail, "to">> {
+  const loginsUrl = new URL("/settings/account", webOrigin).href;
+  return brandedEmail(webOrigin, copy.nativeSignIn[locale]({ ...args, loginsUrl }), locale, {
+    action: { url: loginsUrl, label: ACTION_LABELS.logins[locale] },
+  });
 }
 
 /** Builds the post-removal notice copy — describes the post and links the appeal. */

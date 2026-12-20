@@ -1,4 +1,5 @@
 import { and, desc, eq, isNotNull, notInArray, sql } from "drizzle-orm";
+import { nativeSignInEmail } from "@my-tuums/auth";
 import {
   NATIVE_AUTHORIZE_FRESH_SECONDS,
   NATIVE_CODE_TTL_SECONDS,
@@ -8,6 +9,7 @@ import {
 } from "@my-tuums/auth/native";
 import type { PgDatabase } from "@my-tuums/db";
 import { nativeAuthorizationCode, session, user } from "@my-tuums/db/schema";
+import type { EmailSender } from "./context.js";
 import { AppError } from "./errors.js";
 
 /**
@@ -135,6 +137,34 @@ export function requireFreshLogin(
 ): void {
   if (now - new Date(createdAt).getTime() > NATIVE_AUTHORIZE_FRESH_SECONDS * 1000) {
     throw new AppError("FORBIDDEN", { message });
+  }
+}
+
+/**
+ * Tells the account owner a native app just signed in, so a login they did
+ * not approve is noticed. Called after the session is committed, outside any
+ * transaction: a failed send never fails the exchange. The message carries the
+ * platform, device name and time only: no token, code or address.
+ */
+export async function notifyNativeSignIn(
+  { db, emailSender, webOrigin }: { db: PgDatabase; emailSender: EmailSender; webOrigin: string },
+  login: RedeemedCode,
+  requestId: string,
+): Promise<void> {
+  try {
+    const [owner] = await db
+      .select({ email: user.email, localePreference: user.localePreference })
+      .from(user)
+      .where(eq(user.id, login.userId));
+    if (!owner) return;
+    const email = await nativeSignInEmail(
+      webOrigin,
+      { platform: login.platform, deviceName: login.deviceName, at: new Date() },
+      owner.localePreference === "fr" ? "fr" : "en",
+    );
+    await emailSender.send({ to: owner.email, ...email });
+  } catch {
+    console.error({ event: "native_sign_in_email_failed", requestId });
   }
 }
 

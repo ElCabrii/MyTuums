@@ -96,7 +96,7 @@ nothing else — no routes, no UI, no queries beyond the adapter.
   `localhost`) and the request validation that the consent page and the server
   both call. Its constants also hold the 10-minute approval freshness and the 10-native-logins cap (enforced in `packages/api/src/native-auth.ts`). `src/native-session.ts` mints the app's own session row with
   `client_platform` and `device_name` (`session.additionalFields`, `input:
-false`) and returns the signed token. `bearer({ requireSignature: true })`
+false`) and returns the signed token. A native login lasts 30 days (`NATIVE_SESSION_SECONDS`), extended daily by `slideNativeSession` and protected from Better Auth's 7-day refresh by `databaseHooks.session.update.before` in `src/index.ts`; the new-login notice is `nativeSignInEmail`, sent by `packages/api/src/native-auth.ts`. `bearer({ requireSignature: true })`
   accepts a header on any endpoint, so which paths may use it is decided in
   `apps/server/src/worker-request-handler.ts`, not here. Flow, endpoints and
   the app's duties: [docs/native-auth.md](../../docs/native-auth.md).

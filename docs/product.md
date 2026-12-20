@@ -43,6 +43,9 @@ with interaction controls replaced by a sign-in link.
   of delivering it.
 - Sessions are revoked on password reset, and a revoked session stops
   authenticating immediately — there is no session cookie cache.
+- Browser sessions last 7 days, refreshed on use. Native app logins last 30
+  days, extended on use, and the owner gets an email each time an app signs in
+  (platform, device and time, with a link to Settings, Security, Logins).
 
 ### Profile customization and account settings
 

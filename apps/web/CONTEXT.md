@@ -50,7 +50,14 @@ app's build from the same origin.
   offers a button for an invalid request; Allow posts to
   `/api/v1/native/authorizations` and follows the redirect the server builds,
   Cancel redirects with `error=access_denied`. `src/components/settings/sessions-section.tsx`
-  lists every login (browsers and native apps) and ends one by token.
+  lists every login (browsers and native apps) and ends one by token. Better Auth
+  refuses `list-sessions` on an old browser login (`SESSION_NOT_FRESH`); the card
+  answers with a "Sign in again" prompt (`use-sign-in-again.ts`, shared with the
+  consent page), never an empty list. Unlinking a provider and adding a passkey
+  can hit the same refusal: their atoms store the `SESSION_NOT_FRESH` code in
+  `authErrorAtom` (`authErrorTextOf`), and the settings banner shows the same
+  action. The settings tab lives in the URL (`/settings/account?tab=security`,
+  Account is the plain default), so that sign-in returns to the tab it left.
 
 - **Account deletion lives in Settings → Account.** `delete-account-section.tsx`
   is the danger-zone card and its dialog (typed handle, or the email before a

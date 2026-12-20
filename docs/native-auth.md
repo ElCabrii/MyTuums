@@ -91,9 +91,31 @@ accepted: `list-sessions` shows raw tokens to the web app. The token never
 appears in a `/api/auth` response (the Worker strips Better Auth's
 `set-auth-token` header), so a web page cannot read one.
 
-Sessions last 7 days and slide forward on use, like the browser's. An account
-keeps at most 10 native logins: when an eleventh is issued the oldest ends, and
-that app gets 401 at its next request.
+A native login lasts 30 days and is extended to 30 days from now on use, at
+most once a day; `expiresAt` in the exchange response is the first expiry.
+Browser sessions are unchanged (7 days, refreshed by Better Auth). An app unused
+for 30 days gets 401 and starts the flow again. An account keeps at most 10
+native logins: when an eleventh is issued the oldest ends, and that app gets 401
+at its next request.
+
+Two pieces keep the 30 days: `createNativeSession` stores the expiry, and
+`slideNativeSession` (after each session read, skipped while writes are
+blocked) extends it. Better Auth's own refresh only runs in the last 6 days of
+a 7-day window, and writes 7 days, so `databaseHooks.session.update.before`
+in `packages/auth/src/index.ts` rewrites that write to 30 days for a native
+session. The tests are in `rest-native.int.test.ts`.
+
+### The new-login email
+
+Each successful `POST /api/v1/native/sessions` emails the account owner once
+("New sign-in to the MyTuums app", French "Nouvelle connexion à l'app
+MyTuums"): the platform, the device name if given, the time in UTC, and a link
+to Settings, Security, Logins (`/settings/account`) to end it. The language is
+the account's saved preference, English otherwise (the app sends no cookie). It
+never contains the token, the code or an address. It is sent after the session
+is committed; a failed send is logged as `native_sign_in_email_failed` (no
+recipient or content) and never fails the exchange. Codes are issued at most
+10 per minute per account, which also bounds the mail one account can trigger.
 
 ### Where a token works
 

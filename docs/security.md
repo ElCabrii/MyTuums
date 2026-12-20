@@ -223,7 +223,15 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
   not move it), so a session left open or stolen cannot be turned into a
   durable app login with one request; the consent page sends the person back
   through sign-in. An account keeps at most ten native logins: issuing the next
-  ends the oldest. No "new app login" email is sent yet (follow-up).
+  ends the oldest. Each exchange emails the account owner (platform, device
+  name, time and a link to Settings, Security, Logins; never the token, code or
+  address), so an app login the person did not approve is noticed. The send is
+  best-effort: a failure is logged without content and never fails the exchange.
+- **Native logins last 30 days, extended on use.** Browser sessions keep Better
+  Auth's 7 days. A longer life is acceptable because a login is one row the
+  person can end from Logins, the cookie cache is off so ending it is
+  immediate, and the email above announces each new one. The token itself must
+  stay in the OS credential store.
 - **A bearer token works only where a native app needs it.** Better Auth's
   `bearer({ requireSignature: true })` turns the header into a session cookie
   on any endpoint, so the Worker refuses it (403) everywhere except `/api/v1/*`
@@ -240,7 +248,7 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
   Better Auth's bearer plugin also adds `set-auth-token: <signed token>` (and
   exposes it to cross-origin script) to every response that sets the session
   cookie; the Worker strips it from every `/api/auth` response, so page script
-  cannot turn the HttpOnly cookie into a portable 7-day token under XSS. The
+  cannot turn the HttpOnly cookie into a portable token under XSS. The
   only way to obtain a token is `POST /api/v1/native/sessions`.
   A banned account cannot redeem a code, and the `session_refuse_banned`
   trigger refuses the insert as well.

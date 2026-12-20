@@ -13,6 +13,7 @@ import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
 import { shortenedName, validateProfileFieldsHook, type ImageWritePolicy } from "./profile.js";
 import { validateLegalAcceptanceHook } from "./legal.js";
+import { NATIVE_SESSION_SECONDS } from "./native.js";
 import { rejectNullCharacters } from "./nul.js";
 import {
   DELETION_CANCELLED_COOKIE,
@@ -340,6 +341,21 @@ export function configureAuth({
     },
 
     databaseHooks: {
+      session: {
+        // Better Auth's refresh writes `now + expiresIn` (7 days). A native
+        // login is read through the same refresh, so without this it would be
+        // cut back from 30 days to 7. `ctx.context.session` is the session
+        // being refreshed (set by get-session before it updates).
+        update: {
+          before: (data, ctx) => {
+            const refreshed = ctx?.context.session?.session;
+            if (!data.expiresAt || !refreshed?.clientPlatform) return Promise.resolve();
+            return Promise.resolve({
+              data: { expiresAt: new Date(Date.now() + NATIVE_SESSION_SECONDS * 1000) },
+            });
+          },
+        },
+      },
       user: {
         // Both creation paths — email/password and OAuth — run these. The
         // date-of-birth and profile rules return early on an absent value, so a
@@ -577,10 +593,11 @@ export {
   moderationSuspensionEmail,
   moderationUnbanEmail,
   moderationUnsuspensionEmail,
+  nativeSignInEmail,
   createEmailSender,
   EmailDeliveryError,
   type EmailLocale,
   type OutgoingEmail,
 } from "./email.js";
 export { PROVIDER_IMAGE_MAX_URL_LENGTH } from "./profile.js";
-export { createNativeSession } from "./native-session.js";
+export { createNativeSession, slideNativeSession } from "./native-session.js";

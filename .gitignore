@@ -52,3 +52,7 @@ lighthouse-reports/
 
 # ZCode session-local plans and artifacts
 .zcode/
+
+# Paraglide compiler output inside the inlang projects; only settings.json is source.
+apps/*/project.inlang/*
+!apps/*/project.inlang/settings.json

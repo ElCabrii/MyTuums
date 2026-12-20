@@ -24,15 +24,25 @@ const nativeColumns = z.object({
 export const sessionsQueryKey = ["login-sessions"] as const;
 
 /**
+ * Better Auth refuses `list-sessions` (403 `SESSION_NOT_FRESH`) once this
+ * browser's login is older than its fresh age. That is an answer, not a
+ * failure: only signing in again fixes it, so it is data, never retried.
+ */
+export const NEEDS_FRESH_LOGIN = "needs-fresh-login";
+
+/**
  * Better Auth's `listSessions`, with the two columns `createNativeSession`
  * adds. Its client types never surface server-side additional fields, so the
  * rows are read once here instead of being cast at each use.
  */
 export const sessionsAtom = atomWithQuery(() => ({
   queryKey: sessionsQueryKey,
-  queryFn: async (): Promise<LoginSession[]> => {
+  queryFn: async (): Promise<LoginSession[] | typeof NEEDS_FRESH_LOGIN> => {
     const [list, current] = await Promise.all([authClient.listSessions(), authClient.getSession()]);
-    if (list.error) throw new Error(list.error.message ?? "Failed to load logins");
+    if (list.error) {
+      if (list.error.code === "SESSION_NOT_FRESH") return NEEDS_FRESH_LOGIN;
+      throw new Error(list.error.message ?? "Failed to load logins");
+    }
     const currentId = current.data?.session.id;
     return list.data.map((entry) => {
       const extra = nativeColumns.parse(entry);

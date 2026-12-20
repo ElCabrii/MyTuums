@@ -5,6 +5,7 @@ import { clearViewerState } from "@/atoms/session-teardown";
 import { authClient, type SocialProviderId } from "@/lib/auth-client";
 import { waitForSignedOut } from "@/lib/session-sync";
 import { dateOfBirthToIso } from "@/lib/auth-validation";
+import { SESSION_NOT_FRESH } from "@/lib/auth-error-message";
 import { LEGAL_VERSION, normalizeUsername } from "@my-tuums/auth/rules";
 import { postSignInDestination, sanitizeDestination } from "@/lib/redirect";
 import { offerTwoFactorAtom } from "@/atoms/onboarding";
@@ -193,6 +194,13 @@ interface BetterAuthClientError {
 
 export function errorCodeOf(error: BetterAuthClientError): string | undefined {
   return error.code;
+}
+
+/** What `authErrorAtom` holds after a failed client call; a stale login keeps its code. */
+export function authErrorTextOf(error: BetterAuthClientError): string {
+  return errorCodeOf(error) === SESSION_NOT_FRESH
+    ? SESSION_NOT_FRESH
+    : error.message || m.common_something_went_wrong();
 }
 
 /** The sign-up body incl. the additional dateOfBirth field the server accepts. */
