@@ -206,6 +206,12 @@ function CaseBody({ detail }: { detail: ModerationCaseDetail }) {
       {targetPost && <TargetPostCard target={targetPost} />}
       {targetUser && <TargetUserCard target={targetUser} />}
       {targetMessage && <TargetMessageCard target={targetMessage} />}
+      {detail.target.kind === "unavailable" && (
+        <Alert>
+          <AlertCircle />
+          <AlertTitle>{m.moderation_case_target_gone()}</AlertTitle>
+        </Alert>
+      )}
 
       <ReportsSection
         reports={detail.reports}
@@ -1069,7 +1075,7 @@ function DismissAction({ detail }: { detail: ModerationCaseDetail }) {
   const caseTargetId =
     detail.target.kind === "message"
       ? (detail.target.message?.id ?? detail.target.evidence[0]?.snapshot.reportedMessageId ?? null)
-      : detail.target.id;
+      : detail.targetId;
   const resolve = useAtomValue(resolveAtom);
   const [dismissNote, setDismissNote] = useAtom(caseDismissNoteAtom);
 
@@ -1107,7 +1113,7 @@ function DismissAction({ detail }: { detail: ModerationCaseDetail }) {
           onClick={() => {
             if (caseTargetId === null) return;
             resolve.mutate({
-              targetType: detail.target.kind,
+              targetType: detail.targetType,
               targetId: caseTargetId,
               outcome: "dismissed",
               note: dismissNote.trim() || undefined,
