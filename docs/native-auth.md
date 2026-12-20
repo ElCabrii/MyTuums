@@ -55,10 +55,11 @@ mismatched code, all with one message), `FORBIDDEN` (the account is banned),
 `TOO_MANY_REQUESTS`. The error-code enum is closed and has no native-only value.
 
 The exchange checks the account twice: a deactivated account (deletion pending) is
-refused before the login is created, and once it exists the check repeats, so a
-deletion request that committed in between removes the new login and gets the same
-`BAD_REQUEST`, with no token and no new-login email. A ban in that gap is refused by
-the `session_refuse_banned` database trigger.
+refused before the login is created, and the check repeats once it exists. A deletion
+request that commits in the gap gets the generic `BAD_REQUEST` (no token, no new-login
+email, no session left). A ban in the gap fails the exchange because the database
+(`session_refuse_banned`) refuses the session insert; that surfaces as a server error,
+and a retry gets the generic refusal because the code is spent.
 
 ### The authorization code
 

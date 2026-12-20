@@ -1,4 +1,4 @@
-import { and, desc, eq, exists, isNotNull, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, notInArray, sql } from "drizzle-orm";
 import { nativeSignInEmail } from "@my-tuums/auth";
 import {
   NATIVE_AUTHORIZE_FRESH_SECONDS,
@@ -172,28 +172,28 @@ export async function notifyNativeSignIn(
 /**
  * The exchange's second account check, run once the session row exists. The
  * first check and Better Auth's insert are separate steps, so a deletion request
- * that committed between them has already deleted every login but this one.
- * Once the row is committed, a later request deletes it with the rest. A ban
- * needs no twin: the `session_refuse_banned` trigger refuses the insert itself.
- * Removes the account's native logins and refuses the exchange like any invalid code.
+ * that committed in between has already deleted every login but this one.
+ * Refuses the exchange (like any invalid code) when the account is deactivated,
+ * whether or not a login was left to remove. A ban needs no twin: the
+ * `session_refuse_banned` trigger refuses the insert itself.
+ *
+ * One statement, so the closed state and the delete share a snapshot. The
+ * `for share` read waits for a deletion request that is still in flight (it
+ * holds the user row), so a session committed before that request commits is
+ * seen as closed here; do not drop it.
  */
 export async function revokeIfAccountClosed(db: PgDatabase, userId: string): Promise<void> {
-  const revoked = await db
-    .delete(session)
-    .where(
-      and(
-        eq(session.userId, userId),
-        isNotNull(session.clientPlatform),
-        exists(
-          db
-            .select({ one: sql`1` })
-            .from(user)
-            .where(and(eq(user.id, userId), deactivated)),
-        ),
-      ),
+  const { rows } = await db.execute<{ closed: boolean }>(sql`
+    with account as (
+      select ${deactivated} as closed from ${user} where ${user.id} = ${userId} for share
+    ), revoked as (
+      delete from ${session}
+      where ${session.userId} = ${userId} and ${session.clientPlatform} is not null
+        and exists (select 1 from account where closed)
+      returning 1
     )
-    .returning({ id: session.id });
-  if (revoked.length > 0) throw new AppError("BAD_REQUEST", { message: INVALID_CODE });
+    select closed from account`);
+  if (rows[0]?.closed !== false) throw new AppError("BAD_REQUEST", { message: INVALID_CODE });
 }
 
 /** Ends the account's oldest native logins beyond the newest ten; browser sessions are untouched. */

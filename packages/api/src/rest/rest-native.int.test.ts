@@ -17,6 +17,7 @@ import {
   createPasswordTestUser,
   createTestUser,
   freshSessionFor,
+  setUserBan,
   setUserRole,
   sessionHeaders,
   testEmailSender,
@@ -34,12 +35,15 @@ import { auth, closeDb, db } from "../testing/runtime.js";
  * apps/server/src/worker-request-handler.test.ts.
  */
 
-// The seam between the exchange's account check and the session insert: a test
-// sets `beforeSessionInsert` to land a deletion request in that gap.
+// The seams around the session insert, after the exchange's account check: a
+// test lands a deletion request or a ban just before the insert, or a deletion
+// request just after it commits.
 let beforeSessionInsert: (() => Promise<void>) | undefined;
+let afterSessionInsert: (() => Promise<void>) | undefined;
 
 beforeEach(async () => {
   beforeSessionInsert = undefined;
+  afterSessionInsert = undefined;
   await truncateAll();
 });
 afterAll(async () => {
@@ -97,7 +101,9 @@ function exchange(
     services,
     async (input) => {
       await beforeSessionInsert?.();
-      return createNativeSession(auth, input);
+      const login = await createNativeSession(auth, input);
+      await afterSessionInsert?.();
+      return login;
     },
   );
 }
@@ -303,16 +309,51 @@ describe("native sign-in handshake", () => {
     expect(await db.select().from(session).where(eq(session.userId, account.id))).toHaveLength(0);
   });
 
-  it("an exchange that races a deletion request leaves no login", async () => {
-    const account = await createTestUser();
-    const code = await authorize(account);
-    beforeSessionInsert = async () => {
-      await requestAccountDeletion(db, { userId: account.id, fallbackLocale: "en" });
-    };
-    const response = await exchange({ code });
-    expect(response.status).toBe(400);
-    expect(await response.text()).not.toContain("token");
-    expect(await db.select().from(session).where(eq(session.userId, account.id))).toHaveLength(0);
+  describe("an exchange that races an account closing leaves no login", () => {
+    const requestDeletion = (account: TestUser) =>
+      requestAccountDeletion(db, { userId: account.id, fallbackLocale: "en" }).then(
+        () => undefined,
+      );
+
+    async function raceAndExpectNoLogin(account: TestUser) {
+      const response = await exchange({ code: await authorize(account) });
+      expect(
+        await db
+          .select()
+          .from(session)
+          .where(and(eq(session.userId, account.id), isNotNull(session.clientPlatform))),
+      ).toHaveLength(0);
+      expect(vi.mocked(testEmailSender.send)).not.toHaveBeenCalled();
+      return response;
+    }
+
+    it("when a deletion request commits before the session is inserted", async () => {
+      const account = await createTestUser();
+      beforeSessionInsert = () => requestDeletion(account);
+      const response = await raceAndExpectNoLogin(account);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: { code: "BAD_REQUEST", message: "Invalid or expired authorization code." },
+      });
+    });
+
+    it("when a deletion request commits just after the session is inserted", async () => {
+      const account = await createTestUser();
+      afterSessionInsert = () => requestDeletion(account);
+      const response = await raceAndExpectNoLogin(account);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: { code: "BAD_REQUEST", message: "Invalid or expired authorization code." },
+      });
+    });
+
+    it("when a ban lands in the gap: the database refuses the insert, a server error", async () => {
+      const account = await createTestUser();
+      beforeSessionInsert = () => setUserBan(account.id, { reason: "abuse", expiresAt: null });
+      const response = await raceAndExpectNoLogin(account);
+      expect(response.status).not.toBe(200);
+      expect(await response.text()).not.toContain("token");
+    });
   });
 });
 
@@ -469,16 +510,6 @@ describe("new native login email", () => {
   it("is not sent when the exchange fails", async () => {
     const code = await authorize(await createTestUser());
     expect((await exchange({ code, code_verifier: "w".repeat(50) })).status).toBe(400);
-    expect(sent()).not.toHaveBeenCalled();
-  });
-
-  it("is not sent when a deletion request raced the exchange", async () => {
-    const account = await createTestUser();
-    const code = await authorize(account);
-    beforeSessionInsert = async () => {
-      await requestAccountDeletion(db, { userId: account.id, fallbackLocale: "en" });
-    };
-    expect((await exchange({ code })).status).toBe(400);
     expect(sent()).not.toHaveBeenCalled();
   });
 
