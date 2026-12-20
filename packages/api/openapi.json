@@ -27738,6 +27738,20 @@
                             "banExpires",
                             "banReason"
                           ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "unavailable"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
                         }
                       ]
                     }

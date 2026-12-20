@@ -178,7 +178,8 @@ months. Enforcement itself reads only the `user` row (`banned`,
 `ban_expires`) and `post.removed_at`, not these records; they are kept because
 the person appeals through the action. An unresolved report about a purged account or
 a tombstoned post stays in the moderation queue until a moderator resolves it,
-which starts its 12-month clock. Deleting an account does not change this
+which starts its 12-month clock. Its case opens with a notice that the target no
+longer exists, shows the reports, and can only be dismissed. Deleting an account does not change this
 clock, and the retention applies to every account, deleted or not.
 
 ## Posts, replies, likes, follows

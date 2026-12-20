@@ -181,6 +181,9 @@ const caseTarget = z.discriminatedUnion("kind", [
     banExpires: isoDateTime.nullable(),
     banReason: z.string().nullable(),
   }),
+  // The post or account is gone (purged, or an author-less tombstone); the
+  // case is identified by the top-level targetType and targetId.
+  z.object({ kind: z.literal("unavailable") }),
 ]);
 export const moderationCaseSchema = z.object({
   targetType: z.enum(["post", "user", "message"]),
