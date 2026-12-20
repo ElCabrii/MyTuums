@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   moderationRemovalEmail,
   otpEmail,
+  nativeSignInEmail,
   passwordResetEmail,
   verificationEmail,
 } from "./email.js";
@@ -141,6 +142,16 @@ describe("branded email HTML", () => {
         ),
       label: "Réinitialiser mon mot de passe",
     },
+    ...(["en", "fr"] as const).map((locale) => ({
+      name: `${locale === "en" ? "English" : "French"} native sign-in notice`,
+      build: () =>
+        nativeSignInEmail(
+          "https://mytuums.test",
+          { platform: "android", deviceName: "Pixel <9>", at: new Date("2026-12-19T10:30:00Z") },
+          locale,
+        ),
+      label: locale === "en" ? "Review my logins" : "Voir mes connexions",
+    })),
   ])("renders a localized $name CTA instead of visible URL text", async ({ build, label }) => {
     const email = await build();
     const actionUrl = email.text.match(/https?:\/\/\S+/)?.[0];

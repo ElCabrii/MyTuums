@@ -4,6 +4,7 @@ import { nativeRedirectUrl, parseNativeAuthorization } from "@my-tuums/auth/nati
 import { AppError } from "../../errors.js";
 import {
   issueAuthorizationCode,
+  notifyNativeSignIn,
   pruneNativeSessions,
   redeemAuthorizationCode,
   requireFreshLogin,
@@ -70,6 +71,7 @@ export function registerNativeRoutes(app: OpenAPIHono<RestEnv>) {
       });
       // After the insert, so two parallel exchanges still converge on ten.
       await pruneNativeSessions(c.get("services").db, redeemed.userId);
+      await notifyNativeSignIn(c.get("services"), redeemed, c.get("requestId"));
       return c.json({ token: session.token, expiresAt: session.expiresAt.toISOString() }, 200);
     },
   );

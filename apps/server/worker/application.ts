@@ -1,4 +1,4 @@
-import { createNativeSession, type Auth } from "@my-tuums/auth";
+import { createNativeSession, slideNativeSession, type Auth } from "@my-tuums/auth";
 import { pingDb, type PgDatabase } from "@my-tuums/db";
 import { createRequestScope } from "@my-tuums/db/request-database";
 import {
@@ -75,7 +75,10 @@ export async function createWorkerApplicationPg(
     const key = scope.current();
     const known = sessions.get(key);
     if (known) return known;
-    const reading = auth.api.getSession({ headers });
+    const reading = auth.api
+      .getSession({ headers })
+      // Not while writes are blocked: the maintenance copy needs a still database.
+      .then((found) => (services.writesBlocked ? found : slideNativeSession(auth, found)));
     sessions.set(key, reading);
     return reading;
   };

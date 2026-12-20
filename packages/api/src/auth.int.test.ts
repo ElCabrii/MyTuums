@@ -400,6 +400,31 @@ describe("sessions from the previous release", () => {
   });
 });
 
+describe("native session fields", () => {
+  // Only createNativeSession may set client_platform: a web session that marked
+  // itself native would get the 30-day native lifetime.
+  it("refuses a cookie session that tries to mark itself as a native app", async () => {
+    const { headers } = await signUp();
+    headers.set("content-type", "application/json");
+    for (const body of [{ clientPlatform: "ios" }, { deviceName: "x" }]) {
+      const response = await auth.handler(
+        new Request("http://localhost:3001/api/auth/update-session", {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+        }),
+      );
+      expect(response.status).toBe(400);
+    }
+    const resolved = await auth.api.getSession({ headers });
+    const [row] = await db
+      .select({ clientPlatform: session.clientPlatform, deviceName: session.deviceName })
+      .from(session)
+      .where(eq(session.id, resolved!.session.id));
+    expect(row).toEqual({ clientPlatform: null, deviceName: null });
+  });
+});
+
 describe("sign-up security (issue #380)", () => {
   function request(
     path: string,
