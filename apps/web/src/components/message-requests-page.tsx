@@ -6,7 +6,8 @@ import { getLocale } from "@/paraglide/runtime.js";
 import { MailQuestion } from "lucide-react";
 import { acceptRequestAtom, declineRequestAtom, messageRequestsAtom } from "@/atoms/messages";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaginatedState } from "@/components/paginated-state";
 import type { MessageRequestItem } from "@/lib/api-types";
@@ -109,19 +110,24 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
             <JoinGroupButton conversationId={item.conversationId} />
           ) : (
             <>
-              <Button
-                size="sm"
-                disabled={busy}
-                render={
-                  <Link
-                    to="/messages/$conversationId"
-                    params={{ conversationId: item.conversationId }}
-                    className="no-underline"
-                  />
-                }
+              <Link
+                to="/messages/$conversationId"
+                params={{ conversationId: item.conversationId }}
+                // A link has no `disabled`: while a decision is in flight it is
+                // inert and out of the tab order instead of navigating away.
+                aria-disabled={busy || undefined}
+                tabIndex={busy ? -1 : undefined}
+                onClick={(event) => {
+                  if (busy) event.preventDefault();
+                }}
+                className={cn(
+                  buttonVariants({ size: "sm" }),
+                  "no-underline",
+                  busy && "pointer-events-none opacity-50",
+                )}
               >
                 {m.messages_requests_view()}
-              </Button>
+              </Link>
               <Button
                 size="sm"
                 variant="secondary"

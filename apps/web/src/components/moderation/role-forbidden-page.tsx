@@ -1,6 +1,7 @@
 import { ShieldX } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { PageCard } from "@/components/page-card";
 import { m } from "@/paraglide/messages.js";
 
@@ -17,9 +18,9 @@ export function RoleForbiddenPage() {
         <ShieldX className="text-muted-foreground mx-auto h-10 w-10" />
         <h1 className="text-xl font-bold tracking-tight">{m.moderation_forbidden_title()}</h1>
         <p className="text-muted-foreground text-sm">{m.moderation_forbidden_body()}</p>
-        <Button nativeButton={false} render={<Link to="/" className="gap-1.5" />}>
+        <Link to="/" className={cn(buttonVariants(), "gap-1.5")}>
           {m.common_back_to_home()}
-        </Button>
+        </Link>
       </PageCard>
     </div>
   );

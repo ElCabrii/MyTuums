@@ -12,7 +12,6 @@ import {
   VIDEO_MAX_LONG_EDGE,
   VIDEO_MAX_SHORT_EDGE,
 } from "@my-tuums/api/constants";
-import { acceptPostImage } from "@my-tuums/api/post-image";
 import type { ComposerAttachment } from "@/atoms/composer";
 import {
   selectVideoAtomFamily,
@@ -25,7 +24,7 @@ import { ComposerVideo } from "@/components/composer-video";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { MentionTextarea } from "@/components/mention-textarea";
-import { createPostAttachment } from "@/lib/media";
+import { stageImages } from "@/lib/media";
 import {
   preflightVideo,
   type VideoPreflightRejection,
@@ -57,19 +56,6 @@ function videoRejectionMessage(reason: VideoPreflightRejection): string {
     case "unreadable":
       return m.video_reject_unreadable();
   }
-}
-
-/** Reads selected bytes through the browser's FileReader contract. */
-function readFileBytes(file: File): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (reader.result instanceof ArrayBuffer) resolve(new Uint8Array(reader.result));
-      else reject(new Error("Unable to read the selected image."));
-    };
-    reader.onerror = () => reject(reader.error ?? new Error("Unable to read the selected image."));
-    reader.readAsArrayBuffer(file);
-  });
 }
 
 /** jsdom has no object-URL implementation; browsers do. */
@@ -225,63 +211,15 @@ export function ComposerForm({
     setAttachmentError(null);
     setAttachmentsAreValidating(true);
 
-    const selected = [...files];
-    const next = [...attachments];
-    let totalBytes = next.reduce((sum, attachment) => sum + attachment.file.size, 0);
-    let nextError: string | null = null;
-
-    for (const file of selected) {
-      if (file.size <= 0 || file.size > POST_ATTACHMENT_MAX_BYTES) {
-        nextError ??= m.post_image_invalid();
-        continue;
-      }
-
-      if (next.length >= POST_ATTACHMENT_MAX_COUNT) {
-        nextError = m.post_image_limit();
-        break;
-      }
-
-      let accepted: boolean;
-      try {
-        const verdict = acceptPostImage(await readFileBytes(file), file.type);
-        accepted = verdict.ok;
-      } catch {
-        accepted = false;
-      }
-      if (!accepted) {
-        nextError ??= m.post_image_invalid();
-        continue;
-      }
-
-      // What joins the draft is the re-encoded object, never the picked
-      // bytes: processing strips EXIF/GPS metadata by construction and bounds
-      // what an upload can weigh (lib/media.ts). A processing failure is the
-      // same refusal as a byte-level one — the file simply never joins.
-      let processed: File;
-      try {
-        processed = await createPostAttachment(file);
-      } catch {
-        nextError ??= m.post_image_invalid();
-        continue;
-      }
-
-      // The batch budget counts what will actually be uploaded, so the cap
-      // is measured against the processed objects — never the picked
-      // originals. A re-encode can outweigh its source (a PNG fallback on a
-      // browser without WebP encode), and the per-file cap above only bounds
-      // the source; measuring here is what keeps a staged batch inside
-      // POST_ATTACHMENT_MAX_TOTAL_BYTES, matching the server's own total.
-      if (totalBytes + processed.size > POST_ATTACHMENT_MAX_TOTAL_BYTES) {
-        nextError = m.post_image_limit();
-        break;
-      }
-
-      next.push({ id: crypto.randomUUID(), file: processed });
-      totalBytes += processed.size;
-    }
+    const { next, error } = await stageImages(files, attachments, {
+      maxBytes: POST_ATTACHMENT_MAX_BYTES,
+      maxCount: POST_ATTACHMENT_MAX_COUNT,
+      maxTotalBytes: POST_ATTACHMENT_MAX_TOTAL_BYTES,
+    });
 
     if (selectionId !== attachmentSelectionRef.current) return;
-    if (nextError) setAttachmentError(nextError);
+    if (error)
+      setAttachmentError(error === "limit" ? m.post_image_limit() : m.post_image_invalid());
     if (next.length !== attachments.length) onAttachmentsChange(next);
     setAttachmentsAreValidating(false);
   };

@@ -24,7 +24,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { formatJoinDate, formatCount } from "@/lib/format";
 import { handleOf } from "@/lib/user";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/user-avatar";
 import { ImageViewer } from "@/components/image-viewer";
@@ -123,9 +124,9 @@ export function ProfileLayout() {
     return notFound ? (
       <ProfileMessage icon={UserX} title={`@${username}`}>
         <p className="text-muted-foreground mb-6 text-sm">{m.profile_not_found()}</p>
-        <Button nativeButton={false} render={<Link to="/" className="w-full justify-center" />}>
+        <Link to="/" className={cn(buttonVariants(), "w-full justify-center")}>
           {m.common_back_to_home()}
-        </Button>
+        </Link>
       </ProfileMessage>
     ) : (
       <ProfileMessage icon={AlertCircle} title={m.profile_load_error()}>
@@ -187,9 +188,9 @@ export function ProfileLayout() {
             </Button>
           </div>
         )}
-        <Button nativeButton={false} render={<Link to="/" className="w-full justify-center" />}>
+        <Link to="/" className={cn(buttonVariants(), "w-full justify-center")}>
           {m.common_back_to_home()}
-        </Button>
+        </Link>
       </ProfileMessage>
     );
   }

@@ -14,7 +14,7 @@ import { ALICE, BOB } from "../../support/users";
 
 /** The header bell's current unread count, 0 when it carries no badge. */
 async function unreadOnBell(page: Page): Promise<number> {
-  const bell = page.getByRole("button", { name: /^Notifications/ });
+  const bell = page.getByRole("link", { name: /^Notifications/ });
   const label = (await bell.getAttribute("aria-label")) ?? "";
   const match = label.match(/(\d+)/);
   return match ? Number(match[1]) : 0;
@@ -73,7 +73,7 @@ test.describe("notifications", () => {
     await page.goto("/");
     await expect.poll(() => unreadOnBell(page), { timeout: 10_000 }).toBe(before + 3);
 
-    await page.getByRole("button", { name: /^Notifications/ }).click();
+    await page.getByRole("link", { name: /^Notifications/ }).click();
     await expect(page).toHaveURL(/\/notifications$/);
     // Earlier attempts keep their rows in the shared database. Match this
     // attempt's post and reply so duplicates cannot obscure a real failure.

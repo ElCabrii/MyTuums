@@ -84,7 +84,7 @@ test.describe("email verification gate (issue #172)", () => {
 
     // The panel points back at sign-in — the recovery path for a bad link,
     // since signing in re-sends the verification email via `sendOnSignIn`.
-    await page.getByRole("main").getByRole("button", { name: "Back to sign in" }).click();
+    await page.getByRole("main").getByRole("link", { name: "Back to sign in" }).click();
     await expect(page).toHaveURL(/\/login$/);
   });
 
