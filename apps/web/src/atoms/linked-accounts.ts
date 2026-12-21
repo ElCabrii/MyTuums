@@ -50,12 +50,16 @@ export const linkProviderAtom = atom(
     set(authPendingAtom, true);
     try {
       // Absolute for the same reason as `signInWithProviderAtom` — BetterAuth
-      // redirects to this verbatim from its own origin, so a relative path
+      // redirects to these verbatim from its own origin, so a relative path
       // lands on the API server rather than the web app whenever the two are
-      // not same-origin (which they are not in dev).
+      // not same-origin (which they are not in dev). `errorCallbackURL` brings
+      // a refused or cancelled link back here (`?error=<code>`, shown by the
+      // settings page); without it BetterAuth shows its own bare error page.
+      const settingsUrl = `${window.location.origin}/settings/account`;
       const res = await authClient.linkSocial({
         provider,
-        callbackURL: `${window.location.origin}/settings/account`,
+        callbackURL: settingsUrl,
+        errorCallbackURL: settingsUrl,
       });
       if (res.error) {
         set(authErrorAtom, res.error.message || m.common_something_went_wrong());

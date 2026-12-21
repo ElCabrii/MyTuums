@@ -172,6 +172,13 @@ describe("the settings tab", () => {
       await expect(load(href)).resolves.toEqual({ status: "success", search: {} });
     }
   });
+
+  it("reads the provider-link error as text", async () => {
+    await expect(load("/settings/account?error=unable_to_link_account")).resolves.toEqual({
+      status: "success",
+      search: { error: "unable_to_link_account" },
+    });
+  });
 });
 
 describe("free-text search params", () => {

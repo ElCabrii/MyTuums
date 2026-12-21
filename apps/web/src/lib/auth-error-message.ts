@@ -90,7 +90,12 @@ const oauthErrorMessages = {
   [UNVERIFIED_PROVIDER_EMAIL_CODE]: () => m.auth_oauth_provider_email_unverified(),
   email_not_found: () => m.auth_oauth_no_email(),
   email_is_missing: () => m.auth_oauth_no_email(),
-  "email_doesn't_match": () => m.auth_oauth_email_mismatch(),
+  // Settings → Account → link a provider: the server refuses when the
+  // provider reports the email as unverified (no provider is trusted) or when
+  // its email differs from the account's (`allowDifferentEmails` is off). The
+  // fix is the same for both, so they share one message.
+  unable_to_link_account: () => m.auth_oauth_link_refused(),
+  email_does_not_match: () => m.auth_oauth_link_refused(),
   signup_disabled: () => m.auth_oauth_signup_disabled(),
   // The state round-trip failed — expired, replayed (back button), or the
   // flow was finished in a different browser than it started in.
