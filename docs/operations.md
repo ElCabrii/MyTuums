@@ -33,6 +33,23 @@ file leaks. The same file holds a throwaway preview account
 (`PREVIEW_TEST_EMAIL`, `PREVIEW_TEST_USER`, `PREVIEW_TEST_PASSWORD`) for
 signed-in checks; it exists on preview only.
 
+The operator's `.env` is not copied between machines. Its values live in the
+Bitwarden Secrets Manager project `MyTuums` (`11a0b9b8-9cb2-438d-b8f9-b527012af7d5`,
+EU server), and each machine has its own machine account and access token, so a
+lost machine is revoked alone. Fetch or refresh the file from the repository
+root with the `bws` CLI:
+
+```bash
+BWS_ACCESS_TOKEN=$(cat ~/.config/bws/token) \
+  bws secret list 11a0b9b8-9cb2-438d-b8f9-b527012af7d5 --output env > .env && chmod 600 .env
+```
+
+To change a value, edit it in Bitwarden and fetch again on each machine. The
+project holds development and preview values only: the `mytuums.dev` OAuth
+pairs (Google, Discord, Twitch; their only redirects are `localhost`), the IGDB
+pair for `pnpm games:add`, and the preview token and account above. No
+production credential belongs in it.
+
 The archive buckets hold pre-Cloudflare data snapshots (they can contain sessions
 and verification capabilities). They are being emptied by a one-day expiry rule
 and then deleted (owner decision, 2026-12-20); no Worker binds them. Mail
