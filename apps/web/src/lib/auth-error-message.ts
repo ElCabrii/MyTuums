@@ -84,7 +84,7 @@ const oauthErrorMessages = {
   // your provider sign-in silently merged into their account.
   account_not_linked: () => m.auth_oauth_account_not_linked(),
   account_already_linked_to_different_user: () => m.auth_oauth_already_linked(),
-  // A first Discord/Twitch sign-up whose email the provider reports as
+  // A first Google/Discord/Twitch sign-up whose email the provider reports as
   // unverified is refused before any account exists
   // (`refuseUnverifiedProviderSignUp`, packages/auth/src/social.ts).
   [UNVERIFIED_PROVIDER_EMAIL_CODE]: () => m.auth_oauth_provider_email_unverified(),

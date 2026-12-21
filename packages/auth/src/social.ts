@@ -116,45 +116,5 @@ export function createSocialProviders(credentials: {
     };
   }
 
-  /** Provider ids this deployment has credentials for, in the order they should be offered. */
-  const configuredSocialProviders = Object.keys(socialProviders);
-
-  /**
-   * Providers whose accounts may be linked automatically to an existing user
-   * with the same email address.
-   *
-   * This is the security-load-bearing half of `account.accountLinking`. Automatic
-   * linking on an email match is an account-takeover primitive when the provider
-   * does not itself verify that the person owns the address: anyone able to set
-   * an arbitrary email on a provider account could claim a MyTuums account by
-   * signing in through it.
-   *
-   * Being on this list makes better-auth SKIP the provider's own "email
-   * verified" flag, so only a provider whose addresses can be relied on without
-   * it belongs here. Google is the only one: its flag comes from a signed ID
-   * token for an address Google itself hosts or has verified in practice, though
-   * `email_verified` can be false. `refuseUnverifiedProviderSignUp` now refuses
-   * a FIRST Google sign-up in that case, but this list still skips the flag when
-   * linking to an EXISTING account (a Google profile with an unverified address
-   * that matches a verified local account is linked), so trusting Google for
-   * linking remains an accepted assumption, not a guarantee. Discord and Twitch
-   * both report whether the
-   * address is verified; leaving them off is what makes better-auth read that
-   * flag — a matching-email sign-in with an unverified provider address is
-   * REFUSED ("account not linked" — better-auth's oauth2/link-account.mjs)
-   * rather than silently linked. When BOTH the provider's email and the local
-   * account's email are verified, the link still happens silently, exactly as
-   * it would for a trusted provider.
-   *
-   * Being on this list does not mean the link happens silently for everyone:
-   * `accountLinking.requireLocalEmailVerified` defaults to `true`, so an
-   * existing account whose email is unverified is still asked to link
-   * deliberately — and most local accounts ARE unverified (sign-up does not
-   * require verification). This list only says the provider is trusted enough
-   * for implicit linking to be *offered* at all; the verified-email gate above
-   * it decides per account.
-   */
-  const trustedProviders = ["google"].filter((id) => configuredSocialProviders.includes(id));
-
-  return { socialProviders, trustedProviders };
+  return { socialProviders };
 }

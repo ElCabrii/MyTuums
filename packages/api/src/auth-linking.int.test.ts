@@ -16,10 +16,11 @@ import {
 } from "./testing/runtime.js";
 
 /**
- * Pins Better Auth's rule, not our `trustedProviders` list (that is
- * `packages/auth/src/social.test.ts`): a provider off the list is linked to an
- * existing verified account on an email match only when it reports its own
- * email as verified. If a Better Auth upgrade changes that, this fails.
+ * Pins Better Auth's rule: with no trusted provider (`trustedProviders: []`),
+ * a provider is linked to an existing verified account on an email match only
+ * when it reports its own email as verified. If a Better Auth upgrade changes
+ * that, this fails. The first block drives `handleOAuthUserInfo` directly; the
+ * Google case and the sign-up cases below go through the real callback.
  */
 beforeAll(async () => {
   await truncateAll();
@@ -77,7 +78,7 @@ describe("account linking by email", () => {
 interface ProfileClaims {
   sub: string;
   email: string | null;
-  email_verified: boolean;
+  email_verified?: boolean;
   name: string;
 }
 
@@ -98,7 +99,7 @@ function stubProvider(
   provider: Provider,
   accountId: string,
   email: string | null,
-  verified: boolean,
+  verified: boolean | undefined,
 ) {
   const tokens = {
     access_token: "access",
@@ -130,7 +131,7 @@ function stubProvider(
 async function signInThrough(
   provider: Provider,
   email: string | null,
-  verified: boolean,
+  verified: boolean | undefined,
   accountId = snowflake(),
 ) {
   stubProvider(provider, accountId, email, verified);
@@ -237,4 +238,37 @@ describe("first sign-up through a provider", () => {
       expect([again.location.searchParams.get("error"), again.hasSession]).toEqual([null, true]);
     },
   );
+
+  it("refuses a first Google sign-up whose email_verified claim is missing", async () => {
+    const email = `no-claim+${randomUUID()}@example.com`;
+    const result = await signInThrough("google", email, undefined);
+
+    expect(result.location.searchParams.get("error")).toBe(UNVERIFIED_PROVIDER_EMAIL_CODE);
+    expect(result.hasSession).toBe(false);
+    expect(await rowsFor("google", result.accountId, email)).toEqual({ users: [], accounts: [] });
+  });
+});
+
+describe("Google sign-in to an existing verified account", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("links only when Google reports the same address as verified", async () => {
+    const test = await testHelpers();
+    const email = `google-link+${randomUUID()}@example.com`;
+    await test.saveUser(test.createUser({ email, emailVerified: true }));
+    const accountId = snowflake();
+
+    const refused = await signInThrough("google", email, false, accountId);
+    expect(refused.location.searchParams.get("error")).toBe("account_not_linked");
+    expect(refused.hasSession).toBe(false);
+    expect((await rowsFor("google", accountId, email)).accounts).toEqual([]);
+
+    const accepted = await signInThrough("google", email, true, accountId);
+    expect(accepted.location.searchParams.get("error")).toBeNull();
+    expect(accepted.hasSession).toBe(true);
+    const rows = await rowsFor("google", accountId, email);
+    expect([rows.users.length, rows.accounts.length]).toEqual([1, 1]);
+  });
 });

@@ -68,7 +68,7 @@ nothing else — no routes, no UI, no queries beyond the adapter.
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `src/index.ts`         | The production instance. Every non-default setting is load-bearing and carries an inline comment.                        |
 | `src/rules.ts`         | The account rules, stated once. Browser-safe, import-free, read by the whole repo.                                       |
-| `src/social.ts`        | Provider registration and `trustedProviders`, the account-linking control.                                               |
+| `src/social.ts`        | Provider registration and the unverified-email sign-up refusal.                                                          |
 | `src/env.ts`           | OAuth credential type; runtime values come from the entrypoint.                                                          |
 | `src/email.ts`         | The only place mail is sent, plus the en/fr copy.                                                                        |
 | `src/email-templates/` | The owned emailcn-style templates (`theme-mytuums`, shell, button, copy renderer) that render the HTML part.             |
@@ -173,12 +173,13 @@ Each of these is a deliberate, non-default setting. The inline comment in
 - **OAuth credentials are all-or-nothing per provider.** A half-set pair must
   never render a button that fails at the token exchange. The entrypoint must
   validate optional pairs before passing `createAuth` its provider configuration.
-- **`trustedProviders` is the account-linking control**, not a convenience
-  list: google only, intersected with the providers actually configured, and
-  gated per account by a verified email. Discord and twitch are deliberately
-  off it, so their own email-verified flag is enforced. Google's flag is skipped
-  when linking to an existing account (only the first-sign-up refusal below
-  reads it).
+- **`trustedProviders` is `[]` on purpose, and is the account-linking control.**
+  No provider is trusted, so Better Auth always reads the provider's own
+  email-verified flag: a matching-email sign-in links only when the provider
+  reports the address verified (and the local one is), otherwise it is refused
+  as `account_not_linked`; a Settings link needs the same. Google, Discord and
+  Twitch all behave this way. `packages/api/src/auth-linking.int.test.ts` pins
+  it through the real callback.
 - **A first Google, Discord or Twitch sign-up with an unverified provider email
   is refused before any row is written.** `user.validateUserInfo`
   (`refuseUnverifiedProviderSignUp`, `src/social.ts`) acts only on the
