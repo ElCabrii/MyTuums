@@ -4,7 +4,7 @@ import * as pgSchema from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { beginGameCatalog, publishGameCatalog, releaseGameCatalog } from "./game-catalog.js";
 import type { StagedGameRow } from "./games-sync.js";
-import { countingPg } from "./counting.js";
+import { countingPg } from "./testing/counting.js";
 
 /** A 1,000-row catalog publish lands every row; its round trips are printed. */
 

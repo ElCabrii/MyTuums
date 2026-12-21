@@ -3,8 +3,7 @@
  *
  * Postgres cannot store the character in a text column and cannot bind it as
  * a parameter (SQLSTATE 22021), so on the Postgres instance a NUL in an email,
- * name, handle, bio or any other written string used to answer 500. On D1 it
- * was silently stored, which is not a promise for the move either.
+ * name, handle, bio or any other written string used to answer 500.
  *
  * A global `hooks.before` is the one place that sees every endpoint — core
  * and plugin — on both stores, after the body is parsed and before the
@@ -16,7 +15,7 @@
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { containsNullCharacter, NULL_CHARACTER_MESSAGE } from "./rules.js";
 
-/** The same shape the oRPC input guard walks, with the same depth bound. */
+/** The same shape the API input guard walks, with the same depth bound. */
 type AuthValue =
   | string
   | number

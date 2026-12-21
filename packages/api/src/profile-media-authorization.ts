@@ -5,9 +5,8 @@ import { mediaPathFor } from "./image.js";
 import { visibleUser } from "./visibility.js";
 
 /**
- * The Postgres twin of `../profile-media-authorization.ts`: the same key
- * shape, the same two rules, and the same `visibleUser` predicate every other
- * surface applies. A stale or forged key still reads as a 404 because the
+ * Authorizes a profile-media key: its shape, the two rules, and the same
+ * `visibleUser` predicate every other surface applies. A stale or forged key still reads as a 404 because the
  * row's current column must equal the requested path.
  */
 const PROFILE_KEY_RE =

@@ -17,7 +17,7 @@ export interface AppealRequest {
 export interface OpenAppealArgs extends AppealRequest {
   sessionUserId?: string;
   appealToken: AppealTokenSigner;
-  /** Charge the capability's budget at the point its key exists, as D1 does. */
+  /** Charge the capability's budget at the point its key exists. */
   charge?: (key: string) => Promise<void>;
 }
 
@@ -97,8 +97,7 @@ function refusalExpression(target: AppealTarget) {
     else null end`;
 }
 
-/** Open one appeal from either capability, with D1's exact refusals. */
-/** The D1 call shape: the whole request context instead of a bare handle. */
+/** The whole request context, instead of a bare handle. */
 interface AppealContext {
   db: PgDatabase;
   session: { user?: { id: string } } | null;
@@ -107,8 +106,8 @@ interface AppealContext {
 }
 
 /**
- * Accept both call shapes: D1's `(context, input)` and the router's
- * `(db, args)`. A context supplies its session, signer and rate limiter.
+ * Open one appeal from either capability. Accepts both call shapes:
+ * `(context, input)` and `(db, args)`. A context supplies its session, signer and rate limiter.
  */
 export function openAppeal(
   source: AppealContext,

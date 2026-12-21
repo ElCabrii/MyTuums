@@ -16,7 +16,7 @@ import { acceptRequestAndReport } from "./users.js";
 beforeEach(truncateAll);
 afterAll(truncateAll);
 
-describe("D1 follow lifecycle", () => {
+describe("follow lifecycle", () => {
   it.each([false, true])(
     "notifies once for concurrent follow and approval retries (private=%s)",
     async (isPrivate) => {
@@ -95,14 +95,14 @@ describe("D1 follow lifecycle", () => {
 });
 
 /**
- * D1's answers, measured through the real procedures before the Postgres port:
+ * The outcome classes a relationship write must keep:
  *   follow  by a deleted account  -> raw FOREIGN KEY error (a 500)
  *   follow  of a deleted account  -> NOT_FOUND "No such user."
  *   block   by a deleted account  -> raw FOREIGN KEY error (a 500)
  *   block   of a deleted account  -> NOT_FOUND "This account doesn't exist."
  *   unfollow by a deleted account -> success (a no-op)
  *   accept  with a deleted side   -> NOT_FOUND "No such follow request."
- * The port must return the same outcome class without ever handing the
+ * Each must return that outcome class without ever handing the
  * caller the driver's SQL, values or SQLSTATE.
  */
 async function rejectionOf(run: Promise<unknown>): Promise<Error> {
@@ -116,12 +116,12 @@ async function rejectionOf(run: Promise<unknown>): Promise<Error> {
 }
 
 describe("relationship writes", () => {
-  it("answers a relationship write by or against a deleted account like D1", async () => {
+  it("answers a relationship write by or against a deleted account with a stable outcome", async () => {
     const target = (await createTestUser()).id;
     const gone = (await createTestUser()).id;
     await db.delete(user).where(eq(user.id, gone));
 
-    // A deleted actor fails as D1's foreign key did, but as a clean 500.
+    // A deleted actor fails its foreign key, but as a clean 500.
     const followByGone = await rejectionOf(followUser(db, gone, target));
     expect(followByGone).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
     expect(followByGone.message).not.toMatch(/insert into|follower_id|23503/i);
@@ -129,7 +129,7 @@ describe("relationship writes", () => {
     const blockByGone = await rejectionOf(blockUser(db, gone, target));
     expect(blockByGone).toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
 
-    // A deleted counterpart is the same NOT_FOUND D1 gives.
+    // A deleted counterpart is NOT_FOUND.
     await expect(followUser(db, target, gone)).rejects.toMatchObject({
       code: "NOT_FOUND",
       message: "No such user.",
@@ -139,7 +139,7 @@ describe("relationship writes", () => {
       message: "This account doesn't exist.",
     });
 
-    // D1's no-ops stay no-ops.
+    // No-ops stay no-ops.
     await expect(unfollowUser(db, gone, target)).resolves.toMatchObject({
       followerCount: 0,
       viewerIsFollowing: false,

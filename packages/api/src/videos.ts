@@ -4,8 +4,7 @@ import type { Context } from "./context.js";
 import { VideoLifecycleError } from "./video-lifecycle.js";
 
 /**
- * The Postgres twin of `../videos.ts`: the same refusals and procedure shapes,
- * over the Postgres video lifecycle.
+ * The video refusals and action shapes over the Postgres video lifecycle.
  */
 export function requireVideoUploads(context: Pick<Context, "videoUploads">) {
   if (!context.videoUploads)

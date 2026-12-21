@@ -1,14 +1,14 @@
 /**
  * Call the REST app the way a Worker request does, over the real `_test`
  * database and the real Better Auth instance. For suites whose reads and
- * writes moved from oRPC to `/api/v1` and that need the HTTP answer (status
+ * writes go through `/api/v1` and that need the HTTP answer (status
  * and error code), not just the service function.
  */
 import { createNativeSession, slideNativeSession } from "@my-tuums/auth";
 import { appealToken, auth, db, webOrigin } from "./runtime.js";
 import { testEmailSender, testMessageNotifier, testStorage, type TestUser } from "./harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
-import { createRateLimiter } from "../rate-limit.js";
+import { createRateLimiter } from "./rate-limiter.js";
 import { createRestApp } from "../rest/server.js";
 import type { ApiServices, Context } from "../context.js";
 import type { RestBindings } from "../rest/middleware.js";

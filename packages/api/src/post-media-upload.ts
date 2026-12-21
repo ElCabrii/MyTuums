@@ -43,7 +43,7 @@ export async function claimPostMediaUpload(tx: PgTx, postId: string): Promise<st
 }
 
 /**
- * D1's pending-upload reader, over `media_intent`: the post attachments plus
+ * The pending-upload reader, over `media_intent`: the post attachments plus
  * every live post upload path, in one snapshot.
  */
 export async function readPostMediaReferences(
@@ -60,14 +60,14 @@ export async function readPostMediaReferences(
 }
 
 /**
- * D1's bounded expired-upload cleanup over `media_intent`: removes the stored
+ * The bounded expired-upload cleanup over `media_intent`: removes the stored
  * objects and their intent rows, and answers how many it took.
  */
 export async function cleanupExpiredPostMediaUploads(
   db: PgDatabase,
   storage: Pick<ObjectStorage, "remove">,
 ): Promise<number> {
-  // D1's helper: removes and throws on a storage failure, leaving the intent.
+  // Removes and throws on a storage failure, leaving the intent.
   const expired = await db.execute<{ id: string; paths: (string | null)[] }>(sql`
     select id, paths from media_intent
     where kind = 'upload' and scope like 'post:%' and ready_at <= clock_timestamp()

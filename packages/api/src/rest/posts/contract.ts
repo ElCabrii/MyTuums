@@ -232,7 +232,7 @@ const writeErrors = {
   403: errorResponse("Write not allowed"),
   503: errorResponse("Writes paused or service unavailable"),
 };
-/** Edit and delete: someone else's visible post is 403, not 404 (oRPC parity). */
+/** Edit and delete: someone else's visible post is 403, not 404. */
 const ownPostErrors = {
   ...writeErrors,
   403: errorResponse("Not the post's author, or consent, onboarding, ban or cross-origin refusal"),

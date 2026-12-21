@@ -7,11 +7,8 @@ import { containsNullCharacter, NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/ru
  *
  * Postgres cannot store U+0000 in a text column, so a NUL is refused as a clear
  * BAD_REQUEST at the schema rather than surfacing later as a database error
- * (D1 tolerates the byte today, which is exactly why this must be enforced in
- * code, not left to the store). Throwing the refusal from the transform — an
- * explicit error rather than a Zod issue — is what keeps the message; oRPC
- * replaces a normal validation failure's message with "Input validation
- * failed". The predicate and the sentence live in `@my-tuums/auth/rules`,
+ * (the byte must be refused in code, not left to the store). Throwing the refusal from the transform — an
+ * explicit error rather than a Zod issue — is what keeps the message. The predicate and the sentence live in `@my-tuums/auth/rules`,
  * shared with the Better Auth profile hooks.
  *
  * Search queries are deliberately NOT wrapped: a NUL query answers no matches,

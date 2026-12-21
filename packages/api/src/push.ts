@@ -5,7 +5,7 @@ import { AppError } from "./errors.js";
 import { withTransactionRetry, isUniqueViolation } from "./transactions.js";
 
 /**
- * The Postgres port of `../push.ts`: one subscription per login session, and
+ * Push: one subscription per login session, and
  * the public key/config answer the browser's opt-in waits for.
  */
 

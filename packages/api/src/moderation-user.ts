@@ -63,8 +63,8 @@ export async function moderateUserTx(
   let action: string;
   let details: UserModerationDetails = {};
 
-  // D1 checks an absent sentence and a superseded grant before the rank
-  // guard, so its caller-facing answer is BAD_REQUEST/no-op, not FORBIDDEN.
+  // An absent sentence and a superseded grant are checked before the rank
+  // guard, so the caller-facing answer is BAD_REQUEST/no-op, not FORBIDDEN.
   if (args.operation === "unban" && !target.banned) {
     if (args.tolerateNotBanned) {
       return {

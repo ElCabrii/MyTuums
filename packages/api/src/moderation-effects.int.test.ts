@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { moderationAction, post, postAttachment, report, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { PgDatabase } from "@my-tuums/db";
 import {
   banUser,
   banUserEffect,
@@ -12,12 +13,13 @@ import {
   removePostEffect,
   makeAppealUrl,
   restorePost,
-  restoreRoleEffect,
   setRole,
   setRoleEffect,
   suspendUser,
   unbanUser,
+  type PendingEmail,
 } from "./moderation-actions.js";
+import { moderateUser } from "./moderation-user.js";
 import {
   anonContext,
   buildPendingEmail,
@@ -30,6 +32,21 @@ import {
   truncateAll,
   userTarget,
 } from "./testing/harness.js";
+
+/** Only this suite restores a contested role directly; production reaches it through an appeal. */
+async function restoreRoleEffect(
+  db: PgDatabase,
+  args: {
+    userId: string;
+    actorId: string;
+    actorRole: string;
+    grantedRole: string;
+    oldRole: string;
+  },
+): Promise<{ pending: PendingEmail[] }> {
+  const result = await moderateUser(db, { ...args, operation: "restoreRole", emailLocale: "en" });
+  return { pending: result.changed ? [{ sourceId: result.actionId, userId: args.userId }] : [] };
+}
 
 beforeAll(async () => {
   await truncateAll();

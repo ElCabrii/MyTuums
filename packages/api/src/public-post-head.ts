@@ -5,7 +5,7 @@ import { mediaVariantPath } from "./constants.js";
 import { invisibleAuthor, privatePostHidden } from "./visibility.js";
 
 /**
- * The Postgres port of `../public-post-head.ts`: one query for the crawler
+ * One query for the crawler
  * head of a public permalink. The anonymous visibility rule is the same one
  * `post.thread` applies, so a page the API would 404 never leaks a head.
  */

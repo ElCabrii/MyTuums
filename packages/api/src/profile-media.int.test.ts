@@ -23,11 +23,11 @@ afterAll(async () => {
 
 /**
  * The lifecycle is tested through the same seam production callers cross —
- * a real D1 `Database` and the harness's in-memory bucket. Assertions
+ * a real database and the harness's in-memory bucket. Assertions
  * are about observable state: the `user` row and what the bucket holds.
  * No private helper is called, and no drizzle internals are parsed.
  *
- * Durable upload intents protect partial writes; D1 cleanup/rollback and
+ * Durable upload intents protect partial writes; cleanup/rollback and
  * expiry contracts live in media-intents.int.test.ts.
  */
 

@@ -7,7 +7,7 @@ import type { ObjectStorage } from "./object-storage.js";
 import { withTransactionRetry } from "./transactions.js";
 
 /**
- * The pg twin of the two media-intent helpers the catalog uses. Provider I/O
+ * The two media-intent helpers the catalog uses. Provider I/O
  * (`storage.put`/`remove`) always happens outside the caller's transaction.
  */
 export async function beginMediaUpload(db: PgDatabase, scope: string, paths: string[]) {
@@ -23,7 +23,7 @@ export async function beginMediaUpload(db: PgDatabase, scope: string, paths: str
 }
 
 /**
- * Bounded recovery, matching D1's durable retry: a row is claimed by changing
+ * Bounded, durable retry: a row is claimed by changing
  * its kind to `cleanup` and pushing `ready_at` five minutes out in one short
  * statement. Files are removed outside any transaction; the row is deleted
  * only after every file was removed and only while it still carries the

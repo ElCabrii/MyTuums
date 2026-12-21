@@ -14,7 +14,7 @@ import {
   markNotificationsRead,
   unreadNotificationCount,
 } from "./notifications.js";
-import { countingPg } from "./counting.js";
+import { countingPg } from "./testing/counting.js";
 import { notificationInsert } from "./notification-writer.js";
 import { canViewMessageMedia } from "./message-media.js";
 

@@ -60,7 +60,7 @@ it("rolls back snapshot creation and the global sweep if the viewer's trim fails
   expect(fresh!.expiresAt.getTime() - fresh!.createdAt.getTime()).toBe(FEED_RANK_SNAPSHOT_TTL_MS);
 });
 
-it("enforces the viewer cap across simultaneous D1 snapshot builds", async () => {
+it("enforces the viewer cap across simultaneous snapshot builds", async () => {
   const viewer = await createTestUser();
   const results = await Promise.all(
     Array.from({ length: 16 }, () =>
@@ -117,7 +117,7 @@ it.each([
   },
 );
 
-it("reads the full 200-row like and reply history within D1's binding limit", async () => {
+it("reads the full 200-row like and reply history within the binding limit", async () => {
   const viewer = await createTestUser();
   const author = await createTestUser();
   const roots = Array.from({ length: FEED_RANK_HISTORY_LIMIT }, () => ({

@@ -7,7 +7,7 @@ import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing"
 import { sendMessage } from "./messages.js";
 
 /**
- * The send guards Postgres shares with D1: self, a missing recipient, a banned
+ * The send guards: self, a missing recipient, a banned
  * sender, a block in either direction, a non-member of a group, and the video
  * submission path. Every refusal writes nothing.
  */

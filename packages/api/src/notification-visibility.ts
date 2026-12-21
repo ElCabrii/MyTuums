@@ -3,7 +3,7 @@ import { notification, post, user } from "@my-tuums/db/schema";
 import { bannedOf, blockedWithOf, deactivated } from "./visibility.js";
 
 /**
- * The Postgres twin of `../notification-visibility.ts`: the one predicate the
+ * The one predicate the
  * list, the badge and background push share, so a number can never disagree
  * with the page it opens.
  *

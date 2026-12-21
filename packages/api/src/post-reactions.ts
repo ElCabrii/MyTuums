@@ -8,8 +8,7 @@ import { isForeignKeyViolation, withTransactionRetry, type PgTx } from "./transa
 import { invisibleAuthor, privatePostHidden } from "./visibility.js";
 
 /**
- * The Postgres port of `../post-reactions.ts` and the reaction/bookmark halves
- * of `../posts.ts`.
+ * Reactions and bookmarks.
  *
  * A reaction locks the actor and the target's author (ID order), then the post
  * row, then lets one `INSERT ... ON CONFLICT DO NOTHING` decide. The insert's

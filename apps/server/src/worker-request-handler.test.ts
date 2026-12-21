@@ -1134,7 +1134,7 @@ it("admits only a profile-image PUT above the small REST cap, after a session ch
   ).toBe(200);
   expect(lookups).toBe(0);
 
-  // An upload-sized one is admitted with a live session, up to the RPC ceiling.
+  // An upload-sized one is admitted with a live session, up to the large-body ceiling.
   const large = "x".repeat(SMALL_BODY_MAX_BYTES + 1);
   expect(
     (
@@ -1246,7 +1246,7 @@ it("admits only multipart POST /api/v1/posts above the small REST cap, sharing t
   expect((await handle(post({ ...sessionCookie, ...multipart }, "/api/v1/posts/x"))).status).toBe(
     413,
   );
-  // A session is required, and the ceiling is the RPC one.
+  // A session is required, and the ceiling is the large-body one.
   expect((await handle(post(multipart))).status).toBe(401);
   expect(
     (
@@ -1318,7 +1318,7 @@ it("admits only multipart POST /api/v1/messages above the small REST cap, sharin
     (await handle(send({ ...sessionCookie, ...multipart }, "/api/v1/messages", large, "PUT")))
       .status,
   ).toBe(413);
-  // A session is required, and the ceiling is the RPC one.
+  // A session is required, and the ceiling is the large-body one.
   expect((await handle(send(multipart))).status).toBe(401);
   expect(
     (

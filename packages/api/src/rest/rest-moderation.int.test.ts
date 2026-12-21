@@ -50,8 +50,8 @@ import { createRestApp } from "./server.js";
 /**
  * The REST moderation and appeals surface end to end at the api boundary:
  * every response is parsed against its route schema and compared with the
- * oRPC procedure it mirrors, the role gates and the one signed-out write are
- * pinned, and the appeal budget is shown to be the one oRPC spends.
+ * service call it mirrors, the role gates and the one signed-out write are
+ * pinned, and the appeal budget is shown to be the one the service spends.
  */
 
 /** What a service result looks like once it has crossed the wire. */

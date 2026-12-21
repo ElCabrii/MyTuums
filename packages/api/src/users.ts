@@ -11,7 +11,7 @@ import { keysetPage } from "./pagination.js";
 import { effectivelyBanned, invisibleUser, privateUserHidden, visibleUser } from "./visibility.js";
 import { acceptFollowRequest } from "./follow-lifecycle.js";
 
-/** The Postgres port of the read half of `../users.ts`. */
+/** The read half of the user API. */
 
 type UserCardTable = {
   id: AnyColumn;
@@ -28,7 +28,7 @@ type UserCard<T extends UserCardTable> = {
   image: T["image"];
 };
 
-/** The author card: the same five columns as D1, from an aliased or plain table. */
+/** The author card: the five card columns, from an aliased or plain table. */
 export function userCardColumns(): UserCard<typeof user>;
 export function userCardColumns<T extends UserCardTable>(u: T): UserCard<T>;
 export function userCardColumns(u: UserCardTable = user): UserCard<UserCardTable> {
@@ -42,7 +42,7 @@ export function userCardColumns(u: UserCardTable = user): UserCard<UserCardTable
 }
 
 /**
- * The public shape of a user — the same privacy boundary as D1, column for
+ * The public shape of a user — a privacy boundary, column for
  * column. Never add `email`, `twoFactorEnabled`, `lastLoginMethod`, `role` or
  * a preference column; `visibility.test.ts` pins the exact key set.
  */
@@ -85,10 +85,10 @@ export function viewerHasRequested(viewerId: string) {
   )`.mapWith(Boolean);
 }
 
-/** Follow-list cursor: ties break on the listed user's text id, like D1. */
+/** Follow-list cursor: ties break on the listed user's text id. */
 const followCursor = createCursorCodec(z.string().min(1));
 
-/** The handle bounds D1 validates against — imported there from the account rules. */
+/** The handle bounds, from the account rules. */
 const usernameInput = z.string().trim().min(USERNAME_MIN_LENGTH).max(USERNAME_MAX_LENGTH);
 
 /** The procedure boundary's refusal, so a bad handle never reaches SQL. */

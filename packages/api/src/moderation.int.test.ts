@@ -1378,7 +1378,7 @@ describe("removePost and restorePost", () => {
     ).resolves.toEqual({ postId: postRow.id, restored: true });
   });
 
-  it("concurrent restores log exactly one audit row and send exactly one email — the D1 batch is atomic (issue #51)", async () => {
+  it("concurrent restores log exactly one audit row and send exactly one email — the restore is atomic (issue #51)", async () => {
     const author = await createTestUser();
     const postRow = await seedPostContent(author.id, "race me");
     await api.moderation.removePost(contextFor(await moderatorUser()), {

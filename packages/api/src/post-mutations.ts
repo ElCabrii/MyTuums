@@ -4,7 +4,7 @@ import type { PgDatabase } from "@my-tuums/db";
 import { withTransactionRetry, type PgTx } from "./transactions.js";
 
 /**
- * The Postgres port of `../post-mutations.ts`. Both writers lock the post row
+ * Post edits and deletes. Both writers lock the post row
  * first, then check, then write in one transaction, so two editors cannot lose
  * a version and an edit racing a delete has exactly one outcome.
  */
@@ -101,8 +101,8 @@ export async function deletePost(db: PgDatabase, authorId: string, postId: strin
         });
       }
 
-      // A repeat delete keeps the original tombstone. D1 still re-runs the
-      // conditional cleanup in that case, so this does too.
+      // A repeat delete keeps the original tombstone and still re-runs the
+      // conditional cleanup.
       const exercised = await tx.execute<{ deleted_at: Date }>(sql`
         update post set deleted_at = ${timestamp}
         where id = ${postId} and author_id = ${authorId}

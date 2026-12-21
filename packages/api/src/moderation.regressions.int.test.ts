@@ -290,7 +290,7 @@ describe("report writer deletion", () => {
       }).then(
         () => ({ ok: true as const }),
         (error: Error) => {
-          // SAFETY: oRPC errors carry their code as a string.
+          // SAFETY: AppErrors carry their code as a string.
           const { code } = error as { code?: string };
           return { ok: false as const, code };
         },
@@ -332,7 +332,7 @@ describe("appeal intake target lock", () => {
       }).then(
         (value) => ({ ok: true as const, value }),
         (error: Error) => {
-          // SAFETY: oRPC errors carry their code as a string.
+          // SAFETY: AppErrors carry their code as a string.
           const { code } = error as { code?: string };
           return { ok: false as const, code };
         },

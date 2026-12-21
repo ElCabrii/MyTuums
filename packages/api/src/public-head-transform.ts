@@ -200,7 +200,7 @@ export interface PublicHeadLookups {
   game: (slug: string) => Promise<PublicGameHead | null>;
 }
 
-/** The transform over injected head lookups; the D1 and Postgres wrappers below bind theirs. */
+/** The transform over injected head lookups; the Postgres wrappers below bind theirs. */
 export function createPublicHeadTransformFrom(heads: PublicHeadLookups, webOrigin: string) {
   const origin = new URL(webOrigin).origin;
   return async (pathname: string, html: string): Promise<string> => {

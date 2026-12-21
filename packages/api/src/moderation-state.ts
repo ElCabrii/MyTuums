@@ -2,9 +2,9 @@ import { sql } from "drizzle-orm";
 import { moderationAction, post, user } from "@my-tuums/db/schema";
 
 /**
- * The Postgres twin of `../moderation-action-state.ts`: what an audit row's
+ * What an audit row's
  * target is, whether the action is still in force, and whether it is still the
- * latest of its kind. The pg audit row has one `target_id`; the type says how
+ * latest of its kind. The audit row has one `target_id`; the type says how
  * to read it.
  */
 export const moderationActionState = {

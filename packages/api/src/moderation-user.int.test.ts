@@ -31,7 +31,7 @@ import { banUser, setRole, suspendUser, unbanUser } from "./moderation-actions.j
 beforeEach(truncateAll);
 afterAll(truncateAll);
 
-describe("atomic D1 account moderation", () => {
+describe("atomic account moderation", () => {
   it("case resolution rolls back on report-stamp failure and concurrent retries resolve only once", async () => {
     const target = await createTestUser();
     const actor = await createTestUser();

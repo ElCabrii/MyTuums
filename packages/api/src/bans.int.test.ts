@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { createPgTestDatabase } from "@my-tuums/db/testing";
 import { listGameFavorites } from "./games.js";
 
-it("hides exactly the bans D1 hides", async () => {
+it("hides exactly the bans in force", async () => {
   const test = await createPgTestDatabase();
   try {
     await test.database

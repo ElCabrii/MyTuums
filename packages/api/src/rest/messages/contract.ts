@@ -145,7 +145,7 @@ const groupName = z
   .trim()
   .min(1)
   .max(GROUP_NAME_MAX_LENGTH)
-  .refine((value) => value.length <= GROUP_NAME_MAX_LENGTH); // UTF-16 units, as oRPC counts
+  .refine((value) => value.length <= GROUP_NAME_MAX_LENGTH); // UTF-16 units, as the composer counts
 
 /** One send: text, up to four images, a voice note or a video id; never two kinds. */
 const sendForm = z

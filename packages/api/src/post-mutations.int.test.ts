@@ -16,7 +16,7 @@ import {
 beforeEach(truncateAll);
 afterAll(truncateAll);
 
-describe("atomic D1 post mutations", () => {
+describe("atomic post mutations", () => {
   it("rolls back a failed history write, then records identical concurrent retries once", async () => {
     const author = await createTestUser();
     const [target] = await seedPosts(author.id, 1);

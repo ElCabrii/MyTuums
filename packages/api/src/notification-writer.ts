@@ -5,7 +5,7 @@ import { notification } from "@my-tuums/db/schema";
 type NotificationType = typeof notification.$inferInsert.type;
 
 /**
- * The Postgres twin of `../notification-writer.ts`: mint one notification
+ * Mint one notification
  * inside the cause's own transaction, so the notice and the event commit or
  * roll back together. The conditional `INSERT ... SELECT` means a retried
  * cause mints nothing, and self-caused events never notify.

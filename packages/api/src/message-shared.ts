@@ -2,7 +2,6 @@ import { eq, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
 import { conversation, conversationParticipant, user } from "@my-tuums/db/schema";
-import { GROUP_MEMBER_LIMIT } from "./constants.js";
 import { publishMessageEvent, type MessageNotifier } from "./message-events.js";
 import { bannedOf, blockedBetween, deactivatedOf } from "./visibility.js";
 
@@ -78,7 +77,7 @@ export function requestVisible(me: string) {
     else not ${directClosed(me, otherOfConversation(me))} end)`;
 }
 
-/** The joined members of a group, as the wire card array (D1's order: user id). A deactivated account is not listed. */
+/** The joined members of a group, as the wire card array (ordered by user id). A deactivated account is not listed. */
 export interface GroupMember {
   id: string;
   name: string;
@@ -98,14 +97,6 @@ export function groupMembersSelection() {
       and not ${deactivatedOf(u)}
   ), '[]'::jsonb)`;
 }
-
-/** D1's member cap at the moment a join lands (it adds exactly one). */
-export const GROUP_JOIN_LIMIT = GROUP_MEMBER_LIMIT;
-
-export type MessageDatabase = Pick<
-  PgDatabase,
-  "select" | "insert" | "update" | "delete" | "execute"
->;
 
 /**
  * Tell every joined participant's hub that a conversation moved. Best effort:

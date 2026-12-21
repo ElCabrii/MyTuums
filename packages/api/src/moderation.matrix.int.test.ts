@@ -152,7 +152,7 @@ describe("suspend matrix", () => {
 });
 
 describe("effects matrix", () => {
-  it("writes the D1 details, notice and email content for each action", async () => {
+  it("writes the details, notice and email content for each action", async () => {
     const target = "m-effects-user";
     const author = "m-effects-author";
     const postId = randomUUID();
@@ -233,7 +233,7 @@ describe("effects matrix", () => {
 });
 
 describe("author-deleted review", () => {
-  it("withdraws on an overturn and refuses with D1's message", async () => {
+  it("withdraws on an overturn and refuses with its message", async () => {
     const author = "m-deleted-author";
     const id = randomUUID();
     await user(author);

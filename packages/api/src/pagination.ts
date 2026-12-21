@@ -11,7 +11,7 @@ type DateColumn = AnyPgColumn & { _: { data: Date } };
 type StringColumn = AnyPgColumn & { _: { data: string } };
 
 /**
- * The Postgres twin of `../pagination.ts`: the same keyset skeleton, with the
+ * The keyset skeleton, with the
  * timestamp bound through the column's own encoder (`timestamptz(3)`, so a
  * `Date` crosses the driver unchanged and cursors keep milliseconds) and the
  * same `(created_at, id) < (cursor)` row comparison, anchored on the last
@@ -21,7 +21,7 @@ export async function keysetPage<S, C extends DateColumn, T>(args: {
   codec: CursorCodec;
   cursor: string | undefined;
   limit: number;
-  // Type-only, exactly as on D1: it ties `createdAtField` to `createdAt`.
+  // Type-only: it ties `createdAtField` to `createdAt`.
   selection: S;
   createdAt: C;
   createdAtField: ColumnKey<S, C> & keyof T;

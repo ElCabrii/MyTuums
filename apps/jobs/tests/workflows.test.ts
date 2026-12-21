@@ -18,10 +18,9 @@ import {
 } from "@my-tuums/db/testing";
 
 /**
- * The Postgres port of the former D1 Workflow suite: the real bundle, the real
- * Workflow engine and a real local Postgres through nodejs_compat, one shared
- * runtime and database for the whole file exactly like the D1 original. Only
- * setup and seeding use SQL; every expected value is unchanged. The suite
+ * The Workflow suite: the real bundle, the real Workflow engine and a real
+ * local Postgres through nodejs_compat, one shared runtime and database for
+ * the whole file. Only setup and seeding use SQL; every expected value is unchanged. The suite
  * skips when nothing is listening on the Postgres admin port.
  */
 
@@ -460,7 +459,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       [{ id: postId }],
     );
     expect(await rows("select * from video_submission")).toHaveLength(0);
-    // The caption rows the D1 suite read through D1 bindings, read the Postgres way.
+    // The caption rows are read with plain SQL.
     expect(
       await rows<{ language: string; body: string }>("select language, body from test_caption"),
     ).toMatchObject([{ language: "en", body: caption }]);

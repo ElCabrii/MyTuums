@@ -104,7 +104,7 @@ function fulfilled<T>(result: PromiseSettledResult<T>): result is PromiseFulfill
 }
 
 function errorCode(result: PromiseRejectedResult): string | undefined {
-  // SAFETY: the fixture's refusals are oRPC errors with a string code.
+  // SAFETY: the fixture's refusals are AppErrors with a string code.
   return (result.reason as { code?: string }).code;
 }
 

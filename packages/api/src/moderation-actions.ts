@@ -19,7 +19,7 @@ export type ModerationContext = {
 
 export type PendingEmail = { sourceId: string; userId: string };
 
-/** D1's effect helpers take the database; Postgres callers pass the context. */
+/** The effect helpers take either the database or the whole context. */
 type EffectSource = ModerationContext | PgDatabase;
 
 function dbOf(source: EffectSource): PgDatabase {
@@ -110,24 +110,6 @@ export async function setRoleEffect(
     emailLocale: localeOf(source),
   });
   return { pending: [{ sourceId: result.actionId, userId: args.userId }] };
-}
-
-export async function restoreRoleEffect(
-  source: EffectSource,
-  args: {
-    userId: string;
-    actorId: string;
-    actorRole: string;
-    grantedRole: string;
-    oldRole: string;
-  },
-): Promise<{ pending: PendingEmail[] }> {
-  const result = await moderateUser(dbOf(source), {
-    ...args,
-    operation: "restoreRole",
-    emailLocale: localeOf(source),
-  });
-  return { pending: result.changed ? [{ sourceId: result.actionId, userId: args.userId }] : [] };
 }
 
 export async function restorePostEffect(

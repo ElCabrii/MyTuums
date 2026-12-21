@@ -95,7 +95,7 @@ describe("extractHashtagKeys", () => {
 });
 
 describe("gameMentionsFor", () => {
-  it("resolves the full 200-key budget within D1's parameter limit", async () => {
+  it("resolves the full 200-key budget within the parameter limit", async () => {
     const tags = Array.from({ length: 199 }, (_, index) => `#unknown${index}`);
     tags.push("#doom", "#hades");
     expect(await gameMentionsFor(db, tags)).toEqual({ doom: "game-doom" });

@@ -13,7 +13,7 @@ export function createDistributedRateLimiter(counters: {
       const name = Array.from(new Uint8Array(digest), (byte) =>
         byte.toString(16).padStart(2, "0"),
       ).join("");
-      // A failed or ambiguous RPC must fail closed. Retrying could consume twice;
+      // A failed or ambiguous Durable Object call must fail closed. Retrying could consume twice;
       // an HTTP caller may retry normally, but never receive unmetered admission.
       return counters.getByName(name).consume(policy);
     },

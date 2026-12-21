@@ -13,7 +13,7 @@ export function withinNotificationRetention() {
 }
 
 /**
- * One bounded, restartable pruning step, exactly D1's: at most 250 rows past
+ * One bounded, restartable pruning step: at most 250 rows past
  * the horizon, oldest first; moderation audit notices and read cursors stay.
  */
 export async function pruneExpiredNotifications(db: Pick<PgDatabase, "delete" | "execute">) {

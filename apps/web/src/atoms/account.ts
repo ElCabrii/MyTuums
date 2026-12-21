@@ -18,7 +18,7 @@ import { m } from "@/paraglide/messages.js";
  * Account-level changes that are neither profile content nor a security
  * enrolment: the handle and the password.
  *
- * Both go through `authClient` rather than an oRPC procedure. The handle is the
+ * Both go through `authClient` rather than an API route. The handle is the
  * `username` plugin's field and changing it has to run the plugin's
  * normalisation and uniqueness check; the password is Better Auth's to hash and
  * to revoke sessions for. Reimplementing either against the database would mean

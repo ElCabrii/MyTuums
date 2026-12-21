@@ -186,7 +186,7 @@ error-code enum for it.
   the key exists only after the handler's own branch work. Admission is async and
   always awaited. Production and preview inject `createDistributedRateLimiter`
   over the `API_COUNTERS` Durable Object (fixed window, fails closed);
-  `createRateLimiter` is the in-memory substitute used only by tests.
+  `createRateLimiter` (`src/testing/rate-limiter.ts`) is the in-memory substitute used only by tests.
 - **`publicUserColumns` is a privacy boundary.** Never add `email`,
   `twoFactorEnabled`, `lastLoginMethod`, `role` or a preference column; sign-in
   method is reconnaissance. `src/users.int.test.ts` pins the exact shape. Every REST card (`src/rest/user-card.ts`) wraps these fields and adds nothing else.

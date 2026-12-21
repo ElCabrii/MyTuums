@@ -18,7 +18,7 @@ import { POST_LIKE_BADGE_TIERS } from "./badges.js";
 beforeEach(truncateAll);
 afterAll(truncateAll);
 
-describe("atomic D1 reactions", () => {
+describe("atomic reactions", () => {
   it.each(["like", "repost"] as const)(
     "notifies once for concurrent %s retries, then again after removal",
     async (kind) => {
@@ -53,7 +53,7 @@ describe("atomic D1 reactions", () => {
       crypto.randomUUID(),
     );
     // Bulk fixture data uses one JSON parameter, preserving the real catalog
-    // threshold without exceeding D1's per-statement parameter limit.
+    // threshold without exceeding the per-statement parameter limit.
     await insertBareUsers(
       db,
       ids.map((id) => ({ id, name: "Badge fixture", email: `${id}@example.invalid` })),

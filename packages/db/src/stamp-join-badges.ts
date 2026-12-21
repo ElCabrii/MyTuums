@@ -4,9 +4,8 @@ import { EARLY_ACCESS_RANK, joinBadgeForRank } from "./join-badge-rules.js";
 import { user, userBadge } from "./schema/index.js";
 
 /**
- * The Postgres half of `../stamp-join-badges.ts`: same ranks, same capped
- * count, same tolerate-a-tie posture. It lives beside the D1 implementation
- * until plan 002's later step swaps the app over.
+ * Stamps the join badge for a new account: ranks from `join-badge-rules.ts`,
+ * a capped count, and a tolerate-a-tie posture.
  */
 export async function stampJoinBadgesPg(db: PgDatabase, userId: string): Promise<void> {
   const preceding = db

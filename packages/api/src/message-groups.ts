@@ -8,7 +8,7 @@ import { deactivated } from "./visibility.js";
 import { lockGroup, lockUsers, withTransactionRetry, type PgTx } from "./transactions.js";
 
 /**
- * The Postgres port of `../message-groups.ts`: create, invite, join, rename,
+ * Message groups: create, invite, join, rename,
  * leave and remove. Every decision locks the inviter/actor users by ID, then
  * the conversation row, and checks once under those locks — so the tenth
  * member is the tenth, an invite cannot outlive its inviter's membership, and

@@ -98,7 +98,7 @@ export const profileImageRemoveResultSchema = z.object({
   url: z.null().openapi({ type: "null" }),
 });
 
-/** The follow-list window: the same cursor and page bounds oRPC serves. */
+/** The follow-list window: the cursor and page bounds. */
 export const followPageQuerySchema = z.object({
   cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
   limit: z.coerce.number().int().min(1).max(FOLLOW_PAGE_SIZE_MAX).default(FOLLOW_PAGE_SIZE),

@@ -174,7 +174,7 @@ export async function notifyNativeSignIn(
  * first check and Better Auth's insert are separate steps, so a deletion request
  * that committed in between has already deleted every login but this one.
  * Refuses the exchange (like any invalid code) when the account is deactivated,
- * whether or not a login was left to remove. A ban needs no twin: the
+ * whether or not a login was left to remove. A ban needs no such step: the
  * `session_refuse_banned` trigger refuses the insert itself.
  *
  * One statement, so the closed state and the delete share a snapshot. The

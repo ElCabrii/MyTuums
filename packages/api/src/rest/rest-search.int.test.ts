@@ -15,7 +15,8 @@ import { restRequest } from "../testing/rest.js";
 import { api } from "../testing/api.js";
 import { searchPosts, searchTypeahead, searchUsers } from "../search.js";
 import { upsertGames, type StagedGameRow } from "../games-sync.js";
-import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
+import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
+import { createRateLimiter } from "../testing/rate-limiter.js";
 import {
   restErrorSchema,
   searchPostsPageSchema,
@@ -44,7 +45,7 @@ async function restJson(path: string, testUser?: TestUser) {
   return { response, body: await response.json() };
 }
 
-/** oRPC's wire form: dates become ISO strings exactly as the REST handler writes them. */
+/** The wire form: dates become ISO strings exactly as the REST handler writes them. */
 function wire<T>(value: T): T {
   // SAFETY: JSON.parse returns exactly the value JSON.stringify serialised, so
   // the generic T survives the round trip with dates written as ISO strings.

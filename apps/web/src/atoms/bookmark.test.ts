@@ -197,10 +197,8 @@ describe("toggleBookmarkAtomFamily", () => {
     const queryClient = new QueryClient();
     store.set(queryClientAtom, queryClient);
     const saved = makePost({ id: "post-1", viewerHasBookmarked: true });
-    // Seeded through the production query-options helper — oRPC stamps
-    // infinite queries with a `type: "infinite"` discriminator the bare
-    // `.key()` form lacks, and the row removal matches exactly the key the
-    // bookmarks page's atom registers.
+    // Seeded through the production query-options helper, so the row removal
+    // matches exactly the key the bookmarks page's atom registers.
     const bookmarksKey = postListQueryOptions({ feed: "bookmarks" }).queryKey;
     const homeKey = [...postListQueryKeyPrefix, { limit: 20 }];
     // Seeded as a literal: the options-typed key carries the exact page-param

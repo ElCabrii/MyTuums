@@ -1119,7 +1119,7 @@ describe("message media attachments", () => {
     });
     await api.message.send(context, { recipientId: recipient.id, videoId });
 
-    // Same id D1 dispatches, after the transaction that wrote the intent.
+    // The dispatch id, sent after the transaction that wrote the intent.
     expect(dispatched).toEqual([`video-${videoId}`]);
   });
 

@@ -3,8 +3,7 @@ import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES } from "../../constants.js";
 import { errorResponse, isoDateTime, jsonResponse, pageOf } from "../schema.js";
 
 /**
- * Plan 005 area 5: the five `video.*` oRPC calls as REST. Outputs name the
- * same fields the oRPC procedures returned (dates as ISO text); the tus upload
+ * The video REST routes. Outputs name every field (dates as ISO text); the tus upload
  * itself goes straight to Stream and is not part of this contract.
  */
 

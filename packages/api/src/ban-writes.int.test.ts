@@ -19,12 +19,11 @@ import type { StreamService } from "./stream.js";
 /**
  * A ban that commits while each write is in flight.
  *
- * D1 runs writes one at a time, so its two orders are: the ban commits first
- * and the write runs against a banned account, or the write commits first and
- * the ban's visibility rules then hide what it wrote. Postgres lets the two
- * overlap. Every write here takes the acting user's row (and a reply/quote's
+ * The two safe orders are: the ban commits first and the write runs against a
+ * banned account, or the write commits first and the ban's visibility rules
+ * then hide what it wrote. Postgres lets the two overlap. Every write here takes the acting user's row (and a reply/quote's
  * target author) `FOR NO KEY UPDATE` — the same lock the ban takes — so the
- * two serialize and one of D1's orders is what remains. No answer may be a
+ * two serialize and one of those orders is what remains. No answer may be a
  * 500 and no write may undo the ban.
  *
  * `during` holds the ban uncommitted, starts the write (which blocks on the
@@ -416,7 +415,7 @@ it("video.begin: the upload row lands and the ban still holds", async () => {
   }
 });
 
-it("a ban committed before a like still lets the like land, matching D1", async () => {
+it("a ban committed before a like still lets the like land", async () => {
   const actor = randomUUID();
   const author = randomUUID();
   await insertUser(actor);
@@ -430,7 +429,7 @@ it("a ban committed before a like still lets the like land, matching D1", async 
   );
 });
 
-it("a ban of a reply's target author refuses the reply, matching D1", async () => {
+it("a ban of a reply's target author refuses the reply", async () => {
   const actor = randomUUID();
   const parentAuthor = randomUUID();
   await insertUser(actor);

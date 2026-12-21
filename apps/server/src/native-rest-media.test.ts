@@ -5,8 +5,7 @@ import { createPgWorker } from "./worker-harness.js";
 
 /**
  * The upload lifecycle through the REST routes in workerd: multipart writes to
- * /api/v1, then reads through the Worker's /media route and R2 binding. The
- * Postgres port of the former D1 rpc media test; the RPC client is gone.
+ * /api/v1, then reads through the Worker's /media route and R2 binding.
  */
 let worker: Awaited<ReturnType<typeof createPgWorker>>;
 

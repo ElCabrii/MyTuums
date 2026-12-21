@@ -12,7 +12,7 @@ minimumReleaseAge: 10080
 # Resolve every package's optional peers from the workspace root. Without this,
 # packages/db's `@types/pg` (needed by `pg`'s types) gives it a second
 # drizzle-orm instance with a different private type identity, and every
-# consumer of the D1 schema stops typechecking against it.
+# consumer of the schema stops typechecking against it.
 resolvePeersFromWorkspaceRoot: true
 
 allowBuilds:

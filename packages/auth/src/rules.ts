@@ -1,6 +1,6 @@
 /**
- * The account rules — the ones the browser, the Better Auth hooks and the oRPC
- * procedures must all agree on, stated once.
+ * The account rules — the ones the browser, the Better Auth hooks and the REST
+ * API must all agree on, stated once.
  *
  * ## Why this module lives in `packages/auth`
  *
@@ -257,7 +257,7 @@ export const LEGAL_CONSENT_REQUIRED_MESSAGE =
 /**
  * Whether a recorded acceptance is the current one.
  *
- * The single reader of "is this account's consent good?", shared by the oRPC
+ * The single reader of "is this account's consent good?", shared by the REST
  * gate in packages/api and the web app's consent dialog so the server and the
  * browser cannot disagree about who has to be asked. Absent evidence is not
  * consent: an account created before the record existed, or through a path
@@ -290,10 +290,10 @@ export const ONBOARDING_REQUIRED_MESSAGE =
  * OAuth and passkey sign-ups land with neither a handle nor a date of birth —
  * no form exists to put them in — so the web app holds them at `/welcome`
  * until both are declared (`needsCompletionAtom`). A client-side redirect is a
- * courtesy anyone can skip, so this is the half that holds: the oRPC
- * `protectedProcedure` gate in packages/api reads it off the session user
+ * courtesy anyone can skip, so this is the half that holds: the REST
+ * session gate in packages/api reads it off the session user
  * fresh on every request, the same way it reads `hasCurrentLegalConsent`, and
- * an incomplete account gets FORBIDDEN rather than reaching a product RPC by
+ * an incomplete account gets FORBIDDEN rather than reaching a product route by
  * calling it directly.
  *
  * `dateOfBirth` arrives on the session user as whatever the adapter handed
@@ -331,7 +331,7 @@ export const NULL_CHARACTER_MESSAGE =
 
 /**
  * Whether a string carries U+0000. Stated once here because both enforcement
- * halves read it: the oRPC input schemas in `packages/api` (through the one
+ * halves read it: the REST input schemas in `packages/api` (through the one
  * shared Zod rule there) and the Better Auth profile hooks in this package.
  */
 export function containsNullCharacter(value: string): boolean {

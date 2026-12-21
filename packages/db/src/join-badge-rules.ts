@@ -1,6 +1,6 @@
 /**
- * The join-badge family's ranks and ids, stated once. `stampJoinBadges` (D1)
- * and `stampJoinBadgesPg` both read this; the thresholds also mirror the join
+ * The join-badge family's ranks and ids, stated once. `stampJoinBadgesPg`
+ * reads this; the thresholds also mirror the join
  * half of `packages/api/src/badges.ts`, the same duplication the
  * `user_badge.badge` check constraint carries.
  */

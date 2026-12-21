@@ -84,8 +84,8 @@ it("rolls back a swap if intent consumption fails, then retries cleanup without 
   } finally {
     remove.mockRestore();
   }
-  // Postgres defers a failed claim five minutes; D1 leaves it due. Make the
-  // retry due again so both stores run the same immediate-retry assertion.
+  // Postgres defers a failed claim five minutes. Make the retry due again so
+  // the immediate-retry assertion can run.
   await db.update(mediaIntent).set({ readyAt: new Date(0) });
   expect(await cleanupMediaIntents(db, testStorage)).toEqual({ completed: 1, failed: 0 });
   expect([...testStorageObjects.keys()].sort()).toEqual(

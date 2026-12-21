@@ -27,7 +27,8 @@ import {
   listFollowing,
 } from "../users.js";
 import { replaceProfileMedia, removeProfileMedia } from "../profile-media.js";
-import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
+import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
+import { createRateLimiter } from "../testing/rate-limiter.js";
 import type { ApiServices } from "../context.js";
 import {
   followAcceptResultSchema,
@@ -47,8 +48,8 @@ import {
  * The REST account, users and follow surface end to end at the api boundary
  * (plan 005, account/users area): the contract, the shared middleware and the
  * handlers over the real `_test` database and Better Auth instance. Every
- * response is parsed against its route schema and compared with the oRPC
- * procedure or service it mirrors, so a dropped, added or mistyped field fails
+ * response is parsed against its route schema and compared with the
+ * service call it mirrors, so a dropped, added or mistyped field fails
  * here — and a private field leaking onto a public route fails with it.
  */
 
@@ -215,8 +216,8 @@ describe("auth and gates", () => {
   });
 });
 
-describe("REST equals oRPC", () => {
-  it("me: the same session user oRPC returns, private fields included", async () => {
+describe("REST equals the service layer", () => {
+  it("me: the same session user the service returns, private fields included", async () => {
     const member = await createTestUser({ name: "Alice Example" });
 
     const { response, body } = await sendJson<object>("/api/v1/me", {}, member);
@@ -260,7 +261,7 @@ describe("REST equals oRPC", () => {
     expect(signedOut.response.status).toBe(401);
   });
 
-  it("profile: the same projection oRPC returns", async () => {
+  it("profile: the same projection the service returns", async () => {
     const target = await createTestUser({ username: "profiletarget", name: "Target" });
     const viewer = await createTestUser();
     await followUser(db, viewer.id, target.id);
@@ -345,7 +346,7 @@ describe("REST equals oRPC", () => {
     expect(profileImageRemoveResultSchema.parse(rest.body)).toEqual({ kind: "avatar", url: null });
   });
 
-  it("follow and unfollow a public account: the same result as oRPC", async () => {
+  it("follow and unfollow a public account: the same result as the service", async () => {
     const [restActor, restTarget, orpcActor, orpcTarget] = await Promise.all([
       createTestUser(),
       createTestUser(),
@@ -378,7 +379,7 @@ describe("REST equals oRPC", () => {
     );
   });
 
-  it("a private account becomes a request, then cancel, accept and reject match oRPC", async () => {
+  it("a private account becomes a request, then cancel, accept and reject match the service", async () => {
     const [requester, target, orpcRequester, orpcTarget] = await Promise.all([
       createTestUser(),
       createTestUser(),
@@ -545,7 +546,7 @@ describe("REST equals oRPC", () => {
 });
 
 describe("privacy and visibility", () => {
-  it("a private account is locked for a non-follower exactly as oRPC serves it", async () => {
+  it("a private account is locked for a non-follower exactly as the service serves it", async () => {
     const target = await createTestUser({ username: "privateaccount" });
     const viewer = await createTestUser();
     await db.update(user).set({ isPrivate: true }).where(eq(user.id, target.id));
@@ -583,7 +584,7 @@ describe("privacy and visibility", () => {
     }
   });
 
-  it("a blocked pair is NOT_FOUND on the profile and the graph, exactly as oRPC", async () => {
+  it("a blocked pair is NOT_FOUND on the profile and the graph, exactly as the service", async () => {
     const target = await createTestUser({ username: "blockedtarget" });
     const viewer = await createTestUser();
     await blockUser(db, viewer.id, target.id);
@@ -613,7 +614,7 @@ describe("privacy and visibility", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("a banned account resolves to the same stub oRPC serves", async () => {
+  it("a banned account resolves to the same stub the service serves", async () => {
     const target = await createTestUser({ username: "bannedtarget", name: "Banned Person" });
     await db.update(user).set({ bio: "hidden", isPrivate: true }).where(eq(user.id, target.id));
     await setUserBan(target.id, { reason: "test", expiresAt: null });

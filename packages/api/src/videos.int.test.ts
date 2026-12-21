@@ -16,7 +16,7 @@ import { submitVideo } from "./video-lifecycle.js";
  * The video surface on Postgres: upload ownership and limits, explicit
  * submission, processing, publication and Stream cleanup. Every case has two
  * real connections available; the claims and leases are what stop the races
- * the D1 batch used to make impossible.
+ * a single batch made impossible.
  */
 
 let pg: PgTestDatabase;

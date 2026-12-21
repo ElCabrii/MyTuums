@@ -7,8 +7,6 @@ import { withTransactionRetry, type PgTx } from "./transactions.js";
 import { invisibleAuthorOf, privatePostHiddenOf } from "./visibility.js";
 
 /**
- * The Postgres port of `../post-publication.ts`.
- *
  * A post, its attachments, its owed notices and the upload claim commit in one
  * transaction. The reply/quote author rows are locked first (users by ID, then
  * the target post rows), and visibility is re-read under that lock, so a block
@@ -107,7 +105,7 @@ export async function lockPublicationUsers(
 /**
  * Re-read both targets under their row locks. The scalar CTEs return an author
  * only when the row still exists and is visible to the author publishing now;
- * the readers below turn a missing value into the same refusal D1 produced.
+ * the readers below turn a missing value into the refusal.
  */
 export async function lockPublicationTargets(
   tx: PgTx,
