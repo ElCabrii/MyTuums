@@ -31,7 +31,7 @@ import {
   sendMessage,
 } from "./messages.js";
 import { requireStorage } from "./profile-media.js";
-import { blockedBetween, effectivelyBanned } from "./visibility.js";
+import { blockedBetween, deactivated, effectivelyBanned } from "./visibility.js";
 
 /**
  * The message writes both transports (oRPC `message.*`, REST `/api/v1`) call:
@@ -70,7 +70,7 @@ export async function sendMessageWithMedia(
   const [state] = await db
     .select({
       recipientExists:
-        sql<boolean>`exists (select 1 from ${user} where ${user.id} = ${recipientId} and ${user.deletionRequestedAt} is null)`.mapWith(
+        sql<boolean>`exists (select 1 from ${user} where ${user.id} = ${recipientId} and not ${deactivated})`.mapWith(
           Boolean,
         ),
       blocked: blockedBetween(senderId, recipientId).mapWith(Boolean),

@@ -89,6 +89,7 @@ export async function deliverPushNotifications(db: PgDatabase, sender: PushSende
         and(
           eq(pushSubscription.id, delivery.subscriptionId),
           sql`${session.expiresAt} > clock_timestamp()`,
+          // Not `not bannedOf(recipient)`: a NULL `banned` is "not banned" here, but NULL under `bannedOf`.
           sql`(not coalesce(${recipient.banned}, false)
             or (${recipient.banExpires} is not null and ${recipient.banExpires} <= clock_timestamp()))`,
           sql`${notification.createdAt} > clock_timestamp() - interval '1 day'`,

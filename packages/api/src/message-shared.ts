@@ -1,9 +1,10 @@
 import { eq, sql, type SQLWrapper } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
 import { conversation, conversationParticipant, user } from "@my-tuums/db/schema";
 import { GROUP_MEMBER_LIMIT } from "./constants.js";
 import { publishMessageEvent, type MessageNotifier } from "./message-events.js";
-import { bannedOf, blockedBetween } from "./visibility.js";
+import { bannedOf, blockedBetween, deactivatedOf } from "./visibility.js";
 
 /**
  * The message surface's shared predicates, mirroring `../messages.ts` and
@@ -23,9 +24,10 @@ export function otherOfConversation(me: string) {
  * be messaged, and their thread stays out of sight until they sign back in).
  */
 export function directClosed(me: string, other: string | SQLWrapper) {
+  const closed = alias(user, "closed");
   return sql`(${blockedBetween(me, other)}
     or exists (select 1 from "user" closed
-      where closed.id = ${other} and closed.deletion_requested_at is not null))`;
+      where closed.id = ${other} and ${deactivatedOf(closed)}))`;
 }
 
 /** A joined member of a group conversation, independent of inbox hiding. */
@@ -86,13 +88,14 @@ export interface GroupMember {
 }
 
 export function groupMembersSelection() {
+  const u = alias(user, "u");
   return sql<GroupMember[]>`coalesce((
     select jsonb_agg(jsonb_build_object(
       'id', u.id, 'name', u.name, 'username', u.username,
       'displayUsername', u.display_username, 'image', u.image) order by u.id)
     from conversation_participant gp inner join "user" u on u.id = gp.user_id
     where gp.conversation_id = ${conversation.id} and gp.membership = 'joined'
-      and u.deletion_requested_at is null
+      and not ${deactivatedOf(u)}
   ), '[]'::jsonb)`;
 }
 
