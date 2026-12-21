@@ -27,9 +27,8 @@ import { postAttachmentSchema } from "../posts/contract.js";
 import { userCardSchema } from "../user-card.js";
 
 /**
- * The moderation and appeals REST surface (plan 005 area 7). The inputs are
- * the oRPC router's own schemas (`moderation-inputs.ts`); the outputs name
- * every field the oRPC procedures returned, dates as ISO text.
+ * The moderation and appeals REST surface. The inputs are the shared schemas
+ * in `moderation-inputs.ts`; the outputs name every field, dates as ISO text.
  */
 
 const tags = ["moderation"];
@@ -181,6 +180,9 @@ const caseTarget = z.discriminatedUnion("kind", [
     banExpires: isoDateTime.nullable(),
     banReason: z.string().nullable(),
   }),
+  // The post or account is gone (purged, or an author-less tombstone); the
+  // case is identified by the top-level targetType and targetId.
+  z.object({ kind: z.literal("unavailable") }),
 ]);
 export const moderationCaseSchema = z.object({
   targetType: z.enum(["post", "user", "message"]),

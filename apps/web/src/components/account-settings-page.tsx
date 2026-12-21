@@ -8,7 +8,7 @@ import { authErrorAtom } from "@/atoms/auth";
 import { viewerAtom } from "@/atoms/session";
 import { openTwoFactorPanelAtom } from "@/atoms/two-factor";
 import { resetPasskeyFormsAtom } from "@/atoms/passkey";
-import { localizeAuthError, SESSION_NOT_FRESH } from "@/lib/auth-error-message";
+import { localizeAuthError, localizeOAuthError, SESSION_NOT_FRESH } from "@/lib/auth-error-message";
 import { ErrorBanner } from "@/components/error-banner";
 import { Button } from "@/components/ui/button";
 import { useSignInAgain } from "@/hooks/use-sign-in-again";
@@ -37,7 +37,7 @@ export function AccountSettingsPage() {
   const viewer = useAtomValue(viewerAtom);
   const error = useAtomValue(authErrorAtom);
   const setError = useSetAtom(authErrorAtom);
-  const { tab = "account" } = routeApi.useSearch();
+  const { tab = "account", error: oauthError } = routeApi.useSearch();
   const navigate = useNavigate();
   const signInAgain = useSignInAgain();
 
@@ -51,6 +51,12 @@ export function AccountSettingsPage() {
       setError(null);
     };
   }, [resetPasskeyForms, closePanel, setError]);
+
+  // A refused or cancelled provider link returns here as `?error=<code>` (see
+  // `linkProviderAtom`); show it in the shared banner, after the reset above.
+  useEffect(() => {
+    if (oauthError) setError(localizeOAuthError(oauthError));
+  }, [oauthError, setError]);
 
   if (!viewer) return null;
 

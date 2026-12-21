@@ -52,6 +52,20 @@ describe("isGlobalUnicastAddress", () => {
     expect(isGlobalUnicastAddress(address)).toBe(true);
   });
 
+  // These pin the shape of the IPv6 rule (inside `2000::/3`, in no refused
+  // block), not that a host lives there: some are unallocated or returned space.
+  it.each([
+    ["2000::1", "first address of 2000::/3"],
+    ["3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "last address before documentation 3fff::/20"],
+    ["3fff:1000::1", "first address after documentation 3fff::/20"],
+    ["3fff:ffff::1", "last /32 of 2000::/3"],
+    ["2001:1::1", "just above Teredo 2001::/32 (a public anycast address)"],
+    ["2003::1", "just above 6to4 2002::/16"],
+    ["2620:4f:8000::1", "AS112 delegation, deliberately allowed (public anycast)"],
+  ])("allows %s by the shape of the rule (%s)", (address) => {
+    expect(isGlobalUnicastAddress(address)).toBe(true);
+  });
+
   it.each([
     ["::1", "IPv6 loopback"],
     ["::", "unspecified"],
@@ -75,6 +89,34 @@ describe("isGlobalUnicastAddress", () => {
     ["2001:0:1234:abcd::1", "Teredo 2001::/32"],
     ["2001:2::123", "benchmarking 2001:2::/48"],
     ["100::", "discard-only"],
+    // `::/96` (deprecated IPv4-compatible) embeds an IPv4 address the same way
+    // the mapped block does; the URL parser canonicalizes the dotted spelling
+    // to hex, so both are pinned.
+    ["::127.0.0.1", "IPv4-compatible loopback, dotted spelling"],
+    ["::7f00:1", "IPv4-compatible loopback, hex spelling (the canonicalized form)"],
+    ["::a9fe:a9fe", "IPv4-compatible cloud metadata 169.254.169.254, hex spelling"],
+    ["2002:7f00:1::1", "6to4 of 127.0.0.1"],
+    ["2002:a9fe:a9fe::1", "6to4 of the cloud metadata address 169.254.169.254"],
+    ["fec0::1", "deprecated site-local, start of fec0::/10"],
+    ["feff::1", "site-local, inside the last /16 of fec0::/10 (pins the /10 width)"],
+    // IPv4-translated `::ffff:0:0:0/96` (SIIT) is NOT the mapped block: the
+    // `ffff` sits one group lower (`0:0:0:0:ffff:0:x:y`).
+    ["::ffff:0:a00:1", "IPv4-translated (SIIT) 10.0.0.1"],
+    ["::ffff:0:7f00:1", "IPv4-translated (SIIT) 127.0.0.1"],
+    ["::ffff:0:ffff:ffff", "IPv4-translated (SIIT), last address of the block"],
+    ["3fff::1", "documentation 3fff::/20 (RFC 9637)"],
+    ["3fff:fff:ffff::1", "documentation 3fff::/20, inside the last /32 of the block"],
+    ["5f00::1", "SRv6 SIDs 5f00::/16"],
+    // Outside `2000::/3` nothing is global unicast, so these are refused even
+    // though no special-purpose block lists them.
+    ["::1:0:0:0", "reserved ::/8, one group above the SIIT block"],
+    ["5f01::1", "reserved 4000::/3, just past SRv6 SIDs 5f00::/16"],
+    ["1::1", "reserved ::/8"],
+    ["1fff:ffff::1", "reserved 0000::/3, the last /32 before 2000::/3"],
+    ["4000::1", "reserved 4000::/3, the first address after 2000::/3"],
+    ["8000::1", "reserved 8000::/3"],
+    ["e000::1", "reserved e000::/4"],
+    ["fbff::1", "reserved f800::/6, just before unique local fc00::/7"],
   ])("refuses the IPv6 address %s (%s)", (address) => {
     expect(isGlobalUnicastAddress(address)).toBe(false);
   });

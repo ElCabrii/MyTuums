@@ -165,7 +165,7 @@ export function shortenedName(user: ProfileFieldWrite): string | null {
 
 /**
  * Refuses U+0000 in any text field this hook owns. Postgres cannot store the
- * character, and D1's tolerance today is not a promise for the move. Run
+ * character. Run
  * before the length checks so a NUL gets the sentence about the character,
  * not a misleading length complaint.
  */

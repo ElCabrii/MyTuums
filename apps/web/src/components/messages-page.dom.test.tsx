@@ -94,6 +94,10 @@ it("each conversation row shows its own unread count, capped past ninety-nine", 
   expect(screen.getByText("99+")).toBeTruthy();
   // A read row carries no badge at all — no orphan "0" for screen readers.
   expect(screen.queryByText("0")).toBeNull();
+  // Rows navigate, so they are links, not buttons.
+  expect(
+    screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/messages/c-")),
+  ).toHaveLength(3);
 });
 
 it("the tab title mirrors the unread total and drops the prefix when it clears", async () => {

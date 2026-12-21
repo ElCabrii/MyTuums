@@ -40,7 +40,7 @@ it("Unicode matching reaches user, post and game callers, including one-characte
   ).toEqual([written.id]);
 });
 
-it("accepts a full-length Unicode query without losing contiguity or exceeding D1 limits", async () => {
+it("accepts a full-length Unicode query without losing contiguity or exceeding parameter limits", async () => {
   const author = await createTestUser();
   const alphabet = "àáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿ";
   const query = alphabet.repeat(4).slice(0, SEARCH_QUERY_MAX_LENGTH);

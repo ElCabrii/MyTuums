@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { UNVERIFIED_PROVIDER_EMAIL_CODE } from "@my-tuums/auth/rules";
 import { localizeAuthError, localizeOAuthError } from "@/lib/auth-error-message";
 import { m } from "@/paraglide/messages.js";
 
@@ -61,6 +62,22 @@ describe("localizeOAuthError", () => {
   it("maps BANNED_USER to the localized banned-account copy", () => {
     expect(localizeOAuthError("BANNED_USER")).toBe(m.auth_oauth_banned());
   });
+
+  // The code `refuseUnverifiedProviderSignUp` (packages/auth/src/social.ts) puts on the redirect.
+  it("tells a refused Google, Discord or Twitch sign-up to verify the email there first", () => {
+    expect(localizeOAuthError(UNVERIFIED_PROVIDER_EMAIL_CODE)).toBe(
+      m.auth_oauth_provider_email_unverified(),
+    );
+  });
+
+  // What BetterAuth redirects back with when a provider link is refused
+  // (oauth2/link-account.mjs): unverified provider email, or a different email.
+  it.each(["unable_to_link_account", "email_does_not_match"])(
+    "tells a refused provider link (%s) to verify the email and use the same address",
+    (code) => {
+      expect(localizeOAuthError(code)).toBe(m.auth_oauth_link_refused());
+    },
+  );
 
   it("falls back to the generic failure copy for an unknown code", () => {
     expect(localizeOAuthError("something_unrecognized")).toBe(m.auth_oauth_failed());

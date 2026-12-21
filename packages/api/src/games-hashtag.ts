@@ -1,7 +1,7 @@
 /**
  * Hashtag-key derivation for the game catalog (issue #314, Q15) — pure, and
  * the ONLY definition: the sync is the sole writer of new keys, so this needs
- * no browser-safe twin.
+ * no browser-safe copy.
  *
  * A key is the game's name lowercased with every `[^a-z0-9]` stripped
  * (`FINAL FANTASY VII` → `finalfantasyvii`, `Baldur's Gate 3` →

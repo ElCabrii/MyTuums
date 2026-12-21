@@ -10,7 +10,7 @@ import type { PgTx } from "./transactions.js";
 import { withTransactionRetry } from "./transactions.js";
 
 /**
- * The Postgres port of `../profile-media.ts`. Fresh immutable paths, recorded
+ * Fresh immutable paths, recorded
  * in an upload intent before any PUT; the publication transaction claims that
  * intent with `DELETE ... RETURNING` before touching the row, exactly as the
  * catalog publisher claims its covers. Storage I/O stays outside every
@@ -19,8 +19,8 @@ import { withTransactionRetry } from "./transactions.js";
 
 /**
  * The refusal strings the avatar/banner upload answers with, mapped at the
- * render boundary. Shared by the oRPC procedure and the REST route so one
- * rejection reason can never read two ways.
+ * render boundary. One table, so a rejection reason reads the same wherever it
+ * is shown.
  */
 export const IMAGE_REJECTION_MESSAGES = {
   type: "That image format isn't supported. Use a PNG, JPEG, WebP or GIF.",
@@ -28,7 +28,7 @@ export const IMAGE_REJECTION_MESSAGES = {
   content: "That file doesn't look like an image.",
 } satisfies Record<ImageRejection, string>;
 
-/** The upload procedures' refusal when this environment has no bucket, as D1. */
+/** The upload procedures' refusal when this environment has no bucket. */
 export function requireStorage(context: { storage: ObjectStorage | null }): ObjectStorage {
   if (!context.storage) {
     throw new AppError("NOT_IMPLEMENTED", {
@@ -87,8 +87,7 @@ export async function replaceProfileMedia(
     db.transaction(async (tx) => {
       // Throwing INSIDE the transaction is what rolls the claim back. Returning
       // an empty result would commit the intent's deletion with no row written,
-      // leaving two stored files with no record to reap them (D1 keeps the
-      // record).
+      // leaving two stored files with no record to reap them.
       if (!(await claimUpload(tx, uploadId))) {
         throw new AppError("CONFLICT", {
           message: "The image upload expired or the account no longer exists.",

@@ -54,6 +54,13 @@ Errors reuse the existing codes: `BAD_REQUEST` (unknown, used, expired or
 mismatched code, all with one message), `FORBIDDEN` (the account is banned),
 `TOO_MANY_REQUESTS`. The error-code enum is closed and has no native-only value.
 
+The exchange checks the account twice: a deactivated account (deletion pending) is
+refused before the login is created, and the check repeats once it exists. A deletion
+request that commits in the gap gets the generic `BAD_REQUEST` (no token, no new-login
+email, no session left). A ban in the gap fails the exchange because the database
+(`session_refuse_banned`) refuses the session insert; that surfaces as a server error,
+and a retry gets the generic refusal because the code is spent.
+
 ### The authorization code
 
 256 random bits, shown once in the redirect, stored only as a hash. It lives 60

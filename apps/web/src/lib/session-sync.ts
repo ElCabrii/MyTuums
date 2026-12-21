@@ -59,10 +59,6 @@ export function waitForSession(
 /** The session store reports nobody signed in. */
 export const waitForSignedOut = (): Promise<void> => waitForSession((value) => !value.data);
 
-/** The signed-in user now carries a handle — used after claiming one at `/welcome`. */
-export const waitForHandle = (): Promise<void> =>
-  waitForSession((value) => Boolean(value.data?.user.username));
-
 /**
  * The signed-in user is now a complete sign-up: handle *and* date of birth.
  * Used after the `/welcome` claim, which can set either or both in one

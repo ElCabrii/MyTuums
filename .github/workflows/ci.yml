@@ -38,6 +38,25 @@ jobs:
           runtime: node@24
           cache: true
           require-lockfile: true
+      - name: Release branch, app version and release notes agree
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/')
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          expected="${HEAD_REF#release/}"
+          case "$expected" in *[!0-9.]*|"") echo "::error::Release branches must be named release/MAJOR.MINOR.PATCH."; exit 1;; esac
+          actual="$(node -p "require('./apps/web/package.json').version")"
+          root="$(node -p "require('./package.json').version")"
+          if [ "$actual" != "$expected" ] || [ "$root" != "$expected" ]; then
+            echo "::error::release/$expected ships app version $actual (root $root). Set both package.json versions to $expected."
+            exit 1
+          fi
+          for locale in en fr; do
+            if [ ! -s "apps/web/changelog/$expected.$locale.md" ]; then
+              echo "::error::apps/web/changelog/$expected.$locale.md is missing or empty."
+              exit 1
+            fi
+          done
       - run: pnpm verify:ci
         env:
           TMPDIR: ${{ runner.temp }}

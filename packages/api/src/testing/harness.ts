@@ -9,14 +9,6 @@
 import { promoteUserPg } from "@my-tuums/db/promote";
 import { badgeTierEffect } from "../badge-stamping.js";
 import { moderateUser } from "../moderation-user.js";
-import {
-  beginGameCatalog,
-  compatibilityRows,
-  compatibilityRuns,
-  compatibilityState,
-  compatibilityVersions,
-  noteCompatibilityRun,
-} from "../game-catalog.js";
 import { grantFounderBadgePg } from "@my-tuums/db/grant-founder-badge";
 import { randomUUID } from "node:crypto";
 import { AppError } from "../errors.js";
@@ -45,7 +37,8 @@ import { resolveLinkCard } from "../link-card.js";
 import { purgeLinkCard } from "../moderation.js";
 import { parseStoredMessageReportSnapshot } from "../message-report.js";
 import type { MessageNotifier, MessagePushEvent } from "../message-events.js";
-import { createRateLimiter, type RateLimiter } from "../rate-limit.js";
+import type { RateLimiter } from "../rate-limit.js";
+import { createRateLimiter } from "./rate-limiter.js";
 import type { UserRole } from "../roles.js";
 import type { ObjectStorage, ObjectStorageMaintenance } from "../object-storage.js";
 
@@ -618,9 +611,8 @@ export async function failWrites(on: string): Promise<() => Promise<void>> {
 }
 
 /**
- * The video playback columns for a directly seeded row. D1 stores one `playback`
- * JSON document; Postgres spreads it over four columns (the design), so a seed
- * that predates the row goes through this one helper to stay the same file.
+ * The video playback columns for a directly seeded row: playback is four
+ * columns, so a seed goes through this one helper.
  */
 export function videoPlaybackColumns(
   playback: {
@@ -646,7 +638,7 @@ export function resolveCard(context: Context, url: string) {
   );
 }
 
-/** Purge a link card; the procedure's role gate is the caller's concern, as on D1. */
+/** Purge a link card; the procedure's role gate is the caller's concern. */
 export function purgeCard(
   context: Context,
   args: { url: string; actorId: string; reason: string },
@@ -656,7 +648,7 @@ export function purgeCard(
 
 /**
  * Run one raw statement with `?` placeholders against the driver, returning
- * rows. D1's client binds them directly; Postgres rewrites them to `$n`.
+ * rows. Postgres rewrites them to `$n`.
  */
 export async function runClientSql<T = unknown>(
   database: Context["db"],
@@ -762,7 +754,7 @@ export async function insertLikes(
   }
 }
 
-/** Postgres has no D1 batch: the seed statements run one after another. */
+/** The seed statements run one after another. */
 export async function seedBatch(statements: PromiseLike<unknown>[]): Promise<void> {
   for (const statement of statements) await statement;
 }
@@ -884,7 +876,7 @@ export async function insertDuplicateNotifications(
   });
 }
 
-/** Filters a moderation action by its post target, whichever column D1 uses. */
+/** Filters a moderation action by its post target. */
 export function postTarget(postId: string) {
   return eq(moderationAction.targetId, postId);
 }
@@ -942,50 +934,11 @@ export async function runUserModerationPlan(
   }
 }
 
-/** Start a catalog run, keeping the D1 call shape on both stores. */
-export async function beginCatalog(
-  database: Context["db"],
-  syncedAt: Date,
-  skipIfCurrent = false,
-): Promise<string> {
-  const id = await beginGameCatalog(database, syncedAt, skipIfCurrent);
-  noteCompatibilityRun(id, syncedAt);
-  return id;
-}
-
-/** Every staged catalog version, newest shape shared by both stores. */
-export function catalogVersions(database: Context["db"]) {
-  void database;
-  return Promise.resolve(compatibilityVersions());
-}
-
-/** One staged catalog version by id. */
-export function catalogVersion(database: Context["db"], id: string) {
-  void database;
-  return Promise.resolve(compatibilityVersions().filter((row) => row.id === id));
-}
-
-/** Every staged catalog row of one version. */
-export function catalogRows(database: Context["db"], id: string) {
-  void database;
-  return Promise.resolve(compatibilityRows(id));
-}
-
-/** The catalog state row(s). */
-export function catalogState(database: Context["db"]) {
-  return compatibilityState(database);
-}
-
 /** Let the running catalog lease lapse. */
 export async function expireCatalogLease(database: Context["db"]): Promise<void> {
   await database.execute(
     sql`update game_catalog_lease set lease_until = clock_timestamp() - interval '1 second' where id = 1`,
   );
-}
-
-/** Forget in-memory catalog compatibility runs between tests. */
-export function resetCatalogCompat(): void {
-  compatibilityRuns.clear();
 }
 
 /** Make the catalog publisher's final pointer write fail. */

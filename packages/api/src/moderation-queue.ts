@@ -32,9 +32,8 @@ import { z } from "zod";
 import { roleAtLeast } from "./roles.js";
 
 /**
- * The Postgres port of `../moderation-queue.ts`: the merged queue, the case
- * view and case resolution. The queue keeps D1's two bounded queries merged in
- * JS; the case view is the moderator projection (raw content, tombstones
+ * The merged queue, the case view and case resolution. The queue merges two
+ * bounded queries in JS; the case view is the moderator projection (raw content, tombstones
  * included).
  */
 
@@ -508,7 +507,15 @@ export async function getModerationCase(
         .innerJoin(user, eq(user.id, post.authorId))
         .where(eq(post.id, args.targetId))
         .limit(1);
-      if (!targetPost) throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
+      if (!targetPost) {
+        // No row, or an account tombstone (no author): the reports outlive the
+        // target and must stay readable and closable (docs/product.md,
+        // "Moderation records").
+        if (reports.length === 0) {
+          throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
+        }
+        return { kind: "unavailable" as const };
+      }
       const history = await caseEditHistory(db, args.targetId);
       const quoted = targetPost.quoted;
       const quotedHistory = quoted ? await caseEditHistory(db, quoted.id) : EMPTY_CASE_HISTORY;
@@ -530,7 +537,12 @@ export async function getModerationCase(
         .from(user)
         .where(eq(user.id, args.targetId))
         .limit(1);
-      if (!targetUser) throw new AppError("NOT_FOUND", { message: "This account doesn't exist." });
+      if (!targetUser) {
+        if (reports.length === 0) {
+          throw new AppError("NOT_FOUND", { message: "This account doesn't exist." });
+        }
+        return { kind: "unavailable" as const };
+      }
       return { kind: "user" as const, ...targetUser };
     }
   })();

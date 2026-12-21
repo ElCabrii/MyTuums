@@ -14,7 +14,7 @@ import { postAttachmentsSelection } from "./post-media.js";
 beforeEach(truncateAll);
 afterAll(truncateAll);
 
-describe("D1 post read contracts", () => {
+describe("post read contracts", () => {
   it("decodes nested previews and preserves private-parent and private-quote gates", async () => {
     const author = await createTestUser();
     const viewer = await createTestUser();

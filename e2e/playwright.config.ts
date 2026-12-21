@@ -60,7 +60,7 @@ export default defineConfig({
     // form in every spec is most of the suite's speed.
     { name: "setup", testMatch: /.*\.setup\.ts/ },
 
-    // Transport-level contract: health, CORS, 404s, the oRPC error envelope,
+    // Transport-level contract: health, CORS, 404s, the REST error envelope,
     // rate limiting. Hits the server directly — no browser, no auth state, so
     // it does not wait on `setup`.
     {
@@ -120,7 +120,7 @@ export default defineConfig({
       cwd: path.join(repoRoot, "apps", "web"),
       url: webUrl,
       env: {
-        RPC_TARGET: nodeServerUrl,
+        API_TARGET: nodeServerUrl,
       },
       reuseExistingServer: false,
       timeout: 120_000,

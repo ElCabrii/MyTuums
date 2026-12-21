@@ -1,7 +1,6 @@
 /**
  * Deterministic ids for comparison fixtures: the same name always maps to
- * the same UUID, so a tie broken by id has the same order in the captured D1
- * run and in the Postgres run that reads the capture. Only code-generated
+ * the same UUID, so a tie broken by id has the same order across runs. Only code-generated
  * values (a row the API inserts, `now()`) stay random and are normalized at
  * the comparison site.
  */

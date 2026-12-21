@@ -28,7 +28,7 @@ const translatedSummary = z
 const BATCH_SIZE = 25;
 
 /**
- * The pg port of `../game-translations.ts`. The provider call stays outside
+ * Game summary translation. The provider call stays outside
  * any transaction; the guarded insert re-checks the English source so a late
  * result cannot replace a newer translation.
  */

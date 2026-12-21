@@ -12,7 +12,7 @@ import { m } from "@/paraglide/messages.js";
  * A TanStack query rather than a plain atom so the settings page gets caching,
  * a loading state and one shared observer for free — the same reasons
  * `atoms/profile.ts` uses `atomWithQuery` — even though this reads from
- * BetterAuth's client instead of oRPC.
+ * BetterAuth's client instead of the REST API.
  *
  * The key carries no user id, and does not need to: `signOutAtom` clears the
  * whole QueryClient, so one person's passkeys can never be served to the next

@@ -27,7 +27,7 @@ import { userCardColumns } from "./users.js";
 import { bannedOf, blockedBetween, deactivated } from "./visibility.js";
 
 /**
- * The Postgres port of `../messages.ts`: send, the inbox, requests, the thread,
+ * Messages: send, the inbox, requests, the thread,
  * the badge, the participant actions and the read cursor.
  *
  * Every write locks in the design's order — users by ID, then the conversation,
@@ -203,7 +203,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
               select 1 from "user" where "user".id = ${senderId} and not ${bannedOf(user)}
             ) as sender_eligible,
             exists (select 1 from "user" where "user".id = ${recipientId}
-              and "user".deletion_requested_at is null) as recipient_exists,
+              and not ${deactivated}) as recipient_exists,
             ${blockedBetween(senderId, recipientId)} as blocked,
             (select id from conversation
               where user_a_id = ${userAId} and user_b_id = ${userBId}) as conversation_id`);
@@ -256,7 +256,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
           for no key update`);
         const videoRow = owned.rows[0];
         if (!videoRow) {
-          // After the procedure's courtesy read, D1's batch latch yields no
+          // After the service's courtesy read, the transaction's latch yields no
           // message row and the send reads as a missing recipient. A direct
           // caller that never checked gets the honest refusal.
           if (args.videoPrechecked) {

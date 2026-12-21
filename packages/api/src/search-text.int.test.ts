@@ -6,7 +6,7 @@ import { containsText, matchesUsernamePrefix } from "./search-text.js";
 import { SEARCH_TEXT_CASES } from "./search-text.cases.js";
 
 it.each(SEARCH_TEXT_CASES)(
-  "D1 text %j with literal query %j matches %s",
+  "text %j with literal query %j matches %s",
   async (text, query, expected) => {
     const rows = await selectRows<{ matches: number }>(
       db,

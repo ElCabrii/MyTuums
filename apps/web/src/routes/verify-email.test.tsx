@@ -29,6 +29,11 @@ describe("VerifyEmailPage", () => {
     // A reload drops `verifyEmailAtom`, and a username sign-in never set it —
     // there is no address to resend to, so the button must not be offered.
     expect(screen.queryByRole("button", { name: m.auth_verify_resend() })).not.toBeInTheDocument();
+    // Going back to sign-in navigates: a link, not a button.
+    expect(screen.getByRole("link", { name: m.auth_verify_back_to_login() })).toHaveAttribute(
+      "href",
+      "/login",
+    );
   });
 
   it("offers a resend for the pending address and reports it generically", async () => {

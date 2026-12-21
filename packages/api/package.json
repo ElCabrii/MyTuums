@@ -36,10 +36,6 @@
       "types": "./src/games-fixture.ts",
       "default": "./src/games-fixture.ts"
     },
-    "./games-sync": {
-      "types": "./src/games-sync.ts",
-      "default": "./src/games-sync.ts"
-    },
     "./games-sync-queue": {
       "types": "./src/games-sync-queue.ts",
       "default": "./src/games-sync-queue.ts"
@@ -99,10 +95,6 @@
     "./roles": {
       "types": "./src/roles.ts",
       "default": "./src/roles.ts"
-    },
-    "./sql": {
-      "types": "./src/sql.ts",
-      "default": "./src/sql.ts"
     }
   },
   "scripts": {
@@ -135,6 +127,7 @@
     "@my-tuums/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
+    "better-auth": "catalog:",
     "tsx": "4.23.15",
     "vitest": "^5.1.2"
   }

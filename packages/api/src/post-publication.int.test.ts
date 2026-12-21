@@ -21,7 +21,7 @@ import { postAttachmentRows, preparePostAttachments, writePostAttachments } from
 beforeEach(truncateAll);
 afterAll(truncateAll);
 
-describe("D1 post publication", () => {
+describe("post publication", () => {
   it("commits a reply and its notice together and suppresses self-notices", async () => {
     const author = await createTestUser();
     const recipient = await createTestUser();

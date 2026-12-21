@@ -161,21 +161,6 @@ export function dateOfBirthToIso(dateOfBirth: string): string {
   return `${dateOfBirth}T00:00:00.000Z`;
 }
 
-/**
- * The input format, read back through UTC date parts so no timezone can shift
- * the stored day. Accepts what the session store hands out (a Date) or a raw
- * ISO string; anything unparseable yields "".
- */
-export function dateOfBirthInputValue(value: Date | string | null | undefined): string {
-  if (!value) return "";
-  const parsed = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "";
-  const y = parsed.getUTCFullYear();
-  const m = String(parsed.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(parsed.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
 /** The login form's two fields. */
 export type LoginFields = {
   identifier: string;

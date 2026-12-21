@@ -70,7 +70,7 @@ void test("handle normalisation: one trigger lowercases both handle columns on i
     "newhandle",
   );
 
-  // A null username is left alone, exactly as the D1 WHEN clause did.
+  // A null username is left alone.
   const anonymous = await insertUser(pool, { username: null });
   assert.deepEqual(
     await one<{ username: string | null; display_username: string | null }>(

@@ -44,11 +44,11 @@ import type {
   appealOpenInput,
   appealPreviewInput,
   appealReviewInput,
+  caseOutcome,
   caseTargetInput,
   linkCardPurgeInput,
-  queueInput,
+  noteInput,
   reportInput,
-  resolveInput,
   suspensionInput,
 } from "../moderation-inputs.js";
 import {
@@ -90,6 +90,10 @@ import { requireVideoUploads, videoAction } from "../videos.js";
 
 type PostListInput = Parameters<typeof listPosts>[1];
 type Page = { cursor?: string | undefined; limit?: number | undefined };
+type ResolveInput = z.input<typeof caseTargetInput> & {
+  outcome: z.input<typeof caseOutcome>;
+  note?: z.input<typeof noteInput>;
+};
 
 /** The signed-in caller, as `protectedProcedure` handed it to a handler. */
 function caller(context: Context): SessionUser {
@@ -295,13 +299,13 @@ export const api = {
     team: (context: Context) => listModerationTeam(context.db, caller(context).id),
     searchUsers: (context: Context, input: { q: string }) =>
       searchModerationUsers(context.db, input.q, caller(context).id),
-    auditLog: (context: Context, input: z.input<typeof queueInput> = {}) =>
+    auditLog: (context: Context, input: Page = {}) =>
       listAuditLog(context.db, {
         limit: MODERATION_PAGE_SIZE,
         ...input,
         viewerId: caller(context).id,
       }),
-    queue: (context: Context, input: z.input<typeof queueInput> = {}) =>
+    queue: (context: Context, input: Page = {}) =>
       listModerationQueue(context.db, {
         viewerId: caller(context).id,
         cursor: input.cursor,
@@ -309,7 +313,7 @@ export const api = {
       }),
     case: (context: Context, input: z.input<typeof caseTargetInput>) =>
       getModerationCase(context.db, input, caller(context).id),
-    resolve: (context: Context, input: z.input<typeof resolveInput>) =>
+    resolve: (context: Context, input: ResolveInput) =>
       resolveModerationCase(member(context), {
         ...input,
         actorId: caller(context).id,

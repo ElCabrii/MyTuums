@@ -1,3 +1,4 @@
+import { NonRetryableError } from "cloudflare:workflows";
 import {
   WorkflowEntrypoint,
   type WorkflowEvent,
@@ -35,6 +36,7 @@ import {
   cleanupMediaIntents,
   cleanupGameCatalogLease,
   readMediaReferences,
+  MediaReconcileRefusedError,
   reconcileMedia,
   syncGamesCatalog,
   translateGameSummaries,
@@ -51,12 +53,11 @@ import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { translateGameSummary } from "./translate-summary.js";
 
 /**
- * The Postgres twin of `./index.ts`, written beside it. Every scheduled job
- * runs there too: moderation email cleanup and delivery, notification
+ * Every scheduled job runs here: moderation email cleanup and delivery, notification
  * retention, push delivery, media/Stream cleanup, the daily inventory,
  * games sync and translation. Link-card images have no separate cron; their
  * replaced objects are `link:` media intents and are cleaned by `clean-media`
- * and the daily inventory, exactly as on D1.
+ * and the daily inventory.
  *
  * A `pg.Client` lives for one step and is closed before the step returns, so
  * a Workflow replay never reuses a stale session.
@@ -124,41 +125,48 @@ export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
       throw new Error("Invalid video identifier.");
     try {
       for (let poll = 0; poll < 90; poll += 1) {
-        const result = await step.do(
-          `process-${poll}`,
-          {
-            retries: { limit: 3, delay: "5 seconds", backoff: "exponential" },
-            timeout: "2 minutes",
-          },
-          async () => {
-            try {
-              const stream = streamService(this.env);
-              return await withDb(this.env, (db) =>
-                advanceStreamVideo(
-                  db,
-                  {
-                    status: (videoId, uid) => stream.status(videoId, uid),
-                    uploadCaptions: (videoId, uid, language, text) =>
-                      stream.uploadCaptions(
-                        videoId,
-                        uid,
-                        language,
-                        new ReadableStream<Uint8Array>({
-                          start(controller) {
-                            controller.enqueue(new TextEncoder().encode(text));
-                            controller.close();
-                          },
-                        }),
-                      ),
-                  },
-                  id,
-                ),
-              );
-            } catch {
-              throw new Error("Video processing step is temporarily unavailable.");
-            }
-          },
-        );
+        // A poll whose retries are all spent costs this poll, not the video: the
+        // 90-poll budget and the database deadline still bound the processing.
+        const result = await step
+          .do(
+            `process-${poll}`,
+            {
+              retries: { limit: 3, delay: "5 seconds", backoff: "exponential" },
+              timeout: "2 minutes",
+            },
+            async () => {
+              try {
+                const stream = streamService(this.env);
+                return await withDb(this.env, (db) =>
+                  advanceStreamVideo(
+                    db,
+                    {
+                      status: (videoId, uid) => stream.status(videoId, uid),
+                      uploadCaptions: (videoId, uid, language, text) =>
+                        stream.uploadCaptions(
+                          videoId,
+                          uid,
+                          language,
+                          new ReadableStream<Uint8Array>({
+                            start(controller) {
+                              controller.enqueue(new TextEncoder().encode(text));
+                              controller.close();
+                            },
+                          }),
+                        ),
+                    },
+                    id,
+                  ),
+                );
+              } catch {
+                throw new Error("Video processing step is temporarily unavailable.");
+              }
+            },
+          )
+          .catch(() => {
+            console.error({ event: "video_poll_failed", poll });
+            return "waiting" as const;
+          });
         if (result === "done") return { videoId: id };
         await step.sleep(`wait-${poll}`, "20 seconds");
       }
@@ -254,6 +262,13 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   }
 }
 
+// A refusal repeats on retry, so it ends the run failed at once (never forced here).
+function inventoryFailure(refused: boolean): Error {
+  return refused
+    ? new NonRetryableError("Media cleanup refused: too many objects look unreferenced.")
+    : new Error("Media inventory recovery is temporarily unavailable.");
+}
+
 type Duty = () => Promise<Rpc.Serializable<unknown>>;
 
 export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
@@ -273,8 +288,8 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               readReferences: () => readMediaReferences(db),
             }),
           );
-        } catch {
-          throw new Error("Media inventory recovery is temporarily unavailable.");
+        } catch (error) {
+          throw inventoryFailure(error instanceof MediaReconcileRefusedError);
         }
       });
     } else if (prune) {
@@ -329,7 +344,13 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
       });
       await duty("purge-deleted-accounts", { timeout: "2 minutes" }, async () => {
         try {
-          return await withDb(this.env, (db) => purgeDeletedAccounts(db));
+          const result = await withDb(this.env, (db) => purgeDeletedAccounts(db));
+          if (result.failed > 0) {
+            // Counts only: which accounts failed is read from the database.
+            console.error({ event: "account_purge_failed", failed: result.failed });
+            failedDuties.push("purge-deleted-accounts");
+          }
+          return result;
         } catch {
           throw new Error("Account purge is temporarily unavailable.");
         }

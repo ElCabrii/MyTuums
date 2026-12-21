@@ -1,4 +1,5 @@
-import { useAtomValue, useSetAtom } from "jotai";
+import { useEffect } from "react";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { Loader2, MonitorSmartphone, TriangleAlert } from "lucide-react";
 import { parseNativeAuthorization, type NativeAuthorizationInput } from "@my-tuums/auth/native";
 import {
@@ -31,12 +32,18 @@ export function nativePlatformLabel(platform: string | null | undefined): string
  */
 export function NativeAuthorizePage({ search }: { search: NativeAuthorizationInput }) {
   const parsed = parseNativeAuthorization(search);
-  const state = useAtomValue(nativeAuthorizeStateAtom);
+  const [state, setState] = useAtom(nativeAuthorizeStateAtom);
   const handle = useAtomValue(viewerHandleAtom);
   const allow = useSetAtom(allowNativeAuthorizeAtom);
   const deny = useSetAtom(denyNativeAuthorizeAtom);
   const loginIsStale = useAtomValue(loginIsStaleAtom);
   const signInAgain = useSignInAgain();
+
+  // The atom outlives this page, so a refusal from before an in-app sign-in
+  // would otherwise keep "Sign in again" on screen after signing in again.
+  useEffect(() => {
+    setState({ status: "idle" });
+  }, [setState]);
 
   if (!parsed.ok) {
     return (

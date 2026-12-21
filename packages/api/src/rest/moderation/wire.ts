@@ -191,6 +191,8 @@ function wireCaseTarget(target: CaseTarget) {
         banExpires: isoOrNull(target.banExpires),
         banReason: target.banReason,
       };
+    case "unavailable":
+      return { kind: target.kind };
   }
 }
 

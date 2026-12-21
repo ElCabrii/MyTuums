@@ -31,7 +31,7 @@ import {
   verificationEmail,
 } from "./email.js";
 import { fr } from "./i18n.js";
-import { createSocialProviders } from "./social.js";
+import { createSocialProviders, refuseUnverifiedProviderSignUp } from "./social.js";
 
 /**
  * Every rule that must hold before a user row is written, in one hook because
@@ -146,7 +146,7 @@ export function configureAuth({
     throw new Error("Rate limiting needs the shared rate-limit storage");
   }
   const passkeyRpId = new URL(webOrigin).hostname;
-  const { socialProviders, trustedProviders } = createSocialProviders(providers);
+  const { socialProviders } = createSocialProviders(providers);
   return betterAuth({
     baseURL: webOrigin,
     secret,
@@ -263,12 +263,23 @@ export function configureAuth({
     account: {
       accountLinking: {
         enabled: true,
-        // See ./social.ts — this list is the security control, not a convenience.
-        trustedProviders,
+        // No provider is trusted, deliberately and explicitly. A trusted provider
+        // makes Better Auth skip the provider's own "email verified" flag when a
+        // sign-in's address matches an existing account, so a profile with an
+        // unverified address could be attached to someone else's account. With
+        // an empty list that flag is always read: a matching-email sign-in links
+        // (silently, to a verified local account) only when the provider reports
+        // the address verified, and is refused as "account not linked" otherwise.
+        // A trusted provider also lets Settings link an unverified address.
+        trustedProviders: [],
       },
     },
 
     user: {
+      // Refuses a first Google/Discord/Twitch sign-up whose email the provider
+      // reports unverified, before any row exists (see ./social.ts).
+      validateUserInfo: refuseUnverifiedProviderSignUp,
+
       // Every one of these is `required: false`, and that is load-bearing rather
       // than a courtesy: Better Auth throws MISSING_FIELD at parse time for any
       // required field absent from the body, and OAuth sign-ups arrive with none
@@ -333,7 +344,7 @@ export function configureAuth({
       },
     },
 
-    // One global guard, shared by the D1 and Postgres instances: after the
+    // One global guard: after the
     // body is parsed, before any endpoint handler (and any database work).
     // See ./nul.ts for why this cannot live in databaseHooks.
     hooks: {

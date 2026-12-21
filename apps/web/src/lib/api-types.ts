@@ -59,8 +59,6 @@ export type UserListPage = FollowListPage;
 export type UserSummary = FollowListUser;
 /** A user profile as served by `GET /api/v1/users/{username}`. */
 export type Profile = ProfileData;
-/** One account in the viewer's inbound follow-request inbox. */
-export type FollowRequest = FollowRequestItem;
 
 /**
  * The `search.typeahead` payload, now REST (`GET /api/v1/search/typeahead`)

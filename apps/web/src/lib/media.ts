@@ -9,6 +9,8 @@ import {
   type ImageKind,
 } from "@my-tuums/api/constants";
 import { imageDimensions } from "@my-tuums/api/dimensions";
+import { acceptPostImage } from "@my-tuums/api/post-image";
+import type { ComposerAttachment } from "@/atoms/composer";
 import { calculateDisplayLayout, ImageError, type Crop } from "@/lib/media-layout";
 import { createAnimatedGifVariant } from "@/lib/gif-variant-client";
 
@@ -226,7 +228,7 @@ export async function createDisplayVariantImpl(
       // 3840x1280 PNG can exceed the display byte cap even though its dimensions
       // are valid, so retry at half resolution. This preserves a 1920px-wide
       // sample on the first retry and guarantees progress for unusually large
-      // fallbacks without raising the RPC/storage budget.
+      // fallbacks without raising the upload/storage budget.
       if (blob.type !== "image/png" || (canvas.width === 1 && canvas.height === 1)) {
         throw new ImageError("size");
       }
@@ -390,6 +392,86 @@ export function installTestPostAttachment<Processor>(processor: Processor): void
   // SAFETY: test processors implement the (file) => Promise<File> contract
   // and resolve the upload object the composer forwards to the transport.
   createPostAttachment = processor as typeof createPostAttachment;
+}
+
+/** Reads selected bytes through the browser's FileReader contract (jsdom included). */
+function readFileBytes(file: File): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) resolve(new Uint8Array(reader.result));
+      else reject(new Error("Unable to read the selected image."));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("Unable to read the selected image."));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+/**
+ * Stages picked images behind the ones already staged, shared by the post and
+ * message composers. Returns the new list and the first problem met: "invalid"
+ * for a file refused (the first one is kept, staging continues after it) or
+ * "limit" for a count or total-size stop (it overrides "invalid" and ends the
+ * batch, keeping the files staged so far).
+ */
+export async function stageImages(
+  files: File[],
+  staged: ComposerAttachment[],
+  limits: { maxBytes: number; maxCount: number; maxTotalBytes: number },
+): Promise<{ next: ComposerAttachment[]; error: "invalid" | "limit" | null }> {
+  const next = [...staged];
+  let totalBytes = next.reduce((sum, attachment) => sum + attachment.file.size, 0);
+  let error: "invalid" | "limit" | null = null;
+
+  for (const file of files) {
+    if (file.size <= 0 || file.size > limits.maxBytes) {
+      error ??= "invalid";
+      continue;
+    }
+
+    if (next.length >= limits.maxCount) {
+      error = "limit";
+      break;
+    }
+
+    let accepted: boolean;
+    try {
+      accepted = acceptPostImage(await readFileBytes(file), file.type).ok;
+    } catch {
+      accepted = false;
+    }
+    if (!accepted) {
+      error ??= "invalid";
+      continue;
+    }
+
+    // What joins the draft is the re-encoded object, never the picked bytes:
+    // processing strips EXIF/GPS metadata by construction and bounds what an
+    // upload can weigh. A processing failure is the same refusal as a
+    // byte-level one — the file simply never joins.
+    let processed: File;
+    try {
+      processed = await createPostAttachment(file);
+    } catch {
+      error ??= "invalid";
+      continue;
+    }
+
+    // The batch budget counts what will actually be uploaded, so the cap is
+    // measured against the processed objects, never the picked originals: a
+    // re-encode can outweigh its source (a PNG fallback on a browser without
+    // WebP encode), and the per-file cap above only bounds the source. This
+    // keeps a staged batch inside the server's own total.
+    if (totalBytes + processed.size > limits.maxTotalBytes) {
+      error = "limit";
+      break;
+    }
+
+    next.push({ id: crypto.randomUUID(), file: processed });
+    totalBytes += processed.size;
+  }
+
+  return { next, error };
 }
 
 async function decode(file: File): Promise<ImageBitmap> {

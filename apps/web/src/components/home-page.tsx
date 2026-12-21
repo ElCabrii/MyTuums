@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Compass } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { PostComposer } from "@/components/post-composer";
 import { FeedSkeleton } from "@/components/post-feed";
 import { RankedFeed } from "@/components/ranked-feed";
@@ -69,14 +70,10 @@ export function HomePage() {
             coldStartPrompt={scope !== "following"}
             emptyAction={
               scope === "following" ? (
-                <Button
-                  size="sm"
-                  nativeButton={false}
-                  render={<Link to="/discover" className="gap-1.5" />}
-                >
+                <Link to="/discover" className={cn(buttonVariants({ size: "sm" }), "gap-1.5")}>
                   <Compass className="h-4 w-4" />
                   <span>{m.feed_find_people()}</span>
-                </Button>
+                </Link>
               ) : undefined
             }
           />

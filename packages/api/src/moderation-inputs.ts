@@ -7,9 +7,6 @@ import {
   APPEAL_REASON_MIN_LENGTH,
   LINK_CARD_URL_MAX_LENGTH,
   MODERATION_NOTE_MAX_LENGTH,
-  MODERATION_PAGE_SIZE,
-  MODERATION_PAGE_SIZE_MAX,
-  CURSOR_MAX_ENCODED_LENGTH,
   POST_REPORT_REASONS,
   SEARCH_QUERY_MAX_LENGTH,
   SUSPENSION_MAX_SECONDS,
@@ -31,12 +28,6 @@ import {
 
 /** A moderator's stated reason or note on an action. */
 export const noteInput = textInput(z.string().trim().max(MODERATION_NOTE_MAX_LENGTH)).optional();
-
-/** The cursor + limit pair every paginated moderation list takes. */
-export const queueInput = z.object({
-  cursor: z.string().min(1).max(CURSOR_MAX_ENCODED_LENGTH).optional(),
-  limit: z.number().int().min(1).max(MODERATION_PAGE_SIZE_MAX).default(MODERATION_PAGE_SIZE),
-});
 
 /** A user id as the moderation calls take it: any non-empty id. */
 export const userIdInput = z.string().min(1);
@@ -82,27 +73,6 @@ export const caseTargetInput = z.discriminatedUnion("targetType", [
 ]);
 
 export const caseOutcome = z.enum(["actioned", "dismissed"]);
-
-export const resolveInput = z.discriminatedUnion("targetType", [
-  z.object({
-    targetType: z.literal("post"),
-    targetId: z.uuid(),
-    outcome: caseOutcome,
-    note: noteInput,
-  }),
-  z.object({
-    targetType: z.literal("user"),
-    targetId: userIdInput,
-    outcome: caseOutcome,
-    note: noteInput,
-  }),
-  z.object({
-    targetType: z.literal("message"),
-    targetId: z.uuid(),
-    outcome: caseOutcome,
-    note: noteInput,
-  }),
-]);
 
 const appealToken = z.string().min(1).max(APPEAL_TOKEN_MAX_LENGTH);
 

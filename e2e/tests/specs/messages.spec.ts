@@ -16,7 +16,7 @@ import { E2E_SERVER_ORIGIN, E2E_WEB_ORIGIN } from "../../constants";
 
 /** The header mail action's current unread count, 0 when it carries no badge. */
 async function unreadOnMail(page: Page): Promise<number> {
-  const mail = page.getByRole("button", { name: /^Messages/ });
+  const mail = page.getByRole("link", { name: /^Messages/ });
   const label = (await mail.getAttribute("aria-label")) ?? "";
   const match = label.match(/(\d+)/);
   return match ? Number(match[1]) : 0;
@@ -143,7 +143,7 @@ test.describe("messages", () => {
     // The accepted conversation is in her inbox; opening it shows the
     // message, and her reply is the live-delivery half.
     await page.goto("/messages");
-    const thread = page.getByRole("button", { name: new RegExp(BOB.name) }).first();
+    const thread = page.getByRole("link", { name: new RegExp(BOB.name) }).first();
     await expect(thread).toBeVisible();
     await thread.click();
     await expect(page.locator("section").getByText(firstMessage)).toBeVisible();
@@ -197,7 +197,7 @@ test.describe("messages: multi-session", () => {
       // Both alice sessions open the thread from the inbox.
       const openThread = async (target: Page) => {
         await target.goto("/messages");
-        const row = target.getByRole("button", { name: new RegExp(BOB.name) }).first();
+        const row = target.getByRole("link", { name: new RegExp(BOB.name) }).first();
         await expect(row).toBeVisible();
         await row.click();
         await expect(target.locator("section").getByText(opener)).toBeVisible();

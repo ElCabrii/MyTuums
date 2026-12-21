@@ -4,7 +4,7 @@ import { withRequestDatabase } from "@my-tuums/db/request-database";
 
 /**
  * The provider protocol fixture behind an actual workerd service binding: a
- * native Stream video handle with captions uploaded through RPC, Email
+ * native Stream video handle with captions uploaded through a binding call, Email
  * delivery and the translation model. Caption and mail rows land in the same
  * Postgres test database the Workflows use, so the suite reads them with plain
  * SQL like any other table. Never deployed; no external network is used.
@@ -40,6 +40,14 @@ class Video extends RpcTarget {
     super();
   }
   async details() {
+    // A test can make the next `remaining` status calls for this video fail.
+    const outage = await withRequestDatabase(this.env.DATABASE_URL, (request) =>
+      request.db.execute(
+        sql`update test_stream_outage set remaining = remaining - 1
+            where uid = ${this.uid} and remaining > 0 returning uid`,
+      ),
+    );
+    if (outage.rows.length > 0) throw new Error("Synthetic Stream outage");
     // The creator comes from the video row, as the ownership check expects.
     const row = await withRequestDatabase(this.env.DATABASE_URL, (request) =>
       request.db.execute(

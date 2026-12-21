@@ -4,8 +4,8 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient } from "@tanstack/react-query";
 import { installTestRestFetch } from "@/api/rest-client";
 
-// The typeahead now calls the generated REST operation (plan 005 step 3), so
-// the transport seam records requests instead of an oRPC fake procedure.
+// The typeahead calls the generated REST operation, so the transport seam
+// records requests.
 const typeaheadRequests: string[] = [];
 installTestRestFetch((url: string) => {
   typeaheadRequests.push(url);

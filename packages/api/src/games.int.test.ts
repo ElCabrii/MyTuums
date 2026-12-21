@@ -1,6 +1,12 @@
 import { closeDb, db } from "./testing/runtime.js";
 
+import { eq } from "drizzle-orm";
+import { createPgDatabase } from "@my-tuums/db";
+import { gameSummaryTranslation } from "@my-tuums/db/schema";
+import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { countingPg } from "./testing/counting.js";
+import { translateGameSummaries } from "./game-translations.js";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
 import { getGameBySlug, listGames, setGameFavorite } from "./games.js";
 import { createTestUser, truncateAll } from "./testing/harness.js";
@@ -284,8 +290,121 @@ describe("the game list", () => {
     });
     expect(byKey.items.map((item) => item.slug)).toEqual(["unrelated"]);
 
+    // The query is folded: case does not matter.
+    const folded = await listGames(db, { sort: "popularity", q: "WORLD", limit: 20 });
+    expect(folded.items.map((item) => item.slug)).toEqual(["unrelated", "world-at-war"]);
+
     // A query over a different sort keeps that sort's order.
     const sorted = await listGames(db, { sort: "name", q: "world", limit: 20 });
     expect(sorted.items.map((item) => item.slug)).toEqual(["unrelated", "world-at-war"]);
+  });
+});
+
+describe("text hygiene on the way in and out", () => {
+  it("cleans NUL from names and summaries on the way in", async () => {
+    await upsertGames(
+      db,
+      [
+        seedRow({
+          igdbId: 61,
+          slug: "clean-me",
+          name: "Clean\u0000Name",
+          summary: "Sum\u0000mary",
+        }),
+      ],
+      now,
+    );
+
+    const cleaned = await getGameBySlug(db, { slug: "clean-me", locale: "en", viewerId: null });
+    expect(cleaned?.name).toBe("CleanName");
+    expect(cleaned?.summary).toBe("Summary");
+  });
+
+  it("answers NOT_FOUND for a slug carrying a NUL instead of a 500", async () => {
+    expect(
+      await getGameBySlug(db, { slug: "clean\u0000me", locale: "en", viewerId: null }),
+    ).toBeNull();
+
+    await expect(setGameFavorite(db, "clean\u0000me", "some-user", true)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("writes a translation with NUL cleaned and the exact source", async () => {
+    await upsertGames(
+      db,
+      [
+        seedRow({
+          igdbId: 62,
+          slug: "to-translate",
+          name: "To Translate",
+          summary: "English only",
+        }),
+      ],
+      now,
+    );
+
+    // Everything up to the previous test's game (id 61) is already behind the cursor.
+    const result = await translateGameSummaries({
+      db,
+      afterGameId: 61,
+      translate: (text) => Promise.resolve(`FR ${text}\u0000`),
+    });
+    expect(result.translated).toBe(1);
+
+    const saved = await db
+      .select()
+      .from(gameSummaryTranslation)
+      .where(eq(gameSummaryTranslation.gameId, 62));
+    expect(saved[0]).toMatchObject({
+      sourceSummary: "English only",
+      summary: "FR English only",
+      locale: "fr",
+    });
+  });
+});
+
+describe("favourite round trips", () => {
+  let pg: PgTestDatabase;
+
+  beforeAll(async () => {
+    // Its own database: the counter wraps a dedicated connection.
+    pg = await createPgTestDatabase();
+    await upsertGames(
+      createPgDatabase(pg.pool),
+      [seedRow({ igdbId: 1, slug: "clean-me", name: "Clean Me" })],
+      now,
+    );
+  });
+  afterAll(async () => {
+    await pg.drop();
+  });
+
+  it("uses two trips per favourite and reports one after a double click", async () => {
+    await pg.pool.query(
+      `insert into "user" (id, name, email, email_verified) values ('trip-user', 'T', 'trip@example.test', true)`,
+    );
+    const first = await countingPg(pg);
+    const second = await countingPg(pg);
+    try {
+      await setGameFavorite(first.db, "clean-me", "trip-user", true);
+      expect(first.take()).toBe(2);
+
+      const results = await Promise.all([
+        setGameFavorite(first.db, "clean-me", "trip-user", true),
+        setGameFavorite(second.db, "clean-me", "trip-user", true),
+      ]);
+      expect(results.map((result) => result.favoriteCount)).toEqual([1, 1]);
+      expect(first.take()).toBe(2);
+      expect(second.take()).toBe(2);
+
+      const count = await pg.pool.query<{ favorite_count: number }>(
+        "select favorite_count from game where slug = 'clean-me'",
+      );
+      expect(count.rows[0].favorite_count).toBe(1);
+    } finally {
+      first.close();
+      second.close();
+    }
   });
 });

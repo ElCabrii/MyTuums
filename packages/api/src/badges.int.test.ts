@@ -29,7 +29,7 @@ import { followUser } from "./follow-lifecycle.js";
  * per family, raised to the next tier by the crossing that earns it), and
  * `user.byUsername` (display set + the suspended stub's redaction). The
  * catalog itself — ids, thresholds, tier selection, canonical order — is
- * unit-pinned in badges.test.ts; these tests pin the database behavior
+ * unit-pinned in badges-catalog.test.ts; these tests pin the database behavior
  * around it.
  *
  * Every fixture that needs more than a couple of accounts is bulk-inserted as
@@ -352,6 +352,26 @@ describe("founder badge grant (issue #308)", () => {
       viewerId: viewer.id,
     });
 
+    expect(profile.suspended).toBe(true);
+    expect(profile.badges).toEqual([]);
+  });
+});
+
+describe("the suspended stub's badges", () => {
+  it("redacts every badge, not only the founder one, on the suspended stub", async () => {
+    const username = `suspended${randomUUID().slice(0, 8)}`;
+    const subject = await seedSubjectUser(username);
+    await db.insert(userBadge).values([
+      { userId: subject, badge: "founder" },
+      { userId: subject, badge: "popular" },
+    ]);
+    await setUserBan(subject, { reason: "test", expiresAt: null });
+    const viewer = await createTestUser();
+
+    const profile = await getProfileByUsername(viewer.context.db, {
+      username,
+      viewerId: viewer.id,
+    });
     expect(profile.suspended).toBe(true);
     expect(profile.badges).toEqual([]);
   });

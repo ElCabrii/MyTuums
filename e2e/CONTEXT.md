@@ -82,7 +82,7 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   `support/fixtures.ts`); the real limiter still runs inside a test.
   Global setup resets once; each spec seeds unique content and owns its cleanup.
 - Use real HTTP signup when password acceptance matters. `setUserRole` is a
-  fixture-only direct update; production role changes remain audited RPC calls.
+  fixture-only direct update; production role changes remain audited API calls.
 - Seed posts in batches of twenty. Raw times are `Date` objects
   (`timestamptz(3)`), including notification backdating.
 - Locators use roles, labels and structure; no `data-testid` attributes.
@@ -108,7 +108,7 @@ The build generates frontend route and locale artifacts.
 - `pnpm --filter @my-tuums/e2e exec playwright test --project api`: HTTP contracts.
 - `pnpm --filter @my-tuums/e2e e2e`: all browser projects and setup.
 - `pnpm --filter @my-tuums/e2e lint` / `typecheck`: harness checks.
-- The native application, auth/Access, RPC/media and jobs suites remain separate
+- The native application, auth/Access, REST/media and jobs suites remain separate
   evidence for the deployed Worker artifact and real Workflows execution.
 
 Generated `.auth`, `test-results`, `playwright-report` and `.wrangler` data are

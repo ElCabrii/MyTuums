@@ -4,7 +4,11 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import { QueryClient } from "@tanstack/react-query";
 import { installTestRestFetch } from "@/api/rest-client";
 import type { GamePageData } from "@/lib/api-types";
-import { gameQueryOptions } from "@/lib/query-definitions";
+import {
+  gameFavoritesQueryOptions,
+  gameListQueryOptions,
+  gameQueryOptions,
+} from "@/lib/query-definitions";
 import { clearGameFamilies, toggleFavoriteAtomFamily } from "@/atoms/games";
 
 /**
@@ -115,6 +119,24 @@ describe("toggleFavoriteAtomFamily", () => {
       expect(requests).toContainEqual(expect.objectContaining({ method: "DELETE" }));
     });
     expect(readCachedGame(queryClient, "hades")?.viewerHasFavoritedGame).toBe(false);
+  });
+
+  it("marks every cached favorites rail and games listing stale once a favorite lands", async () => {
+    const { store, queryClient } = freshStoreWithGame(makeGame({ slug: "hades" }));
+    const railKey = gameFavoritesQueryOptions("alice").queryKey;
+    const listKey = gameListQueryOptions({ sort: "favorites" }).queryKey;
+    const unrelatedKey = gameQueryOptions("celeste").queryKey;
+    queryClient.setQueryData(railKey, { pages: [], pageParams: [] });
+    queryClient.setQueryData(listKey, { pages: [], pageParams: [] });
+    queryClient.setQueryData(unrelatedKey, makeGame({ slug: "celeste" }));
+    putAnswer = () =>
+      Promise.resolve({ slug: "hades", favoriteCount: 5, viewerHasFavoritedGame: true });
+
+    store.set(toggleFavoriteAtomFamily("hades"));
+
+    await vi.waitFor(() => expect(queryClient.getQueryState(railKey)?.isInvalidated).toBe(true));
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(unrelatedKey)?.isInvalidated).toBe(false);
   });
 
   it("clearGameFamilies drops every family it owns", () => {

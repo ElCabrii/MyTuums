@@ -1,7 +1,7 @@
 import { describe, expect, it, afterEach, vi } from "vitest";
 import {
-  RPC_MAX_BODY_BYTES,
-  RPC_SMALL_BODY_BYTES,
+  LARGE_BODY_MAX_BYTES,
+  SMALL_BODY_MAX_BYTES,
   SIGNED_OUT_PATHS,
 } from "@my-tuums/api/constants";
 import {
@@ -99,7 +99,7 @@ it("routes an old native client to auth, media, and health without the REST gate
           headers: {
             ...headers,
             "content-type": "multipart/form-data; boundary=x",
-            "content-length": String(RPC_SMALL_BODY_BYTES + 1),
+            "content-length": String(SMALL_BODY_MAX_BYTES + 1),
           },
         }),
       )
@@ -192,7 +192,7 @@ it("caps declared and actual REST bytes, including a falsely small Content-Lengt
         request("/api/v1/posts", {
           method: "POST",
           body: "x",
-          headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
+          headers: { "content-length": String(SMALL_BODY_MAX_BYTES + 1) },
         }),
       )
     ).status,
@@ -202,7 +202,7 @@ it("caps declared and actual REST bytes, including a falsely small Content-Lengt
       await handle(
         request("/api/v1/posts", {
           method: "POST",
-          body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+          body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
           headers: { "content-length": "1" },
         }),
       )
@@ -278,7 +278,7 @@ it("bounds simultaneous large uploads while allowing small REST requests and rel
   });
   const handle = await fixture({
     async handleRest(request) {
-      if ((await request.text()).length > RPC_SMALL_BODY_BYTES) {
+      if ((await request.text()).length > SMALL_BODY_MAX_BYTES) {
         notifyStarted();
         await finish;
         throw new Error("synthetic upload failure");
@@ -289,10 +289,10 @@ it("bounds simultaneous large uploads while allowing small REST requests and rel
   const upload = () =>
     request("/api/v1/me/images/avatar", {
       method: "PUT",
-      body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+      body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
       headers: {
         cookie: "__Secure-better-auth.session_token=valid",
-        "content-length": String(RPC_SMALL_BODY_BYTES + 1),
+        "content-length": String(SMALL_BODY_MAX_BYTES + 1),
       },
     });
   const pending = handle(upload());
@@ -306,7 +306,7 @@ it("bounds simultaneous large uploads while allowing small REST requests and rel
 
 const largeUploadHeaders = {
   cookie: "__Secure-better-auth.session_token=valid",
-  "content-length": String(RPC_SMALL_BODY_BYTES + 1),
+  "content-length": String(SMALL_BODY_MAX_BYTES + 1),
 };
 
 function uploadWithBody(
@@ -341,7 +341,7 @@ it("times out a stalled upload, answers 408 and frees the large-upload slot", as
       await handle(
         request("/api/v1/me/images/avatar", {
           method: "PUT",
-          body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+          body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
           headers: largeUploadHeaders,
         }),
       )
@@ -366,7 +366,7 @@ it("accepts a slow upload that finishes just under the limit", async () => {
   );
 
   await vi.advanceTimersByTimeAsync(WORKER_BODY_READ_TIMEOUT_MS - 1_000);
-  push(new Uint8Array(RPC_SMALL_BODY_BYTES + 1));
+  push(new Uint8Array(SMALL_BODY_MAX_BYTES + 1));
   close();
 
   expect((await uploading).status).toBe(200);
@@ -405,7 +405,7 @@ it("frees the slot even when cancelling the timed-out body never settles", async
       await handle(
         request("/api/v1/me/images/avatar", {
           method: "PUT",
-          body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+          body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
           headers: largeUploadHeaders,
         }),
       )
@@ -422,7 +422,7 @@ it("does not wait for a cancel that never settles", async () => {
         cancel: () => new Promise<void>(() => {}),
       }),
     ),
-    RPC_MAX_BODY_BYTES,
+    LARGE_BODY_MAX_BYTES,
   );
   let settled = false;
   const result = reading.then(
@@ -445,7 +445,7 @@ it("counts all the bytes of a body sent in pieces, whatever length was declared"
       return Promise.resolve(new Response("handled"));
     },
   });
-  const piece = new Uint8Array(RPC_SMALL_BODY_BYTES - 1);
+  const piece = new Uint8Array(SMALL_BODY_MAX_BYTES - 1);
   const response = await handle(
     uploadWithBody(
       new ReadableStream<Uint8Array>({
@@ -483,10 +483,10 @@ it("leaves no body-read timer after success, a too-large body or a handler error
       await handle(
         request("/api/v1/me/images/avatar", {
           method: "PUT",
-          body: "x".repeat(RPC_MAX_BODY_BYTES + 1),
+          body: "x".repeat(LARGE_BODY_MAX_BYTES + 1),
           headers: {
             cookie: "__Secure-better-auth.session_token=valid",
-            "content-length": String(RPC_MAX_BODY_BYTES),
+            "content-length": String(LARGE_BODY_MAX_BYTES),
           },
         }),
       )
@@ -748,8 +748,8 @@ it("admits a REST upload exactly at the ceiling once signed in, and checks the s
   const atCeiling = await handle(
     request("/api/v1/me/images/avatar", {
       method: "PUT",
-      body: "x".repeat(RPC_MAX_BODY_BYTES),
-      headers: { ...cookie, "content-length": String(RPC_MAX_BODY_BYTES) },
+      body: "x".repeat(LARGE_BODY_MAX_BYTES),
+      headers: { ...cookie, "content-length": String(LARGE_BODY_MAX_BYTES) },
     }),
   );
   expect(atCeiling.status).toBe(200);
@@ -777,7 +777,7 @@ it("refuses an upload-sized body with a stale session cookie, and 404s an unhand
       await stale(
         request("/api/v1/me/images/avatar", {
           method: "PUT",
-          body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+          body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
           headers: { cookie: "__Secure-better-auth.session_token=stale" },
         }),
       )
@@ -1043,7 +1043,7 @@ it("bounds /api/v1 bodies with the small-request cap in the REST error format", 
     request("/api/v1/me/favorite-games/game-2", {
       method: "PUT",
       body: "x",
-      headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
+      headers: { "content-length": String(SMALL_BODY_MAX_BYTES + 1) },
     }),
   );
   expect(declared.status).toBe(413);
@@ -1056,7 +1056,7 @@ it("bounds /api/v1 bodies with the small-request cap in the REST error format", 
       headers: accessHeaders,
       body: new ReadableStream<Uint8Array>({
         start(controller) {
-          controller.enqueue(new Uint8Array(RPC_SMALL_BODY_BYTES + 1));
+          controller.enqueue(new Uint8Array(SMALL_BODY_MAX_BYTES + 1));
           controller.close();
         },
       }),
@@ -1090,7 +1090,7 @@ it("keeps the REST appeal body small, declared, and open to a signed-out caller"
     error: { code: "BAD_REQUEST", message: "Length required." },
   });
   const oversized = await handle(
-    appeal({ body: "{}", headers: { "content-length": String(RPC_SMALL_BODY_BYTES + 1) } }),
+    appeal({ body: "{}", headers: { "content-length": String(SMALL_BODY_MAX_BYTES + 1) } }),
   );
   expect(oversized.status).toBe(413);
   expect(await oversized.json()).toEqual({
@@ -1134,8 +1134,8 @@ it("admits only a profile-image PUT above the small REST cap, after a session ch
   ).toBe(200);
   expect(lookups).toBe(0);
 
-  // An upload-sized one is admitted with a live session, up to the RPC ceiling.
-  const large = "x".repeat(RPC_SMALL_BODY_BYTES + 1);
+  // An upload-sized one is admitted with a live session, up to the large-body ceiling.
+  const large = "x".repeat(SMALL_BODY_MAX_BYTES + 1);
   expect(
     (
       await handle(
@@ -1155,8 +1155,8 @@ it("admits only a profile-image PUT above the small REST cap, after a session ch
       await handle(
         request("/api/v1/me/images/banner", {
           method: "PUT",
-          body: "x".repeat(RPC_MAX_BODY_BYTES),
-          headers: { ...sessionCookie, "content-length": String(RPC_MAX_BODY_BYTES) },
+          body: "x".repeat(LARGE_BODY_MAX_BYTES),
+          headers: { ...sessionCookie, "content-length": String(LARGE_BODY_MAX_BYTES) },
         }),
       )
     ).status,
@@ -1167,7 +1167,7 @@ it("admits only a profile-image PUT above the small REST cap, after a session ch
         request("/api/v1/me/images/banner", {
           method: "PUT",
           body: "x",
-          headers: { ...sessionCookie, "content-length": String(RPC_MAX_BODY_BYTES + 1) },
+          headers: { ...sessionCookie, "content-length": String(LARGE_BODY_MAX_BYTES + 1) },
         }),
       )
     ).status,
@@ -1223,14 +1223,14 @@ it("admits only multipart POST /api/v1/posts above the small REST cap, sharing t
   });
   const handle = await fixture({
     async handleRest(request) {
-      if ((await request.arrayBuffer()).byteLength > RPC_SMALL_BODY_BYTES) {
+      if ((await request.arrayBuffer()).byteLength > SMALL_BODY_MAX_BYTES) {
         notifyStarted();
         await finish;
       }
       return new Response("rest");
     },
   });
-  const large = RPC_SMALL_BODY_BYTES + 1;
+  const large = SMALL_BODY_MAX_BYTES + 1;
   const post = (headers: Record<string, string>, path = "/api/v1/posts", length = large) =>
     request(path, {
       method: "POST",
@@ -1246,12 +1246,12 @@ it("admits only multipart POST /api/v1/posts above the small REST cap, sharing t
   expect((await handle(post({ ...sessionCookie, ...multipart }, "/api/v1/posts/x"))).status).toBe(
     413,
   );
-  // A session is required, and the ceiling is the RPC one.
+  // A session is required, and the ceiling is the large-body one.
   expect((await handle(post(multipart))).status).toBe(401);
   expect(
     (
       await handle(
-        post({ ...sessionCookie, ...multipart }, "/api/v1/posts", RPC_MAX_BODY_BYTES + 1),
+        post({ ...sessionCookie, ...multipart }, "/api/v1/posts", LARGE_BODY_MAX_BYTES + 1),
       )
     ).status,
   ).toBe(413);
@@ -1286,14 +1286,14 @@ it("admits only multipart POST /api/v1/messages above the small REST cap, sharin
   });
   const handle = await fixture({
     async handleRest(request) {
-      if ((await request.arrayBuffer()).byteLength > RPC_SMALL_BODY_BYTES) {
+      if ((await request.arrayBuffer()).byteLength > SMALL_BODY_MAX_BYTES) {
         notifyStarted();
         await finish;
       }
       return new Response("rest");
     },
   });
-  const large = RPC_SMALL_BODY_BYTES + 1;
+  const large = SMALL_BODY_MAX_BYTES + 1;
   const send = (
     headers: Record<string, string>,
     path = "/api/v1/messages",
@@ -1318,12 +1318,12 @@ it("admits only multipart POST /api/v1/messages above the small REST cap, sharin
     (await handle(send({ ...sessionCookie, ...multipart }, "/api/v1/messages", large, "PUT")))
       .status,
   ).toBe(413);
-  // A session is required, and the ceiling is the RPC one.
+  // A session is required, and the ceiling is the large-body one.
   expect((await handle(send(multipart))).status).toBe(401);
   expect(
     (
       await handle(
-        send({ ...sessionCookie, ...multipart }, "/api/v1/messages", RPC_MAX_BODY_BYTES + 1),
+        send({ ...sessionCookie, ...multipart }, "/api/v1/messages", LARGE_BODY_MAX_BYTES + 1),
       )
     ).status,
   ).toBe(413);
@@ -1352,7 +1352,7 @@ it("refuses a cross-site large REST upload before the session lookup or the uplo
       return Promise.resolve(new Response("rest"));
     },
   });
-  const large = RPC_SMALL_BODY_BYTES + 1;
+  const large = SMALL_BODY_MAX_BYTES + 1;
   const upload = (path: string, method: string, headers: Record<string, string>) =>
     request(path, {
       method,
@@ -1408,7 +1408,7 @@ it("bounds simultaneous large REST uploads and releases the slot after failure",
   });
   const handle = await fixture({
     async handleRest(request) {
-      if ((await request.arrayBuffer()).byteLength > RPC_SMALL_BODY_BYTES) {
+      if ((await request.arrayBuffer()).byteLength > SMALL_BODY_MAX_BYTES) {
         notifyStarted();
         await finish;
         throw new Error("synthetic upload failure");
@@ -1419,8 +1419,8 @@ it("bounds simultaneous large REST uploads and releases the slot after failure",
   const upload = () =>
     request("/api/v1/me/images/avatar", {
       method: "PUT",
-      body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
-      headers: { ...sessionCookie, "content-length": String(RPC_SMALL_BODY_BYTES + 1) },
+      body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
+      headers: { ...sessionCookie, "content-length": String(SMALL_BODY_MAX_BYTES + 1) },
     });
   const pending = handle(upload());
   await started;
@@ -1524,7 +1524,7 @@ it("refuses an upload-sized request when the session check is down, while pages 
   const handle = await fixture({ resolveSession: () => Promise.resolve({ kind: "unavailable" }) });
   const upload = request("/api/v1/me/images/avatar", {
     method: "PUT",
-    body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+    body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
     headers: sessionCookie,
   });
   expect((await handle(upload)).status).toBe(401);
@@ -1549,7 +1549,7 @@ it("cancels an unread upload on every early refusal", async () => {
       401,
       {
         "content-type": "multipart/form-data; boundary=x",
-        "content-length": String(RPC_SMALL_BODY_BYTES + 1),
+        "content-length": String(SMALL_BODY_MAX_BYTES + 1),
       },
     ],
   ] as const;
@@ -1829,9 +1829,9 @@ describe("native bearer tokens", () => {
         headers: {
           ...bearer,
           "content-type": "multipart/form-data; boundary=x",
-          "content-length": String(RPC_SMALL_BODY_BYTES + 1),
+          "content-length": String(SMALL_BODY_MAX_BYTES + 1),
         },
-        body: "x".repeat(RPC_SMALL_BODY_BYTES + 1),
+        body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
       }),
     );
     expect(upload.status).toBe(200);

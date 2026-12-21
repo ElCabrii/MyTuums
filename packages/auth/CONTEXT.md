@@ -68,7 +68,7 @@ nothing else — no routes, no UI, no queries beyond the adapter.
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `src/index.ts`         | The production instance. Every non-default setting is load-bearing and carries an inline comment.                        |
 | `src/rules.ts`         | The account rules, stated once. Browser-safe, import-free, read by the whole repo.                                       |
-| `src/social.ts`        | Provider registration and `trustedProviders`, the account-linking control.                                               |
+| `src/social.ts`        | Provider registration and the unverified-email sign-up refusal.                                                          |
 | `src/env.ts`           | OAuth credential type; runtime values come from the entrypoint.                                                          |
 | `src/email.ts`         | The only place mail is sent, plus the en/fr copy.                                                                        |
 | `src/email-templates/` | The owned emailcn-style templates (`theme-mytuums`, shell, button, copy renderer) that render the HTML part.             |
@@ -173,9 +173,24 @@ Each of these is a deliberate, non-default setting. The inline comment in
 - **OAuth credentials are all-or-nothing per provider.** A half-set pair must
   never render a button that fails at the token exchange. The entrypoint must
   validate optional pairs before passing `createAuth` its provider configuration.
-- **`trustedProviders` is the account-linking control**, not a convenience
-  list: google and discord only, intersected with the providers actually
-  configured, and gated per account by a verified email.
+- **`trustedProviders` is `[]` on purpose, and is the account-linking control.**
+  No provider is trusted, so Better Auth always reads the provider's own
+  email-verified flag: a matching-email sign-in links only when the provider
+  reports the address verified (and the local one is), otherwise it is refused
+  as `account_not_linked`; a Settings link needs the same. Google, Discord and
+  Twitch all behave this way. `packages/api/src/auth-linking.int.test.ts` pins
+  it through the real callback.
+- **A first Google, Discord or Twitch sign-up with an unverified provider email
+  is refused before any row is written.** `user.validateUserInfo`
+  (`refuseUnverifiedProviderSignUp`, `src/social.ts`) acts only on the
+  `create-user` action of an OAuth source for those three providers, and not on
+  that provider's own `…@discord.invalid` / `…@twitch.invalid` placeholder given to a
+  profile with no email. Better Auth's
+  own `requireEmailVerification` refuses only after the rows exist, so it is
+  not used. `UNVERIFIED_PROVIDER_EMAIL_CODE` (`src/rules.ts`) reaches the
+  browser as `?error=`, and `apps/web/src/lib/auth-error-message.ts` maps it.
+  `packages/api/src/auth-linking.int.test.ts` pins it through the real OAuth
+  callback; re-read Better Auth's OAuth link-account module on every upgrade.
 - **`oneTap()` registers unconditionally and `trustedOrigins` is
   `[webOrigin]`.** The web client never calls One Tap without
   `VITE_GOOGLE_CLIENT_ID`.
@@ -212,7 +227,7 @@ Each of these is a deliberate, non-default setting. The inline comment in
   tested separately.
 - **`user.create.after` stamps the join badges (issue #308).** Every creation
   path — email/password and OAuth — runs it, calling
-  `stampJoinBadges` from `@my-tuums/db/stamp-join-badges`: creation rank is
+  `stampJoinBadgesPg` from `@my-tuums/db/stamp-join-badges`: creation rank is
   fixed the moment the account exists, and the stamp is the only moment it
   can be earned. A hook failure fails the sign-up loudly on purpose — migrations
   run before the Workers are replaced and guarantee `user_badge` exists, so

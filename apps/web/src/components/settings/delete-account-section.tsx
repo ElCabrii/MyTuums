@@ -76,6 +76,8 @@ function DeleteAccountDialog() {
   };
 
   const close = (next: boolean) => {
+    // Dismissing mid-request would reset the mutation and hide the outcome.
+    if (deletion.isPending) return;
     // Once deleted there is no session to come back to: leave with a full load.
     if (done) {
       window.location.assign("/login");
@@ -171,6 +173,7 @@ function DeleteAccountDialog() {
                     <Button
                       variant="outline"
                       className="flex-1 rounded-full"
+                      disabled={deletion.isPending}
                       onClick={() => close(false)}
                     >
                       {m.settings_delete_keep()}

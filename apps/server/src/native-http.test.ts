@@ -6,7 +6,7 @@ import { build } from "tsup";
 import { Miniflare, Response as LocalResponse } from "miniflare";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { expect, it } from "vitest";
-import { RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
+import { SMALL_BODY_MAX_BYTES } from "@my-tuums/api/constants";
 
 it("runs admission, bounded bodies, private routing and headers in the actual Worker runtime", async () => {
   const path = await mkdtemp(join(tmpdir(), "mytuums-http-test-"));
@@ -93,7 +93,7 @@ it("runs admission, bounded bodies, private routing and headers in the actual Wo
       (await dispatch("https://preview.example.test/api/auth/admin%2Fban-user", { headers }))
         .status,
     ).toBe(404);
-    const largeBody = "x".repeat(RPC_SMALL_BODY_BYTES + 1);
+    const largeBody = "x".repeat(SMALL_BODY_MAX_BYTES + 1);
     expect(
       (
         await dispatch("https://preview.example.test/api/v1/me/images/avatar", {
@@ -110,7 +110,7 @@ it("runs admission, bounded bodies, private routing and headers in the actual Wo
     });
     expect(uploaded.status).toBe(200);
     expect(await uploaded.json()).toMatchObject({
-      bytes: RPC_SMALL_BODY_BYTES + 1,
+      bytes: SMALL_BODY_MAX_BYTES + 1,
       ip: "192.0.2.8",
     });
   } finally {

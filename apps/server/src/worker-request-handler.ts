@@ -1,6 +1,10 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { isSignedOutPath, RPC_MAX_BODY_BYTES, RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
+import {
+  isSignedOutPath,
+  LARGE_BODY_MAX_BYTES,
+  SMALL_BODY_MAX_BYTES,
+} from "@my-tuums/api/constants";
 import { AppError, restErrorBody } from "@my-tuums/api/errors";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "@my-tuums/api/rest/csrf";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "@my-tuums/api/maintenance";
@@ -44,7 +48,7 @@ export const WORKER_AUTH_MAX_BODY_BYTES = 1024 * 1024;
 export const WORKER_BODY_READ_TIMEOUT_MS = 120_000;
 // A 17 MiB request can have multiple live copies while parsing multipart.
 // This is isolate-local memory protection; distributed abuse budgets live in DOs.
-export const WORKER_LARGE_RPC_CAPACITY = 1;
+export const WORKER_LARGE_BODY_CAPACITY = 1;
 const clientAddress = z.union([z.ipv4(), z.ipv6()]);
 const restAppealPath = "/api/v1/appeals";
 
@@ -339,7 +343,7 @@ export async function boundedRequest(request: Request, limit: number): Promise<R
  */
 export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   const origin = new URL(deps.origin).origin;
-  let largeRpcInFlight = 0;
+  let largeBodiesInFlight = 0;
 
   const app = new Hono<HttpEnv>({
     // Route on the canonical path every gate below reads. Hono's own would keep
@@ -470,7 +474,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   });
 
   // Maintenance mode: the one gate every write passes, registered once for
-  // the D1 and Postgres applications. Reads fall through untouched.
+  // the application. Reads fall through untouched.
   if (deps.writesBlocked) {
     app.use((c, next) =>
       isWriteRequest(c.req.method, c.req.path) ? Promise.resolve(maintenanceReply(c)) : next(),
@@ -510,36 +514,36 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     const postUpload = c.req.method === "POST" && c.req.path === "/api/v1/posts" && multipart;
     const messageUpload = c.req.method === "POST" && c.req.path === "/api/v1/messages" && multipart;
     if (!profileImageUpload && !postUpload && !messageUpload) {
-      if (declared !== null && declared > RPC_SMALL_BODY_BYTES) return payloadTooLarge(c);
+      if (declared !== null && declared > SMALL_BODY_MAX_BYTES) return payloadTooLarge(c);
       // The signed-out appeal needs a declared length.
       if (c.req.path === restAppealPath && request.body !== null && declared === null)
         return Response.json(
           restErrorBody(new AppError("BAD_REQUEST", { message: "Length required." })),
           { status: 411 },
         );
-      const bounded = await boundedRequest(request, RPC_SMALL_BODY_BYTES);
+      const bounded = await boundedRequest(request, SMALL_BODY_MAX_BYTES);
       return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
     }
 
-    if (declared !== null && declared > RPC_MAX_BODY_BYTES) return payloadTooLarge(c);
+    if (declared !== null && declared > LARGE_BODY_MAX_BYTES) return payloadTooLarge(c);
     const unknownLength = request.body !== null && declared === null;
-    const large = unknownLength || (declared !== null && declared > RPC_SMALL_BODY_BYTES);
+    const large = unknownLength || (declared !== null && declared > SMALL_BODY_MAX_BYTES);
     if (large) {
       const crossSite = crossSiteUpload(request, origin);
       if (crossSite) return crossSite;
       const session = hasCredential(request) ? await deps.resolveSession(request) : null;
       if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
-      if (largeRpcInFlight >= WORKER_LARGE_RPC_CAPACITY) return reply(503, "Server busy");
-      largeRpcInFlight += 1;
+      if (largeBodiesInFlight >= WORKER_LARGE_BODY_CAPACITY) return reply(503, "Server busy");
+      largeBodiesInFlight += 1;
     }
     try {
       const bounded = await boundedRequest(
         request,
-        large ? RPC_MAX_BODY_BYTES : RPC_SMALL_BODY_BYTES,
+        large ? LARGE_BODY_MAX_BYTES : SMALL_BODY_MAX_BYTES,
       );
       return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
     } finally {
-      if (large) largeRpcInFlight -= 1;
+      if (large) largeBodiesInFlight -= 1;
     }
   };
   app.all("/api/v1", serveRest);

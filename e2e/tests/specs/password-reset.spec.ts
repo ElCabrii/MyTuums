@@ -62,7 +62,7 @@ test.describe("password reset", () => {
       page.getByRole("heading", { name: "This link is invalid or expired" }),
     ).toBeVisible();
 
-    await page.getByRole("main").getByRole("button", { name: "Request a new link" }).click();
+    await page.getByRole("main").getByRole("link", { name: "Request a new link" }).click();
     await expect(page).toHaveURL(/\/forgot-password$/);
   });
 });

@@ -206,6 +206,12 @@ function CaseBody({ detail }: { detail: ModerationCaseDetail }) {
       {targetPost && <TargetPostCard target={targetPost} />}
       {targetUser && <TargetUserCard target={targetUser} />}
       {targetMessage && <TargetMessageCard target={targetMessage} />}
+      {detail.target.kind === "unavailable" && (
+        <Alert>
+          <AlertCircle />
+          <AlertDescription>{m.moderation_case_target_gone()}</AlertDescription>
+        </Alert>
+      )}
 
       <ReportsSection
         reports={detail.reports}
@@ -831,6 +837,10 @@ function ActionsSection({ detail }: { detail: ModerationCaseDetail }) {
   const targetMessage = detail.target.kind === "message" ? detail.target : null;
   const hasOpenReports = detail.reports.some(isOpenReport);
 
+  // A gone target has no target actions, so once its reports are closed the
+  // card would be an empty shell.
+  if (detail.target.kind === "unavailable" && !hasOpenReports) return null;
+
   return (
     <Card size="sm">
       <CardHeader>
@@ -1069,7 +1079,7 @@ function DismissAction({ detail }: { detail: ModerationCaseDetail }) {
   const caseTargetId =
     detail.target.kind === "message"
       ? (detail.target.message?.id ?? detail.target.evidence[0]?.snapshot.reportedMessageId ?? null)
-      : detail.target.id;
+      : detail.targetId;
   const resolve = useAtomValue(resolveAtom);
   const [dismissNote, setDismissNote] = useAtom(caseDismissNoteAtom);
 
@@ -1107,7 +1117,7 @@ function DismissAction({ detail }: { detail: ModerationCaseDetail }) {
           onClick={() => {
             if (caseTargetId === null) return;
             resolve.mutate({
-              targetType: detail.target.kind,
+              targetType: detail.targetType,
               targetId: caseTargetId,
               outcome: "dismissed",
               note: dismissNote.trim() || undefined,

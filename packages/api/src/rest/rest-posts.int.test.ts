@@ -8,7 +8,8 @@ import { createJobDispatcher } from "../jobs.js";
 import { readCachedLinkCard } from "../link-card.js";
 import { api } from "../testing/api.js";
 import { blockUser } from "../moderation.js";
-import { createRateLimiter, RATE_LIMITS } from "../rate-limit.js";
+import { RATE_LIMITS } from "../rate-limit.js";
+import { createRateLimiter } from "../testing/rate-limiter.js";
 import { createStreamService } from "../stream.js";
 import {
   anonContext,
@@ -203,7 +204,7 @@ it("preserves per-viewer hiding, nested reply pages, profile shares and bookmark
   }
 });
 
-it("shares the ranked snapshot and cursor with RPC, and GET never builds or changes it", async () => {
+it("shares the ranked snapshot and cursor with the service layer, and GET never builds or changes it", async () => {
   const [viewer, author] = await Promise.all([createTestUser(), createTestUser()]);
   await seedPosts(author.id, 3);
   const first = await success(
@@ -457,7 +458,7 @@ it("repeats PUT and DELETE reactions without drift, creates quotes, and refuses 
   );
 });
 
-it("refuses writes from a user whose ban is in force (a deliberate change from oRPC) but still lets them read", async () => {
+it("refuses writes from a user whose ban is in force (a deliberate refusal) but still lets them read", async () => {
   const [banned, author] = await Promise.all([createTestUser(), createTestUser()]);
   const [{ id: postId }] = await seedPosts(author.id, 1);
   await db.update(user).set({ banned: true, banExpires: null }).where(eq(user.id, banned.id));

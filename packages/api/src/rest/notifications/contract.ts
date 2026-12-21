@@ -48,7 +48,7 @@ export const notificationDeleteResultSchema = z.object({
 
 export const notificationClearResultSchema = z.object({ deletedCount: z.number().int() });
 
-/** The notification list window: the same cursor and page bounds oRPC serves. */
+/** The notification list window: the cursor and page bounds. */
 export const notificationListQuerySchema = z.object({
   cursor: z.string().max(CURSOR_MAX_ENCODED_LENGTH).optional(),
   limit: z.coerce

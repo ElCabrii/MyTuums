@@ -14,7 +14,7 @@ describe("NotFoundPage", () => {
     const user = userEvent.setup();
     const { router } = await renderWithProviders(<NotFoundPage />);
 
-    await user.click(screen.getByRole("button", { name: "Back to home" }));
+    await user.click(screen.getByRole("link", { name: "Back to home" }));
 
     expect(router.state.location.pathname).toBe("/");
   });

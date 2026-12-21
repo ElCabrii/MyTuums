@@ -55,7 +55,7 @@ export async function withdrawDeletedPostAppeals(db: PgDatabase, postId: string)
     );
 }
 
-/** D1's guard: the withdrawal commits, then the refusal. */
+/** The guard: the withdrawal commits, then the refusal. */
 export async function refuseIfAuthorDeleted(db: PgDatabase, postId: string) {
   const [row] = await db
     .select({ deletedAt: post.deletedAt })
@@ -93,7 +93,7 @@ export async function moderatePostTx(
   // One locked statement carries the attachment count too: a separate count
   // costs a trip the moderation budget does not have.
   const lockedTarget = await tx.execute<{
-    author_id: string;
+    author_id: string | null;
     content: string;
     removed_at: Date | null;
     deleted_at: Date | null;
@@ -112,7 +112,9 @@ export async function moderatePostTx(
     deletedAt: lockedRow.deleted_at,
   };
   const attachmentCount = lockedRow.attachment_count;
-  if (target.deletedAt) {
+  // An account tombstone (`author_id` null) always carries `deleted_at`, but the
+  // type, not the check order, is what keeps a null author out of the code below.
+  if (target.deletedAt || target.authorId === null) {
     throw new AppError("BAD_REQUEST", { message: POST_AUTHOR_DELETED_MESSAGE });
   }
   if (target.authorId === args.actorId) {

@@ -106,7 +106,7 @@ The favorite write and the profile-image write take no account lock, but they
 either write one own row or update only the image columns, so a ban that
 commits beside them is never undone; the banned owner's rail still reads
 `NOT_FOUND`, matching D1. A `messages.send` whose sender is banned is
-`FORBIDDEN` and writes nothing. `ban-writes.test.ts` holds the ban open on a
+`FORBIDDEN` and writes nothing. `ban-writes.int.test.ts` holds the ban open on a
 second connection, starts each write, commits the ban and checks the result and
 the ban row. **Tested.**
 

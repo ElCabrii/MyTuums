@@ -7,7 +7,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
  * through Drizzle's own `drizzle.__drizzle_migrations` ledger.
  *
  * `migrationsFolder` is passed in rather than resolved here so the caller owns
- * the deployment artifact's SQL path, exactly like ./migrate.ts on the D1 side.
+ * the deployment artifact's SQL path.
  */
 export async function runPgMigrations(pool: pg.Pool, migrationsFolder: string): Promise<void> {
   await migrate(drizzle(pool), { migrationsFolder });

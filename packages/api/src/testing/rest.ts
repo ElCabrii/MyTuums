@@ -1,16 +1,17 @@
 /**
  * Call the REST app the way a Worker request does, over the real `_test`
  * database and the real Better Auth instance. For suites whose reads and
- * writes moved from oRPC to `/api/v1` and that need the HTTP answer (status
+ * writes go through `/api/v1` and that need the HTTP answer (status
  * and error code), not just the service function.
  */
 import { createNativeSession, slideNativeSession } from "@my-tuums/auth";
 import { appealToken, auth, db, webOrigin } from "./runtime.js";
 import { testEmailSender, testMessageNotifier, testStorage, type TestUser } from "./harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
-import { createRateLimiter } from "../rate-limit.js";
+import { createRateLimiter } from "./rate-limiter.js";
 import { createRestApp } from "../rest/server.js";
 import type { ApiServices, Context } from "../context.js";
+import type { RestBindings } from "../rest/middleware.js";
 
 const app = createRestApp();
 const linkTransport = createLinkFetchTransport();
@@ -22,6 +23,8 @@ export function restRequest(
   init: RequestInit = {},
   testUser?: TestUser,
   services: Partial<ApiServices> = {},
+  /** A seam for the one binding a test must interpose on, e.g. to race the exchange. */
+  createNativeSessionOverride?: RestBindings["createNativeSession"],
 ): Promise<Response> {
   const headers = new Headers(init.headers);
   if (testUser) headers.set("cookie", `better-auth.session_token=${testUser.sessionCookie}`);
@@ -44,7 +47,8 @@ export function restRequest(
         ...services,
       },
       getSession,
-      createNativeSession: (input) => createNativeSession(auth, input),
+      createNativeSession:
+        createNativeSessionOverride ?? ((input) => createNativeSession(auth, input)),
       observe: () => {
         /* Unexpected 500s surface as status codes in these suites. */
       },

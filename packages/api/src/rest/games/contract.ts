@@ -20,7 +20,7 @@ export const gameCardSchema = z.object({
   name: z.string(),
   coverMediaPath: z.string().nullable(),
   firstReleaseYear: z.number().int().nullable(),
-  /** Unix seconds, null means TBA — the same integer oRPC serves. */
+  /** Unix seconds, null means TBA. */
   firstReleaseDate: z.number().int().nullable(),
   hypeCount: z.number().int(),
   popularityRank: z.number().int().nullable(),

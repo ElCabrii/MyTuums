@@ -90,7 +90,7 @@ error-code enum for it.
 | Add a paginated list                                          | `src/pagination.ts` (`keysetPage`) at the call site                                                                                                                      | a matching index in `packages/db/src/schema/app.ts`                                                                                                                                                                                                      |
 | Change a rate limit                                           | `src/rate-limit.ts` (`RATE_LIMITS`)                                                                                                                                      | `src/rate-limit.test.ts`; `docs/security.md` lists the tiers                                                                                                                                                                                             |
 | Change the public profile shape                               | `src/users.ts` (`publicUserColumns`)                                                                                                                                     | `src/users.int.test.ts` pins the invariant first; `src/rest/user-card.ts` (the REST card) names the same fields                                                                                                                                          |
-| Add or change a badge                                         | `src/badges.ts` (the catalog — one definition, server and browser)                                                                                                       | `src/badges.test.ts`; the `user_badge` check constraint and the family's stamping site (`post.like`, `followUser`, the auth create hook) keep in step                                                                                                    |
+| Add or change a badge                                         | `src/badges.ts` (the catalog — one definition, server and browser)                                                                                                       | `src/badges-catalog.test.ts`, `src/badges.int.test.ts`; the `user_badge` check constraint and the family's stamping site (`post.like`, `followUser`, the auth create hook) keep in step                                                                  |
 | Add a moderation action                                       | `src/moderation-actions.ts` (the effect), `src/moderation.ts` (the service) and `src/rest/moderation/` (the route)                                                       | `src/constants.ts` (action code), `docs/product.md` glossary                                                                                                                                                                                             |
 | Change the queue or a case view                               | `src/moderation-queue.ts`                                                                                                                                                | `src/moderation-inputs.ts` if the input shape moves                                                                                                                                                                                                      |
 | Change an appeal's intake / review / preview                  | `src/appeal-intake.ts` + `src/appeal-token.ts` / `src/appeal-review.ts` / `src/moderation-appeals.ts`                                                                    | `src/appeal-intake.int.test.ts`; `docs/security.md` — intake is the one anonymous mutation                                                                                                                                                               |
@@ -186,7 +186,7 @@ error-code enum for it.
   the key exists only after the handler's own branch work. Admission is async and
   always awaited. Production and preview inject `createDistributedRateLimiter`
   over the `API_COUNTERS` Durable Object (fixed window, fails closed);
-  `createRateLimiter` is the in-memory substitute used only by tests.
+  `createRateLimiter` (`src/testing/rate-limiter.ts`) is the in-memory substitute used only by tests.
 - **`publicUserColumns` is a privacy boundary.** Never add `email`,
   `twoFactorEnabled`, `lastLoginMethod`, `role` or a preference column; sign-in
   method is reconnaissance. `src/users.int.test.ts` pins the exact shape. Every REST card (`src/rest/user-card.ts`) wraps these fields and adds nothing else.
@@ -352,10 +352,12 @@ error-code enum for it.
   stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, so a
   saved card with an image is never swapped for one without. A refused address,
   port, redirect or size is never `unavailable`.
-- **Three unfinished video uploads per account.** `begin`'s insert counts
-  live `uploading` rows in the same statement (`VIDEO_MAX_UNFINISHED_UPLOADS`),
-  so concurrent requests cannot pass it; refusal is `TOO_MANY_REQUESTS` before
-  Stream is contacted.
+- **Three unposted videos per account.** `begin` counts live `uploading` and
+  `uploaded` rows under the author row lock (`VIDEO_MAX_UNFINISHED_UPLOADS`). At the
+  cap it cancels the oldest `uploaded` one through the shared `cancelIn` transition
+  (its trigger records the Stream cleanup; no provider call in the transaction) and
+  proceeds; with none finished it refuses with `TOO_MANY_REQUESTS` before Stream is
+  contacted.
 - **Video submissions are not posts.** Tus upload completion cannot publish; an
   explicit submission stores private text plus a stable Workflow intent, and
   publication latches eligibility in the batch's first statement before inserting
@@ -406,13 +408,13 @@ error-code enum for it.
 
 ## Verification
 
-| Command                                                                       | Covers                                                                        |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `pnpm --filter @my-tuums/api test:unit`                                       | pure logic; must pass with no database                                        |
-| `pnpm db:test:setup` then `pnpm --filter @my-tuums/api test:integration`      | real services, REST routes and auth over an ephemeral local Postgres database |
-| `pnpm --filter @my-tuums/api lint` / `typecheck`                              | this package alone                                                            |
-| `pnpm --filter @my-tuums/api reconcile:media`                                 | reap objects no row points at (local by default)                              |
-| `pnpm --filter @my-tuums/api prune:notifications --apply --retention-days=90` | delete notifications past the shared horizon (moderation exempt)              |
+| Command                                                                       | Covers                                                                                |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `pnpm --filter @my-tuums/api test:unit`                                       | pure logic; must pass with no database                                                |
+| `pnpm db:test:setup` then `pnpm --filter @my-tuums/api test:integration`      | real services, REST routes and auth over an ephemeral local Postgres database         |
+| `pnpm --filter @my-tuums/api lint` / `typecheck`                              | this package alone                                                                    |
+| `pnpm --filter @my-tuums/api reconcile:media`                                 | reap objects no row points at (local by default; refuses if most would go, `--force`) |
+| `pnpm --filter @my-tuums/api prune:notifications --apply --retention-days=90` | delete notifications past the shared horizon (moderation exempt)                      |
 
 Suites split by filename: `*.test.ts` is unit (no I/O), `*.int.test.ts` is
 integration. Each integration file gets its own ephemeral `_test` Postgres

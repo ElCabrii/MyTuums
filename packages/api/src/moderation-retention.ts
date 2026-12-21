@@ -1,7 +1,10 @@
 import { sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
+import { user } from "@my-tuums/db/schema";
 import { moderationActionState } from "./moderation-state.js";
 import { MODERATION_RECORD_RETENTION_MONTHS } from "./constants.js";
+import { bannedOf } from "./visibility.js";
 
 const horizon = sql`clock_timestamp() - ${MODERATION_RECORD_RETENTION_MONTHS} * interval '1 month'`;
 
@@ -22,13 +25,14 @@ const horizon = sql`clock_timestamp() - ${MODERATION_RECORD_RETENTION_MONTHS} * 
  * history is what that decision rests on.
  */
 export async function pruneModerationRecords(db: Pick<PgDatabase, "execute">, batchSize = 250) {
+  const subject = alias(user, "subject");
   const reports = await db.execute<{ n: number }>(sql`
     with doomed as (
       select r.reporter_id, r.target_type, r.target_id from report r
       where r.resolved_at is not null and r.resolved_at < ${horizon}
         and not exists (
           select 1 from "user" subject
-          where subject.banned and (subject.ban_expires is null or subject.ban_expires > clock_timestamp())
+          where ${bannedOf(subject)}
             and subject.id = case r.target_type
               when 'user' then r.target_id
               when 'post' then (select p.author_id from post p where p.id = r.target_id)

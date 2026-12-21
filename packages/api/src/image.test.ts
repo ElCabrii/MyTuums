@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_LIMITS, RPC_MAX_BODY_BYTES } from "./constants.js";
+import { IMAGE_LIMITS, LARGE_BODY_MAX_BYTES } from "./constants.js";
 import {
   acceptImage,
   imageObjectKey,
@@ -437,14 +437,14 @@ describe("acceptImage", () => {
   });
 });
 
-describe("RPC_MAX_BODY_BYTES", () => {
+describe("LARGE_BODY_MAX_BYTES", () => {
   it("clears the largest slot TOTAL — an upload carries both objects in one request", () => {
     // The bug this pins: the ceiling used to clear only the bigger *cap*, so a
     // max-size banner upload (8 MB original + 8 MB display) was refused by its
     // own limit. The request carries both objects, so the ceiling must clear
     // the slot's sum.
     for (const slot of Object.values(IMAGE_LIMITS)) {
-      expect(RPC_MAX_BODY_BYTES).toBeGreaterThan(slot.maxOriginalBytes + slot.maxDisplayBytes);
+      expect(LARGE_BODY_MAX_BYTES).toBeGreaterThan(slot.maxOriginalBytes + slot.maxDisplayBytes);
     }
   });
 });
@@ -619,7 +619,7 @@ describe("isSafeObjectKey", () => {
       [`games/123-co1r7e.jpg.w320.webp`, true],
       [`games/123-co1r7e.jpg.w640.webp`, true],
       // Any `.w<N>.webp` parses structurally — which widths this app actually
-      // mints is `parseMediaVariantKey`'s to say (pinned in media.test.ts).
+      // mints is `parseMediaVariantKey`'s to say (pinned in media.int.test.ts).
       [`games/123-co1r7e.jpg.w1280.webp`, true],
     ]);
   });

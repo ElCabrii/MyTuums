@@ -9,7 +9,8 @@ const { values } = parseArgs({
     // Refused, not defaulted: both targets deploy on Postgres since 2026-12-06.
     database: { type: "string" },
     "dry-run": { type: "boolean", default: false },
-    maintenance: { type: "string", default: "off" },
+    // No default: without it the deploy keeps the live mode and stops during a freeze.
+    maintenance: { type: "string" },
   },
 });
 if (values.database !== undefined) {
@@ -18,7 +19,7 @@ if (values.database !== undefined) {
   );
   process.exit(1);
 }
-const maintenance = z.enum(MAINTENANCE_MODES).parse(values.maintenance);
+const maintenance = z.enum(MAINTENANCE_MODES).optional().parse(values.maintenance);
 const target = z.enum(["preview", "production"]).parse(values.target);
 try {
   await runPgDeploy({ target, dryRun: values["dry-run"] === true, maintenance });

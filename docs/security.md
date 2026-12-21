@@ -137,20 +137,47 @@ charge, then read — is the module's invariant, not the procedure's.
   control is what gates every access path: with no session, the server page
   gate and REST session middleware already refuse the account, so no separate
   `emailVerified` check exists (and must not be added to the middleware
-  — it would lock out OAuth accounts whose provider reports an unverified
-  address, a flow this app deliberately keeps). `sendOnSignIn: true` makes the
+  — it would lock out Google, Discord and Twitch accounts that signed up
+  before the refusal below). `sendOnSignIn: true` makes the
   refused sign-in re-send the link, which is the whole recovery path; the
   resend and the failure states are worded generically so neither becomes an
   account-existence oracle.
 - **OAuth credentials are all-or-nothing per provider.** A half-configured
   pair must not render a button that fails at the token exchange; the server
   refuses to boot on one.
-- **`trustedOrigins` is `[webOrigin]` only.** Automatic account linking is
-  restricted to `trustedProviders` in `packages/auth/src/social.ts` — google
-  and discord, intersected with the providers actually configured, and gated
-  per account by a verified email. That list is the control deciding whether
-  an OAuth identity may attach to an existing account; twitch is deliberately
-  not on it.
+- **`trustedOrigins` is `[webOrigin]` only, and no provider is a trusted
+  provider.** `account.accountLinking.trustedProviders` is `[]`
+  (`packages/auth/src/index.ts`), so Better Auth always reads the provider's own
+  "email verified" flag when a sign-in's address matches an existing account:
+  it links (silently) only when the provider reports the address verified and
+  the local account's email is verified too, and otherwise refuses with
+  `account_not_linked`. An explicit link from Settings needs the same
+  provider-verified, matching address; a refusal (`unable_to_link_account`,
+  `email_does_not_match`) returns to `/settings/account?error=<code>` through
+  `errorCallbackURL` and shows a translated banner there, not Better Auth's own
+  `/error` page. Google used to be trusted and is not any
+  more, so a Google profile whose `email_verified` is false or missing can no
+  longer attach to an existing account.
+- **A first Google, Discord or Twitch sign-up is refused while the provider
+  reports the email as unverified.** Otherwise the account would be created
+  with someone else's address, signed in, and mailed a verification link: once
+  the real owner clicked it, the other person would keep access through the
+  linked provider identity. `user.validateUserInfo` (`refuseUnverifiedProviderSignUp` in
+  `packages/auth/src/social.ts`) runs before the `user` row is written and
+  acts only on `create-user`, so a refusal leaves no `user` or `account` row,
+  sends no email and issues no session; the browser lands on the sign-in page
+  with `?error=provider_email_unverified` (Google One Tap fails silently, the
+  Google button shows the message). Better Auth takes `emailVerified` from the
+  provider's claim (Google: the ID token's `email_verified`) and treats a
+  missing claim as unverified. A returning person (provider account already
+  linked), a link made from Settings, password sign-up, and a Discord or
+  Twitch account that has no email at all (it gets a `…@discord.invalid` or
+  `…@twitch.invalid` placeholder) are unaffected. Accounts created before this
+  change are not touched, and a password account pre-registered with someone
+  else's address becomes usable if that person clicks its verification link:
+  that is the email-verification flow itself, not covered here. Better Auth's
+  per-provider `requireEmailVerification` was not used: it refuses after the
+  rows exist.
 - **Better Auth's own rate limits** use a dedicated SQLite Durable Object
   namespace and cover the
   security-sensitive endpoints (sign-in, sign-up, handle lookups, the 2FA
@@ -351,7 +378,7 @@ cache-served cards included — and a feed asks for one card per post.
 The deployed API limiter is **fixed-window and durable**. A policy/caller pair
 maps to an opaque, hashed Durable Object name; an atomic SQLite counter keeps
 the window across isolate restarts, and counter failures fail closed. Preview
-and production have separate namespaces. `createRateLimiter` is the in-memory
+and production have separate namespaces. `createRateLimiter` (`packages/api/src/testing/rate-limiter.ts`) is the in-memory
 substitute used by isolated tests; its `maxKeys` warning does not cap admission.
 Better Auth uses a separate durable counter with inactivity-window semantics.
 
@@ -368,11 +395,20 @@ makes the server dial out (issue #260):
   or none. The `linkCard` tier still rates anonymous reads by IP.
 - The hostname is resolved inside the private link-fetcher Container (the app
   Worker only sends it a bounded URL request) and **every** resolved address must
-  be global unicast before any request is made. Loopback, RFC 1918 private,
-  link-local (including `169.254.169.254`), CGNAT, unique-local, NAT64 (both
-  the well-known and local-use blocks), Teredo, benchmarking, multicast and
-  the reserved/documentation ranges of both families are refused, as is
-  anything unparseable — fail closed. IPv4-mapped IPv6 is refused outright in
+  be global unicast before any request is made. IPv4 is a deny-list of the
+  special-purpose blocks: loopback, RFC 1918 private, link-local (including
+  `169.254.169.254`), CGNAT, benchmarking, the documentation, reserved and
+  multicast ranges. IPv6 is an allow-list: only `2000::/3`, the one block IANA
+  allocates for global unicast, is accepted, minus the special-purpose blocks
+  inside it (Teredo `2001::/32`, benchmarking `2001:2::/48`, documentation
+  `2001:db8::/32` and `3fff::/20`, and 6to4 `2002::/16`). Everything outside
+  `2000::/3` — unspecified, loopback, IPv4-mapped, IPv4-compatible and
+  IPv4-translated, NAT64, discard-only, SRv6, unique-local, link-local,
+  site-local, multicast and all unassigned space outside `2000::/3` — is
+  refused without being listed, so a block the registry adds tomorrow is
+  refused by default. Unassigned space inside `2000::/3` is allowed: it is
+  unroutable, and listing the RIR allocations would need constant upkeep. Anything
+  unparseable is refused too — fail closed. IPv4-mapped IPv6 is refused outright in
   **both** spellings: the URL parser canonicalizes `[::ffff:127.0.0.1]` to
   the hex form `[::ffff:7f00:1]`, so judging only the dotted spelling judged
   nothing a request can actually carry. The same table is re-applied at
@@ -602,7 +638,7 @@ never existed, so the block itself does not leak. A banned profile resolves so
 the UI can show a suspension stub, but `getProfileByUsername` redacts its authored
 profile fields, relationship counts and viewer relationship state first. A
 private profile still resolves for everyone so the client can render the
-locked notice; its posts, replies, follower/following lists, search rows and
+locked notice; its posts, replies, follower/following lists and
 media rows hide from non-followers at the query layer (`privatePostHidden`,
 `privateUserHidden`, `canViewPostMedia`), and `follow` becomes a request.
 Privacy and block checks execute inside the same transaction as the relationship

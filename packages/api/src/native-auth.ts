@@ -11,6 +11,7 @@ import type { PgDatabase } from "@my-tuums/db";
 import { nativeAuthorizationCode, session, user } from "@my-tuums/db/schema";
 import type { EmailSender } from "./context.js";
 import { AppError } from "./errors.js";
+import { deactivated } from "./visibility.js";
 
 /**
  * The server half of the native-app sign-in (docs/native-auth.md): a signed-in
@@ -166,6 +167,33 @@ export async function notifyNativeSignIn(
   } catch {
     console.error({ event: "native_sign_in_email_failed", requestId });
   }
+}
+
+/**
+ * The exchange's second account check, run once the session row exists. The
+ * first check and Better Auth's insert are separate steps, so a deletion request
+ * that committed in between has already deleted every login but this one.
+ * Refuses the exchange (like any invalid code) when the account is deactivated,
+ * whether or not a login was left to remove. A ban needs no such step: the
+ * `session_refuse_banned` trigger refuses the insert itself.
+ *
+ * One statement, so the closed state and the delete share a snapshot. The
+ * `for share` read waits for a deletion request that is still in flight (it
+ * holds the user row), so a session committed before that request commits is
+ * seen as closed here; do not drop it.
+ */
+export async function revokeIfAccountClosed(db: PgDatabase, userId: string): Promise<void> {
+  const { rows } = await db.execute<{ closed: boolean }>(sql`
+    with account as (
+      select ${deactivated} as closed from ${user} where ${user.id} = ${userId} for share
+    ), revoked as (
+      delete from ${session}
+      where ${session.userId} = ${userId} and ${session.clientPlatform} is not null
+        and exists (select 1 from account where closed)
+      returning 1
+    )
+    select closed from account`);
+  if (rows[0]?.closed !== false) throw new AppError("BAD_REQUEST", { message: INVALID_CODE });
 }
 
 /** Ends the account's oldest native logins beyond the newest ten; browser sessions are untouched. */

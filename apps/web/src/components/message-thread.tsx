@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
@@ -40,7 +40,8 @@ import { viewerIdAtom } from "@/atoms/session";
 import { reportDialogAtom } from "@/atoms/dialog-targets";
 import type { ComposerAttachment } from "@/atoms/composer";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
@@ -59,7 +60,7 @@ import {
 import { LinkedText } from "@/components/linked-text";
 import { formatRelativeTime } from "@/lib/format";
 import { handleOf } from "@/lib/user";
-import { createPostAttachment } from "@/lib/media";
+import { stageImages } from "@/lib/media";
 import {
   createVoiceRecorder,
   formatVoiceDuration,
@@ -68,7 +69,6 @@ import {
   type RecordedVoice,
 } from "@/lib/voice-recorder";
 import { preflightVideo, type VideoPreflightRejection } from "@/lib/video-preflight";
-import { acceptPostImage } from "@my-tuums/api/post-image";
 import {
   MESSAGE_BODY_MAX_LENGTH,
   MESSAGE_IMAGE_MAX_BYTES,
@@ -86,6 +86,12 @@ import { GroupDetailsButton } from "@/components/message-group-dialog";
 import type { ConversationItem } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
+const subscribeToTabVisibility = (onChange: () => void) => {
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+};
+const isTabVisible = () => document.visibilityState === "visible";
+
 /**
  * One open conversation (issue #408): bubbles oldest-to-newest, safe
  * linkification via `LinkedText` (the same component posts render through),
@@ -96,7 +102,8 @@ import { m } from "@/paraglide/messages.js";
 export function MessageThreadPane({ conversationId }: { conversationId: string }) {
   const thread = useAtomValue(messageThreadFamily(conversationId));
   const viewerId = useAtomValue(viewerIdAtom);
-  const markRead = useAtomValue(markThreadReadAtom);
+  const { mutate: markReadMutate } = useAtomValue(markThreadReadAtom);
+  const tabVisible = useSyncExternalStore(subscribeToTabVisibility, isTabVisible);
   const hide = useAtomValue(hideConversationAtom);
   const navigate = useNavigate();
   // The newest message this view has acknowledged — the loop guard for the
@@ -107,7 +114,7 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
     () => thread.data?.pages.flatMap((page) => page.items) ?? [],
     [thread.data],
   );
-  const oldestFirst = [...messages].reverse();
+  const oldestFirst = useMemo(() => [...messages].reverse(), [messages]);
   const header = thread.data?.pages[0];
   const other = header?.user ?? null;
   const handle = handleOf(other);
@@ -149,15 +156,26 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
     if (
       !newest ||
       newest.pending ||
-      document.visibilityState !== "visible" ||
+      !tabVisible ||
       acknowledged.current === newest.id ||
       (lastReadAt !== null && newest.createdAt <= lastReadAt)
     ) {
       return;
     }
-    acknowledged.current = newest.id;
-    markRead.mutate({ conversationId, lastSeenMessageId: newest.id });
-  }, [messages, lastReadAt, markRead, conversationId]);
+    const id = newest.id;
+    acknowledged.current = id;
+    // A failed request is sent again on the next evaluation (a data change or
+    // the tab returning) — never by a timer. `mutate` is stable, so the failed
+    // mutation's own state change does not re-run this effect into a loop.
+    markReadMutate(
+      { conversationId, lastSeenMessageId: id },
+      {
+        onError: () => {
+          if (acknowledged.current === id) acknowledged.current = null;
+        },
+      },
+    );
+  }, [messages, lastReadAt, markReadMutate, conversationId, tabVisible]);
 
   // Leaving a group (or being removed from it) resets this thread, and the
   // refetch is then a NOT_FOUND. That is "gone", not a load failure: return to
@@ -265,15 +283,13 @@ function ThreadHeader({
     // never scrolls, so the sticky constraint pushes instead of pins),
     // covering the first messages exactly as far as it moved.
     <header className="border-border bg-background flex shrink-0 items-center gap-3 border-b px-4 py-3">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="md:hidden"
+      <Link
+        to="/messages"
         aria-label={m.messages_back()}
-        render={<Link to="/messages" />}
+        className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "md:hidden")}
       >
         <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-      </Button>
+      </Link>
       <Avatar className="h-9 w-9 shrink-0">
         {image && <AvatarImage src={image} alt="" />}
         <AvatarFallback>{displayName.slice(0, 1).toUpperCase()}</AvatarFallback>
@@ -545,22 +561,6 @@ function ReportMessageAction({
 }
 
 /**
- * Reads selected bytes through the browser's FileReader contract (jsdom
- * included) so the shared image acceptance can sniff what the user picked.
- */
-function readFileBytes(file: File): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (reader.result instanceof ArrayBuffer) resolve(new Uint8Array(reader.result));
-      else reject(new Error("Unable to read the selected image."));
-    };
-    reader.onerror = () => reject(reader.error ?? new Error("Unable to read the selected image."));
-    reader.readAsArrayBuffer(file);
-  });
-}
-
-/**
  * The message composer: Enter sends, and the one media GROUP a message may
  * carry is chosen here — up to four images through the shared picker and
  * re-encode pipeline, one video through the shared Stream upload state, or
@@ -718,44 +718,13 @@ function Composer({
     imageSelectionRef.current = selectionId;
     setMediaError(null);
     setValidating(true);
-    const next = [...images];
-    let totalBytes = next.reduce((sum, attachment) => sum + attachment.file.size, 0);
-    let nextError: string | null = null;
-    for (const file of files) {
-      if (file.size <= 0 || file.size > MESSAGE_IMAGE_MAX_BYTES) {
-        nextError ??= m.post_image_invalid();
-        continue;
-      }
-      if (next.length >= MESSAGE_IMAGE_MAX_COUNT) {
-        nextError = m.post_image_limit();
-        break;
-      }
-      let accepted: boolean;
-      try {
-        accepted = acceptPostImage(await readFileBytes(file), file.type).ok;
-      } catch {
-        accepted = false;
-      }
-      if (!accepted) {
-        nextError ??= m.post_image_invalid();
-        continue;
-      }
-      let processed: File;
-      try {
-        processed = await createPostAttachment(file);
-      } catch {
-        nextError ??= m.post_image_invalid();
-        continue;
-      }
-      if (totalBytes + processed.size > MESSAGE_IMAGE_MAX_TOTAL_BYTES) {
-        nextError = m.post_image_limit();
-        break;
-      }
-      next.push({ id: crypto.randomUUID(), file: processed });
-      totalBytes += processed.size;
-    }
+    const { next, error } = await stageImages(files, images, {
+      maxBytes: MESSAGE_IMAGE_MAX_BYTES,
+      maxCount: MESSAGE_IMAGE_MAX_COUNT,
+      maxTotalBytes: MESSAGE_IMAGE_MAX_TOTAL_BYTES,
+    });
     if (selectionId !== imageSelectionRef.current) return;
-    if (nextError) setMediaError(nextError);
+    if (error) setMediaError(error === "limit" ? m.post_image_limit() : m.post_image_invalid());
     setImages(next);
     setValidating(false);
   };

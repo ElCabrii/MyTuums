@@ -1,3 +1,4 @@
+import { UNVERIFIED_PROVIDER_EMAIL_CODE } from "@my-tuums/auth/rules";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -83,9 +84,18 @@ const oauthErrorMessages = {
   // your provider sign-in silently merged into their account.
   account_not_linked: () => m.auth_oauth_account_not_linked(),
   account_already_linked_to_different_user: () => m.auth_oauth_already_linked(),
+  // A first Google/Discord/Twitch sign-up whose email the provider reports as
+  // unverified is refused before any account exists
+  // (`refuseUnverifiedProviderSignUp`, packages/auth/src/social.ts).
+  [UNVERIFIED_PROVIDER_EMAIL_CODE]: () => m.auth_oauth_provider_email_unverified(),
   email_not_found: () => m.auth_oauth_no_email(),
   email_is_missing: () => m.auth_oauth_no_email(),
-  "email_doesn't_match": () => m.auth_oauth_email_mismatch(),
+  // Settings → Account → link a provider: the server refuses when the
+  // provider reports the email as unverified (no provider is trusted) or when
+  // its email differs from the account's (`allowDifferentEmails` is off). The
+  // fix is the same for both, so they share one message.
+  unable_to_link_account: () => m.auth_oauth_link_refused(),
+  email_does_not_match: () => m.auth_oauth_link_refused(),
   signup_disabled: () => m.auth_oauth_signup_disabled(),
   // The state round-trip failed — expired, replayed (back button), or the
   // flow was finished in a different browser than it started in.

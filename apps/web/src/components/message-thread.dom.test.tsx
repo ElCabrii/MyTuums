@@ -733,3 +733,66 @@ it("locks draft image removal while a selection is still processing", async () =
     installTestPostAttachment(realProcessor);
   }
 });
+
+/** jsdom's `document.visibilityState` is "visible"; tests stub it and the tab-return event. */
+function setVisibility(state: "hidden" | "visible") {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+async function renderUnreadThread(visibility: "hidden" | "visible") {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visibility,
+  });
+  const unread = pageMessage({ id: "unread-while-away", createdAt: new Date(100) });
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-away" />);
+  seedThread(queryClient, "c-away", [unread], null);
+  api.thread.mockResolvedValue({
+    conversationId: "c-away",
+    lastReadAt: null,
+    user: { id: OTHER, name: "Other", username: "other", displayUsername: "Other", image: null },
+    items: [unread],
+    nextCursor: null,
+  });
+  const screen = await render();
+  await waitFor(() => expect(screen.getByText("text")).toBeVisible());
+  return screen;
+}
+
+it("marks the newest message read when the tab becomes visible again", async () => {
+  try {
+    await renderUnreadThread("hidden");
+    // A background tab must not burn the reader's unread state ...
+    expect(api.markRead).not.toHaveBeenCalled();
+
+    // ... but returning to it acknowledges what arrived meanwhile, with no new data.
+    act(() => setVisibility("visible"));
+    await waitFor(() => expect(api.markRead).toHaveBeenCalledTimes(1));
+    expect(api.markRead).toHaveBeenCalledWith("c-away", { lastSeenMessageId: "unread-while-away" });
+  } finally {
+    // @ts-expect-error -- drop the own-property stub so jsdom's prototype getter shows again.
+    delete document.visibilityState;
+  }
+});
+
+it("retries a failed mark-read on the next return to the tab, and never loops on its own", async () => {
+  try {
+    api.markRead.mockRejectedValueOnce(new Error("offline"));
+    await renderUnreadThread("visible");
+    await waitFor(() => expect(api.markRead).toHaveBeenCalledTimes(1));
+    // The failure settles without re-sending by itself.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.markRead).toHaveBeenCalledTimes(1);
+
+    act(() => setVisibility("hidden"));
+    act(() => setVisibility("visible"));
+    await waitFor(() => expect(api.markRead).toHaveBeenCalledTimes(2));
+    expect(api.markRead).toHaveBeenLastCalledWith("c-away", {
+      lastSeenMessageId: "unread-while-away",
+    });
+  } finally {
+    // @ts-expect-error -- drop the own-property stub so jsdom's prototype getter shows again.
+    delete document.visibilityState;
+  }
+});

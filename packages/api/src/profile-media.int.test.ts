@@ -1,7 +1,7 @@
-import { closeDb } from "./testing/runtime.js";
+import { closeDb, db } from "./testing/runtime.js";
 
-import { user } from "@my-tuums/db/schema";
-import { eq } from "drizzle-orm";
+import { mediaIntent, user } from "@my-tuums/db/schema";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { replaceProfileMedia, removeProfileMedia } from "./profile-media.js";
 import {
@@ -23,11 +23,11 @@ afterAll(async () => {
 
 /**
  * The lifecycle is tested through the same seam production callers cross —
- * a real D1 `Database` and the harness's in-memory bucket. Assertions
+ * a real database and the harness's in-memory bucket. Assertions
  * are about observable state: the `user` row and what the bucket holds.
  * No private helper is called, and no drizzle internals are parsed.
  *
- * Durable upload intents protect partial writes; D1 cleanup/rollback and
+ * Durable upload intents protect partial writes; cleanup/rollback and
  * expiry contracts live in media-intents.int.test.ts.
  */
 
@@ -179,6 +179,15 @@ describe("replaceProfileMedia", () => {
     );
     expect(newKeys.length).toBe(1);
     expect(newKeys[0]).toMatch(/^avatars\/[^/]+\/[a-f0-9-]{36}\.png$/);
+
+    // The half-written pair is owned by a live intent, so a later cleaner reaps
+    // it instead of leaking the object.
+    const intents = await db
+      .select()
+      .from(mediaIntent)
+      .where(eq(mediaIntent.scope, `profile:${alice.id}`));
+    expect(intents).toHaveLength(1);
+    expect(intents[0]?.paths).toHaveLength(2);
   });
 
   it("does not delete a provider's absolute avatar URL — it is not ours", async () => {
@@ -187,13 +196,18 @@ describe("replaceProfileMedia", () => {
       .update(user)
       .set({ image: "https://lh3.googleusercontent.com/a/abc", imageOriginal: null })
       .where(eq(user.id, alice.id));
-
-    const result = await replaceProfileMedia(alice.context.db, testStorage, alice.id, {
-      ...replaceInput("avatar"),
-    });
-
+    const remove = vi.spyOn(testStorage, "remove");
+    let result: Awaited<ReturnType<typeof replaceProfileMedia>>;
+    try {
+      result = await replaceProfileMedia(alice.context.db, testStorage, alice.id, {
+        ...replaceInput("avatar"),
+      });
+      // No object was ever deleted for the provider URL.
+      expect(remove).not.toHaveBeenCalled();
+    } finally {
+      remove.mockRestore();
+    }
     expect(testStorageObjects.has(result.url.replace("/media/", ""))).toBe(true);
-    // No object was ever deleted for the provider URL.
     const fresh = [...testStorageObjects.keys()].filter((key) =>
       key.startsWith(`avatars/${alice.id}/`),
     );
@@ -218,11 +232,17 @@ describe("removeProfileMedia", () => {
 
   it("is a no-op on a slot that was never set", async () => {
     const alice = await createTestUser();
+    const remove = vi.spyOn(testStorage, "remove");
 
-    const result = await removeProfileMedia(alice.context.db, testStorage, alice.id, "banner");
+    try {
+      const result = await removeProfileMedia(alice.context.db, testStorage, alice.id, "banner");
 
-    expect(result).toEqual({ kind: "banner", url: null });
-    expect(testStorageObjects.size).toBe(0);
+      expect(result).toEqual({ kind: "banner", url: null });
+      expect(testStorageObjects.size).toBe(0);
+      expect(remove).not.toHaveBeenCalled();
+    } finally {
+      remove.mockRestore();
+    }
   });
 
   it("clears a provider URL's columns but never tries to delete the remote object", async () => {
@@ -231,12 +251,18 @@ describe("removeProfileMedia", () => {
       .update(user)
       .set({ image: "https://lh3.googleusercontent.com/a/abc", imageOriginal: null })
       .where(eq(user.id, alice.id));
+    const remove = vi.spyOn(testStorage, "remove");
 
-    await removeProfileMedia(alice.context.db, testStorage, alice.id, "avatar");
+    try {
+      await removeProfileMedia(alice.context.db, testStorage, alice.id, "avatar");
 
-    const stored = await storedImage(alice);
-    expect(stored.image).toBeNull();
-    expect(testStorageObjects.size).toBe(0);
+      const stored = await storedImage(alice);
+      expect(stored.image).toBeNull();
+      expect(testStorageObjects.size).toBe(0);
+      expect(remove).not.toHaveBeenCalled();
+    } finally {
+      remove.mockRestore();
+    }
   });
 });
 
@@ -278,5 +304,58 @@ describe("cleanup failures and guarantees", () => {
     const stored = await storedImage(alice);
     expect(stored.image).toBe(second.url);
     expect(stored.imageOriginal).toBe(second.originalUrl);
+  });
+});
+
+describe("publication transaction guards", () => {
+  it("refuses to publish through an expired upload claim, leaving the row untouched", async () => {
+    const alice = await createTestUser();
+    const old = await seedStoredPair(alice, "avatar");
+    // Expire every profile intent as it is recorded: the publication
+    // transaction must find nothing live to claim.
+    await db.execute(sql`create or replace function expire_profile_intent() returns trigger
+      language plpgsql as $$ begin new.ready_at := clock_timestamp() - interval '1 minute'; return new; end $$`);
+    await db.execute(sql`create trigger expire_profile_intent before insert on media_intent
+      for each row execute function expire_profile_intent()`);
+    try {
+      await expect(
+        replaceProfileMedia(alice.context.db, testStorage, alice.id, replaceInput("avatar")),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+    } finally {
+      await db.execute(sql`drop trigger expire_profile_intent on media_intent`);
+      await db.execute(sql`drop function expire_profile_intent()`);
+    }
+
+    const stored = await storedImage(alice);
+    expect(stored.image).toBe(old.display);
+    expect(stored.imageOriginal).toBe(old.original);
+  });
+
+  it("keeps the upload record when the account disappears before the row write", async () => {
+    const alice = await createTestUser();
+    // The account is deleted after the bytes are stored and before the
+    // publication transaction: the claim must roll back with the failed
+    // update, or two files stay in storage with no record left to reap them.
+    let puts = 0;
+    const deletingStorage: typeof testStorage = {
+      ...testStorage,
+      put(key, bytes, contentType) {
+        return testStorage.put(key, bytes, contentType).then(async () => {
+          puts += 1;
+          if (puts === 2) await db.delete(user).where(eq(user.id, alice.id));
+        });
+      },
+    };
+
+    await expect(
+      replaceProfileMedia(alice.context.db, deletingStorage, alice.id, replaceInput("avatar")),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+
+    const intents = await db
+      .select()
+      .from(mediaIntent)
+      .where(eq(mediaIntent.scope, `profile:${alice.id}`));
+    expect(intents).toHaveLength(1);
+    expect(intents[0].paths).toHaveLength(2);
   });
 });

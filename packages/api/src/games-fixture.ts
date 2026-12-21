@@ -17,10 +17,8 @@ import { beginMediaUpload } from "./media-intents.js";
 import { validateStaged } from "./games-sync.js";
 
 /**
- * The Postgres twin of `../games-fixture.ts`. The fixture JSON and cover
- * files are shared; only the database calls differ. The pg publisher writes
- * the whole catalog in one fenced transaction instead of D1's staged version
- * tables, so there is no stage step here.
+ * Seeds the fixture JSON and cover files. The publisher writes the whole
+ * catalog in one fenced transaction, so there is no stage step here.
  */
 function gamesFixtureCoversDir(): string {
   return new URL("../../../packages/db/fixtures/covers", import.meta.url).pathname;

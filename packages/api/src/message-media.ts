@@ -14,12 +14,11 @@ import { acceptPostImage, type ImageRejection } from "./post-image.js";
 import { USER_ROLES } from "./roles.js";
 
 /**
- * The Postgres port of the read half of `../message-media.ts`: the shared
- * attachment aggregate and the one media-permission query.
+ * The read half of message media: the shared attachment aggregate and the
+ * one media-permission query.
  *
- * `jsonb` replaces D1's `json_object`/`json_group_array`, and the driver
- * returns the object already parsed. The `video.playback` JSON became columns
- * (the design), so width, height and duration read them directly.
+ * The driver returns `jsonb` already parsed. `video.playback` is columns, so
+ * width, height and duration are read directly.
  */
 
 /** One served attachment — the same wire shape `../message-media.ts` defines. */
@@ -167,14 +166,6 @@ export interface MessageImageInput {
   type: AllowedImageType;
   width: number;
   height: number;
-}
-
-/** A voice note as the procedure accepts it: sniffed type, bytes, declared duration. */
-export interface MessageVoiceInput {
-  bytes: Uint8Array;
-  type: MessageVoiceType;
-  /** The composer's measured recording length; the byte cap bounds any lie. */
-  durationMs: number;
 }
 
 export type MessageVoiceType = (typeof MESSAGE_VOICE_INPUT_TYPES)[number];

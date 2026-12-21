@@ -26,7 +26,7 @@ import { createWorkerMediaResolver } from "./media.js";
 type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
 
 /**
- * The Postgres twin of `createWorkerApplication`: services and auth are built
+ * The Worker application: services and auth are built
  * once per isolate, and each request gets its own connection from the scope.
  */
 export async function createWorkerApplicationPg(

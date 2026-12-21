@@ -7,7 +7,7 @@ import { buildRankSnapshot, type ObservedRankEntry } from "./feed-rank.js";
 /**
  * A repost-sourced original's reply count: the correlated count is interpolated
  * into raw SQL, so its outer post id must not be shadowed by the `post as
- * reply` alias's own `id`. D1 reported 0 for every amplified post; the derived
+ * reply` alias's own `id`, which once reported 0 for every amplified post; the derived
  * table now exposes a name no inner table carries.
  */
 

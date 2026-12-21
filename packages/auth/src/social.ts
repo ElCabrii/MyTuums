@@ -18,8 +18,58 @@
  */
 import type { BetterAuthOptions } from "better-auth";
 import type { OAuthCredentials } from "./env.js";
+import { UNVERIFIED_PROVIDER_EMAIL_CODE, UNVERIFIED_PROVIDER_EMAIL_MESSAGE } from "./rules.js";
 
 type SocialProviders = NonNullable<BetterAuthOptions["socialProviders"]>;
+
+/** Providers that report whether the address is verified and may still hand over an unverified one. */
+const PROVIDERS_REFUSED_WHEN_UNVERIFIED = ["google", "discord", "twitch"];
+
+/** The providers whose profile may carry no email, so `mapProfileToUser` gives them a placeholder. */
+const PROVIDERS_WITH_PLACEHOLDER = ["discord", "twitch"];
+
+/**
+ * The address given to a provider account that has no email at all. One
+ * function builds it and `refuseUnverifiedProviderSignUp` recognises it, so the
+ * two cannot drift. `.invalid` is reserved by RFC 2606 so it can never route.
+ */
+const placeholderEmail = (providerId: string, accountId: string) =>
+  `${accountId}@${providerId}.invalid`;
+const isPlaceholderEmail = (providerId: string, email: string | undefined) =>
+  PROVIDERS_WITH_PLACEHOLDER.includes(providerId) &&
+  email?.endsWith(placeholderEmail(providerId, "")) === true;
+
+/**
+ * Better Auth's `user.validateUserInfo`, run just before a user row is written
+ * (`create-user`, inside the sign-up transaction, so a refusal leaves no `user`
+ * or `account` row and sends no verification email) and, for the other actions,
+ * on returning sign-ins and links, which must pass untouched.
+ *
+ * Without this, a first Google/Discord/Twitch sign-up creates the account with
+ * an address the provider says is unverified, signs the person in and mails that
+ * address a link: whoever typed someone else's address into their provider
+ * profile keeps the linked identity after the owner clicks it. Better Auth reads
+ * `emailVerified` from the provider's claim (Google: the ID token's
+ * `email_verified`) and treats a missing or non-boolean claim as `false`, so an
+ * absent claim is refused too. The refusal reaches the browser
+ * as `?error=provider_email_unverified` on the sign-in redirect.
+ *
+ * The placeholder `mapProfileToUser` below gives a provider account with no
+ * email at all (this provider's own, not the other's) can never receive mail,
+ * so there is no stranger's address to protect and it keeps signing up.
+ */
+export const refuseUnverifiedProviderSignUp: NonNullable<
+  NonNullable<BetterAuthOptions["user"]>["validateUserInfo"]
+> = ({ user, source }) => {
+  if (source.action !== "create-user" || source.method !== "oauth") return;
+  const providerId = source.oauth?.providerId ?? "";
+  if (!PROVIDERS_REFUSED_WHEN_UNVERIFIED.includes(providerId)) return;
+  if (user.emailVerified === true || isPlaceholderEmail(providerId, user.email)) return;
+  return {
+    error: UNVERIFIED_PROVIDER_EMAIL_CODE,
+    errorDescription: UNVERIFIED_PROVIDER_EMAIL_MESSAGE,
+  };
+};
 
 export function createSocialProviders(credentials: {
   google?: OAuthCredentials;
@@ -52,7 +102,7 @@ export function createSocialProviders(credentials: {
       // never route, which keeps a placeholder from being mistaken for a
       // contact address by anything that later sends mail.
       mapProfileToUser: (profile) => ({
-        email: profile.email ?? `${profile.id}@discord.invalid`,
+        email: profile.email ?? placeholderEmail("discord", profile.id),
       }),
     };
   }
@@ -61,43 +111,10 @@ export function createSocialProviders(credentials: {
     socialProviders.twitch = {
       ...twitch,
       mapProfileToUser: (profile) => ({
-        email: profile.email ?? `${profile.sub}@twitch.invalid`,
+        email: profile.email ?? placeholderEmail("twitch", profile.sub),
       }),
     };
   }
 
-  /** Provider ids this deployment has credentials for, in the order they should be offered. */
-  const configuredSocialProviders = Object.keys(socialProviders);
-
-  /**
-   * Providers whose accounts may be linked automatically to an existing user
-   * with the same email address.
-   *
-   * This is the security-load-bearing half of `account.accountLinking`. Automatic
-   * linking on an email match is an account-takeover primitive when the provider
-   * does not itself verify that the person owns the address: anyone able to set
-   * an arbitrary email on a provider account could claim a MyTuums account by
-   * signing in through it.
-   *
-   * Google and Discord both expose a trustworthy verification signal. Twitch is
-   * excluded on purpose: the exclusion makes a matching-email sign-in require
-   * the provider's own email to be verified — when it is not, the attempt is
-   * REFUSED ("account not linked" — better-auth's oauth2/link-account.mjs)
-   * rather than silently linked. When BOTH the Twitch email and the local
-   * account's email are verified, the link still happens silently, exactly as
-   * it would for a trusted provider.
-   *
-   * Being on this list does not mean the link happens silently for everyone:
-   * `accountLinking.requireLocalEmailVerified` defaults to `true`, so an
-   * existing account whose email is unverified is still asked to link
-   * deliberately — and most local accounts ARE unverified (sign-up does not
-   * require verification). This list only says the provider is trusted enough
-   * for implicit linking to be *offered* at all; the verified-email gate above
-   * it decides per account.
-   */
-  const trustedProviders = ["google", "discord"].filter((id) =>
-    configuredSocialProviders.includes(id),
-  );
-
-  return { socialProviders, trustedProviders };
+  return { socialProviders };
 }

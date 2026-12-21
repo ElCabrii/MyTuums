@@ -35,7 +35,7 @@ function emit(next: FakeValue): void {
   listeners.forEach((listener) => listener(current));
 }
 
-const { waitForHandle, waitForSession, waitForSignedOut } = await import("@/lib/session-sync");
+const { waitForSession, waitForSignedOut } = await import("@/lib/session-sync");
 
 beforeEach(() => {
   current = { data: null };
@@ -107,26 +107,5 @@ describe("waitForSignedOut", () => {
 
     emit({ data: null });
     await expect(pending).resolves.toBeUndefined();
-  });
-});
-
-describe("waitForHandle", () => {
-  it("does not resolve while the signed-in user still has no handle", async () => {
-    current = { data: { user: { username: null } } };
-
-    let settled = false;
-    const pending = waitForHandle().then(() => {
-      settled = true;
-    });
-
-    await Promise.resolve();
-    expect(settled).toBe(false);
-
-    // This is the ordering the /welcome page depends on: navigate any earlier
-    // and `useRequireHandle` reads a session with no username and sends the
-    // person straight back.
-    emit({ data: { user: { username: "claimed" } } });
-    await pending;
-    expect(settled).toBe(true);
   });
 });

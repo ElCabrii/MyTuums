@@ -1,9 +1,9 @@
 import { eq, sql, type SQLWrapper } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
 import { conversation, conversationParticipant, user } from "@my-tuums/db/schema";
-import { GROUP_MEMBER_LIMIT } from "./constants.js";
 import { publishMessageEvent, type MessageNotifier } from "./message-events.js";
-import { bannedOf, blockedBetween } from "./visibility.js";
+import { bannedOf, blockedBetween, deactivatedOf } from "./visibility.js";
 
 /**
  * The message surface's shared predicates, mirroring `../messages.ts` and
@@ -23,9 +23,10 @@ export function otherOfConversation(me: string) {
  * be messaged, and their thread stays out of sight until they sign back in).
  */
 export function directClosed(me: string, other: string | SQLWrapper) {
+  const closed = alias(user, "closed");
   return sql`(${blockedBetween(me, other)}
     or exists (select 1 from "user" closed
-      where closed.id = ${other} and closed.deletion_requested_at is not null))`;
+      where closed.id = ${other} and ${deactivatedOf(closed)}))`;
 }
 
 /** A joined member of a group conversation, independent of inbox hiding. */
@@ -76,7 +77,7 @@ export function requestVisible(me: string) {
     else not ${directClosed(me, otherOfConversation(me))} end)`;
 }
 
-/** The joined members of a group, as the wire card array (D1's order: user id). A deactivated account is not listed. */
+/** The joined members of a group, as the wire card array (ordered by user id). A deactivated account is not listed. */
 export interface GroupMember {
   id: string;
   name: string;
@@ -86,23 +87,16 @@ export interface GroupMember {
 }
 
 export function groupMembersSelection() {
+  const u = alias(user, "u");
   return sql<GroupMember[]>`coalesce((
     select jsonb_agg(jsonb_build_object(
       'id', u.id, 'name', u.name, 'username', u.username,
       'displayUsername', u.display_username, 'image', u.image) order by u.id)
     from conversation_participant gp inner join "user" u on u.id = gp.user_id
     where gp.conversation_id = ${conversation.id} and gp.membership = 'joined'
-      and u.deletion_requested_at is null
+      and not ${deactivatedOf(u)}
   ), '[]'::jsonb)`;
 }
-
-/** D1's member cap at the moment a join lands (it adds exactly one). */
-export const GROUP_JOIN_LIMIT = GROUP_MEMBER_LIMIT;
-
-export type MessageDatabase = Pick<
-  PgDatabase,
-  "select" | "insert" | "update" | "delete" | "execute"
->;
 
 /**
  * Tell every joined participant's hub that a conversation moved. Best effort:

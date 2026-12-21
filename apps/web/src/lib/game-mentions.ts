@@ -1,6 +1,3 @@
-/** One hashtag key → the slug of the game the catalog answers it with. */
-export type GameMentions = Readonly<Record<string, string>>;
-
 /**
  * Merges the per-batch hashtag→slug maps a feed's loaded pages carry
  * (issue #314, Q16): a key maps to exactly one slug, so later pages cannot

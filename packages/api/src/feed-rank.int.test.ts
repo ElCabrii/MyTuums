@@ -729,7 +729,7 @@ describe("ranked cold start", () => {
   });
 });
 
-/** Each statement stays inside D1's binding limit for the 500-event fixtures. */
+/** Each statement stays inside the binding limit for the 500-event fixtures. */
 async function seedReposts(rows: (typeof postRepost.$inferInsert)[]) {
   for (let offset = 0; offset < rows.length; offset += 50) {
     await seedBatch(

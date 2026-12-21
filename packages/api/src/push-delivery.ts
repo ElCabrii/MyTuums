@@ -14,7 +14,7 @@ import type { PushSender } from "./web-push.js";
 import { visibleNotification } from "./notification-visibility.js";
 
 /**
- * The Postgres port of `../push-delivery.ts`. Delivery obligations are minted
+ * Delivery obligations are minted
  * by the notification trigger; this worker removes expired subscriptions,
  * claims due rows in bounded batches, rechecks every gate at delivery time and
  * only sends after the claim. A crash after provider acceptance may repeat a
@@ -89,6 +89,7 @@ export async function deliverPushNotifications(db: PgDatabase, sender: PushSende
         and(
           eq(pushSubscription.id, delivery.subscriptionId),
           sql`${session.expiresAt} > clock_timestamp()`,
+          // Not `not bannedOf(recipient)`: a NULL `banned` is "not banned" here, but NULL under `bannedOf`.
           sql`(not coalesce(${recipient.banned}, false)
             or (${recipient.banExpires} is not null and ${recipient.banExpires} <= clock_timestamp()))`,
           sql`${notification.createdAt} > clock_timestamp() - interval '1 day'`,

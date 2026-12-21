@@ -18,10 +18,9 @@ import {
 } from "@my-tuums/db/testing";
 
 /**
- * The Postgres port of the former D1 Workflow suite: the real bundle, the real
- * Workflow engine and a real local Postgres through nodejs_compat, one shared
- * runtime and database for the whole file exactly like the D1 original. Only
- * setup and seeding use SQL; every expected value is unchanged. The suite
+ * The Workflow suite: the real bundle, the real Workflow engine and a real
+ * local Postgres through nodejs_compat, one shared runtime and database for
+ * the whole file. Only setup and seeding use SQL; every expected value is unchanged. The suite
  * skips when nothing is listening on the Postgres admin port.
  */
 
@@ -81,8 +80,26 @@ const streamFixture = reachable
 // cross RPC with an AbortSignal at this compatibility date, so it is adapted
 // in process — the real Workflow is preserved.
 const jobsFixture = `
-import { GameSyncWorkflow as CatalogWorkflow, MaintenanceWorkflow as BaseMaintenance } from "./jobs.js";
-export { default, VideoWorkflow } from "./jobs.js";
+import {
+  GameSyncWorkflow as CatalogWorkflow,
+  MaintenanceWorkflow as BaseMaintenance,
+  VideoWorkflow as BaseVideo,
+} from "./jobs.js";
+export { default } from "./jobs.js";
+// One retry with no delay and a one-second wait keep an outage test fast;
+// the step names and loop are the real Workflow's.
+export class VideoWorkflow extends BaseVideo {
+  run(event, step) {
+    const quick = {
+      do: (name, ...rest) => {
+        const callback = rest.pop();
+        return step.do(name, { ...rest[0], retries: { limit: 1, delay: 0 } }, callback);
+      },
+      sleep: (name) => step.sleep(name, "1 second"),
+    };
+    return super.run(event, quick);
+  }
+}
 export class MaintenanceWorkflow extends BaseMaintenance {
   run(event, step) {
     const immediate = {
@@ -121,6 +138,9 @@ if (reachable) {
     "create table test_caption (uid text primary key, language text, body text)",
   );
   await database.pool.query("create table test_email (recipient text, subject text, body text)");
+  await database.pool.query(
+    "create table test_stream_outage (uid text primary key, remaining int not null)",
+  );
   appRole = await createPgAppRole(database);
   const mediaBucket = `mytuums_${randomUUID()}_test`;
   runtime = new Miniflare({
@@ -439,10 +459,50 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       [{ id: postId }],
     );
     expect(await rows("select * from video_submission")).toHaveLength(0);
-    // The caption rows the D1 suite read through D1 bindings, read the Postgres way.
+    // The caption rows are read with plain SQL.
     expect(
       await rows<{ language: string; body: string }>("select language, body from test_caption"),
     ).toMatchObject([{ language: "en", body: caption }]);
+  }, 30_000);
+
+  it("keeps a video alive through a Stream outage longer than one poll's retries", async () => {
+    const authorId = randomUUID();
+    const id = randomUUID();
+    const postId = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, $3, true)`,
+      [authorId, `${authorId}@example.test`, "Synthetic outage author"],
+    );
+    await pool().query(
+      `insert into video (id, author_id, state, byte_size, stream_creator_id, stream_uid, expires_at)
+       values ($1, $2, 'queued', 10, $3, $4, $5)`,
+      [
+        id,
+        authorId,
+        `mytuums-test:${id}`,
+        id.replaceAll("-", ""),
+        new Date(Date.now() + 1_800_000),
+      ],
+    );
+    await pool().query(
+      `insert into video_submission (video_id, author_id, post_id, content, is_private)
+       values ($1, $2, $3, 'Outage post', true)`,
+      [id, authorId, postId],
+    );
+    // Both attempts of the first poll fail; the second poll succeeds.
+    await pool().query("insert into test_stream_outage (uid, remaining) values ($1, 2)", [
+      id.replaceAll("-", ""),
+    ]);
+    const instance = await workflows.VIDEO_WORKFLOW.create({
+      id: `video-${id}`,
+      params: { entityId: id },
+    });
+    expect((await completed(instance)).output).toEqual({ videoId: id });
+    expect(
+      await rows<{ state: string }>("select state from video where id = $1", [id]),
+    ).toMatchObject([{ state: "published" }]);
+    expect(await rows("select id from post where id = $1", [postId])).toHaveLength(1);
+    expect(await rows("select * from notification where video_id = $1", [id])).toHaveLength(0);
   }, 30_000);
 
   it("executes bounded pruning without deleting moderation notices", async () => {
@@ -633,6 +693,23 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       }),
     );
     expect(await storage.listByPrefix("games/")).toHaveLength(1);
+  }, 30_000);
+
+  it("ends the daily inventory failed, deleting nothing, when most objects look orphaned", async () => {
+    const storage = createR2Storage(workflows.MEDIA);
+    const keys = Array.from(
+      { length: 25 },
+      (_, index) =>
+        `avatars/restored/${String(index).padStart(8, "0")}-1111-4111-8111-111111111111.webp`,
+    );
+    for (const key of keys) await storage.put(key, new Uint8Array([1]), "image/webp");
+    const id = `inventory-${Date.now() + 1}`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    await expect
+      .poll(async () => (await instance.status()).status, { timeout: 20_000 })
+      .toBe("errored");
+    expect(await storage.listByPrefix("avatars/restored/")).toHaveLength(25);
+    await storage.removeMany(keys);
   }, 30_000);
 
   it("paginates R2 listings and deletes more than one provider batch", async () => {

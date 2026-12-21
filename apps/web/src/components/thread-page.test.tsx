@@ -54,7 +54,7 @@ describe("ThreadPage query states", () => {
       });
 
       expect(screen.getByRole("heading", { name: m.post_not_found() })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: m.common_back_to_home() })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: m.common_back_to_home() })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: m.common_try_again() })).not.toBeInTheDocument();
     },
   );

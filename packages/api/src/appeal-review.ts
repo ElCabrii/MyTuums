@@ -85,7 +85,7 @@ export async function reviewAppeal(
 async function reviewAppealBody(context: ReviewContext, args: ReviewArgs) {
   const db = context.db;
 
-  // D1 reads the appeal once for its caller-facing checks, then refuses an
+  // Read the appeal once for the caller-facing checks, then refuse an
   // author-deleted post only for an overturn. A plain user must be refused
   // before that withdrawal can commit.
   const [pre] = await db

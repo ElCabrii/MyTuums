@@ -18,7 +18,8 @@ import { useSignOut } from "@/hooks/use-sign-out";
 import { localizeAuthError } from "@/lib/auth-error-message";
 import { ErrorBanner } from "@/components/error-banner";
 import { PageCard } from "@/components/page-card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { Input } from "@/components/ui/input";
 import { AlertCircle, CheckCircle2, KeyRound, Loader2, Lock } from "lucide-react";
 import { m } from "@/paraglide/messages.js";
@@ -132,14 +133,16 @@ function ResetPasswordPage() {
               <p className="text-muted-foreground text-sm">{m.auth_reset_invalid_hint()}</p>
             </div>
 
-            <Button
-              className="h-11 w-full gap-2 rounded-2xl text-base font-medium"
-              nativeButton={false}
-              render={<Link to="/forgot-password" className="gap-2" />}
+            <Link
+              to="/forgot-password"
+              className={cn(
+                buttonVariants(),
+                "h-11 w-full gap-2 rounded-2xl text-base font-medium",
+              )}
             >
               <KeyRound className="h-4 w-4" />
               <span>{m.auth_reset_request_new()}</span>
-            </Button>
+            </Link>
           </>
         ) : (
           <>

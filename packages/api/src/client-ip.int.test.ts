@@ -2,7 +2,8 @@ import { auth, closeDb } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createRateLimiter, type RateLimiter } from "./rate-limit.js";
+import { type RateLimiter } from "./rate-limit.js";
+import { createRateLimiter } from "./testing/rate-limiter.js";
 import { truncateAll } from "./testing/harness.js";
 import { restRequest } from "./testing/rest.js";
 

@@ -7,7 +7,7 @@ import { badgeTierEffect } from "./badge-stamping.js";
 import { relationshipTransaction, type PgTx } from "./transactions.js";
 
 /**
- * The Postgres port of `../follow-lifecycle.ts`: follow, accept, unfollow and
+ * Follow, accept, unfollow and
  * the request writes. Every one of them locks the pair in ID order first, then
  * checks once, then writes in one transaction. The mutation statement's
  * `RETURNING` — never a pre-read — decides whether the notification and the
@@ -47,8 +47,8 @@ async function relationshipChecks(
 }
 
 /**
- * D1's insert failed its follower foreign key when the actor's account was
- * already deleted; the client saw a 500 either way. Keep the outcome and drop
+ * An insert fails its follower foreign key when the actor's account was
+ * already deleted; the client sees a 500 either way. Keep the outcome and drop
  * the driver's SQL, values and SQLSTATE.
  */
 function deletedActor(): AppError<"INTERNAL_SERVER_ERROR", undefined> {
@@ -159,7 +159,7 @@ export async function acceptFollowRequest(
   targetId: string,
 ): Promise<number> {
   return relationshipTransaction(db, requesterId, targetId, async (tx, users) => {
-    // D1 answers NOT_FOUND when either account is gone: the request row
+    // NOT_FOUND when either account is gone: the request row
     // cascades with its requester, and the target is the acceptor.
     if (!users.has(targetId) || !users.has(requesterId)) {
       throw new AppError("NOT_FOUND", { message: "No such follow request." });

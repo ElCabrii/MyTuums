@@ -11,8 +11,15 @@ export const Route = createFileRoute("/settings/account")({
    * `?tab=` picks the settings tab, so a redirect (sign in again) can return
    * to the one the person was on. It can arrive from outside; anything that is
    * not a tab reads as no tab, which is Account.
+   *
+   * `?error=` is BetterAuth's `errorCallbackURL` hand-back when linking a
+   * provider is refused or cancelled (`linkProviderAtom`). Like `/login`'s, it
+   * is text from outside that only picks a localized message.
    */
   validateSearch: (search) => settingsSearchSchema.parse(search),
 });
 
-const settingsSearchSchema = z.object({ tab: z.enum(SETTINGS_TABS).optional().catch(undefined) });
+const settingsSearchSchema = z.object({
+  tab: z.enum(SETTINGS_TABS).optional().catch(undefined),
+  error: z.string().optional(),
+});

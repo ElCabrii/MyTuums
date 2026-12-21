@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Home } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import { PageCard } from "@/components/page-card";
 import { useDocumentHead } from "@/hooks/use-document-head";
 import { m } from "@/paraglide/messages.js";
@@ -24,10 +25,10 @@ export function NotFoundPage() {
         <p className="text-primary text-5xl font-bold tracking-tight">404</p>
         <h1 className="text-xl font-bold tracking-tight">{m.notfound_title()}</h1>
         <p className="text-muted-foreground text-sm">{m.notfound_body()}</p>
-        <Button nativeButton={false} render={<Link to="/" className="gap-1.5" />}>
+        <Link to="/" className={cn(buttonVariants(), "gap-1.5")}>
           <Home className="h-4 w-4" />
           <span>{m.common_back_to_home()}</span>
-        </Button>
+        </Link>
       </PageCard>
     </div>
   );

@@ -14,8 +14,8 @@ This README is about developing it. What the product _does_ is
 | -------- | ---------------------------------------------------------------------------- |
 | Monorepo | pnpm 12 + Turborepo, Node 24, TypeScript strict everywhere                   |
 | Web      | React 19, Vite, TanStack Router, Jotai, TanStack Query, Paraglide, shadcn/ui |
-| Server   | Cloudflare Worker: auth, RPC, private media and SPA on one origin            |
-| API      | oRPC procedures over Drizzle and Postgres transactions, R2 media             |
+| Server   | Cloudflare Worker: auth, API, private media and SPA on one origin            |
+| API      | REST API (`/api/v1`) over Drizzle and Postgres, R2 media                     |
 | Auth     | better-auth: password, OAuth, two-factor, passkeys, One Tap                  |
 | Data     | PlanetScale Postgres, Drizzle ORM, committed migrations                      |
 | Hosting  | Workers, private EU R2, Stream, Images, Email Service and Workflows          |
@@ -123,11 +123,11 @@ names `--remote --environment=preview|production`. See
 | Path                | What lives there                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------ |
 | `apps/web`          | the SPA: file routes in `src/routes`, Jotai state in `src/atoms`, i18n in `messages` |
-| `apps/server`       | the application Worker (auth, RPC, media, SPA assets), Durable Objects, dev tooling  |
+| `apps/server`       | the application Worker (auth, API, media, SPA assets), Durable Objects, dev tooling  |
 | `apps/jobs`         | the jobs Worker: minute Cron, Workflows (video, game sync, maintenance)              |
 | `apps/link-fetcher` | the private Worker + Container that fetches link-preview targets                     |
 | `apps/branding`     | the public landing site served at `about.mytuums.com`                                |
-| `packages/api`      | oRPC procedures, business rules, moderation, media, rate limiting, browser push      |
+| `packages/api`      | REST API routes, business rules, moderation, media, rate limiting, browser push      |
 | `packages/auth`     | the single better-auth instance and its providers, email and hooks                   |
 | `packages/db`       | Drizzle schema, committed Postgres migrations, maintenance and deploy CLIs           |
 | `e2e`               | the Playwright suite                                                                 |

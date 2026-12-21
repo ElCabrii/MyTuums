@@ -150,10 +150,9 @@ describe("Header notifications bell", () => {
       signedInAs: { username: "alexmercer" },
     });
 
-    // The shadcn Button renders its `render` prop anchor with an explicit
-    // `role="button"`, so that — not "link" — is the accessible role, while
-    // the href keeps it a real anchor for navigation and middle-click.
-    const bell = screen.getByRole("button", {
+    // A navigation target is a real anchor: role "link", with the href kept for
+    // middle-click, styled with `buttonVariants`.
+    const bell = screen.getByRole("link", {
       name: m.nav_notifications_unread_many({ count: 3 }),
     });
     expect(bell).toHaveAttribute("href", "/notifications");
@@ -174,7 +173,7 @@ describe("Header notifications bell", () => {
       signedInAs: { username: "alexmercer" },
     });
 
-    expect(screen.getByRole("button", { name: m.nav_notifications() })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: m.nav_notifications() })).toHaveAttribute(
       "href",
       "/notifications",
     );

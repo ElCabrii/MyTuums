@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * The narrowest shape an avatar needs. Deliberately structural rather than one
- * of the generated oRPC types: the same component renders a `Profile`, a
+ * of the generated API types: the same component renders a `Profile`, a
  * `UserSummary`, a post's embedded author and the session user, and none of
  * those four are the same type.
  */

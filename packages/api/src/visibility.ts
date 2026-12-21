@@ -3,7 +3,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { follow, post, user, userBlock } from "@my-tuums/db/schema";
 
 /**
- * The Postgres twin of `../visibility.ts`: the one filter every surface
+ * The one filter every surface
  * applies so no view of a user or their posts can drift from another's.
  *
  * Ban expiry has exactly one clock rule on this side: a ban is in force when
@@ -12,7 +12,7 @@ import { follow, post, user, userBlock } from "@my-tuums/db/schema";
  * JavaScript and never `now()` (the transaction's start time), so a long
  * transaction cannot resurrect an expired sentence.
  *
- * A NULL viewer id compares equal to no block row, exactly as on D1: the
+ * A NULL viewer id compares equal to no block row: the
  * anonymous reader is hidden from banned authors and from no blocks, because
  * a block is a relationship between two accounts.
  */
@@ -89,8 +89,7 @@ export function invisibleAuthor(viewerId: string | null) {
 
 /**
  * A block between two people, in either direction. Accepts the other side as
- * an id or as a column expression, exactly like D1's `blockedBetween`; a null
- * viewer matches no row.
+ * an id or as a column expression; a null viewer matches no row.
  */
 export function blockedBetween(viewerId: string | null, other: string | SQLWrapper) {
   return sql<boolean>`exists (
@@ -155,7 +154,7 @@ export function privatePostHidden(viewerId: string | null) {
   return privatePostHiddenOf(viewerId, post, user);
 }
 
-/** A private account the viewer may not enumerate (lists, search). */
+/** A private account the viewer may not enumerate (follower/following lists, reposter cards). */
 export function privateUserHiddenOf(
   viewerId: string | null,
   u: Pick<UserVisibilityColumns, "id" | "isPrivate">,

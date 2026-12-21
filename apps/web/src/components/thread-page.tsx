@@ -3,7 +3,7 @@ import { useAtomValue } from "jotai";
 import { RestApiError } from "@/api/rest-client";
 import { AlertCircle, ArrowLeft, FileQuestion, MoreHorizontal } from "lucide-react";
 import { THREAD_ANCESTOR_MAX } from "@my-tuums/api/constants";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PostCard } from "@/components/post-card";
 import { ThreadReplyFeed } from "@/components/thread-reply-feed";
@@ -97,9 +97,9 @@ export function ThreadPage() {
     return unreachable ? (
       <ProfileMessage icon={FileQuestion} title={m.post_not_found()}>
         <p className="text-muted-foreground mb-4 text-sm">{m.post_not_found_hint()}</p>
-        <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/" />}>
+        <Link to="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
           {m.common_back_to_home()}
-        </Button>
+        </Link>
       </ProfileMessage>
     ) : (
       <ProfileMessage icon={AlertCircle} title={m.post_load_error()}>
@@ -119,14 +119,13 @@ export function ThreadPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 px-4 py-8">
       <div className="border-border flex items-center gap-2 border-b pb-2">
-        <Button
-          variant="ghost"
-          size="icon"
-          nativeButton={false}
-          render={<Link to="/" aria-label={m.common_back_to_home()} />}
+        <Link
+          to="/"
+          aria-label={m.common_back_to_home()}
+          className={buttonVariants({ variant: "ghost", size: "icon" })}
         >
           <ArrowLeft className="h-4 w-4" />
-        </Button>
+        </Link>
         <h1 className="text-lg font-bold tracking-tight">{m.post_title()}</h1>
       </div>
 
