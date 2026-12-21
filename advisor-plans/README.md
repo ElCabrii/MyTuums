@@ -118,7 +118,7 @@ Vetted against the code at `132fd0b` in run 2.
   files still have "REST equals oRPC" blocks that compare a route with the
   service it calls. Several race tests wait on fixed sleeps
   (`messages.safety.test.ts:146`, `moderation.regressions.test.ts:298,340`).
-  `packages/api/src/directory-storage.ts` is used only by `tools.test.ts`.
+  packages/api/src/directory-storage.ts (since inlined into its one test) is used only by `tools.test.ts`.
 - **Run the API Postgres suite's files in parallel** (dx, M, MED risk; after
   the item above). `fileParallelism: false` (`packages/api/vitest.config.ts`)
   although every file already gets its own database. Needs a measured plan.

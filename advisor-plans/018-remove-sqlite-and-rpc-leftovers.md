@@ -68,7 +68,7 @@ check `apps/web/src` for the constants too.
 **Out of scope**: `packages/db/src/schema-parity.test.ts` (kept on purpose: it
 is the inventory that stops a table or column from appearing or disappearing
 by accident, even though it is phrased in D1 terms);
-`packages/api/src/directory-storage.ts` and packages/api/src/tools.test.ts
+packages/api/src/directory-storage.ts and packages/api/src/tools.test.ts
 (another plan); any `*.test.ts` under `packages/api/src` other than the two
 listed for the rename; comment-only "as D1 did" wording elsewhere; the values
 of the limits; existing `TRD.md` log entries.
