@@ -1,40 +1,19 @@
-import { api } from "./testing/api.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
-import { user as d1User } from "@my-tuums/db/schema";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
 import * as pgSchema from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
-import { closeDb, db } from "./testing/runtime.js";
-import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 import { getThread, listPosts } from "./posts.js";
 import { publishPost } from "./post-publication.js";
 import { addPostReaction } from "./post-reactions.js";
 import { countingPg } from "./counting.js";
 
-/** Round trips per call on both implementations, BEGIN and COMMIT included. */
+/** Round trips per post call, BEGIN and COMMIT included. */
 
 let pgDb: PgTestDatabase;
 let pgDatabase: PgDatabase;
-let author: TestUser;
+const authorId = "trip-author";
 const ids = { root: "", reply1: "", reply2: "", reply3: "", target: "" };
-
-async function copyUser(testUser: TestUser): Promise<void> {
-  const [row] = await db.select().from(d1User).where(eq(d1User.id, testUser.id));
-  await pgDatabase.insert(pgSchema.user).values({
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    emailVerified: row.emailVerified,
-    image: row.image,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    username: row.username,
-    displayUsername: row.displayUsername,
-    role: row.role,
-  });
-}
 
 async function insertPost(
   id: string,
@@ -42,22 +21,19 @@ async function insertPost(
   parentId: string | null,
   createdAt: Date,
 ): Promise<void> {
-  const values = {
-    id,
-    authorId: author.id,
-    content,
-    parentId,
-    createdAt,
-  };
-  await pgDatabase.insert(pgSchema.post).values(values);
+  await pgDatabase.insert(pgSchema.post).values({ id, authorId, content, parentId, createdAt });
 }
 
 beforeAll(async () => {
-  await truncateAll();
   pgDb = await createPgTestDatabase();
   pgDatabase = createPgDatabase(pgDb.pool);
-  author = await createTestUser({ username: "trip-author" });
-  await copyUser(author);
+  await pgDatabase.insert(pgSchema.user).values({
+    id: authorId,
+    name: authorId,
+    email: `${authorId}@example.test`,
+    emailVerified: true,
+    username: authorId,
+  });
   for (const key of ["root", "reply1", "reply2", "reply3", "target"] as const) {
     ids[key] = randomUUID();
   }
@@ -70,82 +46,60 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await truncateAll();
   await pgDb.drop();
-  await closeDb();
 });
 
-it("reports the trips for every post call on both implementations", async () => {
-  const d1Db = pgDatabase;
-  const pgCounter = await countingPg(pgDb);
+it("keeps every post call within its round-trip ceiling", async () => {
+  const counter = await countingPg(pgDb);
   const trips: { call: string; pg: number }[] = [];
 
-  const pair = async <A, B>(name: string, d1Run: () => Promise<A>, pgRun: () => Promise<B>) => {
-    await pgRun();
-    const pgCount = pgCounter.take();
-    trips.push({ call: name, pg: pgCount });
+  const measure = async <T>(name: string, run: () => Promise<T>) => {
+    await run();
+    trips.push({ call: name, pg: counter.take() });
   };
 
   try {
-    await pair(
-      "create text",
-      () => api.post.create({ ...contextFor(author), db: d1Db }, { content: "trip create text" }),
-      () =>
-        publishPost(pgCounter.db, {
-          postId: randomUUID(),
-          authorId: author.id,
-          content: "trip create text",
-          parentId: null,
-          quotedPostId: null,
-          isPrivate: false,
-          attachments: [],
-        }),
+    await measure("create text", () =>
+      publishPost(counter.db, {
+        postId: randomUUID(),
+        authorId,
+        content: "trip create text",
+        parentId: null,
+        quotedPostId: null,
+        isPrivate: false,
+        attachments: [],
+      }),
     );
 
-    await pair(
-      "reply",
-      () =>
-        api.post.create(
-          { ...contextFor(author), db: d1Db },
-          { content: "trip reply", parentId: ids.root },
-        ),
-      () =>
-        publishPost(pgCounter.db, {
-          postId: randomUUID(),
-          authorId: author.id,
-          content: "trip reply",
-          parentId: ids.root,
-          quotedPostId: null,
-          isPrivate: false,
-          attachments: [],
-        }),
+    await measure("reply", () =>
+      publishPost(counter.db, {
+        postId: randomUUID(),
+        authorId,
+        content: "trip reply",
+        parentId: ids.root,
+        quotedPostId: null,
+        isPrivate: false,
+        attachments: [],
+      }),
     );
 
-    await pair(
-      "like",
-      () => api.post.like({ ...contextFor(author), db: d1Db }, { postId: ids.target }),
-      () => addPostReaction(pgCounter.db, { postId: ids.target, actorId: author.id, kind: "like" }),
+    await measure("like", () =>
+      addPostReaction(counter.db, { postId: ids.target, actorId: authorId, kind: "like" }),
     );
 
-    await pair(
-      "thread",
-      () => api.post.thread({ ...contextFor(author), db: d1Db }, { postId: ids.reply3 }),
-      () => getThread(pgCounter.db, { postId: ids.reply3, viewerId: author.id }),
+    await measure("thread", () =>
+      getThread(counter.db, { postId: ids.reply3, viewerId: authorId }),
     );
 
-    await pair(
-      "list global",
-      () => api.post.list({ ...contextFor(author), db: d1Db }, { feed: "global", limit: 20 }),
-      () => listPosts(pgCounter.db, { feed: "global", limit: 20, viewerId: author.id }),
+    await measure("list global", () =>
+      listPosts(counter.db, { feed: "global", limit: 20, viewerId: authorId }),
     );
 
-    await pair(
-      "list bookmarks",
-      () => api.post.list({ ...contextFor(author), db: d1Db }, { feed: "bookmarks", limit: 20 }),
-      () => listPosts(pgCounter.db, { feed: "bookmarks", limit: 20, viewerId: author.id }),
+    await measure("list bookmarks", () =>
+      listPosts(counter.db, { feed: "bookmarks", limit: 20, viewerId: authorId }),
     );
 
-    console.log("post trips (D1 vs Postgres):", JSON.stringify(trips));
+    console.log("post trips:", JSON.stringify(trips));
 
     const byName = new Map(trips.map((trip) => [trip.call, trip.pg]));
     expect(byName.get("create text")).toBeLessThanOrEqual(4);
@@ -155,6 +109,6 @@ it("reports the trips for every post call on both implementations", async () => 
     expect(byName.get("list global")).toBeLessThanOrEqual(4);
     expect(byName.get("list bookmarks")).toBeLessThanOrEqual(4);
   } finally {
-    pgCounter.close();
+    counter.close();
   }
 }, 60_000);

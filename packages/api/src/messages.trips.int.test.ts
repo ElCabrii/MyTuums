@@ -1,20 +1,7 @@
-import { api } from "./testing/api.js";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
-import {
-  conversation as d1Conversation,
-  conversationParticipant as d1Participant,
-  follow as d1Follow,
-  message as d1Message,
-  notification as d1Notification,
-  user as d1User,
-} from "@my-tuums/db/schema";
 import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
 import * as pgSchema from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
-import { closeDb, db } from "./testing/runtime.js";
-import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
-import { createRateLimiter } from "./rate-limit.js";
 import {
   getMessageThread,
   listConversations,
@@ -29,191 +16,95 @@ import {
 } from "./notifications.js";
 import { countingPg } from "./counting.js";
 import { notificationInsert } from "./notification-writer.js";
-import { canViewMessageMedia as d1CanViewMedia } from "./message-media.js";
-import { canViewMessageMedia as pgCanViewMedia } from "./message-media.js";
+import { canViewMessageMedia } from "./message-media.js";
 
-/** Round trips per call on both implementations, BEGIN and COMMIT included. */
+/** Round trips per message and notification call, BEGIN and COMMIT included. */
 
 let pgDb: PgTestDatabase;
 let pgDatabase: PgDatabase;
-let alice: TestUser;
-let bob: TestUser;
+const aliceId = "trip-msg-a";
+const bobId = "trip-msg-b";
 let conversationId: string;
 let messageId: string;
 
-async function copyUser(person: TestUser) {
-  const [row] = await db.select().from(d1User).where(eq(d1User.id, person.id));
-  await pgDatabase.insert(pgSchema.user).values({
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    emailVerified: row.emailVerified,
-    image: row.image,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    username: row.username,
-    displayUsername: row.displayUsername,
-    role: row.role,
-    banned: row.banned,
-    banReason: row.banReason,
-    banExpires: row.banExpires,
-    twoFactorEnabled: row.twoFactorEnabled,
-    lastLoginMethod: row.lastLoginMethod,
-    dateOfBirth: row.dateOfBirth,
-    legalAcceptedAt: row.legalAcceptedAt,
-    legalVersion: row.legalVersion,
-    isPrivate: row.isPrivate,
-  });
-}
-
 beforeAll(async () => {
-  await truncateAll();
   pgDb = await createPgTestDatabase();
   pgDatabase = createPgDatabase(pgDb.pool);
-  alice = await createTestUser({ username: "trip-msg-a" });
-  bob = await createTestUser({ username: "trip-msg-b" });
-  await copyUser(alice);
-  await copyUser(bob);
-  await db.insert(d1Follow).values({
-    followerId: bob.id,
-    followingId: alice.id,
-    createdAt: new Date(),
-  });
-  await pgDatabase.insert(pgSchema.follow).values({
-    followerId: bob.id,
-    followingId: alice.id,
-    createdAt: new Date(Date.now()),
-  });
-  const sent = await api.message.send(contextFor(alice, createRateLimiter()), {
-    recipientId: bob.id,
+  await pgDatabase.insert(pgSchema.user).values(
+    [aliceId, bobId].map((id) => ({
+      id,
+      name: id,
+      email: `${id}@example.test`,
+      emailVerified: true,
+      username: id,
+    })),
+  );
+  await pgDatabase.insert(pgSchema.follow).values({ followerId: bobId, followingId: aliceId });
+  const sent = await sendMessage(pgDatabase, {
+    senderId: aliceId,
+    recipientId: bobId,
     body: "trip",
   });
   conversationId = sent.conversationId;
   messageId = sent.id;
-  const [conversation] = await db
-    .select()
-    .from(d1Conversation)
-    .where(eq(d1Conversation.id, conversationId));
-  await pgDatabase.insert(pgSchema.conversation).values(conversation);
-  const participants = await db
-    .select()
-    .from(d1Participant)
-    .where(eq(d1Participant.conversationId, conversationId));
-  await pgDatabase.insert(pgSchema.conversationParticipant).values(participants);
-  const [message] = await db.select().from(d1Message).where(eq(d1Message.id, messageId));
-  await pgDatabase.insert(pgSchema.message).values(message);
-  const attachment = {
+  await pgDatabase.insert(pgSchema.messageAttachment).values({
     id: crypto.randomUUID(),
     messageId,
-    kind: "image" as const,
+    kind: "image",
     mediaPath: "/media/messages/trip/photo.png",
     contentType: "image/png",
     byteSize: 24,
     width: 2,
     height: 2,
-  };
-  await pgDatabase.insert(pgSchema.messageAttachment).values(attachment);
-  await db.insert(d1Notification).values({
-    recipientId: bob.id,
-    actorId: alice.id,
-    type: "follow",
   });
   await notificationInsert(pgDatabase, {
-    recipientId: bob.id,
-    actorId: alice.id,
+    recipientId: bobId,
+    actorId: aliceId,
     type: "follow",
   });
 });
 
 afterAll(async () => {
-  await truncateAll();
   await pgDb.drop();
-  await closeDb();
 });
 
-it("reports the trips for every message and notification call", async () => {
-  const d1Db = pgDatabase;
-  const pgCounter = await countingPg(pgDb);
+it("keeps every message and notification call within its round-trip ceiling", async () => {
+  const counter = await countingPg(pgDb);
   const trips: { call: string; pg: number }[] = [];
-  const pair = async <A, B>(name: string, d1Run: () => Promise<A>, pgRun: () => Promise<B>) => {
-    await pgRun();
-    const pgCount = pgCounter.take();
-    trips.push({ call: name, pg: pgCount });
+  const measure = async <T>(name: string, run: () => Promise<T>) => {
+    await run();
+    trips.push({ call: name, pg: counter.take() });
   };
   try {
-    await pair(
-      "inbox",
-      () =>
-        api.message.conversations(
-          { ...contextFor(bob, createRateLimiter()), db: d1Db },
-          { limit: 20 },
-        ),
-      () => listConversations(pgCounter.db, { viewerId: bob.id, limit: 20 }),
+    await measure("inbox", () => listConversations(counter.db, { viewerId: bobId, limit: 20 }));
+    await measure("thread", () =>
+      getMessageThread(counter.db, { viewerId: bobId, conversationId, limit: 20 }),
     );
-    await pair(
-      "thread",
-      () =>
-        api.message.thread(
-          { ...contextFor(bob, createRateLimiter()), db: d1Db },
-          { conversationId, limit: 20 },
-        ),
-      () => getMessageThread(pgCounter.db, { viewerId: bob.id, conversationId, limit: 20 }),
+    await measure("send", () =>
+      sendMessage(counter.db, {
+        senderId: aliceId,
+        recipientId: bobId,
+        body: "trip again",
+      }),
     );
-    await pair(
-      "send",
-      () =>
-        api.message.send(
-          { ...contextFor(alice, createRateLimiter()), db: d1Db },
-          { recipientId: bob.id, body: "trip again" },
-        ),
-      () =>
-        sendMessage(pgCounter.db, {
-          senderId: alice.id,
-          recipientId: bob.id,
-          body: "trip again",
-        }),
+    await measure("mark read", () =>
+      markMessageRead(counter.db, {
+        viewerId: bobId,
+        conversationId,
+        lastSeenMessageId: messageId,
+      }),
     );
-    await pair(
-      "mark read",
-      () =>
-        api.message.markRead(
-          { ...contextFor(bob, createRateLimiter()), db: d1Db },
-          { conversationId, lastSeenMessageId: messageId },
-        ),
-      () =>
-        markMessageRead(pgCounter.db, {
-          viewerId: bob.id,
-          conversationId,
-          lastSeenMessageId: messageId,
-        }),
+    await measure("message media", () =>
+      canViewMessageMedia(counter.db, "messages/trip/photo.png", bobId),
     );
-    await pair(
-      "message media",
-      () => d1CanViewMedia(d1Db, "messages/trip/photo.png", bob.id),
-      () => pgCanViewMedia(pgCounter.db, "messages/trip/photo.png", bob.id),
+    await measure("message unread count", () => messageUnreadCount(counter.db, bobId));
+    await measure("notifications page", () =>
+      listNotifications(counter.db, { viewerId: bobId, limit: 20 }),
     );
-    await pair(
-      "message unread count",
-      () => api.message.unreadCount({ ...contextFor(bob, createRateLimiter()), db: d1Db }),
-      () => messageUnreadCount(pgCounter.db, bob.id),
-    );
-    await pair(
-      "notifications page",
-      () => listNotifications(d1Db, { viewerId: bob.id, limit: 20 }),
-      () => listNotifications(pgCounter.db, { viewerId: bob.id, limit: 20 }),
-    );
-    await pair(
-      "notifications badge",
-      () => unreadNotificationCount(d1Db, bob.id),
-      () => unreadNotificationCount(pgCounter.db, bob.id),
-    );
-    await pair(
-      "notifications mark read",
-      () => markNotificationsRead(d1Db, bob.id),
-      () => markNotificationsRead(pgCounter.db, bob.id),
-    );
+    await measure("notifications badge", () => unreadNotificationCount(counter.db, bobId));
+    await measure("notifications mark read", () => markNotificationsRead(counter.db, bobId));
 
-    console.log("message trips (D1 vs Postgres):", JSON.stringify(trips));
+    console.log("message trips:", JSON.stringify(trips));
     const byName = new Map(trips.map((trip) => [trip.call, trip.pg]));
     expect(byName.get("inbox")).toBeLessThanOrEqual(2);
     expect(byName.get("thread")).toBeLessThanOrEqual(3);
@@ -224,6 +115,6 @@ it("reports the trips for every message and notification call", async () => {
     expect(byName.get("notifications badge")).toBeLessThanOrEqual(3);
     expect(byName.get("notifications mark read")).toBeLessThanOrEqual(3);
   } finally {
-    pgCounter.close();
+    counter.close();
   }
 }, 60_000);
