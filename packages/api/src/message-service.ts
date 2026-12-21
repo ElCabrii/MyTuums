@@ -34,9 +34,9 @@ import { requireStorage } from "./profile-media.js";
 import { blockedBetween, deactivated, effectivelyBanned } from "./visibility.js";
 
 /**
- * The message writes both transports (REST `/api/v1` routes and the test API) call:
- * the courtesy checks and media staging of a send, and every action's
- * after-commit event. One implementation, so the two cannot drift.
+ * The message writes the REST `/api/v1` routes call (the test API wrapper calls
+ * them too): the courtesy checks and media staging of a send, and every
+ * action's after-commit event. One implementation, so callers cannot drift.
  */
 
 type SendServices = Pick<ApiServices, "db" | "storage" | "videoJobs" | "messageNotifier">;

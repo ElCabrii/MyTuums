@@ -67,8 +67,7 @@ function member(c: Context<RestEnv>) {
 
 /**
  * Message routes gate on session, consent, onboarding, the rate-limit policy
- * and the NUL refusal. There is no
- * `refuseBanned`: a banned sender's send answers
+ * and the NUL refusal. There is no `refuseBanned` gate: a banned sender's send answers
  * "Your account can't send messages." from the shared service, and the group
  * writes refuse an ineligible account themselves.
  */

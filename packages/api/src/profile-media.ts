@@ -19,8 +19,8 @@ import { withTransactionRetry } from "./transactions.js";
 
 /**
  * The refusal strings the avatar/banner upload answers with, mapped at the
- * render boundary. One table, so one
- * rejection reason can never read two ways.
+ * render boundary. One table, so a rejection reason reads the same wherever it
+ * is shown.
  */
 export const IMAGE_REJECTION_MESSAGES = {
   type: "That image format isn't supported. Use a PNG, JPEG, WebP or GIF.",
