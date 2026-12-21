@@ -15,8 +15,7 @@ The live trust boundaries are:
 2. **Workers → Postgres and private R2.** The `DATABASE_URL` secret selects the
    environment's fixed database. SQL parameters, constraints and atomic transactions protect data writes;
    media authorization precedes storage access and delivery. Browsers receive no
-   public R2 URLs. No Worker or cleanup job binds the archive buckets
-   ([operations](operations.md#resource-identities)).
+   public R2 URLs.
 3. **The browser → Stream.** Owners receive bounded, expiring upload capabilities.
    Playback capabilities are issued only after current visibility checks and have
    the documented one-hour revocation window below.
@@ -783,7 +782,7 @@ view-history store to leak.
   app/Postgres/R2 tuple and default to local storage; remote access requires an
   explicit `--remote --environment=preview|production`.
 - **Every hosted environment has its own Postgres/R2 pair and Stream creator namespace.**
-  A cleanup job must never cross that boundary or bind an archive bucket.
+  A cleanup job must never cross that boundary.
 - **E2E and local development capture mail through synthetic transports.**
   They load no provider credentials and cannot send fixture mail externally.
 - **`@my-tuums/auth/testing`** exposes privileged helpers (session minting, OTP
