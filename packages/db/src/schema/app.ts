@@ -198,14 +198,6 @@ export const postEdit = pgTable(
   (t) => [index("post_edit_post_created_idx").on(t.postId, t.createdAt, t.id)],
 );
 
-/** Verified Stream input metadata. The design turns this JSON object into columns. */
-export interface StreamPlayback {
-  width: number;
-  height: number;
-  duration: number;
-  captionLanguage: string | null;
-}
-
 /**
  * Durable media ownership exists BEFORE any upload or worker writes to storage.
  * An account/post cascade nulls its reference so cleanup can still find every

@@ -6,7 +6,7 @@ import { afterAll } from "vitest";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { createAppealTokenSigner } from "../appeal-token.js";
 
-/** The Postgres twin of `../../testing/runtime.ts`: one local test database per file. */
+/** One local test database per file. */
 const local = await createPgTestDatabase();
 export const db = local.database;
 export const webOrigin = "http://localhost:3001";

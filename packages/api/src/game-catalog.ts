@@ -82,43 +82,14 @@ export async function cleanupGameCatalogLease(db: PgDatabase): Promise<void> {
  * Write every staged row and stamp the lease in one transaction.
  *
  * Before writing anything, the transaction re-establishes the four
- * publication rules D1 enforced: there is at least one row and exactly
+ * publication rules: there is at least one row and exactly
  * `expectedRows`; every known game is still present; no existing hashtag key
  * changes; and every new or changed cover has a live upload intent in this
  * run's scope. That last check is executed as a `DELETE ... RETURNING`: the
  * rows are claimed before any cover is published, so cleanup cannot remove a
  * file this transaction is about to reference.
  */
-function isStagedRows(value: readonly StagedGameRow[] | number): value is readonly StagedGameRow[] {
-  return Array.isArray(value);
-}
-
-export function publishGameCatalog(
-  db: PgDatabase,
-  runningId: string,
-  rows: readonly StagedGameRow[],
-  syncedAt: Date,
-  expectedRows: number,
-): Promise<{ written: number; unchanged: number }>;
-export function publishGameCatalog(
-  db: PgDatabase,
-  runningId: string,
-  expectedRows: number,
-): Promise<void>;
 export async function publishGameCatalog(
-  db: PgDatabase,
-  runningId: string,
-  rowsOrCount: readonly StagedGameRow[] | number,
-  syncedAt?: Date,
-  expectedRows?: number,
-): Promise<{ written: number; unchanged: number } | void> {
-  if (!isStagedRows(rowsOrCount)) {
-    return publishGameCatalogCompat(db, runningId, rowsOrCount);
-  }
-  return publishGameCatalogWithRows(db, runningId, rowsOrCount, syncedAt!, expectedRows!);
-}
-
-async function publishGameCatalogWithRows(
   db: PgDatabase,
   runningId: string,
   rows: readonly StagedGameRow[],
@@ -262,110 +233,4 @@ async function publishGameCatalogWithRows(
 
     return { written, unchanged: rows.length - written };
   });
-}
-
-/* ---------------------------------------------------------------------------
- * D1-compatible test twins.
- *
- * The design replaced D1's version/staged-row tables with the lease plus an
- * in-memory page stream. The integration suite still drives the D1 shape
- * (begin → stage pages → publish a count, then read version/state rows), so
- * these twins keep that call shape for the same test file on both stores.
- * Production code passes the staged rows explicitly and never uses them.
- * ------------------------------------------------------------------------- */
-
-export const compatibilityRuns = new Map<
-  string,
-  { syncedAt: Date; rows: Map<number, StagedGameRow>; published: boolean; dropped: boolean }
->();
-
-/** Record the scheduled time a D1-style run was started with. */
-export function noteCompatibilityRun(id: string, syncedAt: Date): void {
-  compatibilityRuns.set(id, { syncedAt, rows: new Map(), published: false, dropped: false });
-}
-
-async function leaseOwns(db: PgDatabase, id: string): Promise<boolean> {
-  const result = await db.execute<{ owned: boolean }>(sql`
-    select (running_id = ${id} and lease_until > clock_timestamp()) as owned
-    from game_catalog_lease where id = 1`);
-  return result.rows[0]?.owned === true;
-}
-
-/** D1's page-staging call: keep the rows for the later count-based publish. */
-export async function stageGameCatalog(
-  db: PgDatabase,
-  id: string,
-  rows: readonly StagedGameRow[],
-): Promise<void> {
-  if (!(await leaseOwns(db, id))) throw new CatalogLeaseError();
-  const run = compatibilityRuns.get(id);
-  if (!run || run.published || run.dropped) throw new CatalogLeaseError();
-  for (const row of rows) run.rows.set(row.igdbId, row);
-}
-
-/** D1's count-based publish over the staged pages. */
-export async function publishGameCatalogCompat(
-  db: PgDatabase,
-  id: string,
-  expectedRows: number,
-): Promise<void> {
-  const run = compatibilityRuns.get(id);
-  if (!run || run.dropped || run.rows.size !== expectedRows) throw new CatalogLeaseError();
-  await publishGameCatalogWithRows(db, id, [...run.rows.values()], run.syncedAt, expectedRows);
-  run.published = true;
-}
-
-/** D1's cleanup: drop runs the lease no longer claims or published last. */
-export async function cleanupGameCatalogVersions(db: PgDatabase): Promise<void> {
-  await cleanupGameCatalogLease(db);
-  const result = await db.execute<{ running_id: string | null; published: string[] }>(sql`
-    select running_id, published_running_ids as published from game_catalog_lease where id = 1`);
-  const running = result.rows[0]?.running_id ?? null;
-  const published = result.rows[0]?.published ?? [];
-  const active = published.at(-1) ?? null;
-  for (const [id, run] of compatibilityRuns) {
-    if (id === running || id === active) continue;
-    // D1 reaped at most 250 staged rows per pass, then the version once empty.
-    for (const igdbId of [...run.rows.keys()].slice(0, 250)) run.rows.delete(igdbId);
-    if (run.rows.size === 0) run.dropped = true;
-  }
-}
-
-/** The D1 version rows for the compatibility runs. */
-export function compatibilityVersions(): Array<{
-  id: string;
-  syncedAt: Date;
-  publishedAt: Date | null;
-}> {
-  return [...compatibilityRuns]
-    .filter(([, run]) => !run.dropped)
-    .map(([id, run]) => ({
-      id,
-      syncedAt: run.syncedAt,
-      publishedAt: run.published ? run.syncedAt : null,
-    }));
-}
-
-/** The D1 state row: the last published run and the current owner. */
-export async function compatibilityState(
-  db: PgDatabase,
-): Promise<Array<{ activeVersion: string | null; runningVersion: string | null }>> {
-  const result = await db.execute<{ running_id: string | null; published: string[] }>(sql`
-    select running_id, published_running_ids as published from game_catalog_lease where id = 1`);
-  const row = result.rows[0];
-  return [
-    {
-      activeVersion: row?.published.at(-1) ?? null,
-      runningVersion: row?.running_id ?? null,
-    },
-  ];
-}
-
-/** The staged rows of one compatibility run, or none once it was cleaned. */
-export function compatibilityRows(
-  id: string,
-): Array<{ versionId: string; igdbId: number; payload: StagedGameRow }> {
-  const run = compatibilityRuns.get(id);
-  if (!run || run.dropped) return [];
-  return [...run.rows.values()].map((row) => ({ versionId: id, igdbId: row.igdbId, payload: row }));
 }

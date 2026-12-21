@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRateLimiter, RATE_LIMITS, type RateLimitPolicy } from "./rate-limit.js";
+import { RATE_LIMITS, type RateLimitPolicy } from "./rate-limit.js";
+import { createRateLimiter } from "./testing/rate-limiter.js";
 
 function policy(overrides: Partial<RateLimitPolicy> = {}): RateLimitPolicy {
   return { name: "t", limit: 3, windowMs: 1000, ...overrides };

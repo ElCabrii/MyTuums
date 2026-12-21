@@ -21,8 +21,6 @@ import {
 } from "./testing/harness.js";
 import { getProfileByUsername } from "./users.js";
 import { followUser } from "./follow-lifecycle.js";
-import { FOLLOWER_BADGE_TIERS } from "./badges.js";
-import { stampTierBadge } from "./badge-stamping.js";
 
 /**
  * The badge system's integration pins (issue #308), over the three surfaces
@@ -359,30 +357,7 @@ describe("founder badge grant (issue #308)", () => {
   });
 });
 
-describe("tier stamping helper and the suspended stub's badges", () => {
-  it("the helper's own author lock serialises two followers crossing one limit", async () => {
-    const subject = await seedSubjectUser(`locktarget${randomUUID().slice(0, 8)}`);
-    await seedFollows(await seedBareUsers(9_999), subject);
-    expect(await stampedRows(subject)).toEqual([]);
-
-    const first = await createTestUser();
-    const second = await createTestUser();
-    const run = (followerId: string) =>
-      db.transaction(async (tx) => {
-        await tx.insert(follow).values({ followerId, followingId: subject });
-        await stampTierBadge(tx, {
-          userId: subject,
-          tiers: FOLLOWER_BADGE_TIERS,
-          count: sql<number>`(select count(*) from follow where following_id = ${subject})`,
-        });
-      });
-    await Promise.all([run(first.id), run(second.id)]);
-
-    // 9,999 before, 10,001 after: serialized by the author lock, the second
-    // writer reads the first's edge and stamps the tier the pair crossed.
-    expect(await stampedRows(subject)).toEqual([{ badge: "rising_star" }]);
-  }, 60_000);
-
+describe("the suspended stub's badges", () => {
   it("redacts every badge, not only the founder one, on the suspended stub", async () => {
     const username = `suspended${randomUUID().slice(0, 8)}`;
     const subject = await seedSubjectUser(username);

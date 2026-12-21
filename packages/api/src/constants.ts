@@ -126,8 +126,6 @@ export const MESSAGE_VOICE_INPUT_TYPES = [
   "audio/wav",
 ] as const;
 
-export type MessageVoiceInputType = (typeof MESSAGE_VOICE_INPUT_TYPES)[number];
-
 /**
  * The audio content types `/media/` may serve back. Voice notes are the only
  * non-image bytes this route delivers; the list is closed on purpose — a new

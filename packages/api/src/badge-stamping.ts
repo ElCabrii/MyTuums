@@ -1,12 +1,11 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { BadgeTier } from "./badges.js";
-import type { PgTx } from "./transactions.js";
 
 /**
- * The Postgres twin of `../badge-stamping.ts`. Run it in the same transaction
+ * The tier-stamping effect. Run it in the same transaction
  * as the event that earns the tier, after that event's own deciding write.
  *
- * The author's row is locked first, in its own statement, so the follower
+ * The caller locks the author's row first, in its own statement, so the follower
  * count is read after every earlier follow on this pair committed — that is
  * what makes two accounts crossing the same limit together stamp one tier,
  * not two. The insert keeps the highest earned tier; the delete then removes
@@ -16,7 +15,7 @@ import type { PgTx } from "./transactions.js";
  * (docs/postgres-design.md, "Fewer trips"). A data-modifying CTE cannot see
  * another CTE's insert, so the insert is skipped unless the earned tier is
  * above the family's held maximum, and the delete compares against the
- * greater of the two. The net set is the same as D1's insert-then-delete.
+ * greater of the two. The net set is the same as an insert followed by a delete.
  */
 export function badgeTierEffect(args: {
   userId: string;
@@ -57,13 +56,4 @@ export function badgeTierEffect(args: {
           (select threshold from held),
           coalesce((select threshold from chosen), 0))
     )`;
-}
-
-/** Lock the author, then stamp. The lock is its own first statement. */
-export async function stampTierBadge(
-  tx: PgTx,
-  args: { userId: string; tiers: readonly BadgeTier[]; count: SQL<number> },
-): Promise<void> {
-  await tx.execute(sql`select id from "user" where id = ${args.userId} for no key update`);
-  await tx.execute(sql`with ${badgeTierEffect(args)} select 1`);
 }
