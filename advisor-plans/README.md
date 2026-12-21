@@ -140,19 +140,19 @@ Vetted against the code at `132fd0b` in run 2.
 - **Two web tests time out under machine load** (tests, S, investigate):
   `profile-edit-dialog.test.tsx` and `settings.account.test.tsx` hit their
   5-second timeout when several suites run at once and pass alone.
-- **Dead code and stale comments, one sweep, last** (tech-debt, S–M; touches
-  many files, so it waits until the open pull requests are merged).
-  `stampTierBadge` in `badge-stamping.ts` (no production caller);
-  `hydrateMe` in `apps/web/src/api/rest-dates.ts`; `directory-storage.ts`;
-  the D1 "compatibility" functions in `game-catalog.ts:267-371`
-  (`stageGameCatalog` and `cleanupGameCatalogVersions` have no reference at
-  all); unused package subpaths `./games-sync` and `./sql` in
-  `packages/api/package.json`; unused exports (`GROUP_JOIN_LIMIT`,
-  `MessageDatabase`, `MessageVoiceInputType`, `MessageVoiceInput`,
-  `ObservedRankEntry`, `StreamPlayback`); test-only helpers living in
-  production files (`countingPg`, `createRateLimiter`, `restoreRoleEffect`,
-  `queueInput`, `resolveInput`); about 179 comment lines that describe D1 or a
-  "twin" file as present, and a stale comment at `users.ts:47`.
+- **Dead code and stale comments: swept** (#535, merged into release/0.10.3
+  on 2026-12-21). Kept because they are used: `hydrateMe` and
+  `ObservedRankEntry`. Left over, not planned (tech-debt, S): test identifiers
+  and console labels still named after D1 (`d1Db`, `d1Build`, `d1User`,
+  "trips (D1 vs Postgres)"); the constant `RPC_SMALL_BODY_BYTES`;
+  `packages/auth/schema.config.ts` still imports `drizzle-orm/sqlite-proxy`
+  (check whether the schema generator needs it); no test covers two likes
+  crossing one badge limit at once (`post-reactions.ts`), as one does for
+  follows.
+- **Refused provider link from Settings** (#534, merged into release/0.10.3 on
+  2026-12-21): it now returns to Settings with a translated message. Not
+  verified end to end, because no local stack has a synthetic OAuth provider.
+  A refused Google One Tap sign-in stays silent (owner decision pending).
 - **Push delivery is one global queue without per-device coalescing** (perf,
   M, MED confidence). `packages/api/src/push-delivery.ts:42-48` sends at most
   25 pushes a minute across all users, one per notification per device,
