@@ -178,7 +178,7 @@ describe("first sign-up through a provider", () => {
     authEmails.length = 0;
   });
 
-  it.each(["discord", "twitch"] as const)(
+  it.each(["discord", "twitch", "google"] as const)(
     "refuses %s when it reports the email as unverified, before anything is written",
     async (provider) => {
       const email = `unverified+${randomUUID()}@example.com`;
@@ -195,7 +195,7 @@ describe("first sign-up through a provider", () => {
     },
   );
 
-  it.each(["discord", "twitch"] as const)(
+  it.each(["discord", "twitch", "google"] as const)(
     "creates the account when %s reports the email as verified",
     async (provider) => {
       const email = `verified+${randomUUID()}@example.com`;
@@ -225,25 +225,16 @@ describe("first sign-up through a provider", () => {
     },
   );
 
-  it("signs a returning person in even when the provider now reports the email as unverified", async () => {
-    const email = `returning+${randomUUID()}@example.com`;
-    const accountId = snowflake();
+  it.each(["discord", "google"] as const)(
+    "signs a returning %s person in even when the provider now reports the email as unverified",
+    async (provider) => {
+      const email = `returning+${randomUUID()}@example.com`;
+      const accountId = snowflake();
 
-    const first = await signInThrough("discord", email, true, accountId);
-    expect([first.location.searchParams.get("error"), first.hasSession]).toEqual([null, true]);
-    const again = await signInThrough("discord", email, false, accountId);
-    expect([again.location.searchParams.get("error"), again.hasSession]).toEqual([null, true]);
-  });
-
-  it("leaves Google alone, including a profile whose email_verified is false", async () => {
-    const email = `google+${randomUUID()}@example.com`;
-    const result = await signInThrough("google", email, false);
-
-    expect(result.location.searchParams.get("error")).toBeNull();
-    expect(result.hasSession).toBe(true);
-    const rows = await rowsFor("google", result.accountId, email);
-    expect([rows.users.length, rows.accounts.length]).toEqual([1, 1]);
-    // Existing behaviour, deliberately unchanged: the unverified address is mailed a link.
-    expect(authEmails.filter((mail) => mail.to === email)).toHaveLength(1);
-  });
+      const first = await signInThrough(provider, email, true, accountId);
+      expect([first.location.searchParams.get("error"), first.hasSession]).toEqual([null, true]);
+      const again = await signInThrough(provider, email, false, accountId);
+      expect([again.location.searchParams.get("error"), again.hasSession]).toEqual([null, true]);
+    },
+  );
 });

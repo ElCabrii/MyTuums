@@ -31,7 +31,7 @@ with interaction controls replaced by a sign-in link.
 - **OAuth sign-in with Google, Discord and Twitch.** _Configuration-dependent_:
   a provider appears only when both halves of its credential pair are set
   server-side **and** it is listed in `VITE_SOCIAL_PROVIDERS` at build time.
-  A first sign-up through Discord or Twitch is refused while the provider
+  A first sign-up through any of them is refused while the provider
   reports the email address as unverified; the person is told to verify it with
   the provider and sign in again.
 - **Google One Tap.** _Configuration-dependent_ on `VITE_GOOGLE_CLIENT_ID`;
