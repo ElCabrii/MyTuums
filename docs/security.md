@@ -378,7 +378,7 @@ cache-served cards included — and a feed asks for one card per post.
 The deployed API limiter is **fixed-window and durable**. A policy/caller pair
 maps to an opaque, hashed Durable Object name; an atomic SQLite counter keeps
 the window across isolate restarts, and counter failures fail closed. Preview
-and production have separate namespaces. `createRateLimiter` is the in-memory
+and production have separate namespaces. `createRateLimiter` (`packages/api/src/testing/rate-limiter.ts`) is the in-memory
 substitute used by isolated tests; its `maxKeys` warning does not cap admission.
 Better Auth uses a separate durable counter with inactivity-window semantics.
 

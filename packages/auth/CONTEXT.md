@@ -227,7 +227,7 @@ Each of these is a deliberate, non-default setting. The inline comment in
   tested separately.
 - **`user.create.after` stamps the join badges (issue #308).** Every creation
   path — email/password and OAuth — runs it, calling
-  `stampJoinBadges` from `@my-tuums/db/stamp-join-badges`: creation rank is
+  `stampJoinBadgesPg` from `@my-tuums/db/stamp-join-badges`: creation rank is
   fixed the moment the account exists, and the stamp is the only moment it
   can be earned. A hook failure fails the sign-up loudly on purpose — migrations
   run before the Workers are replaced and guarantee `user_badge` exists, so
