@@ -1,5 +1,5 @@
 import { NULL_CHARACTER_MESSAGE } from "@my-tuums/auth/rules";
-import { appeal, linkCard, moderationAction, post } from "@my-tuums/db/schema";
+import { appeal, linkCard, moderationAction, post, report as reportRow } from "@my-tuums/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -620,6 +620,18 @@ describe("reports, blocks and the case file", () => {
       404,
       "NOT_FOUND",
     );
+    // A report outlives its target (a purged account, a tombstone): that case
+    // opens as "unavailable" so it can still be read and closed.
+    const goneId = randomUUID();
+    await anonContext.db
+      .insert(reportRow)
+      .values({ reporterId: reporter.id, targetType: "post", targetId: goneId, reason: "spam" });
+    const gone = await success(
+      send(`${moderation}/cases/post/${goneId}`, {}, moderator),
+      moderationCaseSchema,
+    );
+    expect(gone.target).toEqual({ kind: "unavailable" });
+    expect(gone.reports).toHaveLength(1);
 
     const log = await success(send(`${moderation}/actions`, {}, staff), auditLogSchema);
     expect(log).toEqual(wire(await api.moderation.auditLog(staffContext)));

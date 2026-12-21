@@ -112,7 +112,11 @@ every login; the sign-in that follows cancels. A native app cannot cancel by
 itself, because its login ended; the person signs in through the browser first.
 
 **Reminder.** From three days before the purge, the minute duty queues one more
-email that repeats the date; each account gets it once.
+email that repeats the date; each account gets it once. The confirmation and the
+reminder expire at the purge date instead of after a day, and delivery is retried
+with growing delays for about 34 hours (twelve attempts), so an email outage
+delays them instead of dropping them; an outage longer than that still drops the
+email, and an address that is refused for good fails at once.
 
 **Purge.** The maintenance Workflow's `purge-deleted-accounts` duty hard-deletes
 accounts whose `deletion_scheduled_for` has passed, ten per minute, oldest
@@ -177,7 +181,8 @@ months. Enforcement itself reads only the `user` row (`banned`,
 `ban_expires`) and `post.removed_at`, not these records; they are kept because
 the person appeals through the action. An unresolved report about a purged account or
 a tombstoned post stays in the moderation queue until a moderator resolves it,
-which starts its 12-month clock. Deleting an account does not change this
+which starts its 12-month clock. Its case opens with a notice that the target no
+longer exists, shows the reports, and can only be dismissed. Deleting an account does not change this
 clock, and the retention applies to every account, deleted or not.
 
 ## Posts, replies, likes, follows

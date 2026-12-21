@@ -155,7 +155,7 @@ describe("durable moderation email", () => {
         userId: recipient,
         locale: "en",
         content: { kind: "post_restored" },
-        attempts: 6,
+        attempts: 12,
         createdAt: sql`clock_timestamp()`,
         expiresAt: sql`clock_timestamp() + interval '1 day'`,
       },

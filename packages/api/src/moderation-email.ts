@@ -8,6 +8,15 @@ import { moderationEmailContent, renderModerationEmail } from "./moderation-emai
 import type { PgTx } from "./transactions.js";
 
 const clock = sql`date_trunc('milliseconds', clock_timestamp())`;
+/**
+ * Delivery attempts before a notice is given up on. The delay after attempt n is
+ * 2^(n-1) minutes, so attempts happen at about 0, 1, 3, 7, 15, 31, 63, 127, 255,
+ * 511, 1023 and 2047 minutes: twelve ride out an outage of roughly a day. Each
+ * row's `expires_at` stays the hard bound (one day for moderation notices); a
+ * non-retryable error fails the row at once. The same number retires a row whose
+ * worker died mid-send that many times.
+ */
+const MAX_ATTEMPTS = 12;
 const leaseExpired = or(
   isNull(moderationEmail.leaseUntil),
   sql`${moderationEmail.leaseUntil} <= ${clock}`,
@@ -16,7 +25,7 @@ const due = and(
   isNull(moderationEmail.failedAt),
   sql`${moderationEmail.nextAttemptAt} <= ${clock}`,
   sql`${moderationEmail.expiresAt} > ${clock}`,
-  sql`${moderationEmail.attempts} < 6`,
+  sql`${moderationEmail.attempts} < ${MAX_ATTEMPTS}`,
   leaseExpired,
   sql`not exists (select 1 from moderation_email earlier
     where earlier.user_id = moderation_email.user_id
@@ -105,7 +114,8 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
         await context.emailSender.send({ to: recipient.email, ...email });
         sent = true;
       } catch (error) {
-        retry = error instanceof EmailDeliveryError && error.retryable && notice.attempts < 6;
+        retry =
+          error instanceof EmailDeliveryError && error.retryable && notice.attempts < MAX_ATTEMPTS;
       }
       if (sent) {
         await db.delete(moderationEmail).where(owned);
@@ -148,11 +158,11 @@ export async function cleanupModerationEmails(db: PgDatabase) {
     .where(
       and(
         isNull(moderationEmail.failedAt),
-        sql`${moderationEmail.attempts} >= 6`,
+        sql`${moderationEmail.attempts} >= ${MAX_ATTEMPTS}`,
         leaseExpired,
         sql`${moderationEmail.id} in (
           select id from moderation_email
-          where ${moderationEmail.attempts} >= 6 and ${moderationEmail.failedAt} is null
+          where ${moderationEmail.attempts} >= ${MAX_ATTEMPTS} and ${moderationEmail.failedAt} is null
             and ${leaseExpired}
           limit 100)`,
       ),

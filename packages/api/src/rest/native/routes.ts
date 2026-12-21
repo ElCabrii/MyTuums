@@ -8,6 +8,7 @@ import {
   pruneNativeSessions,
   redeemAuthorizationCode,
   requireFreshLogin,
+  revokeIfAccountClosed,
 } from "../../native-auth.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
 import {
@@ -69,6 +70,9 @@ export function registerNativeRoutes(app: OpenAPIHono<RestEnv>) {
         ipAddress: getClientIp(headers),
         userAgent: headers.get("user-agent"),
       });
+      // A deletion request that landed since the check has already run its
+      // "delete every login"; this is the one login it could not see.
+      await revokeIfAccountClosed(c.get("services").db, redeemed.userId);
       // After the insert, so two parallel exchanges still converge on ten.
       await pruneNativeSessions(c.get("services").db, redeemed.userId);
       await notifyNativeSignIn(c.get("services"), redeemed, c.get("requestId"));

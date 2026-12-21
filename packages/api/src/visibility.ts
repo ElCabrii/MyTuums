@@ -155,7 +155,7 @@ export function privatePostHidden(viewerId: string | null) {
   return privatePostHiddenOf(viewerId, post, user);
 }
 
-/** A private account the viewer may not enumerate (lists, search). */
+/** A private account the viewer may not enumerate (follower/following lists, reposter cards). */
 export function privateUserHiddenOf(
   viewerId: string | null,
   u: Pick<UserVisibilityColumns, "id" | "isPrivate">,

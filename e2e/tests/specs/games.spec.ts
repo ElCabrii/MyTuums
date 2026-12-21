@@ -4,7 +4,7 @@ import { expect, test } from "../../support/fixtures";
 // these specs drive it as the anonymous visitor it was opened for. The
 // catalog comes from the committed fixture seeded by global-setup — a
 // stable, known set (its contract is pinned in packages/api's
-// games-fixture.test.ts), so the specs can name games outright.
+// games-fixture-contract.test.ts), so the specs can name games outright.
 
 test.use({ storageState: { cookies: [], origins: [] } });
 

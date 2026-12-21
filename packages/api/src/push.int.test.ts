@@ -1,10 +1,11 @@
-import { afterAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   notification,
   pushDelivery,
   pushSubscription,
   session,
+  user,
   userBlock,
 } from "@my-tuums/db/schema";
 import { db, closeDb } from "./testing/runtime.js";
@@ -22,6 +23,7 @@ import { deliverPushNotifications } from "./push-delivery.js";
 import type { PushSender } from "./web-push.js";
 
 const publicKey = `B${"a".repeat(86)}`;
+const otherKey = `B${"b".repeat(86)}`;
 beforeEach(truncateAll);
 afterAll(closeDb);
 
@@ -85,6 +87,14 @@ it("only queues future notifications, and rolls back delivery with its cause", a
     }),
   ).rejects.toThrow();
   expect(await db.select().from(pushDelivery)).toHaveLength(0);
+  // A caller's own failure after a successful insert rolls the delivery back too.
+  await expect(
+    db.transaction(async (tx) => {
+      await notificationInsert(tx, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
+      throw new Error("cause failed");
+    }),
+  ).rejects.toThrow("cause failed");
+  expect(await db.select().from(pushDelivery)).toHaveLength(0);
   await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
   expect(await db.select().from(pushDelivery)).toHaveLength(1);
   await subscribeFor(viewer, "https://web.push.apple.com/test");
@@ -134,7 +144,7 @@ it.each(["unsubscribe", "logout", "expired"] as const)(
   },
 );
 
-it.each(["blocked", "read", "deleted"] as const)(
+it.each(["blocked", "read", "deleted", "banned"] as const)(
   "rechecks %s notifications at delivery time",
   async (state) => {
     const { viewer } = await subscribedUser();
@@ -144,6 +154,8 @@ it.each(["blocked", "read", "deleted"] as const)(
       await db.insert(userBlock).values({ blockerId: viewer.id, blockedId: actor.id });
     if (state === "read") await markNotificationsRead(db, viewer.id);
     if (state === "deleted") await clearNotifications(db, viewer.id);
+    if (state === "banned")
+      await db.update(user).set({ banned: true }).where(eq(user.id, actor.id));
     const delivered: string[] = [];
     await deliverPushNotifications(db, {
       publicKey,
@@ -207,5 +219,82 @@ it("reports unavailable push when the environment has no signing key configured"
   expect(await statusFor(viewer, null)).toEqual({
     publicKey: null,
     endpoint: null,
+  });
+});
+
+describe("subscription refusals", () => {
+  it("does not queue deliveries for an expired login", async () => {
+    const viewer = await createTestUser();
+    const actor = await createTestUser();
+    await db
+      .update(session)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(session.id, viewer.session.session.id));
+    await db.insert(pushSubscription).values({
+      id: crypto.randomUUID(),
+      userId: viewer.id,
+      sessionId: viewer.session.session.id,
+      endpoint: "https://fcm.googleapis.com/fcm/send/expired",
+      applicationServerKey: publicKey,
+    });
+    await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
+    expect(await db.select().from(pushDelivery)).toHaveLength(0);
+  });
+
+  it("refuses an opt-in while its login is being deleted", async () => {
+    const viewer = await createTestUser();
+    type Pool = {
+      connect(): Promise<{
+        query(text: string, params?: unknown[]): Promise<{ rowCount: number | null }>;
+        release(): void;
+      }>;
+    };
+    // SAFETY: drizzle's node-postgres handle keeps its pool on `$client`; the
+    // schema-derived type omits it (as in `runClientSql`).
+    const other = await (db as typeof db & { $client: Pool }).$client.connect();
+    try {
+      await other.query("begin");
+      await other.query("delete from session where id = $1", [viewer.session.session.id]);
+      const optIn = subscribeFor(viewer, "https://fcm.googleapis.com/fcm/send/logout");
+      const refused = expect(optIn).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await other.query("commit");
+      await refused;
+    } finally {
+      other.release();
+    }
+  });
+
+  it("refuses a session that does not belong to the caller", async () => {
+    const owner = await createTestUser();
+    const thief = await createTestUser();
+    await expect(
+      subscribePush(db, {
+        userId: thief.id,
+        sessionId: owner.session.session.id,
+        publicKey,
+        endpoint: "https://fcm.googleapis.com/fcm/send/steal",
+        applicationServerKey: publicKey,
+      }),
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});
+
+describe("delivery gates", () => {
+  it("skips a subscription whose stored key is not this sender's", async () => {
+    const { viewer } = await subscribedUser();
+    const actor = await createTestUser();
+    await notificationInsert(db, { recipientId: viewer.id, actorId: actor.id, type: "follow" });
+    const delivered: string[] = [];
+    const result = await deliverPushNotifications(db, {
+      publicKey: otherKey,
+      send: (endpoint) => {
+        delivered.push(endpoint);
+        return Promise.resolve("sent" as const);
+      },
+    });
+    expect(result.sent).toBe(0);
+    expect(delivered).toEqual([]);
+    expect(await db.select().from(pushDelivery)).toHaveLength(0);
   });
 });

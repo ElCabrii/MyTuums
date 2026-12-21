@@ -2,6 +2,7 @@ import { closeDb, db } from "./testing/runtime.js";
 import { gameFavorite, user } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AppError } from "./errors.js";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "./games.js";
 import { createTestUser, truncateAll } from "./testing/harness.js";
@@ -76,6 +77,12 @@ describe("the favorite / unfavorite pair", () => {
     });
     expect(second.favoriteCount).toBe(1);
     expect(await favoriteRows()).toBe(1);
+
+    // And back down: a real 1 -> 0, then a repeated unfavorite stays at 0.
+    const removed = await setGameFavorite(db, "game-31", viewer.id, false);
+    const again = await setGameFavorite(db, "game-31", viewer.id, false);
+    expect(removed.favoriteCount).toBe(0);
+    expect(again.favoriteCount).toBe(0);
   });
 
   it("unfavorite is a no-op when nothing was favorited, and the count never drops below its rows", async () => {
@@ -120,6 +127,9 @@ describe("the favorite / unfavorite pair", () => {
     await expect(setGameFavorite(db, "no-such-game", viewer.id, false)).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
+    await expect(setGameFavorite(db, "no-such-game", viewer.id, true)).rejects.toBeInstanceOf(
+      AppError,
+    );
   });
 
   it("a re-favorite after unfavorite inserts a fresh row — rail order is last-touched, not remembered", async () => {

@@ -1087,6 +1087,7 @@
   "moderation_report_title_message": "Signaler ce message",
   "moderation_case_target_message": "un message privé signalé",
   "moderation_case_message_gone": "Le message a été supprimé en même temps que le compte de son auteur ; la preuve du signalement figure ci-dessous.",
+  "moderation_case_target_gone": "Cette publication ou ce compte n'existe plus. Il ne reste que les signalements ci-dessous.",
   "moderation_case_context_title": "L'échange tel que signalé",
   "moderation_case_deleted_badge": "Supprimé",
   "moderation_queue_target_message": "Message",

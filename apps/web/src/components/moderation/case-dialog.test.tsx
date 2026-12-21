@@ -355,7 +355,10 @@ describe("CaseDialog — dismissing a case", () => {
     const target: CaseRef = { targetType: "post", targetId: "post-1" };
     await renderCase(
       target,
-      makeModerationCaseDetail({ id: "post-1" }, { reports: [makeOpenReport()] }),
+      makeModerationCaseDetail(
+        { id: "post-1" },
+        { targetId: "post-1", reports: [makeOpenReport()] },
+      ),
     );
 
     const user = userEvent.setup();
@@ -373,6 +376,59 @@ describe("CaseDialog — dismissing a case", () => {
         }),
       ),
     );
+  });
+});
+
+describe("CaseDialog — a case whose target is gone", () => {
+  it("says so and still dismisses by the case's own type and id", async () => {
+    moderationApi.resolve.mockResolvedValue({
+      targetType: "post",
+      targetId: "gone-post",
+      resolved: 1,
+    });
+    const target: CaseRef = { targetType: "post", targetId: "gone-post" };
+    await renderCase(target, {
+      targetType: "post",
+      targetId: "gone-post",
+      reports: [makeOpenReport()],
+      appeals: [],
+      target: { kind: "unavailable" },
+    });
+
+    expect(await screen.findByText(m.moderation_case_target_gone())).toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: m.moderation_dismiss() }));
+
+    await waitFor(() =>
+      expect(moderationApi.resolve).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/api/v1/moderation/cases/post/gone-post/resolutions",
+          body: { outcome: "dismissed" },
+        }),
+      ),
+    );
+  });
+
+  it("renders no Actions card once every report is closed, since nothing is left to do", async () => {
+    const target: CaseRef = { targetType: "post", targetId: "gone-post" };
+    await renderCase(target, {
+      targetType: "post",
+      targetId: "gone-post",
+      reports: [
+        makeModerationReport({
+          resolvedAt: new Date(),
+          resolvedBy: "moderator-1",
+          resolvedOutcome: "dismissed",
+        }),
+      ],
+      appeals: [],
+      target: { kind: "unavailable" },
+    });
+
+    expect(await screen.findByText(m.moderation_case_target_gone())).toBeInTheDocument();
+    expect(screen.getByText(m.moderation_case_reports_title())).toBeInTheDocument();
+    expect(screen.queryByText(m.moderation_actions_title())).not.toBeInTheDocument();
   });
 });
 

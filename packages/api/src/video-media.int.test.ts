@@ -6,13 +6,14 @@ import {
   post,
   postAttachment,
   user,
+  userBlock,
   video,
 } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestUser, seedPosts, truncateAll, videoPlaybackColumns } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
-import { resolveVideoMedia } from "./video-media.js";
+import { resolveVideoMedia, type VideoMediaTiming } from "./video-media.js";
 import { publicPostHead } from "./public-post-head.js";
 import type { StreamService } from "./stream.js";
 
@@ -207,4 +208,116 @@ it("builds a bounded preview index whose image requests still pass through autho
   expect(
     await resolveVideoMedia(db, delivery, item.prefix + "captions.vtt", item.author.id),
   ).toBeNull();
+});
+
+describe("post video resources, from the Postgres twin", () => {
+  const tokenStream = (
+    overrides: Partial<StreamService> = {},
+  ): Pick<StreamService, "signedVideoUrl" | "readCaptions"> => ({
+    signedVideoUrl: () => Promise.resolve("https://stream.example.test/token"),
+    readCaptions: () => Promise.resolve("WEBVTT\n\n00:00.000 --> 00:01.000\nhello"),
+    ...overrides,
+  });
+
+  it("gates every post resource on current visibility and never serves an unpublished video", async () => {
+    const item = await published();
+    const viewer = await createTestUser();
+    const { prefix } = item;
+    expect(await resolveVideoMedia(db, tokenStream(), `${prefix}master.m3u8`, viewer.id)).toEqual({
+      url: "https://stream.example.test/token",
+    });
+    expect(
+      await resolveVideoMedia(db, tokenStream(), `${prefix}cover.jpg`, viewer.id),
+    ).toBeTruthy();
+    expect(
+      await resolveVideoMedia(db, tokenStream(), `${prefix}preview-0.jpg`, viewer.id),
+    ).toBeTruthy();
+    expect(
+      await resolveVideoMedia(db, tokenStream(), `${prefix}preview-1.jpg`, viewer.id),
+    ).toBeNull();
+    const captions = await resolveVideoMedia(db, tokenStream(), `${prefix}captions.vtt`, viewer.id);
+    expect(captions).toMatchObject({ contentType: "text/vtt" });
+
+    await db.update(post).set({ removedAt: new Date() }).where(eq(post.authorId, item.author.id));
+    expect(
+      await resolveVideoMedia(db, tokenStream(), `${prefix}master.m3u8`, viewer.id),
+    ).toBeNull();
+    expect(
+      await resolveVideoMedia(db, tokenStream(), `${prefix}master.m3u8`, item.author.id),
+    ).toBeTruthy();
+
+    const unpublished = await published();
+    await db.update(video).set({ state: "ready" }).where(eq(video.id, unpublished.id));
+    expect(
+      await resolveVideoMedia(
+        db,
+        tokenStream(),
+        `${unpublished.prefix}master.m3u8`,
+        unpublished.author.id,
+      ),
+    ).toBeNull();
+  });
+
+  it("rechecks after the provider round-trip, so a block commits before the token is returned", async () => {
+    const item = await published();
+    const viewer = await createTestUser();
+    let blocked = false;
+    const observed: VideoMediaTiming[] = [];
+    const result = await resolveVideoMedia(
+      db,
+      tokenStream({
+        async signedVideoUrl() {
+          if (!blocked) {
+            await db.insert(userBlock).values({ blockerId: item.author.id, blockedId: viewer.id });
+            blocked = true;
+          }
+          return "https://stream.example.test/token";
+        },
+      }),
+      `${item.prefix}master.m3u8`,
+      viewer.id,
+      (timing) => observed.push(timing),
+    );
+    expect(result).toBeNull();
+    expect(observed.at(-1)?.reauthorizeMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("builds a bounded preview index and refuses odd or past-duration preview times", async () => {
+    const item = await published();
+    const { prefix } = item;
+    // Six seconds, so `preview-6` sits exactly AT the duration: the boundary
+    // is `>=`, and a `>` would serve it.
+    await db
+      .update(video)
+      .set(videoPlaybackColumns({ width: 640, height: 360, duration: 6, captionLanguage: "en" }))
+      .where(eq(video.id, item.id));
+    const previews = await resolveVideoMedia(
+      db,
+      tokenStream(),
+      `${prefix}previews.vtt`,
+      item.author.id,
+    );
+    expect(previews).toMatchObject({ contentType: "text/vtt" });
+    if (previews && "body" in previews) {
+      expect(previews.body).toContain("/media/videos/");
+      expect(previews.body.split("-->").length).toBe(4);
+    }
+    expect(
+      await resolveVideoMedia(db, tokenStream(), `${prefix}preview-4.jpg`, item.author.id),
+    ).toBeTruthy();
+    expect(
+      await resolveVideoMedia(db, tokenStream(), `${prefix}preview-6.jpg`, item.author.id),
+    ).toBeNull();
+    expect(
+      await resolveVideoMedia(db, tokenStream(), `${prefix}preview-03.jpg`, item.author.id),
+    ).toBeNull();
+    expect(
+      await resolveVideoMedia(
+        db,
+        tokenStream(),
+        `videos/${crypto.randomUUID()}/master.m3u8`,
+        item.author.id,
+      ),
+    ).toBeNull();
+  });
 });

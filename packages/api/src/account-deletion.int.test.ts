@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,7 +16,11 @@ import {
   user,
   verification,
 } from "@my-tuums/db/schema";
-import { purgeDeletedAccounts, queueDeletionReminders } from "./account-deletion.js";
+import {
+  purgeDeletedAccounts,
+  queueDeletionReminders,
+  requestAccountDeletion,
+} from "./account-deletion.js";
 import { deliverModerationEmails } from "./moderation-email.js";
 import {
   createTestUser,
@@ -65,7 +69,7 @@ describe("purging deactivated accounts", () => {
     await schedule(overdue.id, -1);
     await schedule(waiting.id, 5);
 
-    expect(await purgeDeletedAccounts(db)).toEqual({ purged: 1, hasMore: false });
+    expect(await purgeDeletedAccounts(db)).toEqual({ purged: 1, failed: 0, hasMore: false });
 
     expect(await exists(overdue.id)).toBe(false);
     expect(await exists(waiting.id)).toBe(true);
@@ -78,13 +82,13 @@ describe("purging deactivated accounts", () => {
     await schedule(accounts[1].id, -2);
     await schedule(accounts[2].id, -1);
 
-    expect(await purgeDeletedAccounts(db, 2)).toEqual({ purged: 2, hasMore: true });
+    expect(await purgeDeletedAccounts(db, 2)).toEqual({ purged: 2, failed: 0, hasMore: true });
     expect(await exists(accounts[0].id)).toBe(false);
     expect(await exists(accounts[1].id)).toBe(false);
     expect(await exists(accounts[2].id)).toBe(true);
 
-    expect(await purgeDeletedAccounts(db, 2)).toEqual({ purged: 1, hasMore: false });
-    expect(await purgeDeletedAccounts(db, 2)).toEqual({ purged: 0, hasMore: false });
+    expect(await purgeDeletedAccounts(db, 2)).toEqual({ purged: 1, failed: 0, hasMore: false });
+    expect(await purgeDeletedAccounts(db, 2)).toEqual({ purged: 0, failed: 0, hasMore: false });
   });
 
   it("leaves an account alone that signed in after the purge picked it", async () => {
@@ -95,8 +99,32 @@ describe("purging deactivated accounts", () => {
       .update(user)
       .set({ deletionRequestedAt: null, deletionScheduledFor: null })
       .where(eq(user.id, account.id));
-    expect(await purgeDeletedAccounts(db)).toEqual({ purged: 0, hasMore: false });
+    expect(await purgeDeletedAccounts(db)).toEqual({ purged: 0, failed: 0, hasMore: false });
     expect(await exists(account.id)).toBe(true);
+  });
+
+  it("purges the rest of the batch when one account cannot be deleted", async () => {
+    const stuck = await createTestUser();
+    const behind = await createTestUser();
+    await schedule(stuck.id, -2);
+    await schedule(behind.id, -1);
+    // A database-side failure for exactly one account, the way a constraint
+    // or a statement timeout inside the delete would surface.
+    await db.execute(sql`
+      create function refuse_stuck_purge() returns trigger language plpgsql as $$
+      begin raise exception 'stuck account'; end $$`);
+    await db.execute(
+      sql.raw(`create trigger refuse_stuck_purge before delete on "user"
+        for each row when (old.id = '${stuck.id}') execute function refuse_stuck_purge()`),
+    );
+    try {
+      expect(await purgeDeletedAccounts(db)).toEqual({ purged: 1, failed: 1, hasMore: false });
+      expect(await exists(behind.id)).toBe(false);
+      expect(await exists(stuck.id)).toBe(true);
+    } finally {
+      await db.execute(sql`drop trigger refuse_stuck_purge on "user"`);
+      await db.execute(sql`drop function refuse_stuck_purge()`);
+    }
   });
 
   it("removes what the account owned and records the media cleanup it leaves behind", async () => {
@@ -406,6 +434,30 @@ describe("the reminder email", () => {
     const queued = await db.select().from(moderationEmail);
     expect(queued.map((row) => row.userId)).toEqual([soon.id]);
     expect(queued[0]?.content).toMatchObject({ kind: "account_deletion_reminder" });
+  });
+
+  it("keeps the reminder deliverable until the purge date", async () => {
+    const soon = await createTestUser();
+    await schedule(soon.id, 2);
+
+    await queueDeletionReminders(db);
+
+    const [queued] = await db.select().from(moderationEmail);
+    const [account] = await db.select().from(user).where(eq(user.id, soon.id));
+    expect(queued?.expiresAt).toEqual(account?.deletionScheduledFor);
+  });
+
+  it("keeps the confirmation deliverable until the purge date", async () => {
+    const account = await createTestUser();
+
+    const { scheduledFor } = await requestAccountDeletion(db, {
+      userId: account.id,
+      fallbackLocale: "en",
+    });
+
+    const [queued] = await db.select().from(moderationEmail);
+    expect(queued?.content).toMatchObject({ kind: "account_deletion_scheduled" });
+    expect(queued?.expiresAt).toEqual(scheduledFor);
   });
 
   it("is delivered in the account's language and carries no secret", async () => {

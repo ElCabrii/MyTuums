@@ -1121,6 +1121,59 @@ describe("case", () => {
       api.moderation.case(contextFor(mod), { targetType: "user", targetId: randomUUID() }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", message: "This account doesn't exist." });
   });
+
+  it("opens a case whose post or account is gone, with its reports and an unavailable target", async () => {
+    const reporter = await createTestUser();
+    const mod = await moderatorUser();
+    // Reports outlive a purged account and a tombstoned post on purpose
+    // (docs/product.md): the case must stay readable so it can be closed.
+    const gonePostId = randomUUID();
+    const goneUserId = randomUUID();
+    await seedReport(reporter.id, "post", gonePostId, "spam");
+    await seedReport(reporter.id, "user", goneUserId, "harassment");
+
+    for (const [targetType, targetId] of [
+      ["post", gonePostId],
+      ["user", goneUserId],
+    ] as const) {
+      const result = await api.moderation.case(contextFor(mod), { targetType, targetId });
+      expect(result.target).toEqual({ kind: "unavailable" });
+      expect(result.reports).toHaveLength(1);
+      expect(result.targetType).toBe(targetType);
+      expect(result.targetId).toBe(targetId);
+      // The case can be closed, which is what starts its 12-month clock.
+      await expect(
+        api.moderation.resolve(contextFor(mod), { targetType, targetId, outcome: "dismissed" }),
+      ).resolves.toMatchObject({ resolved: 1 });
+    }
+
+    await clearQueueFixtures();
+  });
+
+  it("opens and closes a case about an account tombstone as unavailable", async () => {
+    const author = await createTestUser();
+    const replier = await createTestUser();
+    const reporter = await createTestUser();
+    const mod = await moderatorUser();
+    // Deleting the author tombstones a post that has a reply: author_id null,
+    // empty content, deleted_at set (migration 0011's trigger).
+    const tombstone = await seedPostContent(author.id, "soon a tombstone");
+    await seedPostContent(replier.id, "a reply", { parentId: tombstone.id });
+    await seedReport(reporter.id, "post", tombstone.id, "spam");
+    await anonContext.db.delete(user).where(eq(user.id, author.id));
+    const [row] = await anonContext.db.select().from(post).where(eq(post.id, tombstone.id));
+    expect(row).toMatchObject({ authorId: null, content: "" });
+
+    const target = { targetType: "post", targetId: tombstone.id } as const;
+    const result = await api.moderation.case(contextFor(mod), target);
+    expect(result.target).toEqual({ kind: "unavailable" });
+    expect(result.reports).toHaveLength(1);
+    await expect(
+      api.moderation.resolve(contextFor(mod), { ...target, outcome: "dismissed" }),
+    ).resolves.toMatchObject({ resolved: 1 });
+
+    await clearQueueFixtures();
+  });
 });
 
 describe("resolve", () => {

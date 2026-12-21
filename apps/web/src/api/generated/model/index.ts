@@ -13651,6 +13651,8 @@ export type GetModerationCase200Target = {
   banExpires: string | null;
   /** @nullable */
   banReason: string | null;
+} | {
+  kind: 'unavailable';
 };
 
 export type GetModerationCase200 = {

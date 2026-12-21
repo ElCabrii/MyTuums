@@ -437,6 +437,9 @@ export function hydrateModerationQueuePage(page: ListModerationCases200): Modera
 type PostCaseWire = Extract<GetModerationCase200Target, { kind: "post" }>;
 type MessageCaseWire = Extract<GetModerationCase200Target, { kind: "message" }>;
 type UserCaseWire = Extract<GetModerationCase200Target, { kind: "user" }>;
+
+/** The reported post or account is gone; only the case's reports remain. */
+export type UnavailableCaseTarget = Extract<GetModerationCase200Target, { kind: "unavailable" }>;
 type QuotedWire = NonNullable<PostCaseWire["quoted"]>;
 type MessageRowWire = NonNullable<MessageCaseWire["message"]>;
 
@@ -483,12 +486,13 @@ export type ModerationCaseDetail = Omit<GetModerationCase200, "reports" | "appea
     resolvedAt: Date | null;
   })[];
   appeals: (Omit<GetModerationCase200AppealsItem, "createdAt"> & { createdAt: Date })[];
-  target: PostCaseTarget | MessageCaseTarget | UserCaseTarget;
+  target: PostCaseTarget | MessageCaseTarget | UserCaseTarget | UnavailableCaseTarget;
 };
 
 function hydrateCaseTarget(
   target: GetModerationCase200Target,
-): PostCaseTarget | MessageCaseTarget | UserCaseTarget {
+): PostCaseTarget | MessageCaseTarget | UserCaseTarget | UnavailableCaseTarget {
+  if (target.kind === "unavailable") return target;
   if (target.kind === "user") {
     return {
       ...target,
