@@ -11,7 +11,8 @@ import {
   resetAppealReasonEffect,
 } from "@/atoms/moderation";
 import { isSignedInAtom } from "@/atoms/session";
-import { Button } from "@/components/ui/button";
+import { ErrorBanner } from "@/components/error-banner";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { Textarea } from "@/components/ui/textarea";
 import { m } from "@/paraglide/messages.js";
@@ -90,6 +91,13 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
     vars = { postId, reason: trimmed };
   }
 
+  // An invalid link or a missing login cannot be fixed by submitting again, so
+  // those replace the form; any other failure keeps it, with the reason typed.
+  const failure = appealOpen.isError ? appealOpen.error : null;
+  const failureEndsAppeal =
+    failure instanceof RestApiError &&
+    (failure.code === "BAD_REQUEST" || failure.code === "UNAUTHORIZED");
+
   // The four card states, as positive-form branches — the same chain the
   // route rendered as nested ternaries, minus the readability tax.
   let cardContent: ReactNode;
@@ -100,18 +108,16 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
         <p className="text-muted-foreground text-sm">{m.appeal_success_body()}</p>
       </>
     );
-  } else if (hasIdentifier && appealOpen.isError) {
+  } else if (hasIdentifier && failureEndsAppeal) {
     cardContent = (
       <>
         <h1 className="text-xl font-bold tracking-tight">
-          {appealOpen.error instanceof RestApiError && appealOpen.error.code === "BAD_REQUEST"
+          {failure instanceof RestApiError && failure.code === "BAD_REQUEST"
             ? m.appeal_invalid_title()
             : m.appeal_error_title()}
         </h1>
         <p className="text-muted-foreground text-sm">
-          {appealOpen.error instanceof RestApiError &&
-          appealOpen.error.code === "UNAUTHORIZED" &&
-          !isSignedIn ? (
+          {failure instanceof RestApiError && failure.code === "UNAUTHORIZED" && !isSignedIn ? (
             <>
               {m.appeal_sign_in()}{" "}
               <Link
@@ -122,7 +128,7 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
               </Link>
             </>
           ) : (
-            appealOpen.error.message || m.appeal_error_body()
+            failure.message || m.appeal_error_body()
           )}
         </p>
       </>
@@ -132,6 +138,13 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
       <>
         <h1 className="text-xl font-bold tracking-tight">{m.appeal_title()}</h1>
         <p className="text-muted-foreground text-sm">{m.appeal_subtitle()}</p>
+        {failure && (
+          <ErrorBanner
+            title={m.appeal_error_title()}
+            message={failure.message || m.appeal_error_body()}
+            className="text-left"
+          />
+        )}
         <AppealPreview token={token} postId={postId} />
         <div className="space-y-2 text-left">
           <label htmlFor="appeal-reason" className="text-sm font-medium">
@@ -161,9 +174,9 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
       <>
         <h1 className="text-xl font-bold tracking-tight">{m.appeal_missing_title()}</h1>
         <p className="text-muted-foreground text-sm">{m.appeal_missing_body()}</p>
-        <Button nativeButton={false} render={<Link to="/" className="gap-1.5" />}>
+        <Link to="/" className={buttonVariants({ className: "gap-1.5" })}>
           {m.common_back_to_home()}
-        </Button>
+        </Link>
       </>
     );
   }

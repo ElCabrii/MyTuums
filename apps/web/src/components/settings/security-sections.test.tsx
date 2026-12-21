@@ -314,6 +314,27 @@ describe("PasskeySection", () => {
     );
   });
 
+  it("keeps the rename editor and the typed name open when the rename fails", async () => {
+    vi.mocked(authClient.passkey.updatePasskey).mockResolvedValueOnce({
+      data: null,
+      error: { message: "Could not rename.", status: 500, statusText: "Error" },
+    });
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(passkeysQueryKey, [{ id: "key-1", name: "Laptop" }]);
+    await renderWithProviders(<PasskeySection />, { queryClient, signedInAs: true });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: m.passkey_rename() }));
+    const draft = screen.getAllByLabelText(m.passkey_name_label())[0];
+    await user.clear(draft);
+    await user.type(draft, "Travel key");
+    await user.click(screen.getByRole("button", { name: m.common_save() }));
+
+    await waitFor(() => expect(authClient.passkey.updatePasskey).toHaveBeenCalled());
+    expect(screen.getAllByLabelText(m.passkey_name_label())[0]).toHaveValue("Travel key");
+    expect(screen.getByRole("button", { name: m.common_save() })).toBeInTheDocument();
+  });
+
   it("locks add, rename-save, and delete requests while another action is pending", async () => {
     const store = createStore();
     store.set(authPendingAtom, true);

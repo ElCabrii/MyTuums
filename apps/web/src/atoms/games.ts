@@ -16,7 +16,7 @@ import {
   gameListQueryKeyPrefix,
   gameListQueryOptions,
   gameQueryOptions,
-  profileFavoritesQueryKeyPrefix,
+  isFavoritesRailKey,
   type GameListParams,
 } from "@/lib/query-definitions";
 
@@ -162,7 +162,9 @@ function toggleFavoriteMutationAtom(slug: string, direction: "favorite" | "unfav
               }
             : current,
         );
-        void queryClient.invalidateQueries({ queryKey: profileFavoritesQueryKeyPrefix });
+        void queryClient.invalidateQueries({
+          predicate: (query) => isFavoritesRailKey(query.queryKey),
+        });
         void queryClient.invalidateQueries({ queryKey: gameListQueryKeyPrefix });
       },
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
+import { createStore } from "jotai";
 import { z } from "zod";
 import userEvent from "@testing-library/user-event";
 import { NATIVE_FRESH_LOGIN_MESSAGE, type NativeAuthorizationInput } from "@my-tuums/auth/native";
@@ -146,5 +147,28 @@ describe("NativeAuthorizePage", () => {
       await screen.findByRole("button", { name: m.native_authorize_reauth() }),
     ).toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("offers Allow again when the consent page is reopened after a stale-login refusal", async () => {
+    rest.mockRejectedValue(
+      new RestApiError(403, { code: "FORBIDDEN", message: NATIVE_FRESH_LOGIN_MESSAGE }),
+    );
+    // The store outlives the page, as it does across the in-app sign-in round trip.
+    const store = createStore();
+    const first = await renderWithProviders(<NativeAuthorizePage search={search()} />, {
+      signedInAs: true,
+      store,
+    });
+    await userEvent.setup().click(screen.getByRole("button", { name: m.native_authorize_allow() }));
+    await screen.findByRole("button", { name: m.native_authorize_reauth() });
+    first.unmount();
+
+    await renderWithProviders(<NativeAuthorizePage search={search()} />, {
+      signedInAs: true,
+      store,
+    });
+    expect(
+      await screen.findByRole("button", { name: m.native_authorize_allow() }),
+    ).toBeInTheDocument();
   });
 });

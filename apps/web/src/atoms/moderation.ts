@@ -52,6 +52,7 @@ import {
 } from "@/lib/query-definitions";
 import { debounceMs } from "@/atoms/search";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
+import { store } from "@/lib/store";
 import { isSignedInAtom } from "@/atoms/session";
 
 /**
@@ -578,11 +579,21 @@ export const appealReviewFamily = atomFamily((appealId: string) =>
 );
 
 /**
- * Removes every entry the moderation families have created — part of the
- * sign-out sweep (see `atoms/session-teardown.ts`), run while nothing is
- * mounted against them.
+ * Removes every entry the moderation families have created, and closes the
+ * dialogs and empties the drafts that belong to the signed-out staff member —
+ * part of the sign-out sweep (see `atoms/session-teardown.ts`), run while
+ * nothing is mounted against them.
  */
 export function clearModerationFamilies(): void {
+  store.set(caseDialogAtom, null);
+  store.set(setRoleDialogAtom, null);
+  store.set(roleSelectAtom, "");
+  store.set(caseRemoveReasonAtom, "");
+  store.set(caseDismissNoteAtom, "");
+  store.set(caseSuspendReasonAtom, "");
+  store.set(caseSuspendDurationAtom, DEFAULT_SUSPENSION_SECONDS);
+  store.set(caseBanReasonAtom, "");
+  store.set(resetTeamSearchAtom);
   for (const key of caseFamily.getParams()) caseFamily.remove(key);
   for (const key of caseReviewNoteFamily.getParams()) caseReviewNoteFamily.remove(key);
   for (const key of appealReviewFamily.getParams()) appealReviewFamily.remove(key);
