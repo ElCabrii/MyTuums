@@ -127,6 +127,7 @@
   "auth_oauth_expired": "That sign-in request expired. Please try again.",
   "auth_oauth_failed": "That sign-in didn't complete. Please try again.",
   "auth_oauth_banned": "Your account has been banned. Check your email for how to appeal.",
+  "auth_oauth_link_refused": "We couldn't connect that account. Its email address must be verified with the provider and be the same address as your MyTuums account.",
   "auth_oauth_provider_email_unverified": "Your email address isn't verified with that provider yet. Verify it there, then sign in again.",
   "auth_forgot_password_link": "Forgot password?",
   "auth_forgot_title": "Forgot your password?",

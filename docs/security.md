@@ -152,7 +152,10 @@ charge, then read — is the module's invariant, not the procedure's.
   it links (silently) only when the provider reports the address verified and
   the local account's email is verified too, and otherwise refuses with
   `account_not_linked`. An explicit link from Settings needs the same
-  provider-verified, matching address. Google used to be trusted and is not any
+  provider-verified, matching address; a refusal (`unable_to_link_account`,
+  `email_does_not_match`) returns to `/settings/account?error=<code>` through
+  `errorCallbackURL` and shows a translated banner there, not Better Auth's own
+  `/error` page. Google used to be trusted and is not any
   more, so a Google profile whose `email_verified` is false or missing can no
   longer attach to an existing account.
 - **A first Google, Discord or Twitch sign-up is refused while the provider

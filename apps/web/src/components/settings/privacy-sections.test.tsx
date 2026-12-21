@@ -72,10 +72,9 @@ describe("LinkedAccountsSection", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: m.settings_linked_link() }));
-    expect(authClient.linkSocial).toHaveBeenCalledWith({
-      provider: "discord",
-      callbackURL: `${window.location.origin}/settings/account`,
-    });
+    expect(authClient.linkSocial).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "discord" }),
+    );
 
     await user.click(screen.getByRole("button", { name: m.settings_linked_unlink() }));
     await waitFor(() =>

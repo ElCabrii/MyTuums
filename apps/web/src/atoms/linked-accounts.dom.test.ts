@@ -39,14 +39,16 @@ beforeEach(() => {
 });
 
 describe("linkProviderAtom", () => {
-  it("hands off with an absolute callback so the redirect lands on the web app, not the API", async () => {
+  it("hands off with absolute callbacks so both redirects land on the web app, not the API", async () => {
     const store = freshStore();
 
     await store.set(linkProviderAtom, "google");
 
+    // The error one is what keeps a refused link off BetterAuth's bare /error page.
     expect(linkSocial).toHaveBeenCalledWith({
       provider: "google",
       callbackURL: `${window.location.origin}/settings/account`,
+      errorCallbackURL: `${window.location.origin}/settings/account`,
     });
   });
 

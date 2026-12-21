@@ -72,6 +72,17 @@ describe("AccountSettingsPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("One shared failure");
   });
 
+  // BetterAuth's errorCallbackURL hand-back after a refused provider link.
+  it("shows the translated reason when a provider link was refused", async () => {
+    await renderWithProviders(<AccountSettingsPage />, {
+      queryClient: seededSettingsClient(),
+      initialPath: "/settings/account?error=unable_to_link_account",
+      signedInAs: true,
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.auth_oauth_link_refused());
+  });
+
   it("keeps the tab in the URL, with Account as the plain default", async () => {
     const { router } = await renderWithProviders(<AccountSettingsPage />, {
       queryClient: seededSettingsClient(),

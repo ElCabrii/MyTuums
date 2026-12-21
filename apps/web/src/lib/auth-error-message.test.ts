@@ -70,6 +70,15 @@ describe("localizeOAuthError", () => {
     );
   });
 
+  // What BetterAuth redirects back with when a provider link is refused
+  // (oauth2/link-account.mjs): unverified provider email, or a different email.
+  it.each(["unable_to_link_account", "email_does_not_match"])(
+    "tells a refused provider link (%s) to verify the email and use the same address",
+    (code) => {
+      expect(localizeOAuthError(code)).toBe(m.auth_oauth_link_refused());
+    },
+  );
+
   it("falls back to the generic failure copy for an unknown code", () => {
     expect(localizeOAuthError("something_unrecognized")).toBe(m.auth_oauth_failed());
   });
