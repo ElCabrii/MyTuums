@@ -474,7 +474,7 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   });
 
   // Maintenance mode: the one gate every write passes, registered once for
-  // the D1 and Postgres applications. Reads fall through untouched.
+  // the application. Reads fall through untouched.
   if (deps.writesBlocked) {
     app.use((c, next) =>
       isWriteRequest(c.req.method, c.req.path) ? Promise.resolve(maintenanceReply(c)) : next(),

@@ -100,7 +100,7 @@ export function createAppealTokenSigner(secret: string) {
   }
 
   async function verify(raw: string, now: number = Date.now()): Promise<AppealTokenPayload | null> {
-    // Bound allocation and cryptographic work even outside the oRPC schema.
+    // Bound allocation and cryptographic work even outside the route schema.
     if (raw.length === 0 || raw.length > APPEAL_TOKEN_MAX_LENGTH) return null;
     const dot = raw.lastIndexOf(".");
     if (dot <= 0) return null;

@@ -18,7 +18,8 @@ import {
 } from "../testing/harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
 import { upsertGames, type StagedGameRow } from "../games-sync.js";
-import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
+import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
+import { createRateLimiter } from "../testing/rate-limiter.js";
 import type { ApiServices, Context } from "../context.js";
 import type { ApiFailureEvent } from "../errors.js";
 import { MAINTENANCE_MESSAGE } from "../maintenance.js";
@@ -194,7 +195,7 @@ describe("GET /api/v1/games", () => {
     expect(gamesPageSchema.safeParse(body).success).toBe(true);
   });
 
-  it("paginates by keyset cursor and narrows by q, with the oRPC input limits", async () => {
+  it("paginates by keyset cursor and narrows by q, with the input limits", async () => {
     const first = await restJson("/api/v1/games?limit=2&sort=name");
     expect(first.response.status).toBe(200);
     const firstPage = gamesPageSchema.parse(first.body);

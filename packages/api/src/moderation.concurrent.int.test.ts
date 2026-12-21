@@ -46,7 +46,7 @@ function fulfilled<T>(result: PromiseSettledResult<T>): result is PromiseFulfill
   return result.status === "fulfilled";
 }
 function codeOf(result: PromiseRejectedResult): string | undefined {
-  // SAFETY: these refusals are oRPC errors with a string code.
+  // SAFETY: these refusals are AppErrors with a string code.
   return (result.reason as { code?: string }).code;
 }
 async function scalar(query: string, values: unknown[]): Promise<number> {

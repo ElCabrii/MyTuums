@@ -38,7 +38,7 @@ async function removedPostAppeal() {
   return { target, opened };
 }
 
-describe("atomic D1 appeal review", () => {
+describe("atomic appeal review", () => {
   it("rolls back a restoration, both audit rows and notices when the final review stamp fails", async () => {
     const { target, opened } = await removedPostAppeal();
     const reviewer = await createTestUser();

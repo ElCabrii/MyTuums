@@ -6,7 +6,7 @@ import * as pg from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { createAppealTokenSigner } from "./appeal-token.js";
 import type { EmailSender } from "./context.js";
-import { countingPg } from "./counting.js";
+import { countingPg } from "./testing/counting.js";
 import { banUserEffect, removePostEffect, suspendUserEffect } from "./moderation-actions.js";
 import { openAppeal } from "./appeal-intake.js";
 import { listModerationQueue } from "./moderation-queue.js";

@@ -66,9 +66,9 @@ function member(c: Context<RestEnv>) {
 }
 
 /**
- * Message routes carry the oRPC `message.*` gates exactly: session, consent,
- * onboarding, the same rate-limit policy, the NUL refusal. There is no
- * `refuseBanned`: oRPC never had one here, a banned sender's send answers
+ * Message routes gate on session, consent, onboarding, the rate-limit policy
+ * and the NUL refusal. There is no
+ * `refuseBanned`: a banned sender's send answers
  * "Your account can't send messages." from the shared service, and the group
  * writes refuse an ineligible account themselves.
  */

@@ -337,7 +337,7 @@ export function configureAuth({
       },
     },
 
-    // One global guard, shared by the D1 and Postgres instances: after the
+    // One global guard: after the
     // body is parsed, before any endpoint handler (and any database work).
     // See ./nul.ts for why this cannot live in databaseHooks.
     hooks: {

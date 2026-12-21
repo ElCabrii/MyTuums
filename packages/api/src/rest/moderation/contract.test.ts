@@ -9,7 +9,7 @@ import {
 } from "./contract.js";
 
 describe("the moderation REST contract", () => {
-  it("covers every oRPC moderation call at plural-noun paths", () => {
+  it("covers every moderation call at plural-noun paths", () => {
     expect(moderationRoutes.map((route) => `${route.method} ${route.path}`)).toEqual([
       "post /api/v1/reports",
       "get /api/v1/me/blocks",
@@ -34,7 +34,7 @@ describe("the moderation REST contract", () => {
     ]);
   });
 
-  it("keeps the oRPC input limits, and the appeal route's 411 and 413 answers", () => {
+  it("keeps the input limits, and the appeal route's 411 and 413 answers", () => {
     const body = openAppealRoute.request.body.content["application/json"].schema;
     expect(body.safeParse({ reason: "too short" }).success).toBe(false);
     expect(

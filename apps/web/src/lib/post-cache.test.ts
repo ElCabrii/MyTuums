@@ -682,8 +682,7 @@ describe("post-cache", () => {
       const target = makePost({ id: "saved-1", viewerHasBookmarked: true });
       const neighbour = makePost({ id: "saved-2", viewerHasBookmarked: true });
       // The bookmarks entry is seeded through the production query-options
-      // helper: oRPC stamps infinite queries with a `type: "infinite"`
-      // discriminator the bare `.key()` form lacks, and the removal matches
+      // helper, so the removal matches
       // exactly the key the bookmarks page's atom registers.
       const bookmarksKey = postListQueryOptions({ feed: "bookmarks" }).queryKey;
       const homeKey = [...postListQueryKeyPrefix, { limit: 20 }];

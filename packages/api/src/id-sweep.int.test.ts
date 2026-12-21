@@ -9,7 +9,7 @@ import {
   truncateAll,
   type TestUser,
 } from "./testing/harness.js";
-import { createRateLimiter } from "./rate-limit.js";
+import { createRateLimiter } from "./testing/rate-limiter.js";
 import { formRequest, jsonRequest, restRequest } from "./testing/rest.js";
 import { createVideoUploads } from "./video-uploads.js";
 import type { StreamService } from "./stream.js";

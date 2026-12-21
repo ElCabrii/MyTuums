@@ -31,10 +31,9 @@ export { searchPostItemSchema } from "./posts/contract.js";
  * is generated from it (scripts/generate-openapi.ts).
  *
  * Paths carry the `/api/v1` prefix the Worker mounts them under. Input limits
- * are identical to the retired oRPC game procedures; response schemas
+ * are fixed here; response schemas
  * name every field. Dates are ISO 8601 text — the games surface carries no
- * date columns, only unix-second integers, which stay integers here exactly
- * as oRPC served them.
+ * date columns, only unix-second integers, which stay integers here.
  */
 
 /** Every route the REST surface defines, in mounting order. */

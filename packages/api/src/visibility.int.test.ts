@@ -408,7 +408,7 @@ describe("the visibility predicates against real rows", () => {
       follower: await insertUser(),
       stranger: await insertUser(),
       // The other ban shapes a database can hold: a stale expiry with
-      // banned=false (visible), and banned = NULL (D1 hides it from lists).
+      // banned=false (visible), and banned = NULL (hidden from lists).
       staleBan: await insertUser({
         username: "zzbanstale",
         banned: false,
@@ -483,7 +483,7 @@ describe("the visibility predicates against real rows", () => {
       expect(rows.get(ids.active)).toBe(false);
     });
 
-    it("a NULL viewer has no blocks, exactly like D1", async () => {
+    it("a NULL viewer has no blocks", async () => {
       const rows = await db.select({ id: user.id, hidden: invisibleUser(null) }).from(user);
       expect(rows.every((row) => row.hidden === false)).toBe(true);
     });
@@ -502,7 +502,7 @@ describe("the visibility predicates against real rows", () => {
       expect(rows.get(ids.stranger)).toBe(true);
       // A stale expiry with banned=false is visible. banned = NULL makes the
       // expression SQL NULL: a WHERE treats it as false (hidden), while a
-      // selected value crosses as null exactly as it does on D1.
+      // selected value crosses as null.
       expect(rows.get(ids.staleBan)).toBe(true);
       expect(rows.get(ids.nullBan)).toBeFalsy();
       const listed = await db.select({ id: user.id }).from(user).where(visibleUser(ids.viewer));
@@ -581,11 +581,10 @@ describe("the visibility predicates against real rows", () => {
     const typeahead = await searchTypeahead(db, { q: "zzban", viewerId: viewer });
     expect(typeahead.users.map((item) => item.id).sort()).toEqual(visibleBanIds);
 
-    // The profile filter is the block half only, exactly as D1: all five resolve,
+    // The profile filter is the block half only: all five resolve,
     // and only a ban in force (or permanent) redacts to the stub.
     // `suspended` is the selected ban expression, so banned = NULL crosses as
-    // null rather than false; D1's column selection does the same. The list
-    // filters above are the hiding rule.
+    // null rather than false. The list filters above are the hiding rule.
     const expected: [string, boolean | null][] = [
       [ids.active, true],
       [ids.permanent, true],

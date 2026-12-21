@@ -21,7 +21,7 @@ import { APP_ERROR_CODES } from "./codes.js";
 
 /**
  * The REST contract (plan 004 step 1): route definitions and zod schemas
- * only, no server code. These pin the six games routes, the oRPC-identical
+ * only, no server code. These pin the six games routes, the
  * input limits and the named response fields, so the web app and the OpenAPI
  * file are generated from exactly what is asserted here.
  */
@@ -45,7 +45,7 @@ describe("REST contract", () => {
     ]);
   });
 
-  it("keeps the oRPC input limits on every input", () => {
+  it("keeps the input limits on every input", () => {
     const query = gameListQuerySchema;
     expect(query.parse({})).toMatchObject({ sort: "popularity", limit: 20 });
     expect(query.safeParse({ limit: 0 }).success).toBe(false);

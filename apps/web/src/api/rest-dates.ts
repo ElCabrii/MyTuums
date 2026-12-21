@@ -71,9 +71,9 @@ export type Thread = Omit<GetPostThread200, "post" | "ancestors"> & {
 export type LinkCard = NonNullable<GetLinkCard200Card>;
 
 /**
- * The one place REST's ISO date text becomes `Date` (plan 005 step 3). Wire
+ * The one place REST's ISO date text becomes `Date`. Wire
  * types carry `createdAt`/`editedAt` as strings; every component and cache
- * updater expects the `Date` instances oRPC used to deliver, so each Search,
+ * updater expects `Date` instances, so each Search,
  * notification, account, profile, follow, feed and thread query maps its
  * payload through here before it reaches the cache.
  */
@@ -351,8 +351,8 @@ export function hydrateOptionalDate(iso: string | null): Date | null {
 }
 
 /**
- * Moderation and appeals (plan 005 area 7). Every date the oRPC procedures
- * delivered as `Date` is revived here, so the queue, case dialog, audit log,
+ * Moderation and appeals. Every date the API sends as ISO text
+ * is revived here as a `Date`, so the queue, case dialog, audit log,
  * blocked list and appeal page keep reading `Date`s.
  */
 

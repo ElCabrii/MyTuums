@@ -12,7 +12,8 @@ import {
 import { createNativeSession } from "@my-tuums/auth";
 import { requestAccountDeletion } from "../account-deletion.js";
 import { cleanupNativeAuthorizationCodes, codeChallengeOf } from "../native-auth.js";
-import { createRateLimiter, RATE_LIMITS } from "../rate-limit.js";
+import { RATE_LIMITS } from "../rate-limit.js";
+import { createRateLimiter } from "../testing/rate-limiter.js";
 import {
   createPasswordTestUser,
   createTestUser,

@@ -128,7 +128,7 @@ function coalesceYearParam(key: number | string | null): SQL {
   return sql`coalesce(${sql.param(key, game.firstReleaseYear)}, 0)`;
 }
 
-/** The same predicate as the D1 `matchesGameQuery`, over the pg fold. */
+/** A game matches when its name or hashtag key contains the folded query. */
 export function matchesGameQuery(q: string): SQL | undefined {
   return or(containsText(game.name, q), containsText(game.hashtagKey, q));
 }
@@ -239,7 +239,7 @@ export async function listGames(
 }
 
 /**
- * Favourite/unfavourite, the same composite-PK idempotent pair as D1. The
+ * Favourite/unfavourite, an idempotent pair on the composite PK. The
  * count is moved by the pg trigger in the same transaction; a repeated action
  * affects no row and therefore moves nothing.
  */

@@ -3,7 +3,7 @@ import { createPgDatabase, type PgDatabase } from "@my-tuums/db";
 import * as pg from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { listPosts } from "./posts.js";
-import { countingPg } from "./counting.js";
+import { countingPg } from "./testing/counting.js";
 
 /** Trips for a ranked first page and a ranked next page. */
 

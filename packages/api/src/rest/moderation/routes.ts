@@ -97,7 +97,7 @@ function actor(c: Context<RestEnv>) {
 }
 
 export function registerModerationRoutes(app: OpenAPIHono<RestEnv>) {
-  // The order matches the oRPC procedures: session, consent, onboarding, role,
+  // The order is: session, consent, onboarding, role,
   // NUL refusal, then the per-account budget. A banned user holds no session.
   const gates = (minimum?: UserRole) => [
     requireSignedIn(),
@@ -273,7 +273,7 @@ export function registerModerationRoutes(app: OpenAPIHono<RestEnv>) {
     c.json(wireRoster(await listModerationTeam(c.get("services").db, member(c).id)), 200),
   );
 
-  // No `noNulInput`: like oRPC, a NUL in `q` answers no accounts, not a refusal.
+  // No `noNulInput`: a NUL in `q` answers no accounts, not a refusal.
   app.openapi(
     {
       ...searchModerationUsersRoute,

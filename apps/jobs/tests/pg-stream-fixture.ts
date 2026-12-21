@@ -4,7 +4,7 @@ import { withRequestDatabase } from "@my-tuums/db/request-database";
 
 /**
  * The provider protocol fixture behind an actual workerd service binding: a
- * native Stream video handle with captions uploaded through RPC, Email
+ * native Stream video handle with captions uploaded through a binding call, Email
  * delivery and the translation model. Caption and mail rows land in the same
  * Postgres test database the Workflows use, so the suite reads them with plain
  * SQL like any other table. Never deployed; no external network is used.

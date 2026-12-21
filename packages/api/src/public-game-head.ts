@@ -4,7 +4,7 @@ import { game } from "@my-tuums/db/schema";
 import { mediaVariantPath } from "./constants.js";
 
 /**
- * The Postgres twin of `../public-game-head.ts`: the crawler-facing head of
+ * The crawler-facing head of
  * one public game page. The 68/160 bounds and the ellipsis mirror the web
  * app, and null still means only "no such slug".
  */

@@ -22,7 +22,8 @@ import {
   unreadNotificationCount,
 } from "../notifications.js";
 import { pushStatus, subscribePush, unsubscribePush } from "../push.js";
-import { createRateLimiter, RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
+import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
+import { createRateLimiter } from "../testing/rate-limiter.js";
 import type { ApiServices } from "../context.js";
 import {
   notificationClearResultSchema,
@@ -211,7 +212,7 @@ describe("REST equals the service functions", () => {
     expect(new Set(seen).size).toBe(5);
   });
 
-  it("unread-count: same damped count as oRPC", async () => {
+  it("unread-count: same damped count as the service", async () => {
     const viewer = await createTestUser();
     await seedNotifications(viewer, 2);
 
@@ -222,7 +223,7 @@ describe("REST equals the service functions", () => {
     );
   });
 
-  it("markRead: same result as oRPC on an identically seeded inbox", async () => {
+  it("markRead: same result as the service on an identically seeded inbox", async () => {
     const first = await createTestUser();
     const second = await createTestUser();
     await seedNotifications(first, 1);
@@ -243,7 +244,7 @@ describe("REST equals the service functions", () => {
     ).toBe(0);
   });
 
-  it("delete: same result shape as oRPC for the caller's own row", async () => {
+  it("delete: same result shape as the service for the caller's own row", async () => {
     const first = await createTestUser();
     const second = await createTestUser();
     await seedNotifications(first, 1);
@@ -264,7 +265,7 @@ describe("REST equals the service functions", () => {
     });
   });
 
-  it("clearAll: same deleted count as oRPC", async () => {
+  it("clearAll: same deleted count as the service", async () => {
     const first = await createTestUser();
     const second = await createTestUser();
     await seedNotifications(first, 1);
@@ -280,7 +281,7 @@ describe("REST equals the service functions", () => {
     expect(notificationClearResultSchema.parse(body)).toEqual(wire(orpc));
   });
 
-  it("push status/subscribe/unsubscribe: same bodies as oRPC", async () => {
+  it("push status/subscribe/unsubscribe: same bodies as the service", async () => {
     const first = await createTestUser();
     const second = await createTestUser();
 

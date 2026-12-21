@@ -5,11 +5,11 @@ import {
   MESSAGE_VOICE_MAX_DURATION_MS,
 } from "./constants.js";
 
-/** The send fields oRPC and REST share; each adds its own `body` and file parsing. */
+/** The send fields shared by the REST routes; each adds its own `body` and file parsing. */
 export const sendMessageFields = {
   recipientId: z.string().min(1).optional(),
   conversationId: z.uuid().optional(),
-  // `.max` counts code points; the composer and oRPC count UTF-16 units.
+  // `.max` counts code points; the composer counts UTF-16 units.
   body: z
     .string()
     .trim()
@@ -37,7 +37,7 @@ export interface SendMessageInput {
   videoId?: string | undefined;
 }
 
-/** The cross-field rules of a send, with the sentences oRPC always answered. */
+/** The cross-field rules of a send, with their refusal sentences. */
 export function checkSendMessage(
   { recipientId, conversationId, body, images, voice, voiceDurationMs, videoId }: SendMessageInput,
   ctx: z.RefinementCtx,

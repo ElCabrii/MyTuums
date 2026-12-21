@@ -27,7 +27,7 @@ import { userCardColumns } from "./users.js";
 import { bannedOf, blockedBetween, deactivated } from "./visibility.js";
 
 /**
- * The Postgres port of `../messages.ts`: send, the inbox, requests, the thread,
+ * Messages: send, the inbox, requests, the thread,
  * the badge, the participant actions and the read cursor.
  *
  * Every write locks in the design's order — users by ID, then the conversation,
@@ -256,7 +256,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
           for no key update`);
         const videoRow = owned.rows[0];
         if (!videoRow) {
-          // After the procedure's courtesy read, D1's batch latch yields no
+          // After the service's courtesy read, the transaction's latch yields no
           // message row and the send reads as a missing recipient. A direct
           // caller that never checked gets the honest refusal.
           if (args.videoPrechecked) {

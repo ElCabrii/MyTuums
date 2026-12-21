@@ -25,7 +25,7 @@ import { privatePostHidden } from "./visibility.js";
 import { userCardColumns } from "./users.js";
 
 /**
- * The Postgres port of the read half of `../notifications.ts`: the newest-first
+ * The read half of notifications: the newest-first
  * keyset list, the damped badge, the mark-read cursor, and the recipient's own
  * deletes. Writes that mint notifications ride their cause's transaction and
  * are not this module's.
@@ -36,8 +36,7 @@ const notificationCursor = createCursorCodec(z.uuid());
 /**
  * One tick per actor, type and clock minute for user-caused rows; actionable
  * and system rows (follow requests, moderation, video failures) each tick.
- * `jsonb_build_array` keeps tuple boundaries and nulls apart exactly as D1's
- * `json_array` did.
+ * `jsonb_build_array` keeps tuple boundaries and nulls apart.
  */
 const badgeTickKey = sql`jsonb_build_array(
   case when ${notification.type} in ('moderation', 'follow_request', 'video_failed')
@@ -88,7 +87,7 @@ export async function listNotifications(
       code: moderationAction.action,
       reason: moderationAction.reason,
       targetType: moderationAction.targetType,
-      // The pg audit row collapsed D1's two target columns into one; the
+      // The audit row keeps one target column; the
       // wire shape still names the target by its type.
       targetPostId: sql<
         string | null

@@ -6,7 +6,7 @@ import { z } from "zod";
  * an input is therefore refused here, before any handler or query — nested
  * objects and arrays included, File/Blob bytes excluded (they are not text).
  * A NUL in a `q` search query is the one deliberate exception: search answers
- * "no matches" (an empty list), exactly as it does on D1.
+ * "no matches" (an empty list).
  */
 export type InputTree =
   | string

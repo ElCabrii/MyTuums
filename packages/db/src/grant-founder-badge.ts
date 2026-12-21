@@ -9,7 +9,7 @@ const FOUNDER_GRANT_LIMIT = 3;
 const FOUNDER_LOCK = "mytuums_founder_grant";
 
 /**
- * The Postgres twin of `grantFounderBadge`: one transaction advisory lock
+ * Grants a founder badge: one transaction advisory lock
  * makes a concurrent pair serialize, so the third slot cannot be handed to
  * two accounts. The composite key still refuses a second grant.
  */

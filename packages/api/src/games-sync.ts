@@ -1,5 +1,5 @@
 /**
- * The Postgres port of `../games-sync.ts`. Fetch and validate a complete
+ * Fetch and validate a complete
  * IGDB/Twitch catalog under the one-row lease, then publish every row in one
  * transaction (see ./game-catalog.ts). Existing IDs, hashtag assignments,
  * creation times and favorites survive every refresh, including dropouts.
@@ -183,8 +183,8 @@ export async function upsertGames(
   _now: Date,
 ): Promise<void> {
   void _now;
-  // Postgres binds far more parameters than D1; 100 rows keeps each statement
-  // comfortably below its 65,535 limit without a round trip per row.
+  // 100 rows keeps each statement
+  // comfortably below Postgres's 65,535 parameter limit without a round trip per row.
   for (const batch of chunk(rows, 100)) {
     await writer
       .insert(game)

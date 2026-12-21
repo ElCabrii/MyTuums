@@ -1,4 +1,4 @@
-/** List all managed prefixes, then read every live/pending reference in one D1 snapshot. */
+/** List all managed prefixes, then read every live/pending reference in one snapshot. */
 import type { ObjectStorageMaintenance } from "./object-storage.js";
 import { objectKeyFromMediaPath } from "./image.js";
 import { mediaVariantKeys } from "./constants.js";

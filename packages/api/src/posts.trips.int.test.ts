@@ -6,7 +6,7 @@ import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing"
 import { getThread, listPosts } from "./posts.js";
 import { publishPost } from "./post-publication.js";
 import { addPostReaction } from "./post-reactions.js";
-import { countingPg } from "./counting.js";
+import { countingPg } from "./testing/counting.js";
 
 /** Round trips per post call, BEGIN and COMMIT included. */
 

@@ -18,7 +18,7 @@ import { upsertGames, type StagedGameRow } from "./games-sync.js";
 
 /**
  * The catalog publisher's behaviour on Postgres: the lease clock, the
- * `running_id` fence, and the four publish checks D1 had. Each test writes the
+ * `running_id` fence, and the four publish checks. Each test writes the
  * state a real sync would, then drives the boundary directly.
  */
 

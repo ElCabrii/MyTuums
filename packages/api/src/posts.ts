@@ -51,12 +51,11 @@ import {
 import { selectReplyBranch, type ReplyBranchNode } from "./reply-branch.js";
 
 /**
- * The Postgres port of the read half of `../posts.ts`: the shared projection,
- * every chronological list mode except ranked, the merged home-feed event
- * timeline, reply continuations and the thread. Ranked feeds (`feed-rank.ts`)
- * are the next part.
+ * The read half of the post API: the shared projection, every chronological
+ * list mode except ranked, the merged home-feed event timeline, reply
+ * continuations and the thread. Ranked feeds live in `feed-rank.ts`.
  *
- * The projection mirrors D1 expression for expression; the driver returns
+ * The driver returns
  * `jsonb` already parsed and `count(*)` already a number (one int8 parser in
  * `packages/db/src/pg/client.ts`). Times are `timestamptz(3)`, so a cursor
  * keeps milliseconds and no row is skipped or repeated at a tied boundary.
@@ -303,17 +302,17 @@ async function visiblePostAuthorId(
 }
 
 /**
- * The same bounded continuation the D1 code builds, rewritten for Postgres.
+ * The bounded reply continuation.
  * A recursive term may not carry ORDER BY or LIMIT here, so each node's
  * oldest `THREAD_REPLY_BRANCH_CHILD_FANOUT` children are chosen by a LATERAL
- * subquery — the same per-node index lookup D1's `WHERE id IN (SELECT … LIMIT)`
- * did, just spelled as a lateral join the recursive term can contain. The
+ * subquery, a per-node index lookup spelled as a lateral join the recursive
+ * term can contain. The
  * branch selector sorts the rows itself, so traversal order does not leak
  * into the answer.
  *
  * The outer LIMIT stops the recursive query once it has enough rows —
  * nothing sorts the recursive result — so `DESCENDANT_BUDGET` bounds work as
- * well as output, exactly as it did on D1. The fanout and depth caps bound
+ * well as output. The fanout and depth caps bound
  * each path.
  */
 async function replyContinuationPages(args: {
@@ -766,7 +765,7 @@ async function hydrateRankedSlice(args: {
     return true;
   };
 
-  // Typed as D1 typed it: one item shape with a nullable `repostedBy`.
+  // One item shape with a nullable `repostedBy`.
   const items: Array<
     Omit<(typeof rows)[number], "authorId" | "rawContent" | "removedAt" | "deletedAt">
   > = [];
@@ -911,7 +910,7 @@ export async function listPosts(
   const viewerId = input.viewerId;
   const limit = Math.min(input.limit ?? POST_PAGE_SIZE, POST_PAGE_SIZE_MAX);
 
-  // D1 answers these filters with an empty page; Postgres cannot bind a NUL.
+  // These filters answer an empty page, since Postgres cannot bind a NUL.
   if ([input.q, input.authorId, input.gameSlug].some((value) => value?.includes("\u0000"))) {
     return { items: [], nextCursor: null, gameMentions: {}, ranking: null };
   }
@@ -1186,7 +1185,7 @@ export async function listPosts(
  * One post plus the conversation above it. The ancestor walk and the row
  * projection are one statement: a recursive CTE joins the ordinary projection,
  * so a reply thread costs two queries (the focused row and this) instead of
- * D1's three. Hidden ancestors still leave a gap rather than 404ing the
+ * three. Hidden ancestors still leave a gap rather than 404ing the
  * thread.
  */
 export async function getThread(db: PgDatabase, args: { postId: string; viewerId: string | null }) {
@@ -1254,7 +1253,7 @@ export async function getThread(db: PgDatabase, args: { postId: string; viewerId
     `,
   );
 
-  // `depth` was only the ordering key; the wire shape matches D1's ancestors.
+  // `depth` was only the ordering key; the wire shape is the ancestors'.
   // The raw execution path hands timestamps back as text, so restore the Date
   // shape the projection declares (jsonb and int8 are already parsed).
   const ancestors = rows.map(({ depth, ...row }) => {

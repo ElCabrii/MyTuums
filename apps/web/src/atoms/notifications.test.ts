@@ -5,8 +5,8 @@ type RestCall = { url: string; method: string; signal?: AbortSignal };
 
 const calls: RestCall[] = [];
 type RestBody = object;
-// The notification surface is REST now (plan 005 step 3), so the transport
-// seam answers the generated operations instead of an oRPC fake procedure.
+// The notification surface is REST, so the transport seam answers the
+// generated operations.
 const api = {
   list: vi.fn<() => Promise<RestBody>>(),
   unreadCount: vi.fn<() => Promise<RestBody>>(),

@@ -228,7 +228,7 @@ export async function createDisplayVariantImpl(
       // 3840x1280 PNG can exceed the display byte cap even though its dimensions
       // are valid, so retry at half resolution. This preserves a 1920px-wide
       // sample on the first retry and guarantees progress for unusually large
-      // fallbacks without raising the RPC/storage budget.
+      // fallbacks without raising the upload/storage budget.
       if (blob.type !== "image/png" || (canvas.width === 1 && canvas.height === 1)) {
         throw new ImageError("size");
       }

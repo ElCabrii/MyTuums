@@ -65,7 +65,7 @@ export const hydrateProfileEditAtom = atom(null, (get, set) => {
 /**
  * Drops the cached `user.byUsername` entry for the signed-in person.
  *
- * Necessary because none of these writes go through the oRPC mutation layer:
+ * Necessary because none of these writes go through the query mutation layer:
  * the profile page reads a *query*, and nothing invalidates it when the session
  * user changes. Without this, saving a bio updates the header (which reads the
  * session) while the profile page underneath keeps rendering the old one until
@@ -91,11 +91,11 @@ const invalidateOwnProfileAtom = atom(null, (get) => {
 /**
  * Saves the display name and bio.
  *
- * Goes through `authClient.updateUser` rather than an oRPC procedure on
+ * Goes through `authClient.updateUser` rather than an API route on
  * purpose: these are Better Auth user fields, and routing them through the auth
  * client is what makes `packages/auth/src/profile.ts`'s database hook the
- * enforcement point for the shared rules in `@my-tuums/auth/rules`. An oRPC
- * procedure writing them with Drizzle would bypass that hook entirely — which
+ * enforcement point for the shared rules in `@my-tuums/auth/rules`. An API route
+ * writing them with Drizzle would bypass that hook entirely — which
  * is exactly the property the image upload relies on, and exactly the property
  * these must NOT have.
  */

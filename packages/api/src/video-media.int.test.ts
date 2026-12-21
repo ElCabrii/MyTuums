@@ -210,7 +210,7 @@ it("builds a bounded preview index whose image requests still pass through autho
   ).toBeNull();
 });
 
-describe("post video resources, from the Postgres twin", () => {
+describe("post video resources, from Postgres", () => {
   const tokenStream = (
     overrides: Partial<StreamService> = {},
   ): Pick<StreamService, "signedVideoUrl" | "readCaptions"> => ({

@@ -15,8 +15,7 @@ import { pruneExpiredNotifications } from "./notification-retention.js";
 
 /**
  * The notification lifecycle on Postgres: concurrent page opens, the badge
- * damper, bounded retention, deletion, and the visibility rules. Results match
- * D1's `notification-lifecycle.int.test.ts` and `notifications.int.test.ts`.
+ * damper, bounded retention, deletion, and the visibility rules.
  */
 
 let pgDb: PgTestDatabase;

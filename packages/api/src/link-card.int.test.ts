@@ -19,7 +19,7 @@ import { eq } from "drizzle-orm";
 import { linkCard, mediaIntent } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Context } from "./context.js";
-import { createRateLimiter } from "./rate-limit.js";
+import { createRateLimiter } from "./testing/rate-limiter.js";
 import { LINK_CARD_REFRESH_MS, LINK_CARD_RETRY_MS } from "./constants.js";
 import { resolveLinkCard } from "./link-card.js";
 import { cleanupMediaIntents } from "./media-intents.js";

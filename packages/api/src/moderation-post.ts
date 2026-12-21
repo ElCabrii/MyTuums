@@ -55,7 +55,7 @@ export async function withdrawDeletedPostAppeals(db: PgDatabase, postId: string)
     );
 }
 
-/** D1's guard: the withdrawal commits, then the refusal. */
+/** The guard: the withdrawal commits, then the refusal. */
 export async function refuseIfAuthorDeleted(db: PgDatabase, postId: string) {
   const [row] = await db
     .select({ deletedAt: post.deletedAt })

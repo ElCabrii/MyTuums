@@ -1,6 +1,5 @@
 /**
- * The literal-substring cases both search implementations must answer the
- * same way. Kept out of the suites so the D1 and Postgres tests cannot drift.
+ * The literal-substring cases the search fold must answer.
  */
 export const SEARCH_TEXT_CASES = [
   ["ÉCOLE", "é", true],

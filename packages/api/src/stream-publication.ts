@@ -75,8 +75,7 @@ export async function recordStreamReady(
  * the same transaction as ordinary post effects. The video is locked alone
  * after the users and target posts, then re-read; the claim is one conditional
  * UPDATE ... RETURNING, so duplicate delivery cannot mint a second post or
- * notification. Ineligible work takes the same private failure D1's batch
- * reaches.
+ * notification. Ineligible work takes the same private failure.
  */
 export async function publishStreamVideo(db: PgDatabase, id: string) {
   const outcome = await withTransactionRetry(() =>
@@ -202,7 +201,7 @@ export async function publishStreamVideo(db: PgDatabase, id: string) {
 }
 
 /**
- * The message-shaped twin of `publishStreamVideo` (issue #408): the message
+ * The message-shaped counterpart of `publishStreamVideo` (issue #408): the message
  * row already exists — it was sent while the video was still processing — so
  * publication is only the video's own terminal state. Duplicate delivery sees
  * the committed state and cannot re-publish; an expired `ready` row stays for

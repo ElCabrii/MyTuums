@@ -67,7 +67,7 @@ it("does not hold a connection while the message stream stays open", async () =>
   await reader?.cancel().catch(() => {});
 });
 
-it("refuses a malformed media path like the D1 app, not with an outage", async () => {
+it("refuses a malformed media path not with an outage", async () => {
   expect((await worker.fetch("/media/%E0%A4%A")).status).toBe(400);
   expect((await worker.fetch("/media/a%00b")).status).toBe(404);
   expect((await worker.fetch("/live")).status).toBe(200);

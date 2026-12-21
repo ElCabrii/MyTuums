@@ -8,7 +8,7 @@ import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing"
 import { beginMediaUpload, cleanupMediaIntents } from "./media-intents.js";
 
 /**
- * Cleanup keeps D1's durable retry: a claim is an UPDATE, files are removed
+ * Cleanup retries durably: a claim is an UPDATE, files are removed
  * outside a transaction, and the row disappears only after every file went.
  */
 

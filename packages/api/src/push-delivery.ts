@@ -14,7 +14,7 @@ import type { PushSender } from "./web-push.js";
 import { visibleNotification } from "./notification-visibility.js";
 
 /**
- * The Postgres port of `../push-delivery.ts`. Delivery obligations are minted
+ * Delivery obligations are minted
  * by the notification trigger; this worker removes expired subscriptions,
  * claims due rows in bounded batches, rechecks every gate at delivery time and
  * only sends after the claim. A crash after provider acceptance may repeat a

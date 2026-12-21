@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 /**
- * Pure email/account-rule tests. D1/auth flows live in packages/api integration
+ * Pure email/account-rule tests. Auth flows live in packages/api integration
  * tests; apps/server also exercises auth and rendering in native workerd.
  * Factories receive explicit configuration, and this suite never loads .env.
  */

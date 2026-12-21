@@ -34,7 +34,7 @@ import { requireStorage } from "./profile-media.js";
 import { blockedBetween, deactivated, effectivelyBanned } from "./visibility.js";
 
 /**
- * The message writes both transports (oRPC `message.*`, REST `/api/v1`) call:
+ * The message writes both transports (REST `/api/v1` routes and the test API) call:
  * the courtesy checks and media staging of a send, and every action's
  * after-commit event. One implementation, so the two cannot drift.
  */
@@ -63,7 +63,7 @@ export async function sendMessageWithMedia(
     throw new AppError("BAD_REQUEST", { message: "You can't message yourself." });
   }
 
-  // D1's courtesy read, in its order: banned sender, then a direct
+  // The courtesy read, in order: banned sender, then a direct
   // recipient that is missing or blocked, then group membership. Every
   // one of these refuses before any byte is stored.
   const groupId = input.recipientId ? undefined : input.conversationId;
@@ -147,10 +147,10 @@ export async function sendMessageWithMedia(
     };
   }
 
-  // The courtesy video read D1 does before its batch: an unowned, not
+  // The courtesy video read before the transaction: an unowned, not
   // uploaded or expired video refuses with BAD_REQUEST here, while a
   // cancellation that lands after this read is the transaction's
-  // NOT_FOUND (matching D1's latch).
+  // NOT_FOUND.
   if (input.videoId) {
     const [row] = await db
       .select({

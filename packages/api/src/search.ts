@@ -13,7 +13,7 @@ import { publicUserColumns, viewerHasRequested, viewerIsFollowing } from "./user
 import { invisibleAuthor, privatePostHidden, visibleUser } from "./visibility.js";
 
 /**
- * The Postgres port of the user half of `../search.ts`. Both the handle prefix
+ * The user half of search. Both the handle prefix
  * (a btree range) and the folded substring match run in SQL; the query is
  * folded by the same immutable function as the column, never in JavaScript.
  * Posts search belongs to the posts part.
@@ -30,7 +30,7 @@ const searchUserSelection = (viewerId: string) => ({
   hasRequested: viewerHasRequested(viewerId),
 });
 
-/** The one definition of "this account is the one you typed", same three arms as D1. */
+/** The one definition of "this account is the one you typed"; three arms. */
 export function matchesUserQuery(q: string) {
   return sql<boolean>`(
     (${matchesUsernamePrefix(user.username, q)})
@@ -110,7 +110,7 @@ export async function searchUsers(
 }
 
 /**
- * The Postgres port of `search.posts`: top-level posts matching the folded
+ * Post search: top-level posts matching the folded
  * query, newest first, keyset-paginated. Neither tombstone is a result — the
  * WHERE clause matches the raw text, so removal and deletion must exclude the
  * row, not merely null its projection. Replies are excluded, like the global

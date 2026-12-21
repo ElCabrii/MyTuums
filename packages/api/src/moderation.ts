@@ -32,7 +32,7 @@ import { cleanupMediaIntents } from "./media-intents.js";
 import type { ObjectStorage } from "./object-storage.js";
 import { lockUserState, relationshipTransaction, withTransactionRetry } from "./transactions.js";
 
-/** The Postgres port of the user-facing half of `../moderation.ts`. */
+/** The user-facing half of moderation. */
 
 const now = sql`date_trunc('milliseconds', clock_timestamp())`;
 const auditCursor = createCursorCodec(z.uuid());
@@ -277,7 +277,7 @@ export async function listAuditLog(
 /**
  * Purge a link preview card: null the row, record the decision, and remove the
  * stored image through the durable intent table. The pre-read decides the
- * caller-facing answer, as in D1.
+ * caller-facing answer.
  */
 export async function purgeLinkCard(
   db: PgDatabase,

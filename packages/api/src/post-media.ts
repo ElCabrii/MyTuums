@@ -10,11 +10,11 @@ import { cleanupMediaIntents } from "./media-intents.js";
 import { invisibleAuthorOf, privatePostHiddenOf } from "./visibility.js";
 
 /**
- * The Postgres port of the read half of `../post-media.ts`: the shared
- * attachment aggregate and the one media-permission query.
+ * The read half of post media: the shared attachment aggregate and the one
+ * media-permission query.
  *
- * `jsonb` replaces D1's `json_function` calls, and the driver returns the
- * object already parsed — no JSON string to decode. The pg `video.playback`
+ * The driver returns `jsonb`
+ * already parsed — no JSON string to decode. The pg `video.playback`
  * object became four columns (the design), so the playback projection reads
  * them directly.
  */
@@ -57,7 +57,7 @@ export function postImageObjectKey(
   return `posts/${authorId}/${postId}/${attachmentId}.${EXTENSION[type]}`;
 }
 
-/** The same preparation as D1: keys minted here, written after the intent. */
+/** Keys are minted here and written after the intent. */
 export function preparePostAttachments(
   authorId: string,
   postId: string,
@@ -191,7 +191,7 @@ function outerPostOwner(): AttachmentOwnerPost {
 /**
  * Attachments are ordered in one correlated aggregate so every post surface
  * shares one shape. A video attachment merges its playback object into the
- * same JSON object, exactly like D1's `json_set`.
+ * same JSON object.
  */
 export function postAttachmentsSelection(
   includeTombstones = false,

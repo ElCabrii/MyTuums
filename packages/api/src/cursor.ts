@@ -71,8 +71,8 @@ function decodeCursorPayload<T>(raw: string, schema: z.ZodType<T>): T {
 
 /**
  * An ISO instant a cursor may carry: year 1 or later. Postgres refuses a
- * `timestamptz` before year 1 with 22008, and D1 answers such a page empty;
- * refusing it here keeps both stores on the one BAD_REQUEST.
+ * `timestamptz` before year 1 with 22008; refusing it here keeps
+ * that one BAD_REQUEST.
  */
 const cursorDate = z.iso.datetime().refine((value) => new Date(value).getUTCFullYear() >= 1);
 

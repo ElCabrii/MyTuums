@@ -5,12 +5,11 @@ import { message, messageAttachment, report, user, video } from "@my-tuums/db/sc
 import { messageAttachmentsSelection } from "./message-media.js";
 
 /**
- * The Postgres port of `../message-report.ts`: the frozen evidence copy a
- * message report stores, and the reads a resolved case makes of it.
+ * The frozen evidence copy a message report stores, and the reads a resolved
+ * case makes of it.
  *
- * D1 stored the snapshot in one text column; here it is `report.snapshot_json`
- * (the design's split), so it is written and read as a real JSON document. The
- * shape is the same versioned object, parsed through the same zod schema.
+ * The snapshot lives in `report.snapshot_json`, written and read as a real JSON
+ * document: a versioned object parsed through a zod schema.
  */
 
 /** The JSON document the driver returns from `report.snapshot_json`. */

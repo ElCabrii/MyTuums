@@ -95,7 +95,7 @@ describe("onboarding gate", () => {
     // The `/welcome` claim runs through `authClient.updateUser`, which is
     // outside the gated routes — so it must remain reachable to exactly the sessions the
     // gate refuses. Claim both missing fields, re-fetch the session, and the
-    // same RPC that was forbidden now succeeds.
+    // same call that was forbidden now succeeds.
     const incomplete = await createTestUser();
     await anonContext.db
       .update(user)

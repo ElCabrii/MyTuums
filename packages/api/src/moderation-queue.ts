@@ -32,9 +32,8 @@ import { z } from "zod";
 import { roleAtLeast } from "./roles.js";
 
 /**
- * The Postgres port of `../moderation-queue.ts`: the merged queue, the case
- * view and case resolution. The queue keeps D1's two bounded queries merged in
- * JS; the case view is the moderator projection (raw content, tombstones
+ * The merged queue, the case view and case resolution. The queue merges two
+ * bounded queries in JS; the case view is the moderator projection (raw content, tombstones
  * included).
  */
 

@@ -53,12 +53,11 @@ import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import { translateGameSummary } from "./translate-summary.js";
 
 /**
- * The Postgres twin of `./index.ts`, written beside it. Every scheduled job
- * runs there too: moderation email cleanup and delivery, notification
+ * Every scheduled job runs here: moderation email cleanup and delivery, notification
  * retention, push delivery, media/Stream cleanup, the daily inventory,
  * games sync and translation. Link-card images have no separate cron; their
  * replaced objects are `link:` media intents and are cleaned by `clean-media`
- * and the daily inventory, exactly as on D1.
+ * and the daily inventory.
  *
  * A `pg.Client` lives for one step and is closed before the step returns, so
  * a Workflow replay never reuses a stale session.

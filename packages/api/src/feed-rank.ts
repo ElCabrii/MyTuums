@@ -59,7 +59,7 @@ import {
 } from "./visibility.js";
 
 /**
- * The Postgres port of `../feed-rank.ts`: candidate sourcing, snapshot
+ * Candidate sourcing, snapshot
  * persistence, the chronological continuation and follow suggestions over the
  * pg tables. Scoring stays the shared pure `scorePost`/`diversifyScores`; this
  * module never ranks in SQL.
@@ -308,7 +308,7 @@ export async function rankContinuation(
   // Each arm is reduced to one event per post BEFORE the union; an older
   // repost can therefore never surface a post by a second event. The union's
   // window then picks the later of the authored and reposted events, and the
-  // cursor applies after that choice — D1's order exactly.
+  // cursor applies after that choice.
   const authored = db
     .select({
       postId: sql<string>`${post.id}`.as("rank_post_id"),

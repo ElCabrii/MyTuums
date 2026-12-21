@@ -18,7 +18,7 @@ import {
 beforeEach(truncateAll);
 afterAll(truncateAll);
 
-describe("D1 notification lifecycle", () => {
+describe("notification lifecycle", () => {
   it("concurrent page opens count each newly read row once and leave future rows unread", async () => {
     const recipient = await createTestUser();
     const actor = await createTestUser();

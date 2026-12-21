@@ -5,7 +5,7 @@ import { createPgDatabase } from "@my-tuums/db";
 import { gameSummaryTranslation } from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { countingPg } from "./counting.js";
+import { countingPg } from "./testing/counting.js";
 import { translateGameSummaries } from "./game-translations.js";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
 import { getGameBySlug, listGames, setGameFavorite } from "./games.js";

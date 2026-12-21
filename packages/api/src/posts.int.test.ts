@@ -853,7 +853,7 @@ describe("post.edit", () => {
     expect(refreshed.reports[0]?.snapshotContent).toContain("edited during review");
   });
 
-  it("cannot lose a version to concurrent edits: the D1 batch serializes the history", async () => {
+  it("cannot lose a version to concurrent edits: the post lock serializes the history", async () => {
     const author = await createTestUser();
     const [target] = await seedPosts(author.id, 1);
 
