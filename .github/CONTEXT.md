@@ -36,7 +36,9 @@ gates and the operator fallback are in
 - Update an action by resolving its full commit and retaining the version comment.
 - Change deployment ordering and branch admission in
   `../packages/db/scripts/deploy-preview.ts`; the workflow only selects the target
-  after the required checks pass.
+  after the required checks pass. CI never passes `--maintenance`: the deploy
+  reads the live mode and stops while writes are frozen
+  ([operations](../docs/operations.md#write-maintenance-mode)).
 
 ## Invariants
 

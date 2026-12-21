@@ -6,12 +6,15 @@ import {
   assertMigrationTarget,
   PgDeployError,
   pgDeploySteps,
+  readLiveMaintenance,
   readPgEnvironments,
+  resolveMaintenance,
   secretNames,
   type PgDeployInput,
   type PgEnvironment,
 } from "../scripts/deploy.js";
 import type { PgTarget } from "../scripts/target.js";
+import type { MaintenanceMode } from "../scripts/worker-deploy.js";
 
 const environment: PgEnvironment = {
   host: "db.example.test",
@@ -53,11 +56,12 @@ void test("the committed file records both environments' branches and app logins
 });
 
 void test("the preview plan checks markers, secrets and then migrates, grants, marks the bucket and deploys jobs before the app", () => {
-  const plan = descriptions(input());
-  assert.match(plan[0] ?? "", /check preview database and bucket identity markers/u);
-  assert.match(plan[1] ?? "", /check mytuums-preview-app has the DATABASE_URL secret/u);
-  assert.match(plan[2] ?? "", /check mytuums-preview-jobs has the DATABASE_URL secret/u);
-  assert.equal(plan[3], "pnpm build");
+  const plan = descriptions(input({ maintenance: undefined }));
+  assert.match(plan[0] ?? "", /read the live MAINTENANCE_MODE of mytuums-preview-app/u);
+  assert.match(plan[1] ?? "", /check preview database and bucket identity markers/u);
+  assert.match(plan[2] ?? "", /check mytuums-preview-app has the DATABASE_URL secret/u);
+  assert.match(plan[3] ?? "", /check mytuums-preview-jobs has the DATABASE_URL secret/u);
+  assert.equal(plan[4], "pnpm build");
   assert.ok(plan.every((step) => !step.includes("--assets")));
   assert.ok(plan.some((step) => step.includes("link-fetcher")));
   const migrate = plan.findIndex((step) => step.includes("Postgres migrations"));
@@ -71,16 +75,198 @@ void test("the preview plan checks markers, secrets and then migrates, grants, m
   assert.ok(plan.every((step) => !step.includes("do-not-print")));
 });
 
-void test("both Workers get the maintenance mode explicitly: off by default, or writes blocked", () => {
+void test("both Workers get the maintenance mode explicitly: the flag's value, or the live mode when no flag", () => {
   const workers = (plan: string[]) =>
     plan.filter((step) => /@my-tuums\/(jobs|server) exec wrangler deploy/u.test(step));
-  const open = workers(descriptions(input()));
-  assert.equal(open.length, 2);
-  for (const step of open) assert.ok(step.endsWith("--var MAINTENANCE_MODE:off"), step);
+  const kept = workers(descriptions(input({ maintenance: undefined })));
+  assert.equal(kept.length, 2);
+  for (const step of kept) assert.ok(step.endsWith("--var MAINTENANCE_MODE:<live mode>"), step);
   const blocked = workers(descriptions(input({ maintenance: "writes-blocked" })));
   assert.equal(blocked.length, 2);
   for (const step of blocked)
     assert.ok(step.endsWith("--var MAINTENANCE_MODE:writes-blocked"), step);
+});
+
+const live =
+  (app: MaintenanceMode | null, jobs: MaintenanceMode | null) =>
+  (role: "app" | "jobs"): MaintenanceMode | null =>
+    role === "app" ? app : jobs;
+const unreadable = (): never => {
+  throw new PgDeployError("wrangler is not signed in");
+};
+
+// A merge during a database copy redeployed both Workers with the default `off`.
+void test("an explicit --maintenance is obeyed without reading the live mode", () => {
+  assert.equal(resolveMaintenance("preview", "off", unreadable), "off");
+  assert.equal(resolveMaintenance("preview", "writes-blocked", unreadable), "writes-blocked");
+});
+
+void test("without --maintenance, open Workers deploy with off", () => {
+  assert.equal(resolveMaintenance("preview", undefined, live("off", "off")), "off");
+  // A first deploy has no live Worker; there is nothing to protect.
+  assert.equal(resolveMaintenance("preview", undefined, live(null, null)), "off");
+});
+
+void test("without --maintenance, a frozen Worker refuses before any step changes anything", async () => {
+  for (const [app, jobs] of [
+    ["writes-blocked", "writes-blocked"],
+    ["writes-blocked", "off"],
+    ["off", "writes-blocked"],
+  ] as const) {
+    assert.throws(
+      () => resolveMaintenance("preview", undefined, live(app, jobs)),
+      (error: Error) =>
+        error instanceof PgDeployError &&
+        /--maintenance=writes-blocked/u.test(error.message) &&
+        /--maintenance=off/u.test(error.message),
+    );
+  }
+  const [first, second] = pgDeploySteps(
+    input({ maintenance: undefined }),
+    live("writes-blocked", "writes-blocked"),
+  );
+  assert.match(first?.description ?? "", /live MAINTENANCE_MODE/u);
+  // The check is the first step: markers, builds, migrations and deploys come after it.
+  await assert.rejects(() => first?.run() ?? Promise.resolve(), PgDeployError);
+  assert.match(second?.description ?? "", /identity markers/u);
+});
+
+void test("a freeze set after the first read still stops the deploy before the Workers are replaced", async () => {
+  const reads: (MaintenanceMode | null)[] = ["off", "off", "writes-blocked", "off"];
+  const steps = pgDeploySteps(input({ maintenance: undefined }), () => reads.shift() ?? null);
+  const recheck = steps.find((step) => /re-read the live MAINTENANCE_MODE/u.test(step.description));
+  const jobs = steps.findIndex((step) => step.description.includes("@my-tuums/jobs exec wrangler"));
+  assert.ok(
+    recheck && steps.indexOf(recheck) === jobs - 1,
+    "re-read sits right before the jobs deploy",
+  );
+  await steps[0]?.run();
+  await assert.rejects(() => recheck.run(), PgDeployError);
+  // An explicit flag is not re-read.
+  assert.ok(
+    !descriptions(input({ maintenance: "off" })).some((step) => step.includes("re-read the live")),
+  );
+});
+
+// Shapes from wrangler 4.173.1: `deployments status --json` prints the API's latest
+// deployment, `versions view --json` the API's version; neither prints a banner with --json.
+const deployment = (...versions: [string, number][]) =>
+  JSON.stringify(
+    {
+      id: "d1",
+      source: "wrangler",
+      strategy: "percentage",
+      author_email: "ops@example.test",
+      created_on: "2026-12-20T10:00:00.000000Z",
+      annotations: { "workers/triggered_by": "deployment" },
+      versions: versions.map(([version_id, percentage]) => ({ version_id, percentage })),
+    },
+    null,
+    2,
+  );
+const version = (...bindings: object[]) =>
+  JSON.stringify(
+    {
+      id: "v1",
+      number: 12,
+      metadata: { created_on: "2026-12-20T10:00:00.000000Z", source: "wrangler" },
+      annotations: {},
+      resources: {
+        script: { handlers: ["fetch", "scheduled"] },
+        script_runtime: { compatibility_date: "2026-12-01" },
+        bindings,
+      },
+    },
+    null,
+    2,
+  );
+const unrelated = [
+  { type: "kv_namespace", name: "CACHE", namespace_id: "abc", extra: { nested: true } },
+  { type: "secret_text", name: "DATABASE_URL" },
+  { type: "plain_text", name: "WEB_ORIGIN", text: "https://preview.mytuums.com" },
+  { type: "assets" },
+];
+const frozen = { type: "plain_text", name: "MAINTENANCE_MODE", text: "writes-blocked" };
+const open = { type: "plain_text", name: "MAINTENANCE_MODE", text: "off" };
+
+/** A fake wrangler: deployments status and each version's view, or a failure. */
+const wrangler =
+  (status: string | Error, views: Record<string, string | Error> = {}) =>
+  (args: string[]): string => {
+    const answer = args[0] === "deployments" ? status : views[args[2] ?? ""];
+    if (answer === undefined) throw new PgDeployError("unexpected read");
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+const live1 = (read: (args: string[]) => string) => readLiveMaintenance("preview", "app", read);
+const refusal = (error: Error) =>
+  error instanceof PgDeployError &&
+  /Cannot read the live MAINTENANCE_MODE of mytuums-preview-app/u.test(error.message) &&
+  /--maintenance=off/u.test(error.message);
+
+void test("the live mode is read from wrangler's own output, ignoring unrelated bindings", () => {
+  const status = deployment(["v1", 100]);
+  assert.equal(live1(wrangler(status, { v1: version(...unrelated, open) })), "off");
+  assert.equal(live1(wrangler(status, { v1: version(...unrelated, frozen) })), "writes-blocked");
+  // The Worker reads an absent variable as off.
+  assert.equal(live1(wrangler(status, { v1: version(...unrelated) })), "off");
+  // A line before the JSON is skipped.
+  assert.equal(
+    live1(wrangler(` ⛅️ wrangler 4.173.1\n${status}`, { v1: `note\n${version(frozen)}` })),
+    "writes-blocked",
+  );
+});
+
+void test("a gradual rollout is frozen when any of its versions is", () => {
+  const status = deployment(["v1", 90], ["v2", 10]);
+  assert.equal(
+    live1(wrangler(status, { v1: version(open), v2: version(frozen) })),
+    "writes-blocked",
+  );
+  assert.equal(live1(wrangler(status, { v1: version(open), v2: version(open) })), "off");
+});
+
+void test("only wrangler's own never-deployed wording counts as open", () => {
+  const never = new PgDeployError("✘ [ERROR] The Worker mytuums-preview-app has no deployments.");
+  const missing = new PgDeployError("This Worker does not exist on your account. [code: 10007]");
+  assert.equal(live1(wrangler(never)), null);
+  assert.equal(live1(wrangler(missing)), null);
+  // Any other error, even one that says "does not exist", refuses.
+  for (const message of [
+    "The configuration file wrangler.preview.jsonc does not exist",
+    "Authentication error [code: 10000]",
+    "fetch failed",
+    "",
+  ]) {
+    assert.throws(() => live1(wrangler(new PgDeployError(message))), refusal, message);
+  }
+});
+
+void test("a deployment that cannot be read in full refuses with the one actionable message", () => {
+  const status = deployment(["v1", 100]);
+  const cases: [string, Parameters<typeof wrangler>][] = [
+    ["no versions", [deployment()]],
+    ["not JSON", ["Worker is fine"]],
+    ["no versions field", [JSON.stringify({ id: "d1" })]],
+    ["version view fails", [status, { v1: new PgDeployError("network down") }]],
+    ["version view is not JSON", [status, { v1: "oops" }]],
+    ["version view has another shape", [status, { v1: JSON.stringify({ id: "v1" }) }]],
+    [
+      "mode of another type",
+      [status, { v1: version({ type: "secret_text", name: "MAINTENANCE_MODE" }) }],
+    ],
+    ["mode of another value", [status, { v1: version({ ...open, text: "maybe" }) }]],
+    [
+      "mode json",
+      [status, { v1: version({ type: "json", name: "MAINTENANCE_MODE", json: "off" }) }],
+    ],
+  ];
+  for (const [name, args] of cases) assert.throws(() => live1(wrangler(...args)), refusal, name);
+  // The detail of the underlying failure is appended, without the JSON.
+  assert.throws(
+    () => live1(wrangler(status, { v1: new PgDeployError("network down") })),
+    /Detail: network down/u,
+  );
 });
 
 void test("production deploys the built web assets through the Worker config, like preview", () => {
@@ -95,8 +281,8 @@ void test("production deploys the built web assets through the Worker config, li
   assert.ok(
     plan.some((step) => step.includes("check mytuums-production-app has the DATABASE_URL secret")),
   );
-  assert.equal(plan[3], "pnpm build");
-  assert.match(plan[4] ?? "", /@my-tuums\/link-fetcher exec wrangler deploy/u);
+  assert.equal(plan[4], "pnpm build");
+  assert.match(plan[5] ?? "", /@my-tuums\/link-fetcher exec wrangler deploy/u);
   assert.ok(plan.every((step) => !step.includes("--assets")));
   assert.ok(plan.some((step) => step.includes("record environment production")));
   assert.ok(plan.some((step) => step.includes("@my-tuums/branding")));

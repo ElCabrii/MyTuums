@@ -179,7 +179,10 @@ output with `timestamptz(3)`, and text IDs throughout.
 - `scripts/deploy-preview.ts` (`pnpm --filter @my-tuums/db deploy:preview --target=preview|production`)
   is the one deployment implementation. Admission, ordering and the CI gates are in
   [operations](../../docs/operations.md#cloudflare-deployment); its refusals are
-  tested in `scripts/preview-deploy-checks.test.ts`.
+  tested in `scripts/preview-deploy-checks.test.ts`. Its first step,
+  `resolveMaintenance` (`scripts/deploy.ts`, tested in `src/deploy.test.ts`),
+  keeps a write freeze: no `--maintenance` flag means read the live mode, never
+  default to `off`.
 - `scripts/rehearse-recovery.ts` (`pnpm --filter @my-tuums/db db:rehearse:recovery`)
   rehearses a Postgres recovery between two fresh loopback `_test` databases:
   migrate a source, seed it, copy every table into a freshly migrated target,
