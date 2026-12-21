@@ -126,7 +126,7 @@
   "auth_oauth_expired": "Cette demande de connexion a expiré. Veuillez réessayer.",
   "auth_oauth_failed": "Cette connexion n'a pas abouti. Veuillez réessayer.",
   "auth_oauth_banned": "Votre compte a été banni. Consultez vos e-mails pour savoir comment faire appel.",
-  "auth_oauth_provider_email_unverified": "Votre adresse e-mail Discord ou Twitch n'est pas encore vérifiée. Vérifiez-la d'abord auprès de ce service, puis reconnectez-vous.",
+  "auth_oauth_provider_email_unverified": "Votre adresse e-mail n'est pas encore vérifiée auprès de ce service. Vérifiez-la d'abord là-bas, puis reconnectez-vous.",
   "auth_forgot_password_link": "Mot de passe oublié ?",
   "auth_forgot_title": "Mot de passe oublié ?",
   "auth_forgot_subtitle": "Saisissez l'adresse e-mail de votre compte et nous vous enverrons un lien de réinitialisation.",

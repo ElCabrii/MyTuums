@@ -23,7 +23,10 @@ import { UNVERIFIED_PROVIDER_EMAIL_CODE, UNVERIFIED_PROVIDER_EMAIL_MESSAGE } fro
 type SocialProviders = NonNullable<BetterAuthOptions["socialProviders"]>;
 
 /** Providers that report whether the address is verified and may still hand over an unverified one. */
-const PROVIDERS_REFUSED_WHEN_UNVERIFIED = ["discord", "twitch"];
+const PROVIDERS_REFUSED_WHEN_UNVERIFIED = ["google", "discord", "twitch"];
+
+/** The providers whose profile may carry no email, so `mapProfileToUser` gives them a placeholder. */
+const PROVIDERS_WITH_PLACEHOLDER = ["discord", "twitch"];
 
 /**
  * The address given to a provider account that has no email at all. One
@@ -33,6 +36,7 @@ const PROVIDERS_REFUSED_WHEN_UNVERIFIED = ["discord", "twitch"];
 const placeholderEmail = (providerId: string, accountId: string) =>
   `${accountId}@${providerId}.invalid`;
 const isPlaceholderEmail = (providerId: string, email: string | undefined) =>
+  PROVIDERS_WITH_PLACEHOLDER.includes(providerId) &&
   email?.endsWith(placeholderEmail(providerId, "")) === true;
 
 /**
@@ -41,10 +45,13 @@ const isPlaceholderEmail = (providerId: string, email: string | undefined) =>
  * or `account` row and sends no verification email) and, for the other actions,
  * on returning sign-ins and links, which must pass untouched.
  *
- * Without this, a first Discord/Twitch sign-up creates the account with an
- * address the provider says is unverified, signs the person in and mails that
- * address a link: whoever typed someone else's address into their Discord keeps
- * the linked identity after the owner clicks it. The refusal reaches the browser
+ * Without this, a first Google/Discord/Twitch sign-up creates the account with
+ * an address the provider says is unverified, signs the person in and mails that
+ * address a link: whoever typed someone else's address into their provider
+ * profile keeps the linked identity after the owner clicks it. Better Auth reads
+ * `emailVerified` from the provider's claim (Google: the ID token's
+ * `email_verified`) and treats a missing or non-boolean claim as `false`, so an
+ * absent claim is refused too. The refusal reaches the browser
  * as `?error=provider_email_unverified` on the sign-in redirect.
  *
  * The placeholder `mapProfileToUser` below gives a provider account with no
@@ -109,41 +116,5 @@ export function createSocialProviders(credentials: {
     };
   }
 
-  /** Provider ids this deployment has credentials for, in the order they should be offered. */
-  const configuredSocialProviders = Object.keys(socialProviders);
-
-  /**
-   * Providers whose accounts may be linked automatically to an existing user
-   * with the same email address.
-   *
-   * This is the security-load-bearing half of `account.accountLinking`. Automatic
-   * linking on an email match is an account-takeover primitive when the provider
-   * does not itself verify that the person owns the address: anyone able to set
-   * an arbitrary email on a provider account could claim a MyTuums account by
-   * signing in through it.
-   *
-   * Being on this list makes better-auth SKIP the provider's own "email
-   * verified" flag, so only a provider whose addresses can be relied on without
-   * it belongs here. Google is the only one: its flag comes from a signed ID
-   * token for an address Google itself hosts or has verified in practice, though
-   * `email_verified` can be false — keeping it trusted is an accepted
-   * assumption, not a guarantee. Discord and Twitch both report whether the
-   * address is verified; leaving them off is what makes better-auth read that
-   * flag — a matching-email sign-in with an unverified provider address is
-   * REFUSED ("account not linked" — better-auth's oauth2/link-account.mjs)
-   * rather than silently linked. When BOTH the provider's email and the local
-   * account's email are verified, the link still happens silently, exactly as
-   * it would for a trusted provider.
-   *
-   * Being on this list does not mean the link happens silently for everyone:
-   * `accountLinking.requireLocalEmailVerified` defaults to `true`, so an
-   * existing account whose email is unverified is still asked to link
-   * deliberately — and most local accounts ARE unverified (sign-up does not
-   * require verification). This list only says the provider is trusted enough
-   * for implicit linking to be *offered* at all; the verified-email gate above
-   * it decides per account.
-   */
-  const trustedProviders = ["google"].filter((id) => configuredSocialProviders.includes(id));
-
-  return { socialProviders, trustedProviders };
+  return { socialProviders };
 }

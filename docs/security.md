@@ -137,34 +137,39 @@ charge, then read — is the module's invariant, not the procedure's.
   control is what gates every access path: with no session, the server page
   gate and REST session middleware already refuse the account, so no separate
   `emailVerified` check exists (and must not be added to the middleware
-  — it would lock out Google accounts whose profile reports an unverified
-  address, and Discord or Twitch accounts that signed up before the refusal
-  below). `sendOnSignIn: true` makes the
+  — it would lock out Google, Discord and Twitch accounts that signed up
+  before the refusal below). `sendOnSignIn: true` makes the
   refused sign-in re-send the link, which is the whole recovery path; the
   resend and the failure states are worded generically so neither becomes an
   account-existence oracle.
 - **OAuth credentials are all-or-nothing per provider.** A half-configured
   pair must not render a button that fails at the token exchange; the server
   refuses to boot on one.
-- **`trustedOrigins` is `[webOrigin]` only.** Automatic account linking is
-  restricted to `trustedProviders` in `packages/auth/src/social.ts` — google
-  only, intersected with the providers actually configured, and gated per
-  account by a verified email. That list is the control deciding whether an
-  OAuth identity may attach to an existing account; discord and twitch are
-  deliberately not on it, so a matching-email sign-in through them needs the
-  provider's own email to be verified.
-- **A first Discord or Twitch sign-up is refused while the provider reports the
-  email as unverified.** Otherwise the account would be created with someone
-  else's address, signed in, and mailed a verification link: once the real owner
-  clicked it, the other person would keep access through the linked provider
-  identity. `user.validateUserInfo` (`refuseUnverifiedProviderSignUp` in
+- **`trustedOrigins` is `[webOrigin]` only, and no provider is a trusted
+  provider.** `account.accountLinking.trustedProviders` is `[]`
+  (`packages/auth/src/index.ts`), so Better Auth always reads the provider's own
+  "email verified" flag when a sign-in's address matches an existing account:
+  it links (silently) only when the provider reports the address verified and
+  the local account's email is verified too, and otherwise refuses with
+  `account_not_linked`. An explicit link from Settings needs the same
+  provider-verified, matching address. Google used to be trusted and is not any
+  more, so a Google profile whose `email_verified` is false or missing can no
+  longer attach to an existing account.
+- **A first Google, Discord or Twitch sign-up is refused while the provider
+  reports the email as unverified.** Otherwise the account would be created
+  with someone else's address, signed in, and mailed a verification link: once
+  the real owner clicked it, the other person would keep access through the
+  linked provider identity. `user.validateUserInfo` (`refuseUnverifiedProviderSignUp` in
   `packages/auth/src/social.ts`) runs before the `user` row is written and
   acts only on `create-user`, so a refusal leaves no `user` or `account` row,
   sends no email and issues no session; the browser lands on the sign-in page
-  with `?error=provider_email_unverified`. A returning person (provider account
-  already linked), a link made from Settings, Google, password sign-up, and a
-  Discord or Twitch account that has no email at all (it gets a
-  `…@discord.invalid` or `…@twitch.invalid` placeholder) are unaffected. Accounts created before this
+  with `?error=provider_email_unverified` (Google One Tap fails silently, the
+  Google button shows the message). Better Auth takes `emailVerified` from the
+  provider's claim (Google: the ID token's `email_verified`) and treats a
+  missing claim as unverified. A returning person (provider account already
+  linked), a link made from Settings, password sign-up, and a Discord or
+  Twitch account that has no email at all (it gets a `…@discord.invalid` or
+  `…@twitch.invalid` placeholder) are unaffected. Accounts created before this
   change are not touched, and a password account pre-registered with someone
   else's address becomes usable if that person clicks its verification link:
   that is the email-verification flow itself, not covered here. Better Auth's

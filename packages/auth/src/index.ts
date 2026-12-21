@@ -146,7 +146,7 @@ export function configureAuth({
     throw new Error("Rate limiting needs the shared rate-limit storage");
   }
   const passkeyRpId = new URL(webOrigin).hostname;
-  const { socialProviders, trustedProviders } = createSocialProviders(providers);
+  const { socialProviders } = createSocialProviders(providers);
   return betterAuth({
     baseURL: webOrigin,
     secret,
@@ -263,14 +263,21 @@ export function configureAuth({
     account: {
       accountLinking: {
         enabled: true,
-        // See ./social.ts — this list is the security control, not a convenience.
-        trustedProviders,
+        // No provider is trusted, deliberately and explicitly. A trusted provider
+        // makes Better Auth skip the provider's own "email verified" flag when a
+        // sign-in's address matches an existing account, so a profile with an
+        // unverified address could be attached to someone else's account. With
+        // an empty list that flag is always read: a matching-email sign-in links
+        // (silently, to a verified local account) only when the provider reports
+        // the address verified, and is refused as "account not linked" otherwise.
+        // A trusted provider also lets Settings link an unverified address.
+        trustedProviders: [],
       },
     },
 
     user: {
-      // Refuses a first Discord/Twitch sign-up whose email the provider reports
-      // unverified, before any row exists (see ./social.ts).
+      // Refuses a first Google/Discord/Twitch sign-up whose email the provider
+      // reports unverified, before any row exists (see ./social.ts).
       validateUserInfo: refuseUnverifiedProviderSignUp,
 
       // Every one of these is `required: false`, and that is load-bearing rather

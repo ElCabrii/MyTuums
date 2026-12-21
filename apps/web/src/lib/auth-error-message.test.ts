@@ -64,7 +64,7 @@ describe("localizeOAuthError", () => {
   });
 
   // The code `refuseUnverifiedProviderSignUp` (packages/auth/src/social.ts) puts on the redirect.
-  it("tells a refused Discord or Twitch sign-up to verify the email there first", () => {
+  it("tells a refused Google, Discord or Twitch sign-up to verify the email there first", () => {
     expect(localizeOAuthError(UNVERIFIED_PROVIDER_EMAIL_CODE)).toBe(
       m.auth_oauth_provider_email_unverified(),
     );
