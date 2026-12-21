@@ -90,7 +90,6 @@ const oauthErrorMessages = {
   [UNVERIFIED_PROVIDER_EMAIL_CODE]: () => m.auth_oauth_provider_email_unverified(),
   email_not_found: () => m.auth_oauth_no_email(),
   email_is_missing: () => m.auth_oauth_no_email(),
-  "email_doesn't_match": () => m.auth_oauth_email_mismatch(),
   // Settings → Account → link a provider: the server refuses when the
   // provider reports the email as unverified (no provider is trusted) or when
   // its email differs from the account's (`allowDifferentEmails` is off). The
