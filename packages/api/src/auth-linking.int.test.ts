@@ -209,14 +209,21 @@ describe("first sign-up through a provider", () => {
     },
   );
 
-  it("still creates a Discord account that has no email at all", async () => {
-    const result = await signInThrough("discord", null, false);
+  it.each(["discord", "twitch"] as const)(
+    "still creates a %s account that has no email at all",
+    async (provider) => {
+      const result = await signInThrough(provider, null, false);
 
-    expect(result.location.searchParams.get("error")).toBeNull();
-    expect(result.hasSession).toBe(true);
-    const rows = await rowsFor("discord", result.accountId, `${result.accountId}@discord.invalid`);
-    expect([rows.users.length, rows.accounts.length]).toEqual([1, 1]);
-  });
+      expect(result.location.searchParams.get("error")).toBeNull();
+      expect(result.hasSession).toBe(true);
+      const rows = await rowsFor(
+        provider,
+        result.accountId,
+        `${result.accountId}@${provider}.invalid`,
+      );
+      expect([rows.users.length, rows.accounts.length]).toEqual([1, 1]);
+    },
+  );
 
   it("signs a returning person in even when the provider now reports the email as unverified", async () => {
     const email = `returning+${randomUUID()}@example.com`;
@@ -236,5 +243,7 @@ describe("first sign-up through a provider", () => {
     expect(result.hasSession).toBe(true);
     const rows = await rowsFor("google", result.accountId, email);
     expect([rows.users.length, rows.accounts.length]).toEqual([1, 1]);
+    // Existing behaviour, deliberately unchanged: the unverified address is mailed a link.
+    expect(authEmails.filter((mail) => mail.to === email)).toHaveLength(1);
   });
 });

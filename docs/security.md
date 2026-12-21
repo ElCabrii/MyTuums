@@ -164,7 +164,7 @@ charge, then read — is the module's invariant, not the procedure's.
   with `?error=provider_email_unverified`. A returning person (provider account
   already linked), a link made from Settings, Google, password sign-up, and a
   Discord or Twitch account that has no email at all (it gets a
-  `…@discord.invalid` placeholder) are unaffected. Accounts created before this
+  `…@discord.invalid` or `…@twitch.invalid` placeholder) are unaffected. Accounts created before this
   change are not touched, and a password account pre-registered with someone
   else's address becomes usable if that person clicks its verification link:
   that is the email-verification flow itself, not covered here. Better Auth's

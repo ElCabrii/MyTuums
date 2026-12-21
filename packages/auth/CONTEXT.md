@@ -181,7 +181,8 @@ Each of these is a deliberate, non-default setting. The inline comment in
   refused before any row is written.** `user.validateUserInfo`
   (`refuseUnverifiedProviderSignUp`, `src/social.ts`) acts only on the
   `create-user` action of an OAuth source for those two providers, and not on
-  the `.invalid` placeholder given to a profile with no email. Better Auth's
+  that provider's own `…@discord.invalid` / `…@twitch.invalid` placeholder given to a
+  profile with no email. Better Auth's
   own `requireEmailVerification` refuses only after the rows exist, so it is
   not used. `UNVERIFIED_PROVIDER_EMAIL_CODE` (`src/rules.ts`) reaches the
   browser as `?error=`, and `apps/web/src/lib/auth-error-message.ts` maps it.

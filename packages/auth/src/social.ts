@@ -26,6 +26,16 @@ type SocialProviders = NonNullable<BetterAuthOptions["socialProviders"]>;
 const PROVIDERS_REFUSED_WHEN_UNVERIFIED = ["discord", "twitch"];
 
 /**
+ * The address given to a provider account that has no email at all. One
+ * function builds it and `refuseUnverifiedProviderSignUp` recognises it, so the
+ * two cannot drift. `.invalid` is reserved by RFC 2606 so it can never route.
+ */
+const placeholderEmail = (providerId: string, accountId: string) =>
+  `${accountId}@${providerId}.invalid`;
+const isPlaceholderEmail = (providerId: string, email: string | undefined) =>
+  email?.endsWith(placeholderEmail(providerId, "")) === true;
+
+/**
  * Better Auth's `user.validateUserInfo`, run just before a user row is written
  * (`create-user`, inside the sign-up transaction, so a refusal leaves no `user`
  * or `account` row and sends no verification email) and, for the other actions,
@@ -37,16 +47,17 @@ const PROVIDERS_REFUSED_WHEN_UNVERIFIED = ["discord", "twitch"];
  * the linked identity after the owner clicks it. The refusal reaches the browser
  * as `?error=provider_email_unverified` on the sign-in redirect.
  *
- * `.invalid` is the placeholder `mapProfileToUser` below gives a provider
- * account with no email at all. It can never receive mail, so there is no
- * stranger's address to protect and it keeps signing up.
+ * The placeholder `mapProfileToUser` below gives a provider account with no
+ * email at all (this provider's own, not the other's) can never receive mail,
+ * so there is no stranger's address to protect and it keeps signing up.
  */
 export const refuseUnverifiedProviderSignUp: NonNullable<
   NonNullable<BetterAuthOptions["user"]>["validateUserInfo"]
 > = ({ user, source }) => {
   if (source.action !== "create-user" || source.method !== "oauth") return;
-  if (!PROVIDERS_REFUSED_WHEN_UNVERIFIED.includes(source.oauth?.providerId ?? "")) return;
-  if (user.emailVerified === true || user.email?.endsWith(".invalid")) return;
+  const providerId = source.oauth?.providerId ?? "";
+  if (!PROVIDERS_REFUSED_WHEN_UNVERIFIED.includes(providerId)) return;
+  if (user.emailVerified === true || isPlaceholderEmail(providerId, user.email)) return;
   return {
     error: UNVERIFIED_PROVIDER_EMAIL_CODE,
     errorDescription: UNVERIFIED_PROVIDER_EMAIL_MESSAGE,
@@ -84,7 +95,7 @@ export function createSocialProviders(credentials: {
       // never route, which keeps a placeholder from being mistaken for a
       // contact address by anything that later sends mail.
       mapProfileToUser: (profile) => ({
-        email: profile.email ?? `${profile.id}@discord.invalid`,
+        email: profile.email ?? placeholderEmail("discord", profile.id),
       }),
     };
   }
@@ -93,7 +104,7 @@ export function createSocialProviders(credentials: {
     socialProviders.twitch = {
       ...twitch,
       mapProfileToUser: (profile) => ({
-        email: profile.email ?? `${profile.sub}@twitch.invalid`,
+        email: profile.email ?? placeholderEmail("twitch", profile.sub),
       }),
     };
   }

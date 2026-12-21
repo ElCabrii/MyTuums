@@ -43,6 +43,24 @@ describe("refuseUnverifiedProviderSignUp", () => {
     }
   });
 
+  it("recognises only the placeholder of the provider that is signing up", () => {
+    const create = (providerId: string) => ({
+      action: "create-user",
+      method: "oauth",
+      oauth: { providerId },
+    });
+    const refused = { error: UNVERIFIED_PROVIDER_EMAIL_CODE };
+    expect(
+      verdict(create("discord"), { email: "1234@other.invalid", emailVerified: false }),
+    ).toMatchObject(refused);
+    expect(
+      verdict(create("twitch"), { email: "1234@discord.invalid", emailVerified: false }),
+    ).toMatchObject(refused);
+    expect(
+      verdict(create("discord"), { email: "1234@twitch.invalid", emailVerified: false }),
+    ).toMatchObject(refused);
+  });
+
   it("does not touch returning sign-ins, links, Google or password sign-up", () => {
     const discord = { oauth: { providerId: "discord" } };
     expect(verdict({ action: "sign-in", method: "oauth", ...discord }, unverified)).toBeUndefined();
