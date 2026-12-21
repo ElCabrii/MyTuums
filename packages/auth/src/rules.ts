@@ -413,6 +413,15 @@ export function isLocalePreference<Value>(value: Value): value is Value & Locale
   return LOCALE_PREFERENCES.some((preference) => Object.is(preference, value));
 }
 
+/**
+ * A first sign-up through Discord or Twitch is refused while the provider
+ * reports the email address as unverified (`./social.ts`). The code is the
+ * `?error=` value the browser lands on; the web maps it to a translated message.
+ */
+export const UNVERIFIED_PROVIDER_EMAIL_CODE = "provider_email_unverified";
+export const UNVERIFIED_PROVIDER_EMAIL_MESSAGE =
+  "Your Discord or Twitch email address isn't verified yet. Verify it there, then sign in again.";
+
 /** Rejection for a theme outside {@link THEME_PREFERENCES}. */
 export const THEME_PREFERENCE_INVALID_MESSAGE = "Please choose a valid theme.";
 /** Rejection for a locale outside {@link LOCALE_PREFERENCES}. */

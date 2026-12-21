@@ -137,8 +137,9 @@ charge, then read — is the module's invariant, not the procedure's.
   control is what gates every access path: with no session, the server page
   gate and REST session middleware already refuse the account, so no separate
   `emailVerified` check exists (and must not be added to the middleware
-  — it would lock out OAuth accounts whose provider reports an unverified
-  address, a flow this app deliberately keeps). `sendOnSignIn: true` makes the
+  — it would lock out Google accounts whose profile reports an unverified
+  address, and Discord or Twitch accounts that signed up before the refusal
+  below). `sendOnSignIn: true` makes the
   refused sign-in re-send the link, which is the whole recovery path; the
   resend and the failure states are worded generically so neither becomes an
   account-existence oracle.
@@ -152,6 +153,23 @@ charge, then read — is the module's invariant, not the procedure's.
   OAuth identity may attach to an existing account; discord and twitch are
   deliberately not on it, so a matching-email sign-in through them needs the
   provider's own email to be verified.
+- **A first Discord or Twitch sign-up is refused while the provider reports the
+  email as unverified.** Otherwise the account would be created with someone
+  else's address, signed in, and mailed a verification link: once the real owner
+  clicked it, the other person would keep access through the linked provider
+  identity. `user.validateUserInfo` (`refuseUnverifiedProviderSignUp` in
+  `packages/auth/src/social.ts`) runs before the `user` row is written and
+  acts only on `create-user`, so a refusal leaves no `user` or `account` row,
+  sends no email and issues no session; the browser lands on the sign-in page
+  with `?error=provider_email_unverified`. A returning person (provider account
+  already linked), a link made from Settings, Google, password sign-up, and a
+  Discord or Twitch account that has no email at all (it gets a
+  `…@discord.invalid` or `…@twitch.invalid` placeholder) are unaffected. Accounts created before this
+  change are not touched, and a password account pre-registered with someone
+  else's address becomes usable if that person clicks its verification link:
+  that is the email-verification flow itself, not covered here. Better Auth's
+  per-provider `requireEmailVerification` was not used: it refuses after the
+  rows exist.
 - **Better Auth's own rate limits** use a dedicated SQLite Durable Object
   namespace and cover the
   security-sensitive endpoints (sign-in, sign-up, handle lookups, the 2FA

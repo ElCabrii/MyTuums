@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { UNVERIFIED_PROVIDER_EMAIL_CODE } from "@my-tuums/auth/rules";
 import { localizeAuthError, localizeOAuthError } from "@/lib/auth-error-message";
 import { m } from "@/paraglide/messages.js";
 
@@ -60,6 +61,13 @@ describe("localizeOAuthError", () => {
   // the mapping still has to be correct for any path that hasn't migrated.
   it("maps BANNED_USER to the localized banned-account copy", () => {
     expect(localizeOAuthError("BANNED_USER")).toBe(m.auth_oauth_banned());
+  });
+
+  // The code `refuseUnverifiedProviderSignUp` (packages/auth/src/social.ts) puts on the redirect.
+  it("tells a refused Discord or Twitch sign-up to verify the email there first", () => {
+    expect(localizeOAuthError(UNVERIFIED_PROVIDER_EMAIL_CODE)).toBe(
+      m.auth_oauth_provider_email_unverified(),
+    );
   });
 
   it("falls back to the generic failure copy for an unknown code", () => {

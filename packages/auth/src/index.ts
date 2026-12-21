@@ -31,7 +31,7 @@ import {
   verificationEmail,
 } from "./email.js";
 import { fr } from "./i18n.js";
-import { createSocialProviders } from "./social.js";
+import { createSocialProviders, refuseUnverifiedProviderSignUp } from "./social.js";
 
 /**
  * Every rule that must hold before a user row is written, in one hook because
@@ -269,6 +269,10 @@ export function configureAuth({
     },
 
     user: {
+      // Refuses a first Discord/Twitch sign-up whose email the provider reports
+      // unverified, before any row exists (see ./social.ts).
+      validateUserInfo: refuseUnverifiedProviderSignUp,
+
       // Every one of these is `required: false`, and that is load-bearing rather
       // than a courtesy: Better Auth throws MISSING_FIELD at parse time for any
       // required field absent from the body, and OAuth sign-ups arrive with none

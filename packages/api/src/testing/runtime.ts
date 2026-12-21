@@ -1,6 +1,6 @@
 import { createAuth } from "@my-tuums/auth";
 import { createTestAuth, testHelpers as resolveTestHelpers } from "@my-tuums/auth/testing";
-import type { OutgoingEmail } from "@my-tuums/auth";
+import type { AuthOptions, OutgoingEmail } from "@my-tuums/auth";
 import { createPgTestDatabase } from "@my-tuums/db/testing";
 import { afterAll } from "vitest";
 import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
@@ -44,18 +44,29 @@ function createMemoryAuthStorage() {
   });
 }
 
-export const auth = createAuth({
-  db,
-  origin: webOrigin,
-  secret,
-  // An in-memory fixed window: the app's limiter is a Durable Object, but
-  // Better Auth's own endpoint budgets are the security control under test.
-  rateLimitStorage: createMemoryAuthStorage(),
-  sendEmail: (email) => {
-    authEmails.push(email);
-    return Promise.resolve();
-  },
-});
+const createRuntimeAuth = (providers?: AuthOptions["providers"], rateLimitEnabled?: boolean) =>
+  createAuth({
+    db,
+    origin: webOrigin,
+    secret,
+    // An in-memory fixed window: the app's limiter is a Durable Object, but
+    // Better Auth's own endpoint budgets are the security control under test.
+    rateLimitStorage: createMemoryAuthStorage(),
+    providers,
+    rateLimitEnabled,
+    sendEmail: (email) => {
+      authEmails.push(email);
+      return Promise.resolve();
+    },
+  });
+export const auth = createRuntimeAuth();
+/** The production instance with every social provider configured, for the OAuth callback tests. */
+const fakeCredentials = { clientId: "test-client-id", clientSecret: "test-client-secret" };
+export const providerAuth = createRuntimeAuth(
+  { google: fakeCredentials, discord: fakeCredentials, twitch: fakeCredentials },
+  // Every test starts a sign-in from one IP; the sign-in budget is not what these pin.
+  false,
+);
 export const authTest = createTestAuth(db, webOrigin, secret);
 export const testHelpers = () => resolveTestHelpers(authTest);
 

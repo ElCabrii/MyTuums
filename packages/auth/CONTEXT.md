@@ -177,6 +177,17 @@ Each of these is a deliberate, non-default setting. The inline comment in
   list: google only, intersected with the providers actually configured, and
   gated per account by a verified email. Discord and twitch are deliberately
   off it, so their own email-verified flag is enforced.
+- **A first Discord or Twitch sign-up with an unverified provider email is
+  refused before any row is written.** `user.validateUserInfo`
+  (`refuseUnverifiedProviderSignUp`, `src/social.ts`) acts only on the
+  `create-user` action of an OAuth source for those two providers, and not on
+  that provider's own `…@discord.invalid` / `…@twitch.invalid` placeholder given to a
+  profile with no email. Better Auth's
+  own `requireEmailVerification` refuses only after the rows exist, so it is
+  not used. `UNVERIFIED_PROVIDER_EMAIL_CODE` (`src/rules.ts`) reaches the
+  browser as `?error=`, and `apps/web/src/lib/auth-error-message.ts` maps it.
+  `packages/api/src/auth-linking.int.test.ts` pins it through the real OAuth
+  callback; re-read Better Auth's OAuth link-account module on every upgrade.
 - **`oneTap()` registers unconditionally and `trustedOrigins` is
   `[webOrigin]`.** The web client never calls One Tap without
   `VITE_GOOGLE_CLIENT_ID`.
