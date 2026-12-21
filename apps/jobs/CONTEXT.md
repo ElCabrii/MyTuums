@@ -52,6 +52,12 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   remains durable debt, including after account/post deletion. Minute maintenance
   also expires image uploads and cleans media intents and obsolete catalog rows.
   Daily 03:00 UTC inventory lists R2 objects before reading one Postgres reference snapshot.
+  It refuses to delete (`MediaReconcileRefusedError`, never forced) when at least 20
+  unreferenced objects are more than half of those listed: the step fails without
+  step retries, the instance errors, and `monitorDispatchedJobs` restarts it with
+  backoff capped at one hour (only `recover-*` ids are retired), so it retries and logs
+  the refusal until the database is right or an operator runs `reconcile:media --force`.
+  The guard stops a wipe, not a partial loss.
 - Daily 00:00 UTC game sync stages the catalog in the database and publishes atomically.
   Its scheduled timestamp prevents replay from replacing an identical or newer
   snapshot. The thirty-minute database lease fences stale attempts; each Workflow

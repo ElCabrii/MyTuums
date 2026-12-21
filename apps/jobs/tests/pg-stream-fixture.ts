@@ -40,6 +40,14 @@ class Video extends RpcTarget {
     super();
   }
   async details() {
+    // A test can make the next `remaining` status calls for this video fail.
+    const outage = await withRequestDatabase(this.env.DATABASE_URL, (request) =>
+      request.db.execute(
+        sql`update test_stream_outage set remaining = remaining - 1
+            where uid = ${this.uid} and remaining > 0 returning uid`,
+      ),
+    );
+    if (outage.rows.length > 0) throw new Error("Synthetic Stream outage");
     // The creator comes from the video row, as the ownership check expects.
     const row = await withRequestDatabase(this.env.DATABASE_URL, (request) =>
       request.db.execute(

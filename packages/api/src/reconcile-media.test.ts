@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { reconcileMedia, type MediaReferenceRow } from "./reconcile-media.js";
+import {
+  MEDIA_RECONCILE_MIN_REFUSED,
+  reconcileMedia,
+  type MediaReferenceRow,
+} from "./reconcile-media.js";
 
 /** A realistic key: `isSafeObjectKey` requires the slug and grouped-uuid shape. */
 const LIVE_KEY = "avatars/alicemedia/11111111-1111-4111-8111-111111111111.webp";
@@ -160,5 +164,63 @@ describe("reconcileMedia", () => {
     expect(deleted).toEqual([CARD_ORPHAN_KEY]);
     expect(bucket.has(CARD_LIVE_KEY)).toBe(true);
     expect(bucket.has(CARD_ORPHAN_KEY)).toBe(false);
+  });
+
+  describe("a reference list that looks empty or far behind", () => {
+    // Valid avatar keys, as many as a restored-from-old-backup bucket would hold.
+    const keys = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, index) =>
+          `avatars/user${index}/${String(index).padStart(8, "0")}-1111-4111-8111-111111111111.webp`,
+      );
+
+    it("deletes nothing and refuses when most listed objects would go", async () => {
+      const { deleted, storage } = fakeBucket(keys(MEDIA_RECONCILE_MIN_REFUSED + 10));
+
+      await expect(
+        reconcileMedia({ storage, readReferences: () => Promise.resolve([]) }),
+      ).rejects.toMatchObject({
+        name: "MediaReconcileRefusedError",
+        listed: MEDIA_RECONCILE_MIN_REFUSED + 10,
+        orphaned: MEDIA_RECONCILE_MIN_REFUSED + 10,
+      });
+      expect(deleted).toEqual([]);
+    });
+
+    it("still deletes a few orphans from a large, mostly referenced bucket", async () => {
+      const all = keys(MEDIA_RECONCILE_MIN_REFUSED * 3);
+      const { deleted, storage } = fakeBucket(all);
+
+      const result = await reconcileMedia({
+        storage,
+        readReferences: () =>
+          Promise.resolve(all.slice(3).map((key) => ({ mediaPath: `/media/${key}` }))),
+      });
+
+      expect(deleted).toEqual(all.slice(0, 3));
+      expect(result.deleted).toBe(3);
+    });
+
+    it("deletes anyway when an operator who has checked forces it", async () => {
+      const { deleted, storage } = fakeBucket(keys(MEDIA_RECONCILE_MIN_REFUSED + 10));
+
+      const result = await reconcileMedia({
+        storage,
+        readReferences: () => Promise.resolve([]),
+        force: true,
+      });
+
+      expect(result.deleted).toBe(MEDIA_RECONCILE_MIN_REFUSED + 10);
+      expect(deleted).toHaveLength(MEDIA_RECONCILE_MIN_REFUSED + 10);
+    });
+
+    it("does not refuse a small bucket, such as local development's", async () => {
+      const { deleted, storage } = fakeBucket(keys(MEDIA_RECONCILE_MIN_REFUSED - 1));
+
+      await reconcileMedia({ storage, readReferences: () => Promise.resolve([]) });
+
+      expect(deleted).toHaveLength(MEDIA_RECONCILE_MIN_REFUSED - 1);
+    });
   });
 });

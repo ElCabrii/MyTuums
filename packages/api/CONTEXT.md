@@ -352,10 +352,12 @@ error-code enum for it.
   stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, so a
   saved card with an image is never swapped for one without. A refused address,
   port, redirect or size is never `unavailable`.
-- **Three unfinished video uploads per account.** `begin`'s insert counts
-  live `uploading` rows in the same statement (`VIDEO_MAX_UNFINISHED_UPLOADS`),
-  so concurrent requests cannot pass it; refusal is `TOO_MANY_REQUESTS` before
-  Stream is contacted.
+- **Three unposted videos per account.** `begin` counts live `uploading` and
+  `uploaded` rows under the author row lock (`VIDEO_MAX_UNFINISHED_UPLOADS`). At the
+  cap it cancels the oldest `uploaded` one through the shared `cancelIn` transition
+  (its trigger records the Stream cleanup; no provider call in the transaction) and
+  proceeds; with none finished it refuses with `TOO_MANY_REQUESTS` before Stream is
+  contacted.
 - **Video submissions are not posts.** Tus upload completion cannot publish; an
   explicit submission stores private text plus a stable Workflow intent, and
   publication latches eligibility in the batch's first statement before inserting
@@ -406,13 +408,13 @@ error-code enum for it.
 
 ## Verification
 
-| Command                                                                       | Covers                                                                        |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `pnpm --filter @my-tuums/api test:unit`                                       | pure logic; must pass with no database                                        |
-| `pnpm db:test:setup` then `pnpm --filter @my-tuums/api test:integration`      | real services, REST routes and auth over an ephemeral local Postgres database |
-| `pnpm --filter @my-tuums/api lint` / `typecheck`                              | this package alone                                                            |
-| `pnpm --filter @my-tuums/api reconcile:media`                                 | reap objects no row points at (local by default)                              |
-| `pnpm --filter @my-tuums/api prune:notifications --apply --retention-days=90` | delete notifications past the shared horizon (moderation exempt)              |
+| Command                                                                       | Covers                                                                                |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `pnpm --filter @my-tuums/api test:unit`                                       | pure logic; must pass with no database                                                |
+| `pnpm db:test:setup` then `pnpm --filter @my-tuums/api test:integration`      | real services, REST routes and auth over an ephemeral local Postgres database         |
+| `pnpm --filter @my-tuums/api lint` / `typecheck`                              | this package alone                                                                    |
+| `pnpm --filter @my-tuums/api reconcile:media`                                 | reap objects no row points at (local by default; refuses if most would go, `--force`) |
+| `pnpm --filter @my-tuums/api prune:notifications --apply --retention-days=90` | delete notifications past the shared horizon (moderation exempt)                      |
 
 Suites split by filename: `*.test.ts` is unit (no I/O), `*.int.test.ts` is
 integration. Each integration file gets its own ephemeral `_test` Postgres

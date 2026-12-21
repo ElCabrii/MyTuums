@@ -19,10 +19,14 @@ Each submitted video commits a stable Workflow intent with its private pending
 post. A Workflow polls Stream and publishes only while the database still permits it.
 Selection and upload completion are not author consent to publish. Processing
 expires after thirty minutes; abandoned uploads expire after twenty-four hours.
-An account may hold three unfinished uploads (`uploading` and not expired); the
-insert in `begin` (`POST /api/v1/videos`) enforces it, and a cancelled, finished or expired upload
-frees its place. A failed Stream request is cancelled at once, so it frees its
-place while its cleanup record stays. Minute maintenance enforces deadlines even
+An account holds at most three videos that are not posted (`uploading` or
+`uploaded`, and not expired). Starting another one discards the account's oldest
+finished-but-unposted one (the usual cancel, with its Stream cleanup record), so a
+draft lost to a reload never locks anyone out and stored video stays bounded;
+three uploads still in progress refuse a fourth. The insert in `begin`
+(`POST /api/v1/videos`) enforces it under the author row lock. A submitted video
+(`queued` onward) no longer counts. A failed Stream request is cancelled at once, so it frees its place while
+its cleanup record stays. Minute maintenance enforces deadlines even
 when the original Workflow never ran.
 
 Monitoring removes completed intents, restarts errored instances under the same
@@ -49,7 +53,16 @@ R2 stores images and covers privately. Minute maintenance drains cleanup intents
 a daily inventory lists objects before reading a consistent Postgres reference snapshot.
 Keep the database, R2 bucket and Stream namespace isolated by environment. Do not
 clear debt by deleting lifecycle or outbox rows. After a database restore, pause cleanup
-until the restored database and provider inventories are reconciled.
+until the restored database and provider inventories are reconciled. The daily
+inventory also checks itself: if at least 20 listed objects have no reference and
+that is more than half of all listed objects, it deletes nothing, logs
+`media_reconcile_refused` with the two counts and the Workflow run errors. The job
+monitor then restarts the errored inventory with backoff (capped at one hour; only
+`recover-*` runs are retired), so it keeps listing the bucket and logging the
+refusal until the database is right or an operator who has checked it runs
+`reconcile:media --force`; the scheduled run has no override. The guard stops a
+wipe (more than half, at least 20), not a partial loss: after a restore, pausing
+cleanup first remains the real protection.
 
 ## Migrations
 

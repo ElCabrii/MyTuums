@@ -321,12 +321,12 @@ describe("upload lifecycle", () => {
     );
   });
 
-  it("allows three unfinished uploads and frees a place when one ends", async () => {
+  it("allows three uploads in progress and frees a place when one is cancelled or expires", async () => {
     const owner = await insertUser();
     const other = await insertUser();
     const { objects, uploads } = provider();
     const first = await uploads.begin(owner, 10);
-    const second = await uploads.begin(owner, 10);
+    await uploads.begin(owner, 10);
     const third = await uploads.begin(owner, 10);
     await expect(uploads.begin(owner, 10)).rejects.toMatchObject({ reason: "limit" });
     expect(objects.size).toBe(3);
@@ -335,10 +335,6 @@ describe("upload lifecycle", () => {
     ).toBe(3);
     await uploads.begin(other, 10);
     await uploads.cancel(first.id, owner);
-    await uploads.begin(owner, 10);
-    await expect(uploads.begin(owner, 10)).rejects.toMatchObject({ reason: "limit" });
-    for (const object of objects.values()) object.uploaded = true;
-    await uploads.finish(second.id, owner);
     await uploads.begin(owner, 10);
     await expect(uploads.begin(owner, 10)).rejects.toMatchObject({ reason: "limit" });
     await pg.pool.query("update video set expires_at = now() - interval '1 second' where id = $1", [
