@@ -1,10 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { handleOAuthUserInfo } from "better-auth/oauth2";
-import { eq } from "drizzle-orm";
-import { account } from "@my-tuums/db/schema";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { account, user } from "@my-tuums/db/schema";
+import { UNVERIFIED_PROVIDER_EMAIL_CODE } from "@my-tuums/auth/rules";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { truncateAll } from "./testing/harness.js";
-import { auth, closeDb, db, testHelpers } from "./testing/runtime.js";
+import {
+  auth,
+  authEmails,
+  closeDb,
+  db,
+  providerAuth,
+  testHelpers,
+  webOrigin,
+} from "./testing/runtime.js";
 
 /**
  * Pins Better Auth's rule, not our `trustedProviders` list (that is
@@ -55,5 +64,177 @@ describe("account linking by email", () => {
     const accepted = await signInWith("discord", email, true);
     expect(accepted.result.error).toBeNull();
     expect(await linked()).toEqual([{ providerId: "discord" }]);
+  });
+});
+
+/**
+ * A first sign-up through a provider that reports the address as unverified.
+ *
+ * Driven through the real `/sign-in/social` and `/callback/:id` endpoints with
+ * only the provider's two HTTP calls stubbed, so the assertions cover what the
+ * browser actually receives (redirect, cookies) and what the database holds.
+ */
+interface ProfileClaims {
+  sub: string;
+  email: string | null;
+  email_verified: boolean;
+  name: string;
+}
+
+const jwt = (claims: ProfileClaims) =>
+  ["{}", JSON.stringify(claims), "signature"]
+    .map((part) => Buffer.from(part).toString("base64url"))
+    .join(".");
+
+const json = (body: string) =>
+  new Response(body, { headers: { "content-type": "application/json" } });
+
+// Discord derives the default avatar from the numeric id, so the id must be one.
+const snowflake = () => BigInt(`0x${randomUUID().replaceAll("-", "").slice(0, 15)}`).toString();
+
+type Provider = "discord" | "twitch" | "google";
+
+function stubProvider(
+  provider: Provider,
+  accountId: string,
+  email: string | null,
+  verified: boolean,
+) {
+  const tokens = {
+    access_token: "access",
+    token_type: "Bearer",
+    expires_in: 3600,
+    scope: "openid",
+  };
+  const profile = { sub: accountId, email, email_verified: verified, name: "Provider Name" };
+  vi.stubGlobal("fetch", (input: Request | string | URL) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname === "discord.com" && url.pathname.endsWith("/token"))
+      return json(JSON.stringify(tokens));
+    if (url.hostname === "discord.com") {
+      return json(
+        JSON.stringify({
+          id: accountId,
+          username: "provider",
+          discriminator: "0",
+          avatar: null,
+          email,
+          verified,
+        }),
+      );
+    }
+    return json(JSON.stringify({ ...tokens, id_token: jwt(profile) }));
+  });
+}
+
+async function signInThrough(
+  provider: Provider,
+  email: string | null,
+  verified: boolean,
+  accountId = snowflake(),
+) {
+  stubProvider(provider, accountId, email, verified);
+  const started = await providerAuth.handler(
+    new Request(`${webOrigin}/api/auth/sign-in/social`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: webOrigin },
+      body: JSON.stringify({
+        provider,
+        callbackURL: `${webOrigin}/`,
+        errorCallbackURL: `${webOrigin}/login`,
+      }),
+    }),
+  );
+  // SAFETY: `/sign-in/social` answers `{ url, redirect }` when the provider is configured.
+  const { url } = (await started.json()) as { url: string };
+  const state = new URL(url).searchParams.get("state");
+  const cookie = started.headers
+    .getSetCookie()
+    .map((entry) => entry.split(";")[0])
+    .join("; ");
+  const callback = await providerAuth.handler(
+    new Request(`${webOrigin}/api/auth/callback/${provider}?code=code&state=${state}`, {
+      headers: { cookie },
+    }),
+  );
+  return {
+    accountId,
+    location: new URL(callback.headers.get("location") ?? "", webOrigin),
+    hasSession: callback.headers.getSetCookie().some((entry) => entry.includes("session_token=")),
+  };
+}
+
+const rowsFor = async (provider: string, accountId: string, email: string | null) => ({
+  users: email ? await db.select({ id: user.id }).from(user).where(eq(user.email, email)) : [],
+  accounts: await db
+    .select({ id: account.id })
+    .from(account)
+    .where(and(eq(account.providerId, provider), eq(account.accountId, accountId))),
+});
+
+describe("first sign-up through a provider", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    authEmails.length = 0;
+  });
+
+  it.each(["discord", "twitch"] as const)(
+    "refuses %s when it reports the email as unverified, before anything is written",
+    async (provider) => {
+      const email = `unverified+${randomUUID()}@example.com`;
+      const result = await signInThrough(provider, email, false);
+
+      expect(result.location.pathname).toBe("/login");
+      expect(result.location.searchParams.get("error")).toBe(UNVERIFIED_PROVIDER_EMAIL_CODE);
+      expect(result.hasSession).toBe(false);
+      expect(await rowsFor(provider, result.accountId, email)).toEqual({
+        users: [],
+        accounts: [],
+      });
+      expect(authEmails.filter((mail) => mail.to === email)).toEqual([]);
+    },
+  );
+
+  it.each(["discord", "twitch"] as const)(
+    "creates the account when %s reports the email as verified",
+    async (provider) => {
+      const email = `verified+${randomUUID()}@example.com`;
+      const result = await signInThrough(provider, email, true);
+
+      expect(result.location.searchParams.get("error")).toBeNull();
+      expect(result.hasSession).toBe(true);
+      const rows = await rowsFor(provider, result.accountId, email);
+      expect([rows.users.length, rows.accounts.length]).toEqual([1, 1]);
+      expect(authEmails.filter((mail) => mail.to === email)).toEqual([]);
+    },
+  );
+
+  it("still creates a Discord account that has no email at all", async () => {
+    const result = await signInThrough("discord", null, false);
+
+    expect(result.location.searchParams.get("error")).toBeNull();
+    expect(result.hasSession).toBe(true);
+    const rows = await rowsFor("discord", result.accountId, `${result.accountId}@discord.invalid`);
+    expect([rows.users.length, rows.accounts.length]).toEqual([1, 1]);
+  });
+
+  it("signs a returning person in even when the provider now reports the email as unverified", async () => {
+    const email = `returning+${randomUUID()}@example.com`;
+    const accountId = snowflake();
+
+    const first = await signInThrough("discord", email, true, accountId);
+    expect([first.location.searchParams.get("error"), first.hasSession]).toEqual([null, true]);
+    const again = await signInThrough("discord", email, false, accountId);
+    expect([again.location.searchParams.get("error"), again.hasSession]).toEqual([null, true]);
+  });
+
+  it("leaves Google alone, including a profile whose email_verified is false", async () => {
+    const email = `google+${randomUUID()}@example.com`;
+    const result = await signInThrough("google", email, false);
+
+    expect(result.location.searchParams.get("error")).toBeNull();
+    expect(result.hasSession).toBe(true);
+    const rows = await rowsFor("google", result.accountId, email);
+    expect([rows.users.length, rows.accounts.length]).toEqual([1, 1]);
   });
 });

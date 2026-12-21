@@ -127,6 +127,7 @@
   "auth_oauth_expired": "That sign-in request expired. Please try again.",
   "auth_oauth_failed": "That sign-in didn't complete. Please try again.",
   "auth_oauth_banned": "Your account has been banned. Check your email for how to appeal.",
+  "auth_oauth_provider_email_unverified": "Your Discord or Twitch email address isn't verified yet. Verify it there, then sign in again.",
   "auth_forgot_password_link": "Forgot password?",
   "auth_forgot_title": "Forgot your password?",
   "auth_forgot_subtitle": "Enter your account email and we'll send you a reset link.",
