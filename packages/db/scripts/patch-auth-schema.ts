@@ -1,5 +1,5 @@
 // Preserve the Postgres design's timestamptz(3), defaults, the account unique
-// index and the account-deletion purge index on the user table; refuse SQLite
+// index and the account-deletion purge index on the user table; refuse non-Postgres
 // output and the unused database rate-limit table.
 
 import { readFileSync, writeFileSync } from "node:fs";

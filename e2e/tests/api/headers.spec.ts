@@ -4,7 +4,7 @@ import { test, expect } from "@playwright/test";
 import { request as httpRequest } from "node:http";
 import { gunzipSync } from "node:zlib";
 import { E2E } from "../../playwright.config";
-import { RPC_SMALL_BODY_BYTES } from "@my-tuums/api/constants";
+import { SMALL_BODY_MAX_BYTES } from "@my-tuums/api/constants";
 import { signUpVerifiedSession } from "../../support/auth";
 
 // This project's baseURL is the server (E2E.serverUrl) — see the `api`
@@ -141,7 +141,7 @@ test.describe("request body cap", () => {
         "Content-Type": "application/json",
         cookie: cookieHeader,
       },
-      body: "x".repeat(RPC_SMALL_BODY_BYTES + 1024),
+      body: "x".repeat(SMALL_BODY_MAX_BYTES + 1024),
     });
 
     expect(wire.status).toBe(413);

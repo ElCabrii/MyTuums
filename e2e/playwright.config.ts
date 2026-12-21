@@ -120,7 +120,7 @@ export default defineConfig({
       cwd: path.join(repoRoot, "apps", "web"),
       url: webUrl,
       env: {
-        RPC_TARGET: nodeServerUrl,
+        API_TARGET: nodeServerUrl,
       },
       reuseExistingServer: false,
       timeout: 120_000,

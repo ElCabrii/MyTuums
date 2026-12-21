@@ -13,7 +13,7 @@ import pkg from "./package.json" with { type: "json" };
 // Where /api/auth, /api/v1 and the other server paths are proxied in dev. Overridable so the E2E suite
 // can point the web app at its own server on a different port and run beside
 // a live `pnpm dev` instead of fighting it for 3001.
-const rpcTarget = process.env.RPC_TARGET ?? "http://localhost:3001";
+const apiTarget = process.env.API_TARGET ?? "http://localhost:3001";
 const localDevelopment = process.env.MYTUUMS_LOCAL_DEV === "1";
 const siteOrigin = localDevelopment
   ? "http://localhost:5173"
@@ -155,7 +155,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/api/auth": {
-        target: rpcTarget,
+        target: apiTarget,
         changeOrigin: true,
       },
       // The REST surface (plan 004). Same-origin in production; in dev the
@@ -163,7 +163,7 @@ export default defineConfig({
       // (`http://localhost:5173`) with its local WEB_ORIGIN, so the proxy must
       // pass the request through with that Origin intact.
       "/api/v1": {
-        target: rpcTarget,
+        target: apiTarget,
         changeOrigin: true,
       },
       // Stored media. Paths are kept relative (`/media/<key>`), so the browser
@@ -175,14 +175,14 @@ export default defineConfig({
       // origin, which is what lets a stored `/media/...` path work unchanged
       // in both places.
       "/media": {
-        target: rpcTarget,
+        target: apiTarget,
         changeOrigin: true,
       },
       // The private-message event stream (issue #408). SSE through the dev
       // proxy works because http-proxy streams the response body as it
       // arrives; in production this is same-origin, like /api/v1 above.
       "/events": {
-        target: rpcTarget,
+        target: apiTarget,
         changeOrigin: true,
       },
     },

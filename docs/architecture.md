@@ -125,7 +125,7 @@ auth, media and the message stream do not pass through it.
 | 2     | normalized `/api/auth/admin/*`           | always 404                                                                                                                                                                                                                                                                           |
 | 2b    | any request with `Authorization: Bearer` | a native app's token is accepted only on `/api/v1` (not `POST /api/v1/native/authorizations`), `/media` and two `/api/auth` endpoints (`get-session`, `sign-out`), otherwise 403; with a session cookie too, 400 ([native sign-in](native-auth.md))                                  |
 | 3     | `/api/auth`                              | bounded lazy body, Better Auth admission and dispatch                                                                                                                                                                                                                                |
-| 4     | `/api/v1`                                | the REST API (`packages/api/src/rest/server.ts`): the Access check, request scope and response headers every API route gets, and `RPC_SMALL_BODY_BYTES` body admission (the multipart profile-image PUT, `POST /api/v1/posts`, and `POST /api/v1/messages` take the large-body path) |
+| 4     | `/api/v1`                                | the REST API (`packages/api/src/rest/server.ts`): the Access check, request scope and response headers every API route gets, and `SMALL_BODY_MAX_BYTES` body admission (the multipart profile-image PUT, `POST /api/v1/posts`, and `POST /api/v1/messages` take the large-body path) |
 | 5     | `/media`                                 | GET/HEAD, current per-key authorization                                                                                                                                                                                                                                              |
 | 6     | `/events/messages`                       | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                                                                                                                                |
 | 7     | documents                                | shared signed-out allowlist, otherwise app-session page gate                                                                                                                                                                                                                         |
@@ -141,7 +141,7 @@ coverage are in [Worker context](../apps/server/worker/CONTEXT.md).
 
 `/api/v1` is served only to the same-origin web app and native clients: it
 uses the Access check, request scope, response headers and
-`RPC_SMALL_BODY_BYTES` body admission (the constant keeps its pre-REST name), and deliberately sends no CORS
+`SMALL_BODY_MAX_BYTES` body admission, and deliberately sends no CORS
 `Access-Control-Allow-*` headers. Its large-body exceptions are the multipart
 profile-image upload (`PUT /api/v1/me/images/{kind}`), multipart post creation
 (`POST /api/v1/posts`), and multipart message send (`POST /api/v1/messages`), which take the session-gated large-body admission,

@@ -1,4 +1,4 @@
-import { drizzle } from "drizzle-orm/sqlite-proxy";
+import { drizzle } from "drizzle-orm/pg-proxy";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { configureAuth } from "./src/index.js";
 

@@ -92,8 +92,8 @@ export const MESSAGE_BODY_MAX_LENGTH = 2000;
  * Message attachments share the post images' caps exactly (issue #408): a DM
  * carries up to four images under the same per-file and batch budgets, or one
  * voice note, or one Stream video. One message holds at most one media GROUP
- * — images, or a voice note, or a video — so the largest legitimate RPC body
- * stays inside `RPC_MAX_BODY_BYTES`'s derivation below.
+ * — images, or a voice note, or a video — so the largest legitimate request body
+ * stays inside `LARGE_BODY_MAX_BYTES`'s derivation below.
  */
 export const MESSAGE_IMAGE_MAX_COUNT = POST_ATTACHMENT_MAX_COUNT;
 export const MESSAGE_IMAGE_MAX_BYTES = POST_ATTACHMENT_MAX_BYTES;
@@ -618,21 +618,22 @@ export const GAME_GENRES_MAX = 6;
 export const GAME_PLATFORMS_MAX = 10;
 
 /**
- * The largest request body the RPC endpoint will accept.
+ * The largest request body the REST API will accept (the three upload routes).
  *
  * Derived from the image caps rather than written as a literal, so raising a
  * slot's limit can never silently leave the ceiling behind. An upload carries
  * BOTH objects of a slot in one request — the original and the display copy —
  * so the ceiling must clear the slot's total, not just its bigger cap. The
- * headroom above the largest slot total covers the multipart framing oRPC's
- * file encoding adds around the payload (boundaries and part headers).
+ * headroom above the largest slot total covers the multipart framing around
+ * the payload (boundaries and part headers).
  *
  * Enforced in `apps/server/src/worker-request-handler.ts`, which is the one chokepoint
- * that runs before oRPC buffers a body in memory. Chunked (`Transfer-Encoding`)
- * bodies carry no Content-Length and are bounded at this ceiling by oRPC's
- * BodyLimitPlugin (wired in `apps/server/src/index.ts`).
+ * that runs before the REST handler buffers a body in memory: a declared
+ * Content-Length above it is refused, and `boundedRequest` stops reading at it,
+ * so chunked (`Transfer-Encoding`) bodies, which carry no Content-Length, are
+ * bounded too.
  */
-export const RPC_MAX_BODY_BYTES =
+export const LARGE_BODY_MAX_BYTES =
   Math.max(
     POST_ATTACHMENT_MAX_TOTAL_BYTES,
     // One message carries at most one media group: the image batch, or one
@@ -648,7 +649,7 @@ export const RPC_MAX_BODY_BYTES =
  * require a session for large or lengthless bodies and share one upload slot.
  * The signed-out appeal requires a declared length and uses this small cap.
  */
-export const RPC_SMALL_BODY_BYTES = 16 * 1024;
+export const SMALL_BODY_MAX_BYTES = 16 * 1024;
 
 /**
  * The URL prefix under which uploaded images are served, and the marker that
