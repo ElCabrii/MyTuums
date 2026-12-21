@@ -14,7 +14,7 @@ import { validateDateOfBirthHook } from "./dob.js";
 import { shortenedName, validateProfileFieldsHook, type ImageWritePolicy } from "./profile.js";
 import { validateLegalAcceptanceHook } from "./legal.js";
 import { NATIVE_SESSION_SECONDS } from "./native.js";
-import { rejectNullCharacters } from "./nul.js";
+import { rejectNullCharacters } from "./null-characters.js";
 import {
   DELETION_CANCELLED_COOKIE,
   isAllowedUsernameCharset,
@@ -346,7 +346,7 @@ export function configureAuth({
 
     // One global guard: after the
     // body is parsed, before any endpoint handler (and any database work).
-    // See ./nul.ts for why this cannot live in databaseHooks.
+    // See ./null-characters.ts for why this cannot live in databaseHooks.
     hooks: {
       before: rejectNullCharacters,
     },
