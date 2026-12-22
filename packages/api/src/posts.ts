@@ -36,7 +36,7 @@ import {
   type PostAttachment,
 } from "./post-media.js";
 import { keysetPage } from "./pagination.js";
-import { containsText } from "./search-text.js";
+import { containsHashtag, containsText } from "./search-text.js";
 import { runSql, textIn } from "./sql.js";
 import { userCardColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
 import {
@@ -484,7 +484,7 @@ async function feedEventPage(
     isNull(post.deletedAt),
     args.q ? isNull(post.removedAt) : undefined,
     args.q ? containsText(post.content, args.q) : undefined,
-    args.gameHashtagKey ? containsText(post.content, `#${args.gameHashtagKey}`) : undefined,
+    args.gameHashtagKey ? containsHashtag(post.content, args.gameHashtagKey) : undefined,
     args.authorId ? eq(post.authorId, args.authorId) : undefined,
     args.kind === "shares" ? not(isNull(post.quotedPostId)) : undefined,
     args.kind === "posts"
@@ -511,7 +511,7 @@ async function feedEventPage(
       ? not(privatePostHiddenOf(args.viewerId, feedOriginal, feedOriginalAuthor))
       : undefined,
     args.q ? containsText(feedOriginal.content, args.q) : undefined,
-    args.gameHashtagKey ? containsText(feedOriginal.content, `#${args.gameHashtagKey}`) : undefined,
+    args.gameHashtagKey ? containsHashtag(feedOriginal.content, args.gameHashtagKey) : undefined,
     args.authorId ? eq(postRepost.userId, args.authorId) : undefined,
     args.kind === "posts" ? isNull(feedOriginal.parentId) : undefined,
     args.feed === "following"

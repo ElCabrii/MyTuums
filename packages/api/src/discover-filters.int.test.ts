@@ -2,7 +2,7 @@ import { api } from "./testing/api.js";
 import { restRequest } from "./testing/rest.js";
 import { closeDb, db } from "./testing/runtime.js";
 
-import { post } from "@my-tuums/db/schema";
+import { post, postRepost } from "@my-tuums/db/schema";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
@@ -40,6 +40,7 @@ function seedRow(overrides: Partial<StagedGameRow> & { igdbId: number }): Staged
 let viewer: TestUser;
 let zeldaPostId: string;
 let doomPostId: string;
+let crossoverPostId: string;
 
 beforeAll(async () => {
   await truncateAll();
@@ -61,6 +62,21 @@ beforeAll(async () => {
     .returning({ id: post.id });
   zeldaPostId = inserted[0].id;
   doomPostId = inserted[1].id;
+  crossoverPostId = inserted[2].id;
+
+  // Longer tags that only start with the game's, written and reposted.
+  const longer = await db
+    .insert(post)
+    .values([
+      { authorId: viewer.id, content: `Playing #doometernal instead ${marker}` },
+      { authorId: viewer.id, content: `Trying #doom-like games ${marker}` },
+      { authorId: viewer.id, content: `Playing #doomé tonight ${marker}` },
+      { authorId: viewer.id, content: `Playing not#doom tonight ${marker}` },
+    ])
+    .returning({ id: post.id });
+  await db
+    .insert(postRepost)
+    .values([...longer, inserted[1]].map(({ id }) => ({ postId: id, userId: viewer.id })));
 
   // A reply containing the query — filtered Discover stays top-level only,
   // so this must never surface through `q` or `gameSlug`.
@@ -88,13 +104,13 @@ describe("post.list Discover filters", () => {
     expect(ids).toContain(zeldaPostId);
   });
 
-  it("narrows the global feed by game hashtag — `#doom` posts only", async () => {
+  it("narrows the global feed by game hashtag — `#doom` alone, never a longer tag", async () => {
     const page = await api.post.list(contextFor(viewer), { gameSlug: "doom" });
-    const ids = page.items.map((item) => item.id);
-    expect(ids).toContain(doomPostId);
-    for (const item of page.items) {
-      expect(item.content?.toLowerCase()).toContain("#doom");
-    }
+    // The repost event and its original, then the crossover post: nothing else.
+    expect(page.items.map((item) => item.id).sort()).toEqual(
+      [doomPostId, doomPostId, crossoverPostId].sort(),
+    );
+    expect(page.items.filter((item) => item.repostedBy)).toHaveLength(1);
   });
 
   it("ANDs text and game filters together", async () => {

@@ -26,3 +26,19 @@ export function containsText(column: SQLWrapper, query: string) {
   // The sub-select folds the query once instead of once per row.
   return sql`position((select public.mytuums_search_fold(${query})) in public.mytuums_search_fold(${column})) > 0`;
 }
+
+/**
+ * Whether `column` holds one game's tag, bounded as the tag parser
+ * (`rankHashtagKeysIn` in feed-rank.ts) bounds it: `#doom` is not in
+ * `#doometernal`, `#doom-way`, `#doomé` or `x#doom`. A key is `[a-z0-9]+`, so
+ * no accent folding applies. A function call, not `~*`: the operator's row
+ * estimate is near zero for a tag this selective, which costs the early-stopping
+ * plan.
+ *
+ * shortcut: Postgres has no `\p{M}`/`\p{N}`, so `#doom²`, or a tag touching a
+ * non-Latin combining mark, still counts, and so does a tag inside a URL.
+ */
+export function containsHashtag(column: SQLWrapper, key: string) {
+  const pattern = `(?<![[:alnum:]_#\\u0300-\\u036f])#${key}(?![[:alnum:]_\\u0300-\\u036f-])`;
+  return sql`regexp_like(${column}, ${pattern}, 'i')`;
+}
