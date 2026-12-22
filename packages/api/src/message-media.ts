@@ -131,8 +131,20 @@ export async function canViewMessageMedia(
   const path = mediaPathFor(key);
   const result = await db.execute<{ allowed: boolean }>(sql`
     select (
-      -- CASE, not AND: Postgres may run an AND's report scan before its role check.
-      case when coalesce(array_position(${sql.param([...USER_ROLES])}::text[],
+      -- CASE, not OR/AND: Postgres may otherwise run the report scan before the cheaper checks.
+      case when exists (
+        select 1 from message_attachment a
+        inner join ${message} m on m.id = a.message_id
+        where a.media_path = ${path}
+          and m.deleted_at is null
+          and exists (
+            select 1 from conversation_participant p
+            where p.conversation_id = m.conversation_id
+              and p.user_id = ${viewerId}
+              and p.membership = 'joined'
+          )
+      ) then true
+      when coalesce(array_position(${sql.param([...USER_ROLES])}::text[],
           (select coalesce(viewer.role, 'user') from "user" viewer where viewer.id = ${viewerId})),
           0) >= ${moderatorRank}
       then exists (
@@ -145,18 +157,6 @@ export async function canViewMessageMedia(
             then entry -> 'attachments' else '[]'::jsonb end) attachment
         where r.target_type = 'message' and attachment ->> 'url' = ${path}
       ) else false end
-      or exists (
-        select 1 from message_attachment a
-        inner join ${message} m on m.id = a.message_id
-        where a.media_path = ${path}
-          and m.deleted_at is null
-          and exists (
-            select 1 from conversation_participant p
-            where p.conversation_id = m.conversation_id
-              and p.user_id = ${viewerId}
-              and p.membership = 'joined'
-          )
-      )
     ) as allowed`);
   return result.rows[0]?.allowed === true;
 }
