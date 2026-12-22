@@ -183,7 +183,7 @@ describe("useMessageEvents", () => {
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(constructors).toHaveLength(5);
 
-    // Clients dropped together spread out: each waits between half and all of its delay.
+    // Clients refused together spread out: each waits between half and all of its delay.
     random.mockReturnValue(0);
     act(() => constructors[4].emit("open"));
     act(() => constructors[4].fail(true));
