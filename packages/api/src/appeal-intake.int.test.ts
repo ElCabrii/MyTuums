@@ -69,7 +69,7 @@ async function removedPost(author: TestUser): Promise<{ postId: string; actionId
   return { postId: row.id, actionId: action.id };
 }
 
-/** An email link for an action, minted the way `makeAppealUrl` does. */
+/** An email link for an action, minted the way `deliverModerationEmails` does. */
 function link(actionId: string, userId: string): Promise<string> {
   return appealToken.sign({
     purpose: "appeal",

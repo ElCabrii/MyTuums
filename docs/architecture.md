@@ -488,7 +488,7 @@ need the Access-protected deployed checks.
    refusal if no row was created. The insert checks appealability, ownership,
    current/latest state and prior appeals. Nonce reuse takes precedence over
    an action match; a final review prevents fresh-link retries too. Shared
-   current/latest SQL lives in `moderation-action-state.ts`; suspension expiry
+   current/latest SQL lives in `moderation-state.ts`; suspension expiry
    is evaluated against the database clock. Unique indexes remain the backstop.
 6. **Appeal review.** `moderation.appealReview` delegates to `appeal-review.ts`.
    A preliminary read chooses the inverse statements; the batch rechecks open

@@ -10,6 +10,7 @@ import {
   truncateAll,
 } from "./testing/harness.js";
 import { closeDb } from "./testing/runtime.js";
+import { createAppealTokenSigner } from "./appeal-token.js";
 import { removePostEffect, restorePostEffect } from "./moderation-actions.js";
 import { cleanupModerationEmails, deliverModerationEmails } from "./moderation-email.js";
 
@@ -42,8 +43,12 @@ it("recovers a committed removal after losing its in-memory notice", async () =>
   await removePostEffect(anonContext, args);
   await anonContext.db.update(post).set({ content: "Later content" }).where(eq(post.id, target.id));
   const delivered: OutgoingEmail[] = [];
+  // The appeal link carries the deployment's own origin and signature.
+  const appealToken = createAppealTokenSigner("isolated-test-appeal-secret-at-least-32-chars");
   const context = {
     ...anonContext,
+    webOrigin: "https://preview.example.test",
+    appealToken,
     emailSender: {
       send(email: OutgoingEmail) {
         delivered.push(email);
@@ -56,9 +61,15 @@ it("recovers a committed removal after losing its in-memory notice", async () =>
   expect(delivered[0].text).toContain("Committed moderation snapshot");
   expect(delivered[0].text).not.toContain("Later content");
   expect(delivered[0].html).toContain('lang="fr"');
-  const actionUrl = delivered[0].text.match(/https?:\/\/[^\s]+\/appeal\?token=([^\s]+)/)?.[1];
+  const actionUrl = delivered[0].text.match(
+    /https:\/\/preview\.example\.test\/appeal\?token=([^\s]+)/,
+  )?.[1];
   expect(actionUrl).toBeDefined();
-  expect(await anonContext.appealToken.verify(actionUrl!)).toMatchObject({ userId: author.id });
+  expect(await appealToken.verify(actionUrl!)).toMatchObject({
+    userId: author.id,
+    purpose: "appeal",
+  });
+  expect(await anonContext.appealToken.verify(actionUrl!)).toBeNull();
   expect(await anonContext.db.select().from(moderationEmail)).toEqual([]);
 });
 
