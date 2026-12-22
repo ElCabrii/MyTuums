@@ -1,5 +1,6 @@
 import { api } from "./testing/api.js";
 import { follow, game, post, postRepost, user, userBlock } from "@my-tuums/db/schema";
+import { sql } from "drizzle-orm";
 import { beforeEach, expect, it } from "vitest";
 import { FEED_RANK_POOL_LIMIT } from "./constants.js";
 import { rankContinuation, type LoadedRankSnapshot, type RankScope } from "./feed-rank.js";
@@ -304,6 +305,8 @@ it("serves every event a plain in-memory reading of the rules serves, in order, 
     ).values(),
   ];
   await db.insert(postRepost).values(reposts);
+  // Without statistics the planner guesses, and this takes most of a minute.
+  await db.execute(sql`analyze`);
 
   const personOf = new Map(people.map((person) => [person.id, person]));
   const inFollowing = (id: string) => id === viewer || personOf.get(id)?.followed === true;
