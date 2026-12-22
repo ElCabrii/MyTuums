@@ -186,7 +186,7 @@ void test("counts come back as JavaScript numbers, through pg and drizzle alike"
   assert.ok(drizzleCount.total >= 2);
 });
 
-void test("0014 clears provider tokens and provider pictures, and keeps everything else", async () => {
+void test("0015 clears provider tokens and provider pictures, and keeps everything else", async () => {
   const uploaded = "/media/avatars/a/b.webp";
   const provider = await insertUser(db.pool, {
     image: "https://lh3.googleusercontent.com/a/abc",
@@ -201,7 +201,7 @@ void test("0014 clears provider tokens and provider pictures, and keeps everythi
     [provider, member],
   );
 
-  const file = `${committedPgMigrationsFolder}/0014_drop_provider_tokens_and_pictures.sql`;
+  const file = `${committedPgMigrationsFolder}/0015_drop_provider_tokens_and_pictures.sql`;
   await db.pool.query(readFileSync(file, "utf8"));
 
   const users = await db.pool.query<{ id: string; image: string; banner_image: string }>(

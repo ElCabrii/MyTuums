@@ -3,6 +3,7 @@ import { Loader2, type LucideIcon } from "lucide-react";
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
 import { lostToError } from "@/lib/load-error";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -14,7 +15,7 @@ import { m } from "@/paraglide/messages.js";
 export interface PaginatedStateQuery {
   isPending: boolean;
   isError: boolean;
-  error: { message?: string } | null;
+  error: Error | null;
   data?: unknown;
   hasNextPage?: boolean;
   isFetching?: boolean;
@@ -50,7 +51,7 @@ export function PaginatedState({
   children,
 }: {
   query: PaginatedStateQuery;
-  /** Fallback for the retry alert when `query.error.message` is empty. */
+  /** What the alert says when the error itself has nothing more useful (`localizeApiError`). */
   errorMessage: string;
   /** The icon centred above the empty message. */
   emptyIcon: LucideIcon;
@@ -86,7 +87,7 @@ export function PaginatedState({
     );
   }
 
-  const errorText = query.error?.message || errorMessage;
+  const errorText = localizeApiError(query.error, errorMessage);
 
   if (query.isError && (isEmpty || lostToError(query))) {
     return <LoadErrorAlert message={errorText} query={query} />;

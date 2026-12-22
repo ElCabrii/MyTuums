@@ -102,6 +102,8 @@ export class VideoWorkflow extends BaseVideo {
 }
 export class MaintenanceWorkflow extends BaseMaintenance {
   run(event, step) {
+    const { contentErasure = "on" } = event.payload;
+    this.env = { ...this.env, CONTENT_ERASURE: contentErasure };
     const immediate = {
       do: (name, ...rest) => {
         const callback = rest.pop();
@@ -126,7 +128,7 @@ let appRole: PgAppRole | undefined;
 let workflows: {
   MEDIA: R2Bucket;
   VIDEO_WORKFLOW: Workflow<{ entityId: string }>;
-  MAINTENANCE_WORKFLOW: Workflow<{ entityId: string }>;
+  MAINTENANCE_WORKFLOW: Workflow<{ entityId: string; contentErasure?: string }>;
   GAME_SYNC_WORKFLOW: Workflow<{ entityId: string }>;
 };
 
@@ -288,7 +290,7 @@ beforeAll(async () => {
   workflows = await runtime.getBindings<{
     MEDIA: R2Bucket;
     VIDEO_WORKFLOW: Workflow<{ entityId: string }>;
-    MAINTENANCE_WORKFLOW: Workflow<{ entityId: string }>;
+    MAINTENANCE_WORKFLOW: Workflow<{ entityId: string; contentErasure?: string }>;
     GAME_SYNC_WORKFLOW: Workflow<{ entityId: string }>;
   }>("jobs");
 });
@@ -584,12 +586,70 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     ).toEqual([contested]);
   }, 30_000);
 
+  it("erases deleted content, empty groups and old logins only while CONTENT_ERASURE is on", async () => {
+    const [author, follower, gone, groupId] = Array.from({ length: 4 }, () => randomUUID());
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values
+         ($1, $2, 'Synthetic', true), ($3, $4, 'Synthetic', true)`,
+      [author, `${author}@example.test`, follower, `${follower}@example.test`],
+    );
+    await pool().query(
+      `insert into post (id, author_id, content, deleted_at)
+       values ($1, $2, 'deleted words', now() - interval '31 days')`,
+      [gone, author],
+    );
+    await pool().query(
+      `insert into conversation (id, kind, name, last_message_at)
+       values ($1, 'group', 'Empty', now() - interval '31 days')`,
+      [groupId],
+    );
+    await pool().query(
+      `insert into session (id, token, user_id, expires_at)
+       values ($1, $1, $2, now() - interval '13 months')`,
+      [randomUUID(), author],
+    );
+    await pool().query(
+      `insert into notification (id, recipient_id, actor_id, type, created_at)
+       values ($1, $2, $3, 'follow', now() - interval '91 days')`,
+      [randomUUID(), author, follower],
+    );
+    const start = Date.now();
+    const prune = (contentErasure: string, offset: number) => {
+      const id = `prune-${start + offset}-0`;
+      return workflows.MAINTENANCE_WORKFLOW.create({
+        id,
+        params: { entityId: id, contentErasure },
+      });
+    };
+    const left = async () => {
+      const [counts] = await rows<Record<string, number>>(
+        `select (select count(*)::int from post where id = $1 and content <> '') as posts,
+           (select count(*)::int from conversation where id = $2) as groups,
+           (select count(*)::int from session where user_id = $3) as logins,
+           (select count(*)::int from notification where recipient_id = $3) as notifications`,
+        [gone, groupId, author],
+      );
+      return counts;
+    };
+
+    const mistyped = await prune("Off", 0);
+    await expect
+      .poll(async () => (await mistyped.status()).status, { timeout: 20_000 })
+      .toBe("errored");
+    expect(await left()).toEqual({ posts: 1, groups: 1, logins: 1, notifications: 1 });
+    // Off holds back the erasures alone: the other pruning still runs.
+    await completed(await prune("off", 1));
+    expect(await left()).toEqual({ posts: 1, groups: 1, logins: 1, notifications: 0 });
+    await completed(await prune("on", 2));
+    expect(await left()).toEqual({ posts: 0, groups: 0, logins: 0, notifications: 0 });
+  }, 60_000);
+
   it("does not expose an HTTP handler", async () => {
     const worker = await runtime!.getWorker("jobs");
     await expect(worker.fetch("https://jobs.test/")).rejects.toThrow("does not export a fetch()");
   });
 
-  it("runs Cron dispatch, deadline recovery and Monday pruning through the scheduled entrypoint", async () => {
+  it("runs Cron dispatch, deadline recovery and daily pruning through the scheduled entrypoint", async () => {
     const authorId = randomUUID();
     const id = randomUUID();
     await pool().query(
@@ -610,20 +670,20 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       `video-${id}`,
       id,
     ]);
-    const monday = new Date("2026-09-14T04:00:00.000Z");
+    const four = new Date("2026-09-16T04:00:00.000Z");
     const worker = await runtime!.getWorker("jobs");
-    expect(await worker.scheduled({ scheduledTime: monday, cron: "* * * * *" })).toMatchObject({
+    expect(await worker.scheduled({ scheduledTime: four, cron: "* * * * *" })).toMatchObject({
       outcome: "ok",
     });
     await completed(await workflows.VIDEO_WORKFLOW.get(`video-${id}`));
-    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${monday.getTime()}`));
-    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`prune-${monday.getTime()}-0`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${four.getTime()}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`prune-${four.getTime()}-0`));
     expect(
       await rows<{ state: string }>("select state from video where id = $1", [id]),
     ).toMatchObject([{ state: "failed" }]);
     expect(await rows("select * from notification where video_id = $1", [id])).toHaveLength(1);
     expect(await rows("select * from job_intent")).toHaveLength(3);
-    expect(await worker.scheduled({ scheduledTime: monday, cron: "* * * * *" })).toMatchObject({
+    expect(await worker.scheduled({ scheduledTime: four, cron: "* * * * *" })).toMatchObject({
       outcome: "ok",
     });
     expect(await rows("select * from job_intent")).toHaveLength(0);

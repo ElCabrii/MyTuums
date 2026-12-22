@@ -5,6 +5,7 @@ import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix, threadQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
+import { viewerIdAtom } from "@/atoms/session";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import type { ComposerAttachment } from "./composer.js";
 
@@ -43,16 +44,21 @@ export const createReplyKey = (parentId: string) => ["create-reply", parentId];
  * through its provider-bound `set` (see `resetAppealReasonEffect`).
  */
 export const createReplyAtomFamily = atomFamily((parentId: string) =>
-  atomWithMutation<unknown, CreatePostBody, Error>((get) => {
+  atomWithMutation<unknown, CreatePostBody, Error, { authorId: string | undefined }>((get) => {
     const queryClient = get(queryClientAtom);
 
     return {
       mutationKey: createReplyKey(parentId),
       mutationFn: (body: CreatePostBody) => createPost(body),
-      onSuccess: async () => {
-        store.set(replyDraftAtomFamily(parentId), "");
-        store.set(replyAttachmentsAtomFamily(parentId), []);
-        clearVideoDraft(`reply:${parentId}`);
+      onMutate: () => ({ authorId: get(viewerIdAtom) }),
+      onSuccess: async (_post, _body, { authorId }) => {
+        // As in `createPostAtom`: never clear the next account's reply.
+        const viewerId = get(viewerIdAtom);
+        if (!viewerId || viewerId === authorId) {
+          store.set(replyDraftAtomFamily(parentId), "");
+          store.set(replyAttachmentsAtomFamily(parentId), []);
+          clearVideoDraft(`reply:${parentId}`);
+        }
 
         // Two prefixes, because a reply lands in two different caches:
         //

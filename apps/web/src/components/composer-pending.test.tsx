@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
+import { RestApiError } from "@/api/rest-client";
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
 import { quoteDraftAtom } from "@/atoms/quote-composer";
 import { PostComposer } from "@/components/post-composer";
@@ -31,7 +32,8 @@ beforeEach(() => {
     () =>
       new Promise((resolve, reject) => {
         publish = () => resolve({ id: "new-post" });
-        refuse = () => reject(new Error("Publishing failed."));
+        refuse = () =>
+          reject(new RestApiError(429, { code: "TOO_MANY_REQUESTS", message: "Slow down." }));
       }),
   );
 });
@@ -91,7 +93,7 @@ it.each([
     await waitFor(() => expect(postRest.create).toHaveBeenCalledOnce());
     await leaveAndReturn(refuse);
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Publishing failed.");
+    expect(screen.getByRole("alert")).toHaveTextContent(m.api_error_too_fast());
     expect(screen.getByRole("textbox")).toHaveValue("Try me");
 
     // The same composer, now holding something else, is not what failed.
@@ -125,7 +127,7 @@ it("a quote that failed while its dialog was closed says so for that post only, 
   await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 
   await open("quoted-1");
-  expect(screen.getByRole("alert")).toHaveTextContent("Publishing failed.");
+  expect(screen.getByRole("alert")).toHaveTextContent(m.api_error_too_fast());
   act(() => store.set(quoteDialogAtom, makePost({ id: "quoted-2" })));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   await user.keyboard("{Escape}");

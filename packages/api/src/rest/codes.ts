@@ -4,9 +4,8 @@
  * schema is generated from it, so a client can switch on `code` without ever
  * parsing `message`.
  *
- * Dependency-free on purpose: the REST contract (./contract.ts) imports it
- * and the web app imports the contract, so this file must stay importable
- * from the browser bundle.
+ * Dependency-free on purpose: ./schema.ts imports it and the web app imports
+ * that, so this file must stay importable from the browser bundle.
  */
 export const APP_ERROR_CODES = [
   "BAD_REQUEST",

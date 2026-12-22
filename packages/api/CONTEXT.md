@@ -153,11 +153,18 @@ error-code enum for it.
   inner join unless it is a thread reader. `selectReplyBranch` takes a nullable
   focused author.
 - **Moderation records are pruned, not kept.** `src/moderation-retention.ts`
-  (`pruneModerationRecords`, run by the weekly pruning Workflow) deletes
+  (`pruneModerationRecords`, run by the daily pruning Workflow) deletes
   resolved reports and moderation actions 12 months after their decision, and
   never an open appeal's action, an unresolved report, or a ban or suspension in
   force (`moderationActionState.current`). `moderation-retention.int.test.ts`
   pins what it spares.
+- **Deleted content is erased, and a case comes first.** `src/content-retention.ts`
+  (same Workflow, after the moderation pruning) erases author-deleted posts and
+  messages after 30 days, deletes groups nobody is in, and logins expired for
+  12 months. It locks `report` and `appeal` in `SHARE` mode; any new write path that
+  copies live content into a report must take the `ROW EXCLUSIVE` lock on `report`
+  before reading that content, as `reportContent` does.
+  `content-retention.int.test.ts` pins every limit and what survives.
 
 ### Gates and limits
 
@@ -373,7 +380,7 @@ error-code enum for it.
   validates endpoints against the provider allowlist in `web-push.ts` and enforces
   one subscription per session; deliveries are enqueued by a trigger in the
   notification's own insert and sent by `push-delivery.ts` (leased, five-second
-  timeout, backoff, bounded per minute). Payloads carry no content. Details:
+  timeout, backoff, bounded per minute, one alert per burst). Payloads carry no content. Details:
   [docs/browser-notifications.md](../../docs/browser-notifications.md).
 
 ### Pagination and boundaries

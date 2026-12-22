@@ -48,12 +48,15 @@ it("hands focus to the surrounding area when nothing had loaded", async () => {
   expect(screen.getByRole("list")).toHaveFocus();
 });
 
-it("leaves focus alone when it is anywhere else", async () => {
+it.each([
+  ["on another control", () => screen.getByText("elsewhere")],
+  ["nowhere, as after a click elsewhere on the page", () => document.body],
+])("leaves focus alone when it is %s", async (_where, focused) => {
   const { rerender } = render(<List rows={["one"]} query={failed()} />);
-  screen.getByText("elsewhere").focus();
+  focused().focus();
   rerender(<List rows={["one", "two"]} query={null} />);
   await settled();
-  expect(screen.getByText("elsewhere")).toHaveFocus();
+  expect(focused()).toHaveFocus();
 });
 
 it("replaces the message on a second identical failure, so it is announced again", () => {

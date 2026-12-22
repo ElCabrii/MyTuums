@@ -10,6 +10,7 @@ import type { postFeedAtom } from "@/atoms/post-feed";
 import { replyContinuationAtom } from "@/atoms/reply-continuation";
 import { lostToError } from "@/lib/load-error";
 import type { PostListPage } from "@/lib/api-types";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 type ReplyContinuation = NonNullable<PostListPage["continuations"]>[number];
@@ -39,7 +40,7 @@ function LoadedContinuation({ rootPostId, cursor }: { rootPostId: string; cursor
   const alert = continuation.isError && (
     <LoadErrorAlert
       className="my-2"
-      message={continuation.error.message || m.feed_load_error()}
+      message={localizeApiError(continuation.error, m.feed_load_error())}
       query={continuation}
     />
   );

@@ -17,6 +17,7 @@ import { clearVideoDraft } from "@/atoms/video-upload";
 import { usePublishState } from "@/hooks/use-publish-state";
 import { viewerAtom } from "@/atoms/session";
 import { handleOf } from "@/lib/user";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -133,7 +134,7 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
             });
           }}
           isPending={isPending}
-          errorMessage={error && (error.message || m.quote_publish_error())}
+          errorMessage={error && localizeApiError(error, m.quote_publish_error())}
           placeholder={m.quote_placeholder()}
           submitLabel={m.quote_action()}
           mentionScope="quote-composer"

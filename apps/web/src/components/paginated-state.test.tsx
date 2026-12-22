@@ -58,19 +58,19 @@ describe("PaginatedState", () => {
     expect(screen.queryByText("rows")).not.toBeInTheDocument();
   });
 
-  it("shows a retryable alert carrying the error's own message, and refetches on Try again", async () => {
+  it("shows a retryable alert that explains the error, and refetches on Try again", async () => {
     const user = userEvent.setup();
     const refetch = vi.fn();
-    render(ui(queryState({ isError: true, error: { message: "Could not load posts." }, refetch })));
+    render(ui(queryState({ isError: true, error: new TypeError("Failed to fetch"), refetch })));
 
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Could not load posts.");
+    expect(alert).toHaveTextContent(m.api_error_offline());
     await user.click(screen.getByRole("button", { name: m.common_try_again() }));
     expect(refetch).toHaveBeenCalledOnce();
   });
 
-  it("falls back to the caller's message when the error carries none", () => {
-    render(ui(queryState({ isError: true, error: null })));
+  it("falls back to the caller's message when the error says nothing useful", () => {
+    render(ui(queryState({ isError: true, error: new Error("raw") })));
 
     expect(screen.getByRole("alert")).toHaveTextContent("fallback message");
   });
@@ -154,14 +154,14 @@ describe("PaginatedState", () => {
       const user = userEvent.setup();
       const query = queryState({
         ...loaded,
-        error: { message: "Page two failed." },
+        error: new Error("Page two failed."),
         isFetchNextPageError: true,
         fetchNextPage: vi.fn(),
       });
       render(ui(query));
 
       expect(screen.getByText("row one")).toBeInTheDocument();
-      expect(screen.getByRole("alert")).toHaveTextContent("Page two failed.");
+      expect(screen.getByRole("alert")).toHaveTextContent("fallback message");
       await user.click(screen.getByRole("button", { name: m.common_try_again() }));
       expect(query.fetchNextPage).toHaveBeenCalledOnce();
       expect(query.refetch).not.toHaveBeenCalled();
@@ -180,11 +180,16 @@ describe("PaginatedState", () => {
     });
 
     it.each([401, 403, 404])("drops the rows when the server answers %i", (status) => {
-      const error = new RestApiError(status, { code: "FORBIDDEN", message: "No longer yours." });
+      const error = new RestApiError(status, {
+        code: status === 401 ? "UNAUTHORIZED" : "FORBIDDEN",
+        message: "No longer yours.",
+      });
       render(ui(queryState({ ...loaded, error })));
 
       expect(screen.queryByText("row one")).not.toBeInTheDocument();
-      expect(screen.getByRole("alert")).toHaveTextContent("No longer yours.");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        status === 401 ? m.api_error_signed_out() : "fallback message",
+      );
     });
 
     it("stops loading automatically while the next page is in error", () => {

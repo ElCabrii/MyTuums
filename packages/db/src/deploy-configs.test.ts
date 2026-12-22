@@ -123,6 +123,9 @@ void test("each hosted Postgres config keeps its deployment shape and binds no D
       `${where} changed media bucket`,
     );
     assert.equal(config.vars?.MAINTENANCE_MODE, "off", `${where} does not pin MAINTENANCE_MODE`);
+    // Committing "off" is how the erasures are stopped, so only a typo fails.
+    if (item.app === "jobs")
+      assert.match(config.vars?.CONTENT_ERASURE ?? "", /^(on|off)$/, `${where} CONTENT_ERASURE`);
     assert.equal(config.vars?.WEB_ORIGIN, item.webOrigin, `${where} changed WEB_ORIGIN`);
     assert.deepEqual(
       config.secrets?.required ?? [],

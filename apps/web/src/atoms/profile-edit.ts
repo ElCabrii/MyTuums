@@ -11,6 +11,7 @@ import { refreshSession } from "@/lib/session-sync";
 import { validateBio, validateDisplayName } from "@/lib/auth-validation";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
 import { viewerAtom, viewerHandleAtom } from "@/atoms/session";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -115,8 +116,8 @@ export const saveProfileAtom = atom(null, async (get, set): Promise<boolean> => 
       // can test the field rather than its length.
       bio: get(profileBioDraftAtom).trim() || null,
     };
-    // SAFETY: bio is an additionalField the server accepts; 1.6.25's client
-    // types don't surface it (same boundary as atoms/handle-claim.ts).
+    // bio is an additionalField the server accepts but better-auth's client
+    // types don't surface (same boundary as atoms/handle-claim.ts).
     const res = await authClient.updateUser(body);
 
     if (res.error) {
@@ -212,10 +213,8 @@ export const removeImageAtom = atom(null, async (_get, set, kind: ImageKind): Pr
  * Turns whatever went wrong into copy.
  *
  * `ImageError` is the client's own refusal (wrong type, too big, undecodable)
- * and gets a specific message. Anything else came off the wire, where the
- * server's English rejection strings are already what
- * `lib/auth-error-message.ts` knows how to translate — so it is passed through
- * rather than flattened, exactly as that module's pass-through rule requires.
+ * and gets a specific message. Anything else came off the wire, and
+ * `localizeApiError` says it in the person's language.
  */
 export function messageForUploadError(err: Error): string {
   if (err instanceof ImageError) {
@@ -225,5 +224,5 @@ export function messageForUploadError(err: Error): string {
   }
 
   console.error("Image upload error:", err);
-  return err.message ? err.message : m.common_something_went_wrong();
+  return localizeApiError(err, m.common_something_went_wrong());
 }

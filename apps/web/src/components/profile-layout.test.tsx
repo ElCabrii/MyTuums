@@ -114,7 +114,7 @@ describe("ProfileLayout after a failed refresh", () => {
     );
 
     if (kept) {
-      expect(await screen.findByRole("alert")).toHaveTextContent("Refresh failed.");
+      expect(await screen.findByRole("alert")).toHaveTextContent(m.profile_load_error());
       expect(screen.getByRole("heading", { name: "Alex Mercer" })).toBeInTheDocument();
     } else {
       expect(await screen.findByText(m.profile_not_found())).toBeInTheDocument();

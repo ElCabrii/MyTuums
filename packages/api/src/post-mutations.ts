@@ -78,6 +78,28 @@ export async function editPost(db: PgDatabase, authorId: string, postId: string,
   );
 }
 
+/**
+ * Drops the media of deleted posts the caller has locked. The deletion triggers
+ * on post_attachment and video retain the storage obligation.
+ */
+export async function releasePostMedia(tx: PgTx, postIds: string[]) {
+  const ids = sql.param(postIds);
+  await tx.execute(sql`
+    with deleted_videos as (
+      select id from video where post_id = any(${ids})
+    ),
+    attachments as (
+      delete from post_attachment where post_id = any(${ids})
+    ),
+    submissions as (
+      delete from video_submission where video_id in (select id from deleted_videos)
+    )
+    update video
+    set state = 'deleted', playback_width = null, playback_height = null,
+        playback_duration_seconds = null, playback_caption_language = null
+    where post_id = any(${ids})`);
+}
+
 /** A tombstone plus attachment, video-submission and Stream cleanup, atomically. */
 export async function deletePost(db: PgDatabase, authorId: string, postId: string) {
   return withTransactionRetry(() =>
@@ -113,32 +135,7 @@ export async function deletePost(db: PgDatabase, authorId: string, postId: strin
         throw new AppError("INTERNAL_SERVER_ERROR", { message: "Failed to delete post." });
       }
 
-      // The deletion trigger on post_attachment retains the storage obligation.
-      await tx.execute(sql`
-        with owned as (
-          select 1 from post
-          where id = ${postId} and author_id = ${authorId}
-            and removed_at is null and deleted_at is not null
-        ),
-        deleted_videos as (
-          select id from video where post_id = ${postId} and exists (select 1 from owned)
-        ),
-        attachments as (
-          delete from post_attachment
-          where post_id = ${postId} and exists (select 1 from owned)
-        ),
-        submissions as (
-          delete from video_submission
-          where video_id in (select id from deleted_videos)
-        ),
-        videos as (
-          update video
-          set state = 'deleted', playback_width = null, playback_height = null,
-              playback_duration_seconds = null, playback_caption_language = null
-          where post_id = ${postId} and exists (select 1 from owned)
-        )
-        select 1`);
-
+      await releasePostMedia(tx, [postId]);
       return { postId, deletedAt: new Date(deletedAt) };
     }),
   );

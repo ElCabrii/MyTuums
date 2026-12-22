@@ -116,9 +116,10 @@ export const createPostAtom = atomWithMutation<
     onMutate: () => ({ authorId: get(viewerIdAtom) }),
     onSuccess: async (_post, _body, { authorId }) => {
       // The author may have left meanwhile: what is in the composer now is
-      // then the next account's.
+      // then the next account's. With nobody signed in it is still the author's.
       clearComposerDraft(authorId);
-      if (get(viewerIdAtom) === authorId) {
+      const viewerId = get(viewerIdAtom);
+      if (!viewerId || viewerId === authorId) {
         clearComposerAttachments();
         clearVideoDraft("post");
         clearComposerPrivacy();

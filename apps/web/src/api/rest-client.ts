@@ -1,4 +1,4 @@
-import { clientTooOldErrorSchema, restErrorSchema } from "@my-tuums/api/rest/contract";
+import { clientTooOldErrorSchema, restErrorSchema } from "@my-tuums/api/rest/schema";
 import type { z } from "zod";
 import { m } from "@/paraglide/messages.js";
 
