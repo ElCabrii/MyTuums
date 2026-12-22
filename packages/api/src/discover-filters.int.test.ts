@@ -3,9 +3,12 @@ import { restRequest } from "./testing/rest.js";
 import { closeDb, db } from "./testing/runtime.js";
 
 import { post, postRepost } from "@my-tuums/db/schema";
+import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import { extractRankHashtagKeys } from "./feed-rank.js";
+import { containsHashtag } from "./search-text.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 
 /**
@@ -111,6 +114,48 @@ describe("post.list Discover filters", () => {
       [doomPostId, doomPostId, crossoverPostId].sort(),
     );
     expect(page.items.filter((item) => item.repostedBy)).toHaveLength(1);
+  });
+
+  it("leaves out posts a moderator removed and reposts of deleted ones", async () => {
+    const before = await api.post.list(contextFor(viewer), { gameSlug: "doom" });
+    const hidden = await db
+      .insert(post)
+      .values([
+        { authorId: viewer.id, content: "Removed #doom post", removedAt: new Date() },
+        { authorId: viewer.id, content: "Deleted #doom post", deletedAt: new Date() },
+      ])
+      .returning({ id: post.id });
+    await db.insert(postRepost).values(hidden.map(({ id }) => ({ postId: id, userId: viewer.id })));
+
+    const after = await api.post.list(contextFor(viewer), { gameSlug: "doom" });
+    expect(after.items.map((item) => item.id)).toEqual(before.items.map((item) => item.id));
+  });
+
+  it("finds a tag in SQL exactly where the tag parser does", async () => {
+    const texts = [
+      "#doom",
+      "one\n#DOOM\ntwo",
+      "(#doom).",
+      "#doom🅱",
+      "🅱#doom",
+      "#doometernal #doom",
+    ];
+    const others = [
+      "#doometernal",
+      "#doom-like",
+      "#doom_2",
+      "#doomé",
+      "x#doom",
+      "é#doom",
+      "##doom",
+    ];
+    for (const text of [...texts, ...others]) {
+      const { rows } = await db.execute<{ found: boolean }>(
+        sql`select ${containsHashtag(sql`${text}::text`, "doom")} as found`,
+      );
+      expect(rows[0].found, text).toBe(texts.includes(text));
+      expect(extractRankHashtagKeys([text]).includes("doom"), text).toBe(texts.includes(text));
+    }
   });
 
   it("ANDs text and game filters together", async () => {

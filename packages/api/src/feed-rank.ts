@@ -62,7 +62,7 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
 } from "./constants.js";
 import type { RankContinuationPosition } from "./cursor.js";
-import { containsText } from "./search-text.js";
+import { containsHashtag, containsText } from "./search-text.js";
 import { textIn } from "./sql.js";
 import { isForeignKeyViolation, withTransactionRetry } from "./transactions.js";
 import {
@@ -131,7 +131,7 @@ function rankPostPredicates(args: RankSource) {
     isNull(post.removedAt),
     args.scope === "discover" ? ne(post.authorId, args.viewerId) : undefined,
     args.q ? containsText(post.content, args.q) : undefined,
-    args.gameHashtagKey ? containsText(post.content, `#${args.gameHashtagKey}`) : undefined,
+    args.gameHashtagKey ? containsHashtag(post.content, args.gameHashtagKey) : undefined,
   );
 }
 
@@ -299,8 +299,10 @@ const RARE_MATCH_LIMIT = 500;
  *
  * A post's event is its latest visible repost, or its own creation. Each arm
  * drops a row a later repost replaces, so a post cannot repeat on a later page,
- * and each has its own cursor, order and limit, so it reads its index newest
- * first and stops once the page is full.
+ * and each has its own cursor, order and limit, so it can read its index newest
+ * first and stop once the page is full. It still reads the rest of the history
+ * when a page cannot fill (few people followed, few matches) or when Postgres
+ * expects so few rows that sorting them all looks cheaper.
  */
 export async function rankContinuation(
   db: RankStore,

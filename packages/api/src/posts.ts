@@ -482,7 +482,7 @@ async function feedEventPage(
 
   const authoredArmFilters = [
     isNull(post.deletedAt),
-    args.q ? isNull(post.removedAt) : undefined,
+    args.q || args.gameHashtagKey ? isNull(post.removedAt) : undefined,
     args.q ? containsText(post.content, args.q) : undefined,
     args.gameHashtagKey ? containsHashtag(post.content, args.gameHashtagKey) : undefined,
     args.authorId ? eq(post.authorId, args.authorId) : undefined,
@@ -505,8 +505,8 @@ async function feedEventPage(
   const repostArmFilters = [
     not(invisibleAuthorOf(args.viewerId, feedReposter.id, feedReposter)),
     not(privateUserHiddenOf(args.viewerId, feedReposter)),
-    args.q ? isNull(feedOriginal.deletedAt) : undefined,
-    args.q ? isNull(feedOriginal.removedAt) : undefined,
+    args.q || args.gameHashtagKey ? isNull(feedOriginal.deletedAt) : undefined,
+    args.q || args.gameHashtagKey ? isNull(feedOriginal.removedAt) : undefined,
     args.q || args.gameHashtagKey
       ? not(privatePostHiddenOf(args.viewerId, feedOriginal, feedOriginalAuthor))
       : undefined,

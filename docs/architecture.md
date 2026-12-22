@@ -627,11 +627,14 @@ for paging.
    Load more button. The authored and repost arms each carry the cursor, the
    order and the limit, and drop a row that a later visible repost replaces
    (`not exists`), so each walks `post_created_idx` or `post_repost_created_idx`
-   newest first and stops once the page is full: the cost follows page size,
-   not history. A search or game filter in For you or Discover first looks for
-   up to 501 matching posts; 500 or fewer, and both arms keep to those posts
-   instead of folding every post's text twice. A filter with few matches
-   therefore still costs one scan of the posts. A repost undone between
+   newest first and can stop once the page is full. Two cases still read the
+   remaining history: Following when a filter or a small follow list cannot
+   fill a page, and any page where Postgres expects too few rows to stop early
+   and sorts them all instead. A search or game filter in For you or Discover
+   first looks for up to 501 matching posts; 500 or fewer, and both arms keep to
+   those posts instead of folding every post's text twice. That look costs one
+   scan of the posts when matches are few, and is wasted when a filter has
+   slightly more than 500, mostly old, matches. A repost undone between
    two page fetches can move a post already served below the cursor, and the
    server cannot see the withdrawn repost; the web list therefore drops a
    post id already shown on an earlier page of a ranked feed, keeping the
