@@ -12,4 +12,4 @@ const composeFile = fileURLToPath(new URL("../compose.postgres.yml", import.meta
 
 execFileSync("docker", ["compose", "-f", composeFile, "up", "-d", "--wait"], { stdio: "inherit" });
 await dropStalePgTestDatabases();
-console.log("Postgres test server ready on 127.0.0.1:55432");
+console.log("Postgres test server ready.");
