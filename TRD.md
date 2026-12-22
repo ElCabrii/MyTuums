@@ -157,7 +157,7 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
-2026-12-22 — A browser session is renewed only by an answer that can also renew its cookie; the Worker's own lookup is read only, and the web app asks `get-session` every hour while open — renewing the row alone used up the renewal and signed active people out after 7 days. Native logins still extend after each lookup — rejected: forwarding `Set-Cookie` from every API and media answer (each caller would have to carry it).
+2026-12-22 — A browser session is renewed only by an answer that can also renew its cookie; the Worker's own lookup is read only, and the web app asks `get-session` on load, on focus and when the network returns — renewing the row alone used up the renewal and signed active people out after 7 days. Native logins still extend at most once a day, after a lookup — rejected: asking on a timer (a forgotten tab on a shared computer would stay signed in forever, against the privacy policy's 7 days of inactivity), forwarding `Set-Cookie` from every API and media answer (each caller would have to carry it).
 
 2026-12-22 — A large upload that finds the one slot taken waits for it, 20 seconds at most and eight per isolate, before its session lookup — two people posting a photo together no longer means one fails. A waiter holds no database connection — rejected: more slots (Worker memory), looking the session up first (about 100 waiting uploads would use up the database connections), an unlimited queue.
 

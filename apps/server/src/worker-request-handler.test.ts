@@ -364,7 +364,7 @@ it("looks a waiting upload's session up only once it has the slot, and refuses a
   let started!: () => void;
   const reading = new Promise<void>((resolve) => (started = resolve));
   let finish!: () => void;
-  const finished = new Promise<void>((resolve) => (finish = resolve));
+  let finished = new Promise<void>((resolve) => (finish = resolve));
   const handle = await fixture({
     // A lookup opens the request's database connection.
     resolveSession: () => {
@@ -402,8 +402,17 @@ it("looks a waiting upload's session up only once it has the slot, and refuses a
   await vi.advanceTimersByTimeAsync(5_000);
   for (const answer of waiting) expect((await answer).status).toBe(200);
   expect(lookups).toBe(1 + WORKER_UPLOAD_WAITERS);
-  // Everyone who waited has left the queue.
-  expect((await upload()).status).toBe(200);
+
+  // Everyone who waited has left the queue, so the next upload may wait too.
+  finished = new Promise<void>((resolve) => (finish = resolve));
+  const holder = upload();
+  await vi.advanceTimersByTimeAsync(0);
+  const next = upload();
+  await vi.advanceTimersByTimeAsync(1_000);
+  finish();
+  expect((await holder).status).toBe(200);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect((await next).status).toBe(200);
 });
 
 const largeUploadHeaders = {
@@ -1650,7 +1659,7 @@ it("refuses an upload-sized request when the session check is down, while pages 
     body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
     headers: sessionCookie,
   });
-  expect((await handle(upload)).status).toBe(401);
+  expect((await handle(upload)).status).toBe(503);
   expect((await handle(request("/settings", { headers: sessionCookie }))).status).toBe(200);
 });
 

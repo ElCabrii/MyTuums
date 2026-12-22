@@ -120,9 +120,10 @@ Each of these is a deliberate, non-default setting. The inline comment in
 - **The server's own session lookup never renews a browser session.** It passes
   `disableRefresh`, because its answer cannot carry the new cookie: renewing only
   the row would let the browser's cookie die at 7 days. Better Auth's own endpoints
-  renew both; the web app calls `/api/auth/get-session` on load, on focus and every
-  hour. A native login has no cookie, so `slideNativeSession` extends it right after
-  that same lookup.
+  renew both; the web app calls `/api/auth/get-session` on load, on focus and
+  when the network returns. Do not add a timer: a forgotten tab would never sign out,
+  and the privacy policy promises 7 days of inactivity. A native login has no cookie,
+  so `slideNativeSession` extends it after that same lookup, at most once a day.
 - **Mail goes out after the answer.** The Worker passes `runInBackground`, which
   becomes Better Auth's `advanced.backgroundTasks`; a new caller of `createAuth`
   that serves requests must pass it too, or reset timing reveals accounts.

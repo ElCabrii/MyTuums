@@ -44,8 +44,7 @@ sessionAtom.onMount = (set) =>
 
 /**
  * The signed-in user, or null while signed out or still loading. Compared by
- * value: the client builds new `Date`s on every refetch (hourly, and on focus),
- * so the object is always new even when nothing changed.
+ * value: the client builds new `Date`s on every refetch (each focus, for one), so the object is always new even when nothing changed.
  */
 export const viewerAtom = selectAtom(
   sessionAtom,

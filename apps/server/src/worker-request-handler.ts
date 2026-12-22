@@ -567,8 +567,11 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     try {
       // Only now: the lookup opens this request's database connection, and a
       // crowd of waiting uploads must not hold one each.
-      if (large && (await deps.resolveSession(request)).kind !== "authenticated")
-        return reply(401, "Unauthorized");
+      if (large) {
+        const { kind } = await deps.resolveSession(request);
+        if (kind === "unavailable") return reply(503, "Service unavailable");
+        if (kind !== "authenticated") return reply(401, "Unauthorized");
+      }
       const bounded = await boundedRequest(
         request,
         large ? LARGE_BODY_MAX_BYTES : SMALL_BODY_MAX_BYTES,
