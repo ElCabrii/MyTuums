@@ -1,4 +1,5 @@
-import { closeDb, db } from "./testing/runtime.js";
+import { countingPg } from "./testing/counting.js";
+import { closeDb, db, local } from "./testing/runtime.js";
 
 import { game, mediaIntent } from "@my-tuums/db/schema";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -234,8 +235,10 @@ function doomCatalog(): FakeTwitchOptions {
 
 async function runSync(options: FakeTwitchOptions, storage = testStorage) {
   const fake = fakeTwitch(options);
+  // One connection, like the scheduled run.
+  const connection = await countingPg(local);
   const result = await syncGamesCatalog({
-    db,
+    db: connection.db,
     storage,
     transport: fake.transport,
     clientId: "client-id",
@@ -244,7 +247,8 @@ async function runSync(options: FakeTwitchOptions, storage = testStorage) {
     now: () => new Date("2026-09-04T00:00:00Z"),
     // The fake has no rate limit; `igdb.ts` owns the pacing a real one needs.
     minRequestIntervalMs: 0,
-  });
+  }).finally(connection.close);
+  expect(connection.overlaps()).toBe(0);
   return { ...result, afterCursors: fake.afterCursors, requestedIds: fake.requestedIds };
 }
 

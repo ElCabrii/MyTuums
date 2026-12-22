@@ -7,7 +7,7 @@ import { createAuthRateLimitStorage } from "@my-tuums/auth/rate-limit-storage";
 import { createAppealTokenSigner } from "../appeal-token.js";
 
 /** One local test database per file. */
-const local = await createPgTestDatabase();
+export const local = await createPgTestDatabase();
 export const db = local.database;
 export const webOrigin = "http://localhost:3001";
 const secret = "vitest-integration-secret-at-least-32-chars";
