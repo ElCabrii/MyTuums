@@ -193,8 +193,8 @@ middleware in `packages/api/src/rest/middleware.ts`. REST bodies keep the small
 cap except the multipart profile-image `PUT /api/v1/me/images/{kind}`, the
 multipart `POST /api/v1/posts`, and the multipart `POST /api/v1/messages`, which share session-gated large-body
 admission, ceiling and exclusive slot.
-The contract in `packages/api/src/rest/contract.ts` is the web-importable half;
-the OpenAPI file is generated from it.
+The OpenAPI file is generated from the contract in `packages/api/src/rest/contract.ts`.
+The web app may import only the error body, `packages/api/src/rest/schema.ts`.
 `application.ts` composes Access validation, the HTTP boundary, real auth/REST,
 image authorizers and video capability delivery, database health and public page
 metadata. Construct it with one environment's services, asset binding and media

@@ -131,6 +131,9 @@ app's build from the same origin.
   full-size image viewers. Pointer-based cropping and incoming file drops are
   separate interactions.
 
+- **Dialogs use `src/components/dialog-content.tsx`**, not the generated
+  `DialogContent`, whose close button is named "Close" in every language. Lint
+  refuses the generated one.
 - **Global action dialogs load on first request.** `src/components/global-dialogs.tsx`
   hosts the single Report/Block/Delete/Edit/Quote/Share instances. It observes
   lightweight identities in `src/atoms/dialog-targets.ts` and `src/atoms/share-dialog.ts`
@@ -199,6 +202,10 @@ app's build from the same origin.
   replaces the content. Otherwise the content stays with `LoadErrorAlert`
   beside it. The alert takes the query: its retry repeats the request that
   failed, and a retry that succeeds moves keyboard focus to the new content.
+- **A failed API call never shows the server's English.** `localizeApiError`
+  (`src/lib/api-error-message.ts`) picks the sentence: a translation of a known
+  refusal, else what the error code says, else the page's own fallback. Better
+  Auth's messages go through `localizeAuthError` instead.
 - **Like and follow serialise per entity.** One `scope` id per entity,
   per-entity intent atoms drop superseded responses, and rollback rides on
   mutation-level `onError` — per-call callbacks never fire for write-only
