@@ -17,27 +17,50 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  # actions: the deploy reads its own run to find its check suite.
-  actions: read
-  checks: read
   contents: read
 
 # Verification uses isolated local resources and synthetic providers. Push
-# deployments receive Cloudflare credentials only after their required checks succeed.
+# deployments receive Cloudflare credentials only after their required checks
+# passed, on this commit or on a pull request with the same files.
 jobs:
+  # Push runs only: did a pull request already pass with exactly these files?
+  # Any doubt leaves the output empty and every suite runs.
+  reuse:
+    name: Reuse pull request results
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    outputs:
+      tested: ${{ steps.proof.outputs.tested }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: proof
+        run: pnpm --filter @my-tuums/db exec tsx scripts/reuse-proof.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Keep `!cancelled()` on every job that needs `reuse`. Pull requests skip
+  # `reuse`, so without it the job would be skipped too, and a skipped required
+  # check passes. A cancelled run reports these jobs as cancelled, which blocks.
   verify:
     name: Verify
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: self-hosted
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
-        with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
+      - uses: ./.github/actions/setup
       - name: Release branch, app version and release notes agree
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/')
         env:
@@ -58,73 +81,38 @@ jobs:
             fi
           done
       - run: pnpm verify:ci
-        env:
-          TMPDIR: ${{ runner.temp }}
 
   postgres:
     name: Postgres suites
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: self-hosted
     timeout-minutes: 75
     env:
-      # A project name and port no developer checkout uses; the shared runner
-      # may run this beside other jobs and a local Postgres.
       COMPOSE_PROJECT_NAME: mytuums-pg-ci-${{ github.run_id }}
-      PG_TEST_PORT: "55491"
-      PG_TEST_ADMIN_URL: postgres://mytuums:mytuums_local_only@127.0.0.1:55491/postgres
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
-        with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
-      - name: Start pinned Postgres
-        run: pnpm --filter @my-tuums/db db:test:setup
-        timeout-minutes: 5
-      - name: Database Postgres suite
-        run: pnpm --filter @my-tuums/db test:integration
-        timeout-minutes: 15
-        env:
-          TMPDIR: ${{ runner.temp }}
-      - name: API Postgres suite
-        run: pnpm --filter @my-tuums/api test:integration
-        timeout-minutes: 60
-        env:
-          TMPDIR: ${{ runner.temp }}
-      - name: Server Postgres suite
-        run: pnpm turbo run test:integration --filter=@my-tuums/server
-        timeout-minutes: 20
-        env:
-          TMPDIR: ${{ runner.temp }}
-      - name: Jobs Postgres Workflow test
-        run: pnpm --filter @my-tuums/jobs exec vitest run tests/workflows.test.ts
-        timeout-minutes: 10
-        env:
-          TMPDIR: ${{ runner.temp }}
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/postgres-suites
       - name: Stop Postgres
         if: always()
         run: pnpm --filter @my-tuums/db db:test:down
 
   e2e:
     name: E2E tests
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: self-hosted
     timeout-minutes: 30
     env:
-      # The browser suite runs on Postgres by default; its own project and port.
       COMPOSE_PROJECT_NAME: mytuums-pg-e2e-${{ github.run_id }}
-      PG_TEST_PORT: "55492"
-      PG_TEST_ADMIN_URL: postgres://mytuums:mytuums_local_only@127.0.0.1:55492/postgres
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
-        with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
+      - uses: ./.github/actions/setup
       - name: Resolve Playwright version
         id: pw
         run: echo "version=$(pnpm --filter @my-tuums/e2e exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
@@ -135,13 +123,9 @@ jobs:
       # Browser system libraries are installed on the self-hosted runner.
       - name: Install Chromium
         run: pnpm --filter @my-tuums/e2e exec playwright install chromium
-      - name: Start pinned Postgres
-        run: pnpm --filter @my-tuums/db db:test:setup
-        timeout-minutes: 5
+      - uses: ./.github/actions/postgres-start
       - name: Browser suite on Postgres
         run: pnpm test:e2e
-        env:
-          TMPDIR: ${{ runner.temp }}
       - name: Stop Postgres
         if: always()
         run: pnpm --filter @my-tuums/db db:test:down
@@ -154,40 +138,46 @@ jobs:
 
   docker:
     name: Docker image builds
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: self-hosted
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
-        with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
+      - uses: ./.github/actions/setup
       - run: pnpm --filter @my-tuums/link-fetcher exec tsup
-      - run: docker build --tag mytuums-link-fetcher-ci apps/link-fetcher
+      # Run by image id: another run on this machine cannot replace a shared tag.
       # Exercise the deployed non-root user's ability to read the generated bundle.
-      - run: docker run --rm --network none --entrypoint node mytuums-link-fetcher-ci --check /app/server.cjs
+      - name: Build the image and check its bundle
+        run: |
+          docker build --iidfile "$RUNNER_TEMP/image-id" apps/link-fetcher
+          docker run --rm --network none --entrypoint node "$(cat "$RUNNER_TEMP/image-id")" --check /app/server.cjs
 
   deploy-production:
     name: Deploy production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [verify, postgres, e2e, docker]
+    needs: [reuse, verify, postgres, e2e, docker]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      (needs.reuse.outputs.tested == 'true' ||
+      (needs.verify.result == 'success' && needs.postgres.result == 'success' &&
+      needs.e2e.result == 'success' && needs.docker.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
       group: cloudflare-production-deployment
       cancel-in-progress: false
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
-        with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
+      - uses: ./.github/actions/setup
       - name: Deploy the verified Cloudflare stack
         # Production runs on Postgres since the switch on 2026-12-06 (plan 003).
         run: pnpm --filter @my-tuums/db deploy:preview --target=production

@@ -1,0 +1,18 @@
+name: Postgres suites
+description: Every suite that needs Postgres, on a fresh test server.
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/postgres-start
+    - name: Database Postgres suite
+      shell: bash
+      run: pnpm --filter @my-tuums/db test:integration
+    - name: API Postgres suite
+      shell: bash
+      run: pnpm --filter @my-tuums/api test:integration
+    - name: Server Postgres suite
+      shell: bash
+      run: pnpm turbo run test:integration --filter=@my-tuums/server
+    - name: Jobs Postgres Workflow test
+      shell: bash
+      run: pnpm --filter @my-tuums/jobs exec vitest run tests/workflows.test.ts
