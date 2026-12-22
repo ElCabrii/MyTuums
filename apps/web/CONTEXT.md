@@ -430,8 +430,8 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 | `src/api/generated`    | `pnpm --filter @my-tuums/web api:generate` (Orval, from `packages/api/openapi.json`) | `tsc` cannot resolve the games REST client |
 
 The first two are git-ignored, and both are why `lint` and `typecheck` depend on
-`build` in `turbo.json`. The package's own `test` script compiles Paraglide
-first. `src/api/generated` is committed (CI typechecks it without running
+`build` in `turbo.json`. The tests need neither: they compile their
+own copy of the messages, and their router is a stub tree. `src/api/generated` is committed (CI typechecks it without running
 Orval) and is excluded from ESLint, Oxlint and Prettier as generator-owned.
 
 The committed install icons are rendered assets too, produced from
@@ -476,6 +476,17 @@ in `src/test/`:
   both directions. `buildTestRouter` only builds a router and asserts nothing.
 - `factories.ts` — the `make*` domain builders and `createTestQueryClient`,
   with no side effects, importable from node-project tests.
+
+Both Vitest projects run with `isolate: false`: a worker runs many files, which
+is most of the suite's speed. `src/test/reset-between-files.ts`, called first by
+both setups, gives each file fresh app modules and restores globals, fake timers
+and the jsdom document. It does not reset an externalized dependency, so one that
+keeps state at module level belongs in `server.deps.inline` in
+`vitest.config.ts`. A test that only passes or fails beside another file is a
+missing reset: reproduce it with `vitest run --sequence.shuffle
+--sequence.seed=<n>`. `src/test/compile-messages.ts` compiles the tests' own
+locale-per-module copy of the messages; the app build keeps one module per
+message, which is what tree-shakes.
 
 `src/test/query-fixtures.ts` owns query-cache seeding through
 `queryFixtures(queryClient)`; every key comes from the production

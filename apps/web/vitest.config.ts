@@ -1,6 +1,7 @@
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
+import { TEST_MESSAGES_DIR } from "./src/test/compile-messages.ts";
 
 /**
  * Deliberately NOT `mergeConfig(viteConfig)`.
@@ -10,9 +11,9 @@ import { configDefaults, defineConfig } from "vitest/config";
  * regenerated underneath a running test process. Only the React plugin is
  * needed to compile JSX, so only the React plugin is here.
  *
- * The cost of leaving Paraglide out is that `src/paraglide/**` (generated and
- * git-ignored) must already exist. `pretest` in package.json compiles it, so a
- * clean clone still works.
+ * Messages are compiled by `globalSetup` into a test-only directory that
+ * `@/paraglide` points at (see `src/test/compile-messages.ts`), so a test run
+ * neither needs nor rewrites the build's `src/paraglide`.
  *
  * The environment is decided by the project split below, not by per-file
  * docblocks: the file's extension is its environment declaration.
@@ -48,10 +49,21 @@ const base = () => ({
   },
   resolve: {
     alias: {
+      "@/paraglide": TEST_MESSAGES_DIR,
       "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
 });
+
+/**
+ * One worker runs many files; `src/test/reset-between-files.ts` gives each one
+ * a clean start. Inlined dependencies are re-evaluated per file along with the
+ * app: the compiled messages, and the libraries that keep state at module level.
+ */
+const shared = {
+  isolate: false,
+  server: { deps: { inline: [/\.paraglide-test/, /@tanstack\/(react-)?query/, /sonner/] } },
+};
 
 export default defineConfig({
   test: {
@@ -61,10 +73,12 @@ export default defineConfig({
     // rather than implied.
     globals: false,
     css: false,
+    globalSetup: ["./src/test/compile-messages.ts"],
     projects: [
       {
         ...base(),
         test: {
+          ...shared,
           name: "node",
           environment: "node",
           include: ["src/**/*.test.ts"],
@@ -75,6 +89,7 @@ export default defineConfig({
       {
         ...base(),
         test: {
+          ...shared,
           name: "dom",
           environment: "jsdom",
           include: ["src/**/*.test.tsx", "src/**/*.dom.test.ts"],

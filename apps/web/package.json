@@ -11,11 +11,11 @@
     "preview": "vite preview",
     "paraglide": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --emit-ts-declarations",
     "api:generate": "orval --config ./orval.config.ts",
-    "test": "pnpm paraglide && vitest run",
-    "test:unit": "pnpm paraglide && vitest run",
-    "test:watch": "pnpm paraglide && vitest",
-    "test:node": "pnpm paraglide && vitest run --project node",
-    "test:dom": "pnpm paraglide && vitest run --project dom"
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "test:watch": "vitest",
+    "test:node": "vitest run --project node",
+    "test:dom": "vitest run --project dom"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
