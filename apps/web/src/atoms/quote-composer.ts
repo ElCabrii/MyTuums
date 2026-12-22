@@ -5,6 +5,7 @@ import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
+import { viewerIdAtom } from "@/atoms/session";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import type { ComposerAttachment } from "./composer.js";
 
@@ -37,15 +38,22 @@ export const createQuoteKey = ["create-quote"];
  * Success closes the dialog and resets the draft through the module-scope
  * store (the same contract `createPostAtom` documents: `atomWithMutation`'s
  * options factory is handed a `Getter` only). A dialog that was closed and
- * reopened on another post meanwhile is not this quote's to close.
+ * reopened on another post meanwhile, or by the next account, is not this
+ * quote's to close.
  */
-export const createQuoteAtom = atomWithMutation<unknown, CreatePostBody, Error>((get) => {
+export const createQuoteAtom = atomWithMutation<
+  unknown,
+  CreatePostBody,
+  Error,
+  { authorId: string | undefined }
+>((get) => {
   const queryClient = get(queryClientAtom);
   return {
     mutationKey: createQuoteKey,
     mutationFn: (body: CreatePostBody) => createPost(body),
-    onSuccess: async (_post, { quotedPostId }) => {
-      if (store.get(quoteDialogAtom)?.id === quotedPostId) {
+    onMutate: () => ({ authorId: get(viewerIdAtom) }),
+    onSuccess: async (_post, { quotedPostId }, { authorId }) => {
+      if (get(viewerIdAtom) === authorId && store.get(quoteDialogAtom)?.id === quotedPostId) {
         store.set(quoteDraftAtom, "");
         store.set(quoteAttachmentsAtom, []);
         clearVideoDraft("quote-composer");
