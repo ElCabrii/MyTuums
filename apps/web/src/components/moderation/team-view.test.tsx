@@ -132,7 +132,7 @@ describe("TeamView — set-role dialog", () => {
     await user.click(await screen.findByRole("button", { name: m.moderation_team_change_role() }));
     act(() => store.set(roleSelectAtom, "staff"));
     await user.click(screen.getByRole("button", { name: m.moderation_set_role_submit() }));
-    expect(await screen.findByText("Role change refused")).toBeInTheDocument();
+    expect(await screen.findByText(m.moderation_set_role_error())).toBeInTheDocument();
     expect(screen.getByRole("button", { name: m.moderation_set_role_submit() })).toBeEnabled();
   });
 

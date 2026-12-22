@@ -99,8 +99,8 @@ export const viewerHandleAtom = atom((get) => handleOf(get(viewerAtom)));
  * refresh resettles the same shape — and reading that as resolved would
  * bounce the gate in `use-require-signed-in.ts` to /login. The
  * abort-clobber micro-state that would let a *successful* fetch read
- * signed-out is unreachable in 1.6.25 (`settleAbortedFetch` guards
- * `abortController !== controller`), so every transient null arrives
+ * signed-out is unreachable: in 1.7.30 a superseded fetch checks its abort
+ * signal after every await and writes nothing, so every transient null arrives
  * through a settled error or a refetch — both absorbed here. Keep the
  * invariant: null data with a refetch in flight is pending, never resolved.
  */

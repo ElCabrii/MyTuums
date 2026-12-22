@@ -88,6 +88,10 @@
       "types": "./src/rest/client-version.ts",
       "default": "./src/rest/client-version.ts"
     },
+    "./rest/schema": {
+      "types": "./src/rest/schema.ts",
+      "default": "./src/rest/schema.ts"
+    },
     "./rest/server": {
       "types": "./src/rest/server.ts",
       "default": "./src/rest/server.ts"

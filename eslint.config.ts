@@ -118,10 +118,10 @@ export default tseslint.config(
             {
               // A regex, not a glob: `no-restricted-imports` matches globs with
               // gitignore semantics, and `@my-tuums/api/*` also matches the
-              // `rest` directory, so `!@my-tuums/api/rest/contract` could never
+              // `rest` directory, so `!@my-tuums/api/rest/schema` could never
               // re-include it. The lookahead names the same allowlist.
               regex:
-                "^@my-tuums/api/(?!constants$|badges$|dimensions$|post-image$|roles$|rest/contract$).*",
+                "^@my-tuums/api/(?!constants$|badges$|dimensions$|post-image$|roles$|rest/schema$).*",
               message: "apps/web may import only the browser-safe API subpaths.",
             },
             {
@@ -166,15 +166,20 @@ export default tseslint.config(
       ],
     },
   },
-  // The REST contract is the web-importable half of packages/api/src/rest
-  // (the web may import `@my-tuums/api/rest/contract`); codes.ts is its one
-  // dependency. Unlike the block above, this one re-allows
-  // `@my-tuums/auth/rules` — account rules are browser-safe themselves — so
-  // the shared locale list keeps its single definition. The server half of
-  // rest/ (middleware.ts, server.ts) is deliberately not listed here and
-  // stays server-only.
+  // `rest/schema` is the web-importable part of packages/api/src/rest: the
+  // error body the REST client parses. codes.ts is its one dependency.
+  // contract.ts keeps the same package rule, but it reaches every route's
+  // schemas, so the web must not import it. Unlike the block above, this one
+  // re-allows `@my-tuums/auth/rules` — account rules are browser-safe
+  // themselves — so the shared locale list keeps its single definition. The
+  // server half of rest/ (middleware.ts, server.ts) is deliberately not listed
+  // here and stays server-only.
   {
-    files: ["packages/api/src/rest/codes.ts", "packages/api/src/rest/contract.ts"],
+    files: [
+      "packages/api/src/rest/codes.ts",
+      "packages/api/src/rest/contract.ts",
+      "packages/api/src/rest/schema.ts",
+    ],
     rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",
@@ -196,6 +201,25 @@ export default tseslint.config(
             {
               regex: "^@my-tuums/[^/]+$",
               message: "Browser-safe modules must not import server, database or runtime packages.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // A sibling import is how Drizzle and every API contract once reached the
+  // browser bundle, and the package rule above cannot see through one. The core
+  // rule, so it adds to that rule instead of replacing it.
+  {
+    files: ["packages/api/src/rest/{codes,schema}.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^\\.{1,2}/(?!codes\\.js$)",
+              message: "The web app bundles this file: it may import only ./codes.js.",
             },
           ],
         },

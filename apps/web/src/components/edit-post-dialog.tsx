@@ -5,7 +5,7 @@ import { editPostAtom } from "@/atoms/post-edit";
 import { editPostDialogAtom, type EditPostTarget } from "@/atoms/dialog-targets";
 import { ComposerForm } from "@/components/composer-form";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { localizeEditPostError } from "@/lib/edit-post-error";
+import { localizeApiError } from "@/lib/api-error-message";
 import { viewerAtom } from "@/atoms/session";
 import { m } from "@/paraglide/messages.js";
 
@@ -83,14 +83,9 @@ function EditPostDialogBody({ target }: { target: EditPostTarget }) {
           isPending={editPost.isPending}
           // The server's own refusal, not the generic one: every refusal
           // `post.edit` makes has a distinct reason, and the dialog is the only
-          // place it can be said. The two state refusals map to translated
-          // copy through `localizeEditPostError`; anything else (including a
-          // message-less transport error) falls through verbatim or to the
-          // generic string.
+          // place it can be said.
           errorMessage={
-            editPost.isError
-              ? localizeEditPostError(editPost.error.message) || m.post_edit_error()
-              : null
+            editPost.isError ? localizeApiError(editPost.error, m.post_edit_error()) : null
           }
           placeholder={m.post_edit_placeholder()}
           submitLabel={m.post_edit_submit()}

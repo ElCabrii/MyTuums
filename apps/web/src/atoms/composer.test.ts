@@ -16,6 +16,15 @@ import {
 import { store as singletonStore } from "@/lib/store";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
 import { installPostRest, postRest } from "@/test/post-rest";
+import type { CreatePostBody } from "@/api/generated/model";
+import { quoteDialogAtom } from "@/atoms/dialog-targets";
+import { createQuoteAtom, quoteAttachmentsAtom, quoteDraftAtom } from "@/atoms/quote-composer";
+import {
+  createReplyAtomFamily,
+  replyAttachmentsAtomFamily,
+  replyDraftAtomFamily,
+} from "@/atoms/reply-composer";
+import { makePost } from "@/test/factories";
 import { forgetViewerAtom, sessionAtom } from "@/atoms/session";
 import { setTestSession, signedInSession, signedOutSession } from "@/test/auth-fixture";
 
@@ -67,7 +76,8 @@ describe("createPostAtom", () => {
     unsub();
   });
 
-  it("clears nothing of the next account's when it succeeds after the author left", async () => {
+  /** Publishes from a composer, and hands back the way to let it succeed. */
+  async function publishFrom(atom: typeof createPostAtom, body: CreatePostBody) {
     let resolveCreate!: (value: { id: string }) => void;
     postRest.create.mockImplementation(
       () =>
@@ -75,28 +85,67 @@ describe("createPostAtom", () => {
           resolveCreate = resolve;
         }),
     );
-    const unsub = singletonStore.sub(createPostAtom, () => {});
-    const published = singletonStore
-      .get(createPostAtom)
-      .mutateAsync({ content: "from the author" });
+    const unsub = singletonStore.sub(atom, () => {});
+    const published = singletonStore.get(atom).mutateAsync(body);
     await vi.waitFor(() => expect(postRest.create).toHaveBeenCalled());
+    return async () => {
+      resolveCreate({ id: "post-1" });
+      await published;
+      unsub();
+    };
+  }
 
+  function signOut() {
     setTestSession(signedOutSession());
     singletonStore.set(forgetViewerAtom);
-    setTestSession(signedInSession({ id: "next" }));
-    const attachments = [{ id: "image", file: new File(["image"], "next.png") }];
-    singletonStore.set(composerDraftAtom, "from the next account");
-    singletonStore.set(composerAttachmentsAtom, attachments);
-    resolveCreate({ id: "post-1" });
-    await published;
+  }
 
-    expect(singletonStore.get(composerDraftAtom)).toBe("from the next account");
-    expect(singletonStore.get(composerAttachmentsAtom)).toEqual(attachments);
+  const quoted = makePost({ id: "quoted" });
+  it.each([
+    ["post", createPostAtom, {}, composerDraftAtom, composerAttachmentsAtom],
+    [
+      "reply",
+      createReplyAtomFamily("parent"),
+      { parentId: "parent" },
+      replyDraftAtomFamily("parent"),
+      replyAttachmentsAtomFamily("parent"),
+    ],
+    ["quote", createQuoteAtom, { quotedPostId: quoted.id }, quoteDraftAtom, quoteAttachmentsAtom],
+  ])(
+    "a %s that succeeds after its author left clears nothing of the next account's",
+    async (_kind, createAtom, target, draftAtom, attachmentsAtom) => {
+      // SAFETY: the three drafts all accept text, which is all this writes.
+      const setDraft = (text: string) =>
+        singletonStore.set(draftAtom as typeof composerDraftAtom, text);
+      const succeed = await publishFrom(createAtom, { content: "from the author", ...target });
+      signOut();
+      setTestSession(signedInSession({ id: "next" }));
+      const attachments = [{ id: "image", file: new File(["image"], "next.png") }];
+      singletonStore.set(quoteDialogAtom, quoted);
+      setDraft("from the next account");
+      singletonStore.set(attachmentsAtom, attachments);
+      await succeed();
 
-    singletonStore.set(composerDraftAtom, "");
-    setTestSession(signedOutSession());
-    singletonStore.set(forgetViewerAtom);
-    unsub();
+      expect(singletonStore.get(draftAtom)).toBe("from the next account");
+      expect(singletonStore.get(attachmentsAtom)).toEqual(attachments);
+      expect(singletonStore.get(quoteDialogAtom)).toBe(quoted);
+
+      setDraft("");
+      singletonStore.set(attachmentsAtom, []);
+      singletonStore.set(quoteDialogAtom, null);
+      signOut();
+    },
+  );
+
+  it("still lets go of its images when the session is unknown as it succeeds", async () => {
+    const succeed = await publishFrom(createPostAtom, { content: "with an image" });
+    singletonStore.set(composerAttachmentsAtom, [
+      { id: "image", file: new File(["image"], "mine.png") },
+    ]);
+    signOut();
+    await succeed();
+
+    expect(singletonStore.get(composerAttachmentsAtom)).toEqual([]);
   });
 
   // The wire contract (plan 005 area 4): one multipart part per image, in

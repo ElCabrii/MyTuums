@@ -47,6 +47,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { profilePageDescription } from "@/lib/document-head";
@@ -134,7 +135,7 @@ export function ProfileLayout() {
     ) : (
       <ProfileMessage icon={AlertCircle} title={m.profile_load_error()}>
         <p className="text-muted-foreground mb-6 text-sm">
-          {profileQuery.error?.message || m.common_something_went_wrong()}
+          {localizeApiError(profileQuery.error, m.common_something_went_wrong())}
         </p>
         <Button variant="outline" onClick={() => void profileQuery.refetch()} className="w-full">
           {m.common_try_again()}
@@ -172,7 +173,7 @@ export function ProfileLayout() {
           <div className="mb-6 space-y-2">
             {unbanUser.isError && (
               <p role="alert" className="text-destructive text-xs">
-                {unbanUser.error?.message || m.common_something_went_wrong()}
+                {localizeApiError(unbanUser.error, m.common_something_went_wrong())}
               </p>
             )}
             <Button
@@ -202,7 +203,7 @@ export function ProfileLayout() {
       {profileQuery.isError && (
         <LoadErrorAlert
           className="mx-auto my-4 max-w-2xl"
-          message={profileQuery.error.message || m.profile_load_error()}
+          message={localizeApiError(profileQuery.error, m.profile_load_error())}
           query={profileQuery}
         />
       )}

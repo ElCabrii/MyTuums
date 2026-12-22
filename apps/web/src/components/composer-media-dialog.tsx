@@ -3,9 +3,9 @@ import { ImagePlus } from "lucide-react";
 import { ALLOWED_IMAGE_TYPES, VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES } from "@my-tuums/api/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DialogContent } from "@/components/dialog-content";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,

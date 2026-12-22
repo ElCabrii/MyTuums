@@ -21,6 +21,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -64,7 +65,7 @@ export function PostComposer() {
           });
         }}
         isPending={isPending}
-        errorMessage={error && (error.message || m.post_publish_error())}
+        errorMessage={error && localizeApiError(error, m.post_publish_error())}
         placeholder={m.post_placeholder()}
         submitLabel={m.post_action()}
         mentionScope="post"

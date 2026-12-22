@@ -80,7 +80,7 @@ describe("GamePage", () => {
       new Error("Refresh failed."),
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Refresh failed.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.common_something_went_wrong());
     expect(screen.getByRole("heading", { name: "Hades" })).toBeInTheDocument();
   });
 });

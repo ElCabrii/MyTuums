@@ -5,6 +5,7 @@ import { createStore } from "jotai";
 import { editPostDialogAtom, type EditPostTarget } from "@/atoms/dialog-targets";
 import { renderWithProviders } from "@/test/render";
 import { EditPostDialog } from "@/components/edit-post-dialog";
+import { RestApiError } from "@/api/rest-client";
 import { m } from "@/paraglide/messages.js";
 import { POST_CACHE_KEYS } from "@/lib/post-cache";
 import { installPostRest, postRest } from "@/test/post-rest";
@@ -124,7 +125,10 @@ describe("EditPostDialog", () => {
 
   it("stays open with the server's refusal when the save fails — the card behind it still shows the old text", async () => {
     postRest.edit.mockRejectedValue(
-      new Error("This post was removed by a moderator and can no longer be edited."),
+      new RestApiError(400, {
+        code: "BAD_REQUEST",
+        message: "This post was removed by a moderator and can no longer be edited.",
+      }),
     );
     const store = createStore();
     openDialog(store, { postId: "post-1", content: "fixed typoo", attachmentCount: 0 });
@@ -136,7 +140,7 @@ describe("EditPostDialog", () => {
     // The server's own message, not the generic one: every refusal the edit route
     // makes has a distinct reason, and the dialog is the only place it can be
     // said. Asserted through the message key rather than the raw string: the
-    // alert must route through `localizeEditPostError`, or the refusal renders
+    // alert must route through `localizeApiError`, or the refusal renders
     // untranslated in every locale but English.
     expect(await screen.findByRole("alert")).toHaveTextContent(m.post_edit_removed());
     expect(store.get(editPostDialogAtom)).not.toBeNull();

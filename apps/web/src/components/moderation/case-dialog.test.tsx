@@ -60,7 +60,7 @@ it.each([
     }),
   );
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Refresh failed.");
+  expect(await screen.findByRole("alert")).toHaveTextContent(m.moderation_case_error());
   if (kept) expect(screen.getByText("The reported text")).toBeInTheDocument();
   else expect(screen.queryByText("The reported text")).not.toBeInTheDocument();
 });

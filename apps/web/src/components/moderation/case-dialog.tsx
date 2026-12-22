@@ -51,13 +51,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogContent } from "@/components/dialog-content";
+import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Field,
   FieldDescription,
@@ -85,6 +80,7 @@ import { formatDateTime, formatJoinDate, formatRelativeTime } from "@/lib/format
 import type { ModerationCaseDetail } from "@/lib/api-types";
 import { lostToError } from "@/lib/load-error";
 import { handleOf } from "@/lib/user";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
@@ -158,7 +154,7 @@ export function CaseDialog({ target, onClose }: { target: CaseRef; onClose: () =
               {caseQuery.isError && (
                 <LoadErrorAlert
                   className="mb-4"
-                  message={caseQuery.error.message || m.moderation_case_error()}
+                  message={localizeApiError(caseQuery.error, m.moderation_case_error())}
                   query={caseQuery}
                 />
               )}
@@ -769,7 +765,7 @@ function AppealSection({ appeal }: { appeal: ModerationCaseDetail["appeals"][num
               </FieldDescription>
               {appealReview.isError && (
                 <FieldError>
-                  {appealReview.error?.message ?? m.moderation_case_appeal_error()}
+                  {localizeApiError(appealReview.error, m.moderation_case_appeal_error())}
                 </FieldError>
               )}
             </Field>
@@ -910,7 +906,7 @@ function PostActions({
           <CharacterCount value={removeReason} />
         </FieldDescription>
         {removePost.isError && (
-          <FieldError>{removePost.error?.message ?? m.moderation_remove_error()}</FieldError>
+          <FieldError>{localizeApiError(removePost.error, m.moderation_remove_error())}</FieldError>
         )}
       </Field>
       <Button
@@ -1005,7 +1001,9 @@ function UserActions({
               <CharacterCount value={suspendReason} />
             </FieldDescription>
             {suspendUser.isError && (
-              <FieldError>{suspendUser.error?.message ?? m.moderation_suspend_error()}</FieldError>
+              <FieldError>
+                {localizeApiError(suspendUser.error, m.moderation_suspend_error())}
+              </FieldError>
             )}
           </Field>
           <Button
@@ -1046,7 +1044,9 @@ function UserActions({
                   <CharacterCount value={banReason} />
                 </FieldDescription>
                 {banUser.isError && (
-                  <FieldError>{banUser.error?.message ?? m.moderation_ban_error()}</FieldError>
+                  <FieldError>
+                    {localizeApiError(banUser.error, m.moderation_ban_error())}
+                  </FieldError>
                 )}
               </Field>
               <Button
@@ -1099,7 +1099,7 @@ function DismissAction({ detail }: { detail: ModerationCaseDetail }) {
             <CharacterCount value={dismissNote} />
           </FieldDescription>
           {resolve.isError && (
-            <FieldError>{resolve.error?.message ?? m.moderation_dismiss_error()}</FieldError>
+            <FieldError>{localizeApiError(resolve.error, m.moderation_dismiss_error())}</FieldError>
           )}
         </Field>
         {resolve.isSuccess && (
