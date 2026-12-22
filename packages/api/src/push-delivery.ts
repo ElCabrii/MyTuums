@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
 import {
@@ -39,12 +39,29 @@ export async function deliverPushNotifications(db: PgDatabase, sender: PushSende
       limit 100
     )`);
 
-  const due = await db
-    .select({ delivery: pushDelivery, userId: pushSubscription.userId })
+  const oldest = db
+    .select()
     .from(pushDelivery)
-    .innerJoin(pushSubscription, eq(pushSubscription.id, pushDelivery.subscriptionId))
     .where(sql`${pushDelivery.nextAttemptAt} <= clock_timestamp()`)
     .orderBy(pushDelivery.nextAttemptAt)
+    .limit(1_000)
+    .as("oldest");
+  const due = await db
+    .select({
+      delivery: {
+        subscriptionId: oldest.subscriptionId,
+        notificationId: oldest.notificationId,
+      },
+      userId: pushSubscription.userId,
+    })
+    .from(oldest)
+    .innerJoin(pushSubscription, eq(pushSubscription.id, oldest.subscriptionId))
+    // Everyone's oldest alert before anyone's second: one busy person cannot fill the batch.
+    .orderBy(
+      sql`row_number() over (partition by ${pushSubscription.userId}
+        order by ${oldest.nextAttemptAt})`,
+      oldest.nextAttemptAt,
+    )
     .limit(25);
 
   let sent = 0;
@@ -112,9 +129,23 @@ export async function deliverPushNotifications(db: PgDatabase, sender: PushSende
 
     if (result === "gone") {
       await db.delete(pushSubscription).where(eq(pushSubscription.id, delivery.subscriptionId));
-    } else if (result === "sent" || claimed.attempts >= 6) {
+    } else if (result === "sent") {
+      // Every alert reads the same, so this one also stood for the others that
+      // were due on this browser when it was claimed (a due row has no live lease).
+      await db
+        .delete(pushDelivery)
+        .where(
+          or(
+            owned,
+            and(
+              eq(pushDelivery.subscriptionId, delivery.subscriptionId),
+              lte(pushDelivery.nextAttemptAt, new Date(claimed.nextAttemptAt.getTime() - 60_000)),
+            ),
+          ),
+        );
+      sent += 1;
+    } else if (claimed.attempts >= 6) {
       await db.delete(pushDelivery).where(owned);
-      if (result === "sent") sent += 1;
     } else {
       const delay = Math.min(3_600_000, 60_000 * 2 ** claimed.attempts);
       await db

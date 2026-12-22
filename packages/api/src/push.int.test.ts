@@ -197,6 +197,31 @@ it("retries transient failures durably and retires expired endpoints", async () 
   expect(await db.select().from(pushSubscription)).toHaveLength(0);
 });
 
+it("sends one alert for a burst, and never lets one busy person hold back another", async () => {
+  const [busy, other] = [await subscribedUser(), await subscribedUser()];
+  const actor = await createTestUser();
+  const event = (recipientId: string) =>
+    notificationInsert(db, { recipientId, actorId: actor.id, type: "follow" });
+  for (let i = 0; i < 30; i += 1) await event(busy.viewer.id);
+  await event(other.viewer.id);
+  const delivered: string[] = [];
+
+  await deliverPushNotifications(db, {
+    publicKey,
+    send: async (endpoint) => {
+      delivered.push(endpoint);
+      // Lands while the alert is on its way: it was not part of the burst.
+      if (endpoint === busy.endpoint) await event(busy.viewer.id);
+      return "sent";
+    },
+  });
+
+  expect(delivered.sort()).toEqual([busy.endpoint, other.endpoint].sort());
+  expect(await db.select().from(pushDelivery)).toHaveLength(1);
+  // Only the alerts merge: every event is still in the inbox.
+  expect(await db.select().from(notification)).toHaveLength(32);
+});
+
 it("bounds retry exhaustion and drops stale notifications", async () => {
   const { viewer } = await subscribedUser();
   const actor = await createTestUser();
