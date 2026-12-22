@@ -1,6 +1,6 @@
 import { afterEach } from "vitest";
-import { installTestAuthFixture } from "./auth-fixture";
 import { createInMemoryStorage } from "./memory-storage";
+import { resetBetweenFiles } from "./reset-between-files";
 
 /**
  * Setup for the `dom` Vitest project ("*.test.tsx" plus the "*.dom.test.ts"
@@ -8,6 +8,40 @@ import { createInMemoryStorage } from "./memory-storage";
  * the real document. Each shim below names the tests that fail without it —
  * when the tests it serves go away, so does the shim.
  */
+resetBetweenFiles([
+  globalThis,
+  document,
+  navigator,
+  URL,
+  Element.prototype,
+  HTMLElement.prototype,
+  HTMLMediaElement.prototype,
+  HTMLCanvasElement.prototype,
+]);
+
+// The jsdom window outlives the file too: empty what a previous one left in it.
+document.head.replaceChildren();
+document.body.replaceChildren();
+for (const element of [document.documentElement, document.body]) {
+  for (const name of element.getAttributeNames()) element.removeAttribute(name);
+}
+for (const cookie of document.cookie.split("; ").filter(Boolean)) {
+  document.cookie = `${cookie.split("=")[0]}=; Max-Age=0; path=/`;
+}
+window.sessionStorage.clear();
+window.history.replaceState(null, "", "/");
+
+/**
+ * jsdom drives its frames with one long-lived timer. A test's fake timers can
+ * swallow it, and then no later file in the worker gets a frame: menus, selects
+ * and focus moves fail. One timer per frame has nothing to lose.
+ */
+globalThis.requestAnimationFrame = (callback) =>
+  Number(setTimeout(() => callback(performance.now()), 16));
+globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+
+// Imported after the reset, so each file gets its own copy.
+const { installTestAuthFixture } = await import("./auth-fixture");
 installTestAuthFixture();
 
 /**
@@ -25,6 +59,7 @@ installTestAuthFixture();
 if (!globalThis.localStorage) {
   globalThis.localStorage = createInMemoryStorage();
 }
+globalThis.localStorage.clear();
 
 /**
  * jsdom does not implement `matchMedia` at all — reading it throws

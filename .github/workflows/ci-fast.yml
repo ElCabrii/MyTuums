@@ -14,27 +14,49 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  # actions: the deploy reads its own run to find its check suite.
-  actions: read
-  checks: read
   contents: read
 
+# A release push must not contain a job named like a required check of `main`
+# that it can skip: its commit is the release PR's head, where a skip passes.
 jobs:
+  # Push only: did a pull request already pass with these files? Doubt runs everything.
+  reuse:
+    name: Reuse pull request results
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    outputs:
+      tested: ${{ steps.proof.outputs.tested }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - id: proof
+        run: pnpm --filter @my-tuums/db exec tsx scripts/reuse-proof.ts preview
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Keep `!cancelled()`: else a PR skips the job along with `reuse`, and a skip passes.
   native:
     name: Native clients
+    needs: reuse
+    # Never skipped: `main` requires this check on the release head.
+    if: ${{ !cancelled() }}
     runs-on: self-hosted
     timeout-minutes: 60
-    permissions:
-      contents: read
     steps:
       - name: Remove leftovers from older native builds
         # alpine:3.25.0
         run: docker run --rm -v "$GITHUB_WORKSPACE:/workspace" alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc sh -c 'rm -rf /workspace/clients'
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-          fetch-depth: 0
+        with: { persist-credentials: false, fetch-depth: 0 }
       - name: Check native inputs
+        if: needs.reuse.outputs.tested != 'true'
         id: paths
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -44,106 +66,68 @@ jobs:
           elif [[ -n "$(git diff --name-only "$BASE" HEAD -- packages/api/openapi.json scripts/native-openapi.jq scripts/generate-native-clients.sh scripts/test-native-openapi.sh scripts/native-smoke/)" ]]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+      - uses: ./.github/actions/setup
         if: steps.paths.outputs.changed == 'true'
-        with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
       - name: Generate, compile and smoke native clients
         if: steps.paths.outputs.changed == 'true'
         run: bash scripts/generate-native-clients.sh
-        env:
-          TMPDIR: ${{ runner.temp }}
       - name: Remove generated clients
-        if: always()
+        if: always() && steps.paths.outputs.changed == 'true'
         # alpine:3.25.0
         run: docker run --rm -v "$GITHUB_WORKSPACE:/workspace" alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc sh -c 'rm -rf /workspace/clients'
 
   fast:
     name: Fast checks
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: self-hosted
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
-        with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
       - run: pnpm verify:fast
-        env:
-          TMPDIR: ${{ runner.temp }}
 
   postgres:
     name: Postgres suites
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: self-hosted
     timeout-minutes: 75
     env:
-      # A project name and port no developer checkout uses; the shared runner
-      # may run this beside other jobs and a local Postgres.
       COMPOSE_PROJECT_NAME: mytuums-pg-fast-${{ github.run_id }}
-      PG_TEST_PORT: "55490"
-      PG_TEST_ADMIN_URL: postgres://mytuums:mytuums_local_only@127.0.0.1:55490/postgres
+      PG_TEST_PORT: "0" # a free port, so runs side by side cannot collide
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
-        with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
-      - name: Start pinned Postgres
-        run: pnpm --filter @my-tuums/db db:test:setup
-        timeout-minutes: 5
-      - name: Database Postgres suite
-        run: pnpm --filter @my-tuums/db test:integration
-        timeout-minutes: 15
-        env:
-          TMPDIR: ${{ runner.temp }}
-      - name: API Postgres suite
-        run: pnpm --filter @my-tuums/api test:integration
-        timeout-minutes: 60
-        env:
-          TMPDIR: ${{ runner.temp }}
-      - name: Server Postgres suite
-        run: pnpm turbo run test:integration --filter=@my-tuums/server
-        timeout-minutes: 20
-        env:
-          TMPDIR: ${{ runner.temp }}
-      - name: Jobs Postgres Workflow test
-        run: pnpm --filter @my-tuums/jobs exec vitest run tests/workflows.test.ts
-        timeout-minutes: 10
-        env:
-          PG_TEST_ADMIN_URL: postgres://mytuums:mytuums_local_only@127.0.0.1:55490/postgres
-          TMPDIR: ${{ runner.temp }}
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/postgres-suites
       - name: Stop Postgres
         if: always()
         run: pnpm --filter @my-tuums/db db:test:down
 
   deploy-preview:
     name: Deploy preview
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')
-    needs: [fast, postgres, native]
+    needs: [reuse, native, fast, postgres]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') &&
+      needs.native.result == 'success' && (needs.reuse.outputs.tested == 'true' ||
+      (needs.fast.result == 'success' && needs.postgres.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
       group: cloudflare-preview-deployment
       cancel-in-progress: false
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
-        with:
-          runtime: node@24
-          cache: true
-          require-lockfile: true
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
       - name: Deploy the verified Cloudflare stack
-        # Preview runs on Postgres since plan 003's rehearsal (2026-12-05).
         run: pnpm --filter @my-tuums/db deploy:preview --target=preview
         env:
           MIGRATION_DATABASE_URL: ${{ secrets.PREVIEW_MIGRATION_DATABASE_URL }}

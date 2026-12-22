@@ -1,0 +1,14 @@
+name: Postgres suites
+description: A fresh test Postgres and every suite that needs it. The job stops it.
+runs:
+  using: composite
+  steps:
+    # Its own step: the server's address reaches only the steps after it.
+    - shell: bash
+      run: timeout 5m pnpm --filter @my-tuums/db db:test:setup
+    - shell: bash
+      run: |
+        timeout 15m pnpm --filter @my-tuums/db test:integration
+        timeout 60m pnpm --filter @my-tuums/api test:integration
+        timeout 20m pnpm turbo run test:integration --filter=@my-tuums/server
+        timeout 10m pnpm --filter @my-tuums/jobs exec vitest run tests/workflows.test.ts tests/scheduled.test.ts

@@ -449,16 +449,26 @@ describe("updateUser racing follow", () => {
   let gate: Gate;
 
   async function waitFor(check: () => Promise<boolean>, label: string): Promise<void> {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
+    for (let attempt = 0; attempt < 2_000; attempt += 1) {
       if (await check()) return;
       await sleep(5);
     }
     throw new Error(`timed out waiting for ${label}`);
   }
 
+  // Both look only at this file's database: other files run beside it.
   async function switching(): Promise<boolean> {
     const result = await db.execute(
-      sql`select 1 from pg_locks where locktype = 'advisory' and not granted`,
+      sql`select 1 from pg_locks where locktype = 'advisory' and not granted
+        and database = (select oid from pg_database where datname = current_database())`,
+    );
+    return result.rows.length > 0;
+  }
+
+  async function followBlocked(): Promise<boolean> {
+    const result = await db.execute(
+      sql`select 1 from pg_stat_activity where datname = current_database()
+        and wait_event_type = 'Lock' and wait_event <> 'advisory'`,
     );
     return result.rows.length > 0;
   }
@@ -534,8 +544,7 @@ describe("updateUser racing follow", () => {
         await waitFor(switching, "the privacy update to hold its row lock");
 
         const followResult = followUser(db, follower.id, target.id);
-        // Give the follow time to reach the row lock before releasing the switch.
-        await sleep(5);
+        await waitFor(followBlocked, "the follow to wait behind the switch");
         await gate.query("select pg_advisory_unlock($1)", [GATE]);
 
         await switchResult;

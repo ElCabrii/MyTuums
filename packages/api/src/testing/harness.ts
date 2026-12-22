@@ -21,7 +21,6 @@ import {
   moderationAction,
   moderationEmail,
   notification,
-  postLike,
   post,
   report,
   session,
@@ -715,14 +714,14 @@ export function grantFounder(database: Context["db"], username: string) {
   return grantFounderBadgePg(database, username);
 }
 
-/** Bulk bare users; one multi-row insert per 500 rows (well under the parameter cap). */
+/** Bulk bare users in one statement: the rows travel as one JSON parameter. */
 export async function insertBareUsers(
   database: Context["db"],
   rows: { id: string; name: string; email: string }[],
 ): Promise<void> {
-  for (let offset = 0; offset < rows.length; offset += 500) {
-    await database.insert(user).values(rows.slice(offset, offset + 500));
-  }
+  await database.execute(sql`insert into "user" (id, name, email)
+    select id, name, email from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+      as bare(id text, name text, email text)`);
 }
 
 /** Bulk follow edges. */
@@ -740,18 +739,15 @@ export async function insertFollowEdges(
   }
 }
 
-/** Bulk likes. */
+/** Bulk likes in one statement: the likers travel as one array parameter. */
 export async function insertLikes(
   database: Context["db"],
   postId: string,
   likerIds: readonly string[],
 ): Promise<void> {
-  for (let offset = 0; offset < likerIds.length; offset += 500) {
-    await database
-      .insert(postLike)
-      .values(likerIds.slice(offset, offset + 500).map((userId) => ({ postId, userId })))
-      .onConflictDoNothing();
-  }
+  await database.execute(sql`insert into post_like (post_id, user_id)
+    select ${postId}, unnest(${sql.param(likerIds)}::text[])
+    on conflict do nothing`);
 }
 
 /** The seed statements run one after another. */

@@ -46,7 +46,9 @@ export default defineConfig({
     baseURL: webUrl,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
-    video: "retain-on-failure",
+    // Recorded with the trace, on the CI retry only: recording every test
+    // costs CPU on each one. A first failure still leaves its screenshot.
+    video: "on-first-retry",
   },
 
   // Runs after server readiness: resets local application rows and seeds game fixtures.
@@ -108,6 +110,10 @@ export default defineConfig({
       cwd: path.join(repoRoot, "apps", "server"),
       url: `${nodeServerUrl}/health`,
       reuseExistingServer: false,
+      // Without this Playwright sends SIGKILL, and the server leaves its local
+      // registry entries behind; a later local run can then fail in global
+      // setup with "Network connection lost".
+      gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
       timeout: 120_000,
       stdout: "pipe",
       stderr: "pipe",

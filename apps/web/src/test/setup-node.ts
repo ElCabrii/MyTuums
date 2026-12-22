@@ -1,4 +1,4 @@
-import { installTestAuthFixture } from "./auth-fixture";
+import { resetBetweenFiles } from "./reset-between-files";
 
 /**
  * Setup for the `node` Vitest project ("*.test.ts" under src/): tests of pure
@@ -14,4 +14,8 @@ import { installTestAuthFixture } from "./auth-fixture";
  * in-memory storage explicitly, via `installInMemoryStorage()` from
  * `src/test/memory-storage.ts`.
  */
+resetBetweenFiles([globalThis]);
+
+// Imported after the reset, so each file gets its own copy.
+const { installTestAuthFixture } = await import("./auth-fixture");
 installTestAuthFixture();
