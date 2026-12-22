@@ -82,6 +82,21 @@ describe("send guards", () => {
       sendMessage(db, { senderId: "g-b", recipientId: "g-a", body: "banned" }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await pgDb.pool.query(`update "user" set banned = false where id = 'g-b'`);
+
+    // A ban also silences a member in the groups they are still in.
+    await pgDb.pool.query(`update "user" set banned = true where id = 'g-a'`);
+    await expect(
+      sendMessage(db, { senderId: "g-a", conversationId: "g-group", body: "banned" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await pgDb.pool.query(`update "user" set banned = false where id = 'g-a'`);
+  });
+
+  it("refuses a recipient whose account waits for its deletion", async () => {
+    await pgDb.pool.query(`update "user" set deletion_requested_at = now() where id = 'g-b'`);
+    await expect(
+      sendMessage(db, { senderId: "g-a", recipientId: "g-b", body: "leaving" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await pgDb.pool.query(`update "user" set deletion_requested_at = null where id = 'g-b'`);
   });
 
   it("refuses a direct send across a block in either direction and writes nothing", async () => {
