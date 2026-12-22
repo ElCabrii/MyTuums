@@ -145,7 +145,7 @@ uses the Access check, request scope, response headers and
 `Access-Control-Allow-*` headers. Its large-body exceptions are the multipart
 profile-image upload (`PUT /api/v1/me/images/{kind}`), multipart post creation
 (`POST /api/v1/posts`), and multipart message send (`POST /api/v1/messages`), which take the session-gated large-body admission,
-ceiling and one concurrency slot (up to eight more uploads wait for it, 20 seconds at most; others get 503). The web app
+ceiling and one concurrency slot (up to eight more uploads wait for it, 20 seconds at most, and one client address holds three; others get 503). The web app
 reaches it through the client generated from
 `packages/api/openapi.json`, whose one mutator sends cookies and turns the
 single error body into a typed `RestApiError`.

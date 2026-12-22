@@ -132,10 +132,13 @@ it("answers a password reset before the mail is sent, and still sends it", async
 
 it("holds one connection however many uploads wait, and frees the slot when a connection is reset", async () => {
   const origin = "https://mytuums.com";
-  const first = await worker.startUpload({ origin, cookie });
+  const upload = (address: string) =>
+    worker.startUpload({ origin, cookie, "cf-connecting-ip": address });
+  const first = await upload("198.51.100.1");
   await expect.poll(() => worker.workerConnections()).toBe(1);
+  // The first address holds the three uploads it may; the others are other people's.
   const waiting = await Promise.all(
-    Array.from({ length: 5 }, () => worker.startUpload({ origin, cookie })),
+    ["1", "1", "2", "3", "4"].map((n) => upload(`198.51.100.${n}`)),
   );
   await new Promise((resolve) => setTimeout(resolve, 1_000));
   expect(await worker.workerConnections()).toBe(1);
@@ -145,7 +148,8 @@ it("holds one connection however many uploads wait, and frees the slot when a co
   const body = new FormData();
   body.append("attachments", new File([new Uint8Array(200_000)], "large.png"));
   const started = Date.now();
-  const next = await worker.fetchForm("/api/v1/posts", { origin, cookie }, body);
+  const headers = { origin, cookie, "cf-connecting-ip": "198.51.100.1" };
+  const next = await worker.fetchForm("/api/v1/posts", headers, body);
   expect(next.status).toBe(400);
   expect(Date.now() - started).toBeLessThan(10_000);
   expect(await worker.settleWorkerConnections()).toBe(0);
