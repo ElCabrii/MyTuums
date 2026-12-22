@@ -6,6 +6,12 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 
+// The modules the web app bundles from other packages; two blocks below guard them.
+const browserSafeFiles = [
+  "packages/api/src/{constants,badges,dimensions,post-image,post-image-validation,roles}.ts",
+  "packages/auth/src/{rules,native}.ts",
+];
+
 /**
  * Monorepo-wide ESLint flat config: type-aware rules (one program per
  * tsconfig, discovered via projectService) plus the deliberate
@@ -146,10 +152,7 @@ export default tseslint.config(
   // The browser-safe modules themselves must not reach server code; the last
   // block keeps their relative imports within this list.
   {
-    files: [
-      "packages/api/src/{constants,badges,dimensions,post-image,post-image-validation,roles}.ts",
-      "packages/auth/src/{rules,native}.ts",
-    ],
+    files: browserSafeFiles,
     rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",
@@ -217,11 +220,7 @@ export default tseslint.config(
   // browser bundle, and the package rule above cannot see through one. The core
   // rule, so it adds to the package rules instead of replacing them.
   {
-    files: [
-      "packages/api/src/{constants,badges,dimensions,post-image,post-image-validation,roles}.ts",
-      "packages/api/src/rest/{codes,schema}.ts",
-      "packages/auth/src/{rules,native}.ts",
-    ],
+    files: [...browserSafeFiles, "packages/api/src/rest/{codes,schema}.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
