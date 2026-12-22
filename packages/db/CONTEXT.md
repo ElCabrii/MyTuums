@@ -172,7 +172,7 @@ output with `timestamptz(3)`, and text IDs throughout.
   (refuses a re-grant; capped at three holders). Both accept
   `--remote --environment=preview|production`.
 - `scripts/maintenance-environment.ts` (`resolveMaintenanceEnvironment`,
-  `openMaintenanceDatabase`, `openMaintenanceMedia`) binds local resources by
+  `openMaintenanceMedia`) binds local resources by
   default. Preview and production require `--remote` plus the environment,
   validate the exact app/Postgres/R2 tuple against `pg-environments.json` and
   load no `.env`; a media command cannot combine one environment's bucket with
