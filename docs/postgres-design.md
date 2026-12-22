@@ -188,13 +188,13 @@ all reach the same domain code D1 reaches (`NOT_FOUND`, `BAD_REQUEST`, or an
 idempotent success), and none is a 500 or a leaked SQLSTATE. `id-sweep.int.test.ts`
 checks the list for raw database errors. **Tested.**
 
-**Search.** One immutable SQL function owns the fold:
+**Search.** One SQL function owns the fold. It is `STABLE` with qualified names and no `SET` clause, because Postgres inlines it only then (migration 0013):
 
 ```sql
-select translate(casefold(public.unaccent('public.unaccent'::regdictionary, value)), 'ς', 'σ')
+select pg_catalog.translate(pg_catalog.casefold(public.unaccent('public.unaccent'::pg_catalog.regdictionary, value)), 'ς', 'σ')
 ```
 
-Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position(public.mytuums_search_fold($1) in public.mytuums_search_fold(column)) > 0` is the only search predicate. Never build a `LIKE` pattern from visitor text.
+Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the only search predicate. Never build a `LIKE` pattern from visitor text.
 
 **Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`.
 

@@ -120,7 +120,8 @@ stay text.
 
 `drizzle-pg/` is the committed Postgres migration set: `0000_init.sql` is the
 Drizzle-generated baseline, `0001_triggers.sql` the hand-written triggers,
-`0002_unaccent.sql` and `0003_search_fold.sql` the search fold, and later files
+`0002_unaccent.sql` and `0003_search_fold.sql` the search fold (replaced by the
+hand-written `0013_search_fold_inline.sql`), and later files
 Drizzle-generated except where noted as hand-written.
 
 ## Postgres layout

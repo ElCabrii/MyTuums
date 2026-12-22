@@ -45,3 +45,14 @@ it("matches every folding key and its folded form in both directions", async () 
     });
   }
 });
+
+// Inlining is silent: a wrong volatility or a SET clause only makes search slower.
+it("is inlined into the query, with the bound query folded once", async () => {
+  const plan = await database.execute<{ "QUERY PLAN": string }>(
+    sql`explain (verbose, costs off) select 1 from game where ${containsTextPg(sql`name`, "zelda")}`,
+  );
+  const text = plan.rows.map((row) => row["QUERY PLAN"]).join("\n");
+  expect(text).toContain("casefold");
+  expect(text).toContain("InitPlan");
+  expect(text).not.toContain("mytuums_search_fold");
+});

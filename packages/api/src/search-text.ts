@@ -2,7 +2,7 @@ import { sql, type SQLWrapper } from "drizzle-orm";
 
 /**
  * The Postgres half of `../search-text.ts`. Both the column and the bound
- * query go through the same immutable SQL fold, so a character whose query
+ * query go through the same SQL fold, so a character whose query
  * fold and column fold would disagree cannot lose itself. Folding the query
  * in JavaScript against a separate dictionary was exactly that bug: `Ί`, `ΐ` and
  * `ϊ` fold to a form the SQL fold does not produce.
@@ -23,5 +23,6 @@ export function containsText(column: SQLWrapper, query: string) {
   // Postgres cannot bind NUL at all (22021). A query containing one matches
   // nothing.
   if (query.includes("\u0000")) return sql`false`;
-  return sql`position(public.mytuums_search_fold(${query}) in public.mytuums_search_fold(${column})) > 0`;
+  // The sub-select folds the query once instead of once per row.
+  return sql`position((select public.mytuums_search_fold(${query})) in public.mytuums_search_fold(${column})) > 0`;
 }
