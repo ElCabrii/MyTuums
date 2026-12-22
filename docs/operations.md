@@ -10,23 +10,48 @@ The checked-in Wrangler files are the source of truth (`wrangler.preview.jsonc`,
 (Ops), zone `mytuums.com` `e596b15a6c397986f91c737c156b7100`, Access team
 `https://mytuums.cloudflareaccess.com`.
 
-| Resource             | Preview                                                                                                                                                   | Production                                            |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Public host          | `preview.mytuums.com` (behind Access)                                                                                                                     | `mytuums.com`, branding at `about.mytuums.com`        |
-| Workers              | `mytuums-preview-{app,jobs,link-fetcher}`                                                                                                                 | `mytuums-production-{app,jobs,link-fetcher,branding}` |
-| Workflows (jobs)     | `mytuums-preview-{video,maintenance,game-sync}`                                                                                                           | `mytuums-production-{video,maintenance,game-sync}`    |
-| PlanetScale Postgres | branch `5cvdpl88im3b` on `aws-eu-central-1-2.pg.psdb.cloud`                                                                                               | branch `eab22b4uq5d1` on the same host                |
-| Runtime R2 (EU)      | `mytuums-preview-media`                                                                                                                                   | `mytuums-production-media`                            |
-| Archive R2 (EU)      | `mytuums-preview-archive`                                                                                                                                 | `mytuums-production-archive`                          |
-| Stream namespace     | `mytuums-preview`                                                                                                                                         | `mytuums-production`                                  |
-| Access (application) | `32aef62f-57e1-4940-9def-c11c2a58e878`, policy `00c33257-20eb-4937-9869-62e52c7c695b`, audience `ACCESS_AUDIENCE` in `apps/server/wrangler.preview.jsonc` | none: `ACCESS_MODE=public` for the two fixed hosts    |
+| Resource             | Preview                                                                                                                                                                                                                                 | Production                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Public host          | `preview.mytuums.com` (behind Access)                                                                                                                                                                                                   | `mytuums.com`, branding at `about.mytuums.com`        |
+| Workers              | `mytuums-preview-{app,jobs,link-fetcher}`                                                                                                                                                                                               | `mytuums-production-{app,jobs,link-fetcher,branding}` |
+| Workflows (jobs)     | `mytuums-preview-{video,maintenance,game-sync}`                                                                                                                                                                                         | `mytuums-production-{video,maintenance,game-sync}`    |
+| PlanetScale Postgres | branch `5cvdpl88im3b` on `aws-eu-central-1-2.pg.psdb.cloud`                                                                                                                                                                             | branch `eab22b4uq5d1` on the same host                |
+| Runtime R2 (EU)      | `mytuums-preview-media`                                                                                                                                                                                                                 | `mytuums-production-media`                            |
+| Stream namespace     | `mytuums-preview`                                                                                                                                                                                                                       | `mytuums-production`                                  |
+| Access (application) | `32aef62f-57e1-4940-9def-c11c2a58e878`; policies `00c33257-20eb-4937-9869-62e52c7c695b` (Allow, by email) and `6a29dc94-ac4e-4872-932f-b6608ac9a933` (Service Auth); audience `ACCESS_AUDIENCE` in `apps/server/wrangler.preview.jsonc` | none: `ACCESS_MODE=public` for the two fixed hosts    |
 
-The archive buckets hold pre-Cloudflare data snapshots (they can contain sessions
-and verification capabilities). They are being emptied by a one-day expiry rule
-and then deleted (owner decision, 2026-12-20); no Worker binds them. Mail
-is sent by Cloudflare Email Service from `noreply@mytuums.com`. R2 API calls
+Preview also admits one Access service token, `mytuums-preview-agents`
+(`e4bb2371-4335-4b6c-9d12-ac137fe65ff3`, expires 2027-12-21), through the
+Service Auth policy, so tests and agents can reach preview without a browser
+login. Its client id and secret live only in the operator's untracked root
+`.env` as `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`; send them as the
+`CF-Access-Client-Id` and `CF-Access-Client-Secret` headers to
+`preview.mytuums.com` and to no other host. The Worker verifies the resulting
+Access JWT exactly as it does a person's. Revoke the token in Zero Trust if the
+file leaks. The same file holds a throwaway preview account
+(`PREVIEW_TEST_EMAIL`, `PREVIEW_TEST_USER`, `PREVIEW_TEST_PASSWORD`) for
+signed-in checks; it exists on preview only.
+
+The operator's `.env` is not copied between machines. Its values live in the
+Bitwarden Secrets Manager project `MyTuums` (`11a0b9b8-9cb2-438d-b8f9-b527012af7d5`,
+EU server), and each machine has its own machine account and access token, so a
+lost machine is revoked alone. Fetch or refresh the file from the repository
+root with the `bws` CLI:
+
+```bash
+BWS_ACCESS_TOKEN=$(cat ~/.config/bws/token) \
+  bws secret list 11a0b9b8-9cb2-438d-b8f9-b527012af7d5 --output env > .env && chmod 600 .env
+```
+
+To change a value, edit it in Bitwarden and fetch again on each machine. The
+project holds development and preview values only: the `mytuums.dev` OAuth
+pairs (Google, Discord, Twitch; their only redirects are `localhost`), the IGDB
+pair for `pnpm games:add`, and the preview token and account above. No
+production credential belongs in it.
+
+Mail is sent by Cloudflare Email Service from `noreply@mytuums.com`. R2 API calls
 outside Wrangler must send `cf-r2-jurisdiction: eu`; a location hint is not enough.
-The archive buckets and Access ids are recorded from the retired migration
+The Access ids are recorded from the retired migration
 records, not from code: re-verify them in the dashboard before relying on them.
 
 **History.** Preview and production ran on D1 until 2026-12-06. Both D1 databases (`mytuums-preview` and `mytuums-production`) were deleted on 2026-12-18 after their exports were verified. The production export was byte-identical to the 2026-12-06 export (44 tables, 67,794 rows). The exports themselves were deleted on 2026-12-20 (owner decision), so no D1 copy remains.
@@ -329,16 +354,16 @@ deletion"). Two rules keep that true:
 - **Anything else is removed within 90 days of its creation.** That covers a
   custom or manual PlanetScale backup, any backup marked protected (protection
   stops the expiry, so it needs its own calendar entry), and any export, dump
-  or snapshot outside the database: files on an operator's machine, the
-  `*-archive` R2 buckets and the like. Do not create one without a removal date.
+  or snapshot outside the database: files on an operator's machine, an
+  R2 bucket of snapshots and the like. Do not create one without a removal date.
   `pscale backup --help` lists the commands that remove a backup; an expired
   automatic backup needs no action.
 
 Removed on the owner's decision of 2026-12-20: the retired D1 exports in
-`~/mytuums-backups` on the operator's machine were deleted that day, and both
-archive R2 buckets were given a lifecycle rule (`purge-all`) that expires every
-object after one day, after which the empty buckets are deleted. No exception
-to the 90-day rule remains.
+`~/mytuums-backups` on the operator's machine were deleted that day, and the
+two archive R2 buckets of pre-Cloudflare snapshots (`mytuums-preview-archive`
+and `mytuums-production-archive`) were emptied and then deleted on 2026-12-21.
+No exception to the 90-day rule remains.
 
 ## Observability
 
