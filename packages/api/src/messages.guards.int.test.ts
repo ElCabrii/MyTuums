@@ -104,6 +104,17 @@ describe("send guards", () => {
       sendMessage(db, { senderId: "g-c", conversationId: "g-group", body: "outsider" }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
+
+  it("refuses a direct conversation named without its recipient, which would skip the block check", async () => {
+    const { conversationId } = await sendMessage(db, {
+      senderId: "g-a",
+      recipientId: "g-b",
+      body: "hi",
+    });
+    await expect(
+      sendMessage(db, { senderId: "g-b", conversationId, body: "around the block" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
 });
 
 describe("video messages", () => {

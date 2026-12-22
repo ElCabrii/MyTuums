@@ -1,9 +1,9 @@
-import { eq, sql, type SQLWrapper } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
-import { conversation, conversationParticipant, user } from "@my-tuums/db/schema";
+import { conversation, conversationParticipant, message, user } from "@my-tuums/db/schema";
 import { publishMessageEvent, type MessageNotifier } from "./message-events.js";
-import { bannedOf, blockedBetween, deactivatedOf } from "./visibility.js";
+import { bannedOf, blockedBetween, deactivated, deactivatedOf } from "./visibility.js";
 
 /**
  * The message surface's shared predicates, mirroring `../messages.ts` and
@@ -28,6 +28,14 @@ export function directClosed(me: string, other: string | SQLWrapper) {
     or exists (select 1 from "user" closed
       where closed.id = ${other} and ${deactivatedOf(closed)}))`;
 }
+
+/**
+ * Whether a message's sender waits for deletion. A scalar subquery on purpose:
+ * an `exists` lets Postgres scan every account once instead of seeking each sender.
+ */
+export const senderDeactivated = sql<boolean>`(
+  select ${deactivated} from ${user} where ${user.id} = ${message.senderId}
+)`.mapWith(Boolean);
 
 /** A joined member of a group conversation, independent of inbox hiding. */
 export function joinedGroup(conversationId: string | SQLWrapper, viewerId: string) {
@@ -99,8 +107,10 @@ export function groupMembersSelection() {
 }
 
 /**
- * Tell every joined participant's hub that a conversation moved. Best effort:
- * the mutation has committed and a failed audience read must not undo it.
+ * Tell the current members' hubs that a conversation moved, and for a
+ * "conversation" change the invited too: they see its name. Whoever left, was
+ * removed or declined hears nothing. Best effort: the mutation has committed
+ * and a failed audience read must not undo it.
  */
 export async function notifyConversation(
   context: { db: Pick<PgDatabase, "select">; messageNotifier: MessageNotifier | null },
@@ -111,7 +121,15 @@ export async function notifyConversation(
     const participants = await context.db
       .select({ userId: conversationParticipant.userId })
       .from(conversationParticipant)
-      .where(eq(conversationParticipant.conversationId, conversationId));
+      .where(
+        and(
+          eq(conversationParticipant.conversationId, conversationId),
+          inArray(
+            conversationParticipant.membership,
+            kind === "message" ? ["joined"] : ["joined", "invited"],
+          ),
+        ),
+      );
     await Promise.all(
       participants.map(({ userId }) =>
         publishMessageEvent(context.messageNotifier, userId, { kind, conversationId }),
