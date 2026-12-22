@@ -125,8 +125,8 @@ it("Following reaches the followed posts behind 1,200 newer stranger posts", asy
   expect(await buildCount(viewer.id, "following", q, undefined)).toBe(30);
 }, 180_000);
 
-// More posts than the candidate pool holds, and three times as many repost
-// events: a walk fenced on either could not return them all.
+// More posts than the candidate pool holds: a walk fenced on the pool could not
+// return them all.
 const WALKED_POSTS = FEED_RANK_POOL_LIMIT + 30;
 
 it(`the continuation walks ${WALKED_POSTS} posts with no repeats at page sizes 5 and 20`, async () => {
@@ -146,7 +146,12 @@ it(`the continuation walks ${WALKED_POSTS} posts with no repeats at page sizes 5
       reposts.push({
         postId: seeded.id,
         userId: reposter,
-        createdAt: new Date(NOW.getTime() - (index * 10 + offset) * 1000),
+        // Two posts share each newest repost time, so the post id decides between
+        // them. Older reposts run in the opposite order: ranking by one shows.
+        createdAt: new Date(
+          NOW.getTime() -
+            (Math.floor(index / 2) * 20 + offset * (WALKED_POSTS - index) * 100) * 1000,
+        ),
       });
     }
   });
