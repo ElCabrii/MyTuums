@@ -12,7 +12,11 @@ import {
 import { closeDb } from "./testing/runtime.js";
 import { createAppealTokenSigner } from "./appeal-token.js";
 import { removePostEffect, restorePostEffect } from "./moderation-actions.js";
-import { cleanupModerationEmails, deliverModerationEmails } from "./moderation-email.js";
+import {
+  cleanupModerationEmails,
+  deliverModerationEmails,
+  moderationEmailInsert,
+} from "./moderation-email.js";
 
 beforeEach(truncateAll);
 afterAll(closeDb);
@@ -122,6 +126,26 @@ it("retains recipient order while a temporary refusal backs off", async () => {
   } finally {
     diagnostics.mockRestore();
   }
+});
+
+it("sends a sanction notice ahead of a full pass of reporter notices to the same person", async () => {
+  const { author, args } = await removal();
+  const reporterNotices = Array.from({ length: 25 }, () => crypto.randomUUID());
+  for (const sourceId of reporterNotices) {
+    await moderationEmailInsert(anonContext.db, {
+      sourceId,
+      recipientIds: [author.id],
+      content: { kind: "case_resolved", outcome: "dismissed", note: null },
+      fallbackLocale: "en",
+    });
+  }
+  await removePostEffect(anonContext, args);
+
+  const { calls, context } = sender("works");
+  expect(await deliverModerationEmails(context)).toEqual({ sent: 25, retry: 0, failed: 0 });
+  expect(calls[0].text).toContain("/appeal?token=");
+  expect(await deliverModerationEmails(context)).toEqual({ sent: 1, retry: 0, failed: 0 });
+  expect(await anonContext.db.select().from(moderationEmail)).toEqual([]);
 });
 
 /** One queued notice, set to `attempts` already made and due now. */

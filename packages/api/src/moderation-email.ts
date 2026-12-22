@@ -27,9 +27,12 @@ const due = and(
   sql`${moderationEmail.expiresAt} > ${clock}`,
   sql`${moderationEmail.attempts} < ${MAX_ATTEMPTS}`,
   leaseExpired,
+  // One person's notices go out in order. A reporter's `case_resolved` has no place
+  // in that order: a sanction notice, with its appeal link, must not wait for it.
   sql`not exists (select 1 from moderation_email earlier
     where earlier.user_id = moderation_email.user_id
       and earlier.sequence < moderation_email.sequence
+      and earlier.content ->> 'kind' <> 'case_resolved'
       and earlier.failed_at is null and earlier.expires_at > ${clock})`,
 );
 
@@ -73,7 +76,14 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
       .select({ id: moderationEmail.id })
       .from(moderationEmail)
       .where(and(due, sourceId === undefined ? undefined : eq(moderationEmail.sourceId, sourceId)))
-      .orderBy(asc(moderationEmail.nextAttemptAt), asc(moderationEmail.sequence))
+      // Reporters' notices take what the others leave of the pass. They still get their
+      // turn: sanctions are normally sent at once and only retry here, with a growing
+      // delay, and a deletion reminder is queued once per account.
+      .orderBy(
+        sql`${moderationEmail.content} ->> 'kind' = 'case_resolved'`,
+        asc(moderationEmail.nextAttemptAt),
+        asc(moderationEmail.sequence),
+      )
       .limit(25);
     for (const candidate of candidates) {
       const leaseId = crypto.randomUUID();

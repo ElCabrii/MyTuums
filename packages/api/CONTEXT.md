@@ -214,7 +214,9 @@ error-code enum for it.
   in-app notice, appeal closure), so a failed guard leaves none of them. A durable
   email snapshot commits in the same batch; wrappers send after commit and the jobs
   Worker recovers pending notices. A case resolution has one notice per reporter, so
-  only the jobs Worker sends those: the moderator never waits for them. Appeal review composes the inverse statements
+  only the jobs Worker sends those: the moderator never waits for them. One person's
+  notices go out in order, except that a reporter's notice never holds back another
+  and is sent after all others. Appeal review composes the inverse statements
   into its own batch and only the winner sends mail.
 - **Forward sanctions supersede, manual inverses reverse.** Removal, suspension
   and ban stamp older open appeals in their control family `superseded` (suspension
@@ -407,6 +409,9 @@ error-code enum for it.
 - `src/message-events.ts` is the seam to the per-user `MessageHub` Durable Object:
   thin ID-only notices, best-effort, the database stays the source of truth. This package owns
   no Durable Object binding.
+- Message event audience: `message` goes to joined members; a group change's `conversation` to
+  joined and invited members; an accept, decline, hide or new invitation's `conversation` only
+  to that person; `read` only to the reader; `revoked` only to whoever left or was removed.
 
 ## Verification
 

@@ -72,7 +72,8 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   in hosted configurations and false locally; tests use a synthetic AI binding.
 - Minute maintenance cleans expired moderation notices and delivers at most 25
   due notices through native Email Service. Database leases fence acknowledgement and
-  preserve recipient ordering. Workflow results contain counts only; private
+  preserve recipient ordering; reporters' `case_resolved` notices go last and hold nothing
+  back. Workflow results contain counts only; private
   notice text and signed links are never step parameters or results.
 - Account deletion (docs/product.md) adds two minute duties. `queue-deletion-reminders`
   commits the once-only reminder email for accounts within three days of their
