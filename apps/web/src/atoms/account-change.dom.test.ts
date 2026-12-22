@@ -6,11 +6,9 @@ import { forgetViewerAtom, viewerIdAtom } from "@/atoms/session";
 import { queryClient } from "@/lib/query-client";
 import { store } from "@/lib/store";
 import { setTestSession, setTestSignedOut, signedInSession } from "@/test/auth-fixture";
-import { installInMemoryStorage } from "@/test/memory-storage";
 
 const STORAGE_KEY = "my-tuums.composer-draft";
 const reload = vi.fn();
-installInMemoryStorage();
 
 const signInAs = (id: string) => setTestSession(signedInSession({ id }));
 let unmount: () => void = () => {};
@@ -39,14 +37,18 @@ async function draftAfterReload(stored: string | null, viewerId: string): Promis
 
 beforeEach(() => {
   reload.mockReset();
-  vi.stubGlobal("window", { location: { origin: "http://test.local", reload } });
+  vi.stubGlobal("location", { ...window.location, reload });
   setTestSignedOut();
   unmount = store.sub(viewerIdAtom, () => {});
   store.set(forgetViewerAtom);
-  clearComposerDraft();
+  clearComposerDraft("a");
+  clearComposerDraft("b");
 });
 
-afterEach(() => unmount());
+afterEach(() => {
+  unmount();
+  vi.unstubAllGlobals();
+});
 
 describe("a different account in the same document", () => {
   it("reloads before the new account reaches the app, even after a signed-out gap", () => {
@@ -100,14 +102,25 @@ describe("the saved post draft", () => {
     expect(store.get(composerDraftAtom)).toBe("A's half a thought");
   });
 
-  it("is erased by an explicit sign-out, for its owner too", async () => {
+  it("survives the sign-out itself: only choosing to leave erases it (see useSignOut)", async () => {
     signInAs("a");
     store.set(composerDraftAtom, "A's half a thought");
     await signOut();
-
-    await vi.waitFor(() => expect(localStorage.getItem(STORAGE_KEY)).toBeNull());
     signInAs("a");
-    expect(store.get(composerDraftAtom)).toBe("");
+
+    expect(store.get(composerDraftAtom)).toBe("A's half a thought");
+  });
+
+  it("is never erased on another account's behalf", () => {
+    signInAs("a");
+    store.set(composerDraftAtom, "A's half a thought");
+
+    clearComposerDraft("b");
+    clearComposerDraft(undefined);
+    expect(store.get(composerDraftAtom)).toBe("A's half a thought");
+
+    clearComposerDraft("a");
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
   it("survives a reload for its owner and is hidden from anyone else", async () => {

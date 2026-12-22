@@ -63,7 +63,7 @@ function sweepFamily<Module>(
  * viewer's first response look superseded and be dropped.
  *
  * One thing stays: the saved post draft, which records its owner and is erased
- * only by an explicit sign-out ({@link clearSavedDraft}).
+ * only by a deliberate sign-out ({@link clearSavedDraft}).
  *
  * Callers must run this only when nothing is mounted against those families.
  * Two moments satisfy that: sign-out, and the sign-in gate right after it has
@@ -226,15 +226,16 @@ export function clearViewerState(queryClient: QueryClient): void {
 }
 
 /**
- * Erases the post draft kept in `localStorage`. Explicit sign-out only: someone
- * whose session merely expired finds their text again when they sign back in.
+ * Erases `ownerId`'s post draft from `localStorage`. For someone who chose to
+ * leave (`useSignOut`): an expired session, a password reset or "Sign in
+ * again" all lead straight back, and their text must still be there.
  */
-export function clearSavedDraft(): void {
+export function clearSavedDraft(ownerId: string | undefined): void {
   sweepFamily(
     "post draft",
     () => import("@/atoms/composer"),
     ({ clearComposerDraft }) => {
-      clearComposerDraft();
+      clearComposerDraft(ownerId);
     },
   );
 }

@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { useAtom, useAtomValue } from "jotai";
-import { useIsMutating } from "@tanstack/react-query";
 import { PendingVideos } from "@/components/pending-videos";
 import { ComposerForm } from "@/components/composer-form";
 import {
@@ -9,6 +8,8 @@ import {
   replyAttachmentsAtomFamily,
   replyDraftAtomFamily,
 } from "@/atoms/reply-composer";
+import { videoDraftAtomFamily } from "@/atoms/video-upload";
+import { draftIsBody, usePublishState } from "@/hooks/use-publish-state";
 import { viewerAtom } from "@/atoms/session";
 import { m } from "@/paraglide/messages.js";
 
@@ -28,7 +29,11 @@ export function ReplyComposer({
   const [content, setContent] = useAtom(replyDraftAtomFamily(parentId));
   const [attachments, setAttachments] = useAtom(replyAttachmentsAtomFamily(parentId));
   const createReply = useAtomValue(createReplyAtomFamily(parentId));
-  const isPending = useIsMutating({ mutationKey: createReplyKey(parentId) }) > 0;
+  const video = useAtomValue(videoDraftAtomFamily(`reply:${parentId}`));
+  const publish = usePublishState(createReplyKey(parentId), (body) =>
+    draftIsBody({ content, attachments, video }, body),
+  );
+  const error = createReply.error ?? publish.error;
 
   if (!user) return null;
 
@@ -46,10 +51,8 @@ export function ReplyComposer({
             attachments: selectedAttachments?.map(({ file }) => file) ?? [],
           });
         }}
-        isPending={isPending}
-        errorMessage={
-          createReply.isError ? createReply.error.message || m.reply_publish_error() : null
-        }
+        isPending={publish.isPending}
+        errorMessage={error && (error.message || m.reply_publish_error())}
         placeholder={m.reply_placeholder()}
         submitLabel={m.reply_action()}
         mentionScope={`reply:${parentId}`}

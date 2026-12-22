@@ -1,5 +1,4 @@
 import { useAtom, useAtomValue } from "jotai";
-import { useIsMutating } from "@tanstack/react-query";
 import { Globe, Lock } from "lucide-react";
 import { PendingVideos } from "@/components/pending-videos";
 import { ComposerForm } from "@/components/composer-form";
@@ -10,6 +9,8 @@ import {
   createPostAtom,
   createPostKey,
 } from "@/atoms/composer";
+import { videoDraftAtomFamily } from "@/atoms/video-upload";
+import { draftIsBody, usePublishState } from "@/hooks/use-publish-state";
 import { viewerAtom } from "@/atoms/session";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +33,12 @@ export function PostComposer() {
   const [content, setContent] = useAtom(composerDraftAtom);
   const [attachments, setAttachments] = useAtom(composerAttachmentsAtom);
   const createPost = useAtomValue(createPostAtom);
-  const isPending = useIsMutating({ mutationKey: createPostKey }) > 0;
+  const video = useAtomValue(videoDraftAtomFamily("post"));
+  const publish = usePublishState(createPostKey, (body) =>
+    draftIsBody({ content, attachments, video }, body),
+  );
+  const { isPending } = publish;
+  const error = createPost.error ?? publish.error;
   // In-memory, cleared on publish: null follows the account default, and
   // flipping it affects only the post it was flipped for.
   const [isPrivate, setIsPrivate] = useAtom(composerPrivacyAtom);
@@ -58,9 +64,7 @@ export function PostComposer() {
           });
         }}
         isPending={isPending}
-        errorMessage={
-          createPost.isError ? createPost.error.message || m.post_publish_error() : null
-        }
+        errorMessage={error && (error.message || m.post_publish_error())}
         placeholder={m.post_placeholder()}
         submitLabel={m.post_action()}
         mentionScope="post"

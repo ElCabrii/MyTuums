@@ -598,17 +598,16 @@ it("a refused send cannot restore a group snapshot after membership was revoked"
 
 describe("a message that fails after its chat was left", () => {
   /** Sends from a mounted composer, leaves, and hands back the way to fail it. */
-  async function sendThenLeave(): Promise<(error: Error) => void> {
+  async function sendThenLeave(body = "do not lose me"): Promise<(error: Error) => void> {
     let fail!: (error: Error) => void;
+    api.send.mockReset();
     api.send.mockReturnValue(
       new Promise((_resolve, reject) => {
         fail = reject;
       }),
     );
     const leave = singletonStore.sub(sendMessageAtom, () => {});
-    singletonStore
-      .get(sendMessageAtom)
-      .mutate({ recipientId: OTHER, body: "do not lose me", conversationId: "c-1" });
+    singletonStore.get(sendMessageAtom).mutate({ recipientId: OTHER, body, conversationId: "c-1" });
     await vi.waitFor(() => expect(api.send).toHaveBeenCalled());
     leave();
     return fail;
@@ -627,13 +626,27 @@ describe("a message that fails after its chat was left", () => {
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(m.messages_send_error());
   });
 
-  it("never overwrites newer text", async () => {
+  it("goes above newer text, keeping both", async () => {
     const fail = await sendThenLeave();
     setMessageDraft(OTHER, "something newer");
     fail(new Error("offline"));
 
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
-    expect(messageDraftFor(OTHER)).toBe("something newer");
+    expect(messageDraftFor(OTHER)).toBe("do not lose me\nsomething newer");
+  });
+
+  it.each([
+    ["first to fail first", [0, 1]],
+    ["last to fail first", [1, 0]],
+  ])("keeps two failures in the order they were sent: %s", async (_name, order) => {
+    const fails = [await sendThenLeave("first"), await sendThenLeave("second")];
+    setMessageDraft(OTHER, "typed since");
+    for (const [count, index] of order.entries()) {
+      fails[index]?.(new Error("offline"));
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(count + 1));
+    }
+
+    expect(messageDraftFor(OTHER)).toBe("first\nsecond\ntyped since");
   });
 
   it("stays silent once the sender has signed out", async () => {

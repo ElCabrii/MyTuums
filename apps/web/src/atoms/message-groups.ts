@@ -9,7 +9,7 @@ import {
 } from "@/api/generated/api";
 import { isMessageQueryKey, messageThreadKeyPrefix } from "@/lib/query-definitions";
 import { viewerIdAtom } from "@/atoms/session";
-import { revokeMessageAccess, setMessageDraft } from "@/atoms/messages";
+import { messageDraftKey, revokeMessageAccess, setMessageDraft } from "@/atoms/messages";
 import { clearVideoDraft } from "@/atoms/video-upload";
 
 /** One group command, with viewer-owned completion just like direct-message mutations. */
@@ -73,6 +73,7 @@ export const groupCommandAtom = atomWithMutation<
 
 export function clearGroupDraft(conversationId: string) {
   revokeMessageAccess();
-  setMessageDraft(`group:${conversationId}`, "");
-  clearVideoDraft(`message:group:${conversationId}`);
+  const key = messageDraftKey({ conversationId });
+  setMessageDraft(key, "");
+  clearVideoDraft(`message:${key}`);
 }

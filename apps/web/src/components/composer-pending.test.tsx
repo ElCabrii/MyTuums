@@ -22,14 +22,16 @@ installPostRest((url) =>
 );
 
 let publish!: () => void;
+let refuse!: () => void;
 
 beforeEach(() => {
   queryClient.clear();
   postRest.create.mockReset();
   postRest.create.mockImplementation(
     () =>
-      new Promise((resolve) => {
+      new Promise((resolve, reject) => {
         publish = () => resolve({ id: "new-post" });
+        refuse = () => reject(new Error("Publishing failed."));
       }),
   );
 });
@@ -68,6 +70,68 @@ it.each([
   await waitFor(() => expect(screen.getByRole("textbox")).toBeEnabled());
   expect(screen.getByRole("textbox")).toHaveValue("");
   expect(postRest.create).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["post", <PostComposer key="post" />, m.post_action()],
+  ["reply", <ReplyComposer key="reply" parentId="failed" replyingTo={null} />, m.reply_action()],
+])(
+  "a %s that failed while away says so on return, until it is dealt with",
+  async (_kind, ui, label) => {
+    const user = userEvent.setup();
+    await renderWithProviders(<Leavable>{ui}</Leavable>, { store, queryClient, signedInAs: true });
+    const leaveAndReturn = async (meanwhile?: () => void) => {
+      await user.click(screen.getByText("leave or return"));
+      if (meanwhile) act(meanwhile);
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+      await user.click(screen.getByText("leave or return"));
+    };
+    await user.type(screen.getByRole("textbox"), "Try me");
+    await user.click(screen.getByRole("button", { name: label }));
+    await waitFor(() => expect(postRest.create).toHaveBeenCalledOnce());
+    await leaveAndReturn(refuse);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Publishing failed.");
+    expect(screen.getByRole("textbox")).toHaveValue("Try me");
+
+    // The same composer, now holding something else, is not what failed.
+    await user.clear(screen.getByRole("textbox"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.type(screen.getByRole("textbox"), "Try me");
+
+    // A success is the latest word, even for the very same text typed again.
+    await user.click(screen.getByRole("button", { name: label }));
+    await waitFor(() => expect(postRest.create).toHaveBeenCalledTimes(2));
+    await leaveAndReturn(publish);
+    await user.type(screen.getByRole("textbox"), "Try me");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.clear(screen.getByRole("textbox"));
+  },
+);
+
+it("a quote that failed while its dialog was closed says so for that post only, once", async () => {
+  const user = userEvent.setup();
+  await renderWithProviders(<QuoteDialog />, { store, queryClient, signedInAs: true });
+  const open = async (id: string) => {
+    act(() => store.set(quoteDialogAtom, makePost({ id })));
+    await screen.findByRole("textbox");
+  };
+  await open("quoted-1");
+  await user.type(screen.getByRole("textbox"), "Quote");
+  await user.click(screen.getByRole("button", { name: m.quote_action() }));
+  await waitFor(() => expect(postRest.create).toHaveBeenCalledOnce());
+  await user.keyboard("{Escape}");
+  act(() => refuse());
+  await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+  await open("quoted-1");
+  expect(screen.getByRole("alert")).toHaveTextContent("Publishing failed.");
+  act(() => store.set(quoteDialogAtom, makePost({ id: "quoted-2" })));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await open("quoted-1");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  act(() => store.set(quoteDialogAtom, null));
 });
 
 it("a reply still publishing does not lock the reply box of another post", async () => {

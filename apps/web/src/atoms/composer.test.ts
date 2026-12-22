@@ -16,8 +16,8 @@ import {
 import { store as singletonStore } from "@/lib/store";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
 import { installPostRest, postRest } from "@/test/post-rest";
-import { sessionAtom } from "@/atoms/session";
-import { setTestSession, signedInSession } from "@/test/auth-fixture";
+import { forgetViewerAtom, sessionAtom } from "@/atoms/session";
+import { setTestSession, signedInSession, signedOutSession } from "@/test/auth-fixture";
 
 let unsubscribeSession: () => void = () => {};
 
@@ -64,6 +64,38 @@ describe("createPostAtom", () => {
     expect(singletonStore.get(composerPrivacyAtom)).toBeNull();
     expect(singletonStore.get(composerAttachmentsAtom)).toEqual([]);
 
+    unsub();
+  });
+
+  it("clears nothing of the next account's when it succeeds after the author left", async () => {
+    let resolveCreate!: (value: { id: string }) => void;
+    postRest.create.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+    const unsub = singletonStore.sub(createPostAtom, () => {});
+    const published = singletonStore
+      .get(createPostAtom)
+      .mutateAsync({ content: "from the author" });
+    await vi.waitFor(() => expect(postRest.create).toHaveBeenCalled());
+
+    setTestSession(signedOutSession());
+    singletonStore.set(forgetViewerAtom);
+    setTestSession(signedInSession({ id: "next" }));
+    const attachments = [{ id: "image", file: new File(["image"], "next.png") }];
+    singletonStore.set(composerDraftAtom, "from the next account");
+    singletonStore.set(composerAttachmentsAtom, attachments);
+    resolveCreate({ id: "post-1" });
+    await published;
+
+    expect(singletonStore.get(composerDraftAtom)).toBe("from the next account");
+    expect(singletonStore.get(composerAttachmentsAtom)).toEqual(attachments);
+
+    singletonStore.set(composerDraftAtom, "");
+    setTestSession(signedOutSession());
+    singletonStore.set(forgetViewerAtom);
     unsub();
   });
 

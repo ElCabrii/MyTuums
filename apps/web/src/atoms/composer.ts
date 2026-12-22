@@ -32,7 +32,7 @@ const storedComposerDraftAtom = atomWithStorage<unknown>(STORAGE_KEY, "", jsonSt
  * `useState` in `post-composer.tsx`, lost the moment the user navigated away.
  *
  * The draft is stored with its owner's id and reads as empty for anyone else.
- * It survives an expired session, for its owner; an explicit sign-out erases it
+ * It survives an expired session, for its owner; a deliberate sign-out erases it
  * (`clearSavedDraft` in `atoms/session-teardown.ts`). A value without an owner
  * (saved before 0.10.7, or edited by hand) could be anyone's, so it reads as
  * empty too.
@@ -47,14 +47,22 @@ export const composerDraftAtom = atom(
   },
   (get, set, text: string) => {
     const ownerId = get(viewerIdAtom);
-    set(storedComposerDraftAtom, ownerId && text ? { ownerId, text } : RESET);
+    if (ownerId && text) set(storedComposerDraftAtom, { ownerId, text });
+    else set(eraseDraftAtom, ownerId);
   },
 );
 
 const storedDraftSchema = z.object({ ownerId: z.string(), text: z.string() });
 
-export function clearComposerDraft(): void {
-  store.set(storedComposerDraftAtom, RESET);
+/** Erases the stored draft unless it is someone else's. */
+const eraseDraftAtom = atom(null, (get, set, ownerId: string | undefined) => {
+  const draft = storedDraftSchema.safeParse(get(storedComposerDraftAtom));
+  if (draft.success && draft.data.ownerId !== ownerId) return;
+  set(storedComposerDraftAtom, RESET);
+});
+
+export function clearComposerDraft(ownerId: string | undefined): void {
+  store.set(eraseDraftAtom, ownerId);
 }
 
 /** Selected post images stay in memory until the mutation succeeds or the user removes them. */
@@ -79,9 +87,9 @@ export function clearComposerPrivacy(): void {
 
 /**
  * Names the publish in the mutation cache. The composer reads "still
- * publishing" from there (`useIsMutating`) because a mutation atom forgets its
- * request when its component unmounts: leaving and returning re-enabled the
- * button, and a second press published the post twice.
+ * publishing" and "it failed" from there (`usePublishState`) because a mutation
+ * atom forgets its request when its component unmounts: leaving and returning
+ * re-enabled the button, and a second press published the post twice.
  */
 export const createPostKey = ["create-post"];
 
@@ -95,16 +103,26 @@ export const createPostKey = ["create-post"];
  * one store; a component in scope should reset through its provider-bound
  * `set` instead (see `resetAppealReasonEffect` in `atoms/moderation.ts`).
  */
-export const createPostAtom = atomWithMutation<unknown, CreatePostBody, Error>((get) => {
+export const createPostAtom = atomWithMutation<
+  unknown,
+  CreatePostBody,
+  Error,
+  { authorId: string | undefined }
+>((get) => {
   const queryClient = get(queryClientAtom);
   return {
     mutationKey: createPostKey,
     mutationFn: (body: CreatePostBody) => createPost(body),
-    onSuccess: async () => {
-      store.set(composerDraftAtom, "");
-      clearComposerAttachments();
-      clearVideoDraft("post");
-      store.set(composerPrivacyAtom, null);
+    onMutate: () => ({ authorId: get(viewerIdAtom) }),
+    onSuccess: async (_post, _body, { authorId }) => {
+      // The author may have left meanwhile: what is in the composer now is
+      // then the next account's.
+      clearComposerDraft(authorId);
+      if (get(viewerIdAtom) === authorId) {
+        clearComposerAttachments();
+        clearVideoDraft("post");
+        clearComposerPrivacy();
+      }
       // A new post belongs at the top of every feed it qualifies for, and
       // its position depends on server ordering — refetch rather than
       // guess where to splice it in.

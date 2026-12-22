@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { atom } from "jotai";
+import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import {
   atomWithInfiniteQuery,
@@ -141,31 +141,49 @@ interface Rollback {
  * another conversation. Swept at
  * sign-out with the rest of the viewer's state.
  */
-const messageDraftsAtom = atom<Readonly<Record<string, string>>>({});
+export const messageDraftAtomFamily = atomFamily<string, PrimitiveAtom<string>>(() => atom(""));
 
 export const messageDraftKey = (to: { recipientId?: string; conversationId?: string }): string =>
   to.recipientId ?? `group:${to.conversationId}`;
 
-/** One destination's draft. A mounted composer follows it, including a failed send's text returning. */
-export const messageDraftAtomFamily = atomFamily((key: string) =>
-  atom(
-    (get) => get(messageDraftsAtom)[key] ?? "",
-    (_get, set, body: string) => set(messageDraftsAtom, (drafts) => ({ ...drafts, [key]: body })),
-  ),
-);
+export const messageDraftFor = (key: string): string => store.get(messageDraftAtomFamily(key));
 
-export function messageDraftFor(key: string): string {
-  return store.get(messageDraftAtomFamily(key));
-}
-
-export function setMessageDraft(key: string, body: string): void {
+export const setMessageDraft = (key: string, body: string): void =>
   store.set(messageDraftAtomFamily(key), body);
+
+/** The failed messages at the top of each draft, in the order they were sent. */
+const returnedMessages = new Map<string, Array<{ order: number; body: string }>>();
+let sendCount = 0;
+
+/**
+ * Puts a failed message's text back above whatever the box holds now. Several
+ * can fail in any order, so the ones already returned are recognised at the
+ * top of the draft and this one takes its place among them.
+ */
+function returnToDraft(key: string, order: number, body: string): void {
+  if (!body) return;
+  let rest = messageDraftFor(key);
+  let returned = returnedMessages.get(key) ?? [];
+  const top = returned.map((message) => message.body).join("\n");
+  // Edited or sent since: it is the person's own text now.
+  if (rest !== top && !rest.startsWith(`${top}\n`)) returned = [];
+  else rest = rest.slice(top.length + 1);
+
+  returned = [...returned, { order, body }].sort((a, b) => a.order - b.order);
+  returnedMessages.set(key, returned);
+  setMessageDraft(
+    key,
+    [...returned.map((message) => message.body), rest].filter(Boolean).join("\n"),
+  );
 }
 
 /** Part of the sign-out sweep (`atoms/session-teardown.ts`). */
 export function clearMessageDrafts(): void {
-  store.set(messageDraftsAtom, {});
-  for (const key of messageDraftAtomFamily.getParams()) messageDraftAtomFamily.remove(key);
+  returnedMessages.clear();
+  for (const key of messageDraftAtomFamily.getParams()) {
+    setMessageDraft(key, "");
+    messageDraftAtomFamily.remove(key);
+  }
 }
 
 /**
@@ -283,7 +301,7 @@ export const sendMessageAtom = atomWithMutation<
   SentMessage,
   SendVariables,
   Error,
-  MessageMutationContext
+  MessageMutationContext & { order: number }
 >((get) => {
   const queryClient = get(queryClientAtom);
 
@@ -291,7 +309,8 @@ export const sendMessageAtom = atomWithMutation<
     mutationFn: (variables) => sendMessage(variables).then(hydrateSentMessage),
     onMutate: ({ conversationId, body, ...media }) => {
       const viewerId = get(viewerIdAtom);
-      if (!conversationId || !viewerId) return { viewerId };
+      const order = (sendCount += 1);
+      if (!conversationId || !viewerId) return { viewerId, order };
       const key = threadKeyOf(conversationId);
       void queryClient.cancelQueries({ queryKey: key });
       const optimisticId = `optimistic-${crypto.randomUUID()}`;
@@ -329,6 +348,7 @@ export const sendMessageAtom = atomWithMutation<
       );
       return {
         viewerId,
+        order,
         rollback: {
           generation: messageAccessGeneration,
           keys: [key],
@@ -354,9 +374,7 @@ export const sendMessageAtom = atomWithMutation<
       const viewerId = get(viewerIdAtom);
       rollbackIfCurrent(queryClient, viewerId, context);
       if (!context?.viewerId || viewerId !== context.viewerId) return;
-      // Text typed since then is newer than the message that failed.
-      const key = messageDraftKey(variables);
-      if (!messageDraftFor(key)) setMessageDraft(key, variables.body);
+      returnToDraft(messageDraftKey(variables), context.order, variables.body);
       toast.error(m.messages_send_error());
     },
     onSuccess: (message, _variables, context) => {
