@@ -126,7 +126,8 @@ Hosted deployments normally run from GitHub Actions after an eligible push.
 For an operator fallback, use a clean checkout of the target's admitted branch
 whose exact commit has successful `Fast checks` and `Postgres suites` for
 preview, or `Verify`, `E2E tests`, `Docker image builds` and `Postgres suites`
-for production. Provide the target's
+for production, or has them skipped with a [reuse proof](#reused-results) (which
+needs `GITHUB_TOKEN`). Provide the target's
 public Vite inputs (`VITE_GOOGLE_CLIENT_ID` and
 `VITE_SOCIAL_PROVIDERS=google,discord,twitch`) and run:
 
@@ -179,7 +180,8 @@ assume a name such as `mytuums_preview_app`. `pnpm db:grant` grants exactly
 what the app needs. No password is handled by the repository.
 
 GitHub Actions runs that same command after the target's required checks
-pass for the exact pushed commit. `main` targets production and
+pass for the exact pushed commit, or for a pull request with the same files
+([reused results](#reused-results)). `main` targets production and
 `release/**` targets preview. Deployments for each environment are serialized,
 and an in-progress push deployment is never cancelled halfway through. The
 repository Actions configuration requires a `CLOUDFLARE_API_TOKEN` secret with
@@ -391,7 +393,8 @@ plus web's Node tests. Its five-minute timeout includes setup; runner queue time
 and the subsequent preview deployment are outside that budget. A timeout fails
 the check rather than accepting an incomplete suite.
 The branch workflow also waits for `Native clients` before deploying preview;
-the job generates and tests native clients only when their inputs differ.
+the job generates and tests native clients only when their inputs differ and no
+reused pull request run already covered these files.
 Every PR, including one targeting `main`, runs `API compatibility` separately.
 
 There is one self-hosted runner that executes one job at a time, so the
@@ -410,9 +413,33 @@ resources and synthetic provider transports. Only the branch-gated deployment
 jobs receive the Cloudflare token after those checks pass; verification jobs do
 not receive deployment credentials.
 
+### Reused results
+
+A push to `main` or `release/**` first asks whether a pull request into that
+branch already passed with exactly the pushed files
+(`packages/db/scripts/reuse-proof.ts`, on a GitHub-hosted runner). If so, the
+suites are skipped and the push goes straight to deployment (on `release/**`,
+after `Native clients`, which succeeds without generating). All of these must
+hold, and any doubt, API errors included, runs every suite:
+
+- one merged pull request from this repository produced the commit;
+- the commit's tree equals the pull request head's tree, and that head contains
+  the branch as it was before the merge;
+- the base was not retargeted or force-pushed after any run on that head;
+- every `pull_request` run of `ci.yml` (production) or `ci-fast.yml` (preview) on
+  the head succeeded, with each suite's check successful and from GitHub Actions.
+
+So a release PR that is up to date with `main` deploys production without a
+second test run, and a pull request merged into a release branch while up to
+date deploys preview the same way. A pull request merged while behind its base,
+or a direct push, is tested again. After a failed deployment of a reused push,
+use **Re-run all jobs**: it asks for the proof again, whereas re-running only the
+failed job keeps the earlier skips.
+
 Before deployment, the command confirms `Fast checks` and `Postgres suites`
 for preview, or all the release checks for production, passed on the exact
-clean commit. If newer required checks for that commit are queued or
+clean commit. Where CI skipped one, it checks the reuse proof itself; a failed,
+cancelled or missing check is never replaced by it. If newer required checks for that commit are queued or
 running, it waits up to thirty minutes before any build, migration or deployment.
 Failed or cancelled checks still stop deployment. Eligible pushes to `main` deploy production;
 eligible pushes to `release/**` deploy preview. Other branches do not deploy.

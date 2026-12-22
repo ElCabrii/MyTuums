@@ -183,6 +183,10 @@ output with `timestamptz(3)`, and text IDs throughout.
   `resolveMaintenance` (`scripts/deploy.ts`, tested in `src/deploy.test.ts`),
   keeps a write freeze: no `--maintenance` flag means read the live mode, never
   default to `off`.
+- `scripts/reuse-proof.ts` answers CI's push runs: were these exact files already
+  tested on a pull request? The proof is `requireTestedTree` in
+  `scripts/preview-deploy-checks.ts`, which the deploy also runs for itself
+  ([operations](../../docs/operations.md#reused-results)).
 - `scripts/rehearse-recovery.ts` (`pnpm --filter @my-tuums/db db:rehearse:recovery`)
   rehearses a Postgres recovery between two fresh loopback `_test` databases:
   migrate a source, seed it, copy every table into a freshly migrated target,

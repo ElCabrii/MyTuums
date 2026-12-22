@@ -443,8 +443,7 @@ await test("a run made after a retarget still counts, and preview also needs the
     id,
     name,
   }));
-  const provePreview = () =>
-    requireTestedTree(commit, "release/1.0.0", "preview", reader(state));
+  const provePreview = () => requireTestedTree(commit, "release/1.0.0", "preview", reader(state));
   assert.equal(await provePreview(), 9);
   state.checks.pop();
   await assert.rejects(provePreview(), /Native clients/);

@@ -178,7 +178,8 @@ export async function requireTestedTree(
       pullsSchema,
     )
   ).filter(
-    (pull) => pull.merged_at !== null && pull.merge_commit_sha === commit && pull.base.ref === branch,
+    (pull) =>
+      pull.merged_at !== null && pull.merge_commit_sha === commit && pull.base.ref === branch,
   );
   const [pull] = merged;
   if (!pull || merged.length > 1)
@@ -224,8 +225,7 @@ export async function requireTestedTree(
   if (runs.some((run) => rebased.some(({ created_at }) => run.created_at <= created_at)))
     throw new Error("The pull request's base was changed or rewritten after a run on its head.");
   const checkRuns = await read(`commits/${head}/check-runs?per_page=100`);
-  for (const run of runs)
-    requirePreviewChecks(head, checkRuns, target, run.check_suite_id, names);
+  for (const run of runs) requirePreviewChecks(head, checkRuns, target, run.check_suite_id, names);
   return pull.number;
 }
 

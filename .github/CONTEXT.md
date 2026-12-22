@@ -9,7 +9,8 @@ runs on `release/**` pushes and PRs targeting non-`main` branches;
 runs on PRs targeting `main` and pushes to `main`. `workflows/api-compat.yml`
 checks API compatibility on every PR, including PRs targeting `main`. After the target's checks pass, a
 `release/**` push deploys preview and a `main` push deploys production, both
-through `packages/db/scripts/deploy-preview.ts`. Pull requests only verify. Which
+through `packages/db/scripts/deploy-preview.ts`. A push whose files a pull request
+already passed with skips the suites and deploys. Pull requests only verify. Which
 job covers which test level is in
 [TESTING_STRATEGY.md](../TESTING_STRATEGY.md#verification-levels); the deploy
 gates and the operator fallback are in
@@ -22,6 +23,7 @@ gates and the operator fallback are in
 | `workflows/ci.yml`         | full verification for main PRs/pushes and production deployment |
 | `workflows/ci-fast.yml`    | fast branch verification and preview deployment                 |
 | `workflows/api-compat.yml` | OpenAPI compatibility for every pull request                    |
+| `actions/`                 | shared setup, test Postgres start and Postgres suites           |
 | `workflows/opencode.yml`   | comment-triggered agent, separate from CI                       |
 | `../docs/operations.md`    | CI jobs, deploy gates and the operator fallback                 |
 
@@ -34,8 +36,12 @@ gates and the operator fallback are in
   [TESTING_STRATEGY.md](../TESTING_STRATEGY.md#verification-levels)).
 - Change browser setup in the `e2e` job and `../e2e/CONTEXT.md` together.
 - Update an action by resolving its full commit and retaining the version comment.
+- Change which pull request results a push may reuse in
+  `../packages/db/scripts/preview-deploy-checks.ts`; `../packages/db/scripts/reuse-proof.ts`
+  asks it for the workflows and the deploy asks it again. A suite added to either
+  workflow must be added to its list there.
 - Change deployment ordering and branch admission in
-  `../packages/db/scripts/deploy-preview.ts`; the workflow only selects the target
+  `../packages/db/scripts/deploy.ts`; the workflow only selects the target
   after the required checks pass. CI never passes `--maintenance`: the deploy
   reads the live mode and stops while writes are frozen
   ([operations](../docs/operations.md#write-maintenance-mode)).
@@ -43,7 +49,22 @@ gates and the operator fallback are in
 ## Invariants
 
 - Every action is pinned to a full commit SHA. Checkout uses
-  `persist-credentials: false`; CI needs only `contents: read` and `checks: read`.
+  `persist-credentials: false`. Jobs get `contents: read`; only `reuse` and the
+  deploys also read actions, checks and pull requests.
+- A push runs no suite when a pull request into that branch already passed with
+  the same files: the merge commit's tree equals the PR head's tree, the head
+  contained the branch it was merged into, the base was not retargeted or
+  rewritten after those runs, and every `pull_request` run of the expected
+  workflow on that head succeeded with each suite's check from GitHub Actions
+  successful (`Fast checks`, `Postgres suites` and `Native clients` for preview;
+  `Verify`, `E2E tests`, `Docker image builds` and `Postgres suites` for
+  production). Anything else, including an API error, runs everything. So a PR
+  merged while behind its base, or a direct push, is tested again.
+- Every job that `needs: reuse` keeps `!cancelled()` in its `if`. Pull requests
+  skip `reuse`, and a job skipped with it would pass as a required check. A
+  cancelled run reports those jobs as `cancelled`, which does not pass.
+- `Native clients` is never skipped: `main` requires it, and the release PR gets
+  it from the push run on its head. A reused run succeeds without generating.
 - `Verify` runs `pnpm verify:ci` (`pnpm verify` minus the Postgres suites, which
   the `Postgres suites` job owns), including Worker artifact and native
   Workflow checks. Builds precede lint/typecheck because Vite generates sources.
@@ -64,13 +85,14 @@ gates and the operator fallback are in
   adding or removing a label reruns the compatibility workflow. Its own tests
   exercise compatible, breaking, overridden and invalid specs. Labeling is an explicit exception,
   not a substitute for reviewing the impact on installed clients.
-- Branch filters select the two workflows. Do not replace these filters with
-  skipped jobs sharing the required check names: a newer skipped result on the
-  same commit would supersede a successful deployment check.
+- Branch filters select the two workflows. Do not merge them, or add to
+  `ci-fast.yml` a skippable job named `Verify`, `E2E tests` or
+  `Docker image builds`: a release push tests the release PR's head commit, and
+  a skip there would pass the required check without running it.
 - `E2E tests` builds the SPA before starting its disposable Worker/Postgres/R2 stack.
   It uses synthetic Access/mail/Stream providers and never loads bucket secrets.
 - All verification jobs use the self-hosted runner; Node jobs use Node 24 and the frozen pnpm
-  lockfile; the deploy jobs use GitHub-hosted `ubuntu-latest`. Browser system
+  lockfile; the reuse and deploy jobs use GitHub-hosted `ubuntu-latest`. Browser system
   libraries must already be installed on the self-hosted runner, and its Actions
   runner must be 2.327.1 or newer for the Node 24 action majors.
 - `Fast checks` has a five-minute timeout, including checkout and dependency
@@ -86,7 +108,11 @@ gates and the operator fallback are in
   `Postgres suites` queue behind each other. The deploy gate's thirty-minute
   wait still covers one newer branch run of that commit; a second queued run is
   outside it and fails the deployment instead of proceeding.
-  `TMPDIR` uses the runner-owned temporary directory, avoiding the host
+  `Fast checks` prints the runner's CPUs and memory. Jobs are safe to run side by
+  side except `E2E tests`, whose app ports are fixed in `../e2e`: test Postgres
+  takes a free host port under a per-run Compose project, and the image check
+  runs by image id.
+  `actions/setup` points `TMPDIR` at the runner-owned temporary directory, avoiding the host
   `/tmp` quota that previously caused SQLite write failures during badge tests.
   Turbo explicitly passes `TMPDIR` through its strict environment filter; setting
   it only on the workflow step does not reach nested Worker tests. Playwright reports survive test failure and expire after seven days.
@@ -106,7 +132,8 @@ gates and the operator fallback are in
   release branches therefore serialize writes to the one preview environment.
   The branch workflow waits for `Native clients` as well as `Fast checks` and
   `Postgres suites` before preview deployment; the manual deploy command still
-  checks the latter two on the exact commit.
+  checks the latter two on the exact commit, or their reuse proof when CI skipped
+  them. That command proves the reuse itself and trusts no job output.
   The deploy jobs use the repository's `CLOUDFLARE_API_TOKEN` secret and public
   `VITE_GOOGLE_CLIENT_ID` variable. Runtime Worker secrets stay in Cloudflare.
 

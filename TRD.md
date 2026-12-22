@@ -151,10 +151,13 @@ Playwright HTTP and browser journeys against isolated resources.
 - pnpm verify — standard CI verification, including Postgres.
 - pnpm verify:full — standard verification plus E2E.
 - Every PR checks OpenAPI compatibility; branch CI runs `bash scripts/generate-native-clients.sh` when its inputs differ.
+- A push reuses a pull request's results for identical files (Decisions, 2026-12-22; docs/operations.md).
 
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-22 — A push to `main` or `release/**` reuses a pull request's results when the pushed files are identical, and deploys without testing them again (owner approved) — one release with one pull request ran the same code four times, about 73 minutes on the one self-hosted runner. Proof, asked by the workflow and again by the deploy command: a merged pull request of this repository produced the commit; same Git tree as its head; the head contained the branch before the merge; the base was not retargeted or rewritten after a run; every `pull_request` run of the expected workflow on the head succeeded with every suite's GitHub Actions check successful. Anything else, including an unreadable answer, runs everything. `main`'s required check names are unchanged — rejected: keeping every run (the cost), trusting a job output in the deploy (the deploy must not depend on the workflow being right), comparing changed paths instead of the tree, reusing on pull requests (a skipped required check passes), one merged workflow (a release push would skip `Verify` on the release PR's head), reusable workflows (they rename the checks), Turborepo caching of test results (tests stay uncached).
 
 2026-12-21 — Upgrade Hono to 5.0.3 with a routine refresh of the other dependencies old enough for the 7-day rule (owner request, release 0.10.4) — 5.0.3 fixes two published advisories: `validator()` skipping the body when `Content-Type` holds more than one media type (GHSA-j3r2-rrfw-mq2r), and `TrieRouter` skipping middleware on some constrained parameters (GHSA-4g8q-x826-x59j) — rejected: `@better-auth/utils` 0.5.3, because Better Auth 1.7.30 pins 0.5.2 and a second copy would load beside it.
 
