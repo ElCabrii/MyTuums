@@ -28,6 +28,7 @@ describe("localizeAuthError", () => {
       "You must accept the Terms of Service and Privacy Policy to create an account.",
       m.validation_terms_required,
     ],
+    ["Too many requests. Please try again later.", m.api_error_too_fast],
     // The admin plugin's default `bannedUserMessage`, thrown verbatim on the
     // password/username/passkey paths — the stopgap for issue #74's "any
     // path that still falls through to the banner" (`signInAtom`/

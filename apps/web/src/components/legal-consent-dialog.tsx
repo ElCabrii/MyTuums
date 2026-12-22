@@ -13,6 +13,7 @@ import {
 } from "@/atoms/legal-consent";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { localizeAuthError } from "@/lib/auth-error-message";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -103,7 +104,7 @@ export function LegalConsentDialog() {
 
           {error && (
             <p role="alert" className="text-destructive text-xs">
-              {error}
+              {localizeAuthError(error)}
             </p>
           )}
 
