@@ -10,8 +10,9 @@ import { listPosts } from "./posts.js";
  * The ranked pipeline on a 3,000-post / 500-user / 6,000-repost world, with the
  * planner's own answer for every statement: the candidate arms, the history
  * reads, the page hydration and the chronological continuation. Times are
- * printed, not asserted; the asserted property is that every candidate arm and
- * the continuation keep their LIMIT, which holds at any scale.
+ * printed, not asserted; the asserted properties are that every candidate arm
+ * keeps its LIMIT and that a continuation page reads a page's worth of rows,
+ * not the tables.
  */
 
 const NOW = new Date();
@@ -47,7 +48,7 @@ beforeAll(async () => {
     from generate_series(1, 800) as g on conflict do nothing`);
   await pgDb.pool.query(`
     insert into post_repost (post_id, user_id, created_at)
-    select 'p-' || (1 + (g - 1) % 3000), 'u-' || (1 + ((g - 1) / 3000) % 500),
+    select 'p-' || (2 * (1 + (g - 1) % 1500)), 'u-' || (1 + (g - 1) / 1500),
       now() - ((g % 3000) || ' seconds')::interval
     from generate_series(1, 6000) as g on conflict do nothing`);
   await pgDb.pool.query(`
@@ -132,33 +133,63 @@ it("sources and hydrates the first ranked page", async () => {
   }
 });
 
-it("continues past the snapshot through both event arms", async () => {
-  const built = await buildRankSnapshot(pgDb.database, {
-    viewerId: "u-1",
-    scope: "global",
-    q: undefined,
-    gameSlug: undefined,
-    now: NOW,
-  });
-  const snapshot: LoadedRankSnapshot = {
-    id: built.id,
-    createdAt: built.createdAt,
-    scope: "global",
-    q: null,
-    gameSlug: null,
-    gameHashtagKey: built.gameHashtagKey,
-    items: built.items,
-    hasInterests: built.hasInterests,
-    expiresAt: built.expiresAt,
-  };
+interface PlanNode {
+  "Relation Name"?: string;
+  "Actual Rows": number;
+  "Actual Loops": number;
+  "Rows Removed by Filter"?: number;
+  Plans?: PlanNode[];
+}
 
-  captured.length = 0;
-  await rankContinuation(logged, { viewerId: "u-1", snapshot, after: undefined, limit: 50 });
-  const plans = await explainAll(captured);
-  expect(plans).toHaveLength(1);
-  for (const entry of plans) {
-    console.error(`[ranked continuation] ${entry.timeMs} ms :: ${entry.query.slice(0, 90)}`);
-    if (Number(entry.timeMs) > 100) console.error(entry.plan);
-    expect(entry.plan.split("\n")[0] ?? "").toContain("Limit");
-  }
-}, 120_000);
+/** Every `post` and `post_repost` row a plan looked at, kept or not. */
+function eventRowsRead(node: PlanNode): number {
+  const own = ["post", "post_repost"].includes(node["Relation Name"] ?? "")
+    ? (node["Actual Rows"] + (node["Rows Removed by Filter"] ?? 0)) * node["Actual Loops"]
+    : 0;
+  return (node.Plans ?? []).reduce((total, child) => total + eventRowsRead(child), own);
+}
+
+it.each(["global", "following", "discover"] as const)(
+  "%s continues past the snapshot without reading every post and repost",
+  async (scope) => {
+    const built = await buildRankSnapshot(pgDb.database, {
+      viewerId: "u-1",
+      scope,
+      q: undefined,
+      gameSlug: undefined,
+      now: NOW,
+    });
+    const snapshot: LoadedRankSnapshot = { ...built, scope, q: null, gameSlug: null };
+    const last = built.items.map((item) => item.eventAt).sort()[0];
+    expect(last).toBeDefined();
+
+    captured.length = 0;
+    const page = await rankContinuation(logged, {
+      viewerId: "u-1",
+      snapshot,
+      after: { eventAt: last, postId: "" },
+      limit: 10,
+    });
+    expect(page).toHaveLength(10);
+    expect(captured).toHaveLength(1);
+    // A world this small is cheap to read whole, so the planner may do that.
+    // With whole-table plans priced out, the plan shows whether the query can
+    // stop early at all: a sort or window over every event still reads them all.
+    const client = await pgDb.connect();
+    let result;
+    try {
+      await client.query(`set enable_seqscan = off; set enable_sort = off;
+        set enable_hashjoin = off; set enable_mergejoin = off`);
+      result = await client.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(
+        `explain (analyze, format json) ${captured[0].query}`,
+        captured[0].params,
+      );
+    } finally {
+      client.release(true);
+    }
+    const read = eventRowsRead(result.rows[0]["QUERY PLAN"][0].Plan);
+    console.error(`[ranked continuation] ${scope} read ${read} of 9,200 rows`);
+    expect(read).toBeLessThan(1_000);
+  },
+  120_000,
+);

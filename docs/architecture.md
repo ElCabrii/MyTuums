@@ -615,8 +615,8 @@ for paging.
    refused. After the frozen selection is exhausted, `rankContinuation`
    continues through the remaining eligible authored/repost events newest
    first, without an age or total-post limit. It excludes the snapshot's IDs
-   and events newer than its database creation time, and selects one latest
-   event per original before applying the `(event_at, post_id)` keyset.
+   and events newer than its database creation time, and shows each original
+   once, at its latest visible event, in `(event_at, post_id)` keyset order.
    The cursor retains the snapshot binding and adds this continuation key;
    existing offset-only cursors still work. The shared hydrator enforces the
    same live visibility, scope and exact game-token filters. Hidden or
@@ -624,10 +624,14 @@ for paging.
    another page exists. Only the initial recommendation pool is scored and
    persisted. The web observes the pagination control near the viewport and
    fetches another page only while the query is idle, retaining the manual
-   Load more button. Each continuation page recomputes every original's
-   latest event before the keyset applies, so its cost follows visible
-   history rather than page size (the repost and authored arms use their
-   indexes; the window over the merged events scans). A repost undone between
+   Load more button. The authored and repost arms each carry the cursor, the
+   order and the limit, and drop a row that a later visible repost replaces
+   (`not exists`), so each walks `post_created_idx` or `post_repost_created_idx`
+   newest first and stops once the page is full: the cost follows page size,
+   not history. A search or game filter in For you or Discover first looks for
+   up to 501 matching posts; 500 or fewer, and both arms keep to those posts
+   instead of folding every post's text twice. A filter with few matches
+   therefore still costs one scan of the posts. A repost undone between
    two page fetches can move a post already served below the cursor, and the
    server cannot see the withdrawn repost; the web list therefore drops a
    post id already shown on an earlier page of a ranked feed, keeping the

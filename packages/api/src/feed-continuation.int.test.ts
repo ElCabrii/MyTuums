@@ -1,7 +1,9 @@
 import { api } from "./testing/api.js";
-import { follow, game, post, postRepost, userBlock } from "@my-tuums/db/schema";
+import { follow, game, post, postRepost, user, userBlock } from "@my-tuums/db/schema";
 import { beforeEach, expect, it } from "vitest";
 import { FEED_RANK_POOL_LIMIT } from "./constants.js";
+import { rankContinuation, type LoadedRankSnapshot, type RankScope } from "./feed-rank.js";
+import { detSeq } from "./testing/det.js";
 import { db } from "./testing/runtime.js";
 import {
   contextFor,
@@ -224,4 +226,161 @@ it("pages through tied repost and post times without repeating or reordering, at
   for (const id of skipped) expect(fifty).not.toContain(id);
   expect(single).toEqual(fifty);
   expect(seven).toEqual(fifty);
+});
+
+it("serves every event a plain in-memory reading of the rules serves, in order, at any page size", async () => {
+  // A fixed pseudo-random world, so a failure repeats.
+  let seed = 7;
+  const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+  const pick = <T>(values: readonly T[]): T => values[Math.floor(random() * values.length)];
+  const nextId = detSeq("continuation");
+  const base = Date.parse("2020-03-01");
+  // 40 shared instants: ties everywhere. The snapshot sits before the last four.
+  const instant = () => new Date(base + Math.floor(random() * 40) * 60_000);
+  const cutoff = new Date(base + 35 * 60_000);
+
+  const viewer = "reader";
+  const people = [
+    { id: viewer, followed: false, hidden: false },
+    { id: "followed", followed: true, hidden: false },
+    { id: "followed-too", followed: true, hidden: false },
+    { id: "stranger", followed: false, hidden: false },
+    { id: "ban-expired", followed: false, hidden: false, banned: true, banExpires: new Date(0) },
+    { id: "private-followed", followed: true, hidden: false, isPrivate: true },
+    { id: "private-stranger", followed: false, hidden: true, isPrivate: true },
+    { id: "banned", followed: true, hidden: true, banned: true },
+    { id: "deactivated", followed: true, hidden: true, deletionRequestedAt: new Date() },
+    { id: "blocked", followed: true, hidden: true },
+    { id: "blocker", followed: false, hidden: true },
+  ];
+  await db.insert(user).values(
+    people.map((person) => ({
+      ...person,
+      name: person.id,
+      email: `${person.id}@example.test`,
+    })),
+  );
+  await db
+    .insert(follow)
+    .values(
+      people
+        .filter((person) => person.followed)
+        .map((person) => ({ followerId: viewer, followingId: person.id })),
+    );
+  await db.insert(userBlock).values([
+    { blockerId: viewer, blockedId: "blocked" },
+    { blockerId: "blocker", blockedId: viewer },
+  ]);
+
+  const now = new Date();
+  const posts = Array.from({ length: 1_800 }, () => {
+    const fate = random();
+    return {
+      id: nextId(),
+      authorId: pick(people).id,
+      content: `${random() < 0.7 ? "common" : "other"} ${random() < 0.05 ? "scarce" : ""} ${random() < 0.05 ? "#doom" : ""}`,
+      createdAt: instant(),
+      isPrivate: random() < 0.1,
+      deletedAt: fate < 0.05 ? now : null,
+      removedAt: fate > 0.95 ? now : null,
+    };
+  });
+  await db.insert(post).values(posts);
+  await db.insert(post).values({
+    id: nextId(),
+    authorId: "followed",
+    content: "common reply",
+    parentId: posts[0].id,
+    createdAt: new Date(base),
+  });
+  const reposts = [
+    ...new Map(
+      Array.from({ length: 2_500 }, () => {
+        // The first posts collect several reposts each, some older than the post.
+        const target = posts[Math.floor(random() ** 2 * posts.length)];
+        const row = { postId: target.id, userId: pick(people).id, createdAt: instant() };
+        return [`${row.postId}:${row.userId}`, row] as const;
+      }),
+    ).values(),
+  ];
+  await db.insert(postRepost).values(reposts);
+
+  const personOf = new Map(people.map((person) => [person.id, person]));
+  const inFollowing = (id: string) => id === viewer || personOf.get(id)?.followed === true;
+  const visible = (id: string) => personOf.get(id)?.hidden === false;
+  const ranked = posts.slice(0, 40).map((row) => row.id);
+
+  function expectedEvents(scope: RankScope, word: string) {
+    const events = [];
+    for (const row of posts) {
+      if (row.deletedAt || row.removedAt || ranked.includes(row.id)) continue;
+      if (!row.content.includes(word) || !visible(row.authorId)) continue;
+      if (row.isPrivate && !inFollowing(row.authorId)) continue;
+      if (scope === "discover" && row.authorId === viewer) continue;
+      const candidates = reposts
+        .filter((repost) => repost.postId === row.id && visible(repost.userId))
+        .filter((repost) => scope !== "following" || inFollowing(repost.userId))
+        .map((repost) => ({ at: repost.createdAt, reposterId: repost.userId }));
+      const own = { at: row.createdAt, reposterId: "" };
+      if (scope !== "following" || inFollowing(row.authorId)) candidates.push(own);
+      const [latest] = candidates
+        .filter((event) => event.at <= cutoff)
+        // The latest event wins; at one instant a repost wins, then the higher id.
+        .sort((a, b) => b.at.getTime() - a.at.getTime() || (a.reposterId < b.reposterId ? 1 : -1));
+      if (!latest) continue;
+      events.push({
+        postId: row.id,
+        reposterId: latest.reposterId || null,
+        eventAt: latest.at.toISOString(),
+      });
+    }
+    return events.sort((a, b) =>
+      a.eventAt === b.eventAt ? (a.postId < b.postId ? 1 : -1) : a.eventAt < b.eventAt ? 1 : -1,
+    );
+  }
+
+  const searches = [
+    { q: null, gameHashtagKey: null, word: "" },
+    { q: "common", gameHashtagKey: null, word: "common" },
+    { q: "scarce", gameHashtagKey: null, word: "scarce" },
+    { q: "absent", gameHashtagKey: null, word: "absent" },
+    { q: null, gameHashtagKey: "doom", word: "#doom" },
+  ];
+  for (const scope of ["global", "following", "discover"] as const) {
+    for (const { q, gameHashtagKey, word } of searches) {
+      const expected = expectedEvents(scope, word);
+      const label = `${scope} ${word}`;
+      // A word past the rare-match limit and one far under it take different paths.
+      if (scope === "global" && word === "common") expect(expected.length).toBeGreaterThan(500);
+      if (word === "scarce" || word === "#doom") {
+        expect(expected.length, label).toBeGreaterThan(5);
+        expect(expected.length, label).toBeLessThan(100);
+      }
+      const snapshot: LoadedRankSnapshot = {
+        id: "snapshot",
+        createdAt: cutoff,
+        scope,
+        q,
+        gameSlug: gameHashtagKey,
+        gameHashtagKey,
+        items: ranked.map((postId) => ({ postId, reposterId: null, eventAt: "" })),
+        hasInterests: false,
+        expiresAt: now,
+      };
+      for (const limit of [7, 50]) {
+        const served: Awaited<ReturnType<typeof rankContinuation>> = [];
+        for (;;) {
+          const page = await rankContinuation(db, {
+            viewerId: viewer,
+            snapshot,
+            after: served.at(-1),
+            limit,
+          });
+          served.push(...page);
+          if (page.length < limit) break;
+        }
+        expect(served, `${label} by ${limit}`).toEqual(expected);
+      }
+    }
+  }
 });
