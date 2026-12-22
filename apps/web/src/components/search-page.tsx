@@ -8,7 +8,7 @@ import { FeedSkeleton } from "@/components/post-feed";
 import { PaginatedState, type PaginatedStateQuery } from "@/components/paginated-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserRow, UserListSkeleton } from "@/components/user-list";
-import { mergedGameMentions } from "@/lib/game-mentions";
+import { gameMentionsByPost } from "@/lib/game-mentions";
 import { gameListAtom } from "@/atoms/games";
 import { searchPostsAtom, searchUsersAtom } from "@/atoms/search";
 import { m } from "@/paraglide/messages.js";
@@ -63,7 +63,7 @@ function SearchResultsBody({ q }: { q: string }) {
   const usersFeed = useAtomValue(searchUsersAtom(q));
   const gamesFeed = useAtomValue(gameListAtom({ sort: "popularity", q }));
   const postsFeed = useAtomValue(searchPostsAtom(q));
-  const gameMentions = mergedGameMentions(postsFeed.data?.pages ?? []);
+  const gameMentions = gameMentionsByPost(postsFeed.data?.pages);
 
   return (
     <div className="mx-auto max-w-2xl space-y-8 px-4 py-8">
@@ -107,7 +107,9 @@ function SearchResultsBody({ q }: { q: string }) {
         emptyMessage={m.search_no_posts({ query: q })}
         listClassName="space-y-4"
         loadingFallback={<FeedSkeleton />}
-        renderItem={(post) => <PostCard key={post.id} post={post} gameMentions={gameMentions} />}
+        renderItem={(post) => (
+          <PostCard key={post.id} post={post} gameMentions={gameMentions.get(post)} />
+        )}
       />
     </div>
   );

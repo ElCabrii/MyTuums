@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RestApiError } from "@/api/rest-client";
 import { THREAD_ANCESTOR_MAX } from "@my-tuums/api/constants";
@@ -58,6 +58,25 @@ describe("ThreadPage query states", () => {
       expect(screen.queryByRole("button", { name: m.common_try_again() })).not.toBeInTheDocument();
     },
   );
+
+  it("keeps the loaded thread and its reply box when a background refresh fails", async () => {
+    const post = makePost({ id: "kept-post", content: "Still here", replyCount: 0 });
+    postRest.thread.mockRejectedValue(new Error("network unavailable"));
+    postRest.replies.mockResolvedValue({ items: [], nextCursor: null, gameMentions: {} });
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).thread.data("kept-post", makeThread({ post }));
+    await renderWithProviders(<ThreadPage />, {
+      queryClient,
+      initialPath: "/post/kept-post",
+      signedInAs: true,
+    });
+
+    await act(() => queryClient.invalidateQueries());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("network unavailable");
+    expect(screen.getByText("Still here")).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+  });
 
   it("retries a transient error and renders the recovered thread", async () => {
     const post = makePost({ id: "network-post", content: "Recovered thread", replyCount: 0 });
@@ -299,5 +318,55 @@ describe("ThreadPage successful rendering", () => {
     expect(
       screen.queryByRole("button", { name: m.thread_show_more_replies() }),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps the loaded continuation when its next page fails, and retries that page", async () => {
+    const focused = makePost({ id: "branch-focused", replyCount: 1 });
+    const directReply = makePost({ id: "branch-direct", parentId: focused.id });
+    const page = (content: string, nextCursor: string | null) => ({
+      items: [makePost({ content })],
+      nextCursor,
+      gameMentions: {},
+      ranking: null,
+    });
+    postRest.continuation
+      .mockResolvedValueOnce(page("First extra", "page-two"))
+      .mockRejectedValueOnce(
+        // Not retried on its own, unlike a 5xx.
+        new RestApiError(429, { code: "TOO_MANY_REQUESTS", message: "Slow down." }),
+      )
+      .mockResolvedValueOnce(page("Second extra", null));
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).thread.data(focused.id, makeThread({ post: focused }));
+    queryFixtures(queryClient).postList.data(
+      [
+        {
+          items: [directReply],
+          nextCursor: null,
+          gameMentions: {},
+          ranking: null,
+          continuations: [{ rootPostId: directReply.id, items: [], nextCursor: "page-one" }],
+        },
+      ],
+      { feed: "global", parentId: focused.id },
+    );
+    await renderWithProviders(<ThreadPage />, {
+      queryClient,
+      initialPath: `/post/${focused.id}`,
+      signedInAs: true,
+    });
+    const user = userEvent.setup();
+    const showMore = () => screen.getByRole("button", { name: m.thread_show_more_replies() });
+    await user.click(showMore());
+    await screen.findByText("First extra");
+    await user.click(showMore());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Slow down.");
+    expect(screen.getByText("First extra")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: m.common_try_again() }));
+    expect(await screen.findByText("Second extra")).toBeInTheDocument();
+    expect(screen.getByText("First extra")).toBeInTheDocument();
+    expect(postRest.continuation.mock.lastCall?.[0].query["cursor"]).toBe("page-two");
   });
 });

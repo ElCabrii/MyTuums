@@ -23,8 +23,8 @@ import { m } from "@/paraglide/messages.js";
  * directly: the contract is the hook's, and the section's own test pins only
  * its composition — restating it per surface would prove nothing new.
  */
-function SignOutButton() {
-  const signOut = useSignOut();
+function SignOutButton({ keepDraft }: { keepDraft?: boolean }) {
+  const signOut = useSignOut({ keepDraft });
   return (
     <button type="button" onClick={() => void signOut()}>
       {m.auth_sign_out()}
@@ -62,6 +62,31 @@ describe("useSignOut", () => {
       setTestSignedOut();
     });
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+  });
+
+  it.each([
+    ["erases the saved post draft", undefined, null],
+    ["keeps it for someone on their way back in (password reset)", true, "Alex's"],
+  ])("%s", async (_name, keepDraft, expected) => {
+    localStorage.setItem(
+      "my-tuums.composer-draft",
+      JSON.stringify({ ownerId: "test-viewer", text: "Alex's" }),
+    );
+    const { router } = await renderWithProviders(<SignOutButton keepDraft={keepDraft} />, {
+      initialPath: "/settings/account",
+      signedInAs: true,
+    });
+    await userEvent.setup().click(screen.getByRole("button", { name: m.auth_sign_out() }));
+    act(() => setTestSignedOut());
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    // The erase loads the composer module on demand; so does this read of it.
+    await import("@/atoms/composer");
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+    const saved = localStorage.getItem("my-tuums.composer-draft");
+    if (expected === null) expect(saved).toBeNull();
+    else expect(saved).toContain(expected);
+    localStorage.clear();
   });
 
   // Pinned here since the profile page dropped its own sign-out button

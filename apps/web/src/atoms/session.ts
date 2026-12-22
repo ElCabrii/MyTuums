@@ -19,7 +19,37 @@ import { isReturningVisitor, stampReturningVisitor } from "@/lib/returning-visit
  * unsubscribe is what stops every mount from leaking another listener onto
  * the shared nanostore, the same reason `theme.ts`'s `systemThemeAtom` does.
  */
-export const sessionAtom = atom(sessionStore.get());
+const sessionValueAtom = atom(sessionStore.get());
+
+/** Whose caches and drafts this document may still hold; outlives the session itself. */
+const lastViewerIdAtom = atom<string | undefined>(undefined);
+
+/**
+ * Every session value enters the app here, so this is where a different
+ * account is stopped: caches, atom families and drafts carry no viewer in
+ * their keys, and clearing them under a mounted page is unsafe (see
+ * `atoms/session-teardown.ts`). The document reloads instead, and the new
+ * session is not published, so nothing renders it over the previous viewer's
+ * state. A fresh document has no last viewer, so this cannot loop.
+ */
+export const sessionAtom = atom(
+  (get) => get(sessionValueAtom),
+  (get, set, value: ReturnType<typeof sessionStore.get>) => {
+    const viewerId = value.data?.user.id;
+    const lastViewerId = get(lastViewerIdAtom);
+    if (viewerId && lastViewerId && viewerId !== lastViewerId) {
+      window.location.reload();
+      return;
+    }
+    if (viewerId) set(lastViewerIdAtom, viewerId);
+    set(sessionValueAtom, value);
+  },
+);
+
+/** After an explicit sign-out has discarded the viewer's state, the next account needs no reload. */
+export const forgetViewerAtom = atom(null, (get, set) => {
+  set(lastViewerIdAtom, get(viewerIdAtom));
+});
 
 sessionAtom.onMount = (set) =>
   sessionStore.subscribe((value) => {

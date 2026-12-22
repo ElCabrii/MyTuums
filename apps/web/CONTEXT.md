@@ -170,12 +170,35 @@ app's build from the same origin.
   (expiry, revocation, another tab), after redirecting to `/login`.
   Notifications, the moderation queue and the audit log use single query
   atoms: their data is cleared by the QueryClient, with no family to sweep.
+- **A different account reloads the document.** Public pages have no gate, so
+  one account's session can give way to another's with the first one's caches
+  still on screen. `sessionAtom` remembers the last viewer and, when another id
+  arrives, reloads instead of publishing it. The same viewer returning, and any
+  sign-in after an explicit sign-out (`forgetViewerAtom`), do not reload. Tests
+  that switch viewers in one store call `forgetViewerAtom` between them.
+- **The saved post draft has an owner.** `composerDraftAtom` stores the
+  author's id beside the text in `localStorage` and reads as empty for anyone
+  else, and nobody erases another person's. Only choosing to leave erases it
+  (`useSignOut`); an expired session, a password reset and "Sign in again" keep
+  it, because that person is coming back.
 - **Message mutation callbacks belong to their initiating viewer.** QueryClient
   teardown cannot cancel an already-issued mutation. Each delete, request,
   read and hide mutation records its viewer in the invocation context; late
   rollback and success callbacks must not restore private snapshots or patch
   another viewer's inbox after logout (issue #408). Sends apply the same
-  viewer check before reconciling plaintext.
+  viewer check before reconciling plaintext, and a failed send puts its text
+  back above whatever that chat's draft holds and shows the error from the
+  mutation itself, so leaving the chat does not lose the message.
+- **A publish is locked by the mutation cache, not by its component.** The post,
+  reply and quote composers read `usePublishState` on their mutation's key. A
+  mutation atom resets when it unmounts, so its own `isPending` would unlock the
+  button for someone who left and came back, and publish twice. The same hook
+  shows them a publish that failed meanwhile, while the composer still holds it.
+- **A failed refresh keeps what was loaded.** `lostToError`
+  (`src/lib/load-error.ts`) decides: only nothing loaded, or a 401, 403 or 404,
+  replaces the content. Otherwise the content stays with `LoadErrorAlert`
+  beside it. The alert takes the query: its retry repeats the request that
+  failed, and a retry that succeeds moves keyboard focus to the new content.
 - **Like and follow serialise per entity.** One `scope` id per entity,
   per-entity intent atoms drop superseded responses, and rollback rides on
   mutation-level `onError` — per-call callbacks never fire for write-only
@@ -386,6 +409,9 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   the Load more control is observed within 400px of the viewport and fetches
   only while the query is idle, including background refetches. The button
   remains available for keyboard/manual use and without IntersectionObserver.
+  A next page that failed stops this until its Try again is pressed.
+  `PostCard` is memoised, so a like re-renders one card: keep its props
+  referentially stable (`gameMentionsByPost` hands each post its page's map).
   Other paginated surfaces retain manual loading. The server cursor continues
   past the recommendation selection into older eligible posts; the client
   keeps the same snapshot pinning and expiry recovery throughout.

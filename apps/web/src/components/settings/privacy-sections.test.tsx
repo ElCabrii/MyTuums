@@ -160,6 +160,21 @@ describe("BlockedUsersSection", () => {
     expect(await screen.findByText(m.settings_blocked_empty())).toBeInTheDocument();
   });
 
+  it("keeps the loaded list beside the error when a refresh fails", async () => {
+    const queryClient = createTestQueryClient();
+    const key = blockedUsersQueryOptions().queryKey;
+    queryClient.setQueryData(key, { items: [makeBlockedUser({ id: "kept", name: "Kept" })] });
+    await renderWithProviders(<BlockedUsersSection />, {
+      queryClient,
+      store: readyStore(),
+      signedInAs: true,
+    });
+    await queryFixtures(queryClient).query.error(key, new Error("temporary failure"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.settings_blocked_error());
+    expect(screen.getByText("Kept")).toBeInTheDocument();
+  });
+
   it("renders linked and handle-less rows, unblocks the exact target, and locks every row", async () => {
     let release!: () => void;
     moderationApi.unblockUser.mockImplementationOnce(

@@ -12,6 +12,7 @@ import {
 import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { DiscoverPage } from "@/components/discover-page";
+import { gameListQueryOptions } from "@/lib/query-definitions";
 import { m } from "@/paraglide/messages.js";
 
 // The four-state skeleton is PaginatedState's, owned by
@@ -108,6 +109,31 @@ describe("DiscoverPage", () => {
     ).toBeVisible();
     await user.keyboard("{Escape}");
     expect(filters).toHaveFocus();
+  });
+
+  it("keeps the game matches beside the error when their refresh fails", async () => {
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).postList.data(
+      [makePostListPage({ ranking: makeRanking({ suggestions: [] }) })],
+      { feed: "discover", ranked: true },
+    );
+    const params = { sort: "popularity", q: "" } as const;
+    queryFixtures(queryClient).game.list(params, [
+      { items: [makeGameCard({ name: "Hades" })], nextCursor: null },
+    ]);
+    await renderWithProviders(<DiscoverPage />, {
+      queryClient,
+      signedInAs: true,
+      initialPath: "/discover",
+    });
+    await userEvent.setup().click(screen.getByRole("button", { name: m.discover_filters() }));
+    await queryFixtures(queryClient).query.error(
+      gameListQueryOptions(params).queryKey,
+      new Error("temporary failure"),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.search_load_error());
+    expect(screen.getByRole("button", { name: "Hades" })).toBeInTheDocument();
   });
 
   it("renders the filtered empty state and a clear-filters control when the URL carries filters", async () => {

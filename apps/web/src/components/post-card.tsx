@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { memo, type MouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Bookmark, Heart, MessageCircle, MoreHorizontal, Repeat2, Share } from "lucide-react";
@@ -172,8 +172,12 @@ function ActionName({ children }: { children: string }) {
  * One post rendered as a card — author link, timestamp, content, and the
  * like/reply actions — in the `feed`, `ancestor` or `focused` variants (see
  * `PostCardVariant`).
+ *
+ * Memoised: a like rebuilds the feed's pages, and without this every loaded
+ * card re-rendered for it (about 170 ms at 220 posts). Pass props that keep
+ * their identity between renders.
  */
-export function PostCard({
+export const PostCard = memo(function PostCard({
   post,
   variant = "feed",
   showParentContext = true,
@@ -743,4 +747,4 @@ export function PostCard({
       </div>
     </div>
   );
-}
+});
