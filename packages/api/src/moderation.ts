@@ -189,11 +189,9 @@ export async function reportContent(
             resolvedOutcome: null,
             resolutionNote: null,
             // Content its author deleted may be erased since: never replace the
-            // copy with less. A message cannot change, so its first copy is whole
-            // (version 1 copies had no attachments).
+            // copy with less. A message cannot change, so its first copy stays.
             snapshotText: sql`coalesce(nullif(excluded.snapshot_text, ''), ${report.snapshotText})`,
-            snapshotJson: sql`case when ${report.snapshotJson} ->> 'version' = '2'
-              then ${report.snapshotJson} else excluded.snapshot_json end`,
+            snapshotJson: sql`coalesce(${report.snapshotJson}, excluded.snapshot_json)`,
             createdAt: now,
           },
         });

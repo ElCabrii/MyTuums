@@ -14,6 +14,7 @@ export {
   deleteAbandonedGroups,
   deleteExpiredSessions,
   eraseDeletedContent,
+  isContentErasureOn,
 } from "./content-retention.js";
 export { createR2Storage } from "./r2-storage.js";
 export { cleanupMediaIntents, readMediaReferences } from "./media-intents.js";

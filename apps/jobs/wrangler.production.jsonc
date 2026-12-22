@@ -44,6 +44,7 @@
     "STREAM_NAMESPACE": "mytuums-production",
     "CLOUDFLARE_ACCOUNT_ID": "734f3b84571b1967e6940140a0b7d75f",
     "MAINTENANCE_MODE": "off",
+    "CONTENT_ERASURE": "on",
   },
   "secrets": {
     "required": ["STREAM_API_TOKEN", "IGDB_CLIENT_ID", "IGDB_CLIENT_SECRET", "APPEAL_TOKEN_SECRET"],

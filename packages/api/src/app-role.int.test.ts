@@ -137,13 +137,13 @@ describe("the app login can do the API's work", () => {
     expect(fold.rows[0]?.folded).toBe("ecole");
     await appDb.execute(sql`delete from post where id = ${id}`);
   });
-});
 
-describe("the app login cannot change the database", () => {
   it("runs the erasures, which lock the report table", async () => {
     expect(await eraseDeletedContent(appDb)).toEqual({ erased: 0, hasMore: false });
   });
+});
 
+describe("the app login cannot change the database", () => {
   it("cannot create, alter or drop a table", async () => {
     expect(await refusal("create table app_created (id int)")).toBe("42501");
     expect(await refusal('alter table "user" add column app_added int')).toBe("42501");

@@ -1,19 +1,26 @@
 import { sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { DELETED_CONTENT_RETENTION_DAYS, EXPIRED_SESSION_RETENTION_MONTHS } from "./constants.js";
+import { reportedFiles } from "./message-media.js";
 import { releasePostMedia } from "./post-mutations.js";
 import { withTransactionRetry, type PgTx } from "./transactions.js";
 
 /**
  * Permanent erasure (docs/product.md, "Content people deleted"): what an author
  * deleted, groups nobody is in, and expired logins. Each function is one
- * bounded, restartable step of the weekly pruning job. Everything is decided on
+ * bounded, restartable step of the daily pruning job. Everything is decided on
  * the database clock and nothing can be undone.
  *
- * A moderation case never loses what it shows: an open case keeps its own
- * content, and files named by any stored report stay until
+ * An open moderation case keeps the content it is about, and files named by any stored report stay until
  * `pruneModerationRecords` deletes that report.
  */
+
+/** The jobs Worker's `CONTENT_ERASURE`: anything but the two values stops the run. */
+export function isContentErasureOn(value: string | undefined): boolean {
+  if (value === "on") return true;
+  if (value === "off") return false;
+  throw new Error('CONTENT_ERASURE must be "on" or "off".');
+}
 
 const cutoff = sql`clock_timestamp() - ${DELETED_CONTENT_RETENTION_DAYS} * interval '1 day'`;
 
@@ -49,13 +56,7 @@ const erasablePost = sql`p.deleted_at <= ${cutoff}
 
 /** Every file a stored message report names, context messages included. */
 const evidence = sql`evidence as materialized (
-    select distinct attachment ->> 'url' as url from report r
-    cross join lateral jsonb_array_elements(
-      case when jsonb_typeof(r.snapshot_json -> 'messages') = 'array'
-        then r.snapshot_json -> 'messages' else '[]'::jsonb end) entry
-    cross join lateral jsonb_array_elements(
-      case when jsonb_typeof(entry -> 'attachments') = 'array'
-        then entry -> 'attachments' else '[]'::jsonb end) attachment
+    select distinct attachment ->> 'url' as url from ${reportedFiles}
     where r.target_type = 'message'
   )`;
 const erasableMessage = sql`m.deleted_at <= ${cutoff}
@@ -119,16 +120,17 @@ export async function eraseDeletedContent(db: PgDatabase, batchSize = 1_000) {
 /**
  * A group nobody is in, and nobody has been for 30 days. Joining and inviting
  * both need a joined member, so it can never fill again. Leaving and removal
- * stamp `departed_at`. A deleted account's membership row goes with it, so then
- * the group's last other trace decides; that account had been closed for its own
- * 30 days first.
+ * stamp `departed_at`; so does declining, which is nobody leaving and is ignored.
+ * A deleted account's membership row goes with it, so then the group's last other
+ * trace decides; that account had been closed for its own 30 days first.
  */
 const abandonedGroup = sql`c.kind = 'group'
   and not exists (select 1 from conversation_participant p
     where p.conversation_id = c.id and p.membership = 'joined')
   and greatest(c.last_message_at,
-    (select max(greatest(p.departed_at, p.invited_at)) from conversation_participant p
-      where p.conversation_id = c.id)) <= ${cutoff}`;
+    (select max(greatest(
+        case when p.membership <> 'declined' then p.departed_at end, p.invited_at))
+      from conversation_participant p where p.conversation_id = c.id)) <= ${cutoff}`;
 /** A reported message stays while its report does: retention reads its sender. */
 const unreportedMessage = sql`not exists (select 1 from report r
     where r.target_type = 'message' and r.target_id = m.id)

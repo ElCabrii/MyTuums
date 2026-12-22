@@ -29,6 +29,7 @@ import {
   pruneExpiredNotifications,
   pruneModerationRecords,
   eraseDeletedContent,
+  isContentErasureOn,
   deleteAbandonedGroups,
   deleteExpiredSessions,
   cleanupNativeAuthorizationCodes,
@@ -65,7 +66,8 @@ import { translateGameSummary } from "./translate-summary.js";
  * A `pg.Client` lives for one step and is closed before the step returns, so
  * a Workflow replay never reuses a stale session.
  */
-type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED"> & {
+type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED" | "CONTENT_ERASURE"> & {
+  CONTENT_ERASURE: string;
   GAME_TRANSLATION_ENABLED: string;
   WEB_PUSH_PRIVATE_JWK?: string;
   DATABASE_URL: string;
@@ -296,6 +298,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
         }
       });
     } else if (prune) {
+      const erase = isContentErasureOn(this.env.CONTENT_ERASURE);
       for (let batch = 0; batch < 100; batch += 1) {
         const more = await step.do(`prune-${batch}`, async () => {
           try {
@@ -303,14 +306,17 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               // Moderation records past their twelve months go before the erasures,
               // which then find the evidence they held free (docs/product.md). Any
               // one with more left keeps the loop, and then the continuation intent, going.
-              const steps = [
+              const results: { hasMore: boolean }[] = [
                 await pruneExpiredNotifications(db),
                 await pruneModerationRecords(db),
-                await eraseDeletedContent(db),
-                await deleteAbandonedGroups(db),
-                await deleteExpiredSessions(db),
               ];
-              const hasMore = steps.some((step) => step.hasMore);
+              if (erase)
+                results.push(
+                  await eraseDeletedContent(db),
+                  await deleteAbandonedGroups(db),
+                  await deleteExpiredSessions(db),
+                );
+              const hasMore = results.some((result) => result.hasMore);
               if (batch === 99 && hasMore) {
                 const next = `prune-${prune[1]}-${Number(prune[2]) + 1}`;
                 await jobIntentInsert(db, { id: next, kind: "maintenance", entityId: next });
@@ -479,11 +485,7 @@ export default {
             entityId: inventoryId,
           });
         }
-        if (
-          scheduledAt.getUTCDay() === 1 &&
-          scheduledAt.getUTCHours() === 4 &&
-          scheduledAt.getUTCMinutes() === 0
-        ) {
+        if (scheduledAt.getUTCHours() === 4 && scheduledAt.getUTCMinutes() === 0) {
           const pruneId = `prune-${controller.scheduledTime}-0`;
           await jobIntentInsert(db, { id: pruneId, kind: "maintenance", entityId: pruneId });
         }

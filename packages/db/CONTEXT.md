@@ -145,7 +145,8 @@ output with `timestamptz(3)`, and text IDs throughout.
   `link_card_media_deleted`, `game_cover_deleted` and `stream_video_deleted` were
   checked against the code before dropping (only test truncation and the video
   cleanup job delete those rows, and neither needs a cleanup intent).
-- **The 13 kept triggers are behaviour-identical.** Functions pin
+- **The 13 kept triggers behave as they did on D1, with one exception:** since `0014`,
+  `message_content_immutable` lets a deleted message's text be emptied. Functions pin
   `search_path = ''` and name `public.` explicitly.
 - **List indexes are declared ascending.** Postgres reads a btree backwards for the
   DESC keyset walks; `src/lists.test.ts` pins the planner choice with EXPLAIN.

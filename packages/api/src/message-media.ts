@@ -113,6 +113,15 @@ export function previewMediaKind() {
 
 const moderatorRank = USER_ROLES.indexOf("moderator") + 1;
 
+/** Every stored report `r` with each `attachment` its copy of the messages names. */
+export const reportedFiles = sql`report r
+  cross join lateral jsonb_array_elements(
+    case when jsonb_typeof(r.snapshot_json -> 'messages') = 'array'
+      then r.snapshot_json -> 'messages' else '[]'::jsonb end) entry
+  cross join lateral jsonb_array_elements(
+    case when jsonb_typeof(entry -> 'attachments') = 'array'
+      then entry -> 'attachments' else '[]'::jsonb end) attachment`;
+
 /**
  * Authorizes a `/media/` request for a message attachment in one query.
  *
@@ -148,13 +157,7 @@ export async function canViewMessageMedia(
           (select coalesce(viewer.role, 'user') from "user" viewer where viewer.id = ${viewerId})),
           0) >= ${moderatorRank}
       then exists (
-        select 1 from ${sql.identifier("report")} r
-        cross join lateral jsonb_array_elements(
-          case when jsonb_typeof(r.snapshot_json -> 'messages') = 'array'
-            then r.snapshot_json -> 'messages' else '[]'::jsonb end) entry
-        cross join lateral jsonb_array_elements(
-          case when jsonb_typeof(entry -> 'attachments') = 'array'
-            then entry -> 'attachments' else '[]'::jsonb end) attachment
+        select 1 from ${reportedFiles}
         where r.target_type = 'message' and attachment ->> 'url' = ${path}
       ) else false end
     ) as allowed`);

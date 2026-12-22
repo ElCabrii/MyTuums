@@ -107,7 +107,11 @@ async function editedPost(authorId: string, deletedDaysAgo: number | null) {
 
 async function chat(
   kind: "direct" | "group",
-  members: { id: string; membership?: "joined" | "left" | "invited"; daysAgo?: number }[],
+  members: {
+    id: string;
+    membership?: "joined" | "left" | "invited" | "declined";
+    daysAgo?: number;
+  }[],
   lastMessageDaysAgo = 60,
 ) {
   const id = randomUUID();
@@ -125,7 +129,7 @@ async function chat(
       userId,
       membership,
       status: membership === "joined" ? ("active" as const) : ("hidden" as const),
-      departedAt: membership === "left" ? ago(daysAgo ?? 31) : null,
+      departedAt: membership === "left" || membership === "declined" ? ago(daysAgo ?? 31) : null,
       invitedAt: membership === "invited" ? ago(daysAgo ?? 60) : null,
     })),
   );
@@ -349,6 +353,23 @@ describe("messages their sender deleted", () => {
     expect(await filesOf(context.id)).toEqual([]);
   });
 
+  it("keeps an old-format copy when the erased message is reported again", async () => {
+    const [a, b] = [await createTestUser(), await createTestUser()];
+    const { id: targetId } = await photo(await chat("direct", [a, b]), a.id, 0, 31);
+    const again = () =>
+      reportContent(db, { reporterId: b.id, targetType: "message", targetId, reason: "spam" });
+    await again();
+    // Copies made before messages had files are version 1.
+    await db
+      .update(report)
+      .set({ snapshotJson: sql`jsonb_set(${report.snapshotJson}, '{version}', '1')` });
+    await resolveReports(1);
+    await eraseDeletedContent(db);
+    expect(await bodyOf(targetId)).toBe("");
+    await again();
+    expect((await messageReportSnapshot(db, targetId))?.messages[0]?.body).toBe("words 0");
+  });
+
   it("waits for a report being written, so its evidence files survive", async () => {
     const [a, b] = [await createTestUser(), await createTestUser()];
     const id = await chat("direct", [a, b]);
@@ -396,12 +417,19 @@ describe("groups nobody is in", () => {
     (await db.select({ id: conversation.id }).from(conversation)).map((row) => row.id).sort();
 
   it("deletes a group with its messages and files 30 days after the last member left", async () => {
-    const [a, b, c] = await Promise.all([createTestUser(), createTestUser(), createTestUser()]);
+    const [a, b, c, d] = await Promise.all([
+      createTestUser(),
+      createTestUser(),
+      createTestUser(),
+      createTestUser(),
+    ]);
     const left = (daysAgo: number) => ({ membership: "left" as const, daysAgo });
     const due = await chat("group", [
       { id: a.id, ...left(45) },
       { id: b.id, ...left(31) },
       { id: c.id, membership: "invited" },
+      // Declining is nobody leaving: it does not start the 30 days again.
+      { id: d.id, membership: "declined", daysAgo: 1 },
     ]);
     const file = await photo(due, a.id, 0, null);
     await photo(due, b.id, 1, null);

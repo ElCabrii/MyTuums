@@ -165,8 +165,8 @@ carries the additive post field `accountDeleted`, with a blank author card.
 
 Owner decision (2026-12-20): **kept for 12 months after the decision, then
 deleted automatically.** The purposes are documenting moderation decisions,
-handling appeals, and protecting other users. The weekly pruning Workflow
-(Mondays 04:00 UTC) deletes, in batches of 250:
+handling appeals, and protecting other users. The daily pruning Workflow
+(04:00 UTC) deletes, in batches of 250:
 
 - **resolved reports**, with their evidence snapshots, 12 months after
   `resolved_at`;
@@ -187,8 +187,8 @@ clock, and the retention applies to every account, deleted or not.
 
 #### Content people deleted
 
-Deleting hides content at once and erases it for good later. The weekly pruning
-Workflow does the erasing, so each limit below is reached at most a week late,
+Deleting hides content at once and erases it for good later. The daily pruning
+Workflow does the erasing, so each limit below is reached at most a day late,
 and nothing can bring erased content back.
 
 - **A post its author deleted**: 30 days later its text and edit history are
@@ -200,17 +200,19 @@ and nothing can bring erased content back.
 - **A group nobody is in**: deleted 30 days after its last member left or was
   removed, with every message and file in it. Joining and inviting both need a
   current member, so an empty group cannot come back, not even through a pending
-  invitation. When the last member's account is deleted, its 30 days of
-  [grace](#account-deletion) are the wait, and the group goes with the next run
-  if nobody else left it, was invited or wrote in the last 30 days.
+  invitation, and declining one does not start the 30 days again. When the last
+  member's account is deleted, its 30 days of [grace](#account-deletion) are the
+  wait, and the group goes with the next run if nobody else left it, was invited or
+  wrote in the last 30 days.
 - **An expired login** (with its IP address and browser): deleted 12 months after
   it expired. Logging out deletes a login at once.
 
-A moderation case never loses what it shows. While a report or an appeal is open,
-the post or message it is about is not erased, nor is a post that one quotes. A
-report keeps its own copy of the words, and the files its copy names (the
-reported message and up to ten before it) stay until the report itself is deleted
-([Moderation records](#moderation-records)). In an empty group, those messages
+While a report or an appeal is open, the post or message it is about is not erased,
+nor is a post that one quotes. Once every case about it is closed, the content is
+erased like any other, edit history included, and a moderator who opens the closed
+case sees only what the report copied: the words, and the files that copy names (the
+reported message and up to ten before it). Those stay until the report itself is
+deleted ([Moderation records](#moderation-records)). In an empty group, those messages
 and the reported one stay as long as the report does, and the group with them.
 
 ## Posts, replies, likes, follows

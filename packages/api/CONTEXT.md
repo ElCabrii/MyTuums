@@ -153,7 +153,7 @@ error-code enum for it.
   inner join unless it is a thread reader. `selectReplyBranch` takes a nullable
   focused author.
 - **Moderation records are pruned, not kept.** `src/moderation-retention.ts`
-  (`pruneModerationRecords`, run by the weekly pruning Workflow) deletes
+  (`pruneModerationRecords`, run by the daily pruning Workflow) deletes
   resolved reports and moderation actions 12 months after their decision, and
   never an open appeal's action, an unresolved report, or a ban or suspension in
   force (`moderationActionState.current`). `moderation-retention.int.test.ts`
