@@ -408,6 +408,9 @@ describe("one action per decision", () => {
   }, 120_000);
 
   it("two email workers send each notice once", async () => {
+    // A delivery pass takes the 25 oldest due notices, and earlier races here can
+    // leave more than that unsent, which would keep a round's notice out of reach.
+    await pgDb.pool.query("delete from moderation_email");
     const [one, two] = await Promise.all([connect(), connect()]);
     try {
       for (let round = 0; round < ROUNDS; round += 1) {

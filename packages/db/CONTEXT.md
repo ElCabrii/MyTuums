@@ -157,7 +157,7 @@ output with `timestamptz(3)`, and text IDs throughout.
   same module refuses non-loopback hosts and `_test` names. `pnpm dev:db:down`
   stops it and `pnpm dev:db:reset` drops and recreates the database after a
   typed confirmation. The test suite uses `compose.postgres.yml` separately
-  (`127.0.0.1:55432`, tmpfs data). `pnpm verify` does not need either server; the
+  (`127.0.0.1:55432`, tmpfs data; CI sets `PG_TEST_PORT=0` for a free port). `pnpm verify` does not need either server; the
   Postgres suites run as `pnpm db:test:setup` then
   `pnpm test:integration` (root, which also runs the server and jobs database suites).
 - **`resolvePeersFromWorkspaceRoot: true`** in `pnpm-workspace.yaml` keeps one
@@ -183,6 +183,10 @@ output with `timestamptz(3)`, and text IDs throughout.
   `resolveMaintenance` (`scripts/deploy.ts`, tested in `src/deploy.test.ts`),
   keeps a write freeze: no `--maintenance` flag means read the live mode, never
   default to `off`.
+- `scripts/reuse-proof.ts` answers CI's push runs: were these exact files already
+  tested on a pull request? The proof is `requireTestedTree` in
+  `scripts/preview-deploy-checks.ts`, which the deploy also runs for itself
+  ([operations](../../docs/operations.md#reused-results)).
 - `scripts/rehearse-recovery.ts` (`pnpm --filter @my-tuums/db db:rehearse:recovery`)
   rehearses a Postgres recovery between two fresh loopback `_test` databases:
   migrate a source, seed it, copy every table into a freshly migrated target,

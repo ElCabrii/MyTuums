@@ -242,6 +242,8 @@ async function runSync(options: FakeTwitchOptions, storage = testStorage) {
     clientSecret: "client-secret",
     // Fixed clock: rank windows and release-year bounds never flake.
     now: () => new Date("2026-09-04T00:00:00Z"),
+    // The fake has no rate limit; `igdb.ts` owns the pacing a real one needs.
+    minRequestIntervalMs: 0,
   });
   return { ...result, afterCursors: fake.afterCursors, requestedIds: fake.requestedIds };
 }
@@ -668,6 +670,7 @@ describe("addGameToCatalog", () => {
       clientSecret: "client-secret",
       igdbId,
       now: () => new Date("2026-09-17T00:00:00Z"),
+      minRequestIntervalMs: 0,
     });
   }
 

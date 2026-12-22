@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -11,6 +12,11 @@ const integrationEnvironment = {
   BETTER_AUTH_URL: "http://localhost:3001",
   WEB_ORIGIN: "http://localhost:3001",
 };
+
+// Each file owns a database and up to two pools of 10 connections, so four
+// workers stay under Postgres's default of 100. A small machine still gets two:
+// the files mostly wait on Postgres.
+const integrationWorkers = Math.min(4, Math.max(2, availableParallelism() - 1));
 
 export default defineConfig({
   test: {
@@ -30,8 +36,10 @@ export default defineConfig({
           root: import.meta.dirname,
           environment: "node",
           include: ["src/**/*.int.test.ts"],
-          fileParallelism: false,
-          // GitHub's machine is about three times slower than a laptop.
+          maxWorkers: integrationWorkers,
+          // Vitest requires its own group for a project with its own worker count.
+          sequence: { groupOrder: 1 },
+          // The CI runner is a few times slower than a laptop.
           testTimeout: 180_000,
           hookTimeout: 180_000,
           env: integrationEnvironment,
