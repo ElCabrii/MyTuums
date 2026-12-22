@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { AccountSettingsPage, SETTINGS_TABS } from "@/components/account-settings-page";
+import { AccountSettingsPage } from "@/components/account-settings-page";
+import { SETTINGS_TABS } from "@/lib/settings-tabs";
 import { m } from "@/paraglide/messages.js";
 import { pageHead } from "@/lib/document-head";
 

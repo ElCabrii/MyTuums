@@ -47,7 +47,8 @@ export function LoadErrorAlert({
       ref={ref}
       role="alert"
       className={cn(
-        "border-destructive/20 bg-destructive/10 text-destructive flex items-start gap-3 rounded-xl border p-4 text-sm",
+        // `col-span-full`: a grid of cards gives it a whole row.
+        "border-destructive/20 bg-destructive/10 text-destructive col-span-full flex items-start gap-3 rounded-xl border p-4 text-sm",
         className,
       )}
     >
@@ -61,6 +62,8 @@ export function LoadErrorAlert({
           onClick={() => retryLoad(query)}
           disabled={query.isFetching}
           focusableWhenDisabled
+          // Still focusable, so not `:disabled`: dim it through the ARIA state.
+          className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
         >
           {m.common_try_again()}
         </Button>

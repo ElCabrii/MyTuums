@@ -453,10 +453,10 @@ export const signUpAtom = atom(null, async (_get, set, fields: SignUpArgs): Prom
       body.legalAcceptedAt = new Date().toISOString();
       body.legalVersion = LEGAL_VERSION;
     }
-    // SAFETY: The server accepts dateOfBirth and callbackURL
-    // (packages/auth/src/index.ts additionalFields + Better Auth's sign-up
-    // route); better-auth 1.6.25's client types don't surface either on the
-    // sign-up body — see lib/auth-client.ts's sessionStore cast.
+    // Declared above rather than written inline: the server accepts
+    // dateOfBirth and the legal fields (packages/auth/src/index.ts
+    // additionalFields), but better-auth's client types refuse them in a
+    // literal — see `SessionWithDeclaredFields` in lib/auth-client.ts.
     const res = await authClient.signUp.email(body);
 
     if (res.error) {

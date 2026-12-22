@@ -18,6 +18,7 @@ import { postPageDescription, postPageName } from "@/lib/document-head";
 import { lostToError } from "@/lib/load-error";
 import { sanitizeDestination } from "@/lib/redirect";
 import { handleOf } from "@/lib/user";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 const routeApi = getRouteApi("/post/$postId");
@@ -106,7 +107,7 @@ export function ThreadPage() {
     ) : (
       <ProfileMessage icon={AlertCircle} title={m.post_load_error()}>
         <p className="text-muted-foreground mb-4 text-sm">
-          {threadQuery.error?.message || m.common_something_went_wrong()}
+          {localizeApiError(threadQuery.error, m.common_something_went_wrong())}
         </p>
         <Button variant="outline" size="sm" onClick={() => void threadQuery.refetch()}>
           {m.common_try_again()}
@@ -133,7 +134,7 @@ export function ThreadPage() {
 
       {threadQuery.isError && (
         <LoadErrorAlert
-          message={threadQuery.error.message || m.post_load_error()}
+          message={localizeApiError(threadQuery.error, m.post_load_error())}
           query={threadQuery}
         />
       )}

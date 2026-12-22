@@ -15,6 +15,7 @@ import { ErrorBanner } from "@/components/error-banner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { Textarea } from "@/components/ui/textarea";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 const routeApi = getRouteApi("/appeal");
@@ -128,7 +129,7 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
               </Link>
             </>
           ) : (
-            failure.message || m.appeal_error_body()
+            localizeApiError(failure, m.appeal_error_body())
           )}
         </p>
       </>
@@ -141,7 +142,7 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
         {failure && (
           <ErrorBanner
             title={m.appeal_error_title()}
-            message={failure.message || m.appeal_error_body()}
+            message={localizeApiError(failure, m.appeal_error_body())}
             className="text-left"
           />
         )}

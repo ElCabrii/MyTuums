@@ -73,7 +73,7 @@ describe("ThreadPage query states", () => {
 
     await act(() => queryClient.invalidateQueries());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("network unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.post_load_error());
     expect(screen.getByText("Still here")).toBeInTheDocument();
     expect(screen.getByRole("textbox")).toBeInTheDocument();
   });
@@ -361,7 +361,7 @@ describe("ThreadPage successful rendering", () => {
     await screen.findByText("First extra");
     await user.click(showMore());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Slow down.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.api_error_too_fast());
     expect(screen.getByText("First extra")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: m.common_try_again() }));

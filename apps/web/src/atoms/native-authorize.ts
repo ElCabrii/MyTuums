@@ -9,6 +9,7 @@ import { postApiV1NativeAuthorizations } from "@/api/generated/api";
 import type { PostApiV1NativeAuthorizationsBody } from "@/api/generated/model";
 import { RestApiError } from "@/api/rest-client";
 import { sessionAtom } from "@/atoms/session";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -61,10 +62,10 @@ export const allowNativeAuthorizeAtom = atom(
       }
       set(nativeAuthorizeStateAtom, {
         status: "failed",
-        message:
-          error instanceof RestApiError && error.status !== 500
-            ? error.message
-            : m.common_something_went_wrong(),
+        message: localizeApiError(
+          error instanceof Error ? error : null,
+          m.common_something_went_wrong(),
+        ),
       });
     }
   },

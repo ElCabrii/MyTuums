@@ -11,6 +11,7 @@ import { useDocumentHead } from "@/hooks/use-document-head";
 import type { GamePageData } from "@/lib/api-types";
 import { lostToError } from "@/lib/load-error";
 import { sanitizeDestination } from "@/lib/redirect";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -50,7 +51,7 @@ export function GamePage({ slug }: { slug: string }) {
       {game.isError && (
         <LoadErrorAlert
           className="mx-4 mt-8 max-w-[46rem] md:mx-auto"
-          message={game.error.message || m.common_something_went_wrong()}
+          message={localizeApiError(game.error, m.common_something_went_wrong())}
           query={game}
         />
       )}

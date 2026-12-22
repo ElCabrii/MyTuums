@@ -10,9 +10,9 @@ import {
 } from "@/atoms/profile-edit";
 import { viewerAtom } from "@/atoms/session";
 import { Button } from "@/components/ui/button";
+import { DialogContent } from "@/components/dialog-content";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
