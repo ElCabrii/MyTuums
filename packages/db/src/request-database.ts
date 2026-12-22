@@ -254,16 +254,19 @@ export type WaitUntil = (promise: Promise<unknown>) => void;
  * request is refused.
  */
 export function createRequestScope(connectionString: string, options: RequestDatabaseOptions = {}) {
-  const storage = new AsyncLocalStorage<Connection>();
-  const current = () => {
-    const connection = storage.getStore();
-    if (!connection) throw new Error("A database query ran outside a request.");
-    return connection;
+  const storage = new AsyncLocalStorage<{ connection: Connection; track: WaitUntil }>();
+  const running = () => {
+    const request = storage.getStore();
+    if (!request) throw new Error("A database query or background task ran outside a request.");
+    return request;
   };
+  const current = () => running().connection;
   return {
     db: handleOver(current),
     /** Identifies the running request, to remember something for exactly as long as it lives. */
     current: (): object => current(),
+    /** Adds a background task to the running request, for services built once per isolate. */
+    waitUntil: (promise: Promise<unknown>): void => running().track(promise),
     /** Runs one request. Its connection closes after the answer and every background task. */
     async run<T>(work: (waitUntil: WaitUntil) => Promise<T>, waitUntil?: WaitUntil): Promise<T> {
       const connection = createConnection(connectionString, options);
@@ -282,12 +285,16 @@ export function createRequestScope(connectionString: string, options: RequestDat
         while (tasks.size > 0) await Promise.all(tasks);
         await connection.close();
       };
+      const answer = storage.run({ connection, track }, async () => work(track));
+      const finished = answer.then(finish, finish);
+      // Registered before the answer is ready: when a client's connection is
+      // reset, workerd drops whatever `waitUntil` does not hold, and then no
+      // `finally` in the request runs.
+      waitUntil?.(finished);
       try {
-        return await storage.run(connection, () => work(track));
+        return await answer;
       } finally {
-        const finished = finish();
-        if (waitUntil) waitUntil(finished);
-        else await finished;
+        if (!waitUntil) await finished;
       }
     },
   };

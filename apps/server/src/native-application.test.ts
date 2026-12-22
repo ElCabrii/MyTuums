@@ -92,3 +92,61 @@ it("reads the session once for a large signed-in upload", async () => {
   expect(await worker.settleWorkerConnections()).toBe(0);
   expect((await worker.sessionReads()) - before).toBe(1);
 });
+
+it("leaves browser session renewal to the answer that also renews the cookie", async () => {
+  // Two days old: past Better Auth's one-day renewal age, far from expiry.
+  const expiry = async () =>
+    (
+      await worker.database.pool.query<{ expires_at: Date }>(
+        "select expires_at from session where client_platform is null",
+      )
+    ).rows[0].expires_at.getTime();
+  await worker.database.pool.query(
+    `update session set updated_at = now() - interval '2 days',
+                        expires_at = now() + interval '5 days'`,
+  );
+  const aged = await expiry();
+
+  expect((await worker.fetch("/api/v1/me", { headers: { cookie } })).status).toBe(200);
+  expect(await expiry()).toBe(aged);
+
+  const renewed = await worker.fetch("/api/auth/get-session", { headers: { cookie } });
+  expect(renewed.headers.get("set-cookie")).toMatch(/session_token=.*Max-Age=604800/);
+  expect(await expiry()).toBeGreaterThan(aged);
+});
+
+it("answers a password reset before the mail is sent, and still sends it", async () => {
+  const reset = await worker.fetch("/api/auth/request-password-reset", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://mytuums.com" },
+    body: JSON.stringify({ email: "pg-worker@example.test" }),
+  });
+  expect(reset.status).toBe(200);
+  // Waiting for the mail would tell a caller that the address has an account.
+  expect(await worker.sentEmails()).toEqual([]);
+  await expect
+    .poll(() => worker.sentEmails(), { timeout: 5_000 })
+    .toEqual(["pg-worker@example.test"]);
+  expect(await worker.settleWorkerConnections()).toBe(0);
+});
+
+it("holds one connection however many uploads wait, and frees the slot when a connection is reset", async () => {
+  const origin = "https://mytuums.com";
+  const first = await worker.startUpload({ origin, cookie });
+  await expect.poll(() => worker.workerConnections()).toBe(1);
+  const waiting = await Promise.all(
+    Array.from({ length: 5 }, () => worker.startUpload({ origin, cookie })),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  expect(await worker.workerConnections()).toBe(1);
+
+  // Neither a waiting upload nor the one holding the slot may keep it.
+  for (const upload of [...waiting, first]) upload.reset();
+  const body = new FormData();
+  body.append("attachments", new File([new Uint8Array(200_000)], "large.png"));
+  const started = Date.now();
+  const next = await worker.fetchForm("/api/v1/posts", { origin, cookie }, body);
+  expect(next.status).toBe(400);
+  expect(Date.now() - started).toBeLessThan(10_000);
+  expect(await worker.settleWorkerConnections()).toBe(0);
+}, 60_000);

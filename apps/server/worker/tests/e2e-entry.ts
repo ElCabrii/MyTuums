@@ -55,9 +55,10 @@ async function application(env: Env) {
   });
   return createWorkerApplicationPg({
     connectionString: env.DATABASE_URL,
-    createAuth: (db) =>
+    createAuth: (db, runInBackground) =>
       createAuth({
         db,
+        runInBackground,
         origin: E2E_WEB_ORIGIN,
         secret: E2E_AUTH_SECRET,
         sendEmail,

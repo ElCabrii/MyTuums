@@ -112,8 +112,23 @@ it("keeps Better Auth's endpoint policy across a counter runtime restart", async
     await persistent.dispose();
     persistent = createRuntime(path);
     const restartedAuth = await authFor();
-    const rejected = await restartedAuth.handler(request());
+    // The limiter answers before Better Auth's parser asks for the body.
+    let bodyRead = false;
+    const body = new ReadableStream(
+      {
+        pull(controller) {
+          bodyRead = true;
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const { url, headers } = request();
+    const rejected = await restartedAuth.handler(
+      new Request(url, { method: "POST", headers, body, duplex: "half" }),
+    );
     expect(rejected.status).toBe(429);
+    expect(bodyRead).toBe(false);
     expect(Number(rejected.headers.get("x-retry-after"))).toBeGreaterThan(0);
   } finally {
     await persistent.dispose();

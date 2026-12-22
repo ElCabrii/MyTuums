@@ -13,6 +13,8 @@ import {
   createWorkerRequestHandler,
   WORKER_AUTH_MAX_BODY_BYTES,
   WORKER_BODY_READ_TIMEOUT_MS,
+  WORKER_UPLOAD_SLOT_WAIT_MS,
+  WORKER_UPLOAD_WAITERS,
   type WorkerRequestDependencies,
 } from "./worker-request-handler.js";
 import { workerResponseHeaders } from "./worker-response-headers.js";
@@ -36,6 +38,14 @@ const echoRest: WorkerRequestDependencies["handleRest"] = async (request, reques
     body: await request.text(),
     ip: request.headers.get("x-mytuums-client-ip"),
   });
+
+/** Lets an upload that found the slot taken wait as long as it is allowed to. */
+async function afterSlotWait(answer: Promise<Response>): Promise<number> {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  await vi.advanceTimersByTimeAsync(WORKER_UPLOAD_SLOT_WAIT_MS + 1_000);
+  vi.useRealTimers();
+  return (await answer).status;
+}
 
 async function fixture(overrides: Partial<WorkerRequestDependencies> = {}) {
   const deps: WorkerRequestDependencies = {
@@ -65,8 +75,9 @@ async function fixture(overrides: Partial<WorkerRequestDependencies> = {}) {
         );
       if (path === "/assets/ok.js")
         return Promise.resolve(
+          // The policy Workers Assets gives every file.
           new Response("export {};", {
-            headers: { "cache-control": "public, max-age=31536000, immutable" },
+            headers: { "cache-control": "public, max-age=0, must-revalidate" },
           }),
         );
       return Promise.resolve(new Response("Not found", { status: 404 }));
@@ -297,11 +308,111 @@ it("bounds simultaneous large uploads while allowing small REST requests and rel
     });
   const pending = handle(upload());
   await started;
-  expect((await handle(upload())).status).toBe(503);
+  expect(await afterSlotWait(handle(upload()))).toBe(503);
   expect((await handle(request("/api/v1/games"))).status).toBe(200);
   notifyFinished();
   expect((await pending).status).toBe(500);
   expect((await handle(upload())).status).toBe(500);
+});
+
+it("lets a large upload wait for the one before it, and stops when its client leaves", async () => {
+  let started!: () => void;
+  const reading = new Promise<void>((resolve) => (started = resolve));
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  let uploads = 0;
+  const handle = await fixture({
+    async handleRest() {
+      uploads += 1;
+      started();
+      await finished;
+      return new Response("stored");
+    },
+  });
+  const upload = (signal?: AbortSignal) =>
+    handle(
+      request("/api/v1/me/images/avatar", {
+        method: "PUT",
+        body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
+        headers: largeUploadHeaders,
+        signal,
+      }),
+    );
+  const first = upload();
+  await reading;
+
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const client = new AbortController();
+  const abandoned = upload(client.signal);
+  const second = upload();
+  await vi.advanceTimersByTimeAsync(WORKER_UPLOAD_SLOT_WAIT_MS / 2);
+  expect(uploads).toBe(1);
+  client.abort();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect((await abandoned).status).toBe(503);
+
+  finish();
+  expect((await first).status).toBe(200);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect((await second).status).toBe(200);
+  expect(uploads).toBe(2);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("looks a waiting upload's session up only once it has the slot, and refuses a crowd at once", async () => {
+  let lookups = 0;
+  let started!: () => void;
+  const reading = new Promise<void>((resolve) => (started = resolve));
+  let finish!: () => void;
+  let finished = new Promise<void>((resolve) => (finish = resolve));
+  const handle = await fixture({
+    // A lookup opens the request's database connection.
+    resolveSession: () => {
+      lookups += 1;
+      return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+    },
+    async handleRest() {
+      started();
+      await finished;
+      return new Response("stored");
+    },
+  });
+  const upload = (headers: Record<string, string> = largeUploadHeaders) =>
+    handle(
+      request("/api/v1/me/images/avatar", {
+        method: "PUT",
+        body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
+        headers,
+      }),
+    );
+  const first = upload();
+  await reading;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const waiting = Array.from({ length: WORKER_UPLOAD_WAITERS }, () => upload());
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(lookups).toBe(1);
+
+  // No timer moves here: these two are answered without waiting.
+  expect((await upload()).status).toBe(503);
+  expect((await upload({ "content-length": String(SMALL_BODY_MAX_BYTES + 1) })).status).toBe(401);
+  expect(lookups).toBe(1);
+
+  finish();
+  expect((await first).status).toBe(200);
+  await vi.advanceTimersByTimeAsync(5_000);
+  for (const answer of waiting) expect((await answer).status).toBe(200);
+  expect(lookups).toBe(1 + WORKER_UPLOAD_WAITERS);
+
+  // Everyone who waited has left the queue, so the next upload may wait too.
+  finished = new Promise<void>((resolve) => (finish = resolve));
+  const holder = upload();
+  await vi.advanceTimersByTimeAsync(0);
+  const next = upload();
+  await vi.advanceTimersByTimeAsync(1_000);
+  finish();
+  expect((await holder).status).toBe(200);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect((await next).status).toBe(200);
 });
 
 const largeUploadHeaders = {
@@ -609,9 +720,30 @@ it("adds security headers and safe cache defaults to errors, preserves asset cac
   );
   expect(response.headers.get("content-security-policy")).not.toContain("script-src 'self' blob:");
   expect(response.headers.get("cache-control")).toBe("private, no-store");
-  expect((await handle(request("/assets/ok.js"))).headers.get("cache-control")).toContain(
-    "immutable",
-  );
+});
+
+it("lets browsers keep hashed build files for a year, and nothing else", async () => {
+  const revalidate = "public, max-age=0, must-revalidate";
+  const handle = await fixture({
+    fetchAsset: (request) => {
+      const path = new URL(request.url).pathname;
+      const status = path.endsWith("missing.js") ? 404 : path.endsWith("known.js") ? 304 : 200;
+      return Promise.resolve(
+        new Response(status === 304 ? null : "file", {
+          status,
+          headers: { "cache-control": revalidate, etag: '"file"' },
+        }),
+      );
+    },
+  });
+  const policy = async (path: string) => (await handle(request(path))).headers.get("cache-control");
+  const year = "public, max-age=31536000, immutable";
+  expect(await policy("/assets/app-Ab12Cd34.js")).toBe(year);
+  expect(await policy("/assets/known.js")).toBe(year);
+  expect(await policy("/assets/missing.js")).toBe(revalidate);
+  // Files outside /assets/ keep their name between releases.
+  expect(await policy("/sw.js")).toBe(revalidate);
+  expect(await policy("/apple-touch-icon.png")).toBe(revalidate);
 });
 
 it("gives every HTML response a fresh script nonce for Cloudflare edge injections", async () => {
@@ -1259,17 +1391,17 @@ it("admits only multipart POST /api/v1/posts above the small REST cap, sharing t
   // One large upload at a time across profile images and posts.
   const pending = handle(post({ ...sessionCookie, ...multipart }));
   await started;
-  expect((await handle(post({ ...sessionCookie, ...multipart }))).status).toBe(503);
+  expect(await afterSlotWait(handle(post({ ...sessionCookie, ...multipart })))).toBe(503);
   expect(
-    (
-      await handle(
+    await afterSlotWait(
+      handle(
         request("/api/v1/me/images/avatar", {
           method: "PUT",
           body: "x".repeat(large),
           headers: { ...sessionCookie, "content-length": String(large) },
         }),
-      )
-    ).status,
+      ),
+    ),
   ).toBe(503);
   notifyFinished();
   expect((await pending).status).toBe(200);
@@ -1331,10 +1463,10 @@ it("admits only multipart POST /api/v1/messages above the small REST cap, sharin
   // One large upload at a time, across messages and posts.
   const pending = handle(send({ ...sessionCookie, ...multipart }));
   await started;
-  expect((await handle(send({ ...sessionCookie, ...multipart }))).status).toBe(503);
-  expect((await handle(send({ ...sessionCookie, ...multipart }, "/api/v1/posts"))).status).toBe(
-    503,
-  );
+  expect(await afterSlotWait(handle(send({ ...sessionCookie, ...multipart })))).toBe(503);
+  expect(
+    await afterSlotWait(handle(send({ ...sessionCookie, ...multipart }, "/api/v1/posts"))),
+  ).toBe(503);
   notifyFinished();
   expect((await pending).status).toBe(200);
 });
@@ -1424,7 +1556,7 @@ it("bounds simultaneous large REST uploads and releases the slot after failure",
     });
   const pending = handle(upload());
   await started;
-  expect((await handle(upload())).status).toBe(503);
+  expect(await afterSlotWait(handle(upload()))).toBe(503);
   expect((await handle(request("/api/v1/me"))).status).toBe(200);
   notifyFinished();
   expect((await pending).status).toBe(500);
@@ -1527,7 +1659,7 @@ it("refuses an upload-sized request when the session check is down, while pages 
     body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
     headers: sessionCookie,
   });
-  expect((await handle(upload)).status).toBe(401);
+  expect((await handle(upload)).status).toBe(503);
   expect((await handle(request("/settings", { headers: sessionCookie }))).status).toBe(200);
 });
 

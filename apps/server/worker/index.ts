@@ -70,9 +70,10 @@ async function application(env: PgApplicationEnv) {
   const handle = await createWorkerApplicationPg({
     connectionString,
     webOrigin: config.WEB_ORIGIN,
-    createAuth: (db) =>
+    createAuth: (db, runInBackground) =>
       createAuth({
         db,
+        runInBackground,
         origin: config.WEB_ORIGIN,
         secret: config.BETTER_AUTH_SECRET,
         sendEmail,

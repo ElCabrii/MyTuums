@@ -49,6 +49,12 @@ export const WORKER_BODY_READ_TIMEOUT_MS = 120_000;
 // A 17 MiB request can have multiple live copies while parsing multipart.
 // This is isolate-local memory protection; distributed abuse budgets live in DOs.
 export const WORKER_LARGE_BODY_CAPACITY = 1;
+// Two people often post a photo at the same moment. The second waits for the
+// slot, its body still unread, instead of failing at once.
+export const WORKER_UPLOAD_SLOT_WAIT_MS = 20_000;
+const UPLOAD_SLOT_POLL_MS = 250;
+// A waiter holds an open request, and one with a forged cookie waits too.
+export const WORKER_UPLOAD_WAITERS = 8;
 const clientAddress = z.union([z.ipv4(), z.ipv6()]);
 const restAppealPath = "/api/v1/appeals";
 
@@ -344,6 +350,30 @@ export async function boundedRequest(request: Request, limit: number): Promise<R
 export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   const origin = new URL(deps.origin).origin;
   let largeBodiesInFlight = 0;
+  let uploadsWaiting = 0;
+  /**
+   * False when too many uploads already wait, the slot stayed taken or the
+   * client left. It checks on its own timer: a Worker request must not wait on
+   * another request's promise.
+   */
+  async function takeUploadSlot(signal: AbortSignal): Promise<boolean> {
+    if (largeBodiesInFlight >= WORKER_LARGE_BODY_CAPACITY) {
+      if (uploadsWaiting >= WORKER_UPLOAD_WAITERS) return false;
+      const deadline = Date.now() + WORKER_UPLOAD_SLOT_WAIT_MS;
+      uploadsWaiting += 1;
+      try {
+        do {
+          if (Date.now() >= deadline) return false;
+          await new Promise((resolve) => setTimeout(resolve, UPLOAD_SLOT_POLL_MS));
+          if (signal.aborted) return false;
+        } while (largeBodiesInFlight >= WORKER_LARGE_BODY_CAPACITY);
+      } finally {
+        uploadsWaiting -= 1;
+      }
+    }
+    largeBodiesInFlight += 1;
+    return true;
+  }
 
   const app = new Hono<HttpEnv>({
     // Route on the canonical path every gate below reads. Hono's own would keep
@@ -531,12 +561,17 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     if (large) {
       const crossSite = crossSiteUpload(request, origin);
       if (crossSite) return crossSite;
-      const session = hasCredential(request) ? await deps.resolveSession(request) : null;
-      if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
-      if (largeBodiesInFlight >= WORKER_LARGE_BODY_CAPACITY) return reply(503, "Server busy");
-      largeBodiesInFlight += 1;
+      if (!hasCredential(request)) return reply(401, "Unauthorized");
+      if (!(await takeUploadSlot(request.signal))) return reply(503, "Server busy");
     }
     try {
+      // Only now: the lookup opens this request's database connection, and a
+      // crowd of waiting uploads must not hold one each.
+      if (large) {
+        const { kind } = await deps.resolveSession(request);
+        if (kind === "unavailable") return reply(503, "Service unavailable");
+        if (kind !== "authenticated") return reply(401, "Unauthorized");
+      }
       const bounded = await boundedRequest(
         request,
         large ? LARGE_BODY_MAX_BYTES : SMALL_BODY_MAX_BYTES,
@@ -607,6 +642,13 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
         });
     }
     const asset = await deps.fetchAsset(request);
+    // Vite puts a content hash in every name under /assets/, so a file there
+    // never changes. Workers Assets would have browsers ask again each time.
+    if (url.pathname.startsWith("/assets/") && (asset.status === 200 || asset.status === 304)) {
+      const headers = new Headers(asset.headers);
+      headers.set("cache-control", "public, max-age=31536000, immutable");
+      return new Response(asset.body, { status: asset.status, headers });
+    }
     if (asset.status !== 404) return asset;
     if (isAsset || url.pathname.startsWith("/assets/")) return asset;
     const documentUrl = new URL("/index.html", origin);

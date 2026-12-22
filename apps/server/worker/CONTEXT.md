@@ -27,11 +27,19 @@ total 120-second deadline: a stalled upload answers 408, cancels the reader and
 always frees the large-upload slot
 (the cancel is not awaited, so a reader whose `cancel()` never settles cannot
 delay the answer). The deadline covers reading only, not the handler's work.
+A large upload that finds the slot taken checks again every 250 ms for up to 20
+seconds, then answers 503; it stops when its client disconnects. It
+polls because a Worker request must not wait on another request's promise. The
+session is looked up only after the slot is taken, because the lookup opens the
+request's database connection, and at most `WORKER_UPLOAD_WAITERS` (8) wait per
+isolate. The slot is freed in a `finally`, which runs after a connection reset only
+because `createRequestScope` hands the request to `waitUntil` at its start: workerd
+drops everything else a cancelled request was doing.
 Auth receives a lazy stream capped at 1 MiB and no read deadline, because Better
 Auth reads that body itself. Better Auth's own request-phase
 limiter runs before its parser pulls any bytes; do not add a second limiter or
-pre-buffer the stream. This ordering is pinned to Better Auth 1.6.25 and its
-Better Call 1.3.7 router and exercised in the combined native test. Oversized
+pre-buffer the stream. This ordering is checked against Better Auth 1.7.30 and its
+Better Call 1.4.6 router (`onRequest` runs before `getBody`) and exercised in `../src/native-auth-rate-limit.test.ts`. Oversized
 streams retain a 413 response even if the framework translates their read error.
 Unused and failed bodies are cancelled. Appeal bodies retain the 16 KiB
 limit and require a declared length. Media fails closed on a session-store
@@ -71,7 +79,8 @@ from `@my-tuums/api/message-events`. Unlike the counters, the hub holds no
 durable state at all: Postgres is the single source of truth, events carry ids
 only, and a failed or missed push loses nothing — clients refetch on
 reconnect and focus. Connections are bounded (twenty per user, oldest
-evicted), keep-alive runs every 25 seconds, and each stream is closed by the
+evicted), keep-alive runs every 25 seconds, each stream gets its own reconnect delay
+(2.5 to 7.5 seconds, so a deployment does not bring everyone back at once), and each stream is closed by the
 server after ten minutes so EventSource reconnects through the route, which
 re-authorizes the session — that bound is the revocation cadence. A failed
 writer drops out of the fan-out set; it must never block the others.
@@ -113,7 +122,9 @@ lookup and again before cached bytes are delivered, so the cache can never
 substitute for the database. The cache key is a synthetic canonical GET under
 the deployment's own origin built from the object key alone — cookies, session
 headers, query strings and viewer identity cannot vary it. Profile originals
-(`.orig`) are excluded. The stored copy is an internal response with
+(`.orig`) are excluded, and an original standing in for a thumbnail (Images busy or
+failing, unsupported type) is served but not stored under the thumbnail's key; a GIF
+is, because it is always its own thumbnail. The stored copy is an internal response with
 `public, max-age` (six hours) because the Cache API refuses uncachable
 policies; the browser-facing response is built separately and stays
 `private, no-store`. Population runs through `ExecutionContext.waitUntil`
@@ -211,7 +222,8 @@ restricted-sender Email Service, the three Durable Objects, the private
 `LINK_FETCHER` service and the external video Workflow. Hosted configurations
 declare their exact route and Access mode; the unqualified build configuration is
 non-routable. All disable workers.dev and preview URLs and send every asset
-request through the handler. Source maps are uploaded; automatic invocation logs
+request through the handler. The script is minified (`minify`; Wrangler keeps class
+names, which logs use) and source maps are uploaded; automatic invocation logs
 are disabled and query strings redacted to avoid logging auth capabilities.
 Provider credentials belong in secret bindings, never source.
 
@@ -286,6 +298,9 @@ The application media authorizer routes `messages/` keys through the message
 participant/report gate. `media.ts` serves allowlisted voice containers as well
 as raster images, with the same authorization before and after storage access
 and private/no-store responses. Voice objects do not derive image variants.
+A GET with one `bytes=` range on a voice object answers 206 (416 past the end)
+straight from R2, with both authorizations and no edge cache; a malformed, multiple
+or `If-Range` request gets the whole file, and so does any range on an image.
 Video manifests use the existing Stream resolver with message authorization
 as an alternative to post visibility. The application injects `videoJobs` into
 the API so a message send dispatches its committed video-processing intent.

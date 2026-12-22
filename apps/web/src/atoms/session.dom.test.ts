@@ -192,6 +192,27 @@ describe("derived session atoms", () => {
     expect(store.get(viewerIdAtom)).toBe("u1");
   });
 
+  it("viewerAtom changes only when the viewer does: every refetch parses new Dates", () => {
+    const store = createStore();
+    const viewer = (name: string) => ({
+      ...signedInWithDob,
+      data: {
+        user: { ...signedInWithDob.data.user, name, dateOfBirth: new Date("1995-01-01") },
+      },
+    });
+    const changed = vi.fn();
+    const unsub = store.sub(viewerAtom, changed);
+    setSession(store, viewer("Alex Mercer"));
+    changed.mockClear();
+
+    setSession(store, viewer("Alex Mercer"));
+    expect(changed).not.toHaveBeenCalled();
+    setSession(store, viewer("Alex M."));
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(store.get(viewerAtom)?.name).toBe("Alex M.");
+    unsub();
+  });
+
   it("viewerHandleAtom derives from the shared lib/user.ts helper", () => {
     const store = createStore();
     setSession(store, signedIn);

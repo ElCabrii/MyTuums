@@ -149,7 +149,15 @@ it("serves authorized R2 images and derives bounded variants in the Worker runti
       headers: { "x-authorized-key": freshBase, "x-fail-images": "1" },
     });
     expect(freshFallback.headers.get("content-type")).toBe("image/png");
+    await freshFallback.arrayBuffer();
     expect(await bucket.head(freshVariant)).toBeNull();
+    // The full-size stand-in is never cached as the thumbnail: the next view
+    // gets the real one as soon as Images can make it.
+    const recovered = await worker.fetch(`https://media.test/${freshVariant}`, {
+      headers: { "x-authorized-key": freshBase },
+    });
+    expect(recovered.headers.get("content-type")).toBe("image/webp");
+    await recovered.arrayBuffer();
 
     // Issue #405: eligible immutable image bytes are served from the
     // datacenter's edge cache behind the same two authorizations. The proof is
@@ -251,7 +259,49 @@ it("serves authorized R2 images and derives bounded variants in the Worker runti
     });
     expect(voiceResponse.headers.get("content-type")).toBe("audio/webm");
     expect(voiceResponse.headers.get("cache-control")).toBe("private, no-store");
+    expect(voiceResponse.headers.get("accept-ranges")).toBe("bytes");
     expect(new Uint8Array(await voiceResponse.arrayBuffer())).toEqual(voiceBytes);
+
+    // Safari plays and seeks audio only through byte ranges.
+    const listen = (range: string, extra: Record<string, string> = {}, method = "GET") =>
+      worker.fetch(`https://media.test/${voiceKey}`, {
+        method,
+        headers: { "x-authorized-key": voiceKey, range, ...extra },
+      });
+    for (const [range, contentRange, part] of [
+      ["bytes=0-1", "bytes 0-1/4", [0x1a, 0x45]],
+      ["bytes=1-2", "bytes 1-2/4", [0x45, 0xdf]],
+      ["bytes=2-", "bytes 2-3/4", [0xdf, 0xa3]],
+      ["bytes=-1", "bytes 3-3/4", [0xa3]],
+      ["bytes=-99", "bytes 0-3/4", [...voiceBytes]],
+      ["bytes=3-99", "bytes 3-3/4", [0xa3]],
+    ] as const) {
+      const partial = await listen(range);
+      expect(partial.status, range).toBe(206);
+      expect(partial.headers.get("content-range")).toBe(contentRange);
+      expect(partial.headers.get("content-length")).toBe(String(part.length));
+      expect(partial.headers.get("content-type")).toBe("audio/webm");
+      expect(partial.headers.get("cache-control")).toBe("private, no-store");
+      expect(partial.headers.get("x-media-events")).toBe("");
+      expect([...new Uint8Array(await partial.arrayBuffer())]).toEqual(part);
+    }
+    for (const range of ["bytes=4-", "bytes=-0"]) {
+      const beyond = await listen(range);
+      expect(beyond.status, range).toBe(416);
+      expect(beyond.headers.get("content-range")).toBe("bytes */4");
+    }
+    // Malformed, multiple and conditional ranges get the whole file.
+    for (const range of ["bytes=2-1", "bytes=-", "bytes=0-0,2-3", "items=0-1", "bytes=a-b"]) {
+      const whole = await listen(range);
+      expect(whole.status, range).toBe(200);
+      expect(new Uint8Array(await whole.arrayBuffer())).toEqual(voiceBytes);
+    }
+    expect((await listen("bytes=0-1", { "if-range": '"stale"' })).status).toBe(200);
+    expect((await listen("bytes=0-1", {}, "HEAD")).status).toBe(200);
+    // Both authorizations still decide.
+    expect((await listen("bytes=0-1", { "x-viewer": "other" })).status).toBe(404);
+    expect((await listen("bytes=0-1", { "x-revoke": "1" })).status).toBe(404);
+    expect((await listen("bytes=4-", { "x-revoke": "1" })).status).toBe(404);
     // MIME refusal on a fresh key: the immutable key this test cached earlier
     // cannot be overwritten in production — replacement mints a new UUID path
     // and removes the old row's authorization first.

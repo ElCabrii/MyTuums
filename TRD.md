@@ -70,7 +70,7 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
   A bearer token is accepted only on `get-session` and `sign-out` here, on `/api/v1/*` (except `POST /native/authorizations`)
   and on `/media/*`; everywhere else it is refused with 403.
-- `/media/*`: authorized media delivery.
+- `/media/*`: authorized media delivery. Voice notes accept one `Range: bytes=` and answer 206.
 - `/events/messages`: authenticated SSE invalidations.
 - `/live` and `/health`: operational health endpoints.
 
@@ -156,6 +156,16 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-22 — A browser session is renewed only by an answer that can also renew its cookie; the Worker's own lookup is read only, and the web app asks `get-session` on load, on focus and when the network returns — renewing the row alone used up the renewal and signed active people out after 7 days. Native logins still extend at most once a day, after a lookup — rejected: asking on a timer (a forgotten tab on a shared computer would stay signed in forever, against the privacy policy's 7 days of inactivity), forwarding `Set-Cookie` from every API and media answer (each caller would have to carry it).
+
+2026-12-22 — A large upload that finds the one slot taken waits for it, 20 seconds at most and eight per isolate, before its session lookup — two people posting a photo together no longer means one fails. A waiter holds no database connection — rejected: more slots (Worker memory), looking the session up first (about 100 waiting uploads would use up the database connections), an unlimited queue.
+
+2026-12-22 — Files under `/assets/` are served `immutable` for a year — every name there carries a content hash, and browsers were asking again for each file on each visit. A file placed there must keep a hashed name — rejected: a `_headers` file (the Worker answers first, for the access checks and security headers).
+
+2026-12-22 — Voice notes on `/media/*` answer a single byte range (206, or 416 past the end), read straight from R2 with both authorizations and no edge cache — Safari plays and seeks audio only through ranges. Images ignore the header; several ranges or a malformed one get the whole file — rejected: caching parts (one entry per range), passing the header to R2 unparsed (images would change too).
+
+2026-12-22 — Better Auth sends sign-up and password-reset email after the answer, under the request's `waitUntil` (`advanced.backgroundTasks`) — a reset for an existing account waited for the mail provider, so timing revealed which addresses have an account. Retries are unchanged and a failed send is still logged, not shown — rejected: a Queue or Workflow (new infrastructure for one short task), padding answers to a fixed time (slower for everyone, and a slow provider still shows).
 
 2026-12-22 — `mytuums_search_fold` becomes a `STABLE` `plpgsql` function with schema-qualified names and no `SET search_path` (migration 0013, owner approved a faster fold) — each call costs less, with the same results: people searches take about 60% of the time, game searches under half, and large post and feed scans are 8–17% faster. Workers of 0.10.5, during the deploy or after a rollback, run 100-character searches 13–48% slower. It is the one function without a pinned `search_path`; its qualified names give the same protection. An expression index on it would need an `IMMUTABLE` function again — rejected: an inlinable `STABLE` SQL function (faster on plain scans, but the planner sees it as free and folds every post before the ranked feeds' joins, over 100 times slower in review), a stored folded column or `pg_trgm` (more data to maintain, not needed at this size).
 

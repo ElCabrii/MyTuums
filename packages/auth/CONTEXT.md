@@ -117,6 +117,18 @@ Each of these is a deliberate, non-default setting. The inline comment in
 
 - **No `session.cookieCache`.** A revoked session must stop authenticating
   immediately. `revokeSessionsOnPasswordReset: true` is the other half.
+- **The server's own session lookup never renews a browser session.** It passes
+  `disableRefresh`, because its answer cannot carry the new cookie: renewing only
+  the row would let the browser's cookie die at 7 days. Better Auth's own endpoints
+  renew both; the web app calls `/api/auth/get-session` on load, on focus and
+  when the network returns. Do not add a timer: a forgotten tab would never sign out,
+  and the privacy policy promises 7 days of inactivity. A native login has no cookie,
+  so `slideNativeSession` extends it after that same lookup, at most once a day.
+- **Mail goes out after the answer.** The Worker passes `runInBackground`, which
+  becomes Better Auth's `advanced.backgroundTasks`; a new caller of `createAuth`
+  that serves requests must pass it too, or reset timing reveals accounts.
+- **`advanced.database.joins` is on.** It needs the `relations` in the generated
+  `packages/db/src/schema/auth.ts`.
 - **`requireEmailVerification: true`.** A password sign-up creates the account
   and sends the verification email but issues no session, and a password sign-in
   is rejected (and re-sends the verification email via `sendOnSignIn`) until the
