@@ -669,7 +669,8 @@ export async function buildRankSnapshot(
   },
 ): Promise<BuiltRankSnapshot> {
   let gameHashtagKey: string | null = null;
-  const history = fetchViewerHistory(db, args.viewerId);
+  // One connection serves the request, so every read here waits for the one before.
+  const viewerHistory = await fetchViewerHistory(db, args.viewerId);
   if (args.gameSlug) {
     const [matched] = await db
       .select({ hashtagKey: game.hashtagKey })
@@ -677,7 +678,6 @@ export async function buildRankSnapshot(
       .where(eq(game.slug, args.gameSlug))
       .limit(1);
     if (!matched) {
-      const viewerHistory = await history;
       return persistRankSnapshot(db, {
         viewerId: args.viewerId,
         scope: args.scope,
@@ -703,10 +703,8 @@ export async function buildRankSnapshot(
       q: args.q,
       gameHashtagKey: gameHashtagKey ?? undefined,
     };
-    const [authored, reposts] = await Promise.all([
-      fetchAuthoredCandidates(db, armArgs),
-      fetchRepostCandidates(db, armArgs),
-    ]);
+    const authored = await fetchAuthoredCandidates(db, armArgs);
+    const reposts = await fetchRepostCandidates(db, armArgs);
     const byPost = new Map<string, RankCandidate>();
     for (const candidate of [...authored, ...reposts]) {
       const current = byPost.get(candidate.postId);
@@ -729,7 +727,6 @@ export async function buildRankSnapshot(
     candidates = await collect(FEED_RANK_WINDOW_MAX_DAYS);
   }
 
-  const viewerHistory = await history;
   const followedAuthors = await fetchFollowedAuthors(
     db,
     args.viewerId,

@@ -57,7 +57,7 @@ import { selectReplyBranch, type ReplyBranchNode } from "./reply-branch.js";
  *
  * The driver returns
  * `jsonb` already parsed and `count(*)` already a number (one int8 parser in
- * `packages/db/src/pg/client.ts`). Times are `timestamptz(3)`, so a cursor
+ * `packages/db/src/index.ts`). Times are `timestamptz(3)`, so a cursor
  * keeps milliseconds and no row is skipped or repeated at a tied boundary.
  */
 
@@ -684,41 +684,32 @@ async function hydrateRankedSlice(args: {
     rawContent: post.content,
     removedAt: post.removedAt,
     deletedAt: post.deletedAt,
-  };
-  const reposterIds = [
-    ...new Set(args.slice.map((item) => item.reposterId).filter((id): id is string => id !== null)),
-  ];
-  const followedOf = async (ids: readonly string[]): Promise<Set<string>> => {
-    if (ids.length === 0) return new Set<string>();
-    const found = await args.db
-      .select({ followingId: follow.followingId })
-      .from(follow)
-      .where(and(eq(follow.followerId, args.viewerId), textIn(follow.followingId, [...ids])));
-    return new Set(found.map((row) => row.followingId));
+    followed: viewerIsFollowing(args.viewerId),
   };
   const repostPairs = args.slice.filter(
     (item): item is { postId: string; reposterId: string; eventAt: string } =>
       item.reposterId !== null,
   );
-  const [rows, reposterMatches] = await Promise.all([
-    args.db
-      .select(selection)
-      .from(post)
-      .innerJoin(user, eq(user.id, post.authorId))
-      .where(
-        and(
-          textIn(post.id, postIds),
-          args.q ? containsText(post.content, args.q) : undefined,
-          not(invisibleAuthor(args.viewerId)),
-          not(privatePostHidden(args.viewerId)),
-        ),
+  const rows = await args.db
+    .select(selection)
+    .from(post)
+    .innerJoin(user, eq(user.id, post.authorId))
+    .where(
+      and(
+        textIn(post.id, postIds),
+        args.q ? containsText(post.content, args.q) : undefined,
+        not(invisibleAuthor(args.viewerId)),
+        not(privatePostHidden(args.viewerId)),
       ),
+    );
+  const reposterMatches =
     repostPairs.length === 0
-      ? Promise.resolve([])
-      : args.db
+      ? []
+      : await args.db
           .select({
             postId: postRepost.postId,
             userId: postRepost.userId,
+            followed: viewerIsFollowing(args.viewerId),
             ...userCardColumns(),
           })
           .from(postRepost)
@@ -733,20 +724,19 @@ async function hydrateRankedSlice(args: {
               visibleUser(args.viewerId),
               not(privateUserHidden(args.viewerId)),
             ),
-          ),
-  ]);
+          );
   const rowById = new Map(rows.map((row) => [row.id, row]));
-  const followedIds = await followedOf([
-    ...reposterIds,
-    ...new Set(rows.map((row) => row.authorId)),
+  const followedIds = new Set([
+    ...rows.filter((row) => row.followed).map((row) => row.authorId),
+    ...reposterMatches.filter((row) => row.followed).map((row) => row.userId),
   ]);
-  const followedAuthors = followedIds;
   const liveReposts = new Set(reposterMatches.map((row) => `${row.postId}:${row.userId}`));
   const reposterById = new Map(
     reposterMatches.map((row) => {
-      const { postId, userId, ...card } = row;
+      const { postId, userId, followed, ...card } = row;
       void postId;
       void userId;
+      void followed;
       return [row.userId, card] as const;
     }),
   );
@@ -759,21 +749,21 @@ async function hydrateRankedSlice(args: {
     return true;
   };
   const authorEligible = (authorId: string): boolean => {
-    if (args.scope === "following")
-      return authorId === args.viewerId || followedAuthors.has(authorId);
+    if (args.scope === "following") return authorId === args.viewerId || followedIds.has(authorId);
     if (args.scope === "discover") return authorId !== args.viewerId;
     return true;
   };
 
   // One item shape with a nullable `repostedBy`.
   const items: Array<
-    Omit<(typeof rows)[number], "authorId" | "rawContent" | "removedAt" | "deletedAt">
+    Omit<(typeof rows)[number], "authorId" | "rawContent" | "removedAt" | "deletedAt" | "followed">
   > = [];
   for (const entry of args.slice) {
     const row = rowById.get(entry.postId);
     if (!row) continue;
     if (row.deletedAt || row.removedAt) continue;
-    const { authorId, rawContent, removedAt, deletedAt, ...visibleRow } = row;
+    const { authorId, rawContent, removedAt, deletedAt, followed, ...visibleRow } = row;
+    void followed;
     void deletedAt;
     void removedAt;
 
@@ -967,14 +957,6 @@ export async function listPosts(
       };
     }
 
-    const suggestionsPromise: Promise<RankSuggestion[]> =
-      scope !== "following" && !input.cursor
-        ? suggestRankAuthorIds(db, viewerId, snapshot.items, {
-            q,
-            gameHashtagKey: snapshot.gameHashtagKey,
-          }).then((authorIds) => hydrateRankSuggestions(db, viewerId, authorIds))
-        : Promise.resolve([]);
-    suggestionsPromise.catch(() => undefined);
     const items: Awaited<ReturnType<typeof hydrateRankedSlice>> = [];
     while (items.length < limit && offset < snapshot.items.length) {
       const slice = snapshot.items.slice(offset, offset + POST_PAGE_SIZE_MAX);
@@ -1034,10 +1016,18 @@ export async function listPosts(
       items,
       nextCursor: hasMore ? postRankCursor.encode(snapshot.id, offset, after) : null,
     };
-    const [gameMentions, suggestions] = await Promise.all([
-      gameMentionsFor(db, pageTextsForMentions(rankedPage)),
-      suggestionsPromise,
-    ]);
+    const gameMentions = await gameMentionsFor(db, pageTextsForMentions(rankedPage));
+    const suggestions =
+      scope !== "following" && !input.cursor
+        ? await hydrateRankSuggestions(
+            db,
+            viewerId,
+            await suggestRankAuthorIds(db, viewerId, snapshot.items, {
+              q,
+              gameHashtagKey: snapshot.gameHashtagKey,
+            }),
+          )
+        : [];
     return {
       ...rankedPage,
       gameMentions,

@@ -63,7 +63,7 @@ afterAll(async () => {
   await pgDb.drop();
 });
 
-it("keeps a ranked next page within its round-trip ceiling", async () => {
+it("keeps ranked pages within their round-trip ceilings, one query at a time", async () => {
   const pgCounter = await countingPg(pgDb);
   const trips: { call: string; pg: number }[] = [];
   try {
@@ -92,8 +92,9 @@ it("keeps a ranked next page within its round-trip ceiling", async () => {
     trips.push({ call: "ranked next", pg: pgNextTrips });
 
     console.log("ranked trips:", JSON.stringify(trips));
-    const next = trips.find((trip) => trip.call === "ranked next");
-    expect(next?.pg).toBeLessThanOrEqual(4);
+    expect(pgFirstTrips).toBeLessThanOrEqual(12);
+    expect(pgNextTrips).toBeLessThanOrEqual(3);
+    expect(pgCounter.overlaps()).toBe(0);
   } finally {
     pgCounter.close();
   }
