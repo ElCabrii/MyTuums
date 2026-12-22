@@ -23,7 +23,7 @@ gates and the operator fallback are in
 | `workflows/ci.yml`         | full verification for main PRs/pushes and production deployment |
 | `workflows/ci-fast.yml`    | fast branch verification and preview deployment                 |
 | `workflows/api-compat.yml` | OpenAPI compatibility for every pull request                    |
-| `actions/`                 | shared setup, test Postgres start and Postgres suites           |
+| `actions/`                 | shared setup and Postgres suites                                |
 | `workflows/opencode.yml`   | comment-triggered agent, separate from CI                       |
 | `../docs/operations.md`    | CI jobs, deploy gates and the operator fallback                 |
 
@@ -52,9 +52,9 @@ gates and the operator fallback are in
   `persist-credentials: false`. Jobs get `contents: read`; only `reuse` and the
   deploys also read actions, checks and pull requests.
 - A push runs no suite when a pull request into that branch already passed with
-  the same files: the merge commit's tree equals the PR head's tree, the head
-  contained the branch it was merged into, the base was not retargeted or
-  rewritten after those runs, and every `pull_request` run of the expected
+  the same files: the merge commit's tree equals the PR head's tree, the head contains every parent of
+  that commit, the base was not retargeted, deleted or rewritten after those runs,
+  a run is at least as recent as the PR, and every `pull_request` run of the expected
   workflow on that head succeeded with each suite's check from GitHub Actions
   successful (`Fast checks`, `Postgres suites` and `Native clients` for preview;
   `Verify`, `E2E tests`, `Docker image builds` and `Postgres suites` for
@@ -63,6 +63,7 @@ gates and the operator fallback are in
 - Every job that `needs: reuse` keeps `!cancelled()` in its `if`. Pull requests
   skip `reuse`, and a job skipped with it would pass as a required check. A
   cancelled run reports those jobs as `cancelled`, which does not pass.
+  `../packages/db/scripts/preview-deploy-checks.test.ts` reads both workflows for this.
 - `Native clients` is never skipped: `main` requires it, and the release PR gets
   it from the push run on its head. A reused run succeeds without generating.
 - `Verify` runs `pnpm verify:ci` (`pnpm verify` minus the Postgres suites, which
@@ -96,7 +97,9 @@ gates and the operator fallback are in
   libraries must already be installed on the self-hosted runner, and its Actions
   runner must be 2.327.1 or newer for the Node 24 action majors.
 - `Fast checks` has a five-minute timeout, including checkout and dependency
-  setup. `Verify` has a 60-minute timeout; the other full jobs have 30. Runner queue time and
+  setup. `Verify` and `Native clients` have 60 minutes,
+  `Postgres suites` 75 (each command in `actions/postgres-suites` also has its own
+  `timeout`), `E2E tests` and `Docker image builds` 30. Runner queue time and
   deployment are outside the fast-check budget; a timeout fails the check and
   blocks preview deployment. Confirm successful timings on the actual runner.
   Workflow concurrency is scoped by
@@ -108,10 +111,10 @@ gates and the operator fallback are in
   `Postgres suites` queue behind each other. The deploy gate's thirty-minute
   wait still covers one newer branch run of that commit; a second queued run is
   outside it and fails the deployment instead of proceeding.
-  `Fast checks` prints the runner's CPUs and memory. Jobs are safe to run side by
-  side except `E2E tests`, whose app ports are fixed in `../e2e`: test Postgres
-  takes a free host port under a per-run Compose project, and the image check
-  runs by image id.
+  The runner has 4 CPUs and 15 GiB. Jobs are safe to run side by side except
+  `E2E tests`, whose app ports are fixed in `../e2e`: `db:test:setup` takes a free
+  host port when `PG_TEST_PORT=0`, under a per-run Compose project, and the image
+  check runs by image id.
   `actions/setup` points `TMPDIR` at the runner-owned temporary directory, avoiding the host
   `/tmp` quota that previously caused SQLite write failures during badge tests.
   Turbo explicitly passes `TMPDIR` through its strict environment filter; setting

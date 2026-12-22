@@ -2,10 +2,16 @@
  * CI's push runs ask here whether a pull request already tested these exact
  * files. `tested=true` skips the suites; anything else, including any error,
  * runs them all. The deploy command checks the same proof again for itself.
+ * Argument: the workflow's deployment target.
  */
 import { appendFileSync } from "node:fs";
 import { z } from "zod";
-import { githubHeaders, repositoryReader, requireTestedTree } from "./preview-deploy-checks.js";
+import {
+  githubHeaders,
+  repositoryReader,
+  requireDeploymentBranch,
+  requireTestedTree,
+} from "./preview-deploy-checks.js";
 
 const env = z
   .object({
@@ -16,11 +22,14 @@ const env = z
   })
   .parse(process.env);
 
+const target = z.enum(["preview", "production"]).parse(process.argv[2]);
+
 try {
+  requireDeploymentBranch(target, env.GITHUB_REF_NAME);
   const pull = await requireTestedTree(
     env.GITHUB_SHA,
     env.GITHUB_REF_NAME,
-    env.GITHUB_REF_NAME === "main" ? "production" : "preview",
+    target,
     repositoryReader(githubHeaders(env.GITHUB_TOKEN)),
   );
   appendFileSync(env.GITHUB_OUTPUT, "tested=true\n");

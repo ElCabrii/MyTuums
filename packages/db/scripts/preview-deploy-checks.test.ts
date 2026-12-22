@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import {
@@ -341,6 +342,7 @@ function reusable() {
   return {
     pull: {
       number: 9,
+      created_at: "2026-12-22T08:30:00Z",
       merged_at: "2026-12-22T10:00:00Z",
       merge_commit_sha: commit,
       base: { ref: "main" },
@@ -348,7 +350,11 @@ function reusable() {
     },
     pushedTree: "tree",
     headTree: "tree",
-    behindBy: 0,
+    // Parent sha → commits of that parent the head does not have.
+    parents: new Map([
+      ["base", 0],
+      [head, 0],
+    ]),
     events: [{ event: "merged", created_at: "2026-12-22T10:00:00Z" }],
     run: {
       path: ".github/workflows/ci.yml",
@@ -367,9 +373,18 @@ function reusable() {
 function reader(state: ReturnType<typeof reusable>) {
   const answers: [prefix: string, body: unknown][] = [
     ["pulls?", [state.pull]],
-    [`git/commits/${commit}`, { tree: { sha: state.pushedTree }, parents: [{ sha: "base" }] }],
-    [`git/commits/${head}`, { tree: { sha: state.headTree }, parents: [] }],
-    [`compare/base...${head}`, { behind_by: state.behindBy }],
+    [
+      `git/commits/${commit}`,
+      {
+        tree: { sha: state.pushedTree },
+        parents: [...state.parents.keys()].map((sha) => ({ sha })),
+      },
+    ],
+    [`git/commits/${head}`, { tree: { sha: state.headTree }, parents: [{ sha: "base" }] }],
+    ...[...state.parents].map(([sha, behind_by]): [string, unknown] => [
+      `compare/${sha}...${head}`,
+      { behind_by },
+    ]),
     ["issues/9/events", state.events],
     ["actions/runs?", { total_count: 1, workflow_runs: [state.run] }],
     [`commits/${head}/check-runs`, { total_count: state.checks.length, check_runs: state.checks }],
@@ -390,20 +405,22 @@ await test("results are reused only for the exact files a pull request passed wi
 
   const refusals: [string, (state: ReturnType<typeof reusable>) => void, RegExp][] = [
     ["another tree", (s) => (s.headTree = "other"), /files differ/],
-    ["a head behind its base", (s) => (s.behindBy = 1), /did not contain the branch/],
+    ["a head behind its base", (s) => s.parents.set("base", 1), /did not contain/],
+    ["an `ours` merge of unseen commits", (s) => s.parents.set("unseen", 1), /did not contain/],
+    ["a commit without parents", (s) => s.parents.clear(), /parents/],
+    [
+      "only runs older than the pull request",
+      (s) => (s.run.created_at = "2026-12-22T08:00:00Z"),
+      /since the pull request was opened/,
+    ],
     ["a direct push", (s) => (s.pull.merge_commit_sha = head), /No single merged pull request/],
     ["an unmerged pull request", (s) => Object.assign(s.pull, { merged_at: null }), /No single/],
     ["a fork's pull request", (s) => (s.pull.head.repo = fork), /another repository/],
-    ["a fork's run", (s) => (s.run.head_repository = fork), /No pull request run/],
-    ["a push run", (s) => (s.run.event = "push"), /No pull request run/],
-    ["another workflow", (s) => (s.run.path = ".github/workflows/x.yml"), /No pull request run/],
+    ["a fork's run", (s) => (s.run.head_repository = fork), /No .* run on the head/],
+    ["a push run", (s) => (s.run.event = "push"), /No .* run on the head/],
+    ["another workflow", (s) => (s.run.path = ".github/workflows/x.yml"), /No .* run on the head/],
     ["a running run", (s) => (s.run.status = "in_progress"), /Not every/],
     ["a cancelled run", (s) => (s.run.conclusion = "cancelled"), /Not every/],
-    [
-      "a base retargeted after the run",
-      (s) => s.events.push({ event: "base_ref_changed", created_at: "2026-12-22T09:30:00Z" }),
-      /changed or rewritten/,
-    ],
     ["a missing check", (s) => (s.checks = s.checks.slice(1)), /Verify/],
     ["another app", (s) => s.checks.forEach((c) => (c.app = { slug: "other" })), /Verify/],
     ["another suite", (s) => s.checks.forEach((c) => (c.check_suite = { id: 8 })), /Verify/],
@@ -413,6 +430,17 @@ await test("results are reused only for the exact files a pull request passed wi
       `a ${conclusion} check`,
       (s) => s.checks.push({ ...s.checks[1], id: 100, conclusion }),
       /E2E tests/,
+    ]);
+  for (const event of [
+    "base_ref_changed",
+    "base_ref_deleted",
+    "base_ref_force_pushed",
+    "automatic_base_change_succeeded",
+  ])
+    refusals.push([
+      `${event} after the run`,
+      (s) => s.events.push({ event, created_at: "2026-12-22T09:30:00Z" }),
+      /changed or rewritten/,
     ]);
   refusals.push([
     "a pending check",
@@ -476,4 +504,19 @@ await test("a skipped suite deploys only with proof, and a failure is never repl
     );
   await assert.rejects(deploy(skipped.slice(1), proven), /Verify/);
   assert.equal(proofs, 1);
+});
+
+// A pull request skips `reuse`. Without `!cancelled()` the jobs that need it are
+// skipped with it, and GitHub counts a skipped required check as passed.
+await test("every CI job that needs the reuse proof keeps !cancelled()", () => {
+  for (const file of ["ci.yml", "ci-fast.yml"]) {
+    const url = new URL(`../../../.github/workflows/${file}`, import.meta.url);
+    const jobs = readFileSync(url, "utf8").split(/^ {2}(?=[\w-]+:$)/mu);
+    const gated = jobs.filter((job) => /^ {4}needs:.*\breuse\b/mu.test(job));
+    assert.ok(gated.length >= 4, `${file}: no gated jobs found`);
+    for (const job of gated) {
+      const condition = /^ {4}if:.*(?:\n {6}.*)*/mu.exec(job)?.[0] ?? "";
+      assert.match(condition, /!cancelled\(\)/u, `${file}: ${job.split(":")[0] ?? ""}`);
+    }
+  }
 });

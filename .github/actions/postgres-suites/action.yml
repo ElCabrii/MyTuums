@@ -1,18 +1,14 @@
 name: Postgres suites
-description: Every suite that needs Postgres, on a fresh test server.
+description: A fresh test Postgres and every suite that needs it. The job stops it.
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/postgres-start
-    - name: Database Postgres suite
-      shell: bash
-      run: pnpm --filter @my-tuums/db test:integration
-    - name: API Postgres suite
-      shell: bash
-      run: pnpm --filter @my-tuums/api test:integration
-    - name: Server Postgres suite
-      shell: bash
-      run: pnpm turbo run test:integration --filter=@my-tuums/server
-    - name: Jobs Postgres Workflow test
-      shell: bash
-      run: pnpm --filter @my-tuums/jobs exec vitest run tests/workflows.test.ts
+    # Its own step: the server's address reaches only the steps after it.
+    - shell: bash
+      run: timeout 5m pnpm --filter @my-tuums/db db:test:setup
+    - shell: bash
+      run: |
+        timeout 15m pnpm --filter @my-tuums/db test:integration
+        timeout 60m pnpm --filter @my-tuums/api test:integration
+        timeout 20m pnpm turbo run test:integration --filter=@my-tuums/server
+        timeout 10m pnpm --filter @my-tuums/jobs exec vitest run tests/workflows.test.ts tests/scheduled.test.ts

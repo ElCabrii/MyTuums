@@ -386,8 +386,7 @@ Stream status for hosted diagnosis.
 
 ## CI checks
 
-GitHub Actions runs `Fast checks` (`pnpm verify:fast`) on `release/**` pushes
-and PRs targeting branches other than `main`. It keeps build, lint, types,
+GitHub Actions runs `Fast checks` (`pnpm verify:fast`) on PRs targeting branches other than `main`, and on `release/**` pushes unless [reused](#reused-results). It keeps build, lint, types,
 formatting, docs, migration metadata and the API/auth/db/link-fetcher unit suites, the server pure project
 plus web's Node tests. Its five-minute timeout includes setup; runner queue time
 and the subsequent preview deployment are outside that budget. A timeout fails
@@ -401,7 +400,7 @@ There is one self-hosted runner that executes one job at a time, so the
 branch jobs queue behind each other; PR updates still cancel the PR's older run,
 and push runs are never cancelled mid-deployment.
 
-PRs targeting `main` and pushes to `main` run the release checks:
+PRs targeting `main`, and pushes to `main` unless [reused](#reused-results), run the release checks:
 `Verify` (`pnpm verify:ci`), native browser E2E, the private Container image build
 and the Postgres suites. A release PR needs its version and release notes: from a
 `release/<version>` branch (the version is plain MAJOR.MINOR.PATCH), `Verify` fails unless the root and `apps/web`
@@ -424,8 +423,9 @@ hold, and any doubt, API errors included, runs every suite:
 
 - one merged pull request from this repository produced the commit;
 - the commit's tree equals the pull request head's tree, and that head contains
-  the branch as it was before the merge;
-- the base was not retargeted or force-pushed after any run on that head;
+  every parent of the commit;
+- the base was not retargeted, deleted or force-pushed after any run on that
+  head, and a run is at least as recent as the pull request;
 - every `pull_request` run of `ci.yml` (production) or `ci-fast.yml` (preview) on
   the head succeeded, with each suite's check successful and from GitHub Actions.
 
@@ -438,8 +438,10 @@ failed job keeps the earlier skips.
 
 Before deployment, the command confirms `Fast checks` and `Postgres suites`
 for preview, or all the release checks for production, passed on the exact
-clean commit. Where CI skipped one, it checks the reuse proof itself; a failed,
-cancelled or missing check is never replaced by it. If newer required checks for that commit are queued or
+clean commit. Where CI skipped one, it checks the reuse proof itself. Within one workflow
+attempt the proof never replaces a failed, cancelled or missing check. **Re-run
+all jobs** is a new attempt: if the proof holds by then, the suites are skipped
+and the earlier attempt's failure no longer counts. If newer required checks for that commit are queued or
 running, it waits up to thirty minutes before any build, migration or deployment.
 Failed or cancelled checks still stop deployment. Eligible pushes to `main` deploy production;
 eligible pushes to `release/**` deploy preview. Other branches do not deploy.

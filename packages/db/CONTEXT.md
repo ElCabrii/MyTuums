@@ -157,7 +157,7 @@ output with `timestamptz(3)`, and text IDs throughout.
   same module refuses non-loopback hosts and `_test` names. `pnpm dev:db:down`
   stops it and `pnpm dev:db:reset` drops and recreates the database after a
   typed confirmation. The test suite uses `compose.postgres.yml` separately
-  (`127.0.0.1:55432`, tmpfs data). `pnpm verify` does not need either server; the
+  (`127.0.0.1:55432`, tmpfs data; CI sets `PG_TEST_PORT=0` for a free port). `pnpm verify` does not need either server; the
   Postgres suites run as `pnpm db:test:setup` then
   `pnpm test:integration` (root, which also runs the server and jobs database suites).
 - **`resolvePeersFromWorkspaceRoot: true`** in `pnpm-workspace.yaml` keeps one

@@ -22,6 +22,7 @@ const reusableProof = {
 /** Timeline events that leave earlier pull request runs testing a different merge. */
 const MOVED_BASE_EVENTS = new Set([
   "base_ref_changed",
+  "base_ref_deleted",
   "base_ref_force_pushed",
   "automatic_base_change_succeeded",
 ]);
@@ -129,6 +130,7 @@ const repository = z.object({ full_name: z.string() }).nullable();
 const pullsSchema = z.array(
   z.object({
     number: z.number().int(),
+    created_at: z.string(),
     merged_at: z.string().nullable(),
     merge_commit_sha: z.string().nullable(),
     base: z.object({ ref: z.string() }),
@@ -137,7 +139,7 @@ const pullsSchema = z.array(
 );
 const commitSchema = z.object({
   tree: z.object({ sha: z.string() }),
-  parents: z.array(z.object({ sha: z.string() })),
+  parents: z.array(z.object({ sha: z.string() })).min(1),
 });
 const compareSchema = z.object({ behind_by: z.number().int() });
 const eventsSchema = z.array(z.object({ event: z.string(), created_at: z.string() }));
@@ -159,9 +161,10 @@ const runsSchema = z.object({
 
 /**
  * Proof that `commit` carries exactly the files a pull request into `branch`
- * already passed with: the same tree as its head, which already contained the
- * branch, with every suite green. Throws with the reason otherwise, and an
- * unreadable or unexpected answer is a refusal too. Returns the pull request.
+ * already passed with: the same tree as its head, which already contained
+ * everything the commit merged, with every suite green. Throws with the reason
+ * otherwise; an unreadable or unexpected answer is a refusal too. Returns the
+ * pull request.
  */
 export async function requireTestedTree(
   commit: string,
@@ -194,11 +197,12 @@ export async function requireTestedTree(
   ]);
   if (pushed.tree.sha !== tested.tree.sha)
     throw new Error("The pushed files differ from the pull request head.");
-  const previous = pushed.parents[0];
-  if (!previous) throw new Error("The pushed commit has no parent.");
-  const { behind_by } = await get(`compare/${previous.sha}...${head}?per_page=1`, compareSchema);
-  if (behind_by !== 0)
-    throw new Error("The pull request head did not contain the branch it was merged into.");
+  // Every parent, not only the branch's: `merge -s ours` keeps the head's files
+  // while claiming a parent the head never saw.
+  for (const { sha } of pushed.parents) {
+    const { behind_by } = await get(`compare/${sha}...${head}?per_page=1`, compareSchema);
+    if (behind_by !== 0) throw new Error("The pull request head did not contain a merged parent.");
+  }
 
   const events = await get(`issues/${pull.number}/events?per_page=100`, eventsSchema);
   if (events.length >= 100) throw new Error("Too long a pull request history to check its base.");
@@ -216,7 +220,8 @@ export async function requireTestedTree(
       run.head_sha === head &&
       run.head_repository?.full_name === REPOSITORY,
   );
-  if (runs.length === 0) throw new Error(`No pull request run of ${workflow} tested the head.`);
+  if (!runs.some((run) => run.created_at >= pull.created_at))
+    throw new Error(`No ${workflow} run on the head since the pull request was opened.`);
   if (runs.some((run) => run.status !== "completed" || run.conclusion !== "success"))
     throw new Error(`Not every pull request run of ${workflow} on the head succeeded.`);
   // A run tests the head merged into the base of that moment. That equals the head
