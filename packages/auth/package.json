@@ -51,7 +51,7 @@
   "devDependencies": {
     "@my-tuums/tsconfig": "workspace:*",
     "@types/node": "catalog:",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@typescript/native": "catalog:",
     "drizzle-orm": "0.45.4",
