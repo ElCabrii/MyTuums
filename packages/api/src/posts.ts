@@ -20,13 +20,15 @@ import {
   createRankCursorCodec,
   type RankContinuationPosition,
 } from "./cursor.js";
-import { extractRankHashtagKeys, type RankScope } from "./feed-rank.js";
 import {
   buildRankSnapshot,
+  extractRankHashtagKeys,
   loadRankSnapshot,
   rankContinuation,
-  suggestRankAuthorIds,
+  suggestRankAuthors,
   type LoadedRankSnapshot,
+  type RankScope,
+  type RankSuggestion,
 } from "./feed-rank.js";
 import { gameMentionsFor } from "./games.js";
 import {
@@ -38,7 +40,7 @@ import {
 import { keysetPage } from "./pagination.js";
 import { containsHashtag, containsText } from "./search-text.js";
 import { runSql, textIn } from "./sql.js";
-import { userCardColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
+import { userCardColumns, viewerIsFollowing } from "./users.js";
 import {
   invisibleAuthor,
   invisibleAuthorOf,
@@ -646,16 +648,6 @@ async function feedEventPage(
   };
 }
 
-export interface RankSuggestion {
-  id: string;
-  name: string;
-  username: string | null;
-  displayUsername: string | null;
-  image: string | null;
-  viewerIsFollowing: boolean;
-  hasRequested: boolean;
-}
-
 export interface RankingMetadata {
   snapshotId: string;
   expiresAt: string;
@@ -726,33 +718,12 @@ async function hydrateRankedSlice(args: {
             ),
           );
   const rowById = new Map(rows.map((row) => [row.id, row]));
-  const followedIds = new Set([
-    ...rows.filter((row) => row.followed).map((row) => row.authorId),
-    ...reposterMatches.filter((row) => row.followed).map((row) => row.userId),
-  ]);
-  const liveReposts = new Set(reposterMatches.map((row) => `${row.postId}:${row.userId}`));
-  const reposterById = new Map(
-    reposterMatches.map((row) => {
-      const { postId, userId, followed, ...card } = row;
-      void postId;
-      void userId;
-      void followed;
-      return [row.userId, card] as const;
-    }),
+  const repostByKey = new Map(
+    reposterMatches.map(({ postId, userId, followed, ...card }) => [
+      `${postId}:${userId}`,
+      { userId, followed, card },
+    ]),
   );
-
-  const matchesFilters = (rawContent: string | null): boolean => {
-    if (args.gameHashtagKey) {
-      const key: string = args.gameHashtagKey;
-      if (!rawContent || !extractRankHashtagKeys([rawContent]).includes(key)) return false;
-    }
-    return true;
-  };
-  const authorEligible = (authorId: string): boolean => {
-    if (args.scope === "following") return authorId === args.viewerId || followedIds.has(authorId);
-    if (args.scope === "discover") return authorId !== args.viewerId;
-    return true;
-  };
 
   // One item shape with a nullable `repostedBy`.
   const items: Array<
@@ -761,59 +732,29 @@ async function hydrateRankedSlice(args: {
   for (const entry of args.slice) {
     const row = rowById.get(entry.postId);
     if (!row) continue;
-    if (row.deletedAt || row.removedAt) continue;
     const { authorId, rawContent, removedAt, deletedAt, followed, ...visibleRow } = row;
-    void followed;
-    void deletedAt;
-    void removedAt;
-
-    if (!matchesFilters(rawContent)) continue;
-
-    if (entry.reposterId) {
-      const reposter = reposterById.get(entry.reposterId);
-      const amplificationLive =
-        liveReposts.has(`${entry.postId}:${entry.reposterId}`) &&
-        reposter !== undefined &&
-        (args.scope !== "following" ||
-          entry.reposterId === args.viewerId ||
-          followedIds.has(entry.reposterId));
-      if (amplificationLive && reposter) {
-        if (args.scope === "discover" && !authorEligible(authorId)) continue;
-        items.push({
-          ...visibleRow,
-          repostedBy: { ...reposter, repostedAt: new Date(entry.eventAt) },
-        });
-        continue;
-      }
-      if (!authorEligible(authorId)) continue;
-      items.push({ ...visibleRow, repostedBy: null });
+    if (deletedAt || removedAt) continue;
+    if (
+      args.gameHashtagKey &&
+      !extractRankHashtagKeys([rawContent]).includes(args.gameHashtagKey)
+    ) {
       continue;
     }
 
-    if (!authorEligible(authorId)) continue;
-    items.push({ ...visibleRow, repostedBy: null });
+    const match = repostByKey.get(`${entry.postId}:${entry.reposterId}`);
+    const repost =
+      match && (args.scope !== "following" || match.userId === args.viewerId || match.followed)
+        ? match
+        : undefined;
+    // Following lists a post for its author or for its live repost.
+    if (args.scope === "following" && !repost && authorId !== args.viewerId && !followed) continue;
+    if (args.scope === "discover" && authorId === args.viewerId) continue;
+    items.push({
+      ...visibleRow,
+      repostedBy: repost ? { ...repost.card, repostedAt: new Date(entry.eventAt) } : null,
+    });
   }
   return items;
-}
-
-async function hydrateRankSuggestions(
-  db: PgDatabase,
-  viewerId: string,
-  authorIds: readonly string[],
-): Promise<RankSuggestion[]> {
-  if (authorIds.length === 0) return [];
-  const rows = await db
-    .select({
-      ...userCardColumns(),
-      viewerIsFollowing: viewerIsFollowing(viewerId),
-      hasRequested: viewerHasRequested(viewerId),
-    })
-    .from(user)
-    .where(and(textIn(user.id, [...authorIds]), visibleUser(viewerId)));
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  return authorIds
-    .map((id) => byId.get(id))
-    .filter((row): row is NonNullable<typeof row> => row !== undefined);
 }
 
 export interface PostListInput {
@@ -944,17 +885,7 @@ export async function listPosts(
       });
     } else {
       const built = await buildRankSnapshot(db, { viewerId, scope, q, gameSlug, now });
-      snapshot = {
-        id: built.id,
-        createdAt: built.createdAt,
-        scope,
-        q: q ?? null,
-        gameSlug: gameSlug ?? null,
-        gameHashtagKey: built.gameHashtagKey,
-        items: built.items,
-        hasInterests: built.hasInterests,
-        expiresAt: built.expiresAt,
-      };
+      snapshot = { ...built, scope, q: q ?? null, gameSlug: gameSlug ?? null };
     }
 
     const items: Awaited<ReturnType<typeof hydrateRankedSlice>> = [];
@@ -1019,14 +950,10 @@ export async function listPosts(
     const gameMentions = await gameMentionsFor(db, pageTextsForMentions(rankedPage));
     const suggestions =
       scope !== "following" && !input.cursor
-        ? await hydrateRankSuggestions(
-            db,
-            viewerId,
-            await suggestRankAuthorIds(db, viewerId, snapshot.items, {
-              q,
-              gameHashtagKey: snapshot.gameHashtagKey,
-            }),
-          )
+        ? await suggestRankAuthors(db, viewerId, snapshot.items, {
+            q,
+            gameHashtagKey: snapshot.gameHashtagKey,
+          })
         : [];
     return {
       ...rankedPage,

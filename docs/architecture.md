@@ -579,9 +579,14 @@ for paging.
    hidden content lends no affinity and no topics, and bookmarks are never
    read. The hashtag scan mirrors the client's linkifier charset and
    boundaries, and the game filter's SQL prefilter is a superset re-checked
-   exactly in JS. A `row_number()` partition selects each original's latest
-   visible repost before limiting, so viral activity cannot consume the whole
-   candidate budget. ID sets bind as one array parameter (`textIn`, `= any($1)`).
+   exactly in JS. A repost that a later visible one replaces is dropped before
+   limiting (`rankOriginal`), so viral activity cannot consume the whole
+   candidate budget. The original is joined laterally, once per repost, so the
+   arm walks `post_repost_created_idx` newest first and stops at the limit
+   instead of reading and sorting every repost in the window; a search folds a
+   heavily reposted text once per repost, so a rare word costs more on the
+   first page (263 to 341 ms with 25,000 reposts, five posts holding 5,000).
+   ID sets bind as one array parameter (`textIn`, `= any($1)`).
    Scoring is pure JS over these candidates, never a duplicated
    SQL formula: one `scorePost` owns the weights.
 2. **Scoring (one pure function).** `scorePost` weights capped categories in
@@ -627,10 +632,11 @@ for paging.
    Load more button. The authored and repost arms each carry the cursor, the
    order and the limit, and drop a row that a later visible repost replaces
    (`not exists`), so each walks `post_created_idx` or `post_repost_created_idx`
-   newest first and can stop once the page is full. Two cases still read the
-   remaining history: Following when a filter or a small follow list cannot
-   fill a page, and any page where Postgres expects too few rows to stop early
-   and sorts them all instead. A search or game filter in For you or Discover
+   newest first and can stop once the page is full. The repost arm shares the
+   lateral join above, so a low row estimate no longer makes it sort the whole
+   history. An arm still reads the remaining history when Postgres expects less
+   than a page from it, and in Following when a filter or a small follow list
+   cannot fill a page. A search or game filter in For you or Discover
    first looks for up to 501 matching posts; 500 or fewer, and both arms keep to
    those posts instead of folding every post's text twice. That look costs one
    scan of the posts when matches are few, and is wasted when a filter has

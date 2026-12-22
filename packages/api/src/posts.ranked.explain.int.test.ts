@@ -172,21 +172,10 @@ it.each(["global", "following", "discover"] as const)(
     });
     expect(page).toHaveLength(10);
     expect(captured).toHaveLength(1);
-    // A world this small is cheap to read whole, so the planner may do that.
-    // With whole-table plans priced out, the plan shows whether the query can
-    // stop early at all: a sort or window over every event still reads them all.
-    const client = await pgDb.connect();
-    let result;
-    try {
-      await client.query(`set enable_seqscan = off; set enable_sort = off;
-        set enable_hashjoin = off; set enable_mergejoin = off`);
-      result = await client.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(
-        `explain (analyze, format json) ${captured[0].query}`,
-        captured[0].params,
-      );
-    } finally {
-      client.release(true);
-    }
+    const result = await pgDb.pool.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(
+      `explain (analyze, format json) ${captured[0].query}`,
+      captured[0].params,
+    );
     const read = eventRowsRead(result.rows[0]["QUERY PLAN"][0].Plan);
     console.error(`[ranked continuation] ${scope} read ${read} of 9,200 rows`);
     expect(read).toBeLessThan(1_000);
