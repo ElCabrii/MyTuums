@@ -253,6 +253,10 @@ export const FEED_RANK_SUGGESTION_SCAN_LIMIT = 100;
 export const NOTIFICATION_RETENTION_DAYS = 90;
 /** How long a resolved report or a moderation action is kept after its decision (docs/product.md). */
 export const MODERATION_RECORD_RETENTION_MONTHS = 12;
+/** How long content its author deleted, or a group nobody is in, exists before it is erased. */
+export const DELETED_CONTENT_RETENTION_DAYS = 30;
+/** Expired logins: the longest French rules on connection data may require of a host. */
+export const EXPIRED_SESSION_RETENTION_MONTHS = 12;
 
 /** Maximum encoded length accepted for every opaque keyset cursor. */
 export const CURSOR_MAX_ENCODED_LENGTH = 512;
