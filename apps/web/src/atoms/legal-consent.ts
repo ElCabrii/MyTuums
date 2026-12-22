@@ -64,7 +64,7 @@ export const acceptLegalConsentAtom = atom(null, async (get, set): Promise<boole
   set(legalConsentPendingAtom, true);
   try {
     // SAFETY: legalAcceptedAt and legalVersion are additionalFields the server
-    // accepts; better-auth 1.6.25's client types don't surface them
+    // accepts; better-auth's client types don't surface them
     // (lib/auth-client.ts).
     const res = await authClient.updateUser({
       legalAcceptedAt: new Date().toISOString(),

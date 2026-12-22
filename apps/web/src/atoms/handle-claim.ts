@@ -110,7 +110,7 @@ export const claimWelcomeFieldsAtom = atom(null, async (get, set): Promise<boole
   set(authPendingAtom, true);
   try {
     // Same client-type boundary as the sign-up body in atoms/auth.ts —
-    // the server accepts the field, 1.6.25's client types don't surface it.
+    // the server accepts the field, better-auth's client types don't surface it.
     const body: ClaimBody = {};
     if (wantsHandle) body.username = normalizeUsername(get(handleDraftAtom).trim());
     if (wantsDob) body.dateOfBirth = dateOfBirthToIso(get(dateOfBirthDraftAtom).trim());

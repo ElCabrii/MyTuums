@@ -1,10 +1,6 @@
 import { afterEach, vi } from "vitest";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
-import {
-  installTestAuthClient,
-  type SocialProviderId,
-  type UseSessionHook,
-} from "@/lib/auth-client";
+import { installTestAuthClient, type SocialProviderId } from "@/lib/auth-client";
 
 /**
  * The BetterAuth fake and the session-driving calls. The fake is installed by
@@ -170,8 +166,6 @@ const fakeAuthClient = {
   getLastUsedLoginMethod: vi.fn(() => null),
 };
 
-const fakeUseSession = () => currentSession;
-
 /**
  * Installs the fake auth client. Called once from each Vitest setup
  * (`setup-node.ts`, `setup-dom.ts`) during the setup phase, before any test
@@ -187,7 +181,6 @@ export function installTestAuthFixture(): void {
   installTestAuthClient({
     sessionStore: fakeSessionStore,
     authClient: fakeAuthClient,
-    useSession: fakeUseSession as UseSessionHook,
     shouldOfferOneTap: false,
     socialProviders: testSocialProviders,
   });

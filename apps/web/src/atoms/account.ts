@@ -223,7 +223,7 @@ export const saveThemePreferenceAtom = atom(
     set(authPendingAtom, true);
     try {
       // SAFETY: themePreference is an additionalField the server accepts;
-      // better-auth 1.6.25's client types don't surface it (lib/auth-client.ts).
+      // better-auth's client types don't surface it (lib/auth-client.ts).
       const res = await authClient.updateUser({ themePreference: preference } as Parameters<
         typeof authClient.updateUser
       >[0]);
@@ -258,7 +258,7 @@ export const saveLocalePreferenceAtom = atom(
     set(authPendingAtom, true);
     try {
       // SAFETY: localePreference is an additionalField the server accepts;
-      // better-auth 1.6.25's client types don't surface it (lib/auth-client.ts).
+      // better-auth's client types don't surface it (lib/auth-client.ts).
       const res = await authClient.updateUser({ localePreference: preference } as Parameters<
         typeof authClient.updateUser
       >[0]);

@@ -1,26 +1,19 @@
 import { createAuthClient } from "better-auth/client";
 import { oneTapClient } from "better-auth/client/plugins";
-import type { BetterAuthClientPlugin } from "better-auth";
 import { shouldOfferOneTap } from "@/lib/auth-client";
 import { isReturningVisitor } from "@/lib/returning-visitor";
 import { postSignInDestination } from "@/lib/redirect";
 
 /**
- * Google One Tap, quarantined into its own auth client.
+ * Google One Tap, on its own auth client.
  *
  * ## Why it isn't on the main client
  *
- * `oneTapClient`'s `getActions` declares a narrower `$fetch` parameter than
- * `BetterAuthClientPlugin` requires, so the plugin does not satisfy the
- * interface in better-auth 1.6.25 — an upstream typing bug, not a
- * misconfiguration here. Because Better Auth infers a client's entire surface
- * from its plugin array's element type, including it (or casting it in place)
- * widened that union and erased `signIn.email`, `passkey.*`, `twoFactor.*` and
- * `session.user.username` from `authClient` all at once.
- *
- * A second client keeps the blast radius to this file: exactly one cast, and
- * `lib/auth-client.ts` stays fully inferred. Delete this module and move the
- * plugin back once the upstream signature is fixed.
+ * Up to better-auth 1.6 the plugin's types did not satisfy
+ * `BetterAuthClientPlugin`, and casting it on the main client erased that
+ * client's inferred surface. 1.7.30 fixed the types: the plugin can move to
+ * `lib/auth-client.ts` and this second client can go, whenever One Tap itself
+ * is next worked on.
  *
  * ## Why a second client is safe here
  *
@@ -30,24 +23,15 @@ import { postSignInDestination } from "@/lib/redirect";
  * `callbackURL`, which reloads the document and lets the main client read the
  * new session the ordinary way. Nothing has to be synchronised between them.
  */
-/**
- * The quarantined One Tap plugin's type: its own inferred surface intersected
- * with the plugin interface it does not *declare* itself compatible with
- * (narrower `$fetch` param — the upstream bug the module header documents).
- */
-type OneTapPlugin = BetterAuthClientPlugin & ReturnType<typeof oneTapClient>;
-
 const oneTapAuthClient = createAuthClient({
   plugins: [
-    // SAFETY: at runtime the object conforms to BetterAuthClientPlugin; only the
-    // declared $fetch narrowing keeps its own type from satisfying it directly.
     oneTapClient({
       clientId: import.meta.env.VITE_GOOGLE_CLIENT_ID ?? "",
       // Google re-prompts on every dismissal by default, which turns "not
       // right now" into a prompt that reappears on each page. Two attempts is
       // enough to survive a mis-click without becoming an argument.
       promptOptions: { maxAttempts: 2 },
-    }) as OneTapPlugin,
+    }),
   ],
 });
 
