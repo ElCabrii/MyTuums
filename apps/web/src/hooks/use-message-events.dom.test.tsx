@@ -74,6 +74,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -150,6 +151,8 @@ describe("useMessageEvents", () => {
       await vi.waitFor(() => expect(constructors).toHaveLength(1));
     });
     vi.useFakeTimers();
+    // The longest wait; the shortest is checked at the end.
+    const random = vi.spyOn(Math, "random").mockReturnValue(1);
 
     act(() => constructors[0].fail(true));
     await act(() => vi.advanceTimersByTimeAsync(4_999));
@@ -180,10 +183,19 @@ describe("useMessageEvents", () => {
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(constructors).toHaveLength(5);
 
+    // Clients dropped together spread out: each waits between half and all of its delay.
+    random.mockReturnValue(0);
+    act(() => constructors[4].emit("open"));
     act(() => constructors[4].fail(true));
+    await act(() => vi.advanceTimersByTimeAsync(2_499));
+    expect(constructors).toHaveLength(5);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(constructors).toHaveLength(6);
+
+    act(() => constructors[5].fail(true));
     unmount();
     await act(() => vi.advanceTimersByTimeAsync(60_000));
-    expect(constructors).toHaveLength(5);
+    expect(constructors).toHaveLength(6);
   });
 
   it("leaves a stream the browser is already retrying alone", async () => {
