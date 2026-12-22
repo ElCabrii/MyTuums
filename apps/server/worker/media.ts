@@ -13,7 +13,24 @@ import { isAllowedImageType, isSafeObjectKey } from "@my-tuums/api/image";
  * the upload validator.
  */
 function isDeliverableContentType(contentType: string): boolean {
-  return isAllowedImageType(contentType) || SERVED_AUDIO_TYPES.some((type) => type === contentType);
+  return isAllowedImageType(contentType) || isAudioType(contentType);
+}
+
+function isAudioType(contentType: string | undefined): contentType is string {
+  return SERVED_AUDIO_TYPES.some((type) => type === contentType);
+}
+
+/** One satisfiable `bytes=` range. Null means ignore the header and send the whole file. */
+function parseRange(
+  header: string,
+  size: number,
+): { offset: number; length: number } | "unsatisfiable" | null {
+  const [, first, last] = /^bytes=(\d*)-(\d*)$/i.exec(header.trim()) ?? [];
+  if (!first && !last) return null;
+  if (first && last && Number(last) < Number(first)) return null;
+  const offset = first ? Number(first) : Math.max(0, size - Number(last));
+  const end = first && last ? Math.min(Number(last), size - 1) : size - 1;
+  return offset <= end ? { offset, length: end - offset + 1 } : "unsatisfiable";
 }
 
 /** Schedules background work on the request's execution context (issue #405). */
@@ -100,9 +117,13 @@ function deliveredResponse(
   body: ReadableStream<Uint8Array> | null,
   contentType: string,
   size: number,
+  contentRange?: string,
 ): Response {
   return new Response(body, {
+    status: contentRange ? 206 : 200,
     headers: {
+      ...(isAudioType(contentType) && { "accept-ranges": "bytes" }),
+      ...(contentRange && { "content-range": contentRange }),
       "content-type": contentType,
       "content-length": String(size),
       "cache-control": "private, no-store",
@@ -196,6 +217,39 @@ export function createWorkerMediaResolver(deps: MediaDependencies) {
     // cache can never answer on behalf of the database, only after it.
     if (!(await deps.authorize(baseKey, viewerId))) return null;
 
+    // Safari plays and seeks a voice note only through byte ranges. Parts are
+    // read straight from R2 and never cached. Nothing here sends a validator,
+    // so an `If-Range` cannot match and gets the whole file.
+    const rangeHeader =
+      request.method === "GET" && !request.headers.has("if-range")
+        ? request.headers.get("range")
+        : null;
+    if (rangeHeader) {
+      const stored = await deps.bucket.head(key);
+      const contentType = stored?.httpMetadata?.contentType;
+      const range =
+        stored && isAudioType(contentType) ? parseRange(rangeHeader, stored.size) : null;
+      if (stored && isAudioType(contentType) && range) {
+        const part = range === "unsatisfiable" ? undefined : await deps.bucket.get(key, { range });
+        // As below: visibility may have changed during the reads.
+        if (part === null || !(await deps.authorize(baseKey, viewerId))) {
+          await part?.body.cancel().catch(() => {});
+          return null;
+        }
+        if (!part || range === "unsatisfiable")
+          return new Response(null, {
+            status: 416,
+            headers: { "content-range": `bytes */${stored.size}` },
+          });
+        return deliveredResponse(
+          part.body,
+          contentType,
+          range.length,
+          `bytes ${range.offset}-${range.offset + range.length - 1}/${stored.size}`,
+        );
+      }
+    }
+
     const cacheable = cacheEligible(key);
     const cacheRequest = cacheable ? cacheRequestFor(key, request) : undefined;
     if (cacheRequest) {
@@ -252,23 +306,26 @@ export function createWorkerMediaResolver(deps: MediaDependencies) {
       // effect before we issue the response, including already-cached variants.
       if (!(await deps.authorize(baseKey, viewerId))) return null;
       const head = request.method === "HEAD";
+      // A full-size original standing in for a thumbnail that could not be made
+      // yet must not be cached as that thumbnail. A GIF is always its own.
+      const cacheAs = object.key === key || contentType === "image/gif" ? cacheRequest : undefined;
       // The browser gets one branch of the body and the edge cache the other,
       // so population never delays or duplicates the R2 read. Ineligible keys
       // and HEAD requests skip the split and stream the object directly.
       const [outbound, stored] = head
         ? [null, null]
-        : cacheRequest
+        : cacheAs
           ? object.body.tee()
           : [object.body, null];
       const response = deliveredResponse(outbound, contentType, object.size);
       delivered = !head;
-      if (cacheRequest && stored) {
+      if (cacheAs && stored) {
         // The stored copy is not the browser-facing response: it must carry a
         // cacheable policy or the Cache API refuses to keep it, while every
         // response this resolver returns to a viewer stays private.
         const population = caches.default
           .put(
-            cacheRequest,
+            cacheAs,
             new Response(stored, {
               headers: {
                 "content-type": contentType,
