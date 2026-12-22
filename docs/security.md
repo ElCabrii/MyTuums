@@ -262,8 +262,9 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
   address), so an app login the person did not approve is noticed. The send is
   best-effort: a failure is logged without content and never fails the exchange.
 - **Native logins last 30 days, extended on use.** Browser sessions keep Better
-  Auth's 7 days, renewed only by an answer that can also renew the cookie
-  (`/api/auth/get-session`), never by the server's own session lookup. A longer life is acceptable because a login is one row the
+  Auth's 7 days, renewed only by an answer that can also renew the cookie: a Better Auth
+  endpoint that reads the session (`get-session`, `list-sessions`, `update-user` and
+  others), never the server's own lookup for pages, `/api/v1` or media. A longer life is acceptable because a login is one row the
   person can end from Logins, the cookie cache is off so ending it is
   immediate, and the email above announces each new one. The token itself must
   stay in the OS credential store.
@@ -523,7 +524,10 @@ for native recovery and maintenance procedures.
   `408 Request timeout`, cancels the reader and frees the one large-upload slot,
   so it cannot hold admission while sending nothing. The deadline covers
   reading only, never the handler's own work. An upload that finds the slot taken
-  waits up to 20 seconds with its body unread, then answers `503 Server busy`.
+  waits up to 20 seconds, then answers `503 Server busy`. While it waits its body is
+  unread, its session is not looked up yet and it holds no database connection, so a
+  crowd of uploads cannot use up the connections other requests need. At most eight
+  wait per isolate (a forged cookie gets that far too); the next gets the 503 at once.
 
 **Upload processing** (`apps/web/src/lib/media.ts`) — the client pipeline,
 not the boundary:

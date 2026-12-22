@@ -145,7 +145,7 @@ uses the Access check, request scope, response headers and
 `Access-Control-Allow-*` headers. Its large-body exceptions are the multipart
 profile-image upload (`PUT /api/v1/me/images/{kind}`), multipart post creation
 (`POST /api/v1/posts`), and multipart message send (`POST /api/v1/messages`), which take the session-gated large-body admission,
-ceiling and one concurrency slot (a second upload waits for it up to 20 seconds, then gets 503). The web app
+ceiling and one concurrency slot (up to eight more uploads wait for it, 20 seconds at most; others get 503). The web app
 reaches it through the client generated from
 `packages/api/openapi.json`, whose one mutator sends cookies and turns the
 single error body into a typed `RestApiError`.
@@ -153,7 +153,7 @@ single error body into a typed `RestApiError`.
 The message-event stream is the one non-REST data route: `GET /events/messages`
 authorizes the app session itself (like `/media`), then proxies the user's
 `MessageHub` Durable Object — one instance per user id, holding that user's
-live SSE connections (bounded, keep-alive pings, lifetime-bounded so a revoked
+live SSE connections (bounded, keep-alive pings, a random reconnect delay each, lifetime-bounded so a revoked
 session reauthorizes on reconnect). Events are thin invalidation notices;
 every payload comes back from Postgres-backed REST routes, and Postgres remains the
 single source of truth (issue #408).
