@@ -149,12 +149,8 @@ describe("reconcileMedia", () => {
 
   it("reaps a link preview image no link_card row references, and keeps a live one (issue #260)", async () => {
     const { bucket, deleted, storage } = fakeBucket([CARD_LIVE_KEY, CARD_ORPHAN_KEY]);
-    // A negative cache entry carries no image at all; a positive one's path
-    // is the only reference to its object.
-    const cards: MediaReferenceRow[] = [
-      { mediaPath: `/media/${CARD_LIVE_KEY}` },
-      { mediaPath: null },
-    ];
+    // A card's path is the only reference to its object.
+    const cards: MediaReferenceRow[] = [{ mediaPath: `/media/${CARD_LIVE_KEY}` }];
 
     await reconcileMedia({
       storage,

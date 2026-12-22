@@ -38,8 +38,8 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   sign-in codes): a failing duty is logged by step name only, the remaining duties
   still run, and the instance then ends errored.
 - Cron commits a stable maintenance intent before dispatch. Monday at 04:00 UTC
-  also commits a pruning intent. Pruning uses 250-row batches, at most 100 steps
-  per instance, and records a continuation intent if more work remains.
+  also commits a pruning intent. Pruning deletes at most 5,000 notifications (and
+  250 of each moderation record, below) per step, at most 100 steps per instance, and records a continuation intent if more work remains.
 - Dispatch acknowledges only confirmed instance creation. Monitoring visits at
   most fifty due instances, retires confirmed completion and restarts errored
   instances under the same ID with backoff; an errored minute-recovery intent

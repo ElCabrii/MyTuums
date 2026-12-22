@@ -92,15 +92,16 @@ it("reads every table's media path plus pending uploads in the one snapshot", as
   ]);
   expect(upload).toBeTruthy();
 
-  const references = (await readMediaReferences(db)).map((row) => row.mediaPath).filter(Boolean);
-  expect(new Set(references)).toEqual(
-    new Set([
+  // Exactly these: an empty profile slot is not a reference.
+  const references = (await readMediaReferences(db)).map((row) => row.mediaPath);
+  expect(references.sort()).toEqual(
+    [
       "/media/avatars/a/11111111-1111-4111-8111-111111111111.webp",
       "/media/posts/p/22222222-2222-4222-8222-222222222222.webp",
       "/media/link-cards/33333333-3333-4333-8333-333333333333.webp",
       "/media/games/44444444-4444-4444-8444-444444444444.jpg",
       "/media/posts/p/55555555-5555-4555-8555-555555555555.webp",
-    ]),
+    ].sort(),
   );
 });
 
