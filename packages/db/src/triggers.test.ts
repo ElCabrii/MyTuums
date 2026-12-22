@@ -350,9 +350,17 @@ void test("message body is immutable while the tombstone and other columns may m
     (error: { code?: string; message?: string }) =>
       error.code === "P0001" && /immutable/.test(error.message ?? ""),
   );
+  const erase = () => pool.query("update message set body = '' where id = $1", [messageId]);
+  await assert.rejects(erase, /immutable/);
   await run("update message set deleted_at = now() where id = $1", [messageId]);
   assert.equal(
     (await one<{ body: string }>("select body from message where id = $1", [messageId])).body,
     "hello",
   );
+  // A deleted message's text may be erased, and nothing else.
+  await assert.rejects(
+    () => pool.query("update message set body = 'edited' where id = $1", [messageId]),
+    /immutable/,
+  );
+  await erase();
 });

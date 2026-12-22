@@ -15,7 +15,7 @@ export function withinNotificationRetention() {
 /**
  * One bounded, restartable pruning step: at most `batchSize` rows past
  * the horizon, oldest first; moderation audit notices and read cursors stay.
- * No index serves this weekly job, so each step scans the table once: the batch
+ * No index serves this daily job, so each step scans the table once: the batch
  * is large to keep the scans few.
  */
 export async function pruneExpiredNotifications(

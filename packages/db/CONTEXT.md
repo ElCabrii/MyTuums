@@ -131,21 +131,22 @@ The schema and migrations live in `src/schema/` and `drizzle-pg/`. 39 tables (th
 `game_catalog_lease`), auth tables hand-copied from the `auth` CLI's pg-adapter
 output with `timestamptz(3)`, and text IDs throughout.
 
-| Path                           | What it is                                                                                                        |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `src/schema/`                  | `pgTable` schema; `src/schema/auth.ts` mirrors Better Auth 1.7.30's pg adapter, `src/schema/app.ts` is the design |
-| `src/index.ts`                 | Explicit pool + database; parses int8 as a number in one place                                                    |
-| `src/migrate.ts`               | `runPgMigrations(pool, folder)` through Drizzle's own ledger                                                      |
-| `src/testing/index.ts`         | `createPgTestDatabase()` — copies a migrated template, drops the copy                                             |
-| `drizzle-pg/0000_init.sql`     | Drizzle-generated DDL for the whole schema                                                                        |
-| `drizzle-pg/0001_triggers.sql` | The 13 hand-written trigger functions and triggers (`0012` adds `user_posts_tombstoned`)                          |
+| Path                           | What it is                                                                                                                                |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/schema/`                  | `pgTable` schema; `src/schema/auth.ts` mirrors Better Auth 1.7.30's pg adapter, `src/schema/app.ts` is the design                         |
+| `src/index.ts`                 | Explicit pool + database; parses int8 as a number in one place                                                                            |
+| `src/migrate.ts`               | `runPgMigrations(pool, folder)` through Drizzle's own ledger                                                                              |
+| `src/testing/index.ts`         | `createPgTestDatabase()` — copies a migrated template, drops the copy                                                                     |
+| `drizzle-pg/0000_init.sql`     | Drizzle-generated DDL for the whole schema                                                                                                |
+| `drizzle-pg/0001_triggers.sql` | The 13 hand-written trigger functions and triggers (`0012` adds `user_posts_tombstoned`; `0014` lets a deleted message's text be emptied) |
 
 - **Five D1 triggers are gone on purpose.** `user_delete_post_tree` is replaced by
   `post.parent_id ... ON DELETE CASCADE`; `game_favorite_move_count`,
   `link_card_media_deleted`, `game_cover_deleted` and `stream_video_deleted` were
   checked against the code before dropping (only test truncation and the video
   cleanup job delete those rows, and neither needs a cleanup intent).
-- **The 13 kept triggers are behaviour-identical.** Functions pin
+- **The 13 kept triggers behave as they did on D1, with one exception:** since `0014`,
+  `message_content_immutable` lets a deleted message's text be emptied. Functions pin
   `search_path = ''` and name `public.` explicitly.
 - **List indexes are declared ascending.** Postgres reads a btree backwards for the
   DESC keyset walks; `src/lists.test.ts` pins the planner choice with EXPLAIN.
