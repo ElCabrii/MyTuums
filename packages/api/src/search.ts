@@ -15,7 +15,7 @@ import { invisibleAuthor, privatePostHidden, visibleUser } from "./visibility.js
 /**
  * The user half of search. Both the handle prefix
  * (a btree range) and the folded substring match run in SQL; the query is
- * folded by the same immutable function as the column, never in JavaScript.
+ * folded by the same SQL function as the column, never in JavaScript.
  * Posts search belongs to the posts part.
  */
 
