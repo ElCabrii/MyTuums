@@ -48,13 +48,11 @@ export function GamePage({ slug }: { slug: string }) {
   return (
     <>
       {game.isError && (
-        <div className="mx-auto max-w-3xl px-4 pt-8">
-          <LoadErrorAlert
-            message={game.error.message || m.common_something_went_wrong()}
-            retrying={game.isFetching}
-            onRetry={() => void game.refetch()}
-          />
-        </div>
+        <LoadErrorAlert
+          className="mx-4 mt-8 max-w-[46rem] md:mx-auto"
+          message={game.error.message || m.common_something_went_wrong()}
+          query={game}
+        />
       )}
       <GameDetail game={game.data} slug={slug} />
     </>

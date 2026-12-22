@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
-import { AlertCircle, Loader2, UserX } from "lucide-react";
+import { Loader2, UserX } from "lucide-react";
 import { blockedUsersAtom, unblockAtom } from "@/atoms/moderation";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/settings/section";
 import { UserAvatar } from "@/components/user-avatar";
 import { handleOf } from "@/lib/user";
+import { lostToError } from "@/lib/load-error";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -25,24 +27,16 @@ export function BlockedUsersSection() {
       description={m.settings_blocked_description()}
       icon={<UserX className="h-5 w-5" />}
     >
+      {blocked.isError && blocked.data && !lostToError(blocked) && (
+        <LoadErrorAlert className="mb-3" message={m.settings_blocked_error()} query={blocked} />
+      )}
       {blocked.isPending ? (
         <p className="text-muted-foreground flex items-center gap-2 text-xs">
           <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
           {m.settings_blocked_loading()}
         </p>
-      ) : blocked.isError ? (
-        <div
-          role="alert"
-          className="border-destructive/20 bg-destructive/10 text-destructive flex items-start gap-3 rounded-xl border p-3 text-sm"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <div className="space-y-2">
-            <p className="text-xs">{m.settings_blocked_error()}</p>
-            <Button variant="outline" size="sm" onClick={() => void blocked.refetch()}>
-              {m.common_try_again()}
-            </Button>
-          </div>
-        </div>
+      ) : !blocked.data || (blocked.isError && lostToError(blocked)) ? (
+        <LoadErrorAlert message={m.settings_blocked_error()} query={blocked} />
       ) : blocked.data.items.length === 0 ? (
         <p className="text-muted-foreground text-sm">{m.settings_blocked_empty()}</p>
       ) : (

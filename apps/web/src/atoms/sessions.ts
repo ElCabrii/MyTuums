@@ -41,7 +41,9 @@ export const sessionsAtom = atomWithQuery(() => ({
     const [list, current] = await Promise.all([authClient.listSessions(), authClient.getSession()]);
     if (list.error) {
       if (list.error.code === "SESSION_NOT_FRESH") return NEEDS_FRESH_LOGIN;
-      throw new Error(list.error.message ?? "Failed to load logins");
+      throw Object.assign(new Error(list.error.message ?? "Failed to load logins"), {
+        status: list.error.status,
+      });
     }
     const currentId = current.data?.session.id;
     return list.data.map((entry) => {

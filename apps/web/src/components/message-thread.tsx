@@ -250,10 +250,7 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
         <LoadErrorAlert
           className="m-3 mb-0 shrink-0"
           message={m.messages_load_error()}
-          retrying={thread.isFetching}
-          onRetry={() =>
-            void (thread.isFetchNextPageError ? thread.fetchNextPage() : thread.refetch())
-          }
+          query={thread}
         />
       )}
       <MessageScroll
@@ -739,7 +736,11 @@ function Composer({
   };
 
   const hasMedia = images.length > 0 || voiceDraft !== null || videoReady;
+  // Only a failed message returning above newer text can get past the limit
+  // (typing stops at it): keep it all, and say how much has to go.
+  const excess = draft.trim().length - MESSAGE_BODY_MAX_LENGTH;
   const canSubmit =
+    excess <= 0 &&
     (draft.trim().length > 0 || hasMedia) &&
     !send.isPending &&
     !validating &&
@@ -896,6 +897,7 @@ function Composer({
           rows={1}
           disabled={send.isPending}
           maxLength={MESSAGE_BODY_MAX_LENGTH}
+          aria-invalid={excess > 0}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey) return;
@@ -909,6 +911,14 @@ function Composer({
           aria-label={m.messages_composer_placeholder()}
           className="field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none overflow-y-auto overscroll-y-contain bg-transparent px-2 py-2 text-base leading-5 outline-none md:text-sm"
         />
+        {excess > 0 && (
+          <span
+            aria-live="polite"
+            className="text-destructive self-center text-xs font-semibold tabular-nums"
+          >
+            {-excess}
+          </span>
+        )}
         <Button
           size="icon"
           className="rounded-full"

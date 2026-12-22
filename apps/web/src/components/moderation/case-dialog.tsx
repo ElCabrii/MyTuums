@@ -79,9 +79,11 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { reasonBadgeVariant, reasonLabel, roleLabel } from "@/components/moderation/labels";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatDateTime, formatJoinDate, formatRelativeTime } from "@/lib/format";
 import type { ModerationCaseDetail } from "@/lib/api-types";
+import { lostToError } from "@/lib/load-error";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -151,23 +153,19 @@ export function CaseDialog({ target, onClose }: { target: CaseRef; onClose: () =
         <div className="px-6 py-5">
           {caseQuery.isPending ? (
             <CaseSkeleton />
-          ) : caseQuery.isError ? (
-            <Alert variant="destructive">
-              <AlertCircle />
-              <AlertTitle>{caseQuery.error.message || m.moderation_case_error()}</AlertTitle>
-              <AlertDescription>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-2"
-                  onClick={() => void caseQuery.refetch()}
-                >
-                  {m.common_try_again()}
-                </Button>
-              </AlertDescription>
-            </Alert>
           ) : (
-            <CaseBody detail={caseQuery.data} />
+            <>
+              {caseQuery.isError && (
+                <LoadErrorAlert
+                  className="mb-4"
+                  message={caseQuery.error.message || m.moderation_case_error()}
+                  query={caseQuery}
+                />
+              )}
+              {caseQuery.data && !(caseQuery.isError && lostToError(caseQuery)) && (
+                <CaseBody detail={caseQuery.data} />
+              )}
+            </>
           )}
         </div>
       </DialogContent>

@@ -134,8 +134,7 @@ export function ThreadPage() {
       {threadQuery.isError && (
         <LoadErrorAlert
           message={threadQuery.error.message || m.post_load_error()}
-          retrying={threadQuery.isFetching}
-          onRetry={() => void threadQuery.refetch()}
+          query={threadQuery}
         />
       )}
 

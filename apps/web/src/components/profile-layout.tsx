@@ -203,8 +203,7 @@ export function ProfileLayout() {
         <LoadErrorAlert
           className="mx-auto my-4 max-w-2xl"
           message={profileQuery.error.message || m.profile_load_error()}
-          retrying={profileQuery.isFetching}
-          onRetry={() => void profileQuery.refetch()}
+          query={profileQuery}
         />
       )}
       {/* The plain `bg-muted` plate is the fallback, not a placeholder: most

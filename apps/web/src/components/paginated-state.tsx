@@ -20,6 +20,7 @@ export interface PaginatedStateQuery {
   isFetching?: boolean;
   isFetchingNextPage?: boolean;
   isFetchNextPageError?: boolean;
+  errorUpdateCount?: number;
   refetch: () => void;
   fetchNextPage?: () => void;
 }
@@ -88,7 +89,7 @@ export function PaginatedState({
   const errorText = query.error?.message || errorMessage;
 
   if (query.isError && (isEmpty || lostToError(query))) {
-    return <LoadErrorAlert message={errorText} onRetry={() => void query.refetch()} />;
+    return <LoadErrorAlert message={errorText} query={query} />;
   }
 
   if (isEmpty) {
@@ -105,15 +106,7 @@ export function PaginatedState({
     <div className={listClassName}>
       {children}
 
-      {query.isError && (
-        <LoadErrorAlert
-          message={errorText}
-          retrying={query.isFetching}
-          onRetry={() =>
-            void (query.isFetchNextPageError ? query.fetchNextPage?.() : query.refetch())
-          }
-        />
-      )}
+      {query.isError && <LoadErrorAlert message={errorText} query={query} />}
       {/* A failed next page waits for its retry: loading it again on sight would loop. */}
       {query.hasNextPage && !query.isFetchNextPageError && (
         <LoadMore query={query} autoLoad={autoLoad} />
