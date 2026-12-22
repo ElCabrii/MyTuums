@@ -479,8 +479,8 @@ in `src/test/`:
 
 Both Vitest projects run with `isolate: false`: a worker runs many files, which
 is most of the suite's speed. `src/test/reset-between-files.ts`, called first by
-both setups, gives each file fresh app modules and restores globals, fake timers
-and the jsdom document. It does not reset an externalized dependency, so one that
+both setups, gives each file fresh app modules and restores globals, fake
+timers, the jsdom document and jsdom's animation-frame timer. It does not reset an externalized dependency, so one that
 keeps state at module level belongs in `server.deps.inline` in
 `vitest.config.ts`. A test that only passes or fails beside another file is a
 missing reset: reproduce it with `vitest run --sequence.shuffle

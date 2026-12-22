@@ -150,18 +150,23 @@ test.describe("signed-in gate", () => {
 
 test.describe("cold load", () => {
   test("the splash is on screen while the first session fetch is pending", async ({ page }) => {
-    // Hold the first /get-session open so the pending window is long enough
-    // to assert into. The splash is static markup in index.html — it must be
+    // Hold the first /get-session open until the assertion has seen the
+    // pending window. The splash is static markup in index.html — it must be
     // on screen from the first paint, before the bundle even mounts. (That it
     // is REMOVED once the session settles needs no dedicated test: every spec
     // in this suite interacts with the app past the splash, and the removal
     // logic itself is pinned by the sessionSettledAtom unit tests.)
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     await page.route("**/api/auth/get-session*", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await held;
       await route.continue();
     });
     await page.goto("/");
 
     await expect(page.getByRole("status")).toBeVisible();
+    release();
   });
 });
