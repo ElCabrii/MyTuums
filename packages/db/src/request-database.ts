@@ -285,12 +285,16 @@ export function createRequestScope(connectionString: string, options: RequestDat
         while (tasks.size > 0) await Promise.all(tasks);
         await connection.close();
       };
+      const answer = storage.run({ connection, track }, async () => work(track));
+      const finished = answer.then(finish, finish);
+      // Registered before the answer is ready: when a client's connection is
+      // reset, workerd drops whatever `waitUntil` does not hold, and then no
+      // `finally` in the request runs.
+      waitUntil?.(finished);
       try {
-        return await storage.run({ connection, track }, () => work(track));
+        return await answer;
       } finally {
-        const finished = finish();
-        if (waitUntil) waitUntil(finished);
-        else await finished;
+        if (!waitUntil) await finished;
       }
     },
   };

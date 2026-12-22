@@ -129,3 +129,24 @@ it("answers a password reset before the mail is sent, and still sends it", async
     .toEqual(["pg-worker@example.test"]);
   expect(await worker.settleWorkerConnections()).toBe(0);
 });
+
+it("holds one connection however many uploads wait, and frees the slot when a connection is reset", async () => {
+  const origin = "https://mytuums.com";
+  const first = await worker.startUpload({ origin, cookie });
+  await expect.poll(() => worker.workerConnections()).toBe(1);
+  const waiting = await Promise.all(
+    Array.from({ length: 5 }, () => worker.startUpload({ origin, cookie })),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  expect(await worker.workerConnections()).toBe(1);
+
+  // Neither a waiting upload nor the one holding the slot may keep it.
+  for (const upload of [...waiting, first]) upload.reset();
+  const body = new FormData();
+  body.append("attachments", new File([new Uint8Array(200_000)], "large.png"));
+  const started = Date.now();
+  const next = await worker.fetchForm("/api/v1/posts", { origin, cookie }, body);
+  expect(next.status).toBe(400);
+  expect(Date.now() - started).toBeLessThan(10_000);
+  expect(await worker.settleWorkerConnections()).toBe(0);
+}, 60_000);

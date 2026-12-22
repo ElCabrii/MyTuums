@@ -53,6 +53,8 @@ export const WORKER_LARGE_BODY_CAPACITY = 1;
 // slot, its body still unread, instead of failing at once.
 export const WORKER_UPLOAD_SLOT_WAIT_MS = 20_000;
 const UPLOAD_SLOT_POLL_MS = 250;
+// A waiter holds an open request, and one with a forged cookie waits too.
+export const WORKER_UPLOAD_WAITERS = 8;
 const clientAddress = z.union([z.ipv4(), z.ipv6()]);
 const restAppealPath = "/api/v1/appeals";
 
@@ -348,17 +350,27 @@ export async function boundedRequest(request: Request, limit: number): Promise<R
 export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   const origin = new URL(deps.origin).origin;
   let largeBodiesInFlight = 0;
+  let uploadsWaiting = 0;
   /**
-   * False when the slot stayed taken or the client left. It checks on its own
-   * timer: a Worker request must not wait on another request's promise.
+   * False when too many uploads already wait, the slot stayed taken or the
+   * client left. It checks on its own timer: a Worker request must not wait on
+   * another request's promise.
    */
   async function takeUploadSlot(signal: AbortSignal): Promise<boolean> {
-    const deadline = Date.now() + WORKER_UPLOAD_SLOT_WAIT_MS;
-    while (largeBodiesInFlight >= WORKER_LARGE_BODY_CAPACITY) {
-      if (signal.aborted || Date.now() >= deadline) return false;
-      await new Promise((resolve) => setTimeout(resolve, UPLOAD_SLOT_POLL_MS));
+    if (largeBodiesInFlight >= WORKER_LARGE_BODY_CAPACITY) {
+      if (uploadsWaiting >= WORKER_UPLOAD_WAITERS) return false;
+      const deadline = Date.now() + WORKER_UPLOAD_SLOT_WAIT_MS;
+      uploadsWaiting += 1;
+      try {
+        do {
+          if (Date.now() >= deadline) return false;
+          await new Promise((resolve) => setTimeout(resolve, UPLOAD_SLOT_POLL_MS));
+          if (signal.aborted) return false;
+        } while (largeBodiesInFlight >= WORKER_LARGE_BODY_CAPACITY);
+      } finally {
+        uploadsWaiting -= 1;
+      }
     }
-    if (signal.aborted) return false;
     largeBodiesInFlight += 1;
     return true;
   }
@@ -549,11 +561,14 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     if (large) {
       const crossSite = crossSiteUpload(request, origin);
       if (crossSite) return crossSite;
-      const session = hasCredential(request) ? await deps.resolveSession(request) : null;
-      if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
+      if (!hasCredential(request)) return reply(401, "Unauthorized");
       if (!(await takeUploadSlot(request.signal))) return reply(503, "Server busy");
     }
     try {
+      // Only now: the lookup opens this request's database connection, and a
+      // crowd of waiting uploads must not hold one each.
+      if (large && (await deps.resolveSession(request)).kind !== "authenticated")
+        return reply(401, "Unauthorized");
       const bounded = await boundedRequest(
         request,
         large ? LARGE_BODY_MAX_BYTES : SMALL_BODY_MAX_BYTES,

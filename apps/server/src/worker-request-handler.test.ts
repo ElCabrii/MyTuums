@@ -14,6 +14,7 @@ import {
   WORKER_AUTH_MAX_BODY_BYTES,
   WORKER_BODY_READ_TIMEOUT_MS,
   WORKER_UPLOAD_SLOT_WAIT_MS,
+  WORKER_UPLOAD_WAITERS,
   type WorkerRequestDependencies,
 } from "./worker-request-handler.js";
 import { workerResponseHeaders } from "./worker-response-headers.js";
@@ -356,6 +357,53 @@ it("lets a large upload wait for the one before it, and stops when its client le
   expect((await second).status).toBe(200);
   expect(uploads).toBe(2);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("looks a waiting upload's session up only once it has the slot, and refuses a crowd at once", async () => {
+  let lookups = 0;
+  let started!: () => void;
+  const reading = new Promise<void>((resolve) => (started = resolve));
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const handle = await fixture({
+    // A lookup opens the request's database connection.
+    resolveSession: () => {
+      lookups += 1;
+      return Promise.resolve({ kind: "authenticated", userId: "viewer" });
+    },
+    async handleRest() {
+      started();
+      await finished;
+      return new Response("stored");
+    },
+  });
+  const upload = (headers: Record<string, string> = largeUploadHeaders) =>
+    handle(
+      request("/api/v1/me/images/avatar", {
+        method: "PUT",
+        body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
+        headers,
+      }),
+    );
+  const first = upload();
+  await reading;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const waiting = Array.from({ length: WORKER_UPLOAD_WAITERS }, () => upload());
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(lookups).toBe(1);
+
+  // No timer moves here: these two are answered without waiting.
+  expect((await upload()).status).toBe(503);
+  expect((await upload({ "content-length": String(SMALL_BODY_MAX_BYTES + 1) })).status).toBe(401);
+  expect(lookups).toBe(1);
+
+  finish();
+  expect((await first).status).toBe(200);
+  await vi.advanceTimersByTimeAsync(5_000);
+  for (const answer of waiting) expect((await answer).status).toBe(200);
+  expect(lookups).toBe(1 + WORKER_UPLOAD_WAITERS);
+  // Everyone who waited has left the queue.
+  expect((await upload()).status).toBe(200);
 });
 
 const largeUploadHeaders = {

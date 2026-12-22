@@ -1,7 +1,9 @@
+import { once } from "node:events";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFile } from "node:child_process";
+import { connect } from "node:net";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { Miniflare, Response as LocalResponse, type WorkerOptions } from "miniflare";
@@ -153,7 +155,7 @@ export async function createPgWorker(
     },
   };
   const runtime = new Miniflare({ host: "127.0.0.1", port: 0, workers: [worker, providers] });
-  await runtime.ready;
+  const local = await runtime.ready;
   // The hosted entry refuses a Worker whose markers do not match; these tests
   // run a production-shaped Worker against their own database and bucket.
   await database.pool.query(
@@ -176,6 +178,26 @@ export async function createPgWorker(
         headers: Object.fromEntries(request.headers),
         body: new Uint8Array(await request.arrayBuffer()),
       });
+    },
+    /**
+     * Starts a large post over a raw socket and leaves its body unfinished. `reset`
+     * drops the connection as a lost network does (TCP RST): workerd then cancels
+     * the request outright, which aborting a `fetch` does not reproduce.
+     */
+    async startUpload(headers: Record<string, string>) {
+      const socket = connect(Number(local.port), local.hostname);
+      socket.on("error", () => {});
+      await once(socket, "connect");
+      const lines = Object.entries({
+        host: local.host,
+        "mf-original-url": "https://mytuums.com/api/v1/posts",
+        "content-type": "multipart/form-data; boundary=x",
+        "content-length": "1000000",
+        ...headers,
+      }).map(([name, value]) => `${name}: ${value}`);
+      socket.write(`POST /api/v1/posts HTTP/1.1\r\n${lines.join("\r\n")}\r\n\r\n`);
+      socket.write(Buffer.alloc(200_000));
+      return { reset: () => socket.resetAndDestroy() };
     },
     /** Addresses the mail provider has finished accepting. */
     async sentEmails(): Promise<string[]> {
