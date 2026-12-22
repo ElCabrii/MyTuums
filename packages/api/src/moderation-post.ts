@@ -2,6 +2,7 @@ import { AppError } from "./errors.js";
 import { and, eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { appeal, moderationAction, post } from "@my-tuums/db/schema";
+import { moderationEmailRows, reporterEmailRows } from "./moderation-email.js";
 import { canManageRole, roleAtLeast } from "./roles.js";
 import {
   lockUserState,
@@ -155,10 +156,12 @@ export async function moderatePostTx(
     };
   }
 
+  const fallbackLocale = args.emailLocale ?? "en";
   const emailContent =
     args.operation === "remove"
       ? sql`jsonb_build_object('kind', 'post_removed', 'postText', ${target.content}::text,
-              'attachmentCount', ${attachmentCount}::integer, 'reason', ${args.reason}::text)`
+              'attachmentCount', ${attachmentCount}::integer, 'reason', ${args.reason}::text,
+              'reported', exists (select 1 from reports))`
       : sql`jsonb_build_object('kind', 'post_restored')`;
   const ctes: ReturnType<typeof sql>[] = [
     sql`inserted as (
@@ -184,28 +187,7 @@ export async function moderatePostTx(
             date_trunc('milliseconds', clock_timestamp())
           where exists (select 1 from inserted)
         )`,
-    sql`mail as (
-          insert into moderation_email
-            (id, source_id, user_id, locale, content, attempts, next_attempt_at,
-             lease_id, lease_until, failed_at, created_at, expires_at)
-          select gen_random_uuid()::text, ${actionId}, u.id,
-            case when u.locale_preference in ('en', 'fr') then u.locale_preference
-              else ${args.emailLocale ?? "en"} end,
-            ${emailContent}, 0, date_trunc('milliseconds', clock_timestamp()), null, null, null,
-            date_trunc('milliseconds', clock_timestamp()),
-            date_trunc('milliseconds', clock_timestamp()) + interval '1 day'
-          from "user" u where u.id = ${target.authorId} and exists (select 1 from inserted)
-        )`,
   ];
-  if (args.closeAppeals) {
-    ctes.push(sql`appeals as (
-          update appeal set status = ${args.operation === "remove" ? "superseded" : "reversed"}
-          where status = 'open'
-            and action_id in (select id from moderation_action
-              where target_type = 'post' and target_id = ${args.postId}
-                and action = 'post_removed')
-        )`);
-  }
   if (args.operation === "remove") {
     ctes.push(sql`reports as (
           update report set resolved_at = date_trunc('milliseconds', clock_timestamp()),
@@ -213,6 +195,32 @@ export async function moderatePostTx(
             resolution_note = ${args.reason}
           where target_type = 'post' and target_id = ${args.postId}
             and resolved_at is null and exists (select 1 from inserted)
+          returning reporter_id
+        )`);
+    ctes.push(
+      sql`reporter_mail as (${reporterEmailRows({
+        sourceId: actionId,
+        subjectId: target.authorId,
+        fallbackLocale,
+      })})`,
+    );
+  }
+  // After `reports`, which the removal's notice reads.
+  ctes.push(
+    sql`mail as (${moderationEmailRows({
+      sourceId: actionId,
+      content: emailContent,
+      fallbackLocale,
+      recipients: sql`u.id = ${target.authorId} and exists (select 1 from inserted)`,
+    })})`,
+  );
+  if (args.closeAppeals) {
+    ctes.push(sql`appeals as (
+          update appeal set status = ${args.operation === "remove" ? "superseded" : "reversed"}
+          where status = 'open'
+            and action_id in (select id from moderation_action
+              where target_type = 'post' and target_id = ${args.postId}
+                and action = 'post_removed')
         )`);
   }
   await tx.execute(sql`with ${sql.join(ctes, sql`, `)} select 1`);

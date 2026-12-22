@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  moderationBanEmail,
+  moderationCaseResolutionEmail,
   moderationRemovalEmail,
+  moderationResolutionEmail,
+  moderationSuspensionEmail,
   otpEmail,
   nativeSignInEmail,
   passwordResetEmail,
@@ -73,6 +77,7 @@ describe("branded email HTML", () => {
         attachmentCount: 0,
         reason: "&<>\"'",
         appealUrl: "https://mytuums.test/appeal",
+        appealDays: 7,
       },
       "en",
     );
@@ -93,6 +98,7 @@ describe("branded email HTML", () => {
         attachmentCount: 0,
         reason: "Tom & <b>Jerry</b>",
         appealUrl: "https://mytuums.test/appeal",
+        appealDays: 7,
       },
       "en",
     );
@@ -174,7 +180,7 @@ describe("branded email HTML", () => {
 
     const email = await moderationRemovalEmail(
       "https://mytuums.test",
-      { postText: "remove me", attachmentCount: 0, reason: "spam", appealUrl },
+      { postText: "remove me", attachmentCount: 0, reason: "spam", appealUrl, appealDays: 7 },
       "en",
     );
 
@@ -209,6 +215,7 @@ describe("branded email HTML", () => {
         attachmentCount: 0,
         reason: "spam",
         appealUrl,
+        appealDays: 7,
       },
       "en",
     );
@@ -233,17 +240,22 @@ describe("branded email HTML", () => {
         attachmentCount: 0,
         reason: "spam",
         appealUrl: "https://mytuums.test/appeal",
+        appealDays: 7,
       },
       "en",
     );
 
     const rendered = paragraphs(email.html);
-    expect(rendered).toHaveLength(4);
+    expect(rendered).toHaveLength(5);
     expect(rendered[0]).toBe("A moderator removed your post.");
     expect(rendered[1]).toBe("Reason: spam");
     expect(rendered[2]).toBe("Your post:<br/>&quot;remove me&quot;");
     expect(rendered[3]).toBe("If you believe this was a mistake, you can appeal the decision:");
-    expect(email.html).toContain(">Appeal this decision</a>");
+    // "With the link above": the button comes first.
+    expect(rendered[4]).toContain("You can appeal with the link above for 7 days.");
+    expect(email.html.indexOf(">Appeal this decision</a>")).toBeLessThan(
+      email.html.indexOf("with the link above"),
+    );
   });
 
   it("renders the French subject into <title> and <h1> while the header stays unescaped", async () => {
@@ -254,6 +266,7 @@ describe("branded email HTML", () => {
         attachmentCount: 0,
         reason: "spam",
         appealUrl: "https://mytuums.test/appeal",
+        appealDays: 7,
       },
       "fr",
     );
@@ -261,6 +274,86 @@ describe("branded email HTML", () => {
     expect(email.subject).toBe("Votre publication a été retirée de MyTuums");
     expect(email.html).toContain(`<title>${email.subject}</title>`);
     expect(email.html).toContain(`>${email.subject}</h1>`);
+  });
+});
+
+describe("moderation notices", () => {
+  const origin = "https://mytuums.test";
+  const appealUrl = `${origin}/appeal?token=t`;
+  const decision = { reason: "Insults", appealUrl, appealDays: 7 };
+  const footer = {
+    en: (how: string) =>
+      `If you believe this was a mistake, you can appeal the decision:\n${appealUrl}\n\n` +
+      `This decision was made by a person, ${how}. It is based on section 5 of our Terms of Service and, where the reason says so, on the law. ` +
+      `You can appeal with the link above for 7 days. After that, write to contact@mytuums.com. You can also go to court.`,
+    fr: (how: string) =>
+      `Si vous pensez qu'il s'agit d'une erreur, vous pouvez faire appel de cette décision :\n${appealUrl}\n\n` +
+      `Cette décision a été prise par une personne, ${how}. Elle repose sur la section 5 de nos Conditions d'utilisation et, si le motif le précise, sur la loi. ` +
+      `Vous pouvez la contester pendant 7 jours avec le lien ci-dessus. Passé ce délai, écrivez à contact@mytuums.com. Vous pouvez aussi saisir la justice.`,
+  };
+
+  // The whole text: what a removal, a suspension and a ban must each say.
+  it.each([
+    {
+      locale: "en" as const,
+      reported: true,
+      how: "after a report",
+      removed: 'A moderator removed your post.\n\nReason: Insults\n\nYour post:\n"hello"',
+      suspended:
+        "Your MyTuums account has been suspended until January 2, 2027 at 3:04 PM UTC.\n\nReason: Insults",
+      banned: "Your MyTuums account has been permanently banned.\n\nReason: Insults",
+    },
+    {
+      locale: "fr" as const,
+      reported: false,
+      how: "de notre propre initiative",
+      removed:
+        "Un modérateur a retiré votre publication.\n\nMotif : Insults\n\nVotre publication :\n« hello »",
+      suspended:
+        "Votre compte MyTuums a été suspendu jusqu'au 2 janvier 2027 à 15:04 UTC.\n\nMotif : Insults",
+      banned: "Votre compte MyTuums a été banni définitivement.\n\nMotif : Insults",
+    },
+  ])(
+    "state the decision, its basis and every way to contest it ($locale)",
+    async ({ locale, reported, how, removed, suspended, banned }) => {
+      const args = { ...decision, reported };
+      const text = (body: string) => `${body}\n\n${footer[locale](how)}`;
+      const removal = { ...args, postText: "hello", attachmentCount: 0 };
+      const suspension = { ...args, expiresAt: new Date("2027-01-02T15:04:00Z") };
+      expect((await moderationRemovalEmail(origin, removal, locale)).text).toBe(text(removed));
+      expect(
+        // Node and Workers disagree on the space before AM/PM.
+        (await moderationSuspensionEmail(origin, suspension, locale)).text.replace("\u202f", " "),
+      ).toBe(text(suspended));
+      expect((await moderationBanEmail(origin, args, locale)).text).toBe(text(banned));
+    },
+  );
+
+  it.each([
+    { reported: true, locale: "fr" as const, says: "à la suite d'un signalement" },
+    { reported: false, locale: "en" as const, says: "on our own initiative" },
+  ])("name the other origin too ($locale)", async ({ reported, locale, says }) => {
+    const email = await moderationBanEmail(origin, { ...decision, reported }, locale);
+    expect(email.text).toContain(footer[locale](says));
+  });
+
+  it("never present an outcome as the last word", async () => {
+    for (const outcome of ["upheld", "overturned"] as const) {
+      expect((await moderationResolutionEmail(origin, { outcome }, "en")).text).toMatch(
+        /\n\nThis closes our internal review\. You can still go to court\.$/,
+      );
+      expect((await moderationResolutionEmail(origin, { outcome }, "fr")).text).toMatch(
+        /\n\nNotre examen interne est terminé\. Vous pouvez toujours saisir la justice\.$/,
+      );
+    }
+    for (const outcome of ["actioned", "dismissed"] as const) {
+      expect((await moderationCaseResolutionEmail(origin, { outcome }, "en")).text).toMatch(
+        /\n\nIf you disagree, write to contact@mytuums\.com\. You can also go to court\.$/,
+      );
+      expect((await moderationCaseResolutionEmail(origin, { outcome }, "fr")).text).toMatch(
+        /\n\nSi vous n'êtes pas d'accord, écrivez à contact@mytuums\.com\. Vous pouvez aussi saisir la justice\.$/,
+      );
+    }
   });
 });
 

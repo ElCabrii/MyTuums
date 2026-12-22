@@ -47,6 +47,7 @@ export default {
             attachmentCount: 0,
             reason: "synthetic reason",
             appealUrl: `${origin}/appeal?token=synthetic`,
+            appealDays: 7,
           },
           "fr",
         ),

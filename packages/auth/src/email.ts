@@ -206,13 +206,61 @@ function removedPostSummary(
   return `Your post${suffix}:\n"${postText}"`;
 }
 
-/** What a removal notice is built from — the post it describes, plus the appeal link. */
-interface RemovalArgs {
+/** The address the legal pages publish (`apps/web/messages/`). */
+const CONTACT_EMAIL = "contact@mytuums.com";
+
+/** What every notice of a contestable decision states: the reason and how to contest it. */
+interface DecisionArgs {
+  reason: string;
+  appealUrl: string;
+  /** How long `appealUrl` works, in days. */
+  appealDays: number;
+  /**
+   * Whether an open report existed when the decision was made. Never who or how many.
+   * Absent on a notice queued before this was recorded, which then says neither.
+   */
+  reported?: boolean;
+}
+
+/** What a removal notice is built from — the post it describes, plus the decision. */
+interface RemovalArgs extends DecisionArgs {
   postText: string;
   /** How many images the removed post carried; 0 for a text-only post. */
   attachmentCount: number;
-  reason: string;
-  appealUrl: string;
+}
+
+/**
+ * The appeal link, who decided, on what basis, and what remains after an appeal.
+ * "Section 5" is `legal_terms_use_title` in `apps/web/messages/`: renumber both together.
+ */
+function decisionFooter(
+  { appealUrl, appealDays, reported }: DecisionArgs,
+  locale: EmailLocale,
+): string {
+  if (locale === "fr") {
+    const origin =
+      reported === undefined
+        ? ""
+        : reported
+          ? ", à la suite d'un signalement"
+          : ", de notre propre initiative";
+    return (
+      `Si vous pensez qu'il s'agit d'une erreur, vous pouvez faire appel de cette décision :\n${appealUrl}\n\n` +
+      `Cette décision a été prise par une personne${origin}. ` +
+      `Elle repose sur la section 5 de nos Conditions d'utilisation et, si le motif le précise, sur la loi. ` +
+      `Vous pouvez la contester pendant ${appealDays} jours avec le lien ci-dessus. ` +
+      `Passé ce délai, écrivez à ${CONTACT_EMAIL}. Vous pouvez aussi saisir la justice.`
+    );
+  }
+  const origin =
+    reported === undefined ? "" : reported ? ", after a report" : ", on our own initiative";
+  return (
+    `If you believe this was a mistake, you can appeal the decision:\n${appealUrl}\n\n` +
+    `This decision was made by a person${origin}. ` +
+    `It is based on section 5 of our Terms of Service and, where the reason says so, on the law. ` +
+    `You can appeal with the link above for ${appealDays} days. ` +
+    `After that, write to ${CONTACT_EMAIL}. You can also go to court.`
+  );
 }
 
 /** What an account-deletion notice is built from: the purge date and the plain sign-in link. */
@@ -336,7 +384,7 @@ const copy = {
           `A moderator removed your post.\n\n` +
           `Reason: ${args.reason}\n\n` +
           `${removedPostSummary(args, "en")}\n\n` +
-          `If you believe this was a mistake, you can appeal the decision:\n${args.appealUrl}`,
+          decisionFooter(args, "en"),
       }),
       fr: (args: RemovalArgs) => ({
         subject: "Votre publication a été retirée de MyTuums",
@@ -344,7 +392,7 @@ const copy = {
           `Un modérateur a retiré votre publication.\n\n` +
           `Motif : ${args.reason}\n\n` +
           `${removedPostSummary(args, "fr")}\n\n` +
-          `Si vous pensez qu'il s'agit d'une erreur, vous pouvez faire appel de cette décision :\n${args.appealUrl}`,
+          decisionFooter(args, "fr"),
       }),
     },
     restore: {
@@ -358,35 +406,19 @@ const copy = {
       }),
     },
     suspension: {
-      en: ({
-        reason,
-        expiresAt,
-        appealUrl,
-      }: {
-        reason: string;
-        expiresAt: Date;
-        appealUrl: string;
-      }) => ({
+      en: (args: DecisionArgs & { expiresAt: Date }) => ({
         subject: "Your account was suspended",
         text:
-          `Your MyTuums account has been suspended until ${formatDateTime(expiresAt, "en")}.\n\n` +
-          `Reason: ${reason}\n\n` +
-          `If you believe this was a mistake, you can appeal the decision:\n${appealUrl}`,
+          `Your MyTuums account has been suspended until ${formatDateTime(args.expiresAt, "en", "UTC")} UTC.\n\n` +
+          `Reason: ${args.reason}\n\n` +
+          decisionFooter(args, "en"),
       }),
-      fr: ({
-        reason,
-        expiresAt,
-        appealUrl,
-      }: {
-        reason: string;
-        expiresAt: Date;
-        appealUrl: string;
-      }) => ({
+      fr: (args: DecisionArgs & { expiresAt: Date }) => ({
         subject: "Votre compte a été suspendu",
         text:
-          `Votre compte MyTuums a été suspendu jusqu'au ${formatDateTime(expiresAt, "fr")}.\n\n` +
-          `Motif : ${reason}\n\n` +
-          `Si vous pensez qu'il s'agit d'une erreur, vous pouvez faire appel de cette décision :\n${appealUrl}`,
+          `Votre compte MyTuums a été suspendu jusqu'au ${formatDateTime(args.expiresAt, "fr", "UTC")} UTC.\n\n` +
+          `Motif : ${args.reason}\n\n` +
+          decisionFooter(args, "fr"),
       }),
     },
     unsuspension: {
@@ -400,19 +432,19 @@ const copy = {
       }),
     },
     ban: {
-      en: ({ reason, appealUrl }: { reason: string; appealUrl: string }) => ({
+      en: (args: DecisionArgs) => ({
         subject: "Your account was banned",
         text:
-          `Your MyTuums account has been banned.\n\n` +
-          `Reason: ${reason}\n\n` +
-          `If you believe this was a mistake, you can appeal the decision:\n${appealUrl}`,
+          `Your MyTuums account has been permanently banned.\n\n` +
+          `Reason: ${args.reason}\n\n` +
+          decisionFooter(args, "en"),
       }),
-      fr: ({ reason, appealUrl }: { reason: string; appealUrl: string }) => ({
+      fr: (args: DecisionArgs) => ({
         subject: "Votre compte a été banni",
         text:
-          `Votre compte MyTuums a été banni.\n\n` +
-          `Motif : ${reason}\n\n` +
-          `Si vous pensez qu'il s'agit d'une erreur, vous pouvez faire appel de cette décision :\n${appealUrl}`,
+          `Votre compte MyTuums a été banni définitivement.\n\n` +
+          `Motif : ${args.reason}\n\n` +
+          decisionFooter(args, "fr"),
       }),
     },
     unban: {
@@ -446,19 +478,19 @@ const copy = {
         subject: "Your report was reviewed",
         text:
           (outcome === "actioned"
-            ? `The MyTuums moderation team acted on the content you reported. Thank you for flagging it.`
+            ? `The MyTuums moderation team reviewed your report and took action. Thank you for letting us know.`
             : `The MyTuums moderation team reviewed the content you reported and decided no action was needed.`) +
           (note ? `\n\nModerator's note: ${note}` : "") +
-          `\n\nThere is nothing else you need to do.`,
+          `\n\nIf you disagree, write to ${CONTACT_EMAIL}. You can also go to court.`,
       }),
       fr: ({ outcome, note }: { outcome: "actioned" | "dismissed"; note?: string }) => ({
         subject: "Votre signalement a été examiné",
         text:
           (outcome === "actioned"
-            ? `L'équipe de modération de MyTuums a pris des mesures concernant le contenu que vous avez signalé. Merci de l'avoir signalé.`
+            ? `L'équipe de modération de MyTuums a examiné votre signalement et a pris des mesures. Merci de nous avoir prévenus.`
             : `L'équipe de modération de MyTuums a examiné le contenu que vous avez signalé et a décidé qu'aucune mesure n'était nécessaire.`) +
           (note ? `\n\nNote du modérateur : ${note}` : "") +
-          `\n\nVous n'avez rien d'autre à faire.`,
+          `\n\nSi vous n'êtes pas d'accord, écrivez à ${CONTACT_EMAIL}. Vous pouvez aussi saisir la justice.`,
       }),
     },
     resolution: {
@@ -469,7 +501,7 @@ const copy = {
             ? `Good news: your appeal was reviewed and the original decision was reversed.`
             : `Your appeal was reviewed and the original decision stands.`) +
           (note ? `\n\nReviewer's note: ${note}` : "") +
-          `\n\nThis review is final.`,
+          `\n\nThis closes our internal review. You can still go to court.`,
       }),
       fr: ({ outcome, note }: { outcome: "upheld" | "overturned"; note?: string }) => ({
         subject: "Votre appel a été examiné",
@@ -478,7 +510,7 @@ const copy = {
             ? `Bonne nouvelle : votre appel a été examiné et la décision initiale a été annulée.`
             : `Votre appel a été examiné et la décision initiale est maintenue.`) +
           (note ? `\n\nNote du modérateur : ${note}` : "") +
-          `\n\nCette décision est définitive.`,
+          `\n\nNotre examen interne est terminé. Vous pouvez toujours saisir la justice.`,
       }),
     },
   },
@@ -579,7 +611,7 @@ export async function moderationRestoreEmail(
 /** Builds the suspension notice copy — names the expiry time and links the appeal. */
 export async function moderationSuspensionEmail(
   webOrigin: string,
-  args: { reason: string; expiresAt: Date; appealUrl: string },
+  args: DecisionArgs & { expiresAt: Date },
   locale: EmailLocale,
 ): Promise<Omit<OutgoingEmail, "to">> {
   return brandedEmail(webOrigin, copy.moderation.suspension[locale](args), locale, {
@@ -598,7 +630,7 @@ export async function moderationUnsuspensionEmail(
 /** Builds the ban notice copy — states the reason and links the appeal. */
 export async function moderationBanEmail(
   webOrigin: string,
-  args: { reason: string; appealUrl: string },
+  args: DecisionArgs,
   locale: EmailLocale,
 ): Promise<Omit<OutgoingEmail, "to">> {
   return brandedEmail(webOrigin, copy.moderation.ban[locale](args), locale, {
