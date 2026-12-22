@@ -5,7 +5,7 @@ import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
-import { viewerIdAtom } from "@/atoms/session";
+import { isStillAuthor, viewerIdAtom } from "@/atoms/session";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import type { ComposerAttachment } from "./composer.js";
 
@@ -53,7 +53,7 @@ export const createQuoteAtom = atomWithMutation<
     mutationFn: (body: CreatePostBody) => createPost(body),
     onMutate: () => ({ authorId: get(viewerIdAtom) }),
     onSuccess: async (_post, { quotedPostId }, { authorId }) => {
-      if (get(viewerIdAtom) === authorId && store.get(quoteDialogAtom)?.id === quotedPostId) {
+      if (isStillAuthor(get, authorId) && store.get(quoteDialogAtom)?.id === quotedPostId) {
         store.set(quoteDraftAtom, "");
         store.set(quoteAttachmentsAtom, []);
         clearVideoDraft("quote-composer");
