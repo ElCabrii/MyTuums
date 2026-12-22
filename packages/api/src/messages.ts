@@ -426,6 +426,18 @@ export async function lastMessagePreviews(
   return previews;
 }
 
+/**
+ * One participant row's unread messages. `coalesce` rather than `is null or`:
+ * only then can the index start at the read cursor instead of the first message.
+ */
+function unreadMessages(viewerId: string) {
+  return sql`select count(*) from ${message}
+    where ${message.conversationId} = ${conversationParticipant.conversationId}
+      and ${message.createdAt} > coalesce(${conversationParticipant.lastReadAt}, '-infinity')
+      and ${message.senderId} <> ${viewerId}
+      and ${message.deletedAt} is null`;
+}
+
 /** The caller's inbox: active conversations, newest activity first. */
 export async function listConversations(
   db: Pick<PgDatabase, "select" | "execute">,
@@ -441,12 +453,7 @@ export async function listConversations(
     members: groupMembersSelection(),
     lastMessageAt: conversation.lastMessageAt,
     lastReadAt: conversationParticipant.lastReadAt,
-    unreadCount: sql<number>`(select count(*) from ${message}
-      where ${message.conversationId} = ${conversation.id}
-        and ${message.senderId} <> ${me}
-        and ${message.deletedAt} is null
-        and (${conversationParticipant.lastReadAt} is null
-          or ${message.createdAt} > ${conversationParticipant.lastReadAt}))`.mapWith(Number),
+    unreadCount: sql<number>`(${unreadMessages(me)})`.mapWith(Number),
     user: userCardColumns(),
   };
   const page = await keysetPage({
@@ -639,13 +646,7 @@ export async function messageUnreadCount(db: Pick<PgDatabase, "execute">, viewer
       (select coalesce(sum(unread.count), 0)::int from ${conversationParticipant}
         inner join ${conversation}
           on ${conversation.id} = ${conversationParticipant.conversationId}
-        cross join lateral (
-          select count(*) from ${message}
-          where ${message.conversationId} = ${conversationParticipant.conversationId}
-            and ${message.createdAt} > coalesce(${conversationParticipant.lastReadAt}, '-infinity')
-            and ${message.senderId} <> ${viewerId}
-            and ${message.deletedAt} is null
-        ) unread
+        cross join lateral (${unreadMessages(viewerId)}) unread
         where ${conversationParticipant.userId} = ${viewerId}
           and ${conversationParticipant.status} = 'active'
           and ${conversationParticipant.membership} = 'joined'
