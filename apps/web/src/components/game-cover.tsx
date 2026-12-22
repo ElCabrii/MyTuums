@@ -1,6 +1,6 @@
 import { Gamepad2 } from "lucide-react";
 import { MEDIA_URL_PREFIX, MEDIA_VARIANT_WIDTHS, mediaVariantPath } from "@my-tuums/api/constants";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 /**
  * One game cover, rendered the same way everywhere the directory shows one —

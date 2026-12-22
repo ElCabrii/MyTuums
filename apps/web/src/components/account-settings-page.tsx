@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, LockKeyhole, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import type { SETTINGS_TABS } from "@/lib/settings-tabs";
 import { handleOf } from "@/lib/user";
 import { useAtomValue, useSetAtom } from "jotai";
 import { authErrorAtom } from "@/atoms/auth";
@@ -29,8 +30,6 @@ import { m } from "@/paraglide/messages.js";
 
 const routeApi = getRouteApi("/settings/account");
 
-/** The tabs, in order; `?tab=` names one and the first is the default. */
-export const SETTINGS_TABS = ["account", "security", "privacy", "preferences"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export function AccountSettingsPage() {

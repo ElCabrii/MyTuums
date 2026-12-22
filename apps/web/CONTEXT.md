@@ -421,12 +421,13 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 - Import exactly seven runtime workspace modules and no others:
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
-  `@my-tuums/api/roles`, `@my-tuums/api/rest/contract` (the error schema the
+  `@my-tuums/api/roles`, `@my-tuums/api/rest/schema` (the error schema the
   REST client parses) and `@my-tuums/auth/rules`. All seven must stay free of
   `@my-tuums/db`, which
   throws at module load in a browser. The production bundle contains the
-  seven and nothing else from the packages — check a sourcemap's `sources` if you
-  need to confirm it after a change.
+  seven and nothing else from the packages. Production builds have no source
+  maps; to confirm it after a change, build with `--sourcemap` and check the
+  maps' `sources`.
 - **`src/lib/auth-validation.ts` is a form adapter, not a rule book.** The
   handle bounds and charset, the date-of-birth parse and age comparison, the
   bio limit and every English rejection string come from

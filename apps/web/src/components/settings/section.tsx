@@ -1,6 +1,6 @@
 /** Shared card layout; titles sit below the active settings category. */
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 export function Section({
   title,

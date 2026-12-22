@@ -26,9 +26,9 @@ export { searchPostItemSchema } from "./posts/contract.js";
 
 /**
  * The REST contract (plan 004 step 1): route definitions and zod schemas
- * only — no server code, no database, so the web app can import this file
- * (the only allowed `@my-tuums/api/rest/*` subpath) and the OpenAPI document
- * is generated from it (scripts/generate-openapi.ts).
+ * only — no server code, no database. The OpenAPI document is generated from
+ * it (scripts/generate-openapi.ts). The web app may import only `./schema.ts`:
+ * this file would put every route's schemas in its first download.
  *
  * Paths carry the `/api/v1` prefix the Worker mounts them under. Input limits
  * are fixed here; response schemas

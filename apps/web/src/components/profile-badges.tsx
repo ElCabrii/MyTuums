@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { BadgeId } from "@my-tuums/api/badges";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 import { m } from "@/paraglide/messages.js";
 
 /**
