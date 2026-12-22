@@ -35,21 +35,6 @@ import {
 /** Message for any attempt to set an image field by hand — uploads are the only legitimate writer. */
 export const MANAGED_IMAGE_MESSAGE = "Profile images are set by uploading a file.";
 
-/**
- * The longest provider image URL this hook will store, measured in UTF-16 code
- * units (the same unit `String.length` gives the bio bound).
- *
- * `image` and `bannerImage` are bare `text` columns that the feed repeats on
- * every post row of a page (the author avatar join), so a URL anywhere near
- * the request body limit stored once becomes a persistent per-row
- * amplification on reads — one account's avatar would inflate every feed
- * response that includes a post by that author. A real OAuth provider avatar
- * is a couple of hundred characters; 4096 code units is slack on top of that,
- * while still capping the stored value at a few KiB no matter how the bytes
- * are encoded.
- */
-export const PROVIDER_IMAGE_MAX_URL_LENGTH = 4096;
-
 type BetterAuthFieldValue = string | number | boolean | Date | object | null | undefined;
 
 export interface ProfileFieldWrite {
@@ -62,14 +47,8 @@ export interface ProfileFieldWrite {
   bannerImageOriginal?: BetterAuthFieldValue;
   themePreference?: BetterAuthFieldValue;
   localePreference?: BetterAuthFieldValue;
+  isPrivate?: BetterAuthFieldValue;
 }
-
-/**
- * Which image writes a hook call may accept: `"provider"` lets `image` carry an
- * OAuth provider's avatar URL (the OAuth and One Tap create paths); `"none"`
- * refuses every non-blank image or banner.
- */
-export type ImageWritePolicy = "provider" | "none";
 
 /** Absent in the sense every one of these rules means: nothing to check. */
 const isBlank = <Value>(value: Value): boolean =>
@@ -81,50 +60,11 @@ function stringFieldValue<Value>(value: Value): string | null {
     : null;
 }
 
-/**
- * `image` and `bannerImage` hold one of exactly two things: an absolute URL an
- * OAuth provider gave us at sign-up, or a `/media/<key>` path pointing at this
- * app's own object storage. This check runs only on the OAuth and One Tap
- * create paths, the one place a provider avatar URL may be stored.
- *
- * Only the second kind is ours to trust, and only the upload procedure
- * (`packages/api/src/users.ts`) may write it — it writes through Drizzle, which
- * bypasses Better Auth's hooks entirely, so nothing reaching *this* function is
- * ever a legitimate `/media/` write. Allowing one here would let anyone point
- * their avatar at another user's object key by calling `updateUser` directly,
- * since the key embeds the owner's id and nothing downstream re-checks it.
- *
- * Requiring an absolute http(s) URL rather than merely banning the `/media/`
- * prefix closes the rest of the space in the same line: no `data:` payloads
- * inflating the row, no relative path aimed at some other route of ours.
- *
- * Only `image` is checked here: no provider supplies a banner, so every banner
- * write is refused outright. Every refusal uses the same message as the other
- * image protections, so the client's lookup needs one entry.
- */
-function assertProviderImage<Value>(value: Value): void {
-  if (isBlank(value)) return;
-  const image = stringFieldValue(value);
-  if (image === null) {
-    throw new APIError("BAD_REQUEST", { message: MANAGED_IMAGE_MESSAGE });
-  }
-  // Length before parsing: the cheapest rejection first, and the bound that
-  // keeps the feed's per-row avatar amplification constant no matter what the
-  // string is made of (see the constant's comment).
-  if (image.length > PROVIDER_IMAGE_MAX_URL_LENGTH) {
-    throw new APIError("BAD_REQUEST", { message: MANAGED_IMAGE_MESSAGE });
-  }
+const isBlankOrString = <Value>(value: Value): boolean =>
+  isBlank(value) || stringFieldValue(value) !== null;
 
-  let parsed: URL;
-  try {
-    parsed = new URL(image);
-  } catch {
-    throw new APIError("BAD_REQUEST", { message: MANAGED_IMAGE_MESSAGE });
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new APIError("BAD_REQUEST", { message: MANAGED_IMAGE_MESSAGE });
-  }
-}
+const isBoolean = <Value>(value: Value): boolean =>
+  Object.prototype.toString.call(value) === "[object Boolean]";
 
 function assertPreference<Value>(
   value: Value,
@@ -191,10 +131,15 @@ function assertNoNullCharacter<Value>(value: Value): void {
  * await. The named write contract keeps the fields this module owns explicit;
  * the index module composes it with the date-of-birth contract.
  */
-export function validateProfileFieldsHook(
-  user: ProfileFieldWrite,
-  imagePolicy: ImageWritePolicy,
-): Promise<void> {
+export function validateProfileFieldsHook(user: ProfileFieldWrite): Promise<void> {
+  if (!isBlankOrString(user.username)) {
+    throw new APIError("BAD_REQUEST", { message: "A handle must be text." });
+  }
+  // `null` means public; anything else Postgres would refuse with a 500.
+  if (user.isPrivate !== undefined && user.isPrivate !== null && !isBoolean(user.isPrivate)) {
+    throw new APIError("BAD_REQUEST", { message: "Account privacy must be true or false." });
+  }
+
   // A handle's charset rule already refuses U+0000, but the same sentence as
   // name and bio keeps one rejection for one character.
   assertNoNullCharacter(user.username);
@@ -217,9 +162,7 @@ export function validateProfileFieldsHook(
     }
   }
 
-  if (imagePolicy === "provider") assertProviderImage(user.image);
-  else assertNoClientImageWrite(user.image);
-  // No provider supplies a banner; every client banner write is refused.
+  assertNoClientImageWrite(user.image);
   assertNoClientImageWrite(user.bannerImage);
   // No legitimate client write ever touches these — see the helper's comment.
   assertNoClientImageWrite(user.imageOriginal);

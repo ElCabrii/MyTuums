@@ -30,12 +30,12 @@ function isBlank<Value>(value: Value): boolean {
   return value === undefined || value === null || value === "";
 }
 
+/** A readable date between 1970 and 9999: Postgres refuses some that JavaScript accepts. */
 function isDateValue<Value>(value: Value): boolean {
-  if (value instanceof Date) return !Number.isNaN(value.getTime());
-  const stringValue = stringFieldValue(value);
-  if (stringValue === null) return false;
-  const parsed = new Date(stringValue);
-  return !Number.isNaN(parsed.getTime());
+  const text = value instanceof Date ? null : stringFieldValue(value);
+  if (!(value instanceof Date) && text === null) return false;
+  const year = (value instanceof Date ? value : new Date(text ?? "")).getUTCFullYear();
+  return year >= 1970 && year <= 9999;
 }
 
 /**

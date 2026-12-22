@@ -12,7 +12,7 @@
  * rows (verification, session, passkey, two-factor) and a per-endpoint guard
  * would have to be re-added for every plugin.
  */
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError } from "better-auth/api";
 import { containsNullCharacter, NULL_CHARACTER_MESSAGE } from "./rules.js";
 
 /** The same shape the API input guard walks, with the same depth bound. */
@@ -76,17 +76,16 @@ function hasNullCharacter(value: AuthValue | undefined, depth = 0): boolean {
   return false;
 }
 
-export const rejectNullCharacters = createAuthMiddleware((ctx) => {
-  // SAFETY: Better Auth's parsed request context carries body, query and path
-  // params; its middleware type does not name all three, and the values are
-  // the already-parsed JSON body / query record.
-  const { body, query, params } = ctx as {
-    body?: AuthValue;
-    query?: AuthValue;
-    params?: AuthValue;
-  };
+export function rejectNullCharacters({
+  body,
+  query,
+  params,
+}: {
+  body?: AuthValue;
+  query?: AuthValue;
+  params?: AuthValue;
+}): void {
   if (hasNullCharacter(body) || hasNullCharacter(query) || hasNullCharacter(params)) {
     throw new APIError("BAD_REQUEST", { message: NULL_CHARACTER_MESSAGE });
   }
-  return Promise.resolve();
-});
+}

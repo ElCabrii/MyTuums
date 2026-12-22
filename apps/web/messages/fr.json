@@ -151,6 +151,7 @@
   "auth_verify_resend": "Renvoyer le lien de vérification",
   "auth_verify_resending": "Envoi...",
   "auth_verify_sent": "Si cette adresse correspond à un compte MyTuums, nous avons envoyé un nouveau lien de vérification.",
+  "auth_verify_not_arrived": "S'il n'arrive pas dans quelques minutes, vérifiez vos spams et réessayez.",
   "auth_verify_invalid_title": "Ce lien est invalide ou expiré",
   "auth_verify_invalid_hint": "Les liens de vérification sont à usage unique et expirent après une heure. Connectez-vous pour en demander un nouveau.",
   "auth_verify_back_to_login": "Retour à la connexion",

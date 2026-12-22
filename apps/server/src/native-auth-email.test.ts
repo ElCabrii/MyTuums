@@ -98,22 +98,23 @@ it("renders emails in workerd, verifies Postgres accounts, and keeps provider/da
       email: "native-author@example.com",
       password: "Synthetic-test-passphrase-123!",
     };
+    const signUp = JSON.stringify({
+      ...credentials,
+      name: "Native Author",
+      username: "nativeauthor",
+      legalAcceptedAt: new Date().toISOString(),
+      legalVersion: LEGAL_VERSION,
+    });
     const refused = await dispatch(`${origin}/api/auth/sign-up/email`, {
       method: "POST",
       headers: { ...headers, origin: "https://other.example.test" },
-      body: JSON.stringify({ ...credentials, name: "Wrong origin" }),
+      body: signUp,
     });
     expect(refused.status).toBe(403);
     const created = await dispatch(`${origin}/api/auth/sign-up/email`, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        ...credentials,
-        name: "Native Author",
-        username: "nativeauthor",
-        legalAcceptedAt: new Date().toISOString(),
-        legalVersion: LEGAL_VERSION,
-      }),
+      body: signUp,
     });
     expect(created.status, await created.clone().text()).toBe(200);
     expect(z.object({ token: z.null() }).parse(await created.json()).token).toBeNull();

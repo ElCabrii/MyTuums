@@ -151,6 +151,7 @@
   "auth_verify_resend": "Resend verification link",
   "auth_verify_resending": "Sending...",
   "auth_verify_sent": "If that address belongs to a MyTuums account, we've sent a new verification link.",
+  "auth_verify_not_arrived": "If it hasn't arrived in a few minutes, check spam and try again.",
   "auth_verify_invalid_title": "This link is invalid or expired",
   "auth_verify_invalid_hint": "Verification links are single-use and expire after one hour. Sign in to request a new one.",
   "auth_verify_back_to_login": "Back to sign in",

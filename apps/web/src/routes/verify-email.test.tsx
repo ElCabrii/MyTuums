@@ -26,6 +26,8 @@ describe("VerifyEmailPage", () => {
     await renderWithProviders(<VerifyEmailPage />, { initialPath: "/verify-email" });
 
     expect(screen.getByRole("heading", { name: m.auth_verify_title() })).toBeInTheDocument();
+    // The server never says that a send failed, so the page says what to do.
+    expect(screen.getByText(m.auth_verify_not_arrived())).toBeInTheDocument();
     // A reload drops `verifyEmailAtom`, and a username sign-in never set it —
     // there is no address to resend to, so the button must not be offered.
     expect(screen.queryByRole("button", { name: m.auth_verify_resend() })).not.toBeInTheDocument();
