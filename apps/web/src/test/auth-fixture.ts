@@ -245,7 +245,9 @@ export function signedInSession(
     data: {
       session: { id: "test-session", createdAt },
       user: {
-        id: crypto.randomUUID(),
+        // One stable person: a second id in the same document is an account
+        // change, which reloads it (see `sessionAtom`).
+        id: "test-viewer",
         name: "Alex Mercer",
         email: "alex@example.com",
         username: "alexmercer",

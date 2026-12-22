@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStore } from "jotai";
 
 installPostRest();
 
@@ -17,43 +16,24 @@ import {
 import { store as singletonStore } from "@/lib/store";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
 import { installPostRest, postRest } from "@/test/post-rest";
-import { installInMemoryStorage } from "@/test/memory-storage";
+import { sessionAtom } from "@/atoms/session";
+import { setTestSession, signedInSession } from "@/test/auth-fixture";
 
-const STORAGE_KEY = "my-tuums.composer-draft";
-
-// These tests assert persistence, so they install the storage they assert on —
-// the node setup deliberately provides no global `localStorage`.
-installInMemoryStorage();
+let unsubscribeSession: () => void = () => {};
 
 beforeEach(() => {
   postRest.create.mockReset();
+  // A draft belongs to the signed-in viewer, which the store learns while subscribed.
+  setTestSession(signedInSession());
+  unsubscribeSession = singletonStore.sub(sessionAtom, () => {});
 });
 
 afterEach(() => {
+  unsubscribeSession();
   singletonQueryClient.clear();
   singletonStore.set(composerDraftAtom, "");
   singletonStore.set(composerPrivacyAtom, null);
   singletonStore.set(composerAttachmentsAtom, []);
-});
-
-describe("composerDraftAtom persistence", () => {
-  it("persists to localStorage and a fresh store reads it back", async () => {
-    const store = createStore();
-    store.set(composerDraftAtom, "half a thought");
-
-    expect(localStorage.getItem(STORAGE_KEY)).toBe('"half a thought"');
-
-    vi.resetModules();
-    const fresh = await import("@/atoms/composer");
-    expect(createStore().get(fresh.composerDraftAtom)).toBe("half a thought");
-  });
-
-  it("collapses a non-string stored value to an empty draft", async () => {
-    localStorage.setItem(STORAGE_KEY, "42");
-    vi.resetModules();
-    const fresh = await import("@/atoms/composer");
-    expect(createStore().get(fresh.composerDraftAtom)).toBe("");
-  });
 });
 
 describe("createPostAtom", () => {

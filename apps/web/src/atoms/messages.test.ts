@@ -12,7 +12,7 @@ import {
 import type { ThreadItem } from "@/atoms/messages";
 import { setTestSession, signedInSession, signedOutSession } from "@/test/auth-fixture";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
-import { sessionAtom } from "@/atoms/session";
+import { forgetViewerAtom, sessionAtom } from "@/atoms/session";
 import { store as singletonStore } from "@/lib/store";
 import {
   conversationsQueryOptions,
@@ -116,6 +116,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setTestSession(signedOutSession());
+  singletonStore.set(forgetViewerAtom);
   unsubscribeSession();
   singletonQueryClient.clear();
   vi.restoreAllMocks();
@@ -357,6 +359,7 @@ it("a late failed delete cannot restore the previous viewer's plaintext after lo
   });
 
   setTestSession(signedOutSession());
+  singletonStore.set(forgetViewerAtom);
   singletonQueryClient.clear();
   setTestSession(signedInSession({ id: "next-viewer" }));
   seedThread("c-current", [makeMessage({ body: "current-viewer-message" })]);
@@ -409,6 +412,7 @@ it.each(["accept", "decline"] as const)(
     });
 
     setTestSession(signedOutSession());
+    singletonStore.set(forgetViewerAtom);
     singletonQueryClient.clear();
     setTestSession(signedInSession({ id: "next-viewer" }));
     const current = {
@@ -503,6 +507,7 @@ it.each(["markRead", "hide"] as const)(
     await started;
 
     setTestSession(signedOutSession());
+    singletonStore.set(forgetViewerAtom);
     singletonQueryClient.clear();
     setTestSession(signedInSession({ id: "next-viewer" }));
     singletonQueryClient.setQueryData(key, cache);

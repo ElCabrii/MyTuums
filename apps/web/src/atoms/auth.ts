@@ -1,7 +1,8 @@
 import { clearBrowserPush } from "@/lib/browser-push";
 import { atom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
-import { clearViewerState } from "@/atoms/session-teardown";
+import { forgetViewerAtom } from "@/atoms/session";
+import { clearSavedDraft, clearViewerState } from "@/atoms/session-teardown";
 import { authClient, type SocialProviderId } from "@/lib/auth-client";
 import { waitForSignedOut } from "@/lib/session-sync";
 import { dateOfBirthToIso } from "@/lib/auth-validation";
@@ -508,6 +509,8 @@ export const signOutAtom = atom(null, async (get, set): Promise<void> => {
     // block sign-out completion, while the signed-out UI never sees the old
     // cache.
     clearViewerState(get(queryClientAtom));
+    clearSavedDraft();
+    set(forgetViewerAtom);
     // Sign-in state that belongs to the session that just ended: a pending
     // challenge's methods would otherwise still be on screen for whoever signs
     // in next on this browser.

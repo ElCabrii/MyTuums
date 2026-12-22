@@ -1,5 +1,5 @@
 import { atom } from "jotai";
-import { atomWithStorage } from "jotai/utils";
+import { atomWithStorage, RESET } from "jotai/utils";
 import { jsonStorage } from "@/lib/json-storage";
 import { z } from "zod";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
@@ -7,6 +7,7 @@ import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
+import { viewerIdAtom } from "@/atoms/session";
 import { clearVideoDraft } from "@/atoms/video-upload";
 
 const STORAGE_KEY = "my-tuums.composer-draft";
@@ -30,20 +31,31 @@ const storedComposerDraftAtom = atomWithStorage<unknown>(STORAGE_KEY, "", jsonSt
  * A half-typed post, kept across navigation and reload — previously a bare
  * `useState` in `post-composer.tsx`, lost the moment the user navigated away.
  *
- * Reads collapse anything that isn't a string (a hand-edited key, or a value
- * written by a future version of the app) to `""` rather than letting it
- * reach the textarea; writes are typed, so only strings are ever stored.
+ * The draft is stored with its owner's id and reads as empty for anyone else.
+ * It survives an expired session, for its owner; an explicit sign-out erases it
+ * (`clearSavedDraft` in `atoms/session-teardown.ts`). A value without an owner
+ * (saved before 0.10.7, or edited by hand) could be anyone's, so it reads as
+ * empty too.
+ *
+ * shortcut: one slot per browser, so another account's draft replaces it; key
+ * the slot by owner if shared devices need both.
  */
 export const composerDraftAtom = atom(
   (get): string => {
-    const stored = get(storedComposerDraftAtom);
-    const parsed = z.string().safeParse(stored);
-    return parsed.success ? parsed.data : "";
+    const draft = storedDraftSchema.safeParse(get(storedComposerDraftAtom));
+    return draft.success && draft.data.ownerId === get(viewerIdAtom) ? draft.data.text : "";
   },
-  (_get, set, next: string) => {
-    set(storedComposerDraftAtom, next);
+  (get, set, text: string) => {
+    const ownerId = get(viewerIdAtom);
+    set(storedComposerDraftAtom, ownerId && text ? { ownerId, text } : RESET);
   },
 );
+
+const storedDraftSchema = z.object({ ownerId: z.string(), text: z.string() });
+
+export function clearComposerDraft(): void {
+  store.set(storedComposerDraftAtom, RESET);
+}
 
 /** Selected post images stay in memory until the mutation succeeds or the user removes them. */
 export type ComposerAttachment = { id: string; file: File };
