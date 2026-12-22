@@ -1,5 +1,4 @@
 import { closeDb, webOrigin } from "./testing/runtime.js";
-import { createAppealTokenSigner } from "./appeal-token.js";
 import { randomUUID } from "node:crypto";
 
 import { and, eq } from "drizzle-orm";
@@ -11,7 +10,6 @@ import {
   banUserEffect,
   removePost,
   removePostEffect,
-  makeAppealUrl,
   restorePost,
   setRole,
   setRoleEffect,
@@ -67,24 +65,6 @@ async function seedPost(authorId: string, content: string): Promise<string> {
 }
 
 describe("forward moderation effects", () => {
-  it("uses the deployment's origin and signer for emailed appeal capabilities", async () => {
-    const appealToken = createAppealTokenSigner("isolated-test-appeal-secret-at-least-32-chars");
-    const actionId = randomUUID();
-    const userId = randomUUID();
-    const url = new URL(
-      await makeAppealUrl(
-        { webOrigin: "https://preview.example.test", appealToken },
-        actionId,
-        userId,
-      ),
-    );
-    expect(url.origin).toBe("https://preview.example.test");
-    expect(url.pathname).toBe("/appeal");
-    const token = url.searchParams.get("token")!;
-    expect(await appealToken.verify(token)).toMatchObject({ actionId, userId, purpose: "appeal" });
-    expect(await anonContext.appealToken.verify(token)).toBeNull();
-  });
-
   it("removePostEffect describes the removed post's images, and drops the quote block when there is no text", async () => {
     const author = await createTestUser();
     const mod = await createTestUser();

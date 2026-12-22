@@ -63,38 +63,40 @@ export async function sendMessageWithMedia(
     throw new AppError("BAD_REQUEST", { message: "You can't message yourself." });
   }
 
-  // The courtesy read, in order: banned sender, then a direct
-  // recipient that is missing or blocked, then group membership. Every
-  // one of these refuses before any byte is stored.
-  const groupId = input.recipientId ? undefined : input.conversationId;
-  const [state] = await db
-    .select({
-      recipientExists:
-        sql<boolean>`exists (select 1 from ${user} where ${user.id} = ${recipientId} and not ${deactivated})`.mapWith(
-          Boolean,
-        ),
-      blocked: blockedBetween(senderId, recipientId).mapWith(Boolean),
-      senderBanned:
-        sql<boolean>`exists (select 1 from ${user} where ${user.id} = ${senderId} and ${effectivelyBanned})`.mapWith(
-          Boolean,
-        ),
-    })
-    .from(user)
-    .where(eq(user.id, senderId))
-    .limit(1);
-  if (!state || state.senderBanned) {
-    throw new AppError("FORBIDDEN", { message: "Your account can't send messages." });
-  }
-  if (!groupId && (!state.recipientExists || state.blocked)) {
-    // One message for both: a block must not be revealed.
-    throw new AppError("NOT_FOUND", { message: "No such user." });
-  }
-  if (groupId) {
-    const [membership] = await db
-      .select({ id: conversation.id })
-      .from(conversation)
-      .where(and(eq(conversation.id, groupId), joinedGroup(groupId, senderId)));
-    if (!membership) throw new AppError("NOT_FOUND");
+  // The courtesy read, before any byte is stored: banned sender, then a direct
+  // recipient that is missing or blocked, then group membership. A text-only
+  // send stores nothing, and the transaction refuses it for the same reasons.
+  if (input.images.length > 0 || input.voice || input.videoId) {
+    const groupId = input.recipientId ? undefined : input.conversationId;
+    const [state] = await db
+      .select({
+        recipientExists:
+          sql<boolean>`exists (select 1 from ${user} where ${user.id} = ${recipientId} and not ${deactivated})`.mapWith(
+            Boolean,
+          ),
+        blocked: blockedBetween(senderId, recipientId).mapWith(Boolean),
+        senderBanned:
+          sql<boolean>`exists (select 1 from ${user} where ${user.id} = ${senderId} and ${effectivelyBanned})`.mapWith(
+            Boolean,
+          ),
+      })
+      .from(user)
+      .where(eq(user.id, senderId))
+      .limit(1);
+    if (!state || state.senderBanned) {
+      throw new AppError("FORBIDDEN", { message: "Your account can't send messages." });
+    }
+    if (!groupId && (!state.recipientExists || state.blocked)) {
+      // One message for both: a block must not be revealed.
+      throw new AppError("NOT_FOUND", { message: "No such user." });
+    }
+    if (groupId) {
+      const [membership] = await db
+        .select({ id: conversation.id })
+        .from(conversation)
+        .where(and(eq(conversation.id, groupId), joinedGroup(groupId, senderId)));
+      if (!membership) throw new AppError("NOT_FOUND");
+    }
   }
 
   const messageId = crypto.randomUUID();
@@ -180,11 +182,10 @@ export async function sendMessageWithMedia(
       : null;
   if (storage) {
     try {
-      for (const blob of stagedBlobs) {
-        await storage.put(blob.key, blob.bytes, blob.type);
-      }
+      await Promise.all(stagedBlobs.map((blob) => storage.put(blob.key, blob.bytes, blob.type)));
     } catch {
-      // The intent survives for recovery to clean every attempted key.
+      // The intent survives for recovery to clean every key half an hour later,
+      // long after a write still in flight here has ended.
       throw new AppError("INTERNAL_SERVER_ERROR", {
         message: "Failed to store the attachment.",
       });

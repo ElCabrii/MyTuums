@@ -138,7 +138,7 @@ describe("useRequireSignedIn", () => {
   it("absorbs a transient signed-out settle that recovers within the confirm window", async () => {
     const { router } = await renderWithProviders(<GateProbe />, {
       initialPath: "/",
-      signedInAs: true,
+      signedInAs: { id: "u1" },
     });
 
     // The transient settle — indistinguishable from real sign-out at the

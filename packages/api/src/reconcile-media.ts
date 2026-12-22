@@ -4,7 +4,7 @@ import { objectKeyFromMediaPath } from "./image.js";
 import { mediaVariantKeys } from "./constants.js";
 
 export interface MediaReferenceRow {
-  mediaPath: string | null;
+  mediaPath: string;
 }
 
 export interface ReconcileMediaDeps {

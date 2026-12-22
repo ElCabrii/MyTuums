@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useAtomValue } from "jotai";
-import { AlertCircle, Loader2, MessageSquare } from "lucide-react";
+import { Loader2, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { PaginatedState } from "@/components/paginated-state";
 import { PostCard } from "@/components/post-card";
 import { FeedSkeleton } from "@/components/post-feed";
 import type { postFeedAtom } from "@/atoms/post-feed";
 import { replyContinuationAtom } from "@/atoms/reply-continuation";
+import { lostToError } from "@/lib/load-error";
 import type { PostListPage } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
@@ -34,17 +36,14 @@ function LoadedContinuation({ rootPostId, cursor }: { rootPostId: string; cursor
 
   if (continuation.isPending) return <ShowMoreButton pending />;
 
-  if (continuation.isError) {
-    return (
-      <div role="alert" className="text-destructive flex items-center gap-2 py-2 text-sm">
-        <AlertCircle className="h-4 w-4 shrink-0" />
-        <span>{continuation.error.message || m.feed_load_error()}</span>
-        <Button variant="ghost" size="sm" onClick={() => void continuation.refetch()}>
-          {m.common_try_again()}
-        </Button>
-      </div>
-    );
-  }
+  const alert = continuation.isError && (
+    <LoadErrorAlert
+      className="my-2"
+      message={continuation.error.message || m.feed_load_error()}
+      query={continuation}
+    />
+  );
+  if (!continuation.data || (continuation.isError && lostToError(continuation))) return alert;
 
   const posts = continuation.data.pages.flatMap((page) => page.items);
 
@@ -53,7 +52,8 @@ function LoadedContinuation({ rootPostId, cursor }: { rootPostId: string; cursor
       {posts.map((post) => (
         <PostCard key={post.id} post={post} variant="ancestor" />
       ))}
-      {continuation.hasNextPage && (
+      {alert}
+      {continuation.hasNextPage && !continuation.isFetchNextPageError && (
         <ShowMoreButton
           pending={continuation.isFetchingNextPage}
           onClick={() => void continuation.fetchNextPage()}

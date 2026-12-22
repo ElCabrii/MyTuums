@@ -28,7 +28,7 @@ import {
 } from "@my-tuums/db/schema";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
 import type { EmailLocale } from "@my-tuums/auth";
-import { makeAppealUrl, type PendingEmail } from "../moderation-actions.js";
+import type { PendingEmail } from "../moderation-actions.js";
 import { moderationEmailContent, renderModerationEmail } from "../moderation-email-content.js";
 import type { Context, EmailSender } from "../context.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
@@ -147,8 +147,16 @@ export async function buildPendingEmail(
   return renderModerationEmail(moderationEmailContent.parse(notice.content), {
     locale,
     webOrigin: origin,
-    appealUrl: () =>
-      makeAppealUrl({ webOrigin: origin, appealToken }, pending.sourceId, pending.userId),
+    appealUrl: async () => {
+      const token = await appealToken.sign({
+        purpose: "appeal",
+        actionId: pending.sourceId,
+        userId: pending.userId,
+        nonce: notice.id,
+        iat: Math.floor(notice.createdAt.getTime() / 1000),
+      });
+      return `${origin}/appeal?token=${token}`;
+    },
   });
 }
 

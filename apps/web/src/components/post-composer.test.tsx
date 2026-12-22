@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
 import { composerDraftAtom, composerPrivacyAtom } from "@/atoms/composer";
@@ -18,7 +18,6 @@ describe("post visibility (issue #350)", () => {
   it("selects the audience by keyboard without submitting, and locks it while publishing", async () => {
     const user = userEvent.setup();
     const store = createStore();
-    store.set(composerDraftAtom, "A draft");
     let rejectCreate!: (error: Error) => void;
     postRest.create.mockImplementation(
       () =>
@@ -27,6 +26,7 @@ describe("post visibility (issue #350)", () => {
         }),
     );
     await renderWithProviders(<PostComposer />, { store, signedInAs: true });
+    act(() => store.set(composerDraftAtom, "A draft"));
 
     const trigger = screen.getByRole("button", {
       name: m.composer_visibility_trigger({ audience: m.composer_public_label() }),
@@ -75,10 +75,10 @@ describe("post visibility (issue #350)", () => {
   it("explains the private-account restriction and overrides a stale public draft choice", async () => {
     const user = userEvent.setup();
     const store = createStore();
-    store.set(composerDraftAtom, "Private account draft");
     store.set(composerPrivacyAtom, false);
     postRest.create.mockRejectedValue(new Error("Publication failed"));
     await renderWithProviders(<PostComposer />, { store, signedInAs: { isPrivate: true } });
+    act(() => store.set(composerDraftAtom, "Private account draft"));
 
     await user.click(
       screen.getByRole("button", {

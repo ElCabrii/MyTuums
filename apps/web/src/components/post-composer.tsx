@@ -7,7 +7,10 @@ import {
   composerDraftAtom,
   composerPrivacyAtom,
   createPostAtom,
+  createPostKey,
 } from "@/atoms/composer";
+import { videoDraftAtomFamily } from "@/atoms/video-upload";
+import { draftIsBody, usePublishState } from "@/hooks/use-publish-state";
 import { viewerAtom } from "@/atoms/session";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +33,12 @@ export function PostComposer() {
   const [content, setContent] = useAtom(composerDraftAtom);
   const [attachments, setAttachments] = useAtom(composerAttachmentsAtom);
   const createPost = useAtomValue(createPostAtom);
+  const video = useAtomValue(videoDraftAtomFamily("post"));
+  const publish = usePublishState(createPostKey, (body) =>
+    draftIsBody({ content, attachments, video }, body),
+  );
+  const { isPending } = publish;
+  const error = createPost.error ?? publish.error;
   // In-memory, cleared on publish: null follows the account default, and
   // flipping it affects only the post it was flipped for.
   const [isPrivate, setIsPrivate] = useAtom(composerPrivacyAtom);
@@ -54,10 +63,8 @@ export function PostComposer() {
             ...video,
           });
         }}
-        isPending={createPost.isPending}
-        errorMessage={
-          createPost.isError ? createPost.error.message || m.post_publish_error() : null
-        }
+        isPending={isPending}
+        errorMessage={error && (error.message || m.post_publish_error())}
         placeholder={m.post_placeholder()}
         submitLabel={m.post_action()}
         mentionScope="post"
@@ -68,7 +75,7 @@ export function PostComposer() {
             <PopoverTrigger
               render={<Button variant="outline" size="sm" />}
               type="button"
-              disabled={createPost.isPending}
+              disabled={isPending}
               aria-label={m.composer_visibility_trigger({ audience })}
               title={m.composer_visibility_trigger({ audience })}
               className="text-muted-foreground h-8 gap-1.5 rounded-full px-3"
@@ -84,9 +91,9 @@ export function PostComposer() {
               <RadioGroup
                 aria-label={m.composer_visibility_label()}
                 value={effectivePrivate ? "private" : "public"}
-                disabled={createPost.isPending}
+                disabled={isPending}
                 onValueChange={(value) => {
-                  if (!createPost.isPending && !accountDefault) setIsPrivate(value === "private");
+                  if (!isPending && !accountDefault) setIsPrivate(value === "private");
                 }}
               >
                 <label className="flex items-center gap-3 py-1 has-data-disabled:opacity-50">

@@ -514,7 +514,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     await pool().query(
       `insert into notification (id, recipient_id, type, video_id, created_at)
        select value, $1, 'video_failed', value, to_timestamp(0) from json_array_elements_text($2::json)`,
-      [authorId, JSON.stringify(Array.from({ length: 251 }, () => randomUUID()))],
+      [authorId, JSON.stringify(Array.from({ length: 5_001 }, () => randomUUID()))],
     );
     const [action] = await rows<{ id: string }>(
       `insert into moderation_action (id, action, actor_id, target_type, target_id, reason, details)

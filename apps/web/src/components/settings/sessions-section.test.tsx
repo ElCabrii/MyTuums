@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { authClient } from "@/lib/auth-client";
+import { sessionsQueryKey } from "@/atoms/sessions";
 import { SessionsSection } from "@/components/settings/sessions-section";
 import { setTestSignedOut } from "@/test/auth-fixture";
 import { renderWithProviders } from "@/test/render";
@@ -102,5 +103,22 @@ describe("SessionsSection", () => {
 
     await userEvent.setup().click(screen.getByRole("button", { name: m.common_try_again() }));
     expect(await screen.findByText("Gab's iPhone")).toBeInTheDocument();
+  });
+
+  it.each([
+    [500, true],
+    [401, false],
+  ])("after a refresh answered %i, the loaded logins stay: %s", async (status, kept) => {
+    const { queryClient } = await renderWithProviders(<SessionsSection />, { signedInAs: true });
+    await screen.findByText("Gab's iPhone");
+    vi.mocked(authClient.listSessions).mockResolvedValueOnce({
+      data: null,
+      error: { message: "Refused", status },
+    });
+    await act(() => queryClient.invalidateQueries({ queryKey: sessionsQueryKey }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.sessions_error());
+    if (kept) expect(screen.getByText("Gab's iPhone")).toBeInTheDocument();
+    else expect(screen.queryByText("Gab's iPhone")).not.toBeInTheDocument();
   });
 });

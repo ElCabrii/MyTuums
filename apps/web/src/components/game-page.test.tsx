@@ -69,4 +69,18 @@ describe("GamePage", () => {
     expect(screen.getByText(m.game_not_found())).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Hades" })).not.toBeInTheDocument();
   });
+
+  it("keeps the loaded game beside the error when a refresh fails", async () => {
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).game.page("hades", makeGamePageData({ name: "Hades" }));
+    await renderWithProviders(<GamePage slug="hades" />, { queryClient, signedInAs: true });
+
+    await queryFixtures(queryClient).query.error(
+      gameQueryOptions("hades").queryKey,
+      new Error("Refresh failed."),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Refresh failed.");
+    expect(screen.getByRole("heading", { name: "Hades" })).toBeInTheDocument();
+  });
 });

@@ -264,7 +264,6 @@ describe("one action per decision", () => {
         });
         const lateReporter = `c-rr-${round}-c`;
         await user(lateReporter);
-        sent.length = 0;
         const results = await race(
           () =>
             resolveModerationCase(context(one.db), {
@@ -291,7 +290,11 @@ describe("one action per decision", () => {
         expect(late.rows).toHaveLength(1);
         if (late.rows[0].resolved_at !== null) {
           // If the late report was stamped, it must have been counted and notified.
-          expect(sent.some((email) => email.startsWith(`${lateReporter}@`))).toBe(true);
+          expect(
+            await scalar("select count(*)::int as n from moderation_email where user_id = $1", [
+              lateReporter,
+            ]),
+          ).toBe(1);
         }
       }
     } finally {

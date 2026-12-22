@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 
 import { installTestRestFetch } from "@/api/rest-client";
 import {
@@ -7,12 +8,14 @@ import {
   deleteMessageAtom,
   hideConversationAtom,
   markThreadReadAtom,
+  messageDraftFor,
   sendMessageAtom,
+  setMessageDraft,
 } from "@/atoms/messages";
 import type { ThreadItem } from "@/atoms/messages";
 import { setTestSession, signedInSession, signedOutSession } from "@/test/auth-fixture";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
-import { sessionAtom } from "@/atoms/session";
+import { forgetViewerAtom, sessionAtom } from "@/atoms/session";
 import { store as singletonStore } from "@/lib/store";
 import {
   conversationsQueryOptions,
@@ -20,6 +23,7 @@ import {
   messageThreadQueryOptions,
   messagesUnreadQueryOptions,
 } from "@/lib/query-definitions";
+import { m } from "@/paraglide/messages.js";
 import type { SendMessage200 } from "@/api/generated/model";
 import type { ConversationItem, MessageItem } from "@/lib/api-types";
 
@@ -116,6 +120,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setTestSession(signedOutSession());
+  singletonStore.set(forgetViewerAtom);
   unsubscribeSession();
   singletonQueryClient.clear();
   vi.restoreAllMocks();
@@ -357,6 +363,7 @@ it("a late failed delete cannot restore the previous viewer's plaintext after lo
   });
 
   setTestSession(signedOutSession());
+  singletonStore.set(forgetViewerAtom);
   singletonQueryClient.clear();
   setTestSession(signedInSession({ id: "next-viewer" }));
   seedThread("c-current", [makeMessage({ body: "current-viewer-message" })]);
@@ -409,6 +416,7 @@ it.each(["accept", "decline"] as const)(
     });
 
     setTestSession(signedOutSession());
+    singletonStore.set(forgetViewerAtom);
     singletonQueryClient.clear();
     setTestSession(signedInSession({ id: "next-viewer" }));
     const current = {
@@ -503,6 +511,7 @@ it.each(["markRead", "hide"] as const)(
     await started;
 
     setTestSession(signedOutSession());
+    singletonStore.set(forgetViewerAtom);
     singletonQueryClient.clear();
     setTestSession(signedInSession({ id: "next-viewer" }));
     singletonQueryClient.setQueryData(key, cache);
@@ -585,4 +594,69 @@ it("a refused send cannot restore a group snapshot after membership was revoked"
   expect(
     singletonQueryClient.getQueryData(messageThreadQueryOptions("removed").queryKey),
   ).toBeUndefined();
+});
+
+describe("a message that fails after its chat was left", () => {
+  /** Sends from a mounted composer, leaves, and hands back the way to fail it. */
+  async function sendThenLeave(body = "do not lose me"): Promise<(error: Error) => void> {
+    let fail!: (error: Error) => void;
+    api.send.mockReset();
+    api.send.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const leave = singletonStore.sub(sendMessageAtom, () => {});
+    singletonStore.get(sendMessageAtom).mutate({ recipientId: OTHER, body, conversationId: "c-1" });
+    await vi.waitFor(() => expect(api.send).toHaveBeenCalled());
+    leave();
+    return fail;
+  }
+
+  beforeEach(() => {
+    setMessageDraft(OTHER, "");
+    vi.spyOn(toast, "error").mockClear();
+  });
+
+  it("puts the text back in that chat's composer and says so once", async () => {
+    const fail = await sendThenLeave();
+    fail(new Error("offline"));
+
+    await vi.waitFor(() => expect(messageDraftFor(OTHER)).toBe("do not lose me"));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(m.messages_send_error());
+  });
+
+  it("goes above newer text, keeping both", async () => {
+    const fail = await sendThenLeave();
+    setMessageDraft(OTHER, "something newer");
+    fail(new Error("offline"));
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+    expect(messageDraftFor(OTHER)).toBe("do not lose me\nsomething newer");
+  });
+
+  it.each([
+    ["first to fail first", [0, 1]],
+    ["last to fail first", [1, 0]],
+  ])("keeps two failures in the order they were sent: %s", async (_name, order) => {
+    const fails = [await sendThenLeave("first"), await sendThenLeave("second")];
+    setMessageDraft(OTHER, "typed since");
+    for (const [count, index] of order.entries()) {
+      fails[index]?.(new Error("offline"));
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(count + 1));
+    }
+
+    expect(messageDraftFor(OTHER)).toBe("first\nsecond\ntyped since");
+  });
+
+  it("stays silent once the sender has signed out", async () => {
+    const fail = await sendThenLeave();
+    setTestSession(signedOutSession());
+    singletonStore.set(forgetViewerAtom);
+    fail(new Error("offline"));
+
+    await vi.waitFor(() => expect(singletonQueryClient.isMutating()).toBe(0));
+    expect(messageDraftFor(OTHER)).toBe("");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
 });

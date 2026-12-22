@@ -14,7 +14,7 @@ import {
 import type { EmailLocale } from "@my-tuums/auth";
 import { EDIT_HISTORY_CASE_LIMIT } from "./constants.js";
 import { createCursorCodec } from "./cursor.js";
-import { deliverModerationEmails, moderationEmailInsert } from "./moderation-email.js";
+import { moderationEmailInsert } from "./moderation-email.js";
 import type { ModerationContext } from "./moderation-actions.js";
 import {
   messageCaseSender,
@@ -559,9 +559,13 @@ export async function getModerationCase(
   };
 }
 
-/** Resolve a case without acting on the target: stamp its open reports and log it. */
+/**
+ * Resolve a case without acting on the target: stamp its open reports and log it.
+ * The reporters' emails commit with it and the minute Cron sends them, so the
+ * moderator does not wait for one delivery per reporter.
+ */
 export async function resolveModerationCase(
-  context: ModerationContext,
+  context: Pick<ModerationContext, "db">,
   args: {
     targetType: "post" | "user" | "message";
     targetId: string;
@@ -582,7 +586,7 @@ export async function resolveModerationCase(
     throw new AppError("NOT_FOUND", { message: "This message doesn't exist." });
   }
 
-  const result = await withTransactionRetry(() =>
+  return withTransactionRetry(() =>
     db.transaction(async (tx) => {
       const locked = await lockUserState(tx, subject ? [args.actorId, subject] : [args.actorId]);
       if (!roleAtLeast(locked.byId.get(args.actorId)?.role ?? "user", "moderator")) {
@@ -659,14 +663,7 @@ export async function resolveModerationCase(
         targetType: args.targetType,
         targetId: args.targetId,
         resolved: stamped.length,
-        actionId,
       };
     }),
   );
-  await deliverModerationEmails(context, result.actionId);
-  return {
-    targetType: result.targetType,
-    targetId: result.targetId,
-    resolved: result.resolved,
-  };
 }

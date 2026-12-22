@@ -210,19 +210,3 @@ export async function setRole(
   const { pending } = await setRoleEffect(context, args, true);
   await sendPending(context, pending);
 }
-
-/** The same emailed appeal capability link, signed with this deployment's key. */
-export async function makeAppealUrl(
-  context: Pick<ModerationContext, "appealToken" | "webOrigin">,
-  actionId: string,
-  userId: string,
-): Promise<string> {
-  const token = await context.appealToken.sign({
-    purpose: "appeal",
-    actionId,
-    userId,
-    nonce: crypto.randomUUID(),
-    iat: Math.floor(Date.now() / 1000),
-  });
-  return `${context.webOrigin}/appeal?token=${token}`;
-}

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import type { PostFeedParams } from "@/atoms/post-feed";
 import { gameListAtom } from "@/atoms/games";
 import { gamePageAtomFamily } from "@/atoms/games";
+import { lostToError } from "@/lib/load-error";
 import { m } from "@/paraglide/messages.js";
 
 const routeApi = getRouteApi("/discover");
@@ -239,39 +240,44 @@ function GamePickerList({ query, onSelect }: { query: string; onSelect: (slug: s
         {m.discover_filters_loading()}
       </p>
     );
-  if (listing.isError)
-    return (
-      <p role="alert" className="text-destructive text-sm">
-        {m.search_load_error()}
-      </p>
-    );
+  const alert = listing.isError && (
+    <p role="alert" className="text-destructive text-sm">
+      {m.search_load_error()}
+    </p>
+  );
+  if (listing.isError && lostToError(listing)) return alert;
   if (games.length === 0)
     return <p className="text-muted-foreground text-sm">{m.search_no_results({ query })}</p>;
 
   return (
-    <ul aria-label={m.discover_game_filter_aria()} className="space-y-1">
-      {games.map((game) => (
-        <li key={game.igdbId}>
-          <button
-            type="button"
-            aria-label={game.name}
-            onClick={() => onSelect(game.slug)}
-            className="hover:bg-muted focus-visible:ring-ring flex min-h-11 w-full items-center gap-3 rounded-lg px-2 py-2 text-left outline-none focus-visible:ring-2"
-          >
-            <span className="bg-muted h-10 w-8 shrink-0 overflow-hidden rounded">
-              <GameCover cover={game.coverMediaPath} name={game.name} sizes="32px" />
-            </span>
-            <span className="min-w-0">
-              <span className="text-foreground block truncate text-sm font-medium">
-                {game.name}
+    <>
+      {alert}
+      <ul aria-label={m.discover_game_filter_aria()} className="space-y-1">
+        {games.map((game) => (
+          <li key={game.igdbId}>
+            <button
+              type="button"
+              aria-label={game.name}
+              onClick={() => onSelect(game.slug)}
+              className="hover:bg-muted focus-visible:ring-ring flex min-h-11 w-full items-center gap-3 rounded-lg px-2 py-2 text-left outline-none focus-visible:ring-2"
+            >
+              <span className="bg-muted h-10 w-8 shrink-0 overflow-hidden rounded">
+                <GameCover cover={game.coverMediaPath} name={game.name} sizes="32px" />
               </span>
-              {game.firstReleaseYear !== null && (
-                <span className="text-muted-foreground block text-xs">{game.firstReleaseYear}</span>
-              )}
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
+              <span className="min-w-0">
+                <span className="text-foreground block truncate text-sm font-medium">
+                  {game.name}
+                </span>
+                {game.firstReleaseYear !== null && (
+                  <span className="text-muted-foreground block text-xs">
+                    {game.firstReleaseYear}
+                  </span>
+                )}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

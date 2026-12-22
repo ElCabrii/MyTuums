@@ -213,7 +213,10 @@ error-code enum for it.
   audit row's ID gates every dependent write (report stamps, session revocation, the
   in-app notice, appeal closure), so a failed guard leaves none of them. A durable
   email snapshot commits in the same batch; wrappers send after commit and the jobs
-  Worker recovers pending notices. Appeal review composes the inverse statements
+  Worker recovers pending notices. A case resolution has one notice per reporter, so
+  only the jobs Worker sends those: the moderator never waits for them. One person's
+  notices go out in order, except that a reporter's notice never holds back another
+  and is sent after all others. Appeal review composes the inverse statements
   into its own batch and only the winner sends mail.
 - **Forward sanctions supersede, manual inverses reverse.** Removal, suspension
   and ban stamp older open appeals in their control family `superseded` (suspension
@@ -291,8 +294,8 @@ error-code enum for it.
   exempt). Read state is a per-recipient seen-at cursor (`notification_last_seen`);
   `markRead` upserts it between two counts in one batch. The badge counts one tick
   per actor, type and minute bucket (a damper, not an invariant);
-  `pruneExpiredNotifications` deletes at most 250 rows past the horizon and never
-  cursors.
+  `pruneExpiredNotifications` deletes at most 5,000 rows past the horizon per step and
+  never cursors.
 - **The badge catalog has one definition and every badge is stamped and
   permanent** (issue #308). `src/badges.ts` (browser-safe) owns ids, families and
   thresholds; `src/badge-stamping.ts` is the single mint point for the tiered
@@ -349,8 +352,9 @@ error-code enum for it.
   service call; the fetcher's 502 is about the link). `guardedLinkFetch` reports
   it as `unavailable`; `retryLinkCardSoon` then moves only `fetchedAt` of a saved
   row (UPDATE conditioned on `purgedAt is null`) or inserts an empty row, both
-  stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, so a
-  saved card with an image is never swapped for one without. A refused address,
+  stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, and
+  for a failed write of it to our storage, so a saved card with an image is never
+  swapped for one without. A refused address,
   port, redirect or size is never `unavailable`.
 - **Three unposted videos per account.** `begin` counts live `uploading` and
   `uploaded` rows under the author row lock (`VIDEO_MAX_UNFINISHED_UPLOADS`). At the
@@ -405,6 +409,9 @@ error-code enum for it.
 - `src/message-events.ts` is the seam to the per-user `MessageHub` Durable Object:
   thin ID-only notices, best-effort, the database stays the source of truth. This package owns
   no Durable Object binding.
+- Message event audience: `message` goes to joined members; a group change's `conversation` to
+  joined and invited members; an accept, decline, hide or new invitation's `conversation` only
+  to that person; `read` only to the reader; `revoked` only to whoever left or was removed.
 
 ## Verification
 

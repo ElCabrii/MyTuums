@@ -5,7 +5,8 @@ import { createStore } from "jotai";
 import { videoDraftAtomFamily } from "@/atoms/video-upload";
 import { useState, type ReactElement } from "react";
 
-import { installTestRestFetch } from "@/api/rest-client";
+import { MESSAGE_BODY_MAX_LENGTH } from "@my-tuums/api/constants";
+import { installTestRestFetch, RestApiError } from "@/api/rest-client";
 import type { MessageItem } from "@/lib/api-types";
 import { messageThreadQueryOptions } from "@/lib/query-definitions";
 import { clearMessageDrafts } from "@/atoms/messages";
@@ -21,12 +22,13 @@ type RestBody = object;
 // The pane's reads and writes are REST (plan 005 area 6): the transport seam
 // answers the generated operations by method and path.
 const api = {
-  thread: vi.fn<(conversationId: string) => Promise<RestBody>>(),
+  thread: vi.fn<(conversationId: string, cursor: string | null) => Promise<RestBody>>(),
   markRead:
     vi.fn<(conversationId: string, body: { lastSeenMessageId: string }) => Promise<RestBody>>(),
   conversationWith: vi.fn<() => Promise<RestBody>>(),
   unreadCount: vi.fn<() => Promise<RestBody>>(),
   send: vi.fn<() => Promise<RestBody>>(),
+  hide: vi.fn<(conversationId: string) => Promise<RestBody>>(),
 };
 
 /** Fixtures hold `Date`s; the wire carries the ISO text the hydrators revive. */
@@ -38,13 +40,18 @@ installTestRestFetch(async (url: string, options: RequestInit = {}) => {
   const method = options.method ?? "GET";
   const path = url.split("?")[0];
   const thread = /^\/api\/v1\/conversations\/([^/]+)\/messages$/.exec(path);
-  if (method === "GET" && thread) return wire(await api.thread(thread[1]));
+  if (method === "GET" && thread) {
+    const cursor = new URL(url, "http://test.local").searchParams.get("cursor");
+    return wire(await api.thread(thread[1], cursor));
+  }
   const read = /^\/api\/v1\/conversations\/([^/]+)\/read-cursor$/.exec(path);
   if (method === "PUT" && read) {
     // SAFETY: `markConversationRead` always sends its JSON body as text.
     const body = JSON.parse(options.body as string) as { lastSeenMessageId: string };
     return wire(await api.markRead(read[1], body));
   }
+  const hidden = /^\/api\/v1\/conversations\/([^/]+)$/.exec(path);
+  if (method === "DELETE" && hidden) return api.hide(hidden[1]);
   if (method === "GET" && path.endsWith("/conversation")) return api.conversationWith();
   if (method === "GET" && path === "/api/v1/messages/unread-count") return api.unreadCount();
   if (method === "POST" && path === "/api/v1/messages") return wire(await api.send());
@@ -89,6 +96,7 @@ function seedThread(
   lastReadAt: Date | null,
   hidden = false,
   otherUserId = OTHER,
+  nextCursor: string | null = null,
 ) {
   queryClient.setQueryData(messageThreadQueryOptions(conversationId).queryKey, {
     pages: [
@@ -105,7 +113,7 @@ function seedThread(
           image: null,
         },
         items,
-        nextCursor: null,
+        nextCursor,
       },
     ],
     pageParams: [undefined],
@@ -261,6 +269,97 @@ it("the thread header menu offers hide and reports the other user", async () => 
   expect(screen.store.get(reportDialogAtom)).toEqual({ targetType: "user", targetId: OTHER });
 });
 
+it("Hide conversation hides it", async () => {
+  const user = userEvent.setup();
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  seedThread(queryClient, "c-1", [], new Date());
+  api.thread.mockReturnValue(new Promise(() => {}));
+  api.hide.mockResolvedValue({ hidden: true });
+
+  const screen = await render();
+  await user.click(await screen.findByRole("button", { name: "More" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Hide conversation" }));
+
+  await waitFor(() => expect(api.hide).toHaveBeenCalledWith("c-1"));
+});
+
+it("keeps the conversation and the half-written message when a refresh fails", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  seedThread(queryClient, "c-1", [pageMessage({ body: "still readable" })], new Date());
+  api.thread.mockRejectedValue(new Error("offline"));
+
+  const screen = await render();
+  const composer = await screen.findByRole("textbox", { name: "Write a message" });
+  fireEvent.change(composer, { target: { value: "half a thought" } });
+  await act(() => queryClient.invalidateQueries());
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(m.messages_load_error());
+  expect(screen.getByText("still readable")).toBeVisible();
+  // The same element: a remount would have dropped selected images and voice notes.
+  expect(screen.getByRole("textbox", { name: "Write a message" })).toBe(composer);
+
+  expect(composer).toHaveValue("half a thought");
+
+  api.thread.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: m.common_try_again() }));
+  await waitFor(() => expect(api.thread).toHaveBeenCalledWith("c-1", null));
+});
+
+it("retries the older messages that failed to load, not the whole conversation", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  seedThread(
+    queryClient,
+    "c-1",
+    [pageMessage({ body: "newest" })],
+    new Date(),
+    false,
+    OTHER,
+    "older",
+  );
+  const page = (body: string, nextCursor: string | null) => ({
+    conversationId: "c-1",
+    lastReadAt: new Date(),
+    hidden: false,
+    group: null,
+    user: null,
+    items: [pageMessage({ body })],
+    nextCursor,
+  });
+  let olderFails = true;
+  api.thread.mockImplementation((_id, cursor) => {
+    if (cursor === null) return Promise.resolve(page("newest", "older"));
+    return olderFails
+      ? Promise.reject(new RestApiError(429, { code: "TOO_MANY_REQUESTS", message: "Slow down." }))
+      : Promise.resolve(page("from long ago", null));
+  });
+
+  const screen = await render();
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  fireEvent.click(await screen.findByRole("button", { name: m.messages_load_older() }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(m.messages_load_error());
+  olderFails = false;
+  api.thread.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: m.common_try_again() }));
+
+  expect(await screen.findByText("from long ago")).toBeVisible();
+  expect(screen.getByText("newest")).toBeVisible();
+  expect(api.thread.mock.calls.map(([, cursor]) => cursor)).toEqual(["older"]);
+});
+
+it("refuses to send past the length limit, and says by how much", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  seedThread(queryClient, "c-1", [], new Date());
+  const screen = await render();
+  const composer = await screen.findByRole("textbox", { name: "Write a message" });
+  // What a returned message above newer text can add up to.
+  fireEvent.change(composer, { target: { value: "x".repeat(MESSAGE_BODY_MAX_LENGTH + 3) } });
+
+  expect(screen.getByText("-3")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  fireEvent.change(composer, { target: { value: "x".repeat(MESSAGE_BODY_MAX_LENGTH) } });
+  expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+});
+
 it("switching conversations starts from an empty composer — a draft never crosses recipients", async () => {
   const { queryClient, render } = makePane(<ConversationSwitcher />);
   const now = new Date();
@@ -369,7 +468,7 @@ it("first contact seeds the thread and the draft typed during the move survives 
   screen.unmount();
   const second = await renderWithProviders(
     <MessageThreadPane key="c-new" conversationId="c-new" />,
-    { signedInAs: { id: VIEWER }, queryClient },
+    { signedInAs: { id: VIEWER }, queryClient, store: screen.store },
   );
   await waitFor(() => expect(second.getByText("first contact")).toBeVisible());
   expect(second.getByRole("textbox", { name: "Write a message" })).toHaveValue("still typing");
