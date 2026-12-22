@@ -13,11 +13,15 @@ export function withinNotificationRetention() {
 }
 
 /**
- * One bounded, restartable pruning step: at most 250 rows past
+ * One bounded, restartable pruning step: at most `batchSize` rows past
  * the horizon, oldest first; moderation audit notices and read cursors stay.
+ * No index serves this weekly job, so each step scans the table once: the batch
+ * is large to keep the scans few.
  */
-export async function pruneExpiredNotifications(db: Pick<PgDatabase, "delete" | "execute">) {
-  const batchSize = 250;
+export async function pruneExpiredNotifications(
+  db: Pick<PgDatabase, "delete" | "execute">,
+  batchSize = 5_000,
+) {
   const deleted = await db
     .delete(notification)
     .where(

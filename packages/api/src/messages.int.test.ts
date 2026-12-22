@@ -29,6 +29,7 @@ import {
   runClientSql,
   setUserBan,
   setUserRole,
+  testStorage,
   testStorageObjects,
   truncateAll,
   type TestUser,
@@ -899,6 +900,24 @@ describe("message media attachments", () => {
       }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(testStorageObjects.size).toBe(0);
+  });
+
+  it("sends no message when storing its image fails", async () => {
+    const sender = await createTestUser();
+    const recipient = await createTestUser();
+    const bucketDown = {
+      ...contextFor(sender),
+      storage: { ...testStorage, put: () => Promise.reject(new Error("bucket down")) },
+    };
+    await expect(
+      api.message.send(bucketDown, { recipientId: recipient.id, images: [pngFile()] }),
+    ).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+    expect(
+      await sender.context.db
+        .select({ id: messageTable.id })
+        .from(messageTable)
+        .where(eq(messageTable.senderId, sender.id)),
+    ).toEqual([]);
   });
 
   it("sends an image group with a caption: rows, objects, and the thread projection agree", async () => {

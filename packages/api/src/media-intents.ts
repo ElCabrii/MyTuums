@@ -88,9 +88,9 @@ export async function cleanupMediaIntents(
  */
 export async function readMediaReferences(
   db: Pick<PgDatabase, "execute">,
-): Promise<{ mediaPath: string | null }[]> {
-  const result = await db.execute<{ media_path: string | null }>(sql`
-    select media_path from (
+): Promise<{ mediaPath: string }[]> {
+  const result = await db.execute<{ mediaPath: string }>(sql`
+    select media_path as "mediaPath" from (
       select unnest(array[image, image_original, banner_image, banner_image_original])
         as media_path from "user"
       union all select media_path from post_attachment
@@ -98,6 +98,7 @@ export async function readMediaReferences(
       union all select image_media_path from link_card
       union all select cover_media_path from game
       union all select unnest(paths) as media_path from media_intent where kind = 'upload'
-    ) media_references`);
-  return result.rows.map((row) => ({ mediaPath: row.media_path }));
+    ) media_references
+    where media_path is not null`);
+  return result.rows;
 }

@@ -143,11 +143,13 @@ export async function unreadNotificationCount(db: Pick<PgDatabase, "select">, vi
     .from(notification)
     .leftJoin(user, eq(user.id, notification.actorId))
     .leftJoin(post, eq(post.id, notification.postId))
-    .leftJoin(notificationLastSeen, eq(notificationLastSeen.recipientId, notification.recipientId))
     .where(
       and(
         eq(notification.recipientId, viewerId),
-        sql`(${notificationLastSeen.seenAt} is null or ${notification.createdAt} > ${notificationLastSeen.seenAt})`,
+        // A bound the index can start from: read notifications are never visited.
+        sql`${notification.createdAt} > coalesce((select ${notificationLastSeen.seenAt}
+          from ${notificationLastSeen}
+          where ${notificationLastSeen.recipientId} = ${viewerId}), '-infinity')`,
         visibleNotification(viewerId),
         withinNotificationRetention(),
       ),

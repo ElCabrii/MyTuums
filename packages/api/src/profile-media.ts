@@ -80,8 +80,10 @@ export async function replaceProfileMedia(
   const originalUrl = mediaPathFor(originalKey);
 
   const uploadId = await beginMediaUpload(db, scope, [url, originalUrl]);
-  await storage.put(displayKey, input.displayBytes, input.displayType);
-  await storage.put(originalKey, input.originalBytes, input.originalType);
+  await Promise.all([
+    storage.put(displayKey, input.displayBytes, input.displayType),
+    storage.put(originalKey, input.originalBytes, input.originalType),
+  ]);
 
   await withTransactionRetry(() =>
     db.transaction(async (tx) => {

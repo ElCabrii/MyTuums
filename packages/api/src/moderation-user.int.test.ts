@@ -55,7 +55,7 @@ describe("atomic account moderation", () => {
     }
     expect((await db.select().from(report))[0].resolvedAt).toBeNull();
     expect(await db.select().from(moderationAction)).toHaveLength(0);
-    expect(vi.mocked(testEmailSender.send)).not.toHaveBeenCalled();
+    expect(await db.select().from(moderationEmail)).toHaveLength(0);
     const results = await Promise.allSettled([resolve(), resolve()]);
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     expect(results.find((result) => result.status === "rejected")).toMatchObject({
@@ -68,7 +68,7 @@ describe("atomic account moderation", () => {
       action: "case_resolved",
       details: { outcome: "dismissed", reporterCount: 1 },
     });
-    expect(vi.mocked(testEmailSender.send)).toHaveBeenCalledTimes(1);
+    expect(await db.select().from(moderationEmail)).toHaveLength(1);
   });
 
   it("a failed ban preserves active sessions, open reports, account state and notification history", async () => {

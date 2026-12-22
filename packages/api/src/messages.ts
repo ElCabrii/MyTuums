@@ -20,6 +20,7 @@ import {
   groupMembersSelection,
   otherOfConversation,
   requestVisible,
+  senderDeactivated,
 } from "./message-shared.js";
 import { keysetPage } from "./pagination.js";
 import { lockGroup, lockUsers, withTransactionRetry } from "./transactions.js";
@@ -184,7 +185,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
           from conversation c
           inner join conversation_participant p
             on p.conversation_id = c.id and p.user_id = ${senderId} and p.membership = 'joined'
-          where c.id = ${groupId}`);
+          where c.id = ${groupId} and c.kind = 'group'`);
         const row = checked.rows[0];
         if (!row) throw new AppError("NOT_FOUND");
         if (!row.sender_eligible) {
@@ -395,21 +396,24 @@ export async function lastMessagePreviews(
     media_kind: string | null;
     created_at: Date | string;
   }>(sql`
-    select distinct on (${message.conversationId})
-      ${message.conversationId} as conversation_id,
-      case when exists (select 1 from ${user} where ${user.id} = ${message.senderId} and ${deactivated})
-        then '' else ${message.senderId} end as sender_id,
-      case when ${message.deletedAt} is null then ${message.body} end as body,
-      case when ${message.deletedAt} is null then ${previewMediaKind()} end as media_kind,
-      ${message.createdAt} as created_at
-    from ${message}
-    where ${message.conversationId} = any(${sql.param(conversationIds)})
-      and exists (
-        select 1 from conversation_participant p
-        where p.conversation_id = ${message.conversationId}
-          and p.user_id = ${viewerId} and p.membership = 'joined'
-      )
-    order by ${message.conversationId}, ${message.createdAt} desc, ${message.id} desc`);
+    select last_message.*
+    from unnest(${sql.param(conversationIds)}::text[]) as page(id)
+    cross join lateral (
+      select ${message.conversationId} as conversation_id,
+        case when ${senderDeactivated} then '' else ${message.senderId} end as sender_id,
+        case when ${message.deletedAt} is null then ${message.body} end as body,
+        case when ${message.deletedAt} is null then ${previewMediaKind()} end as media_kind,
+        ${message.createdAt} as created_at
+      from ${message}
+      where ${message.conversationId} = page.id
+      order by ${message.createdAt} desc, ${message.id} desc
+      limit 1
+    ) last_message
+    where exists (
+      select 1 from conversation_participant p
+      where p.conversation_id = page.id
+        and p.user_id = ${viewerId} and p.membership = 'joined'
+    )`);
   for (const row of result.rows) {
     previews.set(row.conversation_id, {
       conversationId: row.conversation_id,
@@ -420,6 +424,18 @@ export async function lastMessagePreviews(
     });
   }
   return previews;
+}
+
+/**
+ * One participant row's unread messages. `coalesce` rather than `is null or`:
+ * only then can the index start at the read cursor instead of the first message.
+ */
+function unreadMessages(viewerId: string) {
+  return sql`select count(*) from ${message}
+    where ${message.conversationId} = ${conversationParticipant.conversationId}
+      and ${message.createdAt} > coalesce(${conversationParticipant.lastReadAt}, '-infinity')
+      and ${message.senderId} <> ${viewerId}
+      and ${message.deletedAt} is null`;
 }
 
 /** The caller's inbox: active conversations, newest activity first. */
@@ -437,12 +453,7 @@ export async function listConversations(
     members: groupMembersSelection(),
     lastMessageAt: conversation.lastMessageAt,
     lastReadAt: conversationParticipant.lastReadAt,
-    unreadCount: sql<number>`(select count(*) from ${message}
-      where ${message.conversationId} = ${conversation.id}
-        and ${message.senderId} <> ${me}
-        and ${message.deletedAt} is null
-        and (${conversationParticipant.lastReadAt} is null
-          or ${message.createdAt} > ${conversationParticipant.lastReadAt}))`.mapWith(Number),
+    unreadCount: sql<number>`(${unreadMessages(me)})`.mapWith(Number),
     user: userCardColumns(),
   };
   const page = await keysetPage({
@@ -582,14 +593,12 @@ export async function getMessageThread(
 
   // A deactivated sender is a "Deleted account": no id, no name. The same blank
   // card `unavailable` posts carry; it comes back when the account does.
-  const senderDeleted = sql<boolean>`exists (
-    select 1 from ${user} where ${user.id} = ${message.senderId} and ${deactivated})`;
   const selection = {
     id: message.id,
-    senderId: sql<string>`case when ${senderDeleted} then '' else ${message.senderId} end`,
-    senderName: sql<string>`case when ${senderDeleted} then ''
+    senderId: sql<string>`case when ${senderDeactivated} then '' else ${message.senderId} end`,
+    senderName: sql<string>`case when ${senderDeactivated} then ''
       else (select "user".name from "user" where "user".id = ${message.senderId}) end`,
-    senderDeleted: senderDeleted.mapWith(Boolean),
+    senderDeleted: senderDeactivated,
     body: sql<string | null>`case when ${message.deletedAt} is null then ${message.body} end`,
     createdAt: message.createdAt,
     deletedAt: message.deletedAt,
@@ -634,18 +643,13 @@ export async function getMessageThread(
 export async function messageUnreadCount(db: Pick<PgDatabase, "execute">, viewerId: string) {
   const result = await db.execute<{ unread: number; requests: number }>(sql`
     select
-      (select count(*) from ${message}
-        inner join ${conversationParticipant}
-          on ${conversationParticipant.conversationId} = ${message.conversationId}
-          and ${conversationParticipant.userId} = ${viewerId}
+      (select coalesce(sum(unread.count), 0)::int from ${conversationParticipant}
         inner join ${conversation}
-          on ${conversation.id} = ${message.conversationId}
-        where ${conversationParticipant.status} = 'active'
+          on ${conversation.id} = ${conversationParticipant.conversationId}
+        cross join lateral (${unreadMessages(viewerId)}) unread
+        where ${conversationParticipant.userId} = ${viewerId}
+          and ${conversationParticipant.status} = 'active'
           and ${conversationParticipant.membership} = 'joined'
-          and ${message.senderId} <> ${viewerId}
-          and ${message.deletedAt} is null
-          and (${conversationParticipant.lastReadAt} is null
-            or ${message.createdAt} > ${conversationParticipant.lastReadAt})
           and (${conversation.kind} = 'group'
             or not ${directClosed(viewerId, otherOfConversation(viewerId))})
       ) as unread,

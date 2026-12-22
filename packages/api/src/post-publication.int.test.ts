@@ -1,6 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { notification, post, postAttachment, user, userBlock } from "@my-tuums/db/schema";
+import {
+  mediaIntent,
+  notification,
+  post,
+  postAttachment,
+  user,
+  userBlock,
+} from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
 import {
   createTestUser,
@@ -11,11 +18,8 @@ import {
   truncateAll,
 } from "./testing/harness.js";
 import { publishPost, resolvePostTarget } from "./post-publication.js";
-import {
-  beginPostMediaUpload,
-  cleanupExpiredPostMediaUploads,
-  readPostMediaReferences,
-} from "./post-media-upload.js";
+import { cleanupMediaIntents, readMediaReferences } from "./media-intents.js";
+import { beginPostMediaUpload } from "./post-media-upload.js";
 import { postAttachmentRows, preparePostAttachments, writePostAttachments } from "./post-media.js";
 
 beforeEach(truncateAll);
@@ -150,7 +154,7 @@ describe("post publication", () => {
     await expirePostMediaUpload(db, postId, new Date(Date.now() + 60_000));
     await publishPost(db, args);
     expect(await postMediaUploads(db, postId)).toEqual([]);
-    expect(await readPostMediaReferences(db)).toEqual([{ mediaPath: prepared[0].mediaPath }]);
+    expect(await readMediaReferences(db)).toEqual([{ mediaPath: prepared[0].mediaPath }]);
   });
 
   it("retains cleanup across account deletion and retries a storage failure", async () => {
@@ -167,15 +171,15 @@ describe("post publication", () => {
     await writePostAttachments(testStorage, prepared);
     await db.delete(user).where(eq(user.id, author.id));
     await expirePostMediaUpload(db, postId, new Date(0));
-    await expect(
-      cleanupExpiredPostMediaUploads(db, {
-        ...testStorage,
+    expect(
+      await cleanupMediaIntents(db, {
         remove: () => Promise.reject(new Error("storage unavailable")),
       }),
-    ).rejects.toThrow("storage unavailable");
-    expect(await postMediaUploads(db, postId)).toHaveLength(1);
-    expect(await cleanupExpiredPostMediaUploads(db, testStorage)).toBe(1);
+    ).toEqual({ completed: 0, failed: 1 });
+    // The failed claim waits five minutes; make the retry due.
+    await db.update(mediaIntent).set({ readyAt: new Date(0) });
+    expect(await cleanupMediaIntents(db, testStorage)).toEqual({ completed: 1, failed: 0 });
     expect(testStorageObjects.has(prepared[0].key)).toBe(false);
-    expect(await postMediaUploads(db, postId)).toEqual([]);
+    expect(await db.select().from(mediaIntent)).toEqual([]);
   });
 });

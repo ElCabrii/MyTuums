@@ -163,14 +163,14 @@ it("refuses a member whose departure commits while the action waits", async () =
 });
 
 it("reads report copies only for moderators", async () => {
-  const explain = async (role: string) => {
+  const explain = async (role: string, key = "messages/none.png", allowed = false) => {
     await rows(`update "user" set role = $2 where id = $1`, [a, role]);
     const statements: { text: string; values: unknown[] }[] = [];
     const spy: PgDatabase = drizzle(pgDb.pool, {
       schema,
       logger: { logQuery: (text, values) => statements.push({ text, values }) },
     });
-    expect(await canViewMessageMedia(spy, "messages/none.png", a)).toBe(false);
+    expect(await canViewMessageMedia(spy, key, a)).toBe(allowed);
     const plan = await rows<{ "QUERY PLAN": string }>(
       `explain (analyze, costs off) ${statements[0].text}`,
       statements[0].values,
@@ -182,4 +182,14 @@ it("reads report copies only for moderators", async () => {
   };
   expect(await explain("user")).toContain("never executed");
   expect(await explain("moderator")).not.toContain("never executed");
+
+  // A moderator opening an image in their own chat is let in as a member first.
+  const key = `messages/${randomUUID()}.png`;
+  const { id } = await sendMessage(db, { senderId: b, recipientId: a, body: "look" });
+  await rows(
+    `insert into message_attachment (id, message_id, kind, media_path, content_type, byte_size)
+     values ($1, $2, 'image', $3, 'image/png', 1)`,
+    [randomUUID(), id, mediaPathFor(key)],
+  );
+  expect(await explain("moderator", key, true)).toContain("never executed");
 });

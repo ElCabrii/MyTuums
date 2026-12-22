@@ -206,6 +206,8 @@ export async function resolveLinkCard(
       imageMediaPath = path;
     } catch {
       // Keep the intent for recovery even if PUT committed before its error.
+      // Our storage failed, not the target: a saved image is not given up for it.
+      if (cached?.imageMediaPath) return retryLinkCardSoon(db, url, cached);
     }
   }
 

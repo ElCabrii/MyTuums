@@ -42,7 +42,7 @@ afterAll(async () => {
   await closeDb();
 });
 
-/** An email link for an action, minted the way `makeAppealUrl` does. */
+/** An email link for an action, minted the way `deliverModerationEmails` does. */
 function link(actionId: string, userId: string): Promise<string> {
   return appealToken.sign({
     purpose: "appeal",

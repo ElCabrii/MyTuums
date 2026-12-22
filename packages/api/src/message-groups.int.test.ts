@@ -298,3 +298,28 @@ it("tells the removed member and the remaining members when someone is removed",
     ),
   ).toBe(true);
 });
+
+it("stops telling people about a group once they left it, were removed or declined", async () => {
+  const [owner, member, invited, left, removed, declined] = (
+    await Promise.all(Array.from({ length: 6 }, () => createTestUser()))
+  ).map((person) => contextFor(person));
+  const idOf = (context: typeof owner) => context.session!.user.id;
+  const { conversationId } = await api.message.createGroup(owner, {
+    name: "Membership events",
+    recipientIds: [member, invited, left, removed, declined].map(idOf),
+  });
+  for (const context of [member, left, removed])
+    await api.message.join(context, { conversationId });
+  await api.message.leaveGroup(left, { conversationId });
+  await api.message.removeMember(owner, { conversationId, userId: idOf(removed) });
+  await api.message.decline(declined, { conversationId });
+
+  const told = () => recordedMessageEvents.map(({ userId }) => userId).sort();
+  recordedMessageEvents.length = 0;
+  await api.message.send(owner, { conversationId, body: "members only" });
+  expect(told()).toEqual([owner, member].map(idOf).sort());
+
+  recordedMessageEvents.length = 0;
+  await api.message.renameGroup(owner, { conversationId, name: "Renamed" });
+  expect(told()).toEqual([owner, member, invited].map(idOf).sort());
+});
