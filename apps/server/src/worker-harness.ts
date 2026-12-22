@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { Miniflare, Response as LocalResponse, type WorkerOptions } from "miniflare";
+import { z } from "zod";
 import { createPgAppRole, createPgTestDatabase } from "@my-tuums/db/testing";
 import { createTestAuth, testHelpers as resolveTestHelpers } from "@my-tuums/auth/testing";
 import { LEGAL_VERSION } from "@my-tuums/auth/rules";
@@ -132,7 +133,20 @@ export async function createPgWorker(
         modules: {
           "providers.js": {
             type: "esm",
-            contents: "export default { fetch() { return new Response(null, { status: 502 }); } }",
+            // Mail is slow on purpose: an answer that waits for it is easy to tell apart.
+            contents: `import { WorkerEntrypoint } from "cloudflare:workers";
+              const sent = [];
+              export default class extends WorkerEntrypoint {
+                fetch(request) {
+                  return new URL(request.url).pathname === "/sent-emails"
+                    ? Response.json(sent)
+                    : new Response(null, { status: 502 });
+                }
+                async send(email) {
+                  await new Promise((resolve) => setTimeout(resolve, 1500));
+                  sent.push(email.to);
+                }
+              }`,
           },
         },
       },
@@ -162,6 +176,13 @@ export async function createPgWorker(
         headers: Object.fromEntries(request.headers),
         body: new Uint8Array(await request.arrayBuffer()),
       });
+    },
+    /** Addresses the mail provider has finished accepting. */
+    async sentEmails(): Promise<string[]> {
+      const provider = await runtime.getWorker("pg-providers");
+      return z
+        .array(z.string())
+        .parse(await (await provider.fetch("https://providers.test/sent-emails")).json());
     },
     async fetchOrigin(url: string) {
       return runtime.dispatchFetch(url);

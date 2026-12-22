@@ -107,8 +107,8 @@ at its next request.
 
 Two pieces keep the 30 days: `createNativeSession` stores the expiry, and
 `slideNativeSession` (after each session read, skipped while writes are
-blocked) extends it. Better Auth's own refresh only runs in the last 6 days of
-a 7-day window, and writes 7 days, so `databaseHooks.session.update.before`
+blocked) extends it. Better Auth's own refresh only runs on
+`GET /api/auth/get-session`, in the last 6 days of a 7-day window, and writes 7 days, so `databaseHooks.session.update.before`
 in `packages/auth/src/index.ts` rewrites that write to 30 days for a native
 session. The tests are in `rest-native.int.test.ts`.
 

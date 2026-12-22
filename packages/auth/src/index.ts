@@ -110,6 +110,12 @@ export interface AuthOptions {
    * database. BetterAuth 1.7.30 exposes exactly this switch.
    */
   disableSessionRefresh?: boolean;
+  /**
+   * Finishes a promise after the answer (`waitUntil`). With it, no answer waits
+   * for mail, so its timing cannot tell whether an address has an account.
+   * Without it, answers wait: tests read the mail as soon as they get one.
+   */
+  runInBackground?: (promise: Promise<unknown>) => void;
 }
 
 /** Bind auth to this environment's Postgres database, origin and mail transport. */
@@ -131,6 +137,7 @@ export function configureAuth({
   rateLimitStorage,
   providers = {},
   disableSessionRefresh = false,
+  runInBackground,
   database,
   onUserCreated,
   onSignedIn,
@@ -542,7 +549,12 @@ export function configureAuth({
     ],
 
     trustedOrigins: [webOrigin],
-    advanced: { ipAddress: clientIpOptions },
+    advanced: {
+      // One query instead of two for each session, account and email lookup.
+      database: { joins: true },
+      ipAddress: clientIpOptions,
+      ...(runInBackground && { backgroundTasks: { handler: runInBackground } }),
+    },
 
     rateLimit: {
       enabled: rateLimitEnabled,
