@@ -116,12 +116,9 @@ Vetted against the code at `132fd0b` in run 2.
   `moderation.explain.test.ts` and `posts.ranked.explain.test.ts` (about 40 s)
   print plans and assert only that `EXPLAIN` ran. Four `rest-*.int.test.ts`
   files still have "REST equals oRPC" blocks that compare a route with the
-  service it calls. Several race tests wait on fixed sleeps
-  (`messages.safety.test.ts:146`, `moderation.regressions.test.ts:298,340`).
+  service it calls. Some race tests in `moderation.regressions.int.test.ts` still
+  wait on fixed sleeps.
   packages/api/src/directory-storage.ts (since inlined into its one test) is used only by `tools.test.ts`.
-- **Run the API Postgres suite's files in parallel** (dx, M, MED risk; after
-  the item above). `fileParallelism: false` (`packages/api/vitest.config.ts`)
-  although every file already gets its own database. Needs a measured plan.
 - **Stale "as D1" and "twin of" comments** across `packages/api/src`
   (tech-debt, S). A sweep touches many files; do it last so it conflicts with
   nothing.

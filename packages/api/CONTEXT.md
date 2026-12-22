@@ -418,8 +418,10 @@ error-code enum for it.
 
 Suites split by filename: `*.test.ts` is unit (no I/O), `*.int.test.ts` is
 integration. Each integration file gets its own ephemeral `_test` Postgres
-database (via `@my-tuums/db/testing` and `src/testing/harness.ts`), with
-`fileParallelism: false` to bound startup. No unit test may import a database
+database (via `@my-tuums/db/testing` and `src/testing/harness.ts`), and files
+run in parallel (worker count in `vitest.config.ts`), so a test that reads
+server-wide state (`pg_locks`, `pg_stat_activity`) filters on
+`current_database()`. No unit test may import a database
 harness; reviewers reject one. The hosted CLIs (`reconcile:media`,
 `prune:notifications`, `games:seed`, `games:add`) take
 `--remote --environment=preview|production` and load no `.env`; `games:add`
