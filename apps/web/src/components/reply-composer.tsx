@@ -11,6 +11,7 @@ import {
 import { videoDraftAtomFamily } from "@/atoms/video-upload";
 import { draftIsBody, usePublishState } from "@/hooks/use-publish-state";
 import { viewerAtom } from "@/atoms/session";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -52,7 +53,7 @@ export function ReplyComposer({
           });
         }}
         isPending={publish.isPending}
-        errorMessage={error && (error.message || m.reply_publish_error())}
+        errorMessage={error && localizeApiError(error, m.reply_publish_error())}
         placeholder={m.reply_placeholder()}
         submitLabel={m.reply_action()}
         mentionScope={`reply:${parentId}`}

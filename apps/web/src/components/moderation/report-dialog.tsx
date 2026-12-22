@@ -3,13 +3,8 @@ import { POST_REPORT_REASONS, USER_REPORT_REASONS } from "@my-tuums/api/constant
 import { reportAtom, reportReasonAtom, resetReportFormEffect } from "@/atoms/moderation";
 import { reportDialogAtom, type ReportDialogTarget } from "@/atoms/dialog-targets";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogContent } from "@/components/dialog-content";
+import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,

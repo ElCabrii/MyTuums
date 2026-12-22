@@ -3,13 +3,8 @@ import { useAtomValue } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
 import { groupCommandAtom } from "@/atoms/message-groups";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogContent } from "@/components/dialog-content";
+import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { m } from "@/paraglide/messages.js";
 
 export function JoinGroupButton({ conversationId }: { conversationId: string }) {

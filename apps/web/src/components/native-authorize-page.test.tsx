@@ -65,13 +65,13 @@ describe("NativeAuthorizePage", () => {
     expect(rest).not.toHaveBeenCalled();
   });
 
-  it("shows the server's refusal and stays on the page", async () => {
+  it("explains the server's refusal and stays on the page", async () => {
     rest.mockRejectedValue(
       new RestApiError(429, { code: "TOO_MANY_REQUESTS", message: "Slow down." }),
     );
     await renderWithProviders(<NativeAuthorizePage search={search()} />, { signedInAs: true });
     await userEvent.setup().click(screen.getByRole("button", { name: m.native_authorize_allow() }));
-    expect(await screen.findByText("Slow down.")).toBeInTheDocument();
+    expect(await screen.findByText(m.api_error_too_fast())).toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
   });
 
