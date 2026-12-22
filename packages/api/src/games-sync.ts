@@ -288,6 +288,8 @@ interface SyncGamesDeps {
   clientId: string;
   clientSecret: string;
   now?: () => Date;
+  /** Spacing between IGDB requests (`createIgdbClient`); a faked transport passes 0. */
+  minRequestIntervalMs?: number;
   /** Scheduled retries must never replace an identical or newer published snapshot. */
   skipIfCurrent?: boolean;
 }
@@ -314,6 +316,7 @@ async function buildGamesCatalog(
     clientId: deps.clientId,
     clientSecret: deps.clientSecret,
     transport: deps.transport,
+    minRequestIntervalMs: deps.minRequestIntervalMs,
   });
 
   // 1. The Twitch popularity snapshot: `games/top` pages in returned order
@@ -612,6 +615,8 @@ interface AddGameDeps {
   clientSecret: string;
   igdbId: number;
   now?: () => Date;
+  /** Spacing between IGDB requests (`createIgdbClient`); a faked transport passes 0. */
+  minRequestIntervalMs?: number;
 }
 
 /**
@@ -648,6 +653,7 @@ async function appendGameToCatalog(
     clientId: deps.clientId,
     clientSecret: deps.clientSecret,
     transport: deps.transport,
+    minRequestIntervalMs: deps.minRequestIntervalMs,
   });
   const [source] = await hydrateGames(client, [deps.igdbId]);
   if (!source) throw new UnknownIgdbGameError(deps.igdbId);

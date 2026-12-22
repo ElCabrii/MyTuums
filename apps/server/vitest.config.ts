@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 
 // Two projects. `pure` holds boundary tests that never start workerd,
@@ -30,6 +31,10 @@ const pure = [
   "worker/api.test.ts",
 ];
 
+// Each file owns a database and starts its own workerd; four at most keeps the
+// connections under Postgres's default of 100, and a small machine gets two.
+const postgresWorkers = Math.min(4, Math.max(2, availableParallelism() - 1));
+
 export default defineConfig({
   test: {
     projects: [
@@ -55,7 +60,9 @@ export default defineConfig({
                 name: "postgres",
                 environment: "node",
                 include: postgres,
-                fileParallelism: false,
+                maxWorkers: postgresWorkers,
+                // Vitest requires its own group for a project with its own worker count.
+                sequence: { groupOrder: 1 },
                 testTimeout: 180_000,
                 hookTimeout: 180_000,
               },

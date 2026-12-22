@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { beforeAll, expect, it } from "vitest";
 import { follow, post, postRepost, user, userBlock, game } from "@my-tuums/db/schema";
 import { db } from "./testing/runtime.js";
@@ -10,6 +11,7 @@ import {
   type RankObservedEntry,
   type RankScope,
 } from "./feed-rank.js";
+import { FEED_RANK_POOL_LIMIT } from "./constants.js";
 
 /**
  * The correctness cases a fenced candidate or continuation query gets wrong:
@@ -28,9 +30,12 @@ let author: TestUser;
 let stranger: TestUser;
 let otherAuthor: TestUser;
 
+/** Rows per seed statement, well under Postgres's 65,535-parameter ceiling. */
+const BATCH = 1_000;
+
 async function insertBulkUsers(ids: readonly string[]): Promise<void> {
-  for (let offset = 0; offset < ids.length; offset += 10) {
-    const slice = ids.slice(offset, offset + 10);
+  for (let offset = 0; offset < ids.length; offset += BATCH) {
+    const slice = ids.slice(offset, offset + BATCH);
     await db.insert(user).values(
       slice.map((id) => ({
         id,
@@ -50,8 +55,8 @@ interface SeedPost {
 }
 
 async function insertPosts(rows: readonly SeedPost[]): Promise<void> {
-  for (let offset = 0; offset < rows.length; offset += 20) {
-    const slice = rows.slice(offset, offset + 20);
+  for (let offset = 0; offset < rows.length; offset += BATCH) {
+    const slice = rows.slice(offset, offset + BATCH);
     await db.insert(post).values(slice);
   }
 }
@@ -63,8 +68,8 @@ interface SeedRepost {
 }
 
 async function insertReposts(rows: readonly SeedRepost[]): Promise<void> {
-  for (let offset = 0; offset < rows.length; offset += 30) {
-    const slice = rows.slice(offset, offset + 30);
+  for (let offset = 0; offset < rows.length; offset += BATCH) {
+    const slice = rows.slice(offset, offset + BATCH);
     await db.insert(postRepost).values(slice).onConflictDoNothing();
   }
 }
@@ -80,6 +85,15 @@ beforeAll(async () => {
   stranger = await createTestUser({ username: "correct-stranger" });
   otherAuthor = await createTestUser({ username: "correct-other" });
 });
+
+/**
+ * Bulk seeds outrun autovacuum, and on never-analyzed tables the planner
+ * expects one row and nests loops over every other. A live database has
+ * statistics, so give these cases theirs.
+ */
+async function analyzeSeeds(): Promise<void> {
+  await db.execute(sql`analyze`);
+}
 
 async function buildCount(
   viewerId: string,
@@ -107,15 +121,20 @@ it("Following reaches the followed posts behind 1,200 newer stranger posts", asy
     createdAt: new Date(NOW.getTime() - (index + 21) * HOUR),
   }));
   await insertPosts([...strangerPosts, ...followedPosts]);
+  await analyzeSeeds();
   expect(await buildCount(viewer.id, "following", q, undefined)).toBe(30);
 }, 180_000);
 
-it("the continuation walks 1,270 posts with no repeats at page sizes 5 and 20", async () => {
+// More posts than the candidate pool holds, and three times as many repost
+// events: a walk fenced on either could not return them all.
+const WALKED_POSTS = FEED_RANK_POOL_LIMIT + 30;
+
+it(`the continuation walks ${WALKED_POSTS} posts with no repeats at page sizes 5 and 20`, async () => {
   const q = "case-b";
   const reposters = Array.from({ length: 3 }, (_, index) => `case-b-reposter-${index}`);
   await insertBulkUsers(reposters);
   await followUser(viewer.id, author.id);
-  const posts: SeedPost[] = Array.from({ length: 1_270 }, (_, index) => ({
+  const posts: SeedPost[] = Array.from({ length: WALKED_POSTS }, (_, index) => ({
     id: `case-b-post-${index}`,
     authorId: author.id,
     content: `${q} old ${index}`,
@@ -133,6 +152,7 @@ it("the continuation walks 1,270 posts with no repeats at page sizes 5 and 20", 
   });
   await insertPosts(posts);
   await insertReposts(reposts);
+  await analyzeSeeds();
 
   const snapshot = (scope: RankScope): LoadedRankSnapshot => ({
     id: randomUUID(),
@@ -232,6 +252,7 @@ it("one viral original with 2,300 reposts does not push out 25 older reposted po
     });
   });
   await insertReposts(reposts);
+  await analyzeSeeds();
   expect(await buildCount(viewer.id, "global", q, undefined)).toBe(26);
 }, 300_000);
 
@@ -281,6 +302,7 @@ it("a game filter finds 1,200 reposted posts behind a fence page of noise", asyn
     });
   });
   await insertReposts(reposts);
+  await analyzeSeeds();
   expect(await buildCount(viewer.id, "global", q, "correct-doom")).toBe(500);
 }, 300_000);
 
@@ -288,13 +310,9 @@ it("1,100 newer posts by authors who blocked the viewer do not hide the visible 
   const q = "case-hidden";
   const hiders = Array.from({ length: 1_100 }, (_, index) => `case-hidden-user-${index}`);
   await insertBulkUsers(hiders);
-  for (let offset = 0; offset < hiders.length; offset += 40) {
-    const slice = hiders.slice(offset, offset + 40);
-    await db
-      .insert(userBlock)
-      .values(slice.map((blockerId) => ({ blockerId, blockedId: viewer.id })))
-      .onConflictDoNothing();
-  }
+  await db
+    .insert(userBlock)
+    .values(hiders.map((blockerId) => ({ blockerId, blockedId: viewer.id })));
   const hidden: SeedPost[] = hiders.map((hider, index) => ({
     id: `case-hidden-post-${index}`,
     authorId: hider,
@@ -308,6 +326,7 @@ it("1,100 newer posts by authors who blocked the viewer do not hide the visible 
     createdAt: new Date(NOW.getTime() - (index + 20) * HOUR),
   }));
   await insertPosts([...hidden, ...visible]);
+  await analyzeSeeds();
   expect(await buildCount(viewer.id, "global", q, undefined)).toBe(30);
 }, 300_000);
 

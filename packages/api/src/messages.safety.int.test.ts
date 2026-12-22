@@ -143,7 +143,17 @@ it("refuses a member whose departure commits while the action waits", async () =
         [id, a],
       );
       const refused = expect(act(id), name).rejects.toMatchObject({ code: "NOT_FOUND" });
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      // The action must be waiting on the departure's lock before it commits.
+      await expect
+        .poll(
+          () =>
+            rows(
+              `select 1 from pg_stat_activity
+               where datname = current_database() and wait_event_type = 'Lock'`,
+            ),
+          { timeout: 10_000, interval: 5, message: name },
+        )
+        .toHaveLength(1);
       await other.query("commit");
       await refused;
     } finally {
