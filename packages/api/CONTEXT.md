@@ -213,7 +213,8 @@ error-code enum for it.
   audit row's ID gates every dependent write (report stamps, session revocation, the
   in-app notice, appeal closure), so a failed guard leaves none of them. A durable
   email snapshot commits in the same batch; wrappers send after commit and the jobs
-  Worker recovers pending notices. Appeal review composes the inverse statements
+  Worker recovers pending notices. A case resolution has one notice per reporter, so
+  only the jobs Worker sends those: the moderator never waits for them. Appeal review composes the inverse statements
   into its own batch and only the winner sends mail.
 - **Forward sanctions supersede, manual inverses reverse.** Removal, suspension
   and ban stamp older open appeals in their control family `superseded` (suspension
@@ -291,8 +292,8 @@ error-code enum for it.
   exempt). Read state is a per-recipient seen-at cursor (`notification_last_seen`);
   `markRead` upserts it between two counts in one batch. The badge counts one tick
   per actor, type and minute bucket (a damper, not an invariant);
-  `pruneExpiredNotifications` deletes at most 250 rows past the horizon and never
-  cursors.
+  `pruneExpiredNotifications` deletes at most 5,000 rows past the horizon per step and
+  never cursors.
 - **The badge catalog has one definition and every badge is stamped and
   permanent** (issue #308). `src/badges.ts` (browser-safe) owns ids, families and
   thresholds; `src/badge-stamping.ts` is the single mint point for the tiered
@@ -349,8 +350,9 @@ error-code enum for it.
   service call; the fetcher's 502 is about the link). `guardedLinkFetch` reports
   it as `unavailable`; `retryLinkCardSoon` then moves only `fetchedAt` of a saved
   row (UPDATE conditioned on `purgedAt is null`) or inserts an empty row, both
-  stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, so a
-  saved card with an image is never swapped for one without. A refused address,
+  stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, and
+  for a failed write of it to our storage, so a saved card with an image is never
+  swapped for one without. A refused address,
   port, redirect or size is never `unavailable`.
 - **Three unposted videos per account.** `begin` counts live `uploading` and
   `uploaded` rows under the author row lock (`VIDEO_MAX_UNFINISHED_UPLOADS`). At the
