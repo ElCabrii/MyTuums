@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import {
   requireDeploymentBranch,
   requirePreviewChecks,
+  requireTestedTree,
   waitForPreviewChecks,
 } from "./preview-deploy-checks.js";
 
@@ -329,4 +331,192 @@ await test("inside a workflow run, only that run's checks count; another run's q
   );
   // Without a suite (a local deploy), every run still counts.
   assert.throws(() => requirePreviewChecks(commit, body, "preview"), /pending/);
+});
+
+const head = "c".repeat(40);
+const own = { full_name: "ElCabrii/MyTuums" };
+const fork = { full_name: "someone/MyTuums" };
+
+/** A merged release pull request whose head passed every production suite. */
+function reusable() {
+  return {
+    pull: {
+      number: 9,
+      created_at: "2026-12-22T08:30:00Z",
+      merged_at: "2026-12-22T10:00:00Z",
+      merge_commit_sha: commit,
+      base: { ref: "main" },
+      head: { sha: head, repo: own },
+    },
+    pushedTree: "tree",
+    headTree: "tree",
+    // Parent sha → commits of that parent the head does not have.
+    parents: new Map([
+      ["base", 0],
+      [head, 0],
+    ]),
+    events: [{ event: "merged", created_at: "2026-12-22T10:00:00Z" }],
+    run: {
+      path: ".github/workflows/ci.yml",
+      event: "pull_request",
+      head_sha: head,
+      status: "completed",
+      conclusion: "success",
+      head_repository: own,
+      created_at: "2026-12-22T09:00:00Z",
+      check_suite_id: 7,
+    },
+    checks: checks.map((check) => ({ ...check, head_sha: head, check_suite: { id: 7 } })),
+  };
+}
+
+function reader(state: ReturnType<typeof reusable>) {
+  const answers: [prefix: string, body: unknown][] = [
+    ["pulls?", [state.pull]],
+    [
+      `git/commits/${commit}`,
+      {
+        tree: { sha: state.pushedTree },
+        parents: [...state.parents.keys()].map((sha) => ({ sha })),
+      },
+    ],
+    [`git/commits/${head}`, { tree: { sha: state.headTree }, parents: [{ sha: "base" }] }],
+    ...[...state.parents].map(([sha, behind_by]): [string, unknown] => [
+      `compare/${sha}...${head}`,
+      { behind_by },
+    ]),
+    ["issues/9/events", state.events],
+    ["actions/runs?", { total_count: 1, workflow_runs: [state.run] }],
+    [`commits/${head}/check-runs`, { total_count: state.checks.length, check_runs: state.checks }],
+  ];
+  return (path: string) => {
+    const answer = answers.find(([prefix]) => path.startsWith(prefix));
+    return answer
+      ? Promise.resolve(JSON.stringify(answer[1]))
+      : Promise.reject(new Error(`Cannot read ${path} from GitHub (404).`));
+  };
+}
+
+const prove = (state: ReturnType<typeof reusable>) =>
+  requireTestedTree(commit, "main", "production", reader(state));
+
+await test("results are reused only for the exact files a pull request passed with", async () => {
+  assert.equal(await prove(reusable()), 9);
+
+  const refusals: [string, (state: ReturnType<typeof reusable>) => void, RegExp][] = [
+    ["another tree", (s) => (s.headTree = "other"), /files differ/],
+    ["a head behind its base", (s) => s.parents.set("base", 1), /did not contain/],
+    ["an `ours` merge of unseen commits", (s) => s.parents.set("unseen", 1), /did not contain/],
+    ["a commit without parents", (s) => s.parents.clear(), /parents/],
+    [
+      "only runs older than the pull request",
+      (s) => (s.run.created_at = "2026-12-22T08:00:00Z"),
+      /since the pull request was opened/,
+    ],
+    ["a direct push", (s) => (s.pull.merge_commit_sha = head), /No single merged pull request/],
+    ["an unmerged pull request", (s) => Object.assign(s.pull, { merged_at: null }), /No single/],
+    ["a fork's pull request", (s) => (s.pull.head.repo = fork), /another repository/],
+    ["a fork's run", (s) => (s.run.head_repository = fork), /No .* run on the head/],
+    ["a push run", (s) => (s.run.event = "push"), /No .* run on the head/],
+    ["another workflow", (s) => (s.run.path = ".github/workflows/x.yml"), /No .* run on the head/],
+    ["a running run", (s) => (s.run.status = "in_progress"), /Not every/],
+    ["a cancelled run", (s) => (s.run.conclusion = "cancelled"), /Not every/],
+    ["a missing check", (s) => (s.checks = s.checks.slice(1)), /Verify/],
+    ["another app", (s) => s.checks.forEach((c) => (c.app = { slug: "other" })), /Verify/],
+    ["another suite", (s) => s.checks.forEach((c) => (c.check_suite = { id: 8 })), /Verify/],
+  ];
+  for (const conclusion of ["failure", "cancelled", "skipped"])
+    refusals.push([
+      `a ${conclusion} check`,
+      (s) => s.checks.push({ ...s.checks[1], id: 100, conclusion }),
+      /E2E tests/,
+    ]);
+  for (const event of [
+    "base_ref_changed",
+    "base_ref_deleted",
+    "base_ref_force_pushed",
+    "automatic_base_change_succeeded",
+  ])
+    refusals.push([
+      `${event} after the run`,
+      (s) => s.events.push({ event, created_at: "2026-12-22T09:30:00Z" }),
+      /changed or rewritten/,
+    ]);
+  refusals.push([
+    "a pending check",
+    (s) =>
+      s.checks.push(
+        Object.assign({ ...s.checks[1], id: 100 }, { status: "queued", conclusion: null }),
+      ),
+    /E2E tests check is still pending/,
+  ]);
+  for (const [name, spoil, expected] of refusals) {
+    const state = reusable();
+    spoil(state);
+    await assert.rejects(prove(state), expected, name);
+  }
+  await assert.rejects(
+    requireTestedTree(commit, "main", "production", () => Promise.reject(new Error("503"))),
+    /503/,
+  );
+});
+
+await test("a run made after a retarget still counts, and preview also needs the native clients", async () => {
+  const state = reusable();
+  state.pull.base.ref = "release/1.0.0";
+  state.run.path = ".github/workflows/ci-fast.yml";
+  state.events.push({ event: "base_ref_changed", created_at: "2026-12-22T08:00:00Z" });
+  state.checks = ["Fast checks", "Postgres suites", "Native clients"].map((name, id) => ({
+    ...state.checks[0],
+    id,
+    name,
+  }));
+  const provePreview = () => requireTestedTree(commit, "release/1.0.0", "preview", reader(state));
+  assert.equal(await provePreview(), 9);
+  state.checks.pop();
+  await assert.rejects(provePreview(), /Native clients/);
+});
+
+await test("a skipped suite deploys only with proof, and a failure is never replaced by it", async () => {
+  const skipped = checks.map((check) => ({ ...check, conclusion: "skipped" }));
+  let proofs = 0;
+  const deploy = (runs: typeof checks, proveReuse?: () => Promise<number>) =>
+    waitForPreviewChecks(
+      commit,
+      () => Promise.resolve(JSON.stringify({ total_count: runs.length, check_runs: runs })),
+      "production",
+      undefined,
+      proveReuse,
+    );
+  const proven = () => Promise.resolve((proofs += 1));
+
+  await deploy(skipped, proven);
+  assert.equal(proofs, 1);
+  await assert.rejects(deploy(skipped), /must pass/);
+  await assert.rejects(
+    deploy(skipped, () => Promise.reject(new Error("The pushed files differ."))),
+    /files differ/,
+  );
+  for (const conclusion of ["failure", "cancelled"])
+    await assert.rejects(
+      deploy([...skipped, { ...checks[3], id: 100, conclusion }], proven),
+      /Postgres suites/,
+    );
+  await assert.rejects(deploy(skipped.slice(1), proven), /Verify/);
+  assert.equal(proofs, 1);
+});
+
+// A pull request skips `reuse`. Without `!cancelled()` the jobs that need it are
+// skipped with it, and GitHub counts a skipped required check as passed.
+await test("every CI job that needs the reuse proof keeps !cancelled()", () => {
+  for (const file of ["ci.yml", "ci-fast.yml"]) {
+    const url = new URL(`../../../.github/workflows/${file}`, import.meta.url);
+    const jobs = readFileSync(url, "utf8").split(/^ {2}(?=[\w-]+:$)/mu);
+    const gated = jobs.filter((job) => /^ {4}needs:.*\breuse\b/mu.test(job));
+    assert.ok(gated.length >= 4, `${file}: no gated jobs found`);
+    for (const job of gated) {
+      const condition = /^ {4}if:.*(?:\n {6}.*)*/mu.exec(job)?.[0] ?? "";
+      assert.match(condition, /!cancelled\(\)/u, `${file}: ${job.split(":")[0] ?? ""}`);
+    }
+  }
 });

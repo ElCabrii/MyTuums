@@ -1,0 +1,13 @@
+name: Set up pnpm
+description: Node 24, pnpm and the frozen install, with temporary files on the runner's own directory.
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+      with:
+        runtime: node@24
+        cache: true
+        require-lockfile: true
+    # The host's /tmp quota has broken test runs before.
+    - shell: bash
+      run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"

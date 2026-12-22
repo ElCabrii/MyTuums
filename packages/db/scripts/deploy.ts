@@ -8,7 +8,10 @@ import { waitForLinkFetcher } from "./link-fetcher-ready.js";
 import { waitForHealthy } from "./deploy-health.js";
 import {
   currentCheckSuite,
+  githubHeaders,
+  repositoryReader,
   requireDeploymentBranch,
+  requireTestedTree,
   waitForPreviewChecks,
 } from "./preview-deploy-checks.js";
 import {
@@ -581,23 +584,14 @@ async function assertDeployment(target: PgDeployTarget) {
       "Deployment requires an unchanged, clean checkout on the target's allowed branch.",
     );
   }
-  const headers = new Headers({
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-  });
-  if (process.env.GITHUB_TOKEN) headers.set("Authorization", `Bearer ${process.env.GITHUB_TOKEN}`);
+  const headers = githubHeaders(process.env.GITHUB_TOKEN);
+  const read = repositoryReader(headers);
   await waitForPreviewChecks(
     commit,
-    async () => {
-      const response = await fetch(
-        `https://api.github.com/repos/ElCabrii/MyTuums/commits/${commit}/check-runs?per_page=100`,
-        { headers, signal: AbortSignal.timeout(15000) },
-      );
-      if (!response.ok) throw new Error("Cannot verify the deployment commit's CI checks.");
-      return response.text();
-    },
+    () => read(`commits/${commit}/check-runs?per_page=100`),
     target,
     await currentCheckSuite(headers),
+    () => requireTestedTree(commit, branch, target, read),
   );
 }
 

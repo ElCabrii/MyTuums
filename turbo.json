@@ -44,7 +44,9 @@
     // a contributor running `pnpm typecheck` on a fresh clone gets the same
     // guarantee (issue #59).
     "lint": {
-      "dependsOn": ["build"]
+      "dependsOn": ["build"],
+      // Every package's `eslint .` reads the root config.
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.ts"]
     },
     "typecheck": {
       "dependsOn": ["build"]
