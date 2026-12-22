@@ -208,6 +208,14 @@ charge, then read — is the module's invariant, not the procedure's.
   so invalid consent or date-of-birth fields can produce a different outcome
   for a fresh email. That pre-existing distinction is separate from the
   reported duplicate-persistence finding.
+- **No sign-up or password-reset answer waits for its email.** Sending takes
+  hundreds of milliseconds and only happens for some addresses, so waiting told
+  a caller which addresses have an account. The application Worker passes
+  `runInBackground` to `createAuth`; the mail finishes under `waitUntil`, with
+  the same retries, and a failed send is logged without content. The
+  exception is a signed-out `POST /api/auth/send-verification-email` (the resend
+  button), which waits so it can report a failed send; Better Auth pads it to at
+  least 500 ms, so only a slower send still shows.
 - **The page gate must recognise the `__Secure-` cookie prefix** used over
   HTTPS. A mismatch redirects every signed-in visitor on every page.
 - **The page gate fails open when the session store is unavailable.** The
@@ -254,7 +262,8 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
   address), so an app login the person did not approve is noticed. The send is
   best-effort: a failure is logged without content and never fails the exchange.
 - **Native logins last 30 days, extended on use.** Browser sessions keep Better
-  Auth's 7 days. A longer life is acceptable because a login is one row the
+  Auth's 7 days, renewed only by an answer that can also renew the cookie
+  (`/api/auth/get-session`), never by the server's own session lookup. A longer life is acceptable because a login is one row the
   person can end from Logins, the cookie cache is off so ending it is
   immediate, and the email above announces each new one. The token itself must
   stay in the OS credential store.
@@ -484,7 +493,9 @@ the cache key is a synthetic canonical URL derived from the object key alone
 (no cookies, session headers, query strings or viewer identity), profile
 originals (`.orig`) and link-card images (purgeable) are excluded, and every browser-facing response stays
 `private, no-store` — the stored cache copy is a separate internal response
-with a bounded TTL. No Cache Rule sits in front of `/media/*`, so no cache
+with a bounded TTL. An original served in place of a thumbnail that could not be
+made is not stored under the thumbnail's key, and a byte range of a voice note
+skips the cache in both directions. No Cache Rule sits in front of `/media/*`, so no cache
 path can bypass the Worker authorization boundary. Only aggregate
 hit/miss/error events are recorded; media keys and viewer ids never enter
 logs.
@@ -511,7 +522,8 @@ for native recovery and maintenance procedures.
   120-second deadline (large and small requests alike): a stalled upload answers
   `408 Request timeout`, cancels the reader and frees the one large-upload slot,
   so it cannot hold admission while sending nothing. The deadline covers
-  reading only, never the handler's own work.
+  reading only, never the handler's own work. An upload that finds the slot taken
+  waits up to 20 seconds with its body unread, then answers `503 Server busy`.
 
 **Upload processing** (`apps/web/src/lib/media.ts`) — the client pipeline,
 not the boundary:
@@ -716,7 +728,7 @@ view-history store to leak.
   `--remote --environment=preview|production` for the hosted database) is the one deliberate
   exception to "role changes go through the moderation API": it exists to appoint the first
   admin before anyone can moderate. It is bootstrap-only by construction —
-  `promoteUser` in `packages/db/src/promote.ts` atomically refuses to run once an
+  `promoteUserPg` in `packages/db/src/promote.ts` atomically refuses to run once an
   admin already exists, including concurrent invocations. The CLI validates the
   selected environment's account/database pair and defaults to local bindings, so
   it cannot become an unrestricted role setter that bypasses the rank guard and

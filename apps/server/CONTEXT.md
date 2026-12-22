@@ -71,7 +71,7 @@ tests and the maintenance CLIs.
 - Bound declared and actual bodies before framework parsing. Auth rate limiting
   runs before its lazy body stream is read; large `/api/v1` admission (multipart uploads) checks sessions.
   Reading an API body has a total 120-second deadline; a stalled upload answers
-  408 and frees the large-upload slot.
+  408 and frees the large-upload slot. A second large upload waits for the slot up to 20 seconds, then answers 503.
   Unexpected API failures log one
   content-free `api_failed` event (request ID, matched route or procedure, error class
   name, database code only when it looks like one).

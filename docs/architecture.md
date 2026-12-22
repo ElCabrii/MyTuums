@@ -129,7 +129,7 @@ auth, media and the message stream do not pass through it.
 | 5     | `/media`                                 | GET/HEAD, current per-key authorization                                                                                                                                                                                                                                              |
 | 6     | `/events/messages`                       | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                                                                                                                                |
 | 7     | documents                                | shared signed-out allowlist, otherwise app-session page gate                                                                                                                                                                                                                         |
-| 8     | assets                                   | explicit asset binding lookup; no implicit SPA fallback                                                                                                                                                                                                                              |
+| 8     | assets                                   | explicit asset binding lookup; no implicit SPA fallback; hashed `/assets/` files are cached by browsers for a year                                                                                                                                                                   |
 | 9     | missing/fault                            | private 404/500 with content-free event                                                                                                                                                                                                                                              |
 
 Media authorization runs before I/O and again before delivery; session-store
@@ -145,7 +145,7 @@ uses the Access check, request scope, response headers and
 `Access-Control-Allow-*` headers. Its large-body exceptions are the multipart
 profile-image upload (`PUT /api/v1/me/images/{kind}`), multipart post creation
 (`POST /api/v1/posts`), and multipart message send (`POST /api/v1/messages`), which take the session-gated large-body admission,
-ceiling and one concurrency slot. The web app
+ceiling and one concurrency slot (a second upload waits for it up to 20 seconds, then gets 503). The web app
 reaches it through the client generated from
 `packages/api/openapi.json`, whose one mutator sends cookies and turns the
 single error body into a typed `RestApiError`.
@@ -384,8 +384,9 @@ refuses to start without all three credential pairs. See [operations.md](operati
   Cloudflare Images and stores them in R2. A failed transformation serves the
   base image. Eligible immutable images can use a six-hour internal Workers
   Cache API entry after authorization; profile originals and purgeable link-card images are
-  excluded. The
-  browser response remains private and uncached, even for a cache hit.
+  excluded, and so is an original served because its thumbnail could not be made. The
+  browser response remains private and uncached, even for a cache hit. Voice notes
+  answer a single byte range with 206, which Safari needs to play and seek them.
 - **Reconciliation.** The reconciler deletes objects with no live reference or
   upload intent. It lists the bucket **before** reading all pending and published
   image references in one SQL snapshot — separate reads could miss an upload
