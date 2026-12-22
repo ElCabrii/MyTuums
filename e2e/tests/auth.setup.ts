@@ -60,17 +60,7 @@ async function ensureFixtureSession(request: APIRequestContext, user: FixtureUse
   // the account already exists (a re-run without truncation); it was verified
   // by a previous run, so there is nothing to flip here.
   if (signUpResponse.ok()) {
-    // SAFETY: A successful Better Auth sign-up response owns this `user`
-    // contract; the ok check above guards the consumption.
-    const body = (await signUpResponse.json()) as { user?: { id?: string } };
-    const userId = body?.user?.id;
-    if (!userId) {
-      throw new Error(
-        `Sign-up for fixture "${user.username}" returned ok but no user.id — ` +
-          `the Better Auth sign-up response shape has changed.`,
-      );
-    }
-    await markEmailVerified(userId);
+    await markEmailVerified(await getUserId(user.username));
   }
 
   const signInResponse = await request.post(`${E2E.webUrl}/api/auth/sign-in/email`, {
