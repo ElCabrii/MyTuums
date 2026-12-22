@@ -174,17 +174,13 @@ export async function moderateUserTx(
           ? sql`banned = false, ban_reason = null, ban_expires = null`
           : sql`role = ${finalRole}`;
   const fallbackLocale = args.emailLocale ?? "en";
-  // The console sanctions a sender from the message's case and an author after their post's,
-  // and neither closes those reports: an open one is still why the person was looked at.
-  const reported = sql`(exists (select 1 from reports)
-    or exists (select 1 from report r join post p on p.id = r.target_id
-      where r.target_type = 'post' and r.resolved_at is null and p.author_id = ${args.userId})
-    or exists (select 1 from report r
-      where r.target_type = 'message' and r.resolved_at is null
-        and jsonb_path_exists(r.snapshot_json,
-          '$.messages[*] ? (@.id == $reported && @.senderId == $sender)',
-          jsonb_build_object('reported', r.snapshot_json -> 'reportedMessageId',
-            'sender', ${args.userId}::text))))`;
+  // Any open report about the account, its posts or its messages: the console sanctions from
+  // all three, and this statement's snapshot still shows the ones it closes as open.
+  const reported = sql`exists (select 1 from report r
+    left join post p on r.target_type = 'post' and p.id = r.target_id
+    left join message m on r.target_type = 'message' and m.id = r.target_id
+    where r.resolved_at is null and (p.author_id = ${args.userId} or m.sender_id = ${args.userId}
+      or (r.target_type = 'user' and r.target_id = ${args.userId})))`;
   const emailContent =
     args.operation === "suspend"
       ? sql`jsonb_build_object('kind', 'user_suspended', 'reason', ${args.reason}::text,
@@ -217,33 +213,13 @@ export async function moderateUserTx(
             date_trunc('milliseconds', clock_timestamp())
           where exists (select 1 from inserted)
         )`,
-  ];
-  if (args.operation === "suspend" || args.operation === "ban") {
-    ctes.push(sql`reports as (
-          update report set resolved_at = date_trunc('milliseconds', clock_timestamp()),
-            resolved_by = ${args.actorId}, resolved_outcome = 'actioned',
-            resolution_note = ${args.reason}
-          where target_type = 'user' and target_id = ${args.userId}
-            and resolved_at is null and exists (select 1 from inserted)
-          returning reporter_id
-        )`);
-    ctes.push(
-      sql`reporter_mail as (${reporterEmailRows({
-        sourceId: actionId,
-        subjectId: args.userId,
-        fallbackLocale,
-      })})`,
-    );
-  }
-  // After `reports`, which a sanction's notice reads.
-  ctes.push(
     sql`mail as (${moderationEmailRows({
       sourceId: actionId,
       content: emailContent,
       fallbackLocale,
       recipients: sql`u.id = ${args.userId} and exists (select 1 from inserted)`,
     })})`,
-  );
+  ];
   if (args.closeAppeals) {
     ctes.push(sql`appeals as (
           update appeal set status = ${args.operation === "suspend" || args.operation === "ban" ? "superseded" : "reversed"}
@@ -261,6 +237,21 @@ export async function moderateUserTx(
           delete from session where user_id = ${args.userId}
             and exists (select 1 from inserted)
         )`);
+    ctes.push(sql`reports as (
+          update report set resolved_at = date_trunc('milliseconds', clock_timestamp()),
+            resolved_by = ${args.actorId}, resolved_outcome = 'actioned',
+            resolution_note = ${args.reason}
+          where target_type = 'user' and target_id = ${args.userId}
+            and resolved_at is null and exists (select 1 from inserted)
+          returning reporter_id
+        )`);
+    ctes.push(
+      sql`reporter_mail as (${reporterEmailRows({
+        sourceId: actionId,
+        subjectId: args.userId,
+        fallbackLocale,
+      })})`,
+    );
   }
   const updated = await tx.execute<{ ban_expires: Date | string | null }>(sql`
         with ${sql.join(ctes, sql`, `)}

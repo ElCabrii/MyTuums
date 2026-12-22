@@ -161,7 +161,8 @@ export async function moderatePostTx(
     args.operation === "remove"
       ? sql`jsonb_build_object('kind', 'post_removed', 'postText', ${target.content}::text,
               'attachmentCount', ${attachmentCount}::integer, 'reason', ${args.reason}::text,
-              'reported', exists (select 1 from reports))`
+              'reported', exists (select 1 from report
+                where target_type = 'post' and target_id = ${args.postId} and resolved_at is null))`
       : sql`jsonb_build_object('kind', 'post_restored')`;
   const ctes: ReturnType<typeof sql>[] = [
     sql`inserted as (
@@ -187,7 +188,22 @@ export async function moderatePostTx(
             date_trunc('milliseconds', clock_timestamp())
           where exists (select 1 from inserted)
         )`,
+    sql`mail as (${moderationEmailRows({
+      sourceId: actionId,
+      content: emailContent,
+      fallbackLocale,
+      recipients: sql`u.id = ${target.authorId} and exists (select 1 from inserted)`,
+    })})`,
   ];
+  if (args.closeAppeals) {
+    ctes.push(sql`appeals as (
+          update appeal set status = ${args.operation === "remove" ? "superseded" : "reversed"}
+          where status = 'open'
+            and action_id in (select id from moderation_action
+              where target_type = 'post' and target_id = ${args.postId}
+                and action = 'post_removed')
+        )`);
+  }
   if (args.operation === "remove") {
     ctes.push(sql`reports as (
           update report set resolved_at = date_trunc('milliseconds', clock_timestamp()),
@@ -204,24 +220,6 @@ export async function moderatePostTx(
         fallbackLocale,
       })})`,
     );
-  }
-  // After `reports`, which the removal's notice reads.
-  ctes.push(
-    sql`mail as (${moderationEmailRows({
-      sourceId: actionId,
-      content: emailContent,
-      fallbackLocale,
-      recipients: sql`u.id = ${target.authorId} and exists (select 1 from inserted)`,
-    })})`,
-  );
-  if (args.closeAppeals) {
-    ctes.push(sql`appeals as (
-          update appeal set status = ${args.operation === "remove" ? "superseded" : "reversed"}
-          where status = 'open'
-            and action_id in (select id from moderation_action
-              where target_type = 'post' and target_id = ${args.postId}
-                and action = 'post_removed')
-        )`);
   }
   await tx.execute(sql`with ${sql.join(ctes, sql`, `)} select 1`);
   return {

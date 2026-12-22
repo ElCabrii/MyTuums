@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull, or, sql, type SQL } from "drizzle-orm";
 import { EmailDeliveryError, type EmailLocale } from "@my-tuums/auth/email";
 import type { PgDatabase } from "@my-tuums/db";
 import { moderationEmail, user } from "@my-tuums/db/schema";
@@ -143,15 +143,11 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
           leaseUntil: sql`${clock} + interval '2 minutes'`,
           attempts: sql`${moderationEmail.attempts} + 1`,
         })
-        .where(and(eq(moderationEmail.id, candidate.id), due))
-        .returning();
+        .from(user)
+        .where(and(eq(moderationEmail.id, candidate.id), eq(user.id, moderationEmail.userId), due))
+        .returning({ ...getTableColumns(moderationEmail), email: user.email });
       if (!notice) continue;
       const owned = and(eq(moderationEmail.id, notice.id), eq(moderationEmail.leaseId, leaseId));
-      const [recipient] = await db
-        .select({ email: user.email })
-        .from(user)
-        .where(eq(user.id, notice.userId));
-      if (!recipient) continue;
       let sent = false;
       let retry = false;
       try {
@@ -170,7 +166,7 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
             return `${context.webOrigin}/appeal?token=${token}`;
           },
         });
-        await context.emailSender.send({ to: recipient.email, ...email });
+        await context.emailSender.send({ to: notice.email, ...email });
         sent = true;
       } catch (error) {
         retry =

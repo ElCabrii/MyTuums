@@ -72,14 +72,7 @@ export async function renderModerationEmail(
     case "post_removed":
       return moderationRemovalEmail(
         webOrigin,
-        {
-          postText: content.postText,
-          attachmentCount: content.attachmentCount,
-          reason: content.reason,
-          reported: content.reported,
-          appealDays: APPEAL_DAYS,
-          appealUrl: await context.appealUrl(),
-        },
+        { ...content, appealDays: APPEAL_DAYS, appealUrl: await context.appealUrl() },
         locale,
       );
     case "post_restored":
@@ -88,9 +81,8 @@ export async function renderModerationEmail(
       return moderationSuspensionEmail(
         webOrigin,
         {
-          reason: content.reason,
+          ...content,
           expiresAt: new Date(content.expiresAt),
-          reported: content.reported,
           appealDays: APPEAL_DAYS,
           appealUrl: await context.appealUrl(),
         },
@@ -99,12 +91,7 @@ export async function renderModerationEmail(
     case "user_banned":
       return moderationBanEmail(
         webOrigin,
-        {
-          reason: content.reason,
-          reported: content.reported,
-          appealDays: APPEAL_DAYS,
-          appealUrl: await context.appealUrl(),
-        },
+        { ...content, appealDays: APPEAL_DAYS, appealUrl: await context.appealUrl() },
         locale,
       );
     case "user_unbanned":
