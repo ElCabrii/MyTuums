@@ -45,3 +45,21 @@ it("matches every folding key and its folded form in both directions", async () 
     });
   }
 });
+
+// Both only show as slow searches. An inlinable SQL function looks free to the
+// planner, which then folds every post before the ranked feeds' cheap joins.
+it("keeps its planner cost, and folds the bound query once", async () => {
+  const definition = await database.execute(
+    sql`select l.lanname, p.provolatile, p.proparallel, p.procost, p.proconfig
+      from pg_proc p join pg_language l on l.oid = p.prolang
+      where p.oid = 'public.mytuums_search_fold(text)'::regprocedure`,
+  );
+  expect(definition.rows).toEqual([
+    { lanname: "plpgsql", provolatile: "s", proparallel: "s", procost: 100, proconfig: null },
+  ]);
+
+  const plan = await database.execute<{ "QUERY PLAN": string }>(
+    sql`explain (costs off) select 1 from game where ${containsTextPg(sql`name`, "zelda")}`,
+  );
+  expect(plan.rows.map((row) => row["QUERY PLAN"]).join("\n")).toContain("InitPlan");
+});
