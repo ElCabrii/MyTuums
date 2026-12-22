@@ -90,23 +90,16 @@ export async function checkEnvironmentIdentity(
 ): Promise<EnvironmentIdentityResult> {
   if (LOCAL_ENVIRONMENTS.has(input.environment)) return { ok: true };
 
-  let database: EnvironmentName | null;
-  try {
-    database = await input.database();
-  } catch (error) {
-    if (error instanceof DatabaseRoleOwnsSchemaError)
+  // Read together to shorten a cold start; the database's answer is judged first.
+  const [database, bucket] = await Promise.allSettled([input.database(), input.bucket()]);
+  if (database.status === "rejected") {
+    if (database.reason instanceof DatabaseRoleOwnsSchemaError)
       return { ok: false, source: "database", reason: "database_role_owns_schema" };
     return { ok: false, source: "database", unreadable: true };
   }
-  if (database !== input.environment) return { ok: false, source: "database" };
-
-  let bucket: EnvironmentName | null;
-  try {
-    bucket = await input.bucket();
-  } catch {
-    return { ok: false, source: "bucket", unreadable: true };
-  }
-  if (bucket !== input.environment) return { ok: false, source: "bucket" };
+  if (database.value !== input.environment) return { ok: false, source: "database" };
+  if (bucket.status === "rejected") return { ok: false, source: "bucket", unreadable: true };
+  if (bucket.value !== input.environment) return { ok: false, source: "bucket" };
 
   return { ok: true };
 }
