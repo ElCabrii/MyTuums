@@ -213,16 +213,30 @@ charge, then read — is the module's invariant, not the procedure's.
   case variants and both verification states. A response object alone does
   not establish duplicate persistence. **The answer is the same for a
   registered and an unknown address.** Better Auth runs the creation rules only
-  for a new address, so `hooks.before` runs them for every `/sign-up/email`:
-  missing consent, an age under 15, an image or a value Postgres would refuse
-  gets the same 400 either way. A completed sign-up always answers
+  for a new address, so `hooks.before` runs them for every `/sign-up/email`,
+  before the address is looked up: missing consent, an age under 15, an image,
+  or a value the later steps cannot store or put in a link gets the same refusal
+  either way. Every field the endpoint accepts was tried with wrong types, broken
+  characters and extreme values. A completed sign-up always answers
   `{ token: null, user: null }`, and not before one second (`SIGN_UP_MINIMUM_MS`),
-  because only a new address writes rows. What remains, because sign-up creates
-  the account at once: a caller can sign up with someone's address and a
-  password and handle of their own, then see whether that handle is now taken or
-  that password answers "email not verified". Each try creates an account and
-  mails the address, and is limited to three a minute per client address. Closing
-  it would mean creating nothing until the link in the mail is opened.
+  because only a new address writes rows.
+- **The owner of the address is told by mail.** Signing up again with a
+  registered address mails its owner that they already have an account, with links
+  to sign in and to choose a new password. It goes out after the answer, at most
+  once an hour per account, and a failed send only logs
+  `existing_account_email_failed`.
+- **What sign-up still reveals, by choice.** Sign-up creates the account at once,
+  so three ways to learn whether an address is registered remain. Each is limited
+  to three tries a minute per client address, and the first two leave a new
+  account and a mail behind when the address was free. Closing the first two would
+  mean creating nothing until the link in the mail is opened.
+  - Sign up with the address, a handle and a password of your own, then see
+    whether that handle is now taken or that password answers "email not verified".
+  - Send several sign-ups for one address at the same moment. They all succeed for
+    a registered address; for a free one, one succeeds and the others fail on the
+    unique email.
+  - Time many answers while the server is under heavy load. Work that takes longer
+    than the one-second minimum shows, and a new address needs slightly more.
 - **No sign-up or password-reset answer waits for its email.** Sending takes
   hundreds of milliseconds and only happens for some addresses, so waiting told
   a caller which addresses have an account. The application Worker passes

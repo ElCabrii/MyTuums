@@ -61,6 +61,9 @@ export const DOB_UNDER_AGE_MESSAGE = "You must be at least 15 years old to creat
 /** Rejection for a malformed or calendar-impossible date of birth. */
 export const DOB_INVALID_MESSAGE = "Please enter a valid date of birth.";
 
+/** Nobody alive was born earlier, and Postgres refuses some far earlier dates. */
+const EARLIEST_BIRTH_YEAR = 1900;
+
 /** The date-only wire and input form: exactly `YYYY-MM-DD`, no shorter, no longer. */
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -84,6 +87,7 @@ export function parseDateOnlyParts(value: string): DateOfBirthParts | null {
   const m = Number(match[2]);
   const d = Number(match[3]);
   const check = new Date(Date.UTC(y, m - 1, d));
+  if (y < EARLIEST_BIRTH_YEAR) return null;
   if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) {
     return null;
   }
@@ -109,8 +113,6 @@ export function parseDateOfBirthParts<Value>(value: Value): DateOfBirthParts | n
   const representation = Object.prototype.toString.call(value);
   const stringValue =
     representation === "[object String]" ? String.prototype.valueOf.call(value) : null;
-  const numberValue =
-    representation === "[object Number]" ? Number.prototype.valueOf.call(value) : null;
   if (stringValue !== null) {
     const trimmed = stringValue.trim();
     if (!trimmed) return null;
@@ -125,15 +127,10 @@ export function parseDateOfBirthParts<Value>(value: Value): DateOfBirthParts | n
   }
 
   const parsed =
-    value instanceof Date
-      ? value
-      : stringValue !== null
-        ? new Date(stringValue)
-        : numberValue !== null
-          ? new Date(numberValue)
-          : null;
+    value instanceof Date ? value : stringValue !== null ? new Date(stringValue) : null;
   if (!parsed) return null;
-  if (Number.isNaN(parsed.getTime())) return null;
+  // An unreadable date has no year, so it is refused here too.
+  if (!(parsed.getUTCFullYear() >= EARLIEST_BIRTH_YEAR)) return null;
   return {
     y: parsed.getUTCFullYear(),
     m: parsed.getUTCMonth() + 1,

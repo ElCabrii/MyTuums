@@ -87,7 +87,6 @@ describe("date-of-birth parsing", () => {
     expect(parseDateOfBirthParts("1995-01-01T00:00:00.000Z")).toEqual(expected);
     expect(parseDateOfBirthParts("  1995-01-01  ")).toEqual(expected);
     expect(parseDateOfBirthParts(new Date("1995-01-01T00:00:00.000Z"))).toEqual(expected);
-    expect(parseDateOfBirthParts(Date.UTC(1995, 0, 1))).toEqual(expected);
   });
 
   it("rejects an impossible date even when a time component follows it", () => {
@@ -106,6 +105,15 @@ describe("date-of-birth parsing", () => {
     expect(parseDateOfBirthParts("garbage")).toBeNull();
     expect(parseDateOfBirthParts(new Date("garbage"))).toBeNull();
     expect(parseDateOfBirthParts({ date: "1995-01-01" })).toBeNull();
+    // Better Auth stores a number as it is, and Postgres refuses it.
+    expect(parseDateOfBirthParts(Date.UTC(1995, 0, 1))).toBeNull();
+  });
+
+  it("refuses a year before 1900, in every form", () => {
+    expect(parseDateOnlyParts("1900-01-01")).toEqual({ y: 1900, m: 1, d: 1 });
+    expect(parseDateOnlyParts("1899-12-31")).toBeNull();
+    for (const early of ["1899-12-31T00:00:00.000Z", "-000001-01-01T00:00:00Z", new Date(-1e15)])
+      expect(parseDateOfBirthParts(early)).toBeNull();
   });
 });
 

@@ -118,8 +118,12 @@ const ACTION_LABELS = {
     en: "Review my logins",
     fr: "Voir mes connexions",
   },
+  signIn: {
+    en: "Sign in",
+    fr: "Me connecter",
+  },
 } satisfies Record<
-  "verify" | "reset" | "appeal" | "keepAccount" | "logins",
+  "verify" | "reset" | "appeal" | "keepAccount" | "logins" | "signIn",
   Record<EmailLocale, string>
 >;
 
@@ -313,6 +317,16 @@ const copy = {
       text: `Confirmez votre adresse e-mail pour terminer la création de votre compte :\n\n${url}\n\nSi vous n'avez pas créé de compte MyTuums, ignorez ce message.`,
     }),
   },
+  existingAccount: {
+    en: (signInUrl: string, resetUrl: string) => ({
+      subject: "You already have a MyTuums account",
+      text: `Someone just tried to create a MyTuums account with this email address, which already has one. If it was you, sign in:\n\n${signInUrl}\n\nForgot your password? Choose a new one here: ${resetUrl}\n\nIf it wasn't you, ignore this message: nothing changed on your account.`,
+    }),
+    fr: (signInUrl: string, resetUrl: string) => ({
+      subject: "Vous avez déjà un compte MyTuums",
+      text: `Quelqu'un vient d'essayer de créer un compte MyTuums avec cette adresse e-mail, qui en a déjà un. Si c'était vous, connectez-vous :\n\n${signInUrl}\n\nMot de passe oublié ? Choisissez-en un nouveau ici : ${resetUrl}\n\nSi ce n'était pas vous, ignorez ce message : rien n'a changé sur votre compte.`,
+    }),
+  },
   reset: {
     en: (url: string) => ({
       subject: "Reset your MyTuums password",
@@ -501,6 +515,18 @@ export async function verificationEmail(
 ): Promise<Omit<OutgoingEmail, "to">> {
   return brandedEmail(webOrigin, copy.verify[locale](url), locale, {
     action: { url, label: ACTION_LABELS.verify[locale] },
+  });
+}
+
+/** Builds the notice to an account's owner when someone signs up again with their address. */
+export async function existingAccountEmail(
+  webOrigin: string,
+  locale: EmailLocale,
+): Promise<Omit<OutgoingEmail, "to">> {
+  const signInUrl = new URL("/login", webOrigin).href;
+  const resetUrl = new URL("/forgot-password", webOrigin).href;
+  return brandedEmail(webOrigin, copy.existingAccount[locale](signInUrl, resetUrl), locale, {
+    action: { url: signInUrl, label: ACTION_LABELS.signIn[locale] },
   });
 }
 

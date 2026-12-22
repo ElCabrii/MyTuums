@@ -3,6 +3,7 @@ import {
   moderationRemovalEmail,
   otpEmail,
   nativeSignInEmail,
+  existingAccountEmail,
   passwordResetEmail,
   verificationEmail,
 } from "./email.js";
@@ -151,6 +152,11 @@ describe("branded email HTML", () => {
           locale,
         ),
       label: locale === "en" ? "Review my logins" : "Voir mes connexions",
+    })),
+    ...(["en", "fr"] as const).map((locale) => ({
+      name: `${locale === "en" ? "English" : "French"} existing account notice`,
+      build: () => existingAccountEmail("https://mytuums.test", locale),
+      label: locale === "en" ? "Sign in" : "Me connecter",
     })),
   ])("renders a localized $name CTA instead of visible URL text", async ({ build, label }) => {
     const email = await build();

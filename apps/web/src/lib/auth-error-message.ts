@@ -16,6 +16,9 @@ const validationMessages = {
     m.validation_username_characters(),
   "Change a handle through the username field, not the display username field.": () =>
     m.validation_username_canonical_write(),
+  // Better Auth's own sentence. The server's translations never reach it: they
+  // run after an endpoint, and a taken handle is refused before one.
+  "Username is already taken. Please try another.": () => m.validation_username_taken(),
   "Display Name is required.": () => m.validation_display_name_required(),
   "Your display name must be 50 characters or fewer.": () => m.validation_display_name_length(),
   "Please enter a valid email address.": () => m.validation_email_invalid(),

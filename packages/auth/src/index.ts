@@ -14,7 +14,7 @@ import { validateDateOfBirthHook } from "./dob.js";
 import { shortenedName, validateProfileFieldsHook } from "./profile.js";
 import { validateLegalAcceptanceHook } from "./legal.js";
 import { NATIVE_SESSION_SECONDS } from "./native.js";
-import { rejectNullCharacters } from "./null-characters.js";
+import { rejectBrokenText } from "./null-characters.js";
 import {
   DELETION_CANCELLED_COOKIE,
   isAllowedUsernameCharset,
@@ -24,6 +24,7 @@ import {
   USERNAME_MIN_LENGTH,
 } from "./rules.js";
 import {
+  existingAccountEmail,
   localeFromRequest,
   otpEmail,
   passwordResetEmail,
@@ -263,6 +264,23 @@ export function configureAuth({
       // forces re-authentication everywhere, in the same class as the
       // two-factor plugin's account lockout.
       revokeSessionsOnPasswordReset: true,
+      // The sign-up answer cannot say that the address has an account, so its
+      // owner reads it in their mail. Better Auth runs this after the answer.
+      onExistingUserSignUp: async ({ user }, request) => {
+        // Anyone can sign up with someone else's address: one mail an hour.
+        const budget = { window: 3600, max: 1 };
+        const key = `existing-account-email:${user.id}`;
+        if (rateLimitStorage && !(await rateLimitStorage.consume(key, budget)).allowed) return;
+        // SAFETY: the row carries every field declared below; Better Auth's type names only its own.
+        const { localePreference } = user as { localePreference?: string | null };
+        const locale =
+          localePreference === "fr" || localePreference === "en"
+            ? localePreference
+            : localeFromRequest(request?.headers);
+        await existingAccountEmail(webOrigin, locale)
+          .then((content) => sendEmail({ to: user.email, ...content }))
+          .catch(() => console.error({ event: "existing_account_email_failed" }));
+      },
       sendResetPassword: async ({ user, url }, request) => {
         await sendEmail({
           to: user.email,
@@ -380,7 +398,7 @@ export function configureAuth({
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         // See ./null-characters.ts for why this cannot live in databaseHooks.
-        rejectNullCharacters(ctx);
+        rejectBrokenText(ctx);
         if (ctx.path !== "/sign-up/email") return;
         // Better Auth creates no row for a registered address, so the create
         // hook below never judges that sign-up. Judging every one here is what

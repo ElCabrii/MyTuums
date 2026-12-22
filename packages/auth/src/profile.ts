@@ -41,6 +41,7 @@ export interface ProfileFieldWrite {
   name?: BetterAuthFieldValue;
   bio?: BetterAuthFieldValue;
   username?: BetterAuthFieldValue;
+  displayUsername?: BetterAuthFieldValue;
   image?: BetterAuthFieldValue;
   bannerImage?: BetterAuthFieldValue;
   imageOriginal?: BetterAuthFieldValue;
@@ -132,7 +133,7 @@ function assertNoNullCharacter<Value>(value: Value): void {
  * the index module composes it with the date-of-birth contract.
  */
 export function validateProfileFieldsHook(user: ProfileFieldWrite): Promise<void> {
-  if (!isBlankOrString(user.username)) {
+  if (!isBlankOrString(user.username) || !isBlankOrString(user.displayUsername)) {
     throw new APIError("BAD_REQUEST", { message: "A handle must be text." });
   }
   // `null` means public; anything else Postgres would refuse with a 500.

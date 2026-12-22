@@ -149,8 +149,11 @@ Each of these is a deliberate, non-default setting. The inline comment in
   runs `validateUserCreate` for every `/sign-up/email`, `hooks.after` answers
   `{ token: null, user: null }` after at least `SIGN_UP_MINIMUM_MS`. A new rule for
   a sign-up field belongs in `validateUserCreate`; anything the database alone
-  refuses would answer 422 for an unknown email only. "Account privacy for
+  or a link builder refuses would fail for an unknown email only. `rejectBrokenText`
+  covers null characters and lone surrogates on every endpoint. "Account privacy for
   signed-out callers" in `packages/api/src/auth.int.test.ts` compares both.
+  The owner of a registered address gets a mail instead (`onExistingUserSignUp`),
+  in the account's language, once an hour through `rateLimitStorage`.
 - **Provider tokens and pictures are never stored.** `databaseHooks.account` nulls
   the tokens on every write and `validateUserCreate` drops the picture.
 - **`additionalFields` are optional and nullable.** OAuth sign-ups arrive with
