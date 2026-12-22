@@ -27,6 +27,9 @@ export const replyAttachmentsAtomFamily = atomFamily<string, PrimitiveAtom<Compo
   () => atom<ComposerAttachment[]>([]),
 );
 
+/** One parent's publish in the mutation cache. See `createPostKey`. */
+export const createReplyKey = (parentId: string) => ["create-reply", parentId];
+
 /**
  * `POST /api/v1/posts` scoped to one parent. Like `createPostAtom` this has no
  * `scope` and no optimistic patch — there is no existing row to flip, and a
@@ -44,6 +47,7 @@ export const createReplyAtomFamily = atomFamily((parentId: string) =>
     const queryClient = get(queryClientAtom);
 
     return {
+      mutationKey: createReplyKey(parentId),
       mutationFn: (body: CreatePostBody) => createPost(body),
       onSuccess: async () => {
         store.set(replyDraftAtomFamily(parentId), "");

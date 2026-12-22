@@ -27,6 +27,7 @@ const api = {
   conversationWith: vi.fn<() => Promise<RestBody>>(),
   unreadCount: vi.fn<() => Promise<RestBody>>(),
   send: vi.fn<() => Promise<RestBody>>(),
+  hide: vi.fn<(conversationId: string) => Promise<RestBody>>(),
 };
 
 /** Fixtures hold `Date`s; the wire carries the ISO text the hydrators revive. */
@@ -45,6 +46,8 @@ installTestRestFetch(async (url: string, options: RequestInit = {}) => {
     const body = JSON.parse(options.body as string) as { lastSeenMessageId: string };
     return wire(await api.markRead(read[1], body));
   }
+  const hidden = /^\/api\/v1\/conversations\/([^/]+)$/.exec(path);
+  if (method === "DELETE" && hidden) return api.hide(hidden[1]);
   if (method === "GET" && path.endsWith("/conversation")) return api.conversationWith();
   if (method === "GET" && path === "/api/v1/messages/unread-count") return api.unreadCount();
   if (method === "POST" && path === "/api/v1/messages") return wire(await api.send());
@@ -261,6 +264,42 @@ it("the thread header menu offers hide and reports the other user", async () => 
   expect(screen.store.get(reportDialogAtom)).toEqual({ targetType: "user", targetId: OTHER });
 });
 
+it("Hide conversation hides it", async () => {
+  const user = userEvent.setup();
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  seedThread(queryClient, "c-1", [], new Date());
+  api.thread.mockReturnValue(new Promise(() => {}));
+  api.hide.mockResolvedValue({ hidden: true });
+
+  const screen = await render();
+  await user.click(await screen.findByRole("button", { name: "More" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Hide conversation" }));
+
+  await waitFor(() => expect(api.hide).toHaveBeenCalledWith("c-1"));
+});
+
+it("keeps the conversation and the half-written message when a refresh fails", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  seedThread(queryClient, "c-1", [pageMessage({ body: "still readable" })], new Date());
+  api.thread.mockRejectedValue(new Error("offline"));
+
+  const screen = await render();
+  const composer = await screen.findByRole("textbox", { name: "Write a message" });
+  fireEvent.change(composer, { target: { value: "half a thought" } });
+  await act(() => queryClient.invalidateQueries());
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(m.messages_load_error());
+  expect(screen.getByText("still readable")).toBeVisible();
+  // The same element: a remount would have dropped selected images and voice notes.
+  expect(screen.getByRole("textbox", { name: "Write a message" })).toBe(composer);
+
+  expect(composer).toHaveValue("half a thought");
+
+  api.thread.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: m.common_try_again() }));
+  await waitFor(() => expect(api.thread).toHaveBeenCalledWith("c-1"));
+});
+
 it("switching conversations starts from an empty composer — a draft never crosses recipients", async () => {
   const { queryClient, render } = makePane(<ConversationSwitcher />);
   const now = new Date();
@@ -369,7 +408,7 @@ it("first contact seeds the thread and the draft typed during the move survives 
   screen.unmount();
   const second = await renderWithProviders(
     <MessageThreadPane key="c-new" conversationId="c-new" />,
-    { signedInAs: { id: VIEWER }, queryClient },
+    { signedInAs: { id: VIEWER }, queryClient, store: screen.store },
   );
   await waitFor(() => expect(second.getByText("first contact")).toBeVisible());
   expect(second.getByRole("textbox", { name: "Write a message" })).toHaveValue("still typing");

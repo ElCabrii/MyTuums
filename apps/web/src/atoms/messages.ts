@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { atom } from "jotai";
 import { atomFamily } from "jotai-family";
 import {
   atomWithInfiniteQuery,
@@ -6,6 +7,9 @@ import {
   atomWithQuery,
   queryClientAtom,
 } from "jotai-tanstack-query";
+import { toast } from "sonner";
+import { m } from "@/paraglide/messages.js";
+import { store } from "@/lib/store";
 import { removeRows, restoreRows } from "@/lib/optimistic-rows";
 import type {
   ConversationItem,
@@ -137,20 +141,31 @@ interface Rollback {
  * another conversation. Swept at
  * sign-out with the rest of the viewer's state.
  */
-const messageDrafts = new Map<string, string>();
+const messageDraftsAtom = atom<Readonly<Record<string, string>>>({});
 
-export function messageDraftFor(recipientId: string): string {
-  return messageDrafts.get(recipientId) ?? "";
+export const messageDraftKey = (to: { recipientId?: string; conversationId?: string }): string =>
+  to.recipientId ?? `group:${to.conversationId}`;
+
+/** One destination's draft. A mounted composer follows it, including a failed send's text returning. */
+export const messageDraftAtomFamily = atomFamily((key: string) =>
+  atom(
+    (get) => get(messageDraftsAtom)[key] ?? "",
+    (_get, set, body: string) => set(messageDraftsAtom, (drafts) => ({ ...drafts, [key]: body })),
+  ),
+);
+
+export function messageDraftFor(key: string): string {
+  return store.get(messageDraftAtomFamily(key));
 }
 
-export function setMessageDraft(recipientId: string, body: string): void {
-  if (body) messageDrafts.set(recipientId, body);
-  else messageDrafts.delete(recipientId);
+export function setMessageDraft(key: string, body: string): void {
+  store.set(messageDraftAtomFamily(key), body);
 }
 
 /** Part of the sign-out sweep (`atoms/session-teardown.ts`). */
 export function clearMessageDrafts(): void {
-  messageDrafts.clear();
+  store.set(messageDraftsAtom, {});
+  for (const key of messageDraftAtomFamily.getParams()) messageDraftAtomFamily.remove(key);
 }
 
 /**
@@ -259,6 +274,10 @@ function threadKeyOf(conversationId: string) {
  * idempotent by server id — the SSE push can refetch the committed message
  * into the cache before the send response lands, and prepending it twice
  * would show the same row side by side.
+ *
+ * A failure hands the text back and says so from here, not from the composer's
+ * `mutate` call: per-call callbacks never run once the composer has unmounted,
+ * and leaving the chat then lost the message without a word.
  */
 export const sendMessageAtom = atomWithMutation<
   SentMessage,
@@ -331,8 +350,14 @@ export const sendMessageAtom = atomWithMutation<
         },
       };
     },
-    onError: (_error, _variables, context) => {
-      rollbackIfCurrent(queryClient, get(viewerIdAtom), context);
+    onError: (_error, variables, context) => {
+      const viewerId = get(viewerIdAtom);
+      rollbackIfCurrent(queryClient, viewerId, context);
+      if (!context?.viewerId || viewerId !== context.viewerId) return;
+      // Text typed since then is newer than the message that failed.
+      const key = messageDraftKey(variables);
+      if (!messageDraftFor(key)) setMessageDraft(key, variables.body);
+      toast.error(m.messages_send_error());
     },
     onSuccess: (message, _variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;

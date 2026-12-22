@@ -1,11 +1,17 @@
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useIsMutating } from "@tanstack/react-query";
 import type { Post } from "@/lib/api-types";
 import { ComposerForm } from "@/components/composer-form";
 import { ProfileLink } from "@/components/profile-link";
 import { LinkedText } from "@/components/linked-text";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
-import { createQuoteAtom, quoteAttachmentsAtom, quoteDraftAtom } from "@/atoms/quote-composer";
+import {
+  createQuoteAtom,
+  createQuoteKey,
+  quoteAttachmentsAtom,
+  quoteDraftAtom,
+} from "@/atoms/quote-composer";
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
 import { clearVideoDraft } from "@/atoms/video-upload";
 import { viewerAtom } from "@/atoms/session";
@@ -52,6 +58,7 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
   const [content, setContent] = useAtom(quoteDraftAtom);
   const [attachments, setAttachments] = useAtom(quoteAttachmentsAtom);
   const createQuote = useAtomValue(createQuoteAtom);
+  const isPending = useIsMutating({ mutationKey: createQuoteKey }) > 0;
 
   if (!user) return null;
 
@@ -116,7 +123,7 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
               attachments: selectedAttachments?.map(({ file }) => file) ?? [],
             });
           }}
-          isPending={createQuote.isPending}
+          isPending={isPending}
           errorMessage={
             createQuote.isError ? createQuote.error.message || m.quote_publish_error() : null
           }

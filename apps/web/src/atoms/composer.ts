@@ -78,6 +78,14 @@ export function clearComposerPrivacy(): void {
 }
 
 /**
+ * Names the publish in the mutation cache. The composer reads "still
+ * publishing" from there (`useIsMutating`) because a mutation atom forgets its
+ * request when its component unmounts: leaving and returning re-enabled the
+ * button, and a second press published the post twice.
+ */
+export const createPostKey = ["create-post"];
+
+/**
  * `POST /api/v1/posts` as a mutation atom. Unlike like/follow this has no `scope`,
  * no optimistic update, and no rollback.
  *
@@ -90,6 +98,7 @@ export function clearComposerPrivacy(): void {
 export const createPostAtom = atomWithMutation<unknown, CreatePostBody, Error>((get) => {
   const queryClient = get(queryClientAtom);
   return {
+    mutationKey: createPostKey,
     mutationFn: (body: CreatePostBody) => createPost(body),
     onSuccess: async () => {
       store.set(composerDraftAtom, "");

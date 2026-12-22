@@ -1,4 +1,5 @@
 import { useAtom, useAtomValue } from "jotai";
+import { useIsMutating } from "@tanstack/react-query";
 import { Globe, Lock } from "lucide-react";
 import { PendingVideos } from "@/components/pending-videos";
 import { ComposerForm } from "@/components/composer-form";
@@ -7,6 +8,7 @@ import {
   composerDraftAtom,
   composerPrivacyAtom,
   createPostAtom,
+  createPostKey,
 } from "@/atoms/composer";
 import { viewerAtom } from "@/atoms/session";
 import { Button } from "@/components/ui/button";
@@ -30,6 +32,7 @@ export function PostComposer() {
   const [content, setContent] = useAtom(composerDraftAtom);
   const [attachments, setAttachments] = useAtom(composerAttachmentsAtom);
   const createPost = useAtomValue(createPostAtom);
+  const isPending = useIsMutating({ mutationKey: createPostKey }) > 0;
   // In-memory, cleared on publish: null follows the account default, and
   // flipping it affects only the post it was flipped for.
   const [isPrivate, setIsPrivate] = useAtom(composerPrivacyAtom);
@@ -54,7 +57,7 @@ export function PostComposer() {
             ...video,
           });
         }}
-        isPending={createPost.isPending}
+        isPending={isPending}
         errorMessage={
           createPost.isError ? createPost.error.message || m.post_publish_error() : null
         }
@@ -68,7 +71,7 @@ export function PostComposer() {
             <PopoverTrigger
               render={<Button variant="outline" size="sm" />}
               type="button"
-              disabled={createPost.isPending}
+              disabled={isPending}
               aria-label={m.composer_visibility_trigger({ audience })}
               title={m.composer_visibility_trigger({ audience })}
               className="text-muted-foreground h-8 gap-1.5 rounded-full px-3"
@@ -84,9 +87,9 @@ export function PostComposer() {
               <RadioGroup
                 aria-label={m.composer_visibility_label()}
                 value={effectivePrivate ? "private" : "public"}
-                disabled={createPost.isPending}
+                disabled={isPending}
                 onValueChange={(value) => {
-                  if (!createPost.isPending && !accountDefault) setIsPrivate(value === "private");
+                  if (!isPending && !accountDefault) setIsPrivate(value === "private");
                 }}
               >
                 <label className="flex items-center gap-3 py-1 has-data-disabled:opacity-50">

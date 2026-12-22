@@ -26,6 +26,9 @@ export const quoteDraftAtom = atom("");
 /** The quote dialog's selected images, in memory until submit or removal. */
 export const quoteAttachmentsAtom = atom<ComposerAttachment[]>([]);
 
+/** The publish in the mutation cache: one dialog, one quote at a time. See `createPostKey`. */
+export const createQuoteKey = ["create-quote"];
+
 /**
  * `POST /api/v1/posts` with `quotedPostId`. Like the reply composer there is no
  * optimistic patch: the new quote's position in a keyset-ordered feed is
@@ -33,17 +36,21 @@ export const quoteAttachmentsAtom = atom<ComposerAttachment[]>([]);
  *
  * Success closes the dialog and resets the draft through the module-scope
  * store (the same contract `createPostAtom` documents: `atomWithMutation`'s
- * options factory is handed a `Getter` only).
+ * options factory is handed a `Getter` only). A dialog that was closed and
+ * reopened on another post meanwhile is not this quote's to close.
  */
 export const createQuoteAtom = atomWithMutation<unknown, CreatePostBody, Error>((get) => {
   const queryClient = get(queryClientAtom);
   return {
+    mutationKey: createQuoteKey,
     mutationFn: (body: CreatePostBody) => createPost(body),
-    onSuccess: async () => {
-      store.set(quoteDraftAtom, "");
-      store.set(quoteAttachmentsAtom, []);
-      clearVideoDraft("quote-composer");
-      store.set(quoteDialogAtom, null);
+    onSuccess: async (_post, { quotedPostId }) => {
+      if (store.get(quoteDialogAtom)?.id === quotedPostId) {
+        store.set(quoteDraftAtom, "");
+        store.set(quoteAttachmentsAtom, []);
+        clearVideoDraft("quote-composer");
+        store.set(quoteDialogAtom, null);
+      }
 
       // A new quote is a post in the home feeds and the author's profile;
       // its position depends on server ordering — refetch rather than splice.

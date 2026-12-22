@@ -1,9 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { useAtom, useAtomValue } from "jotai";
+import { useIsMutating } from "@tanstack/react-query";
 import { PendingVideos } from "@/components/pending-videos";
 import { ComposerForm } from "@/components/composer-form";
 import {
   createReplyAtomFamily,
+  createReplyKey,
   replyAttachmentsAtomFamily,
   replyDraftAtomFamily,
 } from "@/atoms/reply-composer";
@@ -26,6 +28,7 @@ export function ReplyComposer({
   const [content, setContent] = useAtom(replyDraftAtomFamily(parentId));
   const [attachments, setAttachments] = useAtom(replyAttachmentsAtomFamily(parentId));
   const createReply = useAtomValue(createReplyAtomFamily(parentId));
+  const isPending = useIsMutating({ mutationKey: createReplyKey(parentId) }) > 0;
 
   if (!user) return null;
 
@@ -43,7 +46,7 @@ export function ReplyComposer({
             attachments: selectedAttachments?.map(({ file }) => file) ?? [],
           });
         }}
-        isPending={createReply.isPending}
+        isPending={isPending}
         errorMessage={
           createReply.isError ? createReply.error.message || m.reply_publish_error() : null
         }

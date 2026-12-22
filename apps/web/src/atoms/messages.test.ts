@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 
 import { installTestRestFetch } from "@/api/rest-client";
 import {
@@ -7,7 +8,9 @@ import {
   deleteMessageAtom,
   hideConversationAtom,
   markThreadReadAtom,
+  messageDraftFor,
   sendMessageAtom,
+  setMessageDraft,
 } from "@/atoms/messages";
 import type { ThreadItem } from "@/atoms/messages";
 import { setTestSession, signedInSession, signedOutSession } from "@/test/auth-fixture";
@@ -20,6 +23,7 @@ import {
   messageThreadQueryOptions,
   messagesUnreadQueryOptions,
 } from "@/lib/query-definitions";
+import { m } from "@/paraglide/messages.js";
 import type { SendMessage200 } from "@/api/generated/model";
 import type { ConversationItem, MessageItem } from "@/lib/api-types";
 
@@ -590,4 +594,56 @@ it("a refused send cannot restore a group snapshot after membership was revoked"
   expect(
     singletonQueryClient.getQueryData(messageThreadQueryOptions("removed").queryKey),
   ).toBeUndefined();
+});
+
+describe("a message that fails after its chat was left", () => {
+  /** Sends from a mounted composer, leaves, and hands back the way to fail it. */
+  async function sendThenLeave(): Promise<(error: Error) => void> {
+    let fail!: (error: Error) => void;
+    api.send.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const leave = singletonStore.sub(sendMessageAtom, () => {});
+    singletonStore
+      .get(sendMessageAtom)
+      .mutate({ recipientId: OTHER, body: "do not lose me", conversationId: "c-1" });
+    await vi.waitFor(() => expect(api.send).toHaveBeenCalled());
+    leave();
+    return fail;
+  }
+
+  beforeEach(() => {
+    setMessageDraft(OTHER, "");
+    vi.spyOn(toast, "error").mockClear();
+  });
+
+  it("puts the text back in that chat's composer and says so once", async () => {
+    const fail = await sendThenLeave();
+    fail(new Error("offline"));
+
+    await vi.waitFor(() => expect(messageDraftFor(OTHER)).toBe("do not lose me"));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(m.messages_send_error());
+  });
+
+  it("never overwrites newer text", async () => {
+    const fail = await sendThenLeave();
+    setMessageDraft(OTHER, "something newer");
+    fail(new Error("offline"));
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+    expect(messageDraftFor(OTHER)).toBe("something newer");
+  });
+
+  it("stays silent once the sender has signed out", async () => {
+    const fail = await sendThenLeave();
+    setTestSession(signedOutSession());
+    singletonStore.set(forgetViewerAtom);
+    fail(new Error("offline"));
+
+    await vi.waitFor(() => expect(singletonQueryClient.isMutating()).toBe(0));
+    expect(messageDraftFor(OTHER)).toBe("");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
 });

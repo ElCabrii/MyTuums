@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RestApiError } from "@/api/rest-client";
 import { THREAD_ANCESTOR_MAX } from "@my-tuums/api/constants";
@@ -58,6 +58,25 @@ describe("ThreadPage query states", () => {
       expect(screen.queryByRole("button", { name: m.common_try_again() })).not.toBeInTheDocument();
     },
   );
+
+  it("keeps the loaded thread and its reply box when a background refresh fails", async () => {
+    const post = makePost({ id: "kept-post", content: "Still here", replyCount: 0 });
+    postRest.thread.mockRejectedValue(new Error("network unavailable"));
+    postRest.replies.mockResolvedValue({ items: [], nextCursor: null, gameMentions: {} });
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).thread.data("kept-post", makeThread({ post }));
+    await renderWithProviders(<ThreadPage />, {
+      queryClient,
+      initialPath: "/post/kept-post",
+      signedInAs: true,
+    });
+
+    await act(() => queryClient.invalidateQueries());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("network unavailable");
+    expect(screen.getByText("Still here")).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+  });
 
   it("retries a transient error and renders the recovered thread", async () => {
     const post = makePost({ id: "network-post", content: "Recovered thread", replyCount: 0 });
