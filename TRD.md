@@ -95,7 +95,11 @@ deleted account that other people replied to, kept empty so the thread survives
 `deleted_at` and empty content; the wire gains `accountDeleted` and, on thread
 messages, `senderDeleted`). Resolved reports and moderation actions are deleted
 12 months after their decision by the weekly pruning Workflow, never an
-unresolved report, an open appeal or a ban or suspension still in force.
+unresolved report, an open appeal or a ban or suspension still in force. The same
+Workflow then erases for good what people deleted 30 days earlier (post and
+message text, edit history, files; the rows stay as tombstones), deletes groups
+nobody has been in for 30 days, and logins expired for 12 months, never content
+an open report or appeal shows.
 
 Enforce ownership, uniqueness and transactional invariants in
 Postgres. Cleanup obligations survive deletion of their owners.
@@ -166,6 +170,14 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 2026-12-22 — Voice notes on `/media/*` answer a single byte range (206, or 416 past the end), read straight from R2 with both authorizations and no edge cache — Safari plays and seeks audio only through ranges. Images ignore the header; several ranges or a malformed one get the whole file — rejected: caching parts (one entry per range), passing the header to R2 unparsed (images would change too).
 
 2026-12-22 — Better Auth sends sign-up and password-reset email after the answer, under the request's `waitUntil` (`advanced.backgroundTasks`) — a reset for an existing account waited for the mail provider, so timing revealed which addresses have an account. Retries are unchanged and a failed send is still logged, not shown — rejected: a Queue or Workflow (new infrastructure for one short task), padding answers to a fixed time (slower for everyone, and a slow provider still shows).
+
+2026-12-22 — Posts and messages their author deleted are permanently erased 30 days later (needs approval: follows the owner's GDPR instruction, the 30 days are proposed) — deleting only hid the text, which stayed in the database forever. The weekly pruning Workflow empties the text, edit history and files and keeps the row, so replies, quotes, counts and message order are unchanged. An open report or appeal holds back its target and the post that one quotes; files a stored report names stay until that report goes. Migration 0014 lets the message-immutability trigger accept emptying a deleted message and nothing else. A short table lock on reports and appeals closes the race with a report being filed — rejected: deleting the rows, which breaks threads; a separate Workflow; an index on `deleted_at`, since a step takes 0.6–4 s with a million messages and runs weekly.
+
+2026-12-22 — A group is deleted 30 days after its last member left, with its messages and files (owner approved) — nobody can read, join or invite to an empty group. The date comes from the newest `departed_at`, invitation or message, so no column is added; when the last member's account was deleted, that account's own 30 days of grace are the wait. Messages a stored report relies on stay until it is deleted, and the group with them.
+
+2026-12-22 — A login row is deleted 12 months after it expired (needs approval: follows the owner's GDPR instruction, the 12 months are proposed) — it holds an IP address and browser, and expired rows were kept forever. Nothing reads an expired login — rejected: deleting at expiry, because French rules on connection data may require a host to keep it for a year.
+
+2026-12-22 — One browser alert per burst, and a fair batch (owner approved) — every alert reads the same, so one that was sent also clears the others then due for that browser; the inbox still shows every event. Each batch of 25 takes everyone's oldest alert before anyone's second.
 
 2026-12-22 — `mytuums_search_fold` becomes a `STABLE` `plpgsql` function with schema-qualified names and no `SET search_path` (migration 0013, owner approved a faster fold) — each call costs less, with the same results: people searches take about 60% of the time, game searches under half, and large post and feed scans are 8–17% faster. Workers of 0.10.5, during the deploy or after a rollback, run 100-character searches 13–48% slower. It is the one function without a pinned `search_path`; its qualified names give the same protection. An expression index on it would need an `IMMUTABLE` function again — rejected: an inlinable `STABLE` SQL function (faster on plain scans, but the planner sees it as free and folds every post before the ranked feeds' joins, over 100 times slower in review), a stored folded column or `pg_trgm` (more data to maintain, not needed at this size).
 

@@ -10,6 +10,11 @@ export { purgeDeletedAccounts, queueDeletionReminders } from "./account-deletion
 export { cleanupNativeAuthorizationCodes } from "./native-auth.js";
 export { pruneExpiredNotifications } from "./notification-retention.js";
 export { pruneModerationRecords } from "./moderation-retention.js";
+export {
+  deleteAbandonedGroups,
+  deleteExpiredSessions,
+  eraseDeletedContent,
+} from "./content-retention.js";
 export { createR2Storage } from "./r2-storage.js";
 export { cleanupMediaIntents, readMediaReferences } from "./media-intents.js";
 export { MediaReconcileRefusedError, reconcileMedia } from "./reconcile-media.js";

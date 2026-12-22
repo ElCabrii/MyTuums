@@ -28,6 +28,9 @@ import {
   jobIntentInsert,
   pruneExpiredNotifications,
   pruneModerationRecords,
+  eraseDeletedContent,
+  deleteAbandonedGroups,
+  deleteExpiredSessions,
   cleanupNativeAuthorizationCodes,
   purgeDeletedAccounts,
   queueDeletionReminders,
@@ -297,12 +300,17 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
         const more = await step.do(`prune-${batch}`, async () => {
           try {
             return await withDb(this.env, async (db) => {
-              // Notifications, then the moderation records past their twelve
-              // months (docs/product.md); either one with more left keeps the
-              // loop, and then the continuation intent, going.
-              const notifications = await pruneExpiredNotifications(db);
-              const moderation = await pruneModerationRecords(db);
-              const hasMore = notifications.hasMore || moderation.hasMore;
+              // Moderation records past their twelve months go before the erasures,
+              // which then find the evidence they held free (docs/product.md). Any
+              // one with more left keeps the loop, and then the continuation intent, going.
+              const steps = [
+                await pruneExpiredNotifications(db),
+                await pruneModerationRecords(db),
+                await eraseDeletedContent(db),
+                await deleteAbandonedGroups(db),
+                await deleteExpiredSessions(db),
+              ];
+              const hasMore = steps.some((step) => step.hasMore);
               if (batch === 99 && hasMore) {
                 const next = `prune-${prune[1]}-${Number(prune[2]) + 1}`;
                 await jobIntentInsert(db, { id: next, kind: "maintenance", entityId: next });

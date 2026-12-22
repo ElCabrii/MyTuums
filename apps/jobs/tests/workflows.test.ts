@@ -584,6 +584,35 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     ).toEqual([contested]);
   }, 30_000);
 
+  it("erases deleted content, empty groups and old logins in the weekly pruning", async () => {
+    const [author, gone, groupId] = [randomUUID(), randomUUID(), randomUUID()];
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, 'Synthetic', true)`,
+      [author, `${author}@example.test`],
+    );
+    await pool().query(
+      `insert into post (id, author_id, content, deleted_at)
+       values ($1, $2, 'deleted words', now() - interval '31 days')`,
+      [gone, author],
+    );
+    await pool().query(
+      `insert into conversation (id, kind, name, last_message_at)
+       values ($1, 'group', 'Empty', now() - interval '31 days')`,
+      [groupId],
+    );
+    await pool().query(
+      `insert into session (id, token, user_id, expires_at)
+       values ($1, $1, $2, now() - interval '13 months')`,
+      [randomUUID(), author],
+    );
+    const id = `prune-${Date.now()}-0`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    expect((await completed(instance)).output).toEqual({ jobId: id });
+    expect(await rows("select content from post where id = $1", [gone])).toEqual([{ content: "" }]);
+    expect(await rows("select id from conversation where id = $1", [groupId])).toEqual([]);
+    expect(await rows("select id from session where user_id = $1", [author])).toEqual([]);
+  }, 30_000);
+
   it("does not expose an HTTP handler", async () => {
     const worker = await runtime!.getWorker("jobs");
     await expect(worker.fetch("https://jobs.test/")).rejects.toThrow("does not export a fetch()");

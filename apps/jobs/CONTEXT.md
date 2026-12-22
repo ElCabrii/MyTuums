@@ -89,6 +89,10 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   resolved reports and moderation actions older than 12 months after their
   decision, 250 of each per step, never an open case or a ban in force
   (docs/product.md, "Moderation records").
+- It then runs the permanent erasures (docs/product.md, "Content people deleted"):
+  `eraseDeletedContent` and `deleteAbandonedGroups`, at most 1,000 rows of each
+  kind per step, and `deleteExpiredSessions`, 5,000 per step. To hold them back,
+  see [Pausing the weekly pruning](../../docs/operations.md#pausing-the-weekly-pruning).
 - The `deliver-browser-push` duty sends at most 25 leased browser-push deliveries
   per minute (`deliverPushNotifications`). It runs only when the optional
   `WEB_PUSH_PRIVATE_JWK` secret is set; without it the duty is skipped and the

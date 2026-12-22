@@ -185,6 +185,34 @@ which starts its 12-month clock. Its case opens with a notice that the target no
 longer exists, shows the reports, and can only be dismissed. Deleting an account does not change this
 clock, and the retention applies to every account, deleted or not.
 
+#### Content people deleted
+
+Deleting hides content at once and erases it for good later. The weekly pruning
+Workflow does the erasing, so each limit below is reached at most a week late,
+and nothing can bring erased content back.
+
+- **A post its author deleted**: 30 days later its text and edit history are
+  erased (its images and video went when it was deleted). The empty tombstone
+  stays, with its replies, quotes and likes. A post a moderator removed is not
+  concerned unless its author had deleted it too.
+- **A message its sender deleted**: 30 days later its text and files are erased.
+  "Message deleted" stays in the conversation.
+- **A group nobody is in**: deleted 30 days after its last member left or was
+  removed, with every message and file in it. Joining and inviting both need a
+  current member, so an empty group cannot come back, not even through a pending
+  invitation. When the last member's account is deleted, its 30 days of
+  [grace](#account-deletion) are the wait, and the group goes with the next run
+  if nobody else left it, was invited or wrote in the last 30 days.
+- **An expired login** (with its IP address and browser): deleted 12 months after
+  it expired. Logging out deletes a login at once.
+
+A moderation case never loses what it shows. While a report or an appeal is open,
+the post or message it is about is not erased, nor is a post that one quotes. A
+report keeps its own copy of the words, and the files its copy names (the
+reported message and up to ten before it) stay until the report itself is deleted
+([Moderation records](#moderation-records)). In an empty group, those messages
+and the reported one stay as long as the report does, and the group with them.
+
 ## Posts, replies, likes, follows
 
 - Posts are plain text, up to 500 characters, trimmed. A post or reply carries
@@ -244,7 +272,8 @@ clock, and the retention applies to every account, deleted or not.
   moderation action — no audit row, no email, nothing to appeal — and a post a
   moderator already removed cannot be deleted on top, so the author keeps the
   stated reason and the appeal link. Deleted posts are not search results, for
-  the same reason removed ones aren't.
+  the same reason removed ones aren't. Its text is erased
+  [after 30 days](#content-people-deleted).
 - An author can edit the text of their own post or reply. The same
   500-character trim rule as creation applies, and images are not editable —
   an edit rewrites the body and nothing else. An edited post carries a visible
@@ -436,7 +465,8 @@ snapshots the attachment beside the words, and the moderator's view of it is
 gated on that report — media of unreported messages is reachable by the
 conversation's participants only. The sender can delete their own message —
 a tombstone reads "message deleted", and the conversation's order and any
-report evidence survive; the tombstone hides the attachments with the words.
+report evidence survive; the tombstone hides the attachments with the words, and
+both are erased [after 30 days](#content-people-deleted).
 Each side can hide a conversation from their own list. Hidden is not
 sealed: the profile's Message action re-opens the shared history under a
 banner saying the conversation is hidden, and sending a message is what
@@ -468,7 +498,8 @@ visible across blocks after joining; direct-message blocks are unchanged.
 Leaving or removal closes thread/media access and removes the conversation
 from the inbox. A fresh invitation and acceptance restore the whole history,
 including messages sent during the absence. Hiding is only inbox curation,
-not leaving. Account deletion removes that account's messages under existing
+not leaving. A group its last member left is deleted
+[after 30 days](#content-people-deleted). Account deletion removes that account's messages under existing
 cleanup rules once the grace period ends (see
 [Account deletion](#account-deletion)), but does not delete the group's other
 members or history. While an account waits for its deletion it leaves the member
@@ -863,7 +894,8 @@ different thing), shadowban.
 rendered with the same safe linkification as a post, beside at most one media
 group (up to four images, or one voice note, or one video). A sender's
 deletion is a tombstone ("message deleted"), never a row delete, and it hides
-the attachments with the text. Reportable from the thread; reports carry the
+the attachments with the text, which are erased
+[after 30 days](#content-people-deleted). Reportable from the thread; reports carry the
 message plus its bounded context (attachments included) to moderation.
 _Avoid:_ DM (the whole feature), chat.
 
@@ -893,7 +925,8 @@ post (that is the author's own act — see below), purged post.
 it is a tombstone rather than a row delete, but fresh feeds and profiles omit
 it; its own URL and thread context render the stub. It is not a moderation
 action: nothing is audited, nobody is emailed, there is nothing to appeal, and
-it cannot be restored. A post of a purged account that others replied to is the
+it cannot be restored; its text is erased
+[after 30 days](#content-people-deleted). A post of a purged account that others replied to is the
 same tombstone with no author at all ("Deleted post"; see
 [Replies by other people](#replies-by-other-people)). _Avoid:_ removed post,
 withdrawn post.

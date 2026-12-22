@@ -518,6 +518,23 @@ contain sessions and verification capabilities. A database restore does not
 bring back R2 objects, Stream videos, Workflow history or Durable Object state;
 coordinate those systems before allowing writes to a restored database.
 
+### Pausing the weekly pruning
+
+The pruning Workflow starts on Mondays at 04:00 UTC and permanently erases old
+data (docs/product.md, "Content people deleted" and "Moderation records"). Its
+instance is `prune-<start time in milliseconds>-<n>`. Pausing stops it after the
+step in progress; the dispatcher leaves a paused instance alone until it is
+resumed. Use `terminate` instead to drop that week's run.
+
+```bash
+pnpm --filter @my-tuums/jobs exec wrangler workflows instances list mytuums-production-maintenance
+pnpm --filter @my-tuums/jobs exec wrangler workflows instances pause mytuums-production-maintenance <instance>
+pnpm --filter @my-tuums/jobs exec wrangler workflows instances resume mytuums-production-maintenance <instance>
+```
+
+To stop it before it starts, have [writes blocked](#write-maintenance-mode) on
+Monday at 04:00 UTC: the Cron then files no pruning that week.
+
 ### Write maintenance mode
 
 `MAINTENANCE_MODE` is `off` in every Wrangler configuration. Set it to

@@ -328,6 +328,14 @@ unconfigured, so there is one deletion path. It is rate limited per account
   Reports the account filed, its appeals and its messages go with it. A post
   other people replied to survives as an author-less, text-less tombstone
   (docs/product.md), which holds no personal data.
+- **Deleted content and old logins are erased, never on a guess.** The weekly
+  pruning job (`packages/api/src/content-retention.ts`; limits in docs/product.md,
+  "Content people deleted") decides on the database clock, inside the statement
+  that deletes. It holds a table lock on reports and appeals while it runs, and
+  `reportContent` takes the conflicting lock before copying evidence, so a report
+  filed at that moment is either respected or sees the content already gone. A
+  report about content that has been erased never overwrites the copy an earlier
+  report by the same person kept.
 
 ### Redirects
 
@@ -721,8 +729,9 @@ view-history store to leak.
   Message attachment reads require a conversation participant and a live
   message, or a moderator and an exact media path captured in a submitted
   report (including its bounded context). A report never unlocks the whole
-  conversation. Snapshots retain all images, voice and video metadata; message
-  tombstones preserve their media for reporting. Hard account deletion can
+  conversation. Snapshots retain all images, voice and video metadata; a
+  deleted message keeps its media for reporting for 30 days, and media a stored
+  report names stays until that report is deleted. Hard account deletion can
   retire the underlying bytes while report metadata remains. Voice uploads
   are limited to 10 MB and sniffed against a closed container allowlist; the
   five-minute duration is a bounded client declaration, not trusted proof of

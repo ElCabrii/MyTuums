@@ -11,6 +11,7 @@ import {
 } from "@my-tuums/db/testing";
 import { applyAppGrants } from "@my-tuums/db/grants";
 import { runPgMigrations } from "@my-tuums/db/migrate";
+import { eraseDeletedContent } from "./content-retention.js";
 import { readMediaReferences } from "./media-intents.js";
 import { listPosts } from "./posts.js";
 import { listGameFavorites } from "./games.js";
@@ -139,6 +140,10 @@ describe("the app login can do the API's work", () => {
 });
 
 describe("the app login cannot change the database", () => {
+  it("runs the erasures, which lock the report table", async () => {
+    expect(await eraseDeletedContent(appDb)).toEqual({ erased: 0, hasMore: false });
+  });
+
   it("cannot create, alter or drop a table", async () => {
     expect(await refusal("create table app_created (id int)")).toBe("42501");
     expect(await refusal('alter table "user" add column app_added int')).toBe("42501");
