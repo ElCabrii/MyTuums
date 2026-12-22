@@ -21,6 +21,10 @@ const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? "";
 export let shouldOfferOneTap = googleClientId !== "";
 
 export const realAuthClient = createAuthClient({
+  // Hourly, in seconds. Only this request renews the login's cookie, and
+  // otherwise it runs on load, on focus and when the network returns: a tab
+  // left in view for 7 days would be signed out.
+  sessionOptions: { refetchInterval: 3600 },
   /**
    * A static array of plugins that each satisfy `BetterAuthClientPlugin`
    * exactly, and it has to stay that way.

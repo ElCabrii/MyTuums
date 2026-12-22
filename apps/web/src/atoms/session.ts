@@ -1,5 +1,6 @@
 import { atom } from "jotai";
 import { atomEffect } from "jotai-effect";
+import { selectAtom } from "jotai/utils";
 import { roleAtLeast, USER_ROLES, type UserRole } from "@my-tuums/api/roles";
 import { sessionStore } from "@/lib/auth-client";
 import { handleOf } from "@/lib/user";
@@ -41,8 +42,16 @@ sessionAtom.onMount = (set) =>
  * change, even one that doesn't affect what they show.
  */
 
-/** The signed-in user, or null while signed out or still loading. */
-export const viewerAtom = atom((get) => get(sessionAtom).data?.user ?? null);
+/**
+ * The signed-in user, or null while signed out or still loading. Compared by
+ * value: the client builds new `Date`s on every refetch (hourly, and on focus),
+ * so the object is always new even when nothing changed.
+ */
+export const viewerAtom = selectAtom(
+  sessionAtom,
+  (session) => session.data?.user ?? null,
+  (a, b) => JSON.stringify(a) === JSON.stringify(b),
+);
 
 /** True once the session carries a user. */
 export const isSignedInAtom = atom((get) => get(viewerAtom) !== null);
