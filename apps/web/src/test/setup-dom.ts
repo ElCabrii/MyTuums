@@ -1,6 +1,6 @@
 import { afterEach } from "vitest";
 import { createInMemoryStorage } from "./memory-storage";
-import { resetBetweenFiles, restartAnimationFrames } from "./reset-between-files";
+import { resetBetweenFiles } from "./reset-between-files";
 
 /**
  * Setup for the `dom` Vitest project ("*.test.tsx" plus the "*.dom.test.ts"
@@ -30,7 +30,15 @@ for (const cookie of document.cookie.split("; ").filter(Boolean)) {
 }
 window.sessionStorage.clear();
 window.history.replaceState(null, "", "/");
-await restartAnimationFrames();
+
+/**
+ * jsdom drives its frames with one long-lived timer. A test's fake timers can
+ * swallow it, and then no later file in the worker gets a frame: menus, selects
+ * and focus moves fail. One timer per frame has nothing to lose.
+ */
+globalThis.requestAnimationFrame = (callback) =>
+  Number(setTimeout(() => callback(performance.now()), 16));
+globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
 
 // Imported after the reset, so each file gets its own copy.
 const { installTestAuthFixture } = await import("./auth-fixture");

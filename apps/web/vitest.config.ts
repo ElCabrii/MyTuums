@@ -59,10 +59,15 @@ const base = () => ({
  * One worker runs many files; `src/test/reset-between-files.ts` gives each one
  * a clean start. Inlined dependencies are re-evaluated per file along with the
  * app: the compiled messages, and the libraries that keep state at module level.
+ * Everything that imports React Query is listed too, or tests would load two copies.
  */
 const shared = {
   isolate: false,
-  server: { deps: { inline: [/\.paraglide-test/, /@tanstack\/(react-)?query/, /sonner/] } },
+  server: {
+    deps: {
+      inline: [/\.paraglide-test/, /@tanstack\/(react-)?query/, /jotai-tanstack-query/, /sonner/],
+    },
+  },
 };
 
 export default defineConfig({
