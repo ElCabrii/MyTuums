@@ -557,8 +557,7 @@ three events, not one collapsed one.
 - Moderation notifications appear in-app alongside the email the action
   already sends; the email flow is unchanged. They speak as MyTuums rather
   than naming the moderator who acted, and carry the action code and the
-  moderator's stated reason. Case resolutions notify nobody in-app — their
-  notices go to the reporters, and email stays that channel.
+  moderator's stated reason. Reporters are told the outcome by email only.
 - A repost notification points at the reposted post; a quote notification at
   the quote itself — the thing the recipient will click through to is what
   the quoter said, not their own post back. An unrepost removes nothing:
@@ -812,8 +811,9 @@ A role can only be granted or revoked by someone strictly above it.
   self-harm, illegal content, NSFW. User reasons: spam, harassment,
   impersonation, underage. Self-reports are refused. A post report snapshots
   the post's text as it stood when filed, so the reported wording survives
-  any later edit; a repeat report refreshes the snapshot along with the
-  case's clock.
+  any later edit; a repeat report refreshes the case's clock and, if the text
+  changed, keeps the first text reported beside the latest, shown as `[1]` and
+  `[2]` in the case. Versions in between are in the edit history only.
 - **Queue.** Moderators see unresolved reports grouped by target, merged with
   every independently open appeal, newest first. Resolving a case marks it
   actioned or dismissed.
@@ -828,7 +828,17 @@ A role can only be granted or revoked by someone strictly above it.
 - **Notification.** Every moderation action on a user's content or account
   emails the affected user with the reason the moderator wrote — including
   when an action is undone — and leaves an in-app notification saying the
-  same thing on their notifications page.
+  same thing on their notifications page. A removal, suspension or ban email also
+  says that a person decided, whether it followed a report (one open at that moment
+  about the post or, for a sanction, about the account, its posts or its messages)
+  or our own initiative, that it rests on section 5 of the Terms and possibly the
+  law, how long the appeal link works, where to write afterwards, and that courts
+  remain open. It never says who reported, how many did or what they chose.
+- **Telling the reporters.** Everyone whose open report a removal, suspension, ban
+  or dismissal closes gets one email with the outcome: action was taken, or none was
+  needed. The first never says which action or why; the second can carry the note the
+  moderator wrote for them. A suspension or ban closes reports
+  about the account only; those about its posts and messages stay open until decided.
 - **Nine recorded action codes:** `post_removed`, `post_restored`,
   `user_suspended`, `user_unsuspended`, `user_banned`, `user_unbanned`,
   `role_changed`, `case_resolved`, `appeal_resolved`.
@@ -839,7 +849,7 @@ Four actions are appealable — post removal, suspension, ban, and role change �
 because each has a defined inverse.
 
 An appeal is opened one of two ways: from the link in the notification email,
-which works **signed out** (a banned user cannot sign in), or from a signed-in
+which works **signed out** (a banned user cannot sign in) for 7 days, or from a signed-in
 author's removed-post stub. A signed-in appellant is shown the post being
 appealed — its original text, its images and the stated reason — above the
 form; signed out, the form stands alone, because a removal notice describes a
@@ -885,7 +895,7 @@ do, plus managing staff. _Avoid:_ owner, superuser.
 
 **Report** — a complaint about one post or one user, tagged with exactly one
 reason. Requires a session. One row per (reporter, target): a repeat report
-refreshes the timestamp and keeps the first reason, which reopens a resolved
+refreshes the timestamp and keeps the first reason and text, which reopens a resolved
 case rather than creating a second one. _Avoid:_ flag, ticket, complaint.
 
 **Block** — a user's private, silent severing of their relationship with
