@@ -97,7 +97,7 @@
       "idx": 13,
       "version": "7",
       "when": 1797940741988,
-      "tag": "0013_search_fold_inline",
+      "tag": "0013_search_fold_plpgsql",
       "breakpoints": true
     }
   ]

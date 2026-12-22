@@ -46,13 +46,20 @@ it("matches every folding key and its folded form in both directions", async () 
   }
 });
 
-// Inlining is silent: a wrong volatility or a SET clause only makes search slower.
-it("is inlined into the query, with the bound query folded once", async () => {
-  const plan = await database.execute<{ "QUERY PLAN": string }>(
-    sql`explain (verbose, costs off) select 1 from game where ${containsTextPg(sql`name`, "zelda")}`,
+// Both only show as slow searches. An inlinable SQL function looks free to the
+// planner, which then folds every post before the ranked feeds' cheap joins.
+it("keeps its planner cost, and folds the bound query once", async () => {
+  const definition = await database.execute(
+    sql`select l.lanname, p.provolatile, p.procost, p.proconfig
+      from pg_proc p join pg_language l on l.oid = p.prolang
+      where p.oid = 'public.mytuums_search_fold(text)'::regprocedure`,
   );
-  const text = plan.rows.map((row) => row["QUERY PLAN"]).join("\n");
-  expect(text).toContain("casefold");
-  expect(text).toContain("InitPlan");
-  expect(text).not.toContain("mytuums_search_fold");
+  expect(definition.rows).toEqual([
+    { lanname: "plpgsql", provolatile: "s", procost: 100, proconfig: null },
+  ]);
+
+  const plan = await database.execute<{ "QUERY PLAN": string }>(
+    sql`explain (costs off) select 1 from game where ${containsTextPg(sql`name`, "zelda")}`,
+  );
+  expect(plan.rows.map((row) => row["QUERY PLAN"]).join("\n")).toContain("InitPlan");
 });

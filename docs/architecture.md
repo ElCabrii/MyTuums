@@ -540,8 +540,9 @@ game-sync Workflow and bounded catalog cleanup against the matching Postgres/R2 
 
 `packages/api/src/search-text.ts` owns literal substring matching shared by
 users, posts and games. One SQL function, `mytuums_search_fold`
-(`packages/db/drizzle-pg/0013_search_fold_inline.sql`, from the `unaccent`
-extension plus `casefold`; `STABLE` and without a `SET` clause, so Postgres inlines it), folds both the column and the bound query, and the
+(`packages/db/drizzle-pg/0013_search_fold_plpgsql.sql`, from the `unaccent`
+extension plus `casefold`; `plpgsql`, so the planner
+keeps its cost and folds after the cheap joins), folds both the column and the bound query, and the
 only search predicate is `position(fold(query) in fold(column)) > 0` — never
 build a `LIKE` pattern from visitor text. Accents and case are folded
 (including ß to ss), while wildcard characters remain literal. Matching stays

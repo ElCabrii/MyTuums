@@ -188,7 +188,7 @@ all reach the same domain code D1 reaches (`NOT_FOUND`, `BAD_REQUEST`, or an
 idempotent success), and none is a 500 or a leaked SQLSTATE. `id-sweep.int.test.ts`
 checks the list for raw database errors. **Tested.**
 
-**Search.** One SQL function owns the fold. It is `STABLE` with qualified names and no `SET` clause, because Postgres inlines it only then (migration 0013):
+**Search.** One SQL function owns the fold. It is a `STABLE` `plpgsql` function with qualified names (migration 0013), not an inlinable SQL one, so the planner keeps its cost and folds after the cheap joins:
 
 ```sql
 select pg_catalog.translate(pg_catalog.casefold(public.unaccent('public.unaccent'::pg_catalog.regdictionary, value)), 'ς', 'σ')
