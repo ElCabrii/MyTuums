@@ -5,7 +5,7 @@ import { PostCard } from "@/components/post-card";
 import { PaginatedState } from "@/components/paginated-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { postFeedAtom } from "@/atoms/post-feed";
-import { mergedGameMentions } from "@/lib/game-mentions";
+import { gameMentionsByPost } from "@/lib/game-mentions";
 import { flattenFeedPages } from "@/lib/ranking";
 import { m } from "@/paraglide/messages.js";
 
@@ -37,7 +37,7 @@ export function PostFeed({
 }) {
   const feed = useAtomValue(feedAtom);
   const posts = flattenFeedPages(feed.data?.pages);
-  const gameMentions = mergedGameMentions(feed.data?.pages ?? []);
+  const gameMentions = gameMentionsByPost(feed.data?.pages);
 
   return (
     <PaginatedState
@@ -64,7 +64,7 @@ export function PostFeed({
           post={post}
           showParentContext={showParentContext}
           priorityImages={index === 0}
-          gameMentions={gameMentions}
+          gameMentions={gameMentions.get(post)}
         />
       ))}
     </PaginatedState>
