@@ -1,0 +1,24 @@
+# Temporary: what does a never-started dependent job report when its run is cancelled? Removed in the next commit.
+name: tmp-cancel-probe
+on:
+  push:
+    branches: [agent/ci-simplify]
+permissions: {}
+jobs:
+  skipped-root:
+    if: github.event_name == 'never'
+    runs-on: probe-no-such-runner
+    steps: [{ run: "true" }]
+  after-skipped:
+    needs: skipped-root
+    if: ${{ !cancelled() && needs.skipped-root.outputs.tested != 'true' }}
+    runs-on: probe-no-such-runner
+    steps: [{ run: "true" }]
+  waiting-root:
+    runs-on: probe-no-such-runner
+    steps: [{ run: "true" }]
+  after-waiting:
+    needs: waiting-root
+    if: ${{ !cancelled() && needs.waiting-root.outputs.tested != 'true' }}
+    runs-on: probe-no-such-runner
+    steps: [{ run: "true" }]
