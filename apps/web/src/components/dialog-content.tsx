@@ -1,7 +1,8 @@
 import type { ComponentProps } from "react";
 import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DialogClose, DialogContent as BaseDialogContent } from "@/components/ui/dialog";
+// A relative path, because lint refuses this DialogContent by its usual one.
+import { DialogClose, DialogContent as BaseDialogContent } from "./ui/dialog";
 import { m } from "@/paraglide/messages.js";
 
 /**

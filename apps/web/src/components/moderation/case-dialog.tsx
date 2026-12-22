@@ -116,8 +116,8 @@ const SUSPENSION_LABELS: Record<string, string> = Object.fromEntries(
  * while a case is open (`caseDialogAtom`); the dialog's form fields reset per
  * open via `resetCaseFormEffect`, so a reopened case never shows stale drafts.
  *
- * The header is sticky because the body scrolls past it on a long report
- * history, and "which case am I acting on" is the one thing a moderator must
+ * Only the body scrolls, under a fixed header: a report history can be long,
+ * and "which case am I acting on" is the one thing a moderator must
  * never lose while scrolling towards a destructive button.
  */
 export function CaseDialog({ target, onClose }: { target: CaseRef; onClose: () => void }) {
@@ -131,8 +131,8 @@ export function CaseDialog({ target, onClose }: { target: CaseRef; onClose: () =
         if (!next) onClose();
       }}
     >
-      <DialogContent className="max-h-[85dvh] gap-0 overflow-y-auto p-0 sm:max-w-xl">
-        <DialogHeader className="bg-popover border-border sticky top-0 z-10 border-b">
+      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-xl">
+        <DialogHeader className="border-border border-b px-6 pt-6 pr-14 pb-4">
           <DialogTitle className="flex items-center gap-2">
             <Gavel className="size-4" />
             {m.moderation_case_title()}
@@ -146,7 +146,7 @@ export function CaseDialog({ target, onClose }: { target: CaseRef; onClose: () =
           </DialogDescription>
         </DialogHeader>
 
-        <div className="px-6 py-5">
+        <div className="min-h-0 overflow-y-auto px-6 py-5">
           {caseQuery.isPending ? (
             <CaseSkeleton />
           ) : (
