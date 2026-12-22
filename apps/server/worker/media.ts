@@ -227,26 +227,24 @@ export function createWorkerMediaResolver(deps: MediaDependencies) {
     if (rangeHeader) {
       const stored = await deps.bucket.head(key);
       const contentType = stored?.httpMetadata?.contentType;
-      const range =
-        stored && isAudioType(contentType) ? parseRange(rangeHeader, stored.size) : null;
-      if (stored && isAudioType(contentType) && range) {
-        const part = range === "unsatisfiable" ? undefined : await deps.bucket.get(key, { range });
-        // As below: visibility may have changed during the reads.
-        if (part === null || !(await deps.authorize(baseKey, viewerId))) {
+      if (stored && isAudioType(contentType)) {
+        const range = parseRange(rangeHeader, stored.size);
+        // As below, both answers check again: visibility may have changed during the reads.
+        if (range === "unsatisfiable") {
+          if (!(await deps.authorize(baseKey, viewerId))) return null;
+          const headers = { "content-range": `bytes */${stored.size}` };
+          return new Response(null, { status: 416, headers });
+        }
+        if (range) {
+          const part = await deps.bucket.get(key, { range });
+          if (part && (await deps.authorize(baseKey, viewerId))) {
+            const last = range.offset + range.length - 1;
+            const contentRange = `bytes ${range.offset}-${last}/${stored.size}`;
+            return deliveredResponse(part.body, contentType, range.length, contentRange);
+          }
           await part?.body.cancel().catch(() => {});
           return null;
         }
-        if (!part || range === "unsatisfiable")
-          return new Response(null, {
-            status: 416,
-            headers: { "content-range": `bytes */${stored.size}` },
-          });
-        return deliveredResponse(
-          part.body,
-          contentType,
-          range.length,
-          `bytes ${range.offset}-${range.offset + range.length - 1}/${stored.size}`,
-        );
       }
     }
 
