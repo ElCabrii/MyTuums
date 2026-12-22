@@ -32,9 +32,9 @@ function isBlank<Value>(value: Value): boolean {
 
 /** A readable date between 1970 and 9999: Postgres refuses some that JavaScript accepts. */
 function isDateValue<Value>(value: Value): boolean {
-  const text = value instanceof Date ? null : stringFieldValue(value);
-  if (!(value instanceof Date) && text === null) return false;
-  const year = (value instanceof Date ? value : new Date(text ?? "")).getUTCFullYear();
+  // Anything else, and an unreadable date, has no year.
+  const date = value instanceof Date ? value : new Date(stringFieldValue(value) ?? "");
+  const year = date.getUTCFullYear();
   return year >= 1970 && year <= 9999;
 }
 

@@ -126,10 +126,8 @@ export function parseDateOfBirthParts<Value>(value: Value): DateOfBirthParts | n
     }
   }
 
-  const parsed =
-    value instanceof Date ? value : stringValue !== null ? new Date(stringValue) : null;
-  if (!parsed) return null;
-  // An unreadable date has no year, so it is refused here too.
+  // Anything else, and an unreadable date, has no year, so it is refused here too.
+  const parsed = value instanceof Date ? value : new Date(stringValue ?? "");
   if (!(parsed.getUTCFullYear() >= EARLIEST_BIRTH_YEAR)) return null;
   return {
     y: parsed.getUTCFullYear(),

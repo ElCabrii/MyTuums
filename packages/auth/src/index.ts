@@ -18,6 +18,7 @@ import { rejectBrokenText } from "./null-characters.js";
 import {
   DELETION_CANCELLED_COOKIE,
   isAllowedUsernameCharset,
+  isLocalePreference,
   normalizeUsername,
   USERNAME_CANONICAL_WRITE_MESSAGE,
   USERNAME_MAX_LENGTH,
@@ -273,10 +274,9 @@ export function configureAuth({
         if (rateLimitStorage && !(await rateLimitStorage.consume(key, budget)).allowed) return;
         // SAFETY: the row carries every field declared below; Better Auth's type names only its own.
         const { localePreference } = user as { localePreference?: string | null };
-        const locale =
-          localePreference === "fr" || localePreference === "en"
-            ? localePreference
-            : localeFromRequest(request?.headers);
+        const locale = isLocalePreference(localePreference)
+          ? localePreference
+          : localeFromRequest(request?.headers);
         await existingAccountEmail(webOrigin, locale)
           .then((content) => sendEmail({ to: user.email, ...content }))
           .catch(() => console.error({ event: "existing_account_email_failed" }));
