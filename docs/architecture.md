@@ -472,7 +472,8 @@ need the Access-protected deployed checks.
    `packages/api/src/moderation-actions.ts` call guarded database transactions owned by
    `moderation-post.ts` and `moderation-user.ts`. Each batch owns state checks,
    report stamps, session revocation where applicable, the audit and in-app
-   notice. Wrappers send the owed email only after the batch commits.
+   notice. Wrappers send the owed email only after the batch commits; the notices to
+   the reporters whose reports it closed wait for the jobs Worker.
 4. **Audit.** `moderation_action` is append-only. Conditional audit inserts
    record the actual state being changed, and their new IDs gate dependent
    writes. One transaction serializes the whole batch: a losing concurrent restore cannot

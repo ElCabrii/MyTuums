@@ -23,8 +23,8 @@ server through push. Browser and operating-system settings ultimately control de
   cascades to its subscriptions and queued deliveries. Expired sessions are also
   refused by the sender. A new login requires opting in again; the browser may
   remember its previous permission, but the app never silently enrols a new login.
-- Migration `0014_push_delivery_trigger.sql` records per-device delivery obligations
-  in the notification's insertion transaction. Existing notifications are not
+- A database trigger records per-device delivery obligations in the notification's
+  insertion transaction. Existing notifications are not
   backfilled. Rollbacks cannot leave orphan delivery obligations. Deleting a notice
   or subscription removes its pending deliveries.
 - `packages/api/src/push-delivery.ts` leases at most 25 due deliveries per minute's

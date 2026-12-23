@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull, or, sql, type SQL } from "drizzle-orm";
 import { EmailDeliveryError, type EmailLocale } from "@my-tuums/auth/email";
 import type { PgDatabase } from "@my-tuums/db";
 import { moderationEmail, user } from "@my-tuums/db/schema";
@@ -36,6 +36,44 @@ const due = and(
       and earlier.failed_at is null and earlier.expires_at > ${clock})`,
 );
 
+/** The outbox insert, one row per account `u` that `recipients` selects. */
+export function moderationEmailRows(notice: {
+  sourceId: string;
+  content: SQL;
+  fallbackLocale: EmailLocale;
+  recipients: SQL;
+}) {
+  return sql`
+    insert into moderation_email
+      (id, source_id, user_id, locale, content, attempts, next_attempt_at,
+       lease_id, lease_until, failed_at, created_at, expires_at)
+    select gen_random_uuid()::text, ${notice.sourceId}, u.id,
+      case when u.locale_preference in ('en', 'fr') then u.locale_preference
+        else ${notice.fallbackLocale} end,
+      ${notice.content}, 0, ${clock}, null, null, null,
+      ${clock}, ${clock} + interval '1 day'
+    from "user" u where ${notice.recipients}`;
+}
+
+/**
+ * Tells everyone whose open report a decision just closed that action was taken. It follows
+ * a `reports` CTE returning `reporter_id`. The note stays null: the reason is about somebody
+ * else. The decision's own subject already gets its notice, and the outbox holds one row per
+ * person and decision, so an author who reported their own post is left out.
+ */
+export function reporterEmailRows(notice: {
+  sourceId: string;
+  subjectId: string;
+  fallbackLocale: EmailLocale;
+}) {
+  return moderationEmailRows({
+    sourceId: notice.sourceId,
+    fallbackLocale: notice.fallbackLocale,
+    content: sql`jsonb_build_object('kind', 'case_resolved', 'outcome', 'actioned', 'note', null)`,
+    recipients: sql`u.id in (select reporter_id from reports) and u.id <> ${notice.subjectId}`,
+  });
+}
+
 /** Insert one durable notice per recipient inside the action's transaction. */
 export async function moderationEmailInsert(
   tx: Pick<PgTx, "execute">,
@@ -47,16 +85,14 @@ export async function moderationEmailInsert(
   },
 ) {
   if (notice.recipientIds.length === 0) return;
-  await tx.execute(sql`
-    insert into moderation_email
-      (id, source_id, user_id, locale, content, attempts, next_attempt_at,
-       lease_id, lease_until, failed_at, created_at, expires_at)
-    select gen_random_uuid()::text, ${notice.sourceId}, u.id,
-      case when u.locale_preference in ('en', 'fr') then u.locale_preference
-        else ${notice.fallbackLocale} end,
-      ${JSON.stringify(notice.content)}::jsonb, 0, ${clock}, null, null, null,
-      ${clock}, ${clock} + interval '1 day'
-    from "user" u where u.id = any(${sql.param(notice.recipientIds)})`);
+  await tx.execute(
+    moderationEmailRows({
+      sourceId: notice.sourceId,
+      content: sql`${JSON.stringify(notice.content)}::jsonb`,
+      fallbackLocale: notice.fallbackLocale,
+      recipients: sql`u.id = any(${sql.param(notice.recipientIds)})`,
+    }),
+  );
 }
 
 type DeliveryContext = {
@@ -67,7 +103,10 @@ type DeliveryContext = {
   requestId: string;
 };
 
-/** Claim due notices, send outside any transaction, and acknowledge once. */
+/**
+ * Claim due notices, send outside any transaction, and acknowledge once. With a `sourceId`
+ * someone is waiting on that decision's request, so its reporters are left to the Cron pass.
+ */
 export async function deliverModerationEmails(context: DeliveryContext, sourceId?: string) {
   const { db } = context;
   const result = { sent: 0, retry: 0, failed: 0 };
@@ -75,7 +114,17 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
     const candidates = await db
       .select({ id: moderationEmail.id })
       .from(moderationEmail)
-      .where(and(due, sourceId === undefined ? undefined : eq(moderationEmail.sourceId, sourceId)))
+      .where(
+        and(
+          due,
+          sourceId === undefined
+            ? undefined
+            : and(
+                eq(moderationEmail.sourceId, sourceId),
+                sql`${moderationEmail.content} ->> 'kind' <> 'case_resolved'`,
+              ),
+        ),
+      )
       // Reporters' notices take what the others leave of the pass. They still get their
       // turn: sanctions are normally sent at once and only retry here, with a growing
       // delay, and a deletion reminder is queued once per account.
@@ -94,15 +143,11 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
           leaseUntil: sql`${clock} + interval '2 minutes'`,
           attempts: sql`${moderationEmail.attempts} + 1`,
         })
-        .where(and(eq(moderationEmail.id, candidate.id), due))
-        .returning();
+        .from(user)
+        .where(and(eq(moderationEmail.id, candidate.id), eq(user.id, moderationEmail.userId), due))
+        .returning({ ...getTableColumns(moderationEmail), email: user.email });
       if (!notice) continue;
       const owned = and(eq(moderationEmail.id, notice.id), eq(moderationEmail.leaseId, leaseId));
-      const [recipient] = await db
-        .select({ email: user.email })
-        .from(user)
-        .where(eq(user.id, notice.userId));
-      if (!recipient) continue;
       let sent = false;
       let retry = false;
       try {
@@ -121,7 +166,7 @@ export async function deliverModerationEmails(context: DeliveryContext, sourceId
             return `${context.webOrigin}/appeal?token=${token}`;
           },
         });
-        await context.emailSender.send({ to: recipient.email, ...email });
+        await context.emailSender.send({ to: notice.email, ...email });
         sent = true;
       } catch (error) {
         retry =

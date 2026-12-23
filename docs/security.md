@@ -360,11 +360,13 @@ unconfigured, so there is one deletion path. It is rate limited per account
 - **Deleted content and old logins are erased, never on a guess.** The daily
   pruning job (`packages/api/src/content-retention.ts`; limits in docs/product.md,
   "Content people deleted") decides on the database clock, inside the statement
-  that deletes. It holds a table lock on reports and appeals while it runs, and
+  that deletes. While it erases posts, messages and groups it holds a table lock on
+  reports and appeals (deleting old logins takes none: no case relies on them), and
   `reportContent` takes the conflicting lock before copying evidence, so a report
   filed at that moment is either respected or sees the content already gone. A
   report about content that has been erased never overwrites the copy an earlier
-  report by the same person kept. `CONTENT_ERASURE=off` stops these erasures alone
+  report by the same person kept, and a post reported again after an edit keeps the
+  first text reported beside the latest. `CONTENT_ERASURE=off` stops these erasures alone
   (docs/operations.md, "Stopping the permanent erasures"); a mistyped value erases
   nothing and fails the run.
 
@@ -754,6 +756,11 @@ view-history store to leak.
 - Nobody moderates their own post, reviews their own appeal, or opens or
   resolves a case about themselves. Appeal review requires the reviewer to
   outrank the account concerned, for both outcomes, inside the review batch.
+- **Moderation emails keep both sides apart.** The sanctioned person learns whether
+  a report existed, never who filed it, how many there were or the reason chosen.
+  A reporter learns that action was taken, never which, nor the moderator's reason,
+  and no email names another reporter. Recipients are the reports the decision's own
+  statement closed; a deleted account has neither report nor queued notice left.
 - **Moderators never browse private conversations.** There is no surface —
   queue, case view, audit or CLI — that lists or searches `conversation` or
   `message` rows, and no per-message removal power. DM content reaches
