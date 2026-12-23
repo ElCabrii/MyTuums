@@ -529,6 +529,9 @@ async function buildGamesCatalog(
   };
   if (deps.storage) {
     const storage = deps.storage;
+    // The covers move together, but their upload rows are written in turn: the
+    // run has one database connection.
+    let registering: Promise<unknown> = Promise.resolve();
     // Bound buffered image memory and open CDN/R2 requests while overlapping
     // network latency. Each batch settles before publication or lease release.
     for (const batch of chunk(staged, 4)) {
@@ -555,7 +558,11 @@ async function buildGamesCatalog(
               IMAGE_EXTENSION[cover.contentType],
               runningId,
             );
-            await beginMediaUpload(deps.db, `catalog:${runningId}`, [mediaPathFor(key)]);
+            const registered = registering.then(() =>
+              beginMediaUpload(deps.db, `catalog:${runningId}`, [mediaPathFor(key)]),
+            );
+            registering = registered.catch(() => undefined);
+            await registered;
             await storage.put(key, cover.bytes, cover.contentType);
             row.coverMediaPath = mediaPathFor(key);
             row.coverImageId = desiredImageId;

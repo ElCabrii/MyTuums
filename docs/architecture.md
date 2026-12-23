@@ -580,9 +580,14 @@ for paging.
    hidden content lends no affinity and no topics, and bookmarks are never
    read. The hashtag scan mirrors the client's linkifier charset and
    boundaries, and the game filter's SQL prefilter is a superset re-checked
-   exactly in JS. A `row_number()` partition selects each original's latest
-   visible repost before limiting, so viral activity cannot consume the whole
-   candidate budget. ID sets bind as one array parameter (`textIn`, `= any($1)`).
+   exactly in JS. A repost that a later visible one replaces is dropped before
+   limiting (`rankOriginal`), so viral activity cannot consume the whole
+   candidate budget. The original is joined laterally, once per repost, so the
+   arm walks `post_repost_created_idx` newest first and stops at the limit
+   instead of reading and sorting every repost in the window; a search folds a
+   heavily reposted text once per repost, so a rare word costs more on the
+   first page (263 to 341 ms with 25,000 reposts, five posts holding 5,000).
+   ID sets bind as one array parameter (`textIn`, `= any($1)`).
    Scoring is pure JS over these candidates, never a duplicated
    SQL formula: one `scorePost` owns the weights.
 2. **Scoring (one pure function).** `scorePost` weights capped categories in
@@ -616,8 +621,8 @@ for paging.
    refused. After the frozen selection is exhausted, `rankContinuation`
    continues through the remaining eligible authored/repost events newest
    first, without an age or total-post limit. It excludes the snapshot's IDs
-   and events newer than its database creation time, and selects one latest
-   event per original before applying the `(event_at, post_id)` keyset.
+   and events newer than its database creation time, and shows each original
+   once, at its latest visible event, in `(event_at, post_id)` keyset order.
    The cursor retains the snapshot binding and adds this continuation key;
    existing offset-only cursors still work. The shared hydrator enforces the
    same live visibility, scope and exact game-token filters. Hidden or
@@ -625,10 +630,18 @@ for paging.
    another page exists. Only the initial recommendation pool is scored and
    persisted. The web observes the pagination control near the viewport and
    fetches another page only while the query is idle, retaining the manual
-   Load more button. Each continuation page recomputes every original's
-   latest event before the keyset applies, so its cost follows visible
-   history rather than page size (the repost and authored arms use their
-   indexes; the window over the merged events scans). A repost undone between
+   Load more button. The authored and repost arms each carry the cursor, the
+   order and the limit, and drop a row that a later visible repost replaces
+   (`not exists`), so each walks `post_created_idx` or `post_repost_created_idx`
+   newest first and can stop once the page is full. The repost arm shares the
+   lateral join above, so a low row estimate no longer makes it sort the whole
+   history. An arm still reads the remaining history when Postgres expects less
+   than a page from it, and in Following when a filter or a small follow list
+   cannot fill a page. A search or game filter in For you or Discover
+   first looks for up to 501 matching posts; 500 or fewer, and both arms keep to
+   those posts instead of folding every post's text twice. That look costs one
+   scan of the posts when matches are few, and is wasted when a filter has
+   slightly more than 500, mostly old, matches. A repost undone between
    two page fetches can move a post already served below the cursor, and the
    server cannot see the withdrawn repost; the web list therefore drops a
    post id already shown on an earlier page of a ranked feed, keeping the

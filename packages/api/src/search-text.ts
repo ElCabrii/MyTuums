@@ -26,3 +26,27 @@ export function containsText(column: SQLWrapper, query: string) {
   // The sub-select folds the query once instead of once per row.
   return sql`position((select public.mytuums_search_fold(${query})) in public.mytuums_search_fold(${column})) > 0`;
 }
+
+/**
+ * Whether `column` holds one game's tag, bounded as the tag parser
+ * (`rankHashtagKeysIn` in feed-rank.ts) bounds it: `#doom` is not in
+ * `#doometernal`, `#doom-way`, `#doomé` or `x#doom`. A key is `[a-z0-9]+`, so
+ * no accent folding applies. It never misses a tag the parser finds: Postgres
+ * counts circled and squared letters (`🅱`) as letters and the parser does not,
+ * so they are listed as boundaries.
+ *
+ * The regular expression decides; the folded search after it, which only runs
+ * on its matches and always agrees, is there for the planner. Alone,
+ * `regexp_like` counts as almost free and `~*` as almost never true, and either
+ * makes a popular tag read every post instead of stopping early.
+ *
+ * shortcut: Postgres has no `\p{M}`/`\p{N}`, so `#doom²`, or a tag touching a
+ * non-Latin combining mark, still counts, and so does a tag inside a URL.
+ */
+export function containsHashtag(column: SQLWrapper, key: string) {
+  const symbols = String.raw`[\u24b6-\u24e9\U0001f130-\U0001f189]`;
+  const word = String.raw`[:alnum:]_\u0300-\u036f`;
+  const pattern = `(^|[^#${word}]|${symbols})#${key}($|[^${word}-]|${symbols})`;
+  return sql`case when regexp_like(${column}, ${pattern}, 'i')
+    then position(${`#${key}`} in public.mytuums_search_fold(${column})) else 0 end > 0`;
+}

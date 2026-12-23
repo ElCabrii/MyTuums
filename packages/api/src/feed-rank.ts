@@ -1,12 +1,24 @@
 import { AppError } from "./errors.js";
 import { isAllowedUsernameCharset } from "@my-tuums/auth/rules";
-import { and, desc, eq, gt, gte, isNull, lte, ne, not, sql, type SQLWrapper } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  gte,
+  isNull,
+  lte,
+  ne,
+  not,
+  notExists,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from "drizzle-orm";
+import { alias, unionAll, type PgColumn } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
 import {
   feedRankSnapshot,
-  follow,
-  followRequest,
   game,
   post,
   postLike,
@@ -48,9 +60,10 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
 } from "./constants.js";
 import type { RankContinuationPosition } from "./cursor.js";
-import { containsText } from "./search-text.js";
+import { containsHashtag, containsText } from "./search-text.js";
 import { textIn } from "./sql.js";
 import { isForeignKeyViolation, withTransactionRetry } from "./transactions.js";
+import { userCardColumns, viewerHasRequested, viewerIsFollowing } from "./users.js";
 import {
   invisibleAuthor,
   invisibleAuthorOf,
@@ -69,7 +82,7 @@ import {
  * The snapshot's `items` is jsonb, so the driver returns the array directly.
  */
 
-type RankStore = Pick<PgDatabase, "select" | "execute">;
+type RankStore = Pick<PgDatabase, "select" | "execute" | "$with" | "with">;
 
 interface RankCandidate {
   postId: string;
@@ -78,6 +91,7 @@ interface RankCandidate {
   createdAt: Date;
   reposterId: string | null;
   eventAt: Date;
+  followed: boolean;
   likeCount: number;
   repostCount: number;
   replyCount: number;
@@ -93,6 +107,8 @@ const replyCountOf = (postId: SQLWrapper) =>
   sql<number>`(select count(*) from ${post} as reply where reply.parent_id = ${postId} and reply.deleted_at is null)`;
 
 const rankReposter = alias(user, "rank_reposter");
+const laterRepost = alias(postRepost, "later_repost");
+const laterReposter = alias(user, "later_reposter");
 
 interface RankSource {
   viewerId: string;
@@ -101,48 +117,94 @@ interface RankSource {
   gameHashtagKey: string | undefined;
 }
 
-/** Post-only predicates: the shape and the text/game filters. */
-function rankPostPredicates(args: RankSource) {
+/** What a post must be to rank: its shape, the text and game filters, and visible to the viewer. */
+function rankPostFilters(args: RankSource) {
   return and(
     isNull(post.parentId),
     isNull(post.deletedAt),
     isNull(post.removedAt),
     args.scope === "discover" ? ne(post.authorId, args.viewerId) : undefined,
     args.q ? containsText(post.content, args.q) : undefined,
-    args.gameHashtagKey ? containsText(post.content, `#${args.gameHashtagKey}`) : undefined,
+    args.gameHashtagKey ? containsHashtag(post.content, args.gameHashtagKey) : undefined,
+    not(invisibleAuthor(args.viewerId)),
+    not(privatePostHidden(args.viewerId)),
   );
-}
-
-/** Viewer-relative predicates: banned author, block either way, private. */
-function rankVisibilityFilters(args: RankSource) {
-  return and(not(invisibleAuthor(args.viewerId)), not(privatePostHidden(args.viewerId)));
-}
-
-function rankPostFilters(args: RankSource) {
-  return and(rankPostPredicates(args), rankVisibilityFilters(args));
 }
 
 function rankAuthoredScope(args: RankSource) {
   return args.scope === "following"
-    ? sql`(${post.authorId} = ${args.viewerId} or exists (
-        select 1 from ${follow}
-        where ${follow.followingId} = ${post.authorId} and ${follow.followerId} = ${args.viewerId}
-      ))`
+    ? sql`(${post.authorId} = ${args.viewerId} or ${viewerIsFollowing(args.viewerId, post.authorId)})`
     : undefined;
 }
 
 /** The repost arm's actor filters: scope plus the reposter's own visibility. */
-function rankReposterFilters(args: RankSource) {
+function rankReposterFilters(
+  args: RankSource,
+  repost: typeof postRepost | typeof laterRepost = postRepost,
+  reposter: typeof rankReposter | typeof laterReposter = rankReposter,
+) {
   return and(
     args.scope === "following"
-      ? sql`(${postRepost.userId} = ${args.viewerId} or exists (
-          select 1 from ${follow}
-          where ${follow.followingId} = ${postRepost.userId} and ${follow.followerId} = ${args.viewerId}
-        ))`
+      ? sql`(${repost.userId} = ${args.viewerId} or ${viewerIsFollowing(args.viewerId, repost.userId)})`
       : undefined,
-    not(invisibleAuthorOf(args.viewerId, rankReposter.id, rankReposter)),
-    not(privateUserHiddenOf(args.viewerId, rankReposter)),
+    not(invisibleAuthorOf(args.viewerId, reposter.id, reposter)),
+    not(privateUserHiddenOf(args.viewerId, reposter)),
   );
+}
+
+/** No visible repost of this post, up to `until`, is later than the row's own event. */
+function noLaterRepost(db: RankStore, args: RankSource, isLater: SQL, until?: Date) {
+  return notExists(
+    db
+      .select({ one: sql`1` })
+      .from(laterRepost)
+      .innerJoin(laterReposter, eq(laterReposter.id, laterRepost.userId))
+      .where(
+        and(
+          eq(laterRepost.postId, post.id),
+          until ? lte(laterRepost.createdAt, until) : undefined,
+          isLater,
+          rankReposterFilters(args, laterRepost, laterReposter),
+        ),
+      ),
+  );
+}
+
+/**
+ * The original behind one `post_repost` row, when it may be listed and no later
+ * repost replaces that row: a viral post gives one event, never its whole log.
+ *
+ * Joined laterally. `limit 1` keeps Postgres from merging it into the outer
+ * query, where it expects far too few rows, so it reads every post and repost and
+ * sorts them; looked up per repost, the arm walks `post_repost_created_idx`
+ * newest first and stops once the page is full.
+ */
+function rankOriginal(db: RankStore, args: RankSource, eligible: SQL | undefined, until?: Date) {
+  return db
+    .select({
+      // A name no table in the correlated count subqueries carries, so a raw
+      // `sql` reference to it resolves to this row, not to `post.id`.
+      postId: sql<string>`${post.id}`.as("rank_post_id"),
+      authorId: sql<string>`${post.authorId}`.as("rank_author_id"),
+      content: post.content,
+      createdAt: post.createdAt,
+    })
+    .from(post)
+    .innerJoin(user, eq(user.id, post.authorId))
+    .where(
+      and(
+        eq(post.id, postRepost.postId),
+        eligible,
+        noLaterRepost(
+          db,
+          args,
+          sql`(${laterRepost.createdAt}, ${laterRepost.userId}) > (${postRepost.createdAt}, ${postRepost.userId})`,
+          until,
+        ),
+      ),
+    )
+    .limit(1)
+    .as("rank_original");
 }
 
 async function collectRankCandidates(
@@ -167,13 +229,7 @@ async function collectRankCandidates(
 
 async function fetchAuthoredCandidates(
   db: RankStore,
-  args: {
-    viewerId: string;
-    scope: RankScope;
-    cutoff: Date;
-    q: string | undefined;
-    gameHashtagKey: string | undefined;
-  },
+  args: RankSource & { cutoff: Date },
 ): Promise<RankCandidate[]> {
   return collectRankCandidates(async (after) => {
     const rows = await db
@@ -183,6 +239,7 @@ async function fetchAuthoredCandidates(
         authorId: sql<string>`${post.authorId}`,
         content: post.content,
         createdAt: post.createdAt,
+        followed: viewerIsFollowing(args.viewerId, post.authorId),
         likeCount: likeCountOf(post.id),
         repostCount: repostCountOf(post.id),
         replyCount: replyCountOf(post.id),
@@ -205,79 +262,57 @@ async function fetchAuthoredCandidates(
   }, args.gameHashtagKey);
 }
 
-/**
- * The repost arm, exactly as `../feed-rank.ts`: every post and reposter filter
- * runs inside the derived table, the latest visible amplification per original
- * is chosen (`position = 1`), and only then does the page keyset and its LIMIT
- * apply. A viral post therefore contributes one row, never its whole event log.
- */
+/** The repost arm: each original once, at its latest visible repost. */
 async function fetchRepostCandidates(
   db: RankStore,
-  args: {
-    viewerId: string;
-    scope: RankScope;
-    cutoff: Date;
-    q: string | undefined;
-    gameHashtagKey: string | undefined;
-  },
+  args: RankSource & { cutoff: Date },
 ): Promise<RankCandidate[]> {
-  const latestReposts = db
-    .select({
-      position: sql<number>`row_number() over (partition by ${post.id}
-        order by ${postRepost.createdAt} desc, ${postRepost.userId} desc)`.as("position"),
-      // A name no table in the correlated count subqueries carries, so a raw
-      // `sql` reference to it resolves to this derived row, not to `post.id`.
-      postId: sql<string>`${post.id}`.as("rank_post_id"),
-      authorId: sql<string>`${post.authorId}`.as("rank_author_id"),
-      content: post.content,
-      createdAt: post.createdAt,
-      reposterId: sql<string>`${rankReposter.id}`.as("reposter_id"),
-      eventAt: sql<Date>`${postRepost.createdAt}`.mapWith(postRepost.createdAt).as("event_at"),
-    })
-    .from(postRepost)
-    .innerJoin(rankReposter, eq(rankReposter.id, postRepost.userId))
-    .innerJoin(post, eq(post.id, postRepost.postId))
-    .innerJoin(user, eq(user.id, post.authorId))
-    .where(
-      and(rankPostFilters(args), rankReposterFilters(args), gte(postRepost.createdAt, args.cutoff)),
-    )
-    .as("latest_rank_reposts");
+  const original = rankOriginal(db, args, rankPostFilters(args));
   return collectRankCandidates(
     async (after) =>
       db
         .select({
-          postId: latestReposts.postId,
-          authorId: latestReposts.authorId,
-          content: latestReposts.content,
-          createdAt: latestReposts.createdAt,
-          reposterId: latestReposts.reposterId,
-          eventAt: latestReposts.eventAt,
-          likeCount: likeCountOf(latestReposts.postId),
-          repostCount: repostCountOf(latestReposts.postId),
-          replyCount: replyCountOf(latestReposts.postId),
+          postId: original.postId,
+          authorId: original.authorId,
+          content: original.content,
+          createdAt: original.createdAt,
+          reposterId: postRepost.userId,
+          eventAt: postRepost.createdAt,
+          followed: viewerIsFollowing(args.viewerId, original.authorId),
+          likeCount: likeCountOf(original.postId),
+          repostCount: repostCountOf(original.postId),
+          replyCount: replyCountOf(original.postId),
         })
-        .from(latestReposts)
+        .from(postRepost)
+        .innerJoin(rankReposter, eq(rankReposter.id, postRepost.userId))
+        .innerJoinLateral(original, sql`true`)
         .where(
           and(
-            eq(latestReposts.position, 1),
+            rankReposterFilters(args),
+            gte(postRepost.createdAt, args.cutoff),
             after
-              ? sql`(${latestReposts.eventAt}, ${latestReposts.postId}) < (${sql.param(after.eventAt, postRepost.createdAt)}, ${after.postId})`
+              ? sql`(${postRepost.createdAt}, ${postRepost.postId}) < (${sql.param(after.eventAt, postRepost.createdAt)}, ${after.postId})`
               : undefined,
           ),
         )
-        .orderBy(desc(latestReposts.eventAt), desc(latestReposts.postId))
+        .orderBy(desc(postRepost.createdAt), desc(postRepost.postId))
         .limit(FEED_RANK_POOL_LIMIT),
     args.gameHashtagKey,
   );
 }
 
+/** Up to this many matches, a filtered continuation looks at them alone. */
+const RARE_MATCH_LIMIT = 500;
+
 /**
  * The chronological continuation past a frozen snapshot, one query.
  *
- * One latest event per post is chosen BEFORE the cursor and limit, so a post
- * cannot repeat on a later page.
- * shortcut: reads every eligible post and repost per page (159 ms at 30,000
- * posts and 60,000 reposts), replace it before the tables grow past that.
+ * A post's event is its latest visible repost, or its own creation. Each arm
+ * drops a row a later repost replaces, so a post cannot repeat on a later page,
+ * and each has its own cursor, order and limit, so it can read its index newest
+ * first and stop once the page is full. It still reads the rest of the history
+ * when a page cannot fill (few people followed, few matches) or when Postgres
+ * expects less than a page.
  */
 export async function rankContinuation(
   db: RankStore,
@@ -288,7 +323,7 @@ export async function rankContinuation(
     limit: number;
   },
 ): Promise<FeedRankSnapshotItem[]> {
-  const { snapshot } = args;
+  const { snapshot, after } = args;
   if (snapshot.gameSlug && !snapshot.gameHashtagKey) return [];
   const source: RankSource = {
     viewerId: args.viewerId,
@@ -305,10 +340,27 @@ export async function rankContinuation(
       ),
     ),
   );
-  // Each arm is reduced to one event per post BEFORE the union; an older
-  // repost can therefore never surface a post by a second event. The union's
-  // window then picks the later of the authored and reposted events, and the
-  // cursor applies after that choice.
+  const beforeCursor = (eventAt: PgColumn, postId: PgColumn) =>
+    after
+      ? sql`(${eventAt}, ${postId}) < (${sql.param(new Date(after.eventAt), eventAt)}, ${after.postId})`
+      : undefined;
+  // Arms looking for a rare word never fill a page, so each would fold every
+  // post's text. One bounded scan finds the few matches and both arms keep to
+  // them; past the limit the word is common enough for the arms to stop early.
+  // Following's follow filter already keeps its repost arm small.
+  const matched = db.$with("rank_matched").as(
+    db
+      .select({ id: post.id })
+      .from(post)
+      .innerJoin(user, eq(user.id, post.authorId))
+      .where(eligible)
+      .limit(RARE_MATCH_LIMIT + 1),
+  );
+  const filtered = source.scope !== "following" && Boolean(source.q ?? source.gameHashtagKey);
+  const commonOrMatched = (postId: PgColumn) =>
+    filtered
+      ? sql`((select count(*) from ${matched}) > ${RARE_MATCH_LIMIT} or ${postId} in (select id from ${matched}))`
+      : undefined;
   const authored = db
     .select({
       postId: sql<string>`${post.id}`.as("rank_post_id"),
@@ -317,58 +369,63 @@ export async function rankContinuation(
     })
     .from(post)
     .innerJoin(user, eq(user.id, post.authorId))
-    .where(and(eligible, rankAuthoredScope(source), lte(post.createdAt, snapshot.createdAt)));
-  const repostPage = db
+    .where(
+      and(
+        eligible,
+        commonOrMatched(post.id),
+        rankAuthoredScope(source),
+        lte(post.createdAt, snapshot.createdAt),
+        beforeCursor(post.createdAt, post.id),
+        noLaterRepost(
+          db,
+          source,
+          sql`${laterRepost.createdAt} >= ${post.createdAt}`,
+          snapshot.createdAt,
+        ),
+      ),
+    )
+    .orderBy(desc(post.createdAt), desc(post.id))
+    .limit(args.limit);
+  const original = rankOriginal(
+    db,
+    source,
+    and(
+      eligible,
+      // A post newer than its repost is the authored arm's, when it can show it.
+      not(
+        sql`(${and(
+          gt(post.createdAt, postRepost.createdAt),
+          lte(post.createdAt, snapshot.createdAt),
+          rankAuthoredScope(source),
+        )})`,
+      ),
+    ),
+    snapshot.createdAt,
+  );
+  const reposted = db
     .select({
-      postId: sql<string>`${post.id}`.as("rank_post_id"),
-      reposterId: sql<string>`${postRepost.userId}`.as("reposter_id"),
+      postId: sql<string>`${postRepost.postId}`.as("rank_post_id"),
+      reposterId: sql<string | null>`${postRepost.userId}`.as("reposter_id"),
       eventAt: sql<Date>`${postRepost.createdAt}`.mapWith(postRepost.createdAt).as("event_at"),
-      position: sql<number>`row_number() over (partition by ${post.id}
-        order by ${postRepost.createdAt} desc, ${postRepost.userId} desc)`.as("position"),
     })
     .from(postRepost)
     .innerJoin(rankReposter, eq(rankReposter.id, postRepost.userId))
-    .innerJoin(post, eq(post.id, postRepost.postId))
-    .innerJoin(user, eq(user.id, post.authorId))
-    .where(
-      and(eligible, rankReposterFilters(source), lte(postRepost.createdAt, snapshot.createdAt)),
-    )
-    .as("rank_continuation_reposts");
-  const reposted = db
-    .select({
-      postId: repostPage.postId,
-      reposterId: repostPage.reposterId,
-      eventAt: repostPage.eventAt,
-    })
-    .from(repostPage)
-    .where(eq(repostPage.position, 1));
-  const events = authored.unionAll(reposted).as("rank_continuation_events");
-  const latest = db
-    .select({
-      postId: events.postId,
-      reposterId: events.reposterId,
-      eventAt: events.eventAt,
-      position: sql<number>`row_number() over (partition by ${events.postId}
-        order by ${events.eventAt} desc, ${events.reposterId} desc nulls last)`.as("position"),
-    })
-    .from(events)
-    .as("rank_continuation_latest");
-  const rows = await db
-    .select({
-      postId: latest.postId,
-      reposterId: latest.reposterId,
-      eventAt: latest.eventAt,
-    })
-    .from(latest)
+    .innerJoinLateral(original, sql`true`)
     .where(
       and(
-        eq(latest.position, 1),
-        args.after
-          ? sql`(${latest.eventAt}, ${latest.postId}) < (${new Date(args.after.eventAt)}, ${args.after.postId})`
-          : undefined,
+        commonOrMatched(postRepost.postId),
+        rankReposterFilters(source),
+        lte(postRepost.createdAt, snapshot.createdAt),
+        beforeCursor(postRepost.createdAt, postRepost.postId),
       ),
     )
-    .orderBy(desc(latest.eventAt), desc(latest.postId))
+    .orderBy(desc(postRepost.createdAt), desc(postRepost.postId))
+    .limit(args.limit);
+  const events = unionAll(authored, reposted).as("rank_continuation_events");
+  const rows = await (filtered ? db.with(matched) : db)
+    .select({ postId: events.postId, reposterId: events.reposterId, eventAt: events.eventAt })
+    .from(events)
+    .orderBy(desc(events.eventAt), desc(events.postId))
     .limit(args.limit);
   return rows.map((row) => ({
     postId: row.postId,
@@ -390,7 +447,7 @@ interface ViewerHistory {
 /**
  * The viewer's bounded history. The thread walk is one recursive query
  * (bounded to `FEED_RANK_THREAD_WALK_MAX_DEPTH`) instead of one query per
- * level; the rest mirrors `../feed-rank.ts` statement for statement.
+ * level.
  */
 async function fetchViewerHistory(db: RankStore, viewerId: string): Promise<ViewerHistory> {
   // One round trip for every scalar history signal. The JSON aggregates keep
@@ -563,20 +620,6 @@ async function fetchViewerHistory(db: RankStore, viewerId: string): Promise<View
   };
 }
 
-async function fetchFollowedAuthors(
-  db: RankStore,
-  viewerId: string,
-  authorIds: readonly string[],
-): Promise<Set<string>> {
-  const distinct = [...new Set(authorIds)];
-  if (distinct.length === 0) return new Set();
-  const rows = await db
-    .select({ followingId: follow.followingId })
-    .from(follow)
-    .where(and(eq(follow.followerId, viewerId), textIn(follow.followingId, distinct)));
-  return new Set(rows.map((row) => row.followingId));
-}
-
 function hasAnyHistory(history: ViewerHistory): boolean {
   return (
     history.favoriteGameKeys.size > 0 ||
@@ -616,7 +659,8 @@ export async function buildRankSnapshot(
   },
 ): Promise<BuiltRankSnapshot> {
   let gameHashtagKey: string | null = null;
-  const history = fetchViewerHistory(db, args.viewerId);
+  // One connection serves the request, so every read here waits for the one before.
+  const viewerHistory = await fetchViewerHistory(db, args.viewerId);
   if (args.gameSlug) {
     const [matched] = await db
       .select({ hashtagKey: game.hashtagKey })
@@ -624,7 +668,6 @@ export async function buildRankSnapshot(
       .where(eq(game.slug, args.gameSlug))
       .limit(1);
     if (!matched) {
-      const viewerHistory = await history;
       return persistRankSnapshot(db, {
         viewerId: args.viewerId,
         scope: args.scope,
@@ -650,10 +693,8 @@ export async function buildRankSnapshot(
       q: args.q,
       gameHashtagKey: gameHashtagKey ?? undefined,
     };
-    const [authored, reposts] = await Promise.all([
-      fetchAuthoredCandidates(db, armArgs),
-      fetchRepostCandidates(db, armArgs),
-    ]);
+    const authored = await fetchAuthoredCandidates(db, armArgs);
+    const reposts = await fetchRepostCandidates(db, armArgs);
     const byPost = new Map<string, RankCandidate>();
     for (const candidate of [...authored, ...reposts]) {
       const current = byPost.get(candidate.postId);
@@ -676,13 +717,6 @@ export async function buildRankSnapshot(
     candidates = await collect(FEED_RANK_WINDOW_MAX_DAYS);
   }
 
-  const viewerHistory = await history;
-  const followedAuthors = await fetchFollowedAuthors(
-    db,
-    args.viewerId,
-    candidates.map((candidate) => candidate.authorId),
-  );
-
   const bucketedNow = rankBucketedNow(args.now);
   const scored = candidates.map((candidate) => {
     const postKeys = extractRankHashtagKeys([candidate.content]);
@@ -701,8 +735,7 @@ export async function buildRankSnapshot(
       replyTopicOverlap: replyOverlap,
       authorLikedPosts: viewerHistory.authorLikeCounts.get(candidate.authorId) ?? 0,
       likedTopicOverlap: likedOverlap,
-      followsAuthor:
-        candidate.authorId === args.viewerId || followedAuthors.has(candidate.authorId),
+      followsAuthor: candidate.authorId === args.viewerId || candidate.followed,
       authorRepostedPosts: viewerHistory.authorRepostCounts.get(candidate.authorId) ?? 0,
       repostedTopicOverlap: repostedOverlap,
       likeCount: candidate.likeCount,
@@ -873,38 +906,43 @@ export async function loadRankSnapshot(
   };
 }
 
-export async function suggestRankAuthorIds(
+export interface RankSuggestion {
+  id: string;
+  name: string;
+  username: string | null;
+  displayUsername: string | null;
+  image: string | null;
+  viewerIsFollowing: boolean;
+  hasRequested: boolean;
+}
+
+/** The first authors of the frozen order, without those already followed or asked. */
+export async function suggestRankAuthors(
   db: RankStore,
   viewerId: string,
   items: readonly FeedRankSnapshotItem[],
   filters: { q: string | undefined; gameHashtagKey: string | null },
-  limit: number = FEED_RANK_SUGGESTION_LIMIT,
-): Promise<string[]> {
+): Promise<RankSuggestion[]> {
   const scan = items.slice(0, FEED_RANK_SUGGESTION_SCAN_LIMIT);
-  const postIds = [...new Set(scan.map((item) => item.postId))];
-  if (postIds.length === 0) return [];
-  // The follow and pending-request checks ride the same statement, so the
-  // selection is one round trip before the suggestion cards are hydrated.
+  if (scan.length === 0) return [];
   const rows = await db
     .select({
       postId: post.id,
-      authorId: sql<string>`${post.authorId}`,
       content: post.content,
-      followed: sql<boolean>`exists (
-        select 1 from ${follow}
-        where ${follow.followerId} = ${viewerId} and ${follow.followingId} = ${post.authorId}
-      )`,
-      requested: sql<boolean>`exists (
-        select 1 from ${followRequest}
-        where ${followRequest.requesterId} = ${viewerId}
-          and ${followRequest.targetId} = ${post.authorId}
-      )`,
+      card: {
+        ...userCardColumns(),
+        viewerIsFollowing: viewerIsFollowing(viewerId),
+        hasRequested: viewerHasRequested(viewerId),
+      },
     })
     .from(post)
     .innerJoin(user, eq(user.id, post.authorId))
     .where(
       and(
-        textIn(post.id, postIds),
+        textIn(
+          post.id,
+          scan.map((item) => item.postId),
+        ),
         filters.q ? containsText(post.content, filters.q) : undefined,
         isNull(post.deletedAt),
         isNull(post.removedAt),
@@ -913,24 +951,25 @@ export async function suggestRankAuthorIds(
       ),
     );
   const rowByPost = new Map(rows.map((row) => [row.postId, row]));
-  const picked: { authorId: string; followed: boolean; requested: boolean }[] = [];
+  const picked: RankSuggestion[] = [];
   const seen = new Set<string>();
   for (const item of scan) {
-    if (picked.length >= limit) break;
+    if (picked.length >= FEED_RANK_SUGGESTION_LIMIT) break;
     const row = rowByPost.get(item.postId);
-    if (!row || seen.has(row.authorId)) continue;
-    seen.add(row.authorId);
+    if (!row || seen.has(row.card.id)) continue;
+    seen.add(row.card.id);
     if (
       filters.gameHashtagKey &&
       !extractRankHashtagKeys([row.content]).includes(filters.gameHashtagKey)
     ) {
       continue;
     }
-    picked.push({ authorId: row.authorId, followed: row.followed, requested: row.requested });
+    picked.push(row.card);
   }
-  return picked
-    .filter((entry) => entry.authorId !== viewerId && !entry.followed && !entry.requested)
-    .map((entry) => entry.authorId);
+  // A followed author still takes a place: the list never refills until Refresh.
+  return picked.filter(
+    (card) => card.id !== viewerId && !card.viewerIsFollowing && !card.hasRequested,
+  );
 }
 
 export type RankScope = "global" | "following" | "discover";
@@ -1156,11 +1195,4 @@ export function extractRankHashtagKeys(
     if (keys.size >= maxKeys) break;
   }
   return [...keys];
-}
-
-export interface ObservedRankEntry {
-  postId: string;
-  authorId: string;
-  features: RankFeatures;
-  score: number;
 }

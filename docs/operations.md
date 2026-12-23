@@ -520,7 +520,9 @@ founder grants enforce the three-holder cap atomically.
 Retain exports and recovery artifacts outside the repository because they can
 contain sessions and verification capabilities. A database restore does not
 bring back R2 objects, Stream videos, Workflow history or Durable Object state;
-coordinate those systems before allowing writes to a restored database.
+coordinate those systems before allowing writes to a restored database. Run
+`analyze` on the restored database first: without fresh statistics Postgres plans
+blind, and For you went from 32 ms to 1,244 ms on 12,000 posts.
 
 ### Stopping the permanent erasures
 

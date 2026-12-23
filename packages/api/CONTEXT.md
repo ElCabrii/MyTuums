@@ -238,10 +238,10 @@ error-code enum for it.
   update; use that value for the response and the notice.
 - **A moderator may extend a suspension, never shorten it directly.**
   Overturning an appeal does lift it, and nobody may review an appeal against
-  their own action. The guard sits in
-  `userModerationStatements`' target predicate (database clock, below staff
-  only), so a refusal writes nothing and concurrent requests cannot slip past a
-  pre-read. An expired expiry never blocks; the permanent-ban refusal is separate.
+  their own action. The guard sits in `moderateUserTx` (database clock, below
+  staff only) and runs after the target row is locked, so a refusal writes
+  nothing and concurrent requests cannot slip past it. An expired expiry never
+  blocks; the permanent-ban refusal is separate.
 - **`src/moderation-inputs.ts` is a leaf.** Avoid importing route handlers into it;
   a cycle fails at module evaluation.
 
@@ -254,7 +254,8 @@ error-code enum for it.
   author-deleted rows; `post.thread` keeps stubs. Hard account deletion keeps
   posts other people replied to as author-less tombstones and removes the rest
   of the reply-descendant set through the account cascade.
-- **`post.edit` rewrites text only.** It reuses `postContentInput`, records each
+- **`post.edit` rewrites text only.** It shares create's
+  `postContent` rules (`src/post-input.ts`), records each
   superseded text in `post_edit` in the same transaction (so concurrent editors lose no
   version), is idempotent for equal text, never moves `created_at`, and is refused
   for removed or deleted posts. Reports snapshot the text they were filed against.

@@ -1,5 +1,5 @@
 import { AppError } from "./errors.js";
-import { and, desc, eq, not, sql, type AnyColumn } from "drizzle-orm";
+import { and, desc, eq, not, sql, type AnyColumn, type SQLWrapper } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { follow, followRequest, user, userBadge } from "@my-tuums/db/schema";
 import { normalizeUsername, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@my-tuums/auth/rules";
@@ -71,10 +71,10 @@ const stampedBadges = sql<string[]>`coalesce((
   select array_agg(${userBadge.badge}) from ${userBadge} where ${userBadge.userId} = ${user.id}
 ), '{}'::text[])`;
 
-export function viewerIsFollowing(viewerId: string) {
+export function viewerIsFollowing(viewerId: string, userId: SQLWrapper = user.id) {
   return sql<boolean>`exists (
     select 1 from ${follow}
-    where ${follow.followingId} = ${user.id} and ${follow.followerId} = ${viewerId}
+    where ${follow.followingId} = ${userId} and ${follow.followerId} = ${viewerId}
   )`.mapWith(Boolean);
 }
 

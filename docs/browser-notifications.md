@@ -23,9 +23,9 @@ server through push. Browser and operating-system settings ultimately control de
   cascades to its subscriptions and queued deliveries. Expired sessions are also
   refused by the sender. A new login requires opting in again; the browser may
   remember its previous permission, but the app never silently enrols a new login.
-- A database trigger records per-device delivery obligations in the notification's
-  insertion transaction. Existing notifications are not
-  backfilled. Rollbacks cannot leave orphan delivery obligations. Deleting a notice
+- The `notification_enqueue_push` trigger (`packages/db/drizzle-pg/0001_triggers.sql`)
+  records per-device delivery obligations in the notification's insertion transaction.
+  Existing notifications are not backfilled. Rollbacks cannot leave orphan delivery obligations. Deleting a notice
   or subscription removes its pending deliveries.
 - `packages/api/src/push-delivery.ts` leases at most 25 due deliveries per minute's
   maintenance Workflow. Each network request has a five-second timeout. Transient
