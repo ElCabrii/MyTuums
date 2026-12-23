@@ -308,6 +308,10 @@ pnpm --filter @my-tuums/db db:check
 pnpm db:test:setup
 ```
 
+Drizzle silently skips a migration dated (`when` in `packages/db/drizzle-pg/meta/_journal.json`) before the
+last applied one. When two branches each add a migration, the second to merge
+regenerates its own; `packages/db/scripts/migration-journal.test.ts` fails otherwise.
+
 Migrations use Drizzle's committed ledger and run before deployment, never at
 Worker startup. Locally, point `DATABASE_URL` at the loopback development
 database; hosted environments use the migration login's direct address in
@@ -516,7 +520,38 @@ founder grants enforce the three-holder cap atomically.
 Retain exports and recovery artifacts outside the repository because they can
 contain sessions and verification capabilities. A database restore does not
 bring back R2 objects, Stream videos, Workflow history or Durable Object state;
-coordinate those systems before allowing writes to a restored database.
+coordinate those systems before allowing writes to a restored database. Run
+`analyze` on the restored database first: without fresh statistics Postgres plans
+blind, and For you went from 32 ms to 1,244 ms on 12,000 posts.
+
+### Stopping the permanent erasures
+
+Every day at 04:00 UTC the pruning Workflow permanently erases what people deleted,
+empty groups and old logins (docs/product.md, "Content people deleted"). The jobs
+Worker's `CONTENT_ERASURE` variable, `on` or `off`, controls that part alone: with
+`off`, old notifications and moderation records are still pruned. Any other value,
+or none, erases nothing and ends the whole run errored, every retry included.
+
+- **At once:** in the Cloudflare dashboard, open the `mytuums-production-jobs`
+  Worker, Settings, Variables and Secrets, set `CONTENT_ERASURE` to `off` and
+  deploy. **The next deploy from the repository puts the committed value back**, so
+  do the next step too.
+- **For good:** set it to `off` in `apps/jobs/wrangler.production.jsonc`, commit and
+  deploy as usual.
+
+A run reads the value when it starts, so do this before 04:00 UTC. A run already in
+progress may finish with the value it started with; a small backlog takes seconds.
+To stop a long one, switch `CONTENT_ERASURE` off first, then terminate the instance
+(`prune-<start time in milliseconds>-<n>`). If it is ever started again, it reads
+the new value. Pausing or terminating without the switch stops only that run, not
+the next day's.
+
+```bash
+pnpm --filter @my-tuums/jobs exec wrangler workflows instances list mytuums-production-maintenance
+pnpm --filter @my-tuums/jobs exec wrangler workflows instances terminate mytuums-production-maintenance <instance>
+```
+
+To resume, set it back to `on` the same way. The next run catches up.
 
 ### Write maintenance mode
 

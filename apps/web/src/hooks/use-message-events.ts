@@ -86,7 +86,11 @@ export function useMessageEvents(): void {
         // An HTTP error status closes the source for good: replace it.
         if (disposed || current.readyState !== EventSource.CLOSED) return;
         current.close();
-        const delay = Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** attempt);
+        // Between half and all of the delay, so clients refused together do
+        // not all come back together. When a stream merely drops, the browser
+        // follows the hub's own randomised `retry:` instead.
+        const delay =
+          Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** attempt) * (0.5 + Math.random() / 2);
         attempt += 1;
         retry = setTimeout(connect, delay);
       };

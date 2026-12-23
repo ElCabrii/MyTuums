@@ -456,6 +456,32 @@ describe("post.linkCard", () => {
       expect(staleIn(row)).toBeLessThanOrEqual(LINK_CARD_RETRY_MS);
     });
 
+    it("keeps a saved card and its image when storing the refreshed image fails", async () => {
+      const user = await createTestUser();
+      const target = url("/image-store-down");
+      const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+      const first = await resolveLinkCard(contextWithTransport(user, transport), target);
+      expect(first?.imageUrl).toMatch(/^\/media\/link-cards\//);
+      const saved = await rowFor(target);
+      await db
+        .update(linkCard)
+        .set({ fetchedAt: new Date(Date.now() - 8 * 24 * hour) })
+        .where(eq(linkCard.url, target));
+
+      const bucketDown = {
+        ...contextWithTransport(user, transport),
+        storage: { ...testStorage, put: () => Promise.reject(new Error("bucket down")) },
+      };
+      expect(await resolveLinkCard(bucketDown, target)).toEqual(first);
+
+      const row = await rowFor(target);
+      expect({ ...row, fetchedAt: null }).toEqual({ ...saved, fetchedAt: null });
+      expect(staleIn(row)).toBeLessThanOrEqual(LINK_CARD_RETRY_MS);
+      // The write may have landed before its error: the intent stays for cleanup.
+      const intents = await db.select().from(mediaIntent);
+      expect(intents.filter(({ scope }) => scope === `link:${target}`)).toHaveLength(1);
+    });
+
     it("still caches a refused address and a dead target for the whole window", async () => {
       const user = await createTestUser();
       let refusedFetches = 0;

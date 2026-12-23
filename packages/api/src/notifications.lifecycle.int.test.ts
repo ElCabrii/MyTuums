@@ -201,9 +201,9 @@ describe("retention", () => {
       createdAt: new Date(cursor.seenAt.getTime() + 1),
     });
 
-    expect(await pruneExpiredNotifications(db)).toEqual({ deletedCount: 250, hasMore: true });
-    expect(await pruneExpiredNotifications(db)).toEqual({ deletedCount: 1, hasMore: false });
-    expect(await pruneExpiredNotifications(db)).toEqual({ deletedCount: 0, hasMore: false });
+    expect(await pruneExpiredNotifications(db, 250)).toEqual({ deletedCount: 250, hasMore: true });
+    expect(await pruneExpiredNotifications(db, 250)).toEqual({ deletedCount: 1, hasMore: false });
+    expect(await pruneExpiredNotifications(db, 250)).toEqual({ deletedCount: 0, hasMore: false });
     const page = await listNotifications(db, { viewerId: recipient });
     expect(page.items.map(({ id, read }) => ({ id, read }))).toEqual([
       { id: fresh, read: false },

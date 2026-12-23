@@ -37,9 +37,9 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   independently (including `clean-native-codes`, which deletes expired native
   sign-in codes): a failing duty is logged by step name only, the remaining duties
   still run, and the instance then ends errored.
-- Cron commits a stable maintenance intent before dispatch. Monday at 04:00 UTC
-  also commits a pruning intent. Pruning uses 250-row batches, at most 100 steps
-  per instance, and records a continuation intent if more work remains.
+- Cron commits a stable maintenance intent before dispatch. 04:00 UTC
+  also commits the daily pruning intent, an hour after the media inventory. Pruning deletes at most 5,000 notifications (and
+  250 of each moderation record, below) per step, at most 100 steps per instance, and records a continuation intent if more work remains.
 - Dispatch acknowledges only confirmed instance creation. Monitoring visits at
   most fifty due instances, retires confirmed completion and restarts errored
   instances under the same ID with backoff; an errored minute-recovery intent
@@ -72,7 +72,8 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   in hosted configurations and false locally; tests use a synthetic AI binding.
 - Minute maintenance cleans expired moderation notices and delivers at most 25
   due notices through native Email Service. Database leases fence acknowledgement and
-  preserve recipient ordering. Workflow results contain counts only; private
+  preserve recipient ordering; reporters' `case_resolved` notices go last and hold nothing
+  back. Workflow results contain counts only; private
   notice text and signed links are never step parameters or results.
 - Account deletion (docs/product.md) adds two minute duties. `queue-deletion-reminders`
   commits the once-only reminder email for accounts within three days of their
@@ -84,10 +85,16 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   accounts behind it. Their cascades record the media and Stream cleanup
   that `clean-media` and `clean-stream` then perform, which is why the purge runs
   before them. Replays find nothing to do.
-- The weekly pruning instance also runs `pruneModerationRecords` in each batch:
+- The daily pruning instance also runs `pruneModerationRecords` in each batch:
   resolved reports and moderation actions older than 12 months after their
   decision, 250 of each per step, never an open case or a ban in force
   (docs/product.md, "Moderation records").
+- It then runs the permanent erasures (docs/product.md, "Content people deleted"):
+  `eraseDeletedContent` and `deleteAbandonedGroups`, at most 1,000 rows of each
+  kind per step, and `deleteExpiredSessions`, 5,000 per step. `CONTENT_ERASURE`
+  (`on` or `off`; anything else ends the run errored before it deletes anything) skips
+  these three and nothing else: see
+  [Stopping the permanent erasures](../../docs/operations.md#stopping-the-permanent-erasures).
 - The `deliver-browser-push` duty sends at most 25 leased browser-push deliveries
   per minute (`deliverPushNotifications`). It runs only when the optional
   `WEB_PUSH_PRIVATE_JWK` secret is set; without it the duty is skipped and the

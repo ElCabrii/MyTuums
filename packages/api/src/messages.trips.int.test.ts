@@ -14,6 +14,7 @@ import {
   markNotificationsRead,
   unreadNotificationCount,
 } from "./notifications.js";
+import { sendMessageWithMedia } from "./message-service.js";
 import { countingPg } from "./testing/counting.js";
 import { notificationInsert } from "./notification-writer.js";
 import { canViewMessageMedia } from "./message-media.js";
@@ -87,6 +88,13 @@ it("keeps every message and notification call within its round-trip ceiling", as
         body: "trip again",
       }),
     );
+    await measure("send text (service)", () =>
+      sendMessageWithMedia(
+        { db: counter.db, storage: null, videoJobs: null, messageNotifier: null },
+        aliceId,
+        { recipientId: bobId, body: "trip through the service", images: [] },
+      ),
+    );
     await measure("mark read", () =>
       markMessageRead(counter.db, {
         viewerId: bobId,
@@ -109,6 +117,8 @@ it("keeps every message and notification call within its round-trip ceiling", as
     expect(byName.get("inbox")).toBeLessThanOrEqual(2);
     expect(byName.get("thread")).toBeLessThanOrEqual(3);
     expect(byName.get("send")).toBeLessThanOrEqual(6);
+    // The same send plus the audience read: the transaction is the only check of a text.
+    expect(byName.get("send text (service)")).toBe(byName.get("send")! + 1);
     expect(byName.get("message media")).toBeLessThanOrEqual(1);
     expect(byName.get("mark read")).toBeLessThanOrEqual(4);
     expect(byName.get("notifications page")).toBeLessThanOrEqual(3);

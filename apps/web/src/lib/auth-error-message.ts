@@ -16,6 +16,9 @@ const validationMessages = {
     m.validation_username_characters(),
   "Change a handle through the username field, not the display username field.": () =>
     m.validation_username_canonical_write(),
+  // Better Auth's own sentence. The server's translations never reach it: they
+  // run after an endpoint, and a taken handle is refused before one.
+  "Username is already taken. Please try another.": () => m.validation_username_taken(),
   "Display Name is required.": () => m.validation_display_name_required(),
   "Your display name must be 50 characters or fewer.": () => m.validation_display_name_length(),
   "Please enter a valid email address.": () => m.validation_email_invalid(),
@@ -39,13 +42,8 @@ const validationMessages = {
   "Please choose a valid theme.": () => m.validation_preference_invalid(),
   "Please choose a valid language.": () => m.validation_preference_invalid(),
   "Profile images are set by uploading a file.": () => m.validation_image_managed(),
-  // The upload procedure's rejections (packages/api/src/users.ts). The client
-  // produces the same three strings from its own pre-checks in
-  // `atoms/profile-edit.ts`, so both sides land on one entry each.
-  "That image is too large.": () => m.validation_image_too_large(),
-  "That image format isn't supported. Use a PNG, JPEG, WebP or GIF.": () =>
-    m.validation_image_type(),
-  "That file doesn't look like an image.": () => m.validation_image_unreadable(),
+  // Better Auth's rate limiter, which answers without a code.
+  "Too many requests. Please try again later.": () => m.api_error_too_fast(),
   // The admin plugin's default `bannedUserMessage`, thrown verbatim by the
   // `session.create.before` hook on the password/username/passkey paths
   // (packages/auth/src/index.ts's `admin()` registration takes no override).

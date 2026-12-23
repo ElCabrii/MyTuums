@@ -113,6 +113,15 @@ export function previewMediaKind() {
 
 const moderatorRank = USER_ROLES.indexOf("moderator") + 1;
 
+/** Every stored report `r` with each `attachment` its copy of the messages names. */
+export const reportedFiles = sql`report r
+  cross join lateral jsonb_array_elements(
+    case when jsonb_typeof(r.snapshot_json -> 'messages') = 'array'
+      then r.snapshot_json -> 'messages' else '[]'::jsonb end) entry
+  cross join lateral jsonb_array_elements(
+    case when jsonb_typeof(entry -> 'attachments') = 'array'
+      then entry -> 'attachments' else '[]'::jsonb end) attachment`;
+
 /**
  * Authorizes a `/media/` request for a message attachment in one query.
  *
@@ -131,21 +140,8 @@ export async function canViewMessageMedia(
   const path = mediaPathFor(key);
   const result = await db.execute<{ allowed: boolean }>(sql`
     select (
-      -- CASE, not AND: Postgres may run an AND's report scan before its role check.
-      case when coalesce(array_position(${sql.param([...USER_ROLES])}::text[],
-          (select coalesce(viewer.role, 'user') from "user" viewer where viewer.id = ${viewerId})),
-          0) >= ${moderatorRank}
-      then exists (
-        select 1 from ${sql.identifier("report")} r
-        cross join lateral jsonb_array_elements(
-          case when jsonb_typeof(r.snapshot_json -> 'messages') = 'array'
-            then r.snapshot_json -> 'messages' else '[]'::jsonb end) entry
-        cross join lateral jsonb_array_elements(
-          case when jsonb_typeof(entry -> 'attachments') = 'array'
-            then entry -> 'attachments' else '[]'::jsonb end) attachment
-        where r.target_type = 'message' and attachment ->> 'url' = ${path}
-      ) else false end
-      or exists (
+      -- CASE, not OR/AND: Postgres may otherwise run the report scan before the cheaper checks.
+      case when exists (
         select 1 from message_attachment a
         inner join ${message} m on m.id = a.message_id
         where a.media_path = ${path}
@@ -156,7 +152,14 @@ export async function canViewMessageMedia(
               and p.user_id = ${viewerId}
               and p.membership = 'joined'
           )
-      )
+      ) then true
+      when coalesce(array_position(${sql.param([...USER_ROLES])}::text[],
+          (select coalesce(viewer.role, 'user') from "user" viewer where viewer.id = ${viewerId})),
+          0) >= ${moderatorRank}
+      then exists (
+        select 1 from ${reportedFiles}
+        where r.target_type = 'message' and attachment ->> 'url' = ${path}
+      ) else false end
     ) as allowed`);
   return result.rows[0]?.allowed === true;
 }

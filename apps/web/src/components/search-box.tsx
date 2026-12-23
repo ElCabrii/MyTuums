@@ -20,7 +20,7 @@ import {
   type SuggestionRow as SuggestionRowData,
 } from "@/lib/search-suggestions";
 import { handleOf } from "@/lib/user";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 import { m } from "@/paraglide/messages.js";
 
 /**

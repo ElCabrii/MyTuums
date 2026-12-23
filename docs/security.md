@@ -177,6 +177,15 @@ charge, then read — is the module's invariant, not the procedure's.
   that is the email-verification flow itself, not covered here. Better Auth's
   per-provider `requireEmailVerification` was not used: it refuses after the
   rows exist.
+- **A provider's tokens and picture are never stored.** Google, Discord and
+  Twitch hand over access, refresh and ID tokens at sign-in. Nothing reads them
+  afterwards, so `databaseHooks.account` writes null instead (`packages/auth/src/index.ts`),
+  on sign-up, return and linking. Better Auth's `get-access-token` and
+  `refresh-token` endpoints therefore have nothing to hand out. A feature that
+  calls a provider later must store its token encrypted
+  (`account.encryptOAuthTokens`). The picture is dropped because its link made
+  every viewer's browser contact the provider; people upload their own instead.
+  Migration `0015` cleared both for existing accounts.
 - **Better Auth's own rate limits** use a dedicated SQLite Durable Object
   namespace and cover the
   security-sensitive endpoints (sign-in, sign-up, handle lookups, the 2FA
@@ -197,17 +206,45 @@ charge, then read — is the module's invariant, not the procedure's.
   Auth lowercases sign-up emails before lookup and persistence, and the
   `user_email_unique` constraint has enforced uniqueness since migration
   `0000`. With email verification required, signing up again with that email
-  and a different free handle deliberately returns HTTP 200 with a synthetic
-  user and `token: null`. It creates no user or credential and does not replace
+  and a different free handle deliberately returns HTTP 200. It creates no user or credential and does not replace
   the existing account's fields or password. Do not turn this into an
   email-taken error: that would reveal private email membership. The auth
   integration suite checks the database after these responses, including
   case variants and both verification states. A response object alone does
-  not establish duplicate persistence. This is not a blanket guarantee
-  against email enumeration: the existing-email branch skips creation hooks,
-  so invalid consent or date-of-birth fields can produce a different outcome
-  for a fresh email. That pre-existing distinction is separate from the
-  reported duplicate-persistence finding.
+  not establish duplicate persistence. **The answer is the same for a
+  registered and an unknown address.** Better Auth runs the creation rules only
+  for a new address, so `hooks.before` runs them for every `/sign-up/email`,
+  before the address is looked up: missing consent, an age under 15, an image,
+  or a value the later steps cannot store or put in a link gets the same refusal
+  either way. Every field the endpoint accepts was tried with wrong types, broken
+  characters and extreme values. A completed sign-up always answers
+  `{ token: null, user: null }`, and not before one second (`SIGN_UP_MINIMUM_MS`),
+  because only a new address writes rows.
+- **The owner of the address is told by mail.** Signing up again with a
+  registered address mails its owner that they already have an account, with links
+  to sign in and to choose a new password. It goes out after the answer, at most
+  once an hour per account, and a failed send only logs
+  `existing_account_email_failed`.
+- **What sign-up still reveals, by choice.** Sign-up creates the account at once,
+  so three ways to learn whether an address is registered remain. Each is limited
+  to three tries a minute per client address, and the first two leave a new
+  account and a mail behind when the address was free. Closing the first two would
+  mean creating nothing until the link in the mail is opened.
+  - Sign up with the address, a handle and a password of your own, then see
+    whether that handle is now taken or that password answers "email not verified".
+  - Send several sign-ups for one address at the same moment. They all succeed for
+    a registered address; for a free one, one succeeds and the others fail on the
+    unique email.
+  - Time many answers while the server is under heavy load. Work that takes longer
+    than the one-second minimum shows, and a new address needs slightly more.
+- **No sign-up or password-reset answer waits for its email.** Sending takes
+  hundreds of milliseconds and only happens for some addresses, so waiting told
+  a caller which addresses have an account. The application Worker passes
+  `runInBackground` to `createAuth`; the mail finishes under `waitUntil`, with
+  the same retries, and a failed send is logged without content. The resend
+  button (`POST /api/auth/send-verification-email`) never waits and never reports
+  a failed send either, because only an unverified account gets that mail; the
+  log says `verification_email_failed` and the page says to check spam and try again.
 - **The page gate must recognise the `__Secure-` cookie prefix** used over
   HTTPS. A mismatch redirects every signed-in visitor on every page.
 - **The page gate fails open when the session store is unavailable.** The
@@ -254,7 +291,9 @@ Full flow and allow-list: [native-auth.md](native-auth.md).
   address), so an app login the person did not approve is noticed. The send is
   best-effort: a failure is logged without content and never fails the exchange.
 - **Native logins last 30 days, extended on use.** Browser sessions keep Better
-  Auth's 7 days. A longer life is acceptable because a login is one row the
+  Auth's 7 days, renewed only by an answer that can also renew the cookie: a Better Auth
+  endpoint that reads the session (`get-session`, `list-sessions`, `update-user` and
+  others), never the server's own lookup for pages, `/api/v1` or media. A longer life is acceptable because a login is one row the
   person can end from Logins, the cookie cache is off so ending it is
   immediate, and the email above announces each new one. The token itself must
   stay in the OS credential store.
@@ -312,12 +351,24 @@ unconfigured, so there is one deletion path. It is rate limited per account
   check like every duty. Tests use local `_test` databases only.
 - **What survives is what already survived, for a bounded time.** Audit and
   report evidence has no foreign key to the account and outlives it by design
-  (see Moderation authority), but not forever: the weekly pruning job deletes
+  (see Moderation authority), but not forever: the daily pruning job deletes
   resolved reports and moderation actions 12 months after their decision, and
   never an unresolved report, an open appeal or a ban or suspension in force.
   Reports the account filed, its appeals and its messages go with it. A post
   other people replied to survives as an author-less, text-less tombstone
   (docs/product.md), which holds no personal data.
+- **Deleted content and old logins are erased, never on a guess.** The daily
+  pruning job (`packages/api/src/content-retention.ts`; limits in docs/product.md,
+  "Content people deleted") decides on the database clock, inside the statement
+  that deletes. While it erases posts, messages and groups it holds a table lock on
+  reports and appeals (deleting old logins takes none: no case relies on them), and
+  `reportContent` takes the conflicting lock before copying evidence, so a report
+  filed at that moment is either respected or sees the content already gone. A
+  report about content that has been erased never overwrites the copy an earlier
+  report by the same person kept, and a post reported again after an edit keeps the
+  first text reported beside the latest. `CONTENT_ERASURE=off` stops these erasures alone
+  (docs/operations.md, "Stopping the permanent erasures"); a mistyped value erases
+  nothing and fails the run.
 
 ### Redirects
 
@@ -484,7 +535,9 @@ the cache key is a synthetic canonical URL derived from the object key alone
 (no cookies, session headers, query strings or viewer identity), profile
 originals (`.orig`) and link-card images (purgeable) are excluded, and every browser-facing response stays
 `private, no-store` — the stored cache copy is a separate internal response
-with a bounded TTL. No Cache Rule sits in front of `/media/*`, so no cache
+with a bounded TTL. An original served in place of a thumbnail that could not be
+made is not stored under the thumbnail's key, and a byte range of a voice note
+skips the cache in both directions. No Cache Rule sits in front of `/media/*`, so no cache
 path can bypass the Worker authorization boundary. Only aggregate
 hit/miss/error events are recorded; media keys and viewer ids never enter
 logs.
@@ -503,7 +556,7 @@ for native recovery and maintenance procedures.
   50-megapixel ceiling that stops a decompression bomb before any decode.
 - `isSafeObjectKey` is the path-traversal guard; `objectKeyFromMediaPath`
   returns `null` for anything that is not one of this app's own keys
-  (a provider avatar URL, for instance).
+  (an absolute URL, for instance).
 - The `/api/v1` Content-Length cap is derived from those limits and enforced
   **before** the handler buffers a multipart body — which happens before auth or rate
   limiting would otherwise see the request.
@@ -511,7 +564,16 @@ for native recovery and maintenance procedures.
   120-second deadline (large and small requests alike): a stalled upload answers
   `408 Request timeout`, cancels the reader and frees the one large-upload slot,
   so it cannot hold admission while sending nothing. The deadline covers
-  reading only, never the handler's own work.
+  reading only, never the handler's own work. An upload that finds the slot taken
+  waits up to 20 seconds, then answers `503 Server busy`. While it waits its body is
+  unread, its session is not looked up yet and it holds no database connection, so a
+  crowd of uploads cannot use up the connections other requests need. At most eight
+  wait per isolate (a forged cookie gets that far too); the next gets the 503 at once.
+  One client address (an IPv6 `/64` counts as one) holds at most three large uploads,
+  waiting and running together, and its fourth gets the same 503: a flood with
+  revoked cookies from one address can no longer refuse other people's uploads.
+  People behind one shared address share those three. The counts are per isolate,
+  so they do not stop a flood from many addresses.
 
 **Upload processing** (`apps/web/src/lib/media.ts`) — the client pipeline,
 not the boundary:
@@ -588,8 +650,10 @@ not the boundary:
 **Response headers** are set at the native HTTP choke point in
 `apps/server/src/worker-response-headers.ts` and
 `apps/server/src/worker-request-handler.ts`: a Content-Security-Policy with
-`img-src 'self' https: blob:` (the `blob:` source is only for the transient
-local image preview in the crop editor), `frame-ancestors 'none'`,
+`img-src 'self' blob:` plus the Stream origins that video covers redirect to (the
+`blob:` source is only for the transient local image preview in the crop editor).
+No other host may serve an image, so no stored link can make a viewer's browser
+contact one; `frame-ancestors 'none'`,
 `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`
 and HSTS. Inner handlers win, so a handler setting its own header keeps it.
@@ -692,6 +756,11 @@ view-history store to leak.
 - Nobody moderates their own post, reviews their own appeal, or opens or
   resolves a case about themselves. Appeal review requires the reviewer to
   outrank the account concerned, for both outcomes, inside the review batch.
+- **Moderation emails keep both sides apart.** The sanctioned person learns whether
+  a report existed, never who filed it, how many there were or the reason chosen.
+  A reporter learns that action was taken, never which, nor the moderator's reason,
+  and no email names another reporter. Recipients are the reports the decision's own
+  statement closed; a deleted account has neither report nor queued notice left.
 - **Moderators never browse private conversations.** There is no surface —
   queue, case view, audit or CLI — that lists or searches `conversation` or
   `message` rows, and no per-message removal power. DM content reaches
@@ -705,8 +774,9 @@ view-history store to leak.
   Message attachment reads require a conversation participant and a live
   message, or a moderator and an exact media path captured in a submitted
   report (including its bounded context). A report never unlocks the whole
-  conversation. Snapshots retain all images, voice and video metadata; message
-  tombstones preserve their media for reporting. Hard account deletion can
+  conversation. Snapshots retain all images, voice and video metadata; a
+  deleted message keeps its media for reporting for 30 days, and media a stored
+  report names stays until that report is deleted. Hard account deletion can
   retire the underlying bytes while report metadata remains. Voice uploads
   are limited to 10 MB and sniffed against a closed container allowlist; the
   five-minute duration is a bounded client declaration, not trusted proof of
@@ -716,7 +786,7 @@ view-history store to leak.
   `--remote --environment=preview|production` for the hosted database) is the one deliberate
   exception to "role changes go through the moderation API": it exists to appoint the first
   admin before anyone can moderate. It is bootstrap-only by construction —
-  `promoteUser` in `packages/db/src/promote.ts` atomically refuses to run once an
+  `promoteUserPg` in `packages/db/src/promote.ts` atomically refuses to run once an
   admin already exists, including concurrent invocations. The CLI validates the
   selected environment's account/database pair and defaults to local bindings, so
   it cannot become an unrestricted role setter that bypasses the rank guard and

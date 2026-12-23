@@ -64,7 +64,7 @@ const resetPasswordSearchSchema = z.object({
  */
 function ResetPasswordPage() {
   const { token, error: linkError } = Route.useSearch();
-  const handleSignOut = useSignOut();
+  const handleSignOut = useSignOut({ keepDraft: true });
 
   const [newPassword, setNewPassword] = useAtom(resetPasswordNewAtom);
   const [confirmPassword, setConfirmPassword] = useAtom(resetPasswordConfirmAtom);

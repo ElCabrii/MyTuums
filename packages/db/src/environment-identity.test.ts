@@ -170,6 +170,23 @@ void test("a missing or unreadable bucket marker refuses", async () => {
   );
 });
 
+void test("both markers are read at once, and the database's answer still comes first", async () => {
+  let bucketAsked!: () => void;
+  const asked = new Promise<void>((resolve) => (bucketAsked = resolve));
+  assert.deepEqual(
+    await checkEnvironmentIdentity({
+      environment: "preview",
+      // Settles only once the bucket has been asked too.
+      database: () => asked.then(() => "production" as const),
+      bucket: () => {
+        bucketAsked();
+        return Promise.reject(new Error("bucket unavailable"));
+      },
+    }),
+    { ok: false, source: "database" },
+  );
+});
+
 void test("one check runs per isolate even when called again", async () => {
   const counts = { checks: 0, database: 0, bucket: 0 };
   const check = createEnvironmentCheck(() => {

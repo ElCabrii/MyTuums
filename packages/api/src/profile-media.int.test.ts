@@ -3,6 +3,7 @@ import { closeDb, db } from "./testing/runtime.js";
 import { mediaIntent, user } from "@my-tuums/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { cleanupMediaIntents } from "./media-intents.js";
 import { replaceProfileMedia, removeProfileMedia } from "./profile-media.js";
 import {
   createTestUser,
@@ -130,10 +131,16 @@ describe("replaceProfileMedia", () => {
     expect(testStorageObjects.has(result.originalUrl.replace("/media/", ""))).toBe(true);
   });
 
-  it("leaves the profile untouched when the first object write fails", async () => {
+  it("cleans up a write that lands after the other one failed, and leaves the profile untouched", async () => {
     const alice = await createTestUser();
     const old = await seedStoredPair(alice, "avatar");
-    const put = vi.spyOn(testStorage, "put").mockRejectedValueOnce(new Error("bucket down"));
+    const realPut = testStorage.put.bind(testStorage);
+    let land = () => Promise.resolve();
+    const put = vi.spyOn(testStorage, "put").mockImplementation((key, bytes, type) => {
+      if (!key.includes(".orig.")) return Promise.reject(new Error("bucket down"));
+      land = () => realPut(key, bytes, type);
+      return new Promise(() => {});
+    });
 
     await expect(
       replaceProfileMedia(alice.context.db, testStorage, alice.id, {
@@ -146,10 +153,18 @@ describe("replaceProfileMedia", () => {
     expect(stored.image).toBe(old.display);
     expect(stored.imageOriginal).toBe(old.original);
     expect(testStorageObjects.has(old.display.replace("/media/", ""))).toBe(true);
-    // No fresh object was ever written.
-    expect(
-      [...testStorageObjects.keys()].filter((key) => key.startsWith(`avatars/${alice.id}/`)).length,
-    ).toBe(2);
+    const storedCount = () =>
+      [...testStorageObjects.keys()].filter((key) => key.startsWith(`avatars/${alice.id}/`)).length;
+    await land();
+    expect(storedCount()).toBe(3);
+    // The intent recorded both paths before either write, so cleanup reaches the late one.
+    const scope = `profile:${alice.id}`;
+    await db
+      .update(mediaIntent)
+      .set({ readyAt: new Date(0) })
+      .where(eq(mediaIntent.scope, scope));
+    expect(await cleanupMediaIntents(db, testStorage, scope)).toEqual({ completed: 1, failed: 0 });
+    expect(storedCount()).toBe(2);
   });
 
   it("retains the partial upload for recovery when the original write fails — the row never moved", async () => {

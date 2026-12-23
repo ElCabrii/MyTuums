@@ -30,8 +30,12 @@ const KEEP_ALIVE_MS = 25_000;
  */
 const MAX_STREAM_MS = 10 * 60_000;
 
-/** The reconnect hint sent before anything else. */
-const RETRY_FRAME = `retry: 5000\n\n`;
+/**
+ * The reconnect hint sent before anything else: 5 seconds on average, different
+ * for each stream. A browser follows it by itself when a stream drops, so one
+ * shared delay would bring every client back together after a deployment.
+ */
+const retryFrame = () => `retry: ${2_500 + Math.floor(Math.random() * 5_001)}\n\n`;
 
 interface Connection {
   write(chunk: string): void;
@@ -90,7 +94,7 @@ export class MessageHub extends DurableObject {
         this.#connections.push(connection);
         this.#startKeepAlive();
 
-        connection.write(RETRY_FRAME);
+        connection.write(retryFrame());
         // The client disconnecting aborts the request and cancels the
         // response body; both paths must unregister the connection.
         request.signal.addEventListener("abort", close);

@@ -43,6 +43,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { ProfileLink } from "@/components/profile-link";
 import type { TeamMember } from "@/lib/api-types";
 import { handleOf } from "@/lib/user";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 /** Every role a grant can hand out, rank-ordered. */
@@ -371,7 +372,9 @@ function SetRoleDialog() {
               </SelectContent>
             </Select>
             {setRole.isError && (
-              <FieldError>{setRole.error?.message ?? m.moderation_set_role_error()}</FieldError>
+              <FieldError>
+                {localizeApiError(setRole.error, m.moderation_set_role_error())}
+              </FieldError>
             )}
           </Field>
           <Button

@@ -13,6 +13,8 @@ import { queryFixtures } from "@/test/query-fixtures";
 import { renderWithProviders } from "@/test/render";
 import { CaseDialog } from "@/components/moderation/case-dialog";
 import { DEFAULT_SUSPENSION_SECONDS, type CaseRef } from "@/atoms/moderation";
+import { RestApiError } from "@/api/rest-client";
+import { moderationCaseQueryOptions } from "@/lib/query-definitions";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { getLocale } from "@/paraglide/runtime.js";
 import { m } from "@/paraglide/messages.js";
@@ -40,6 +42,28 @@ async function renderCase(target: CaseRef, detail: ReturnType<typeof makeModerat
 function makeOpenReport() {
   return makeModerationReport();
 }
+
+it.each([
+  [500, true],
+  [403, false],
+])("after a refresh answered %i, the open case stays: %s", async (status, kept) => {
+  const target: CaseRef = { targetType: "post", targetId: "post-1" };
+  const { queryClient } = await renderCase(
+    target,
+    makeModerationCaseDetail({ id: "post-1", content: "The reported text" }),
+  );
+  await queryFixtures(queryClient).query.error(
+    moderationCaseQueryOptions(target).queryKey,
+    new RestApiError(status, {
+      code: status === 403 ? "FORBIDDEN" : "INTERNAL_SERVER_ERROR",
+      message: "Refresh failed.",
+    }),
+  );
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(m.moderation_case_error());
+  if (kept) expect(screen.getByText("The reported text")).toBeInTheDocument();
+  else expect(screen.queryByText("The reported text")).not.toBeInTheDocument();
+});
 
 describe("CaseDialog — mention rendering", () => {
   it("links mentions in the raw post content shown to moderators", async () => {

@@ -2,13 +2,16 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Link } from "@tanstack/react-router";
 import { Calendar, Gamepad2, Star } from "lucide-react";
 import { GameCover } from "@/components/game-cover";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { gamePageAtomFamily, toggleFavoriteAtomFamily } from "@/atoms/games";
 import { viewerAtom } from "@/atoms/session";
 import { useDocumentHead } from "@/hooks/use-document-head";
 import type { GamePageData } from "@/lib/api-types";
+import { lostToError } from "@/lib/load-error";
 import { sanitizeDestination } from "@/lib/redirect";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -28,7 +31,7 @@ export function GamePage({ slug }: { slug: string }) {
     return <GameDetailSkeleton />;
   }
 
-  if (game.isError || !game.data) {
+  if (!game.data || (game.isError && lostToError(game))) {
     // NOT_FOUND and a failed load render the same quiet state: the catalog
     // never delists (Q29), so a missing slug is a typo, and an error message
     // with a retry needs a mutation-free page to have something to retry
@@ -43,7 +46,18 @@ export function GamePage({ slug }: { slug: string }) {
     );
   }
 
-  return <GameDetail game={game.data} slug={slug} />;
+  return (
+    <>
+      {game.isError && (
+        <LoadErrorAlert
+          className="mx-4 mt-8 max-w-[46rem] md:mx-auto"
+          message={localizeApiError(game.error, m.common_something_went_wrong())}
+          query={game}
+        />
+      )}
+      <GameDetail game={game.data} slug={slug} />
+    </>
+  );
 }
 
 /**

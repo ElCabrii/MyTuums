@@ -31,11 +31,7 @@ export const realAuthClient = createAuthClient({
    * `passkey.listUserPasskeys`, even `session.user.username` all disappear at
    * once, with errors pointing at the call sites rather than at the array.
    *
-   * That is exactly why Google One Tap is NOT here. Its client plugin's
-   * `getActions` signature does not satisfy `BetterAuthClientPlugin` in
-   * 1.6.25 (its `$fetch` parameter is narrower than the interface's), and
-   * casting it in place took the other four plugins' types down with it. It
-   * lives behind its own client in ./one-tap.ts instead.
+   * Google One Tap lives behind its own client in ./one-tap.ts, which says why.
    */
   plugins: [
     usernameClient(),
@@ -60,16 +56,12 @@ export const realAuthClient = createAuthClient({
   ],
 });
 
-/** The client's React hook and action functions, re-exported as live bindings so the test seam below can swap them. */
+/** The client, exported as a live binding so the test seam below can swap it. */
 export let authClient = realAuthClient;
-export let useSession = realAuthClient.useSession;
-export let signIn = realAuthClient.signIn;
-export let signUp = realAuthClient.signUp;
-export let signOut = realAuthClient.signOut;
 
 /**
  * BetterAuth's session lives in a nanostore (`$store.atoms.session`), not
- * React state — `useSession` above is just `useStore(sessionStore)`. `atoms`
+ * React state — its `useSession` is just `useStore(sessionStore)`. `atoms`
  * is typed `Record<string, WritableAtom<any>>` because it also holds every
  * plugin's atoms, so the specific value type is lost at that boundary. This
  * cast happens exactly once, here, so `src/atoms/session.ts` (and everything
@@ -79,7 +71,7 @@ export let signOut = realAuthClient.signOut;
  * silently drifting.
  *
  * The intersection is the one hand-written piece, and it exists because
- * better-auth 1.6.25's client types never surface `user.additionalFields`:
+ * better-auth's client types (still in 1.7.30) never surface `user.additionalFields`:
  * `InferUserFromClient` reads plugin schemas only, so every field the server
  * declares in `packages/auth/src/index.ts` arrives here untyped. They are typed
  * once, at this boundary, rather than cast at each of the dozen call sites that
@@ -96,7 +88,7 @@ export let signOut = realAuthClient.signOut;
  * `Theme`/`Locale` unions: the values come off the wire, and the atoms that
  * consume them already sanitise on read for precisely that reason.
  */
-type SessionWithDeclaredFields = ReturnType<typeof useSession> & {
+type SessionWithDeclaredFields = ReturnType<typeof realAuthClient.useSession> & {
   data: {
     user: {
       dateOfBirth: Date | string | null;
@@ -104,9 +96,8 @@ type SessionWithDeclaredFields = ReturnType<typeof useSession> & {
       bannerImage: string | null;
       // The untouched original beside each uploaded image, returned by the
       // session (`input: false` server-side — only the upload procedure may
-      // write it). The profile page's re-crop offer seeds the editor from it;
-      // a provider-set picture has none, which is how the offer knows to stay
-      // quiet (issue #246).
+      // write it). The profile page's re-crop offer seeds the editor from it
+      // and stays quiet without one (issue #246).
       imageOriginal: string | null;
       themePreference: string | null;
       localePreference: string | null;
@@ -129,8 +120,6 @@ type SessionWithDeclaredFields = ReturnType<typeof useSession> & {
   } | null;
 };
 
-// SAFETY: the additionalFields above exist on the server's user schema but
-// reach this client only as JSON, so the session atom is declared with them.
 /** The session-store contract `atoms/session.ts` reads: get + nanostore-style subscribe. */
 export interface SessionStore {
   get(): SessionWithDeclaredFields;
@@ -230,15 +219,9 @@ export interface AuthClientSurface {
   getLastUsedLoginMethod?: () => string | null;
 }
 
-export type UseSessionHook = typeof realAuthClient.useSession;
-
 export interface TestAuthClientOverrides {
   authClient?: AuthClientSurface;
   sessionStore?: unknown;
-  useSession?: UseSessionHook;
-  signIn?: typeof realAuthClient.signIn;
-  signUp?: typeof realAuthClient.signUp;
-  signOut?: typeof realAuthClient.signOut;
   shouldOfferOneTap?: boolean;
   socialProviders?: readonly SocialProvider[];
 }
@@ -259,10 +242,6 @@ export function installTestAuthClient(overrides: TestAuthClientOverrides): void 
     // to feed the shape the atoms read.
     sessionStore = overrides.sessionStore as SessionStore;
   }
-  if (overrides.useSession) useSession = overrides.useSession;
-  if (overrides.signIn) signIn = overrides.signIn;
-  if (overrides.signUp) signUp = overrides.signUp;
-  if (overrides.signOut) signOut = overrides.signOut;
   if (overrides.shouldOfferOneTap !== undefined) shouldOfferOneTap = overrides.shouldOfferOneTap;
   if (overrides.socialProviders) socialProviders = overrides.socialProviders;
 }

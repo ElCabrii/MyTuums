@@ -1,15 +1,15 @@
 import { useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { DialogContent } from "@/components/dialog-content";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { m } from "@/paraglide/messages.js";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 interface ImageViewerProps {
   /**

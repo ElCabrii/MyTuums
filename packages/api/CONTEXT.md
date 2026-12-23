@@ -153,11 +153,19 @@ error-code enum for it.
   inner join unless it is a thread reader. `selectReplyBranch` takes a nullable
   focused author.
 - **Moderation records are pruned, not kept.** `src/moderation-retention.ts`
-  (`pruneModerationRecords`, run by the weekly pruning Workflow) deletes
+  (`pruneModerationRecords`, run by the daily pruning Workflow) deletes
   resolved reports and moderation actions 12 months after their decision, and
   never an open appeal's action, an unresolved report, or a ban or suspension in
   force (`moderationActionState.current`). `moderation-retention.int.test.ts`
   pins what it spares.
+- **Deleted content is erased, and a case comes first.** `src/content-retention.ts`
+  (same Workflow, after the moderation pruning) erases author-deleted posts and
+  messages after 30 days, deletes groups nobody is in, and logins expired for
+  12 months. It locks `report` and `appeal` in `SHARE` mode while erasing content
+  and groups, not while deleting logins; any new write path that
+  copies live content into a report must take the `ROW EXCLUSIVE` lock on `report`
+  before reading that content, as `reportContent` does.
+  `content-retention.int.test.ts` pins every limit and what survives.
 
 ### Gates and limits
 
@@ -213,7 +221,13 @@ error-code enum for it.
   audit row's ID gates every dependent write (report stamps, session revocation, the
   in-app notice, appeal closure), so a failed guard leaves none of them. A durable
   email snapshot commits in the same batch; wrappers send after commit and the jobs
-  Worker recovers pending notices. Appeal review composes the inverse statements
+  Worker recovers pending notices. A dismissal, removal, suspension or ban has one
+  `case_resolved` notice per reporter whose open report it closes, so only the jobs
+  Worker sends those: the moderator never waits for them. The outbox is unique per
+  decision and person, so the decision's own subject must not be among them. Whether
+  a report existed (`reported`) is fixed in the notice's content by that statement. One person's
+  notices go out in order, except that a reporter's notice never holds back another
+  and is sent after all others. Appeal review composes the inverse statements
   into its own batch and only the winner sends mail.
 - **Forward sanctions supersede, manual inverses reverse.** Removal, suspension
   and ban stamp older open appeals in their control family `superseded` (suspension
@@ -224,10 +238,10 @@ error-code enum for it.
   update; use that value for the response and the notice.
 - **A moderator may extend a suspension, never shorten it directly.**
   Overturning an appeal does lift it, and nobody may review an appeal against
-  their own action. The guard sits in
-  `userModerationStatements`' target predicate (database clock, below staff
-  only), so a refusal writes nothing and concurrent requests cannot slip past a
-  pre-read. An expired expiry never blocks; the permanent-ban refusal is separate.
+  their own action. The guard sits in `moderateUserTx` (database clock, below
+  staff only) and runs after the target row is locked, so a refusal writes
+  nothing and concurrent requests cannot slip past it. An expired expiry never
+  blocks; the permanent-ban refusal is separate.
 - **`src/moderation-inputs.ts` is a leaf.** Avoid importing route handlers into it;
   a cycle fails at module evaluation.
 
@@ -240,7 +254,8 @@ error-code enum for it.
   author-deleted rows; `post.thread` keeps stubs. Hard account deletion keeps
   posts other people replied to as author-less tombstones and removes the rest
   of the reply-descendant set through the account cascade.
-- **`post.edit` rewrites text only.** It reuses `postContentInput`, records each
+- **`post.edit` rewrites text only.** It shares create's
+  `postContent` rules (`src/post-input.ts`), records each
   superseded text in `post_edit` in the same transaction (so concurrent editors lose no
   version), is idempotent for equal text, never moves `created_at`, and is refused
   for removed or deleted posts. Reports snapshot the text they were filed against.
@@ -291,8 +306,8 @@ error-code enum for it.
   exempt). Read state is a per-recipient seen-at cursor (`notification_last_seen`);
   `markRead` upserts it between two counts in one batch. The badge counts one tick
   per actor, type and minute bucket (a damper, not an invariant);
-  `pruneExpiredNotifications` deletes at most 250 rows past the horizon and never
-  cursors.
+  `pruneExpiredNotifications` deletes at most 5,000 rows past the horizon per step and
+  never cursors.
 - **The badge catalog has one definition and every badge is stamped and
   permanent** (issue #308). `src/badges.ts` (browser-safe) owns ids, families and
   thresholds; `src/badge-stamping.ts` is the single mint point for the tiered
@@ -349,8 +364,9 @@ error-code enum for it.
   service call; the fetcher's 502 is about the link). `guardedLinkFetch` reports
   it as `unavailable`; `retryLinkCardSoon` then moves only `fetchedAt` of a saved
   row (UPDATE conditioned on `purgedAt is null`) or inserts an empty row, both
-  stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, so a
-  saved card with an image is never swapped for one without. A refused address,
+  stale after `LINK_CARD_RETRY_MS`. The same goes for the lead image alone, and
+  for a failed write of it to our storage, so a saved card with an image is never
+  swapped for one without. A refused address,
   port, redirect or size is never `unavailable`.
 - **Three unposted videos per account.** `begin` counts live `uploading` and
   `uploaded` rows under the author row lock (`VIDEO_MAX_UNFINISHED_UPLOADS`). At the
@@ -369,7 +385,7 @@ error-code enum for it.
   validates endpoints against the provider allowlist in `web-push.ts` and enforces
   one subscription per session; deliveries are enqueued by a trigger in the
   notification's own insert and sent by `push-delivery.ts` (leased, five-second
-  timeout, backoff, bounded per minute). Payloads carry no content. Details:
+  timeout, backoff, bounded per minute, one alert per burst). Payloads carry no content. Details:
   [docs/browser-notifications.md](../../docs/browser-notifications.md).
 
 ### Pagination and boundaries
@@ -405,6 +421,9 @@ error-code enum for it.
 - `src/message-events.ts` is the seam to the per-user `MessageHub` Durable Object:
   thin ID-only notices, best-effort, the database stays the source of truth. This package owns
   no Durable Object binding.
+- Message event audience: `message` goes to joined members; a group change's `conversation` to
+  joined and invited members; an accept, decline, hide or new invitation's `conversation` only
+  to that person; `read` only to the reader; `revoked` only to whoever left or was removed.
 
 ## Verification
 

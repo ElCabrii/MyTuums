@@ -2,6 +2,7 @@ import { MessageSquare } from "lucide-react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { RestApiError, RestUnreachableError } from "@/api/rest-client";
 import { PaginatedState, type PaginatedStateQuery } from "@/components/paginated-state";
 import { m } from "@/paraglide/messages.js";
 
@@ -57,19 +58,23 @@ describe("PaginatedState", () => {
     expect(screen.queryByText("rows")).not.toBeInTheDocument();
   });
 
-  it("shows a retryable alert carrying the error's own message, and refetches on Try again", async () => {
+  it("shows a retryable alert that explains the error, and refetches on Try again", async () => {
     const user = userEvent.setup();
     const refetch = vi.fn();
-    render(ui(queryState({ isError: true, error: { message: "Could not load posts." }, refetch })));
+    render(
+      ui(
+        queryState({ isError: true, error: new RestUnreachableError("Failed to fetch"), refetch }),
+      ),
+    );
 
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Could not load posts.");
+    expect(alert).toHaveTextContent(m.api_error_offline());
     await user.click(screen.getByRole("button", { name: m.common_try_again() }));
     expect(refetch).toHaveBeenCalledOnce();
   });
 
-  it("falls back to the caller's message when the error carries none", () => {
-    render(ui(queryState({ isError: true, error: null })));
+  it("falls back to the caller's message when the error says nothing useful", () => {
+    render(ui(queryState({ isError: true, error: new Error("raw") })));
 
     expect(screen.getByRole("alert")).toHaveTextContent("fallback message");
   });
@@ -144,5 +149,82 @@ describe("PaginatedState", () => {
       </PaginatedState>,
     );
     expect(screen.queryByRole("button", { name: m.common_load_more() })).not.toBeInTheDocument();
+  });
+
+  describe("a failure after rows have loaded", () => {
+    const loaded = { data: { pages: [] }, isError: true, hasNextPage: true };
+
+    it("keeps the rows and retries the page that failed", async () => {
+      const user = userEvent.setup();
+      const query = queryState({
+        ...loaded,
+        error: new Error("Page two failed."),
+        isFetchNextPageError: true,
+        fetchNextPage: vi.fn(),
+      });
+      render(ui(query));
+
+      expect(screen.getByText("row one")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("fallback message");
+      await user.click(screen.getByRole("button", { name: m.common_try_again() }));
+      expect(query.fetchNextPage).toHaveBeenCalledOnce();
+      expect(query.refetch).not.toHaveBeenCalled();
+    });
+
+    it("keeps the rows and refetches when a background refresh failed, with Load more still offered", async () => {
+      const user = userEvent.setup();
+      const query = queryState({ ...loaded, fetchNextPage: vi.fn() });
+      render(ui(query));
+
+      expect(screen.getByText("row one")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: m.common_load_more() })).toBeEnabled();
+      await user.click(screen.getByRole("button", { name: m.common_try_again() }));
+      expect(query.refetch).toHaveBeenCalledOnce();
+      expect(query.fetchNextPage).not.toHaveBeenCalled();
+    });
+
+    it.each([401, 403, 404])("drops the rows when the server answers %i", (status) => {
+      const error = new RestApiError(status, {
+        code: status === 401 ? "UNAUTHORIZED" : "FORBIDDEN",
+        message: "No longer yours.",
+      });
+      render(ui(queryState({ ...loaded, error })));
+
+      expect(screen.queryByText("row one")).not.toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        status === 401 ? m.api_error_signed_out() : "fallback message",
+      );
+    });
+
+    it("stops loading automatically while the next page is in error", () => {
+      const observe = vi.fn();
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          observe = observe;
+          disconnect() {}
+        },
+      );
+      const auto = (query: PaginatedStateQuery) => (
+        <PaginatedState
+          autoLoad
+          query={query}
+          errorMessage="fallback"
+          emptyIcon={MessageSquare}
+          emptyMessage="empty"
+          isEmpty={false}
+        >
+          rows
+        </PaginatedState>
+      );
+      const base = queryState({ data: { pages: [] }, hasNextPage: true, fetchNextPage: vi.fn() });
+      const { rerender } = render(auto(base));
+      expect(observe).toHaveBeenCalledOnce();
+
+      rerender(auto({ ...base, isError: true, isFetchNextPageError: true, isFetching: true }));
+      rerender(auto({ ...base, isError: true, isFetchNextPageError: true }));
+      expect(observe).toHaveBeenCalledOnce();
+      vi.unstubAllGlobals();
+    });
   });
 });

@@ -1,4 +1,12 @@
-import { auth, authEmails, authTest, testHelpers, closeDb, db } from "./testing/runtime.js";
+import {
+  auth,
+  authEmails,
+  authTest,
+  testHelpers,
+  closeDb,
+  createRuntimeAuth,
+  db,
+} from "./testing/runtime.js";
 /**
  * The auth-hardening surface, against real BetterAuth and real Postgres.
  *
@@ -12,6 +20,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { base32 } from "@better-auth/utils/base32";
 import { createOTP } from "@better-auth/utils/otp";
 import { desc, eq, getTableName, like, sql } from "drizzle-orm";
+import { SIGN_UP_MINIMUM_MS, type OutgoingEmail } from "@my-tuums/auth";
 import {
   BIO_MAX_LENGTH,
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
@@ -516,10 +525,7 @@ describe("sign-up security (issue #380)", () => {
         const duplicate = signUpBody({ email, password: REPLACEMENT_PASSPHRASE });
         const response = await request("/sign-up/email", duplicate.body, ip);
         expect(response.status).toBe(200);
-        await expect(response.json()).resolves.toMatchObject({
-          token: null,
-          user: { email: original.email, username: duplicate.username },
-        });
+        await expect(response.json()).resolves.toEqual({ token: null, user: null });
         expect(
           response.headers.getSetCookie().some((cookie) => cookie.includes("session_token=")),
         ).toBe(false);
@@ -603,6 +609,156 @@ describe("sign-up security (issue #380)", () => {
       expect(blocked.status).toBe(429);
     },
   );
+});
+
+/**
+ * Whether an address has an account is private. Each case asks the same
+ * question about a registered address and an unknown one, over HTTP, and
+ * compares everything a caller can see.
+ */
+describe("account privacy for signed-out callers", () => {
+  const unlimited = createRuntimeAuth({ rateLimitEnabled: false });
+  interface JsonFields {
+    [field: string]: string | number | boolean | Date | JsonFields | null | undefined;
+  }
+  const post = async (instance: typeof auth, path: string, body: JsonFields) => {
+    const response = await instance.handler(
+      new Request(`http://localhost:3001/api/auth${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+    return {
+      status: response.status,
+      body: await response.text(),
+      cookies: response.headers.getSetCookie(),
+    };
+  };
+
+  it.each([
+    ["a valid sign-up", {}, 200],
+    ["missing consent", { legalAcceptedAt: undefined, legalVersion: undefined }, 400],
+    ["a consent date Postgres cannot store", { legalAcceptedAt: "-200000-01-01T00:00:00Z" }, 400],
+    ["someone under 15", { dateOfBirth: dob(10).toISOString() }, 400],
+    ["an unreadable date of birth", { dateOfBirth: {} }, 400],
+    ["a numeric date of birth", { dateOfBirth: 0 }, 400],
+    ["a date of birth before the common era", { dateOfBirth: "-000001-01-01T00:00:00Z" }, 400],
+    ["an image", { image: "https://cdn.example.test/a.png" }, 400],
+    ["a banner", { bannerImage: "https://cdn.example.test/a.png" }, 400],
+    ["a long bio", { bio: "x".repeat(BIO_MAX_LENGTH + 1) }, 400],
+    ["an unknown theme", { themePreference: "sepia" }, 400],
+    ["a display handle alone", { username: undefined, displayUsername: "no spaces" }, 400],
+    ["a numeric handle", { username: 12345 }, 400],
+    ["a numeric display handle", { displayUsername: 5 }, 400],
+    ["a display handle that is an object", { displayUsername: { a: 1 } }, 400],
+    ["a broken character in the return link", { callbackURL: "/a\ud800" }, 400],
+    ["a privacy flag that is not a boolean", { isPrivate: "banana" }, 400],
+    ["an empty privacy flag", { isPrivate: "" }, 400],
+    ["an empty date of birth", { dateOfBirth: "" }, 400],
+    ["empty optional fields", { bio: "", image: "", themePreference: "" }, 200],
+    ["a long name", { name: "x".repeat(NAME_MAX_LENGTH + 5) }, 200],
+    ["a field only the server writes", { role: "admin" }, 400],
+    ["a short password", { password: "short" }, 400],
+  ])("sign-up with %s answers the same for both", async (_case, override, status) => {
+    const { email } = await signUp();
+    const known = await post(unlimited, "/sign-up/email", {
+      ...signUpBody({ email }).body,
+      ...override,
+    });
+    const unknown = await post(unlimited, "/sign-up/email", {
+      ...signUpBody({}).body,
+      ...override,
+    });
+
+    expect(known).toEqual(unknown);
+    expect(known.status).toBe(status);
+  });
+
+  it("a return link with a broken character answers the same for every address", async () => {
+    const emails = [(await signUpUnverified()).email, (await signUp()).email, "nobody@example.com"];
+    for (const [path, field] of [
+      ["/send-verification-email", "callbackURL"],
+      ["/request-password-reset", "redirectTo"],
+    ] as const) {
+      for (const email of emails) {
+        const answer = await post(unlimited, path, { email, [field]: "/a\ud800" });
+        expect(answer.status).toBe(400);
+      }
+    }
+  });
+
+  it("mails the owner of an address someone signs up with again, once an hour, behind the same answer", async () => {
+    const sent: OutgoingEmail[] = [];
+    const background: Promise<unknown>[] = [];
+    const slow = createRuntimeAuth({
+      rateLimitEnabled: false,
+      runInBackground: (promise) => background.push(promise),
+      sendEmail: async (email) => {
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        sent.push(email);
+      },
+    });
+    const { email } = await signUp();
+    await db.update(user).set({ localePreference: "fr" }).where(eq(user.email, email));
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const started = Date.now();
+      const answer = await post(slow, "/sign-up/email", signUpBody({ email }).body);
+      expect(answer).toEqual({
+        status: 200,
+        body: JSON.stringify({ token: null, user: null }),
+        cookies: [],
+      });
+      expect(Date.now() - started).toBeLessThan(SIGN_UP_MINIMUM_MS + 400);
+    }
+
+    await Promise.all(background);
+    expect(sent.map(({ to, subject }) => ({ to, subject }))).toEqual([
+      { to: email, subject: "Vous avez déjà un compte MyTuums" },
+    ]);
+    expect(sent[0]?.text).toContain("/login");
+    expect(sent[0]?.text).toContain("/forgot-password");
+  });
+
+  it("resending a verification link answers the same for every address, even when mail fails", async () => {
+    const unverified = await signUpUnverified();
+    const verified = await signUp();
+    const background: Promise<unknown>[] = [];
+    const attempted: string[] = [];
+    const failing = createRuntimeAuth({
+      rateLimitEnabled: false,
+      runInBackground: (promise) => background.push(promise),
+      sendEmail: async ({ to }) => {
+        attempted.push(to);
+        // Longer than Better Auth's own 500 ms floor, like a provider that is retried.
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        throw new Error(`provider refused ${to}`);
+      },
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    for (const email of [unverified.email, verified.email, `nobody+${randomUUID()}@example.com`]) {
+      const started = Date.now();
+      const answer = await post(failing, "/send-verification-email", { email });
+      expect(answer).toEqual({ status: 200, body: JSON.stringify({ status: true }), cookies: [] });
+      expect(Date.now() - started).toBeLessThan(1_200);
+    }
+
+    await Promise.all(background);
+    expect(attempted).toEqual([unverified.email]);
+    expect(logged.mock.calls).toEqual([[{ event: "verification_email_failed" }]]);
+    logged.mockRestore();
+  });
+
+  it("holds every sign-up answer to one minimum time, since only a new account writes rows", async () => {
+    const { email } = await signUp();
+    for (const address of [email, undefined]) {
+      const started = Date.now();
+      await post(unlimited, "/sign-up/email", signUpBody({ email: address }).body);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(SIGN_UP_MINIMUM_MS - 5);
+    }
+  });
 });
 
 describe("two-factor enrolment", () => {

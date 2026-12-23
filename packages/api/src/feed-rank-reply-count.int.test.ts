@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { closeDb, db } from "./testing/runtime.js";
 import { createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 import { post, postRepost } from "@my-tuums/db/schema";
-import { buildRankSnapshot, type ObservedRankEntry } from "./feed-rank.js";
+import { buildRankSnapshot, type RankObservedEntry } from "./feed-rank.js";
 
 /**
  * A repost-sourced original's reply count: the correlated count is interpolated
@@ -59,7 +59,7 @@ afterAll(async () => {
 });
 
 it("counts the replies on a repost-sourced original", async () => {
-  const observed: ObservedRankEntry[] = [];
+  const observed: RankObservedEntry[] = [];
   await buildRankSnapshot(db, {
     viewerId: viewer.id,
     scope: "global",

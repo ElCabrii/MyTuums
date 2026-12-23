@@ -129,7 +129,7 @@ auth, media and the message stream do not pass through it.
 | 5     | `/media`                                 | GET/HEAD, current per-key authorization                                                                                                                                                                                                                                              |
 | 6     | `/events/messages`                       | GET only, app-session gate, per-user MessageHub Durable Object stream                                                                                                                                                                                                                |
 | 7     | documents                                | shared signed-out allowlist, otherwise app-session page gate                                                                                                                                                                                                                         |
-| 8     | assets                                   | explicit asset binding lookup; no implicit SPA fallback                                                                                                                                                                                                                              |
+| 8     | assets                                   | explicit asset binding lookup; no implicit SPA fallback; hashed `/assets/` files are cached by browsers for a year                                                                                                                                                                   |
 | 9     | missing/fault                            | private 404/500 with content-free event                                                                                                                                                                                                                                              |
 
 Media authorization runs before I/O and again before delivery; session-store
@@ -145,7 +145,7 @@ uses the Access check, request scope, response headers and
 `Access-Control-Allow-*` headers. Its large-body exceptions are the multipart
 profile-image upload (`PUT /api/v1/me/images/{kind}`), multipart post creation
 (`POST /api/v1/posts`), and multipart message send (`POST /api/v1/messages`), which take the session-gated large-body admission,
-ceiling and one concurrency slot. The web app
+ceiling and one concurrency slot (up to eight more uploads wait for it, 20 seconds at most, and one client address holds three; others get 503). The web app
 reaches it through the client generated from
 `packages/api/openapi.json`, whose one mutator sends cookies and turns the
 single error body into a typed `RestApiError`.
@@ -153,7 +153,7 @@ single error body into a typed `RestApiError`.
 The message-event stream is the one non-REST data route: `GET /events/messages`
 authorizes the app session itself (like `/media`), then proxies the user's
 `MessageHub` Durable Object — one instance per user id, holding that user's
-live SSE connections (bounded, keep-alive pings, lifetime-bounded so a revoked
+live SSE connections (bounded, keep-alive pings, a random reconnect delay each, lifetime-bounded so a revoked
 session reauthorizes on reconnect). Events are thin invalidation notices;
 every payload comes back from Postgres-backed REST routes, and Postgres remains the
 single source of truth (issue #408).
@@ -384,8 +384,9 @@ refuses to start without all three credential pairs. See [operations.md](operati
   Cloudflare Images and stores them in R2. A failed transformation serves the
   base image. Eligible immutable images can use a six-hour internal Workers
   Cache API entry after authorization; profile originals and purgeable link-card images are
-  excluded. The
-  browser response remains private and uncached, even for a cache hit.
+  excluded, and so is an original served because its thumbnail could not be made. The
+  browser response remains private and uncached, even for a cache hit. Voice notes
+  answer a single byte range with 206, which Safari needs to play and seek them.
 - **Reconciliation.** The reconciler deletes objects with no live reference or
   upload intent. It lists the bucket **before** reading all pending and published
   image references in one SQL snapshot — separate reads could miss an upload
@@ -471,7 +472,8 @@ need the Access-protected deployed checks.
    `packages/api/src/moderation-actions.ts` call guarded database transactions owned by
    `moderation-post.ts` and `moderation-user.ts`. Each batch owns state checks,
    report stamps, session revocation where applicable, the audit and in-app
-   notice. Wrappers send the owed email only after the batch commits.
+   notice. Wrappers send the owed email only after the batch commits; the notices to
+   the reporters whose reports it closed wait for the jobs Worker.
 4. **Audit.** `moderation_action` is append-only. Conditional audit inserts
    record the actual state being changed, and their new IDs gate dependent
    writes. One transaction serializes the whole batch: a losing concurrent restore cannot
@@ -488,7 +490,7 @@ need the Access-protected deployed checks.
    refusal if no row was created. The insert checks appealability, ownership,
    current/latest state and prior appeals. Nonce reuse takes precedence over
    an action match; a final review prevents fresh-link retries too. Shared
-   current/latest SQL lives in `moderation-action-state.ts`; suspension expiry
+   current/latest SQL lives in `moderation-state.ts`; suspension expiry
    is evaluated against the database clock. Unique indexes remain the backstop.
 6. **Appeal review.** `moderation.appealReview` delegates to `appeal-review.ts`.
    A preliminary read chooses the inverse statements; the batch rechecks open
@@ -578,9 +580,14 @@ for paging.
    hidden content lends no affinity and no topics, and bookmarks are never
    read. The hashtag scan mirrors the client's linkifier charset and
    boundaries, and the game filter's SQL prefilter is a superset re-checked
-   exactly in JS. A `row_number()` partition selects each original's latest
-   visible repost before limiting, so viral activity cannot consume the whole
-   candidate budget. ID sets bind as one array parameter (`textIn`, `= any($1)`).
+   exactly in JS. A repost that a later visible one replaces is dropped before
+   limiting (`rankOriginal`), so viral activity cannot consume the whole
+   candidate budget. The original is joined laterally, once per repost, so the
+   arm walks `post_repost_created_idx` newest first and stops at the limit
+   instead of reading and sorting every repost in the window; a search folds a
+   heavily reposted text once per repost, so a rare word costs more on the
+   first page (263 to 341 ms with 25,000 reposts, five posts holding 5,000).
+   ID sets bind as one array parameter (`textIn`, `= any($1)`).
    Scoring is pure JS over these candidates, never a duplicated
    SQL formula: one `scorePost` owns the weights.
 2. **Scoring (one pure function).** `scorePost` weights capped categories in
@@ -614,8 +621,8 @@ for paging.
    refused. After the frozen selection is exhausted, `rankContinuation`
    continues through the remaining eligible authored/repost events newest
    first, without an age or total-post limit. It excludes the snapshot's IDs
-   and events newer than its database creation time, and selects one latest
-   event per original before applying the `(event_at, post_id)` keyset.
+   and events newer than its database creation time, and shows each original
+   once, at its latest visible event, in `(event_at, post_id)` keyset order.
    The cursor retains the snapshot binding and adds this continuation key;
    existing offset-only cursors still work. The shared hydrator enforces the
    same live visibility, scope and exact game-token filters. Hidden or
@@ -623,10 +630,18 @@ for paging.
    another page exists. Only the initial recommendation pool is scored and
    persisted. The web observes the pagination control near the viewport and
    fetches another page only while the query is idle, retaining the manual
-   Load more button. Each continuation page recomputes every original's
-   latest event before the keyset applies, so its cost follows visible
-   history rather than page size (the repost and authored arms use their
-   indexes; the window over the merged events scans). A repost undone between
+   Load more button. The authored and repost arms each carry the cursor, the
+   order and the limit, and drop a row that a later visible repost replaces
+   (`not exists`), so each walks `post_created_idx` or `post_repost_created_idx`
+   newest first and can stop once the page is full. The repost arm shares the
+   lateral join above, so a low row estimate no longer makes it sort the whole
+   history. An arm still reads the remaining history when Postgres expects less
+   than a page from it, and in Following when a filter or a small follow list
+   cannot fill a page. A search or game filter in For you or Discover
+   first looks for up to 501 matching posts; 500 or fewer, and both arms keep to
+   those posts instead of folding every post's text twice. That look costs one
+   scan of the posts when matches are few, and is wasted when a filter has
+   slightly more than 500, mostly old, matches. A repost undone between
    two page fetches can move a post already served below the cursor, and the
    server cannot see the withdrawn repost; the web list therefore drops a
    post id already shown on an earlier page of a ranked feed, keeping the

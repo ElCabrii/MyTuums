@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { getLocale } from "@/paraglide/runtime.js";
 import { toast } from "sonner";
@@ -21,11 +21,11 @@ import {
   deleteMessageAtom,
   hideConversationAtom,
   markThreadReadAtom,
-  messageDraftFor,
+  messageDraftAtomFamily,
+  messageDraftKey,
   messageThreadFamily,
   seedFirstMessageThread,
   sendMessageAtom,
-  setMessageDraft,
   type PendingMedia,
 } from "@/atoms/messages";
 import type { ThreadItem } from "@/atoms/messages";
@@ -57,8 +57,10 @@ import {
   VoiceBubble,
   TERMINAL_VIDEO_STATES,
 } from "@/components/message-attachments";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { LinkedText } from "@/components/linked-text";
 import { formatRelativeTime } from "@/lib/format";
+import { lostToError } from "@/lib/load-error";
 import { handleOf } from "@/lib/user";
 import { stageImages } from "@/lib/media";
 import {
@@ -189,7 +191,9 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
   if (thread.isPending || gone) {
     return <ThreadSkeleton />;
   }
-  if (thread.isError) {
+  // Anything else that fails keeps the conversation: unmounting it would also
+  // drop the composer's selected images and recorded voice note.
+  if (thread.isError && lostToError(thread)) {
     return (
       <div className="text-muted-foreground flex h-full min-h-64 flex-col items-center justify-center gap-3 p-8">
         <p role="alert" className="text-destructive text-sm">
@@ -241,6 +245,13 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
           <EyeOff className="size-3.5 shrink-0" aria-hidden="true" />
           {m.messages_hidden_notice()}
         </p>
+      )}
+      {thread.isError && (
+        <LoadErrorAlert
+          className="m-3 mb-0 shrink-0"
+          message={m.messages_load_error()}
+          query={thread}
+        />
       )}
       <MessageScroll
         items={oldestFirst}
@@ -334,7 +345,7 @@ function ThreadHeader({
                 className="cursor-pointer"
                 variant="destructive"
                 disabled={hidePending}
-                onSelect={onHide}
+                onClick={onHide}
               >
                 {m.messages_hide()}
               </DropdownMenuItem>
@@ -578,8 +589,8 @@ function Composer({
   /** The recipient's summary — lets a first contact seed the new thread. */
   seedUser?: ConversationItem["user"] | null;
 }) {
-  const draftKey = recipientId ?? `group:${conversationId}`;
-  const [draft, setDraft] = useState(() => messageDraftFor(draftKey));
+  const draftKey = messageDraftKey({ recipientId, conversationId });
+  const [draft, setDraft] = useAtom(messageDraftAtomFamily(draftKey));
   const send = useAtomValue(sendMessageAtom);
   const navigate = useNavigate();
   const queryClient = useAtomValue(queryClientAtom);
@@ -630,11 +641,6 @@ function Composer({
       case "unreadable":
         return m.video_reject_unreadable();
     }
-  };
-
-  const editDraft = (body: string) => {
-    setDraft(body);
-    setMessageDraft(draftKey, body);
   };
 
   const startRecording = async () => {
@@ -730,7 +736,11 @@ function Composer({
   };
 
   const hasMedia = images.length > 0 || voiceDraft !== null || videoReady;
+  // Only a failed message returning above newer text can get past the limit
+  // (typing stops at it): keep it all, and say how much has to go.
+  const excess = draft.trim().length - MESSAGE_BODY_MAX_LENGTH;
   const canSubmit =
+    excess <= 0 &&
     (draft.trim().length > 0 || hasMedia) &&
     !send.isPending &&
     !validating &&
@@ -747,7 +757,7 @@ function Composer({
   const submit = () => {
     const body = draft.trim();
     if (!canSubmit || (!body && !hasMedia)) return;
-    editDraft("");
+    setDraft("");
     send.mutate(
       {
         recipientId,
@@ -771,11 +781,6 @@ function Composer({
               replace: true,
             });
           }
-        },
-        onError: () => {
-          editDraft(body);
-          toast.error(m.messages_send_error());
-          send.reset();
         },
       },
     );
@@ -892,7 +897,8 @@ function Composer({
           rows={1}
           disabled={send.isPending}
           maxLength={MESSAGE_BODY_MAX_LENGTH}
-          onChange={(event) => editDraft(event.target.value)}
+          aria-invalid={excess > 0}
+          onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey) return;
             // A composition session owns Enter (confirming the candidate);
@@ -905,6 +911,14 @@ function Composer({
           aria-label={m.messages_composer_placeholder()}
           className="field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none overflow-y-auto overscroll-y-contain bg-transparent px-2 py-2 text-base leading-5 outline-none md:text-sm"
         />
+        {excess > 0 && (
+          <span
+            aria-live="polite"
+            className="text-destructive self-center text-xs font-semibold tabular-nums"
+          >
+            {-excess}
+          </span>
+        )}
         <Button
           size="icon"
           className="rounded-full"

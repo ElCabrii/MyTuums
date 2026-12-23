@@ -1,6 +1,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { AlertCircle, Loader2, type LucideIcon } from "lucide-react";
+import { Loader2, type LucideIcon } from "lucide-react";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
+import { lostToError } from "@/lib/load-error";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -12,10 +15,13 @@ import { m } from "@/paraglide/messages.js";
 export interface PaginatedStateQuery {
   isPending: boolean;
   isError: boolean;
-  error: { message?: string } | null;
+  error: Error | null;
+  data?: unknown;
   hasNextPage?: boolean;
   isFetching?: boolean;
   isFetchingNextPage?: boolean;
+  isFetchNextPageError?: boolean;
+  errorUpdateCount?: number;
   refetch: () => void;
   fetchNextPage?: () => void;
 }
@@ -23,7 +29,9 @@ export interface PaginatedStateQuery {
 /**
  * The paginated four-state skeleton shared by the feed, people list,
  * moderation views and search sections: loading spinner, `role="alert"` retry,
- * dashed empty state, and the "Load more" button.
+ * dashed empty state, and the "Load more" button. A failure after rows have
+ * loaded keeps them and shows the alert below (see `lostToError` for the
+ * exceptions), retrying whichever request failed.
  *
  * `isEmpty` and `children` stay at the call site because each site knows its
  * own data shape (infinite `.pages` vs plain `.items`) and its own row
@@ -43,7 +51,7 @@ export function PaginatedState({
   children,
 }: {
   query: PaginatedStateQuery;
-  /** Fallback for the retry alert when `query.error.message` is empty. */
+  /** What the alert says when the error itself has nothing more useful (`localizeApiError`). */
   errorMessage: string;
   /** The icon centred above the empty message. */
   emptyIcon: LucideIcon;
@@ -79,21 +87,10 @@ export function PaginatedState({
     );
   }
 
-  if (query.isError) {
-    return (
-      <div
-        role="alert"
-        className="border-destructive/20 bg-destructive/10 text-destructive flex items-start gap-3 rounded-xl border p-4 text-sm"
-      >
-        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-        <div className="space-y-2">
-          <p>{query.error?.message || errorMessage}</p>
-          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-            {m.common_try_again()}
-          </Button>
-        </div>
-      </div>
-    );
+  const errorText = localizeApiError(query.error, errorMessage);
+
+  if (query.isError && (isEmpty || lostToError(query))) {
+    return <LoadErrorAlert message={errorText} query={query} />;
   }
 
   if (isEmpty) {
@@ -110,7 +107,11 @@ export function PaginatedState({
     <div className={listClassName}>
       {children}
 
-      {query.hasNextPage && <LoadMore query={query} autoLoad={autoLoad} />}
+      {query.isError && <LoadErrorAlert message={errorText} query={query} />}
+      {/* A failed next page waits for its retry: loading it again on sight would loop. */}
+      {query.hasNextPage && !query.isFetchNextPageError && (
+        <LoadMore query={query} autoLoad={autoLoad} />
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { MEDIA_URL_PREFIX, MEDIA_VARIANT_WIDTHS, mediaVariantPath } from "@my-tuums/api/constants";
 import { initialsOf } from "@/lib/user";
-import { cn } from "@/lib/utils";
+import { cn } from "cn";
 
 /**
  * The narrowest shape an avatar needs. Deliberately structural rather than one
@@ -33,9 +33,8 @@ interface UserAvatarProps {
  * The responsive sources for OUR avatars (`/media/avatars/…`): a 96 px
  * variant for the feed chrome sizes and a 256 px one for the profile header,
  * both at 2x DPR — generated on demand by the server (see
- * `apps/server/worker/media.ts`). An OAuth provider's absolute avatar URL returns
- * `undefined`, and the single `src` stands alone exactly as before — that is
- * also the graceful path for any non-avatar media path.
+ * `apps/server/worker/media.ts`). Anything else returns `undefined`, and the
+ * single `src` stands alone.
  */
 function avatarSrcSet(image: string | null | undefined): string | undefined {
   if (!image?.startsWith(MEDIA_URL_PREFIX)) return undefined;

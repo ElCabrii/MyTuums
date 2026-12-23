@@ -131,7 +131,7 @@ describe("AppealPage — the four card states", () => {
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(m.appeal_error_title());
-    expect(screen.getByText("You can only appeal your own posts.")).toBeInTheDocument();
+    expect(screen.getByText(m.api_error_appeal_not_yours())).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: m.auth_log_in() })).not.toBeInTheDocument();
   });
 
@@ -150,10 +150,10 @@ describe("AppealPage — the four card states", () => {
     expect(
       await screen.findByRole("heading", { name: m.appeal_invalid_title() }),
     ).toBeInTheDocument();
-    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByText(m.api_error_appeal_final())).toBeInTheDocument();
   });
 
-  it("shows the server's message when the appeal budget is spent (429)", async () => {
+  it("says to wait when the appeal budget is spent (429)", async () => {
     const message = "Too many requests. Try again later.";
     moderationApi.openAppeal.mockRejectedValue(
       new RestApiError(429, { code: "TOO_MANY_REQUESTS", message }),
@@ -165,7 +165,7 @@ describe("AppealPage — the four card states", () => {
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(m.appeal_error_title());
-    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByText(m.api_error_too_fast(), { exact: false })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: m.auth_log_in() })).not.toBeInTheDocument();
   });
 
@@ -181,7 +181,7 @@ describe("AppealPage — the four card states", () => {
     await user.type(screen.getByLabelText(m.appeal_field_reason()), reason);
     await user.click(screen.getByRole("button", { name: m.appeal_submit() }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Try again soon.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.api_error_unavailable());
     expect(screen.getByLabelText(m.appeal_field_reason())).toHaveValue(reason);
     const submit = screen.getByRole("button", { name: m.appeal_submit() });
     expect(submit).toBeEnabled();
@@ -192,7 +192,7 @@ describe("AppealPage — the four card states", () => {
     ).toBeInTheDocument();
   });
 
-  it("falls back to the generic body when the error carries no message", async () => {
+  it("falls back to the generic body when the error says nothing more useful", async () => {
     moderationApi.openAppeal.mockRejectedValue(
       new RestApiError(500, { code: "INTERNAL_SERVER_ERROR", message: "" }),
     );

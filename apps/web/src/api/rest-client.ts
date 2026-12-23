@@ -1,4 +1,4 @@
-import { clientTooOldErrorSchema, restErrorSchema } from "@my-tuums/api/rest/contract";
+import { clientTooOldErrorSchema, restErrorSchema } from "@my-tuums/api/rest/schema";
 import type { z } from "zod";
 import { m } from "@/paraglide/messages.js";
 
@@ -35,6 +35,9 @@ export class RestApiError extends Error {
   }
 }
 
+/** `fetch` got no answer at all: offline, DNS, a dropped connection. */
+export class RestUnreachableError extends Error {}
+
 /**
  * Orval's type hook for the error its generated TanStack Query code declares.
  * Every failed call is one `RestApiError`, so the declared per-status bodies
@@ -45,7 +48,8 @@ export type ErrorType<TDeclaredBody> = RestApiError & { readonly declaredBody?: 
 
 /**
  * The generated client's single fetch implementation. Returns the parsed body
- * on success; throws `RestApiError` (never a bare `Error`) on any non-2xx.
+ * on success; throws `RestApiError` (never a bare `Error`) on any non-2xx, and
+ * `RestUnreachableError` when no answer came.
  */
 export let restFetch = async <T>(url: string, options: RequestInit): Promise<T> => {
   const response = await fetch(new URL(url, window.location.origin).toString(), {
@@ -54,6 +58,9 @@ export let restFetch = async <T>(url: string, options: RequestInit): Promise<T> 
     // Never set `content-type`: a FormData body must keep the browser's own
     // multipart boundary, and JSON operations already declare their own.
     headers: { accept: "application/json", ...options.headers },
+  }).catch((cause: unknown) => {
+    // Anything else is a cancelled request, which callers recognise themselves.
+    throw cause instanceof TypeError ? new RestUnreachableError(cause.message, { cause }) : cause;
   });
   const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {

@@ -93,6 +93,36 @@ describe("ProfileLayout query states", () => {
   });
 });
 
+describe("ProfileLayout after a failed refresh", () => {
+  it.each([
+    [500, true],
+    [404, false],
+  ])("a %i keeps the loaded profile: %s", async (status, kept) => {
+    const queryClient = createTestQueryClient();
+    queryFixtures(queryClient).profile.data("alexmercer", makeProfile({ name: "Alex Mercer" }));
+    await renderWithProviders(<ProfileLayout />, {
+      queryClient,
+      initialPath: "/@alexmercer",
+      signedInAs: true,
+    });
+    await queryFixtures(queryClient).profile.error(
+      "alexmercer",
+      new RestApiError(status, {
+        code: status === 404 ? "NOT_FOUND" : "INTERNAL_SERVER_ERROR",
+        message: "Refresh failed.",
+      }),
+    );
+
+    if (kept) {
+      expect(await screen.findByRole("alert")).toHaveTextContent(m.profile_load_error());
+      expect(screen.getByRole("heading", { name: "Alex Mercer" })).toBeInTheDocument();
+    } else {
+      expect(await screen.findByText(m.profile_not_found())).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Alex Mercer" })).not.toBeInTheDocument();
+    }
+  });
+});
+
 describe("ProfileLayout role and ownership gates", () => {
   it("renders the profile's badges beside the display name", async () => {
     const queryClient = createTestQueryClient();

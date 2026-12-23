@@ -16,6 +16,7 @@ import {
   user,
   userBlock,
 } from "@my-tuums/db/schema";
+import { deliverModerationEmails } from "./moderation-email.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { APPEAL_TOKEN_MAX_LENGTH } from "./appeal-token.js";
 import { appealToken } from "./testing/runtime.js";
@@ -1201,6 +1202,15 @@ describe("resolve", () => {
       note: "no rule broken",
     });
     expect(result).toEqual({ targetType: "post", targetId: postRow.id, resolved: 2 });
+
+    // The moderator never waits for the reporters' emails: the minute Cron's
+    // delivery finds both notices due at once.
+    const send = vi.mocked(testEmailSender.send);
+    expect(send).not.toHaveBeenCalled();
+    await deliverModerationEmails(contextFor(mod));
+    expect(send.mock.calls.map(([email]) => email.to)).toEqual(
+      expect.arrayContaining([r1.session.user.email, r2.session.user.email]),
+    );
 
     const stamped = await anonContext.db
       .select({

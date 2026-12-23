@@ -126,7 +126,7 @@ it("reports trips per moderation call", async () => {
     );
     console.log("moderation trips:", JSON.stringify(trips));
     const by = new Map(trips.map((trip) => [trip.call, trip.pg]));
-    expect(by.get("report")).toBeLessThanOrEqual(5);
+    expect(by.get("report")).toBeLessThanOrEqual(6);
     expect(by.get("ban")).toBeLessThanOrEqual(7);
     expect(by.get("remove")).toBeLessThanOrEqual(7);
     expect(by.get("appeal")).toBeLessThanOrEqual(6);

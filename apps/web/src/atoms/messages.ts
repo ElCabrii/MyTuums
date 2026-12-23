@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
 import {
   atomWithInfiniteQuery,
@@ -6,6 +7,9 @@ import {
   atomWithQuery,
   queryClientAtom,
 } from "jotai-tanstack-query";
+import { toast } from "sonner";
+import { m } from "@/paraglide/messages.js";
+import { store } from "@/lib/store";
 import { removeRows, restoreRows } from "@/lib/optimistic-rows";
 import type {
   ConversationItem,
@@ -137,20 +141,49 @@ interface Rollback {
  * another conversation. Swept at
  * sign-out with the rest of the viewer's state.
  */
-const messageDrafts = new Map<string, string>();
+export const messageDraftAtomFamily = atomFamily<string, PrimitiveAtom<string>>(() => atom(""));
 
-export function messageDraftFor(recipientId: string): string {
-  return messageDrafts.get(recipientId) ?? "";
-}
+export const messageDraftKey = (to: { recipientId?: string; conversationId?: string }): string =>
+  to.recipientId ?? `group:${to.conversationId}`;
 
-export function setMessageDraft(recipientId: string, body: string): void {
-  if (body) messageDrafts.set(recipientId, body);
-  else messageDrafts.delete(recipientId);
+export const messageDraftFor = (key: string): string => store.get(messageDraftAtomFamily(key));
+
+export const setMessageDraft = (key: string, body: string): void =>
+  store.set(messageDraftAtomFamily(key), body);
+
+/** The failed messages at the top of each draft, in the order they were sent. */
+const returnedMessages = new Map<string, Array<{ order: number; body: string }>>();
+let sendCount = 0;
+
+/**
+ * Puts a failed message's text back above whatever the box holds now. Several
+ * can fail in any order, so the ones already returned are recognised at the
+ * top of the draft and this one takes its place among them.
+ */
+function returnToDraft(key: string, order: number, body: string): void {
+  if (!body) return;
+  let rest = messageDraftFor(key);
+  let returned = returnedMessages.get(key) ?? [];
+  const top = returned.map((message) => message.body).join("\n");
+  // Edited or sent since: it is the person's own text now.
+  if (rest !== top && !rest.startsWith(`${top}\n`)) returned = [];
+  else rest = rest.slice(top.length + 1);
+
+  returned = [...returned, { order, body }].sort((a, b) => a.order - b.order);
+  returnedMessages.set(key, returned);
+  setMessageDraft(
+    key,
+    [...returned.map((message) => message.body), rest].filter(Boolean).join("\n"),
+  );
 }
 
 /** Part of the sign-out sweep (`atoms/session-teardown.ts`). */
 export function clearMessageDrafts(): void {
-  messageDrafts.clear();
+  returnedMessages.clear();
+  for (const key of messageDraftAtomFamily.getParams()) {
+    setMessageDraft(key, "");
+    messageDraftAtomFamily.remove(key);
+  }
 }
 
 /**
@@ -259,12 +292,16 @@ function threadKeyOf(conversationId: string) {
  * idempotent by server id — the SSE push can refetch the committed message
  * into the cache before the send response lands, and prepending it twice
  * would show the same row side by side.
+ *
+ * A failure hands the text back and says so from here, not from the composer's
+ * `mutate` call: per-call callbacks never run once the composer has unmounted,
+ * and leaving the chat then lost the message without a word.
  */
 export const sendMessageAtom = atomWithMutation<
   SentMessage,
   SendVariables,
   Error,
-  MessageMutationContext
+  MessageMutationContext & { order: number }
 >((get) => {
   const queryClient = get(queryClientAtom);
 
@@ -272,7 +309,8 @@ export const sendMessageAtom = atomWithMutation<
     mutationFn: (variables) => sendMessage(variables).then(hydrateSentMessage),
     onMutate: ({ conversationId, body, ...media }) => {
       const viewerId = get(viewerIdAtom);
-      if (!conversationId || !viewerId) return { viewerId };
+      const order = (sendCount += 1);
+      if (!conversationId || !viewerId) return { viewerId, order };
       const key = threadKeyOf(conversationId);
       void queryClient.cancelQueries({ queryKey: key });
       const optimisticId = `optimistic-${crypto.randomUUID()}`;
@@ -310,6 +348,7 @@ export const sendMessageAtom = atomWithMutation<
       );
       return {
         viewerId,
+        order,
         rollback: {
           generation: messageAccessGeneration,
           keys: [key],
@@ -331,8 +370,12 @@ export const sendMessageAtom = atomWithMutation<
         },
       };
     },
-    onError: (_error, _variables, context) => {
-      rollbackIfCurrent(queryClient, get(viewerIdAtom), context);
+    onError: (_error, variables, context) => {
+      const viewerId = get(viewerIdAtom);
+      rollbackIfCurrent(queryClient, viewerId, context);
+      if (!context?.viewerId || viewerId !== context.viewerId) return;
+      returnToDraft(messageDraftKey(variables), context.order, variables.body);
+      toast.error(m.messages_send_error());
     },
     onSuccess: (message, _variables, context) => {
       if (!context?.viewerId || get(viewerIdAtom) !== context.viewerId) return;

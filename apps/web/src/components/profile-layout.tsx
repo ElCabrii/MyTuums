@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatJoinDate, formatCount } from "@/lib/format";
+import { lostToError } from "@/lib/load-error";
 import { handleOf } from "@/lib/user";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
@@ -35,6 +36,7 @@ import { FollowListDialog } from "@/components/follow-list-dialog";
 import { ProfileBadges } from "@/components/profile-badges";
 import { ProfileMessage } from "@/components/profile-message";
 import { LinkedText } from "@/components/linked-text";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { useDocumentHead } from "@/hooks/use-document-head";
 import {
   UserX,
@@ -45,6 +47,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { profilePageDescription } from "@/lib/document-head";
@@ -117,7 +120,8 @@ export function ProfileLayout() {
     return <ProfileSkeleton />;
   }
 
-  if (profileQuery.isError) {
+  const profile = profileQuery.data;
+  if (!profile || (profileQuery.isError && lostToError(profileQuery))) {
     const notFound =
       profileQuery.error instanceof RestApiError && profileQuery.error.code === "NOT_FOUND";
 
@@ -131,7 +135,7 @@ export function ProfileLayout() {
     ) : (
       <ProfileMessage icon={AlertCircle} title={m.profile_load_error()}>
         <p className="text-muted-foreground mb-6 text-sm">
-          {profileQuery.error.message || m.common_something_went_wrong()}
+          {localizeApiError(profileQuery.error, m.common_something_went_wrong())}
         </p>
         <Button variant="outline" onClick={() => void profileQuery.refetch()} className="w-full">
           {m.common_try_again()}
@@ -140,7 +144,6 @@ export function ProfileLayout() {
     );
   }
 
-  const profile = profileQuery.data;
   const isOwnProfile = viewer?.id === profile.id;
   const handle = handleOf(profile) || username;
   const displayName = profile.name || handle;
@@ -170,7 +173,7 @@ export function ProfileLayout() {
           <div className="mb-6 space-y-2">
             {unbanUser.isError && (
               <p role="alert" className="text-destructive text-xs">
-                {unbanUser.error?.message || m.common_something_went_wrong()}
+                {localizeApiError(unbanUser.error, m.common_something_went_wrong())}
               </p>
             )}
             <Button
@@ -197,6 +200,13 @@ export function ProfileLayout() {
 
   return (
     <div className="bg-background min-h-screen pb-12">
+      {profileQuery.isError && (
+        <LoadErrorAlert
+          className="mx-auto my-4 max-w-2xl"
+          message={localizeApiError(profileQuery.error, m.profile_load_error())}
+          query={profileQuery}
+        />
+      )}
       {/* The plain `bg-muted` plate is the fallback, not a placeholder: most
           profiles have no banner, and it is what the avatar's negative margin
           and the border below are laid out against either way. The frame is

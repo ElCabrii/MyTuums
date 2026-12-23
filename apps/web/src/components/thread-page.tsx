@@ -8,14 +8,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PostCard } from "@/components/post-card";
 import { ThreadReplyFeed } from "@/components/thread-reply-feed";
 import { ProfileMessage } from "@/components/profile-message";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { ReplyComposer } from "@/components/reply-composer";
 import { isSignedInAtom } from "@/atoms/session";
 import { postFeedAtom } from "@/atoms/post-feed";
 import { threadAtomFamily } from "@/atoms/thread";
 import { useDocumentHead } from "@/hooks/use-document-head";
 import { postPageDescription, postPageName } from "@/lib/document-head";
+import { lostToError } from "@/lib/load-error";
 import { sanitizeDestination } from "@/lib/redirect";
 import { handleOf } from "@/lib/user";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 const routeApi = getRouteApi("/post/$postId");
@@ -82,7 +85,7 @@ export function ThreadPage() {
     return <ThreadSkeleton />;
   }
 
-  if (threadQuery.isError) {
+  if (!threadQuery.data || (threadQuery.isError && lostToError(threadQuery))) {
     // Any 4xx, not just NOT_FOUND. A well-formed id that doesn't exist gives
     // NOT_FOUND, but an id that isn't a uuid at all fails input validation
     // with BAD_REQUEST — and to a reader following a truncated or garbled
@@ -104,7 +107,7 @@ export function ThreadPage() {
     ) : (
       <ProfileMessage icon={AlertCircle} title={m.post_load_error()}>
         <p className="text-muted-foreground mb-4 text-sm">
-          {threadQuery.error.message || m.common_something_went_wrong()}
+          {localizeApiError(threadQuery.error, m.common_something_went_wrong())}
         </p>
         <Button variant="outline" size="sm" onClick={() => void threadQuery.refetch()}>
           {m.common_try_again()}
@@ -128,6 +131,13 @@ export function ThreadPage() {
         </Link>
         <h1 className="text-lg font-bold tracking-tight">{m.post_title()}</h1>
       </div>
+
+      {threadQuery.isError && (
+        <LoadErrorAlert
+          message={localizeApiError(threadQuery.error, m.post_load_error())}
+          query={threadQuery}
+        />
+      )}
 
       {ancestors.length > 0 && (
         <div className="space-y-0">

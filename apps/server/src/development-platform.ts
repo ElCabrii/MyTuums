@@ -172,6 +172,7 @@ export async function createDevelopmentPlatform(
             EMAIL_FROM: { type: "json", value: "noreply@mytuums.test" },
             WEB_ORIGIN: { type: "json", value: "http://localhost:5173" },
             GAME_TRANSLATION_ENABLED: { type: "json", value: "false" },
+            CONTENT_ERASURE: { type: "json", value: "on" },
           },
         },
         dev: {

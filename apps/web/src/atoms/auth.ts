@@ -1,6 +1,7 @@
 import { clearBrowserPush } from "@/lib/browser-push";
 import { atom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
+import { forgetViewerAtom } from "@/atoms/session";
 import { clearViewerState } from "@/atoms/session-teardown";
 import { authClient, type SocialProviderId } from "@/lib/auth-client";
 import { waitForSignedOut } from "@/lib/session-sync";
@@ -452,10 +453,10 @@ export const signUpAtom = atom(null, async (_get, set, fields: SignUpArgs): Prom
       body.legalAcceptedAt = new Date().toISOString();
       body.legalVersion = LEGAL_VERSION;
     }
-    // SAFETY: The server accepts dateOfBirth and callbackURL
-    // (packages/auth/src/index.ts additionalFields + Better Auth's sign-up
-    // route); better-auth 1.6.25's client types don't surface either on the
-    // sign-up body — see lib/auth-client.ts's sessionStore cast.
+    // Declared above rather than written inline: the server accepts
+    // dateOfBirth and the legal fields (packages/auth/src/index.ts
+    // additionalFields), but better-auth's client types refuse them in a
+    // literal — see `SessionWithDeclaredFields` in lib/auth-client.ts.
     const res = await authClient.signUp.email(body);
 
     if (res.error) {
@@ -508,6 +509,7 @@ export const signOutAtom = atom(null, async (get, set): Promise<void> => {
     // block sign-out completion, while the signed-out UI never sees the old
     // cache.
     clearViewerState(get(queryClientAtom));
+    set(forgetViewerAtom);
     // Sign-in state that belongs to the session that just ended: a pending
     // challenge's methods would otherwise still be on screen for whoever signs
     // in next on this browser.

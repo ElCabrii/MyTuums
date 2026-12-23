@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Loader2 } from "lucide-react";
 import { composerMentionAtomFamily } from "@/atoms/composer-mentions";
-import { typeaheadQueryAtomFamily } from "@/atoms/search";
+import { debounceMs, typeaheadQueryAtomFamily } from "@/atoms/search";
 import { GameCover } from "@/components/game-cover";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
@@ -273,7 +273,16 @@ export function MentionTextarea({
   const mentionToken = mentionState.token;
   const mentionOpen = mentionState.open;
   const mentionQuery = mentionToken?.query ?? "";
-  const typeahead = useAtomValue(typeaheadQueryAtomFamily(mentionQuery));
+  // The search runs once typing pauses, like the header's. Until it does there
+  // are no rows: the previous token's would be wrong for this one.
+  const [searchedQuery, setSearchedQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchedQuery(mentionQuery), debounceMs);
+    return () => clearTimeout(timer);
+  }, [mentionQuery]);
+  const typeahead = useAtomValue(
+    typeaheadQueryAtomFamily(searchedQuery === mentionQuery ? mentionQuery : ""),
+  );
   // Which kind of token is active is a property of the marker the state's
   // token was found under — one token, one kind, never both.
   const completingHashtag = mentionState.token !== null && value[mentionState.token.start] === "#";
@@ -519,7 +528,22 @@ export function MentionTextarea({
         style={style}
       />
       {showMentionSuggestions &&
-        (completingHashtag ? (
+        (typeahead.isPending ? (
+          <div
+            id={listboxId}
+            role="listbox"
+            aria-label={
+              completingHashtag
+                ? m.composer_game_suggestions_aria()
+                : m.composer_mention_suggestions_aria()
+            }
+            ref={panelRef}
+            style={panelStyle}
+            className={`${panelClass} flex items-center justify-center p-4`}
+          >
+            <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+          </div>
+        ) : completingHashtag ? (
           <GameSuggestions
             rows={gameRows}
             highlight={mentionState.highlight}
@@ -532,17 +556,6 @@ export function MentionTextarea({
             panelRef={panelRef}
             panelStyle={panelStyle}
           />
-        ) : typeahead.isPending ? (
-          <div
-            id={listboxId}
-            role="listbox"
-            aria-label={m.composer_mention_suggestions_aria()}
-            ref={panelRef}
-            style={panelStyle}
-            className={`${panelClass} flex items-center justify-center p-4`}
-          >
-            <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-          </div>
         ) : (
           <MentionSuggestions
             rows={userRows}

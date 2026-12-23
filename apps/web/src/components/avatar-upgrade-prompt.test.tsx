@@ -6,11 +6,15 @@ import { renderWithProviders } from "@/test/render";
 import { AvatarUpgradePrompt } from "@/components/avatar-upgrade-prompt";
 import { m } from "@/paraglide/messages.js";
 import { installTestDisplayVariant } from "@/lib/media";
-import { installTestRestFetch } from "@/api/rest-client";
+import { installTestRestFetch, RestApiError } from "@/api/rest-client";
 
 // Every upload in this suite is refused; the assertions care about the
 // message the upload atom's error path renders.
-installTestRestFetch(() => Promise.reject(new Error("That image is too large.")));
+installTestRestFetch(() =>
+  Promise.reject(
+    new RestApiError(400, { code: "BAD_REQUEST", message: "That image is too large." }),
+  ),
+);
 installTestDisplayVariant(vi.fn((file: File) => Promise.resolve(file)));
 
 const AVATAR_URL = "/media/legacy-avatar.webp";
@@ -106,8 +110,7 @@ describe("AvatarUpgradePrompt", () => {
   });
 
   it("stays quiet without an original to seed the editor from", async () => {
-    // OAuth provider pictures: small display variant, no retained original —
-    // the offer's fix cannot run, so the honest rendering is nothing.
+    // The offer's fix cannot run, so the honest rendering is nothing.
     await renderPromptWithWidth(512, null);
 
     expect(screen.queryByText(m.avatar_upgrade_title())).not.toBeInTheDocument();

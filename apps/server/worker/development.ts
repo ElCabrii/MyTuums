@@ -43,9 +43,10 @@ async function application(env: DevelopmentEnv) {
   const sendEmail = (email: OutgoingEmail) => captureEmail(env, email);
   return createWorkerApplicationPg({
     connectionString: env.DATABASE_URL,
-    createAuth: (db) =>
+    createAuth: (db, runInBackground) =>
       createAuth({
         db,
+        runInBackground,
         origin,
         secret,
         sendEmail,

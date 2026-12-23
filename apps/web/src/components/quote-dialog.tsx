@@ -1,15 +1,23 @@
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Post } from "@/lib/api-types";
 import { ComposerForm } from "@/components/composer-form";
 import { ProfileLink } from "@/components/profile-link";
 import { LinkedText } from "@/components/linked-text";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
-import { createQuoteAtom, quoteAttachmentsAtom, quoteDraftAtom } from "@/atoms/quote-composer";
+import {
+  createQuoteAtom,
+  createQuoteKey,
+  quoteAttachmentsAtom,
+  quoteDraftAtom,
+} from "@/atoms/quote-composer";
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
 import { clearVideoDraft } from "@/atoms/video-upload";
+import { usePublishState } from "@/hooks/use-publish-state";
 import { viewerAtom } from "@/atoms/session";
 import { handleOf } from "@/lib/user";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -26,6 +34,7 @@ export function QuoteDialog() {
   const setQuoted = useSetAtom(quoteDialogAtom);
   const setDraft = useSetAtom(quoteDraftAtom);
   const setAttachments = useSetAtom(quoteAttachmentsAtom);
+  const mutations = useQueryClient().getMutationCache();
 
   return (
     <Dialog
@@ -38,6 +47,8 @@ export function QuoteDialog() {
           setDraft("");
           setAttachments([]);
           clearVideoDraft("quote-composer", true);
+          for (const failed of mutations.findAll({ mutationKey: createQuoteKey, status: "error" }))
+            mutations.remove(failed);
           setQuoted(null);
         }
       }}
@@ -52,6 +63,12 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
   const [content, setContent] = useAtom(quoteDraftAtom);
   const [attachments, setAttachments] = useAtom(quoteAttachmentsAtom);
   const createQuote = useAtomValue(createQuoteAtom);
+  // Closing discards the draft and its error (above), so an error found here is
+  // about this post and was never shown.
+  const { isPending, error } = usePublishState(
+    createQuoteKey,
+    (body) => body.quotedPostId === quoted.id,
+  );
 
   if (!user) return null;
 
@@ -116,10 +133,8 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
               attachments: selectedAttachments?.map(({ file }) => file) ?? [],
             });
           }}
-          isPending={createQuote.isPending}
-          errorMessage={
-            createQuote.isError ? createQuote.error.message || m.quote_publish_error() : null
-          }
+          isPending={isPending}
+          errorMessage={error && localizeApiError(error, m.quote_publish_error())}
           placeholder={m.quote_placeholder()}
           submitLabel={m.quote_action()}
           mentionScope="quote-composer"

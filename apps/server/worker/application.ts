@@ -1,6 +1,6 @@
 import { createNativeSession, slideNativeSession, type Auth } from "@my-tuums/auth";
 import { pingDb, type PgDatabase } from "@my-tuums/db";
-import { createRequestScope } from "@my-tuums/db/request-database";
+import { createRequestScope, type WaitUntil } from "@my-tuums/db/request-database";
 import {
   type ApiServices,
   canViewGameCoverMedia,
@@ -32,7 +32,8 @@ type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
 export async function createWorkerApplicationPg(
   options: Omit<ApiServices, "db" | "videoUploads" | "videoJobs"> & {
     connectionString: string;
-    createAuth: (db: PgDatabase) => Auth;
+    /** `runInBackground` keeps a request's work alive after its answer. */
+    createAuth: (db: PgDatabase, runInBackground: WaitUntil) => Auth;
     videoWorkflow: JobWorkflow | null;
     /** The per-user SSE hub behind `GET /events/messages`. */
     messageHub: DurableObjectNamespace;
@@ -50,7 +51,7 @@ export async function createWorkerApplicationPg(
 ) {
   const scope = createRequestScope(options.connectionString, { applicationName: "mytuums-app" });
   const { db } = scope;
-  const auth = options.createAuth(db);
+  const auth = options.createAuth(db, scope.waitUntil);
   const jobs = options.videoWorkflow
     ? createJobDispatcher(db, { video: options.videoWorkflow })
     : null;
@@ -76,7 +77,9 @@ export async function createWorkerApplicationPg(
     const known = sessions.get(key);
     if (known) return known;
     const reading = auth.api
-      .getSession({ headers })
+      // Read only: this answer carries no Set-Cookie, so extending a browser's
+      // row here would use up the renewal that `/get-session` owes its cookie.
+      .getSession({ headers, query: { disableRefresh: true } })
       // Not while writes are blocked: the maintenance copy needs a still database.
       .then((found) => (services.writesBlocked ? found : slideNativeSession(auth, found)));
     sessions.set(key, reading);

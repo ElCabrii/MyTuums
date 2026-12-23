@@ -1,14 +1,11 @@
 /**
- * Merges the per-batch hashtag→slug maps a feed's loaded pages carry
- * (issue #314, Q16): a key maps to exactly one slug, so later pages cannot
- * contradict earlier ones, and pages from older caches without the field
- * contribute nothing. One helper because the feed and the search section
- * merge the same shape.
+ * The hashtag→slug map each post links its game tags with: the one the server
+ * computed beside that post's own page (issue #314, Q16). Handing out the
+ * page's own object, not a merge of every page's, keeps it the same object
+ * across renders, which is what lets a memoised `PostCard` skip them.
  */
-export function mergedGameMentions(
-  pages: ReadonlyArray<{ gameMentions?: Record<string, string> }>,
-) {
-  const merged: Record<string, string> = {};
-  for (const page of pages) Object.assign(merged, page.gameMentions);
-  return merged;
+export function gameMentionsByPost<Post>(
+  pages: ReadonlyArray<{ items: Post[]; gameMentions?: Record<string, string> }> = [],
+): Map<Post, Record<string, string> | undefined> {
+  return new Map(pages.flatMap((page) => page.items.map((post) => [post, page.gameMentions])));
 }

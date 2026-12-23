@@ -14,6 +14,12 @@ import {
   type EmailLocale,
   type OutgoingEmail,
 } from "@my-tuums/auth/email";
+import { APPEAL_TOKEN_TTL_MS } from "./appeal-token.js";
+
+const APPEAL_DAYS = APPEAL_TOKEN_TTL_MS / (24 * 60 * 60 * 1000);
+
+/** Fixed by the decision's statement. Optional: a row queued by the previous release has none. */
+const reported = z.boolean().optional();
 
 /** Serializable notice content captured by the moderation transaction. */
 export const moderationEmailContent = z.discriminatedUnion("kind", [
@@ -22,14 +28,16 @@ export const moderationEmailContent = z.discriminatedUnion("kind", [
     postText: z.string(),
     attachmentCount: z.number().int().nonnegative(),
     reason: z.string(),
+    reported,
   }),
   z.object({ kind: z.literal("post_restored") }),
   z.object({
     kind: z.literal("user_suspended"),
     reason: z.string(),
     expiresAt: z.number().int().positive(),
+    reported,
   }),
-  z.object({ kind: z.literal("user_banned"), reason: z.string() }),
+  z.object({ kind: z.literal("user_banned"), reason: z.string(), reported }),
   z.object({ kind: z.literal("user_unbanned") }),
   z.object({ kind: z.literal("user_unsuspended") }),
   z.object({ kind: z.literal("role_changed"), role: z.string(), reason: z.string().nullable() }),
@@ -64,12 +72,7 @@ export async function renderModerationEmail(
     case "post_removed":
       return moderationRemovalEmail(
         webOrigin,
-        {
-          postText: content.postText,
-          attachmentCount: content.attachmentCount,
-          reason: content.reason,
-          appealUrl: await context.appealUrl(),
-        },
+        { ...content, appealDays: APPEAL_DAYS, appealUrl: await context.appealUrl() },
         locale,
       );
     case "post_restored":
@@ -78,8 +81,9 @@ export async function renderModerationEmail(
       return moderationSuspensionEmail(
         webOrigin,
         {
-          reason: content.reason,
+          ...content,
           expiresAt: new Date(content.expiresAt),
+          appealDays: APPEAL_DAYS,
           appealUrl: await context.appealUrl(),
         },
         locale,
@@ -87,7 +91,7 @@ export async function renderModerationEmail(
     case "user_banned":
       return moderationBanEmail(
         webOrigin,
-        { reason: content.reason, appealUrl: await context.appealUrl() },
+        { ...content, appealDays: APPEAL_DAYS, appealUrl: await context.appealUrl() },
         locale,
       );
     case "user_unbanned":

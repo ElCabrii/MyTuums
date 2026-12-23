@@ -1,5 +1,5 @@
 import { atom } from "jotai";
-import { atomWithStorage } from "jotai/utils";
+import { atomWithStorage, RESET } from "jotai/utils";
 import { jsonStorage } from "@/lib/json-storage";
 import { z } from "zod";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
@@ -7,6 +7,7 @@ import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
+import { isStillAuthor, viewerIdAtom } from "@/atoms/session";
 import { clearVideoDraft } from "@/atoms/video-upload";
 
 const STORAGE_KEY = "my-tuums.composer-draft";
@@ -30,20 +31,39 @@ const storedComposerDraftAtom = atomWithStorage<unknown>(STORAGE_KEY, "", jsonSt
  * A half-typed post, kept across navigation and reload — previously a bare
  * `useState` in `post-composer.tsx`, lost the moment the user navigated away.
  *
- * Reads collapse anything that isn't a string (a hand-edited key, or a value
- * written by a future version of the app) to `""` rather than letting it
- * reach the textarea; writes are typed, so only strings are ever stored.
+ * The draft is stored with its owner's id and reads as empty for anyone else.
+ * It survives an expired session, for its owner; a deliberate sign-out erases it
+ * (`clearSavedDraft` in `atoms/session-teardown.ts`). A value without an owner
+ * (saved before 0.10.7, or edited by hand) could be anyone's, so it reads as
+ * empty too.
+ *
+ * shortcut: one slot per browser, so another account's draft replaces it; key
+ * the slot by owner if shared devices need both.
  */
 export const composerDraftAtom = atom(
   (get): string => {
-    const stored = get(storedComposerDraftAtom);
-    const parsed = z.string().safeParse(stored);
-    return parsed.success ? parsed.data : "";
+    const draft = storedDraftSchema.safeParse(get(storedComposerDraftAtom));
+    return draft.success && draft.data.ownerId === get(viewerIdAtom) ? draft.data.text : "";
   },
-  (_get, set, next: string) => {
-    set(storedComposerDraftAtom, next);
+  (get, set, text: string) => {
+    const ownerId = get(viewerIdAtom);
+    if (ownerId && text) set(storedComposerDraftAtom, { ownerId, text });
+    else set(eraseDraftAtom, ownerId);
   },
 );
+
+const storedDraftSchema = z.object({ ownerId: z.string(), text: z.string() });
+
+/** Erases the stored draft unless it is someone else's. */
+const eraseDraftAtom = atom(null, (get, set, ownerId: string | undefined) => {
+  const draft = storedDraftSchema.safeParse(get(storedComposerDraftAtom));
+  if (draft.success && draft.data.ownerId !== ownerId) return;
+  set(storedComposerDraftAtom, RESET);
+});
+
+export function clearComposerDraft(ownerId: string | undefined): void {
+  store.set(eraseDraftAtom, ownerId);
+}
 
 /** Selected post images stay in memory until the mutation succeeds or the user removes them. */
 export type ComposerAttachment = { id: string; file: File };
@@ -66,6 +86,14 @@ export function clearComposerPrivacy(): void {
 }
 
 /**
+ * Names the publish in the mutation cache. The composer reads "still
+ * publishing" and "it failed" from there (`usePublishState`) because a mutation
+ * atom forgets its request when its component unmounts: leaving and returning
+ * re-enabled the button, and a second press published the post twice.
+ */
+export const createPostKey = ["create-post"];
+
+/**
  * `POST /api/v1/posts` as a mutation atom. Unlike like/follow this has no `scope`,
  * no optimistic update, and no rollback.
  *
@@ -75,15 +103,24 @@ export function clearComposerPrivacy(): void {
  * one store; a component in scope should reset through its provider-bound
  * `set` instead (see `resetAppealReasonEffect` in `atoms/moderation.ts`).
  */
-export const createPostAtom = atomWithMutation<unknown, CreatePostBody, Error>((get) => {
+export const createPostAtom = atomWithMutation<
+  unknown,
+  CreatePostBody,
+  Error,
+  { authorId: string | undefined }
+>((get) => {
   const queryClient = get(queryClientAtom);
   return {
+    mutationKey: createPostKey,
     mutationFn: (body: CreatePostBody) => createPost(body),
-    onSuccess: async () => {
-      store.set(composerDraftAtom, "");
-      clearComposerAttachments();
-      clearVideoDraft("post");
-      store.set(composerPrivacyAtom, null);
+    onMutate: () => ({ authorId: get(viewerIdAtom) }),
+    onSuccess: async (_post, _body, { authorId }) => {
+      clearComposerDraft(authorId);
+      if (isStillAuthor(get, authorId)) {
+        clearComposerAttachments();
+        clearVideoDraft("post");
+        clearComposerPrivacy();
+      }
       // A new post belongs at the top of every feed it qualifies for, and
       // its position depends on server ordering — refetch rather than
       // guess where to splice it in.

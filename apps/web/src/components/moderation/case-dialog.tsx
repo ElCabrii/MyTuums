@@ -51,13 +51,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogContent } from "@/components/dialog-content";
+import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Field,
   FieldDescription,
@@ -79,10 +74,13 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { reasonBadgeVariant, reasonLabel, roleLabel } from "@/components/moderation/labels";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatDateTime, formatJoinDate, formatRelativeTime } from "@/lib/format";
 import type { ModerationCaseDetail } from "@/lib/api-types";
+import { lostToError } from "@/lib/load-error";
 import { handleOf } from "@/lib/user";
+import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
@@ -118,8 +116,8 @@ const SUSPENSION_LABELS: Record<string, string> = Object.fromEntries(
  * while a case is open (`caseDialogAtom`); the dialog's form fields reset per
  * open via `resetCaseFormEffect`, so a reopened case never shows stale drafts.
  *
- * The header is sticky because the body scrolls past it on a long report
- * history, and "which case am I acting on" is the one thing a moderator must
+ * Only the body scrolls, under a fixed header: a report history can be long,
+ * and "which case am I acting on" is the one thing a moderator must
  * never lose while scrolling towards a destructive button.
  */
 export function CaseDialog({ target, onClose }: { target: CaseRef; onClose: () => void }) {
@@ -133,8 +131,8 @@ export function CaseDialog({ target, onClose }: { target: CaseRef; onClose: () =
         if (!next) onClose();
       }}
     >
-      <DialogContent className="max-h-[85dvh] gap-0 overflow-y-auto p-0 sm:max-w-xl">
-        <DialogHeader className="bg-popover border-border sticky top-0 z-10 border-b">
+      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-xl">
+        <DialogHeader className="border-border border-b px-6 pt-6 pr-14 pb-4">
           <DialogTitle className="flex items-center gap-2">
             <Gavel className="size-4" />
             {m.moderation_case_title()}
@@ -148,26 +146,22 @@ export function CaseDialog({ target, onClose }: { target: CaseRef; onClose: () =
           </DialogDescription>
         </DialogHeader>
 
-        <div className="px-6 py-5">
+        <div className="min-h-0 overflow-y-auto px-6 py-5">
           {caseQuery.isPending ? (
             <CaseSkeleton />
-          ) : caseQuery.isError ? (
-            <Alert variant="destructive">
-              <AlertCircle />
-              <AlertTitle>{caseQuery.error.message || m.moderation_case_error()}</AlertTitle>
-              <AlertDescription>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-2"
-                  onClick={() => void caseQuery.refetch()}
-                >
-                  {m.common_try_again()}
-                </Button>
-              </AlertDescription>
-            </Alert>
           ) : (
-            <CaseBody detail={caseQuery.data} />
+            <>
+              {caseQuery.isError && (
+                <LoadErrorAlert
+                  className="mb-4"
+                  message={localizeApiError(caseQuery.error, m.moderation_case_error())}
+                  query={caseQuery}
+                />
+              )}
+              {caseQuery.data && !(caseQuery.isError && lostToError(caseQuery)) && (
+                <CaseBody detail={caseQuery.data} />
+              )}
+            </>
           )}
         </div>
       </DialogContent>
@@ -771,7 +765,7 @@ function AppealSection({ appeal }: { appeal: ModerationCaseDetail["appeals"][num
               </FieldDescription>
               {appealReview.isError && (
                 <FieldError>
-                  {appealReview.error?.message ?? m.moderation_case_appeal_error()}
+                  {localizeApiError(appealReview.error, m.moderation_case_appeal_error())}
                 </FieldError>
               )}
             </Field>
@@ -912,7 +906,7 @@ function PostActions({
           <CharacterCount value={removeReason} />
         </FieldDescription>
         {removePost.isError && (
-          <FieldError>{removePost.error?.message ?? m.moderation_remove_error()}</FieldError>
+          <FieldError>{localizeApiError(removePost.error, m.moderation_remove_error())}</FieldError>
         )}
       </Field>
       <Button
@@ -1007,7 +1001,9 @@ function UserActions({
               <CharacterCount value={suspendReason} />
             </FieldDescription>
             {suspendUser.isError && (
-              <FieldError>{suspendUser.error?.message ?? m.moderation_suspend_error()}</FieldError>
+              <FieldError>
+                {localizeApiError(suspendUser.error, m.moderation_suspend_error())}
+              </FieldError>
             )}
           </Field>
           <Button
@@ -1048,7 +1044,9 @@ function UserActions({
                   <CharacterCount value={banReason} />
                 </FieldDescription>
                 {banUser.isError && (
-                  <FieldError>{banUser.error?.message ?? m.moderation_ban_error()}</FieldError>
+                  <FieldError>
+                    {localizeApiError(banUser.error, m.moderation_ban_error())}
+                  </FieldError>
                 )}
               </Field>
               <Button
@@ -1101,7 +1099,7 @@ function DismissAction({ detail }: { detail: ModerationCaseDetail }) {
             <CharacterCount value={dismissNote} />
           </FieldDescription>
           {resolve.isError && (
-            <FieldError>{resolve.error?.message ?? m.moderation_dismiss_error()}</FieldError>
+            <FieldError>{localizeApiError(resolve.error, m.moderation_dismiss_error())}</FieldError>
           )}
         </Field>
         {resolve.isSuccess && (

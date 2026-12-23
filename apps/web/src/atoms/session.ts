@@ -1,5 +1,6 @@
-import { atom } from "jotai";
+import { atom, type Getter } from "jotai";
 import { atomEffect } from "jotai-effect";
+import { selectAtom } from "jotai/utils";
 import { roleAtLeast, USER_ROLES, type UserRole } from "@my-tuums/api/roles";
 import { sessionStore } from "@/lib/auth-client";
 import { handleOf } from "@/lib/user";
@@ -18,7 +19,37 @@ import { isReturningVisitor, stampReturningVisitor } from "@/lib/returning-visit
  * unsubscribe is what stops every mount from leaking another listener onto
  * the shared nanostore, the same reason `theme.ts`'s `systemThemeAtom` does.
  */
-export const sessionAtom = atom(sessionStore.get());
+const sessionValueAtom = atom(sessionStore.get());
+
+/** Whose caches and drafts this document may still hold; outlives the session itself. */
+const lastViewerIdAtom = atom<string | undefined>(undefined);
+
+/**
+ * Every session value enters the app here, so this is where a different
+ * account is stopped: caches, atom families and drafts carry no viewer in
+ * their keys, and clearing them under a mounted page is unsafe (see
+ * `atoms/session-teardown.ts`). The document reloads instead, and the new
+ * session is not published, so nothing renders it over the previous viewer's
+ * state. A fresh document has no last viewer, so this cannot loop.
+ */
+export const sessionAtom = atom(
+  (get) => get(sessionValueAtom),
+  (get, set, value: ReturnType<typeof sessionStore.get>) => {
+    const viewerId = value.data?.user.id;
+    const lastViewerId = get(lastViewerIdAtom);
+    if (viewerId && lastViewerId && viewerId !== lastViewerId) {
+      window.location.reload();
+      return;
+    }
+    if (viewerId) set(lastViewerIdAtom, viewerId);
+    set(sessionValueAtom, value);
+  },
+);
+
+/** After an explicit sign-out has discarded the viewer's state, the next account needs no reload. */
+export const forgetViewerAtom = atom(null, (get, set) => {
+  set(lastViewerIdAtom, get(viewerIdAtom));
+});
 
 sessionAtom.onMount = (set) =>
   sessionStore.subscribe((value) => {
@@ -41,14 +72,31 @@ sessionAtom.onMount = (set) =>
  * change, even one that doesn't affect what they show.
  */
 
-/** The signed-in user, or null while signed out or still loading. */
-export const viewerAtom = atom((get) => get(sessionAtom).data?.user ?? null);
+/**
+ * The signed-in user, or null while signed out or still loading. Compared by
+ * value: the client builds new `Date`s on every refetch (each focus, for one), so the object is always new even when nothing changed.
+ */
+export const viewerAtom = selectAtom(
+  sessionAtom,
+  (session) => session.data?.user ?? null,
+  (a, b) => JSON.stringify(a) === JSON.stringify(b),
+);
 
 /** True once the session carries a user. */
 export const isSignedInAtom = atom((get) => get(viewerAtom) !== null);
 
 /** The signed-in user's id, or undefined while signed out. */
 export const viewerIdAtom = atom((get) => get(viewerAtom)?.id);
+
+/**
+ * Whether a composer still holds what `authorId` published from it. Not once
+ * the next account is signed in; with nobody signed in (an expired session) it
+ * is still the author's.
+ */
+export const isStillAuthor = (get: Getter, authorId: string | undefined): boolean => {
+  const viewerId = get(viewerIdAtom);
+  return !viewerId || viewerId === authorId;
+};
 
 /** The signed-in user's URL handle (the normalised username, per `handleOf`), or null. */
 export const viewerHandleAtom = atom((get) => handleOf(get(viewerAtom)));
@@ -61,8 +109,8 @@ export const viewerHandleAtom = atom((get) => handleOf(get(viewerAtom)));
  * refresh resettles the same shape — and reading that as resolved would
  * bounce the gate in `use-require-signed-in.ts` to /login. The
  * abort-clobber micro-state that would let a *successful* fetch read
- * signed-out is unreachable in 1.6.25 (`settleAbortedFetch` guards
- * `abortController !== controller`), so every transient null arrives
+ * signed-out is unreachable: in 1.7.30 a superseded fetch checks its abort
+ * signal after every await and writes nothing, so every transient null arrives
  * through a settled error or a refetch — both absorbed here. Keep the
  * invariant: null data with a refetch in flight is pending, never resolved.
  */

@@ -46,7 +46,7 @@ with interaction controls replaced by a sign-in link.
   of delivering it.
 - Sessions are revoked on password reset, and a revoked session stops
   authenticating immediately — there is no session cookie cache.
-- Browser sessions last 7 days, refreshed on use. Native app logins last 30
+- Browser sessions last 7 days, extended on each visit. Native app logins last 30
   days, extended on use, and the owner gets an email each time an app signs in
   (platform, device and time, with a link to Settings, Security, Logins).
 
@@ -165,8 +165,8 @@ carries the additive post field `accountDeleted`, with a blank author card.
 
 Owner decision (2026-12-20): **kept for 12 months after the decision, then
 deleted automatically.** The purposes are documenting moderation decisions,
-handling appeals, and protecting other users. The weekly pruning Workflow
-(Mondays 04:00 UTC) deletes, in batches of 250:
+handling appeals, and protecting other users. The daily pruning Workflow
+(04:00 UTC) deletes, in batches of 250:
 
 - **resolved reports**, with their evidence snapshots, 12 months after
   `resolved_at`;
@@ -184,6 +184,36 @@ a tombstoned post stays in the moderation queue until a moderator resolves it,
 which starts its 12-month clock. Its case opens with a notice that the target no
 longer exists, shows the reports, and can only be dismissed. Deleting an account does not change this
 clock, and the retention applies to every account, deleted or not.
+
+#### Content people deleted
+
+Deleting hides content at once and erases it for good later. The daily pruning
+Workflow does the erasing, so each limit below is reached at most a day late,
+and nothing can bring erased content back.
+
+- **A post its author deleted**: 30 days later its text and edit history are
+  erased (its images and video went when it was deleted). The empty tombstone
+  stays, with its replies, quotes and likes. A post a moderator removed is not
+  concerned unless its author had deleted it too.
+- **A message its sender deleted**: 30 days later its text and files are erased.
+  "Message deleted" stays in the conversation.
+- **A group nobody is in**: deleted 30 days after its last member left or was
+  removed, with every message and file in it. Joining and inviting both need a
+  current member, so an empty group cannot come back, not even through a pending
+  invitation, and declining one does not start the 30 days again. When the last
+  member's account is deleted, its 30 days of [grace](#account-deletion) are the
+  wait, and the group goes with the next run if nobody else left it, was invited or
+  wrote in the last 30 days.
+- **An expired login** (with its IP address and browser): deleted 12 months after
+  it expired. Logging out deletes a login at once.
+
+While a report or an appeal is open, the post or message it is about is not erased,
+nor is a post that one quotes. Once every case about it is closed, the content is
+erased like any other, edit history included, and a moderator who opens the closed
+case sees only what the report copied: the words, and the files that copy names (the
+reported message and up to ten before it). Those stay until the report itself is
+deleted ([Moderation records](#moderation-records)). In an empty group, those messages
+and the reported one stay as long as the report does, and the group with them.
 
 ## Posts, replies, likes, follows
 
@@ -244,7 +274,8 @@ clock, and the retention applies to every account, deleted or not.
   moderation action — no audit row, no email, nothing to appeal — and a post a
   moderator already removed cannot be deleted on top, so the author keeps the
   stated reason and the appeal link. Deleted posts are not search results, for
-  the same reason removed ones aren't.
+  the same reason removed ones aren't. Its text is erased
+  [after 30 days](#content-people-deleted).
 - An author can edit the text of their own post or reply. The same
   500-character trim rule as creation applies, and images are not editable —
   an edit rewrites the body and nothing else. An edited post carries a visible
@@ -436,7 +467,8 @@ snapshots the attachment beside the words, and the moderator's view of it is
 gated on that report — media of unreported messages is reachable by the
 conversation's participants only. The sender can delete their own message —
 a tombstone reads "message deleted", and the conversation's order and any
-report evidence survive; the tombstone hides the attachments with the words.
+report evidence survive; the tombstone hides the attachments with the words, and
+both are erased [after 30 days](#content-people-deleted).
 Each side can hide a conversation from their own list. Hidden is not
 sealed: the profile's Message action re-opens the shared history under a
 banner saying the conversation is hidden, and sending a message is what
@@ -468,7 +500,8 @@ visible across blocks after joining; direct-message blocks are unchanged.
 Leaving or removal closes thread/media access and removes the conversation
 from the inbox. A fresh invitation and acceptance restore the whole history,
 including messages sent during the absence. Hiding is only inbox curation,
-not leaving. Account deletion removes that account's messages under existing
+not leaving. A group its last member left is deleted
+[after 30 days](#content-people-deleted). Account deletion removes that account's messages under existing
 cleanup rules once the grace period ends (see
 [Account deletion](#account-deletion)), but does not delete the group's other
 members or history. While an account waits for its deletion it leaves the member
@@ -524,8 +557,7 @@ three events, not one collapsed one.
 - Moderation notifications appear in-app alongside the email the action
   already sends; the email flow is unchanged. They speak as MyTuums rather
   than naming the moderator who acted, and carry the action code and the
-  moderator's stated reason. Case resolutions notify nobody in-app — their
-  notices go to the reporters, and email stays that channel.
+  moderator's stated reason. Reporters are told the outcome by email only.
 - A repost notification points at the reposted post; a quote notification at
   the quote itself — the thing the recipient will click through to is what
   the quoter said, not their own post back. An unrepost removes nothing:
@@ -779,8 +811,9 @@ A role can only be granted or revoked by someone strictly above it.
   self-harm, illegal content, NSFW. User reasons: spam, harassment,
   impersonation, underage. Self-reports are refused. A post report snapshots
   the post's text as it stood when filed, so the reported wording survives
-  any later edit; a repeat report refreshes the snapshot along with the
-  case's clock.
+  any later edit; a repeat report refreshes the case's clock and, if the text
+  changed, keeps the first text reported beside the latest, shown as `[1]` and
+  `[2]` in the case. Versions in between are in the edit history only.
 - **Queue.** Moderators see unresolved reports grouped by target, merged with
   every independently open appeal, newest first. Resolving a case marks it
   actioned or dismissed.
@@ -795,7 +828,18 @@ A role can only be granted or revoked by someone strictly above it.
 - **Notification.** Every moderation action on a user's content or account
   emails the affected user with the reason the moderator wrote — including
   when an action is undone — and leaves an in-app notification saying the
-  same thing on their notifications page.
+  same thing on their notifications page. A removal, suspension or ban email also
+  says that a person decided, whether it followed a report (one open at that moment
+  about the post or, for a sanction, one open about the account, its posts or its
+  messages, or actioned by a post removal still in force)
+  or our own initiative, that it rests on section 5 of the Terms and possibly the
+  law, how long the appeal link works, where to write afterwards, and that courts
+  remain open. It never says who reported, how many did or what they chose.
+- **Telling the reporters.** Everyone whose open report a removal, suspension, ban
+  or dismissal closes gets one email with the outcome: action was taken, or none was
+  needed. The first never says which action or why; the second can carry the note the
+  moderator wrote for them. A suspension or ban closes reports
+  about the account only; those about its posts and messages stay open until decided.
 - **Nine recorded action codes:** `post_removed`, `post_restored`,
   `user_suspended`, `user_unsuspended`, `user_banned`, `user_unbanned`,
   `role_changed`, `case_resolved`, `appeal_resolved`.
@@ -806,7 +850,7 @@ Four actions are appealable — post removal, suspension, ban, and role change �
 because each has a defined inverse.
 
 An appeal is opened one of two ways: from the link in the notification email,
-which works **signed out** (a banned user cannot sign in), or from a signed-in
+which works **signed out** (a banned user cannot sign in) for 7 days, or from a signed-in
 author's removed-post stub. A signed-in appellant is shown the post being
 appealed — its original text, its images and the stated reason — above the
 form; signed out, the form stands alone, because a removal notice describes a
@@ -852,7 +896,7 @@ do, plus managing staff. _Avoid:_ owner, superuser.
 
 **Report** — a complaint about one post or one user, tagged with exactly one
 reason. Requires a session. One row per (reporter, target): a repeat report
-refreshes the timestamp and keeps the first reason, which reopens a resolved
+refreshes the timestamp and keeps the first reason and text, which reopens a resolved
 case rather than creating a second one. _Avoid:_ flag, ticket, complaint.
 
 **Block** — a user's private, silent severing of their relationship with
@@ -863,7 +907,8 @@ different thing), shadowban.
 rendered with the same safe linkification as a post, beside at most one media
 group (up to four images, or one voice note, or one video). A sender's
 deletion is a tombstone ("message deleted"), never a row delete, and it hides
-the attachments with the text. Reportable from the thread; reports carry the
+the attachments with the text, which are erased
+[after 30 days](#content-people-deleted). Reportable from the thread; reports carry the
 message plus its bounded context (attachments included) to moderation.
 _Avoid:_ DM (the whole feature), chat.
 
@@ -893,7 +938,8 @@ post (that is the author's own act — see below), purged post.
 it is a tombstone rather than a row delete, but fresh feeds and profiles omit
 it; its own URL and thread context render the stub. It is not a moderation
 action: nothing is audited, nobody is emailed, there is nothing to appeal, and
-it cannot be restored. A post of a purged account that others replied to is the
+it cannot be restored; its text is erased
+[after 30 days](#content-people-deleted). A post of a purged account that others replied to is the
 same tombstone with no author at all ("Deleted post"; see
 [Replies by other people](#replies-by-other-people)). _Avoid:_ removed post,
 withdrawn post.

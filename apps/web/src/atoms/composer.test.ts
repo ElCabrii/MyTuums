@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStore } from "jotai";
 
 installPostRest();
 
@@ -17,43 +16,33 @@ import {
 import { store as singletonStore } from "@/lib/store";
 import { queryClient as singletonQueryClient } from "@/lib/query-client";
 import { installPostRest, postRest } from "@/test/post-rest";
-import { installInMemoryStorage } from "@/test/memory-storage";
+import type { CreatePostBody } from "@/api/generated/model";
+import { quoteDialogAtom } from "@/atoms/dialog-targets";
+import { createQuoteAtom, quoteAttachmentsAtom, quoteDraftAtom } from "@/atoms/quote-composer";
+import {
+  createReplyAtomFamily,
+  replyAttachmentsAtomFamily,
+  replyDraftAtomFamily,
+} from "@/atoms/reply-composer";
+import { makePost } from "@/test/factories";
+import { forgetViewerAtom, sessionAtom } from "@/atoms/session";
+import { setTestSession, signedInSession, signedOutSession } from "@/test/auth-fixture";
 
-const STORAGE_KEY = "my-tuums.composer-draft";
-
-// These tests assert persistence, so they install the storage they assert on —
-// the node setup deliberately provides no global `localStorage`.
-installInMemoryStorage();
+let unsubscribeSession: () => void = () => {};
 
 beforeEach(() => {
   postRest.create.mockReset();
+  // A draft belongs to the signed-in viewer, which the store learns while subscribed.
+  setTestSession(signedInSession());
+  unsubscribeSession = singletonStore.sub(sessionAtom, () => {});
 });
 
 afterEach(() => {
+  unsubscribeSession();
   singletonQueryClient.clear();
   singletonStore.set(composerDraftAtom, "");
   singletonStore.set(composerPrivacyAtom, null);
   singletonStore.set(composerAttachmentsAtom, []);
-});
-
-describe("composerDraftAtom persistence", () => {
-  it("persists to localStorage and a fresh store reads it back", async () => {
-    const store = createStore();
-    store.set(composerDraftAtom, "half a thought");
-
-    expect(localStorage.getItem(STORAGE_KEY)).toBe('"half a thought"');
-
-    vi.resetModules();
-    const fresh = await import("@/atoms/composer");
-    expect(createStore().get(fresh.composerDraftAtom)).toBe("half a thought");
-  });
-
-  it("collapses a non-string stored value to an empty draft", async () => {
-    localStorage.setItem(STORAGE_KEY, "42");
-    vi.resetModules();
-    const fresh = await import("@/atoms/composer");
-    expect(createStore().get(fresh.composerDraftAtom)).toBe("");
-  });
 });
 
 describe("createPostAtom", () => {
@@ -85,6 +74,87 @@ describe("createPostAtom", () => {
     expect(singletonStore.get(composerAttachmentsAtom)).toEqual([]);
 
     unsub();
+  });
+
+  /** Publishes from a composer, and hands back the way to let it succeed. */
+  async function publishFrom(atom: typeof createPostAtom, body: CreatePostBody) {
+    let resolveCreate!: (value: { id: string }) => void;
+    postRest.create.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+    const unsub = singletonStore.sub(atom, () => {});
+    const published = singletonStore.get(atom).mutateAsync(body);
+    await vi.waitFor(() => expect(postRest.create).toHaveBeenCalled());
+    return async () => {
+      resolveCreate({ id: "post-1" });
+      await published;
+      unsub();
+    };
+  }
+
+  function signOut() {
+    setTestSession(signedOutSession());
+    singletonStore.set(forgetViewerAtom);
+  }
+
+  const quoted = makePost({ id: "quoted" });
+  it.each([
+    ["post", createPostAtom, {}, composerDraftAtom, composerAttachmentsAtom],
+    [
+      "reply",
+      createReplyAtomFamily("parent"),
+      { parentId: "parent" },
+      replyDraftAtomFamily("parent"),
+      replyAttachmentsAtomFamily("parent"),
+    ],
+    ["quote", createQuoteAtom, { quotedPostId: quoted.id }, quoteDraftAtom, quoteAttachmentsAtom],
+  ])(
+    "a %s that succeeds after its author left clears nothing of the next account's",
+    async (_kind, createAtom, target, draftAtom, attachmentsAtom) => {
+      // SAFETY: the three drafts all accept text, which is all this writes.
+      const setDraft = (text: string) =>
+        singletonStore.set(draftAtom as typeof composerDraftAtom, text);
+      const succeed = await publishFrom(createAtom, { content: "from the author", ...target });
+      signOut();
+      setTestSession(signedInSession({ id: "next" }));
+      const attachments = [{ id: "image", file: new File(["image"], "next.png") }];
+      singletonStore.set(quoteDialogAtom, quoted);
+      setDraft("from the next account");
+      singletonStore.set(attachmentsAtom, attachments);
+      await succeed();
+
+      expect(singletonStore.get(draftAtom)).toBe("from the next account");
+      expect(singletonStore.get(attachmentsAtom)).toEqual(attachments);
+      expect(singletonStore.get(quoteDialogAtom)).toBe(quoted);
+
+      setDraft("");
+      singletonStore.set(attachmentsAtom, []);
+      singletonStore.set(quoteDialogAtom, null);
+      signOut();
+    },
+  );
+
+  it("still lets go of its images when the session is unknown as it succeeds", async () => {
+    const succeed = await publishFrom(createPostAtom, { content: "with an image" });
+    singletonStore.set(composerAttachmentsAtom, [
+      { id: "image", file: new File(["image"], "mine.png") },
+    ]);
+    signOut();
+    await succeed();
+
+    expect(singletonStore.get(composerAttachmentsAtom)).toEqual([]);
+  });
+
+  it("closes the quote dialog when the session is unknown as the quote succeeds", async () => {
+    singletonStore.set(quoteDialogAtom, quoted);
+    const succeed = await publishFrom(createQuoteAtom, { content: "q", quotedPostId: quoted.id });
+    setTestSession(signedOutSession());
+    await succeed();
+
+    expect(singletonStore.get(quoteDialogAtom)).toBeNull();
   });
 
   // The wire contract (plan 005 area 4): one multipart part per image, in

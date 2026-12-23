@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
-import { DialogContent } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+import { DialogContent } from "@/components/dialog-content";
+import { cn } from "cn";
 
 /** Application dialogs own their scrolling and gutters, including long grid content. */
 export function ResponsiveDialogContent({

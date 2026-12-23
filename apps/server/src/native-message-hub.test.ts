@@ -112,9 +112,20 @@ async function connect(name: string) {
       chunk: new TextDecoder().decode(result.value ?? new Uint8Array()),
     };
   };
-  expect((await read()).chunk).toBe("retry: 5000\n\n");
-  return { reader, read };
+  const [, retry] = /^retry: (\d+)\n\n$/.exec((await read()).chunk) ?? [];
+  return { reader, read, retry: Number(retry) };
 }
+
+it("asks each stream to reconnect after its own delay", async () => {
+  // A deployment drops every stream at once; one shared delay would bring them all back together.
+  const tabs = await Promise.all(Array.from({ length: 10 }, () => connect("spread-user")));
+  for (const { retry } of tabs) {
+    expect(retry).toBeGreaterThanOrEqual(2_500);
+    expect(retry).toBeLessThanOrEqual(7_500);
+  }
+  expect(new Set(tabs.map(({ retry }) => retry)).size).toBeGreaterThan(1);
+  for (const { reader } of tabs) await reader.cancel();
+});
 
 it("fans one event out to every live connection of the same user, ids only", async () => {
   const tab1 = await connect("fan-out-user");

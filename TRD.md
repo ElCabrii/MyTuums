@@ -70,7 +70,7 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
   A bearer token is accepted only on `get-session` and `sign-out` here, on `/api/v1/*` (except `POST /native/authorizations`)
   and on `/media/*`; everywhere else it is refused with 403.
-- `/media/*`: authorized media delivery.
+- `/media/*`: authorized media delivery. Voice notes accept one `Range: bytes=` and answer 206.
 - `/events/messages`: authenticated SSE invalidations.
 - `/live` and `/health`: operational health endpoints.
 
@@ -94,8 +94,12 @@ deleted account that other people replied to, kept empty so the thread survives
 (trigger `user_posts_tombstoned`, migration `0012`; a CHECK ties it to
 `deleted_at` and empty content; the wire gains `accountDeleted` and, on thread
 messages, `senderDeleted`). Resolved reports and moderation actions are deleted
-12 months after their decision by the weekly pruning Workflow, never an
-unresolved report, an open appeal or a ban or suspension still in force.
+12 months after their decision by the daily pruning Workflow, never an
+unresolved report, an open appeal or a ban or suspension still in force. The same
+Workflow then erases for good what people deleted 30 days earlier (post and
+message text, edit history, files; the rows stay as tombstones), deletes groups
+nobody has been in for 30 days, and logins expired for 12 months, never content
+an open report or appeal shows.
 
 Enforce ownership, uniqueness and transactional invariants in
 Postgres. Cleanup obligations survive deletion of their owners.
@@ -156,6 +160,34 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-22 — Google, Discord and Twitch tokens and pictures are not stored, and migration `0015` clears the ones kept so far (approved) — no code reads a token after sign-in, and a provider's picture link made every viewer's browser contact that provider. New provider accounts start with the default picture — rejected: encrypting the tokens (keeps something nobody uses), copying the picture into our storage (nobody asked for their picture to be published here).
+
+2026-12-22 — Sign-up and the resend button answer the same for every address (approved): the creation rules run before Better Auth looks the address up, a completed sign-up answers `{ token: null, user: null }` after at least one second, a failed verification mail is logged instead of reported, and the owner of a registered address is told by mail, at most once an hour — any difference told a stranger who has an account — rejected: reporting a failed resend (only unverified accounts can have one), creating the account only once the mail link is opened (closes the last indirect way to find out, but rebuilds the sign-up).
+
+2026-12-22 — One client address holds at most three large uploads per isolate, waiting and running together; the next gets the 503 of a full queue (approved) — a flood with revoked cookies from one address refused nine real uploads in ten — rejected: looking the session up first (uses up database connections), a lower cap (people share addresses at home and on mobile networks).
+
+2026-12-22 — A browser session is renewed only by an answer that can also renew its cookie; the Worker's own lookup is read only, and the web app asks `get-session` on load, on focus and when the network returns — renewing the row alone used up the renewal and signed active people out after 7 days. Native logins still extend at most once a day, after a lookup — rejected: asking on a timer (a forgotten tab on a shared computer would stay signed in forever, against the privacy policy's 7 days of inactivity), forwarding `Set-Cookie` from every API and media answer (each caller would have to carry it).
+
+2026-12-22 — A large upload that finds the one slot taken waits for it, 20 seconds at most and eight per isolate, before its session lookup — two people posting a photo together no longer means one fails. A waiter holds no database connection — rejected: more slots (Worker memory), looking the session up first (about 100 waiting uploads would use up the database connections), an unlimited queue.
+
+2026-12-22 — Files under `/assets/` are served `immutable` for a year — every name there carries a content hash, and browsers were asking again for each file on each visit. A file placed there must keep a hashed name — rejected: a `_headers` file (the Worker answers first, for the access checks and security headers).
+
+2026-12-22 — Voice notes on `/media/*` answer a single byte range (206, or 416 past the end), read straight from R2 with both authorizations and no edge cache — Safari plays and seeks audio only through ranges. Images ignore the header; several ranges or a malformed one get the whole file — rejected: caching parts (one entry per range), passing the header to R2 unparsed (images would change too).
+
+2026-12-22 — Better Auth sends sign-up and password-reset email after the answer, under the request's `waitUntil` (`advanced.backgroundTasks`) — a reset for an existing account waited for the mail provider, so timing revealed which addresses have an account. Retries are unchanged and a failed send is still logged, not shown — rejected: a Queue or Workflow (new infrastructure for one short task), padding answers to a fixed time (slower for everyone, and a slow provider still shows).
+
+2026-12-22 — Posts and messages their author deleted are permanently erased 30 days later (needs approval: follows the owner's GDPR instruction, the 30 days are proposed) — deleting only hid the text, which stayed in the database forever. The pruning Workflow, now daily for everything it prunes instead of on Mondays so that no limit is passed by more than a day, empties the text, edit history and files and keeps the row, so replies, quotes, counts and message order are unchanged. An open report or appeal holds back its target and the post that one quotes; files a stored report names stay until that report goes. Migration 0014 lets the message-immutability trigger accept emptying a deleted message and nothing else. A short table lock on reports and appeals closes the race with a report being filed — rejected: deleting the rows, which breaks threads; a separate Workflow; an index on `deleted_at`, since a step takes 0.6–4 s with a million messages and runs once a day. The jobs Worker's `CONTENT_ERASURE` (`on` or `off`; anything else fails the run) stops this and the two erasures below, because pausing one Workflow run does not stop the next day's.
+
+2026-12-22 — A group is deleted 30 days after its last member left, with its messages and files (owner approved) — nobody can read, join or invite to an empty group. The date comes from the newest departure, invitation or message (declining an invitation does not count), so no column is added; when the last member's account was deleted, that account's own 30 days of grace are the wait. Messages a stored report relies on stay until it is deleted, and the group with them.
+
+2026-12-22 — A post removal, suspension or ban also emails everyone whose open report it closes, and its own notice says whether a report existed (owner approved) — reporters heard back only when their report was dismissed. The rows join the existing `moderation_email` outbox in the decision's statement, so they are fixed with it, unique per person and decision, and sent by the Cron pass; reporters learn that action was taken, not which or why. Whether a report existed (open at that moment or, for a sanction, actioned by a post removal still in force) is stored in the notice's content, so no column is added — rejected: working it out when the email is sent, since a report can arrive in between.
+
+2026-12-22 — A post reported again by the same person after an edit keeps two texts, the first and the latest reported (owner approved) — the second report overwrote the first, which could be the one that broke the rules. The first goes in the row's unused `snapshot_json` as `{firstText}`, so there is no migration, and two copies bound the size however often someone edits and reports — rejected: keeping every version, which grows without limit and which the edit history already shows until the content is erased.
+
+2026-12-22 — A login row is deleted 12 months after it expired (needs approval: follows the owner's GDPR instruction, the 12 months are proposed) — it holds an IP address and browser, and expired rows were kept forever. Nothing reads an expired login — rejected: deleting at expiry, because French rules on connection data may require a host to keep it for a year.
+
+2026-12-22 — One browser alert per burst, and a fair batch (owner approved) — every alert reads the same, so one that was sent also clears the others then due for that browser; the inbox still shows every event. Each batch of 25 takes everyone's oldest alert before anyone's second.
 
 2026-12-22 — `mytuums_search_fold` becomes a `STABLE` `plpgsql` function with schema-qualified names and no `SET search_path` (migration 0013, owner approved a faster fold) — each call costs less, with the same results: people searches take about 60% of the time, game searches under half, and large post and feed scans are 8–17% faster. Workers of 0.10.5, during the deploy or after a rollback, run 100-character searches 13–48% slower. It is the one function without a pinned `search_path`; its qualified names give the same protection. An expression index on it would need an `IMMUTABLE` function again — rejected: an inlinable `STABLE` SQL function (faster on plain scans, but the planner sees it as free and folds every post before the ranked feeds' joins, over 100 times slower in review), a stored folded column or `pg_trgm` (more data to maintain, not needed at this size).
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RestApiError, restFetch } from "@/api/rest-client";
+import { RestApiError, RestUnreachableError, restFetch } from "@/api/rest-client";
 import { retryUnlessClientError } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
@@ -119,6 +119,15 @@ describe("restFetch", () => {
       code: "INTERNAL_SERVER_ERROR",
       message: m.common_something_went_wrong(),
     });
+  });
+
+  it("tells an unreachable server from a cancelled request", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")));
+    expect(await failure()).toBeInstanceOf(RestUnreachableError);
+
+    const cancelled = new DOMException("Aborted", "AbortError");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(cancelled));
+    expect(await failure()).toBe(cancelled);
   });
 
   it("keeps the proxy's own statusText when it has one", async () => {

@@ -6,6 +6,7 @@ import {
   SMALL_BODY_MAX_BYTES,
 } from "@my-tuums/api/constants";
 import { AppError, restErrorBody } from "@my-tuums/api/errors";
+import { getClientIp } from "@my-tuums/auth/client-ip";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "@my-tuums/api/rest/csrf";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "@my-tuums/api/maintenance";
 import { clientVersionResponse, type ClientMinimums } from "@my-tuums/api/rest/client-version";
@@ -49,6 +50,15 @@ export const WORKER_BODY_READ_TIMEOUT_MS = 120_000;
 // A 17 MiB request can have multiple live copies while parsing multipart.
 // This is isolate-local memory protection; distributed abuse budgets live in DOs.
 export const WORKER_LARGE_BODY_CAPACITY = 1;
+// Two people often post a photo at the same moment. The second waits for the
+// slot, its body still unread, instead of failing at once.
+export const WORKER_UPLOAD_SLOT_WAIT_MS = 20_000;
+const UPLOAD_SLOT_POLL_MS = 250;
+// A waiter holds an open request, and one with a forged cookie waits too.
+export const WORKER_UPLOAD_WAITERS = 8;
+// Waiting and running together, so one address cannot fill the queue. Three
+// leaves room for people who share one, at home or behind a mobile carrier.
+export const WORKER_UPLOADS_PER_ADDRESS = 3;
 const clientAddress = z.union([z.ipv4(), z.ipv6()]);
 const restAppealPath = "/api/v1/appeals";
 
@@ -344,6 +354,43 @@ export async function boundedRequest(request: Request, limit: number): Promise<R
 export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   const origin = new URL(deps.origin).origin;
   let largeBodiesInFlight = 0;
+  let uploadsWaiting = 0;
+  const uploadsByAddress = new Map<string, number>();
+  /** Counts the upload until the returned function runs; null when its address holds enough already. */
+  function countUpload(headers: Headers): (() => void) | null {
+    const address = getClientIp(headers) ?? "";
+    const held = uploadsByAddress.get(address) ?? 0;
+    if (held >= WORKER_UPLOADS_PER_ADDRESS) return null;
+    uploadsByAddress.set(address, held + 1);
+    return () => {
+      const left = (uploadsByAddress.get(address) ?? 1) - 1;
+      if (left > 0) uploadsByAddress.set(address, left);
+      else uploadsByAddress.delete(address);
+    };
+  }
+  /**
+   * False when too many uploads already wait, the slot stayed taken or the
+   * client left. It checks on its own timer: a Worker request must not wait on
+   * another request's promise.
+   */
+  async function takeUploadSlot(signal: AbortSignal): Promise<boolean> {
+    if (largeBodiesInFlight >= WORKER_LARGE_BODY_CAPACITY) {
+      if (uploadsWaiting >= WORKER_UPLOAD_WAITERS) return false;
+      const deadline = Date.now() + WORKER_UPLOAD_SLOT_WAIT_MS;
+      uploadsWaiting += 1;
+      try {
+        do {
+          if (Date.now() >= deadline) return false;
+          await new Promise((resolve) => setTimeout(resolve, UPLOAD_SLOT_POLL_MS));
+          if (signal.aborted) return false;
+        } while (largeBodiesInFlight >= WORKER_LARGE_BODY_CAPACITY);
+      } finally {
+        uploadsWaiting -= 1;
+      }
+    }
+    largeBodiesInFlight += 1;
+    return true;
+  }
 
   const app = new Hono<HttpEnv>({
     // Route on the canonical path every gate below reads. Hono's own would keep
@@ -528,22 +575,30 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     if (declared !== null && declared > LARGE_BODY_MAX_BYTES) return payloadTooLarge(c);
     const unknownLength = request.body !== null && declared === null;
     const large = unknownLength || (declared !== null && declared > SMALL_BODY_MAX_BYTES);
-    if (large) {
-      const crossSite = crossSiteUpload(request, origin);
-      if (crossSite) return crossSite;
-      const session = hasCredential(request) ? await deps.resolveSession(request) : null;
-      if (session?.kind !== "authenticated") return reply(401, "Unauthorized");
-      if (largeBodiesInFlight >= WORKER_LARGE_BODY_CAPACITY) return reply(503, "Server busy");
-      largeBodiesInFlight += 1;
-    }
-    try {
-      const bounded = await boundedRequest(
-        request,
-        large ? LARGE_BODY_MAX_BYTES : SMALL_BODY_MAX_BYTES,
-      );
+    if (!large) {
+      const bounded = await boundedRequest(request, SMALL_BODY_MAX_BYTES);
       return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
+    }
+    const crossSite = crossSiteUpload(request, origin);
+    if (crossSite) return crossSite;
+    if (!hasCredential(request)) return reply(401, "Unauthorized");
+    const uncount = countUpload(request.headers);
+    if (!uncount) return reply(503, "Server busy");
+    try {
+      if (!(await takeUploadSlot(request.signal))) return reply(503, "Server busy");
+      try {
+        // Only now: the lookup opens this request's database connection, and a
+        // crowd of waiting uploads must not hold one each.
+        const { kind } = await deps.resolveSession(request);
+        if (kind === "unavailable") return reply(503, "Service unavailable");
+        if (kind !== "authenticated") return reply(401, "Unauthorized");
+        const bounded = await boundedRequest(request, LARGE_BODY_MAX_BYTES);
+        return (await deps.handleRest(bounded, c.get("requestId"))) ?? reply(404, "Not found");
+      } finally {
+        largeBodiesInFlight -= 1;
+      }
     } finally {
-      if (large) largeBodiesInFlight -= 1;
+      uncount();
     }
   };
   app.all("/api/v1", serveRest);
@@ -607,6 +662,13 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
         });
     }
     const asset = await deps.fetchAsset(request);
+    // Vite puts a content hash in every name under /assets/, so a file there
+    // never changes. Workers Assets would have browsers ask again each time.
+    if (url.pathname.startsWith("/assets/") && (asset.status === 200 || asset.status === 304)) {
+      const headers = new Headers(asset.headers);
+      headers.set("cache-control", "public, max-age=31536000, immutable");
+      return new Response(asset.body, { status: asset.status, headers });
+    }
     if (asset.status !== 404) return asset;
     if (isAsset || url.pathname.startsWith("/assets/")) return asset;
     const documentUrl = new URL("/index.html", origin);

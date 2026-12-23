@@ -14,7 +14,7 @@ import {
 import type { EmailLocale } from "@my-tuums/auth";
 import { EDIT_HISTORY_CASE_LIMIT } from "./constants.js";
 import { createCursorCodec } from "./cursor.js";
-import { deliverModerationEmails, moderationEmailInsert } from "./moderation-email.js";
+import { moderationEmailInsert } from "./moderation-email.js";
 import type { ModerationContext } from "./moderation-actions.js";
 import {
   messageCaseSender,
@@ -412,8 +412,12 @@ export async function getModerationCase(
     .select({
       reporterId: report.reporterId,
       reason: report.reason,
+      // Reported again after an edit: both texts, numbered in the order they were reported.
       snapshotContent: sql<string | null>`case
         when ${report.targetType} = 'message' then ${report.snapshotJson}::text
+        when ${report.snapshotJson} ->> 'firstText' is not null
+          then '[1] ' || (${report.snapshotJson} ->> 'firstText')
+            || E'\\n\\n[2] ' || ${report.snapshotText}
         else ${report.snapshotText} end`,
       snapshotJson: sql<StoredMessageReportSnapshot>`${report.snapshotJson}`,
       createdAt: report.createdAt,
@@ -464,21 +468,19 @@ export async function getModerationCase(
         .innerJoin(user, eq(user.id, message.senderId))
         .where(eq(message.id, args.targetId))
         .limit(1);
-      const evidence = (
-        await Promise.all(
-          reports.map(async (row) => {
-            const snapshot = parseStoredMessageReportSnapshot(row.snapshotJson);
-            return snapshot
-              ? [
-                  {
-                    reporterId: row.reporterId,
-                    snapshot: await refreshMessageReportVideos(db, snapshot),
-                  },
-                ]
-              : [];
-          }),
-        )
-      ).flat();
+      const evidence: {
+        reporterId: string;
+        snapshot: NonNullable<StoredMessageReportSnapshot>;
+      }[] = [];
+      for (const row of reports) {
+        const snapshot = parseStoredMessageReportSnapshot(row.snapshotJson);
+        if (snapshot) {
+          evidence.push({
+            reporterId: row.reporterId,
+            snapshot: await refreshMessageReportVideos(db, snapshot),
+          });
+        }
+      }
       return {
         kind: "message" as const,
         message: row ?? null,
@@ -559,9 +561,13 @@ export async function getModerationCase(
   };
 }
 
-/** Resolve a case without acting on the target: stamp its open reports and log it. */
+/**
+ * Resolve a case without acting on the target: stamp its open reports and log it.
+ * The reporters' emails commit with it and the minute Cron sends them, so the
+ * moderator does not wait for one delivery per reporter.
+ */
 export async function resolveModerationCase(
-  context: ModerationContext,
+  context: Pick<ModerationContext, "db">,
   args: {
     targetType: "post" | "user" | "message";
     targetId: string;
@@ -582,7 +588,7 @@ export async function resolveModerationCase(
     throw new AppError("NOT_FOUND", { message: "This message doesn't exist." });
   }
 
-  const result = await withTransactionRetry(() =>
+  return withTransactionRetry(() =>
     db.transaction(async (tx) => {
       const locked = await lockUserState(tx, subject ? [args.actorId, subject] : [args.actorId]);
       if (!roleAtLeast(locked.byId.get(args.actorId)?.role ?? "user", "moderator")) {
@@ -659,14 +665,7 @@ export async function resolveModerationCase(
         targetType: args.targetType,
         targetId: args.targetId,
         resolved: stamped.length,
-        actionId,
       };
     }),
   );
-  await deliverModerationEmails(context, result.actionId);
-  return {
-    targetType: result.targetType,
-    targetId: result.targetId,
-    resolved: result.resolved,
-  };
 }

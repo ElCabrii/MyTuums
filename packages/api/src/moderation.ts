@@ -130,6 +130,8 @@ export async function reportContent(
       if (args.targetType === "user" && !locked.byId.has(args.targetId)) {
         throw new AppError("NOT_FOUND", { message: "The thing you reported doesn't exist." });
       }
+      // Taken before the evidence is read: `eraseDeletedContent` waits for it.
+      await tx.execute(sql`lock table report in row exclusive mode`);
 
       let snapshotText: string | null = null;
       let snapshotJson: object | null = null;
@@ -186,8 +188,17 @@ export async function reportContent(
             resolvedBy: null,
             resolvedOutcome: null,
             resolutionNote: null,
-            snapshotText,
-            snapshotJson,
+            // Content its author deleted may be erased since: never replace the
+            // copy with less. A message cannot change, so its first copy stays.
+            // An edited post keeps two copies at most, the first text reported
+            // (`firstText`) and the latest, and never the same text twice.
+            snapshotText: sql`case
+              when excluded.snapshot_text = ${report.snapshotJson} ->> 'firstText'
+                then ${report.snapshotText}
+              else coalesce(nullif(excluded.snapshot_text, ''), ${report.snapshotText}) end`,
+            snapshotJson: sql`coalesce(${report.snapshotJson}, excluded.snapshot_json,
+              case when nullif(excluded.snapshot_text, '') <> nullif(${report.snapshotText}, '')
+                then jsonb_build_object('firstText', ${report.snapshotText}) end)`,
             createdAt: now,
           },
         });
