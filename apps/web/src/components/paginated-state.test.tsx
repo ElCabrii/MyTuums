@@ -2,7 +2,7 @@ import { MessageSquare } from "lucide-react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { RestApiError } from "@/api/rest-client";
+import { RestApiError, RestUnreachableError } from "@/api/rest-client";
 import { PaginatedState, type PaginatedStateQuery } from "@/components/paginated-state";
 import { m } from "@/paraglide/messages.js";
 
@@ -61,7 +61,11 @@ describe("PaginatedState", () => {
   it("shows a retryable alert that explains the error, and refetches on Try again", async () => {
     const user = userEvent.setup();
     const refetch = vi.fn();
-    render(ui(queryState({ isError: true, error: new TypeError("Failed to fetch"), refetch })));
+    render(
+      ui(
+        queryState({ isError: true, error: new RestUnreachableError("Failed to fetch"), refetch }),
+      ),
+    );
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent(m.api_error_offline());

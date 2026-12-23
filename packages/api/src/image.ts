@@ -74,7 +74,7 @@ export interface ImageAcceptance {
  *
  * Returns a reason rather than throwing so the caller owns the error surface —
  * the route turns it into an application error whose message the web app's
- * `localizeAuthError` can translate, and a test can assert on the reason
+ * `localizeApiError` can translate, and a test can assert on the reason
  * without matching prose.
  *
  * The size check runs before the signature check purely so a hostile 50 MB

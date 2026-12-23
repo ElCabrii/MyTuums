@@ -7,7 +7,7 @@ import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";
 import { postListQueryKeyPrefix } from "@/lib/query-definitions";
 import { store } from "@/lib/store";
-import { viewerIdAtom } from "@/atoms/session";
+import { isStillAuthor, viewerIdAtom } from "@/atoms/session";
 import { clearVideoDraft } from "@/atoms/video-upload";
 
 const STORAGE_KEY = "my-tuums.composer-draft";
@@ -115,11 +115,8 @@ export const createPostAtom = atomWithMutation<
     mutationFn: (body: CreatePostBody) => createPost(body),
     onMutate: () => ({ authorId: get(viewerIdAtom) }),
     onSuccess: async (_post, _body, { authorId }) => {
-      // The author may have left meanwhile: what is in the composer now is
-      // then the next account's. With nobody signed in it is still the author's.
       clearComposerDraft(authorId);
-      const viewerId = get(viewerIdAtom);
-      if (!viewerId || viewerId === authorId) {
+      if (isStillAuthor(get, authorId)) {
         clearComposerAttachments();
         clearVideoDraft("post");
         clearComposerPrivacy();

@@ -6,6 +6,12 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 
+// The modules the web app bundles from other packages; two blocks below guard them.
+const browserSafeFiles = [
+  "packages/api/src/{constants,badges,dimensions,post-image,post-image-validation,roles}.ts",
+  "packages/auth/src/{rules,native}.ts",
+];
+
 /**
  * Monorepo-wide ESLint flat config: type-aware rules (one program per
  * tsconfig, discovered via projectService) plus the deliberate
@@ -113,6 +119,12 @@ export default tseslint.config(
               name: "@my-tuums/db",
               message: "apps/web must never import the database package.",
             },
+            {
+              name: "@/components/ui/dialog",
+              importNames: ["DialogContent"],
+              message:
+                "Import DialogContent from @/components/dialog-content: its close label is translated.",
+            },
           ],
           patterns: [
             {
@@ -137,13 +149,10 @@ export default tseslint.config(
       ],
     },
   },
-  // The browser-safe modules themselves must not reach server code; their own
-  // relative imports stay within this list.
+  // The browser-safe modules themselves must not reach server code; the last
+  // block keeps their relative imports within this list.
   {
-    files: [
-      "packages/api/src/{constants,badges,dimensions,post-image,post-image-validation,roles}.ts",
-      "packages/auth/src/{rules,native}.ts",
-    ],
+    files: browserSafeFiles,
     rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",
@@ -209,17 +218,18 @@ export default tseslint.config(
   },
   // A sibling import is how Drizzle and every API contract once reached the
   // browser bundle, and the package rule above cannot see through one. The core
-  // rule, so it adds to that rule instead of replacing it.
+  // rule, so it adds to the package rules instead of replacing them.
   {
-    files: ["packages/api/src/rest/{codes,schema}.ts"],
+    files: [...browserSafeFiles, "packages/api/src/rest/{codes,schema}.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
         {
           patterns: [
             {
-              regex: "^\\.{1,2}/(?!codes\\.js$)",
-              message: "The web app bundles this file: it may import only ./codes.js.",
+              regex: "^\\.{1,2}/(?!(codes|constants|dimensions|post-image-validation)\\.js$)",
+              message:
+                "The web app bundles this file: it may import only other browser-safe modules.",
             },
           ],
         },

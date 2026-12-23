@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { RestApiError, type RestErrorCode } from "@/api/rest-client";
+import { RestApiError, RestUnreachableError, type RestErrorCode } from "@/api/rest-client";
 import { knownApiMessages, localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 import { overwriteGetLocale } from "@/paraglide/runtime.js";
@@ -16,7 +16,7 @@ afterEach(() => overwriteGetLocale(() => "en"));
 
 describe("localizeApiError", () => {
   it.each([
-    ["no answer at all", new TypeError("Failed to fetch"), m.api_error_offline],
+    ["no answer at all", new RestUnreachableError("Failed to fetch"), m.api_error_offline],
     ["a rate limit", refused(429, "TOO_MANY_REQUESTS"), m.api_error_too_fast],
     ["an ended login", refused(401, "UNAUTHORIZED"), m.api_error_signed_out],
     // The edge answers these itself, without the API's error body.
@@ -36,7 +36,7 @@ describe("localizeApiError", () => {
   it.each([
     ["an unexpected failure", refused(500, "INTERNAL_SERVER_ERROR", "Internal server error.")],
     ["a refusal nobody translated", refused(400, "BAD_REQUEST", "Malformed pagination cursor.")],
-    ["an error that is not the API's", new Error("Cannot read properties of undefined")],
+    ["a bug in our own code", new TypeError("Cannot read properties of undefined")],
   ])("never shows the server's English for %s", (_name, error) => {
     expect(localizeApiError(error, "the page's own words")).toBe("the page's own words");
   });
