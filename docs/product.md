@@ -830,7 +830,8 @@ A role can only be granted or revoked by someone strictly above it.
   when an action is undone — and leaves an in-app notification saying the
   same thing on their notifications page. A removal, suspension or ban email also
   says that a person decided, whether it followed a report (one open at that moment
-  about the post or, for a sanction, about the account, its posts or its messages)
+  about the post or, for a sanction, one open about the account, its posts or its
+  messages, or actioned by a post removal still in force)
   or our own initiative, that it rests on section 5 of the Terms and possibly the
   law, how long the appeal link works, where to write afterwards, and that courts
   remain open. It never says who reported, how many did or what they chose.

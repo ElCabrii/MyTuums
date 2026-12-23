@@ -174,13 +174,16 @@ export async function moderateUserTx(
           ? sql`banned = false, ban_reason = null, ban_expires = null`
           : sql`role = ${finalRole}`;
   const fallbackLocale = args.emailLocale ?? "en";
-  // Any open report about the account, its posts or its messages: the console sanctions from
-  // all three, and this statement's snapshot still shows the ones it closes as open.
+  // Any open report about the account, its posts or its messages, or a report
+  // actioned by a post removal still in force (removing a post closes its reports
+  // right before a follow-up sanction).
   const reported = sql`exists (select 1 from report r
     left join post p on r.target_type = 'post' and p.id = r.target_id
     left join message m on r.target_type = 'message' and m.id = r.target_id
-    where r.resolved_at is null and (p.author_id = ${args.userId} or m.sender_id = ${args.userId}
-      or (r.target_type = 'user' and r.target_id = ${args.userId})))`;
+    where (r.resolved_at is null and (p.author_id = ${args.userId} or m.sender_id = ${args.userId}
+        or (r.target_type = 'user' and r.target_id = ${args.userId})))
+      or (p.author_id = ${args.userId} and p.removed_at is not null
+        and r.resolved_outcome = 'actioned'))`;
   const emailContent =
     args.operation === "suspend"
       ? sql`jsonb_build_object('kind', 'user_suspended', 'reason', ${args.reason}::text,

@@ -225,7 +225,7 @@ error-code enum for it.
   `case_resolved` notice per reporter whose open report it closes, so only the jobs
   Worker sends those: the moderator never waits for them. The outbox is unique per
   decision and person, so the decision's own subject must not be among them. Whether
-  a report was open (`reported`) is fixed in the notice's content by that statement. One person's
+  a report existed (`reported`) is fixed in the notice's content by that statement. One person's
   notices go out in order, except that a reporter's notice never holds back another
   and is sent after all others. Appeal review composes the inverse statements
   into its own batch and only the winner sends mail.

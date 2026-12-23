@@ -11,7 +11,7 @@ import {
   report,
   user,
 } from "@my-tuums/db/schema";
-import { banUser, removePost, suspendUser } from "./moderation-actions.js";
+import { banUser, removePost, restorePost, suspendUser } from "./moderation-actions.js";
 import { deliverModerationEmails } from "./moderation-email.js";
 import { reportContent } from "./moderation.js";
 import { getModerationCase, resolveModerationCase } from "./moderation-queue.js";
@@ -292,6 +292,42 @@ describe("a sanction decided from what somebody posted or sent", () => {
     expect(sent[0].text).toContain(says);
     const [open] = await db.select({ resolvedAt: report.resolvedAt }).from(report);
     expect(open.resolvedAt).toBeNull();
+  });
+
+  it("still says 'after a report' after removing a reported post, until that post is restored", async () => {
+    const scene = await people();
+    const reporter = await person();
+    await reportContent(db, {
+      reporterId: reporter.id,
+      targetType: "post",
+      targetId: scene.postId,
+      reason: "harassment",
+    });
+
+    const first = outbox();
+    await removePost(first.context, { postId: scene.postId, ...scene.actor });
+    await suspendUser(first.context, {
+      userId: scene.subject.id,
+      durationSeconds: 3600,
+      ...scene.actor,
+    });
+    await deliverModerationEmails(first.context);
+    const suspensionMail = first.sent.find(
+      (email) => email.subject === "Your account was suspended",
+    );
+    expect(suspensionMail?.text).toContain(AFTER_REPORT);
+    expect(first.sent.filter((email) => email.to === reporter.email)).toHaveLength(1);
+
+    const second = outbox();
+    await restorePost(second.context, {
+      postId: scene.postId,
+      actorId: scene.actor.actorId,
+      actorRole: scene.actor.actorRole,
+    });
+    await banUser(second.context, { userId: scene.subject.id, ...scene.actor });
+    await deliverModerationEmails(second.context);
+    const banMail = second.sent.find((email) => email.subject === "Your account was banned");
+    expect(banMail?.text).toContain(OWN_INITIATIVE);
   });
 });
 
