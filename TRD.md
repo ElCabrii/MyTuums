@@ -161,6 +161,12 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
+2026-12-22 — Google, Discord and Twitch tokens and pictures are not stored, and migration `0015` clears the ones kept so far (approved) — no code reads a token after sign-in, and a provider's picture link made every viewer's browser contact that provider. New provider accounts start with the default picture — rejected: encrypting the tokens (keeps something nobody uses), copying the picture into our storage (nobody asked for their picture to be published here).
+
+2026-12-22 — Sign-up and the resend button answer the same for every address (approved): the creation rules run before Better Auth looks the address up, a completed sign-up answers `{ token: null, user: null }` after at least one second, a failed verification mail is logged instead of reported, and the owner of a registered address is told by mail, at most once an hour — any difference told a stranger who has an account — rejected: reporting a failed resend (only unverified accounts can have one), creating the account only once the mail link is opened (closes the last indirect way to find out, but rebuilds the sign-up).
+
+2026-12-22 — One client address holds at most three large uploads per isolate, waiting and running together; the next gets the 503 of a full queue (approved) — a flood with revoked cookies from one address refused nine real uploads in ten — rejected: looking the session up first (uses up database connections), a lower cap (people share addresses at home and on mobile networks).
+
 2026-12-22 — A browser session is renewed only by an answer that can also renew its cookie; the Worker's own lookup is read only, and the web app asks `get-session` on load, on focus and when the network returns — renewing the row alone used up the renewal and signed active people out after 7 days. Native logins still extend at most once a day, after a lookup — rejected: asking on a timer (a forgotten tab on a shared computer would stay signed in forever, against the privacy policy's 7 days of inactivity), forwarding `Set-Cookie` from every API and media answer (each caller would have to carry it).
 
 2026-12-22 — A large upload that finds the one slot taken waits for it, 20 seconds at most and eight per isolate, before its session lookup — two people posting a photo together no longer means one fails. A waiter holds no database connection — rejected: more slots (Worker memory), looking the session up first (about 100 waiting uploads would use up the database connections), an unlimited queue.

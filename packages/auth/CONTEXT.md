@@ -127,6 +127,8 @@ Each of these is a deliberate, non-default setting. The inline comment in
 - **Mail goes out after the answer.** The Worker passes `runInBackground`, which
   becomes Better Auth's `advanced.backgroundTasks`; a new caller of `createAuth`
   that serves requests must pass it too, or reset timing reveals accounts.
+  `sendVerificationEmail` also catches its own failure: Better Auth's signed-out
+  resend would otherwise answer 500, and only for an unverified account.
 - **`advanced.database.joins` is on.** It needs the `relations` in the generated
   `packages/db/src/schema/auth.ts`.
 - **`requireEmailVerification: true`.** A password sign-up creates the account
@@ -137,12 +139,23 @@ Each of these is a deliberate, non-default setting. The inline comment in
   check is added to `protectedProcedure` because that would lock out OAuth
   accounts whose provider returned an unverified email.
 - **A repeated email does not create another account (issue #380).** Better
-  Auth lowercases the submitted email and returns a synthetic user with no
-  session when that email already exists, verified or not. The generic
+  Auth lowercases the submitted email and answers 200 with no session when that
+  email already exists, verified or not. The generic
   success response is not evidence of an insert. The existing
   `user_email_unique` database constraint is the final
   guard. `packages/api/src/auth.int.test.ts` checks persistence and unchanged
   credentials for repeated emails, including case variants.
+- **Sign-up answers the same for a registered and an unknown email.** `hooks.before`
+  runs `validateUserCreate` for every `/sign-up/email`, `hooks.after` answers
+  `{ token: null, user: null }` after at least `SIGN_UP_MINIMUM_MS`. A new rule for
+  a sign-up field belongs in `validateUserCreate`; anything the database alone
+  or a link builder refuses would fail for an unknown email only. `rejectBrokenText`
+  covers null characters and lone surrogates on every endpoint. "Account privacy for
+  signed-out callers" in `packages/api/src/auth.int.test.ts` compares both.
+  The owner of a registered address gets a mail instead (`onExistingUserSignUp`),
+  in the account's language, once an hour through `rateLimitStorage`.
+- **Provider tokens and pictures are never stored.** `databaseHooks.account` nulls
+  the tokens on every write and `validateUserCreate` drops the picture.
 - **`additionalFields` are optional and nullable.** OAuth sign-ups arrive with
   none of them. `imageOriginal` and `bannerImageOriginal` are `input: false` —
   only the upload procedure in `packages/api` writes them, via Drizzle,
@@ -154,13 +167,8 @@ Each of these is a deliberate, non-default setting. The inline comment in
 - **Client writes of `image`/`bannerImage` are refused.** The web app only
   sets them through the upload procedure (Drizzle, bypassing hooks), and a
   client-chosen URL would make every browser that renders the account contact
-  a host it controls. `validateProfileFieldsHook` takes an `ImageWritePolicy`:
-  update-user and email sign-up use `"none"` and refuse any non-blank image or
-  banner; only the OAuth and One Tap create paths use `"provider"`, which
-  accepts an absolute http(s) avatar URL bounded to
-  `PROVIDER_IMAGE_MAX_URL_LENGTH` (4 KiB; the avatar is repeated on every feed
-  row that joins its owner). No provider supplies a banner, so banner writes
-  are always refused. Refusals throw `MANAGED_IMAGE_MESSAGE`, so the client
+  a host it controls. `validateProfileFieldsHook` refuses any non-blank image or
+  banner. Refusals throw `MANAGED_IMAGE_MESSAGE`, so the client
   lookup keeps one entry. Enabling `overrideUserInfoOnSignIn` or
   `updateUserInfoOnLink` would need the update policy revisited.
 - **Handles have one lowercase representation.** `normalizeUsername` in
@@ -256,8 +264,7 @@ Each of these is a deliberate, non-default setting. The inline comment in
 - **`src/dob.ts`, `src/profile.ts` and `src/legal.ts` are adapters, not rules.** What belongs
   in them is what only a server does — `APIError` translation, permitting an
   absent date of birth on the OAuth creation path, requiring consent on the
-  email/password sign-up path, and the provider-image and `input: false`
-  original-image protections, which guard writes no client should be making
+  email/password sign-up path, and the image protections, which guard writes no client should be making
   rather than restating something a form also checks.
   Restating a bound or a message in either file re-opens the drift the single
   module closes.

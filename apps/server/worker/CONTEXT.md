@@ -32,7 +32,8 @@ seconds, then answers 503; it stops when its client disconnects. It
 polls because a Worker request must not wait on another request's promise. The
 session is looked up only after the slot is taken, because the lookup opens the
 request's database connection, and at most `WORKER_UPLOAD_WAITERS` (8) wait per
-isolate. The slot is freed in a `finally`, which runs after a connection reset only
+isolate. One client address (`getClientIp`, so an IPv6 `/64` is one) holds at most
+`WORKER_UPLOADS_PER_ADDRESS` (3), waiting or running. The slot and that count are freed in a `finally`, which runs after a connection reset only
 because `createRequestScope` hands the request to `waitUntil` at its start: workerd
 drops everything else a cancelled request was doing.
 Auth receives a lazy stream capped at 1 MiB and no read deadline, because Better

@@ -80,6 +80,7 @@ interface ProfileClaims {
   email: string | null;
   email_verified?: boolean;
   name: string;
+  picture: string;
 }
 
 const jwt = (claims: ProfileClaims) =>
@@ -103,11 +104,18 @@ function stubProvider(
 ) {
   const tokens = {
     access_token: "access",
+    refresh_token: "refresh",
     token_type: "Bearer",
     expires_in: 3600,
     scope: "openid",
   };
-  const profile = { sub: accountId, email, email_verified: verified, name: "Provider Name" };
+  const profile = {
+    sub: accountId,
+    email,
+    email_verified: verified,
+    name: "Provider Name",
+    picture: "https://pictures.example.test/a.png",
+  };
   vi.stubGlobal("fetch", (input: Request | string | URL) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname === "discord.com" && url.pathname.endsWith("/token"))
@@ -118,7 +126,7 @@ function stubProvider(
           id: accountId,
           username: "provider",
           discriminator: "0",
-          avatar: null,
+          avatar: "picture",
           email,
           verified,
         }),
@@ -161,6 +169,10 @@ async function signInThrough(
   return {
     accountId,
     location: new URL(callback.headers.get("location") ?? "", webOrigin),
+    cookie: callback.headers
+      .getSetCookie()
+      .map((entry) => entry.split(";")[0])
+      .join("; "),
     hasSession: callback.headers.getSetCookie().some((entry) => entry.includes("session_token=")),
   };
 }
@@ -270,5 +282,84 @@ describe("Google sign-in to an existing verified account", () => {
     expect(accepted.hasSession).toBe(true);
     const rows = await rowsFor("google", accountId, email);
     expect([rows.users.length, rows.accounts.length]).toEqual([1, 1]);
+  });
+});
+
+/** What a provider hands over besides the identity must not reach the database. */
+describe("what is kept from a provider", () => {
+  const NO_TOKENS = {
+    accessToken: null,
+    refreshToken: null,
+    idToken: null,
+    accessTokenExpiresAt: null,
+    refreshTokenExpiresAt: null,
+  };
+  const stored = async (accountId: string) => {
+    const [row] = await db
+      .select({
+        id: account.id,
+        image: user.image,
+        userId: user.id,
+        tokens: {
+          accessToken: account.accessToken,
+          refreshToken: account.refreshToken,
+          idToken: account.idToken,
+          accessTokenExpiresAt: account.accessTokenExpiresAt,
+          refreshTokenExpiresAt: account.refreshTokenExpiresAt,
+        },
+      })
+      .from(account)
+      .innerJoin(user, eq(user.id, account.userId))
+      .where(eq(account.accountId, accountId));
+    return row;
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["discord", "twitch", "google"] as const)(
+    "stores neither the picture nor the tokens of a %s account, on sign-up and on return",
+    async (provider) => {
+      const email = `kept+${randomUUID()}@example.com`;
+      const { accountId } = await signInThrough(provider, email, true);
+      expect(await stored(accountId)).toMatchObject({ image: null, tokens: NO_TOKENS });
+
+      // A row written before this rule loses its tokens at the next sign-in.
+      await db
+        .update(account)
+        .set({ accessToken: "old", refreshToken: "old", idToken: "old" })
+        .where(eq(account.accountId, accountId));
+      const again = await signInThrough(provider, email, true, accountId);
+      expect(again.hasSession).toBe(true);
+      expect(await stored(accountId)).toMatchObject({ image: null, tokens: NO_TOKENS });
+    },
+  );
+
+  it("links to an existing account, unlinks and signs in again without any token", async () => {
+    const test = await testHelpers();
+    const email = `relink+${randomUUID()}@example.com`;
+    const owner = await test.saveUser(test.createUser({ email, emailVerified: true }));
+    // Unlinking refuses to remove the last way in, so the account has a second one.
+    await signInThrough("google", email, true);
+
+    const { accountId, cookie } = await signInThrough("discord", email, true);
+    const linked = await stored(accountId);
+    expect(linked).toMatchObject({ image: null, userId: owner.id, tokens: NO_TOKENS });
+
+    // The app calls neither token endpoint; they must have nothing to hand out.
+    const headers = new Headers({ cookie });
+    const body = { accountId: linked.id };
+    await expect(providerAuth.api.refreshToken({ body, headers })).rejects.toThrow(
+      "Refresh token not found",
+    );
+    expect((await providerAuth.api.getAccessToken({ body, headers })).accessToken).toBe("");
+
+    expect(await providerAuth.api.unlinkAccount({ body, headers })).toEqual({ status: true });
+    expect(await stored(accountId)).toBeUndefined();
+
+    const back = await signInThrough("discord", email, true, accountId);
+    expect(back.hasSession).toBe(true);
+    expect((await stored(accountId))?.userId).toBe(owner.id);
   });
 });

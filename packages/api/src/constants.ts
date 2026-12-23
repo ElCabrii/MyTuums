@@ -655,7 +655,7 @@ export const SMALL_BODY_MAX_BYTES = 16 * 1024;
 
 /**
  * The URL prefix under which uploaded images are served, and the marker that
- * distinguishes our own objects from a provider's absolute avatar URL.
+ * distinguishes our own objects from anything else in an image column.
  *
  * A relative path rather than an absolute URL on purpose: it survives the
  * origin changing between dev, E2E and production without rewriting stored

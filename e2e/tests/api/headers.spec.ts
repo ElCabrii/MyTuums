@@ -21,9 +21,8 @@ function expectSecurityHeaders(headers: Record<string, string | string[] | undef
 /**
  * Asserts the enforced (not report-only — issue #61) CSP header is present
  * and carries the directives `apps/server/src/worker-response-headers.ts`
- * derives from what the app actually loads: same-origin by default, `https:`
- * images (own uploads via the `/media` redirect, plus OAuth avatar URLs
- * rendered verbatim), and the `accounts.google.com` allowance Google One Tap
+ * derives from what the app actually loads: same-origin by default, images
+ * from this app and Stream only (video covers redirect there), and the `accounts.google.com` allowance Google One Tap
  * needs. The script-src hash is asserted by shape, not by literal value — it
  * moves whenever the shared onload-handler constant does.
  */
@@ -35,7 +34,7 @@ function expectContentSecurityPolicy(headers: Record<string, string | string[] |
   expect(directives).toContain("default-src 'self'");
   expect(directives).toContain("base-uri 'self'");
   expect(directives).toContain("object-src 'none'");
-  expect(directives).toContain("img-src 'self' https: blob:");
+  expect(directives).toContain(["img-src 'self' blob:", ...mediaOrigins].join(" "));
   expect(directives).toContain("style-src 'self' 'unsafe-inline' https://accounts.google.com");
   // Issue #368: direct video transport adds only the configured Stream origin.
   expect(directives).toContain(

@@ -34,6 +34,8 @@ it("runs admission, bounded bodies, private routing and headers in the actual Wo
       target: "es2022",
       format: ["esm"],
       bundle: true,
+      // The runtime below loads one file.
+      splitting: false,
       noExternal: [/.*/],
       outDir: path,
       silent: true,

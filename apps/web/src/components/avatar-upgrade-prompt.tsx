@@ -71,8 +71,7 @@ export function AvatarUpgradePrompt({
   const measuredWidth = measurement?.url === avatarUrl ? measurement.width : undefined;
   if (measuredWidth === undefined || measuredWidth === null) return null;
   if (!isBelowAvatarDisplayCeiling(measuredWidth)) return null;
-  // Without an original there is nothing to seed the editor from — OAuth
-  // provider pictures are exactly this case, and their fix is a fresh upload.
+  // Without an original there is nothing to seed the editor from.
   if (!originalUrl) return null;
   if (dismissedUrl === avatarUrl) return null;
 

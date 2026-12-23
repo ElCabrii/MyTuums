@@ -176,8 +176,7 @@ export function mediaPathFor(key: string): string {
  * The object key behind a stored column value, or `null` when the value is not
  * one of ours.
  *
- * A `user.image` may equally hold an absolute URL an OAuth provider gave us, in
- * which case there is no object to delete and this correctly says so.
+ * An absolute URL, as provider pictures once were, has no object to delete.
  */
 export function objectKeyFromMediaPath(value: string | null | undefined): string | null {
   if (!value || !value.startsWith(MEDIA_URL_PREFIX)) return null;

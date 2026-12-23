@@ -44,7 +44,7 @@ export interface DateOfBirthWrite {
  */
 export function validateDateOfBirthHook(user: DateOfBirthWrite): Promise<void> {
   const raw = user.dateOfBirth;
-  if (raw === undefined || raw === null || raw === "") return Promise.resolve();
+  if (raw === undefined || raw === null) return Promise.resolve();
   const parts = parseDateOfBirthParts(raw);
   if (!parts) {
     throw new APIError("BAD_REQUEST", { message: DOB_INVALID_MESSAGE });

@@ -11,19 +11,21 @@ import { cancelAccountDeletionPg } from "@my-tuums/db/account-deletion";
 import { stampJoinBadgesPg } from "@my-tuums/db/stamp-join-badges";
 import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
-import { shortenedName, validateProfileFieldsHook, type ImageWritePolicy } from "./profile.js";
+import { shortenedName, validateProfileFieldsHook } from "./profile.js";
 import { validateLegalAcceptanceHook } from "./legal.js";
 import { NATIVE_SESSION_SECONDS } from "./native.js";
-import { rejectNullCharacters } from "./null-characters.js";
+import { rejectBrokenText } from "./null-characters.js";
 import {
   DELETION_CANCELLED_COOKIE,
   isAllowedUsernameCharset,
+  isLocalePreference,
   normalizeUsername,
   USERNAME_CANONICAL_WRITE_MESSAGE,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
 } from "./rules.js";
 import {
+  existingAccountEmail,
   localeFromRequest,
   otpEmail,
   passwordResetEmail,
@@ -48,9 +50,9 @@ type AuthUserWrite = Parameters<typeof validateDateOfBirthHook>[0] &
     displayUsername?: string | null;
   };
 
-const validateUserWrite = async (user: AuthUserWrite, imagePolicy: ImageWritePolicy) => {
+const validateUserWrite = async (user: AuthUserWrite) => {
   await validateDateOfBirthHook(user);
-  await validateProfileFieldsHook(user, imagePolicy);
+  await validateProfileFieldsHook(user);
 
   if (user.username !== undefined && user.username !== null) {
     const username = normalizeUsername(user.username);
@@ -77,19 +79,41 @@ const validateUserWrite = async (user: AuthUserWrite, imagePolicy: ImageWritePol
  * update rejected it — the body is `{ lastLoginMethod }` and carries no
  * consent — which left `last_login_method` unset on every sign-up and logged
  * a Better Auth error on each one.
+ *
+ * A provider's picture is dropped here, for every provider and One Tap: stored,
+ * its link would make each viewer's browser contact Google, Discord or Twitch.
  */
 const validateUserCreate = async (
   user: AuthUserWrite & Parameters<typeof validateLegalAcceptanceHook>[0],
   context: Parameters<typeof validateLegalAcceptanceHook>[1],
-): Promise<{ data: { username?: string; displayUsername?: string; name?: string } }> => {
+) => {
   const shortened = shortenedName(user);
-  const normalized = await validateUserWrite(
-    shortened === null ? user : { ...user, name: shortened },
-    context?.path === "/sign-up/email" ? "none" : "provider",
-  );
+  const changes = {
+    ...(shortened !== null && { name: shortened }),
+    ...(context?.path !== "/sign-up/email" && { image: null }),
+  };
+  const normalized = await validateUserWrite({ ...user, ...changes });
   await validateLegalAcceptanceHook(user, context);
-  return shortened === null ? normalized : { data: { ...normalized.data, name: shortened } };
+  return { data: { ...changes, ...normalized.data } };
 };
+
+/**
+ * The shortest time a completed `/sign-up/email` takes. Only a new address
+ * writes rows, and the difference would tell which addresses have an account.
+ */
+export const SIGN_UP_MINIMUM_MS = 1_000;
+
+/** Nothing reads a provider's tokens after sign-in, so none is ever stored. */
+const withoutProviderTokens = () =>
+  Promise.resolve({
+    data: {
+      accessToken: null,
+      refreshToken: null,
+      idToken: null,
+      accessTokenExpiresAt: null,
+      refreshTokenExpiresAt: null,
+    },
+  });
 
 export interface AuthOptions {
   db: PgDatabase;
@@ -154,6 +178,7 @@ export function configureAuth({
   }
   const passkeyRpId = new URL(webOrigin).hostname;
   const { socialProviders } = createSocialProviders(providers);
+  const signUpMinimum = new WeakMap<Request, Promise<void>>();
   return betterAuth({
     baseURL: webOrigin,
     secret,
@@ -240,6 +265,22 @@ export function configureAuth({
       // forces re-authentication everywhere, in the same class as the
       // two-factor plugin's account lockout.
       revokeSessionsOnPasswordReset: true,
+      // The sign-up answer cannot say that the address has an account, so its
+      // owner reads it in their mail. Better Auth runs this after the answer.
+      onExistingUserSignUp: async ({ user }, request) => {
+        // Anyone can sign up with someone else's address: one mail an hour.
+        const budget = { window: 3600, max: 1 };
+        const key = `existing-account-email:${user.id}`;
+        if (rateLimitStorage && !(await rateLimitStorage.consume(key, budget)).allowed) return;
+        // SAFETY: the row carries every field declared below; Better Auth's type names only its own.
+        const { localePreference } = user as { localePreference?: string | null };
+        const locale = isLocalePreference(localePreference)
+          ? localePreference
+          : localeFromRequest(request?.headers);
+        await existingAccountEmail(webOrigin, locale)
+          .then((content) => sendEmail({ to: user.email, ...content }))
+          .catch(() => console.error({ event: "existing_account_email_failed" }));
+      },
       sendResetPassword: async ({ user, url }, request) => {
         await sendEmail({
           to: user.email,
@@ -257,11 +298,14 @@ export function configureAuth({
       // translated in apps/web/src/lib/auth-error-message.ts.
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
+      // Better Auth's signed-out resend awaits this and passes a failure on, and
+      // only for an unverified account. So it never waits and never fails.
       sendVerificationEmail: async ({ user, url }, request) => {
-        await sendEmail({
-          to: user.email,
-          ...(await verificationEmail(webOrigin, url, localeFromRequest(request?.headers))),
-        });
+        const sent = verificationEmail(webOrigin, url, localeFromRequest(request?.headers))
+          .then((content) => sendEmail({ to: user.email, ...content }))
+          .catch(() => console.error({ event: "verification_email_failed" }));
+        if (runInBackground) runInBackground(sent);
+        else await sent;
       },
     },
 
@@ -300,8 +344,7 @@ export function configureAuth({
 
         // The editable profile (see ./profile.ts for the rules). `bannerImage`
         // is the banner's counterpart to Better Auth's own `image`, and both
-        // hold either a provider URL or a `/media/<key>` path written by the
-        // upload procedure.
+        // hold a `/media/<key>` path written by the upload procedure.
         bio: { type: "string", required: false },
         bannerImage: { type: "string", required: false },
 
@@ -351,11 +394,30 @@ export function configureAuth({
       },
     },
 
-    // One global guard: after the
-    // body is parsed, before any endpoint handler (and any database work).
-    // See ./null-characters.ts for why this cannot live in databaseHooks.
+    // After the body is parsed, before any endpoint handler (and any database work).
     hooks: {
-      before: rejectNullCharacters,
+      before: createAuthMiddleware(async (ctx) => {
+        // See ./null-characters.ts for why this cannot live in databaseHooks.
+        rejectBrokenText(ctx);
+        if (ctx.path !== "/sign-up/email") return;
+        // Better Auth creates no row for a registered address, so the create
+        // hook below never judges that sign-up. Judging every one here is what
+        // makes a refusal say nothing about the address.
+        // SAFETY: unparsed JSON; every rule reads its fields as unknown values.
+        await validateUserCreate((ctx.body ?? {}) as Parameters<typeof validateUserCreate>[0], ctx);
+        if (!ctx.request) return;
+        signUpMinimum.set(
+          ctx.request,
+          new Promise((resolve) => setTimeout(resolve, SIGN_UP_MINIMUM_MS)),
+        );
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-up/email" || isAPIError(ctx.context.returned)) return;
+        if (ctx.request) await signUpMinimum.get(ctx.request);
+        // Better Auth's own answer differs: a new account's row has fields its
+        // stand-in for a registered address lacks. The app reads neither.
+        return ctx.json({ token: null, user: null });
+      }),
     },
 
     databaseHooks: {
@@ -399,7 +461,11 @@ export function configureAuth({
         // the same field rules, and this is the only place they actually hold —
         // the columns are bare `text` and the client's checks are skippable.
         // Deliberately not the legal rule: see validateUserCreate.
-        update: { before: (user) => validateUserWrite(user, "none") },
+        update: { before: validateUserWrite },
+      },
+      account: {
+        create: { before: withoutProviderTokens },
+        update: { before: withoutProviderTokens },
       },
     },
 
@@ -622,5 +688,4 @@ export {
   type EmailLocale,
   type OutgoingEmail,
 } from "./email.js";
-export { PROVIDER_IMAGE_MAX_URL_LENGTH } from "./profile.js";
 export { createNativeSession, slideNativeSession } from "./native-session.js";
