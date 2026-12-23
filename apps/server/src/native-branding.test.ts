@@ -99,7 +99,7 @@ it("serves the built branding site only after Access, including real static asse
     expect(publicPage.headers.get("x-robots-tag")).toBeNull();
     const publicPolicy = publicPage.headers.get("content-security-policy")?.split("; ");
     expect(publicPolicy).toContain("script-src 'self' https://static.cloudflareinsights.com");
-    expect(publicPolicy).toContain("connect-src 'self' https://cloudflareinsights.com");
+    expect(publicPolicy).toContain("connect-src 'self'");
     expect((await production.fetch(`${publicOrigin}/mytuums.svg`)).status).toBe(200);
     expect((await production.fetch(`${publicOrigin}/unknown`)).status).toBe(404);
     expect((await production.fetch(vars.BRANDING_ORIGIN)).status).toBe(404);

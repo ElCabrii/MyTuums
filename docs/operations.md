@@ -424,13 +424,13 @@ on. The
 [automatic setup](https://developers.cloudflare.com/web-analytics/faq/) loads
 `https://static.cloudflareinsights.com/beacon.min.js` and reports to the same-origin
 `/cdn-cgi/rum`. The Content-Security-Policy of the app and of the branding site allows
-both, plus `https://cloudflareinsights.com`, which only a manually installed snippet
-reports to ([security](security.md#media)). Until a release carries that
+both, but not a manually installed snippet, which reports to
+`https://cloudflareinsights.com` ([security](security.md#media)). Until a release carries that
 policy, browsers block the script. On 2026-12-23 neither site's HTML contained the
 script when fetched with `curl`; the dashboard can exclude EU visitors, so check that
-setting first. Before relying on RUM, check in a browser that the script loads, that it
-sends no capability from a URL, and that the privacy policy covers it: the beacon does
-not wait for the analytics consent choice.
+setting first. Before relying on RUM, check in a browser that the script loads and that it
+sends no capability from a URL. The beacon does not wait for the analytics consent
+choice; the privacy policy says so.
 
 ### Queries and alerts
 

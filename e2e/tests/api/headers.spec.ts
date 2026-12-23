@@ -38,10 +38,7 @@ function expectContentSecurityPolicy(headers: Record<string, string | string[] |
   expect(directives).toContain("style-src 'self' 'unsafe-inline' https://accounts.google.com");
   // Issue #368: direct video transport adds only the configured Stream origin.
   expect(directives).toContain(
-    [
-      "connect-src 'self' https://accounts.google.com https://cloudflareinsights.com",
-      ...mediaOrigins,
-    ].join(" "),
+    ["connect-src 'self' https://accounts.google.com", ...mediaOrigins].join(" "),
   );
   expect(directives).toContain(["media-src 'self' blob:", ...mediaOrigins].join(" "));
   expect(directives).toContain("worker-src 'self' blob:");

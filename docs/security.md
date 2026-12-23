@@ -702,10 +702,10 @@ analytics identifiers.
 
 Cloudflare Web Analytics (RUM) is separate from Zaraz and from that consent choice.
 The app and branding policies both list `https://static.cloudflareinsights.com` in
-`script-src`, for the beacon Cloudflare injects at the edge, and
-`https://cloudflareinsights.com` in `connect-src`. The injected beacon reports to the
-same-origin `/cdn-cgi/rum`, which `'self'` covers; the second host serves only a
-manually installed snippet. Its status is in
+`script-src`, for the beacon Cloudflare injects at the edge. The beacon reports to the
+same-origin `/cdn-cgi/rum`, which `'self'` covers, so `connect-src` names no analytics
+host. A manually installed snippet would report to `https://cloudflareinsights.com` and
+be blocked. Its status is in
 [operations](operations.md#browser-errors).
 
 **Executable inline scripts use per-response nonces.** Cloudflare's Zaraz and

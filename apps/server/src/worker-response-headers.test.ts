@@ -23,7 +23,7 @@ describe("workerResponseHeaders", () => {
       "img-src 'self' blob:",
       "font-src 'self'",
       "style-src 'self' 'unsafe-inline' https://accounts.google.com",
-      "connect-src 'self' https://accounts.google.com https://cloudflareinsights.com",
+      "connect-src 'self' https://accounts.google.com",
       "media-src 'self' blob:",
       "worker-src 'self' blob:",
       "frame-src https://accounts.google.com",
@@ -47,9 +47,7 @@ describe("workerResponseHeaders", () => {
   it("adds the configured stream origin to connect-src, media-src and img-src only", async () => {
     const headers = await workerResponseHeaders({ streamOrigins: [stream] });
     const directives = (headers["Content-Security-Policy"] ?? "").split("; ");
-    expect(directives).toContain(
-      `connect-src 'self' https://accounts.google.com https://cloudflareinsights.com ${stream}`,
-    );
+    expect(directives).toContain(`connect-src 'self' https://accounts.google.com ${stream}`);
     expect(directives).toContain(`media-src 'self' blob: ${stream}`);
     expect(directives).toContain(`img-src 'self' blob: ${stream}`);
     expect(directives.find((directive) => directive.startsWith("script-src "))).not.toContain(

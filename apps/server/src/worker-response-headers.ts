@@ -33,7 +33,7 @@ export async function workerResponseHeaders(options: {
       // Cloudflare injects its Web Analytics beacon at the edge.
       `script-src 'self' https://accounts.google.com https://static.cloudflareinsights.com 'unsafe-hashes' '${await stylesheetHash}'`,
       "style-src 'self' 'unsafe-inline' https://accounts.google.com",
-      `connect-src 'self' https://accounts.google.com https://cloudflareinsights.com${media}`,
+      `connect-src 'self' https://accounts.google.com${media}`,
       `media-src 'self' blob:${media}`,
       "worker-src 'self' blob:",
       "frame-src https://accounts.google.com",

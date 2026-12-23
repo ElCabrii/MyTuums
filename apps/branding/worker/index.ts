@@ -65,7 +65,7 @@ function createHandler(env: BrandingEnv) {
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self'",
         "font-src 'self'",
-        "connect-src 'self' https://cloudflareinsights.com",
+        "connect-src 'self'",
         "form-action 'self'",
         "frame-ancestors 'none'",
       ].join("; "),
