@@ -412,8 +412,12 @@ export async function getModerationCase(
     .select({
       reporterId: report.reporterId,
       reason: report.reason,
+      // Reported again after an edit: both texts, numbered in the order they were reported.
       snapshotContent: sql<string | null>`case
         when ${report.targetType} = 'message' then ${report.snapshotJson}::text
+        when ${report.snapshotJson} ->> 'firstText' is not null
+          then '[1] ' || (${report.snapshotJson} ->> 'firstText')
+            || E'\\n\\n[2] ' || ${report.snapshotText}
         else ${report.snapshotText} end`,
       snapshotJson: sql<StoredMessageReportSnapshot>`${report.snapshotJson}`,
       createdAt: report.createdAt,
@@ -464,21 +468,19 @@ export async function getModerationCase(
         .innerJoin(user, eq(user.id, message.senderId))
         .where(eq(message.id, args.targetId))
         .limit(1);
-      const evidence = (
-        await Promise.all(
-          reports.map(async (row) => {
-            const snapshot = parseStoredMessageReportSnapshot(row.snapshotJson);
-            return snapshot
-              ? [
-                  {
-                    reporterId: row.reporterId,
-                    snapshot: await refreshMessageReportVideos(db, snapshot),
-                  },
-                ]
-              : [];
-          }),
-        )
-      ).flat();
+      const evidence: {
+        reporterId: string;
+        snapshot: NonNullable<StoredMessageReportSnapshot>;
+      }[] = [];
+      for (const row of reports) {
+        const snapshot = parseStoredMessageReportSnapshot(row.snapshotJson);
+        if (snapshot) {
+          evidence.push({
+            reporterId: row.reporterId,
+            snapshot: await refreshMessageReportVideos(db, snapshot),
+          });
+        }
+      }
       return {
         kind: "message" as const,
         message: row ?? null,

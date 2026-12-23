@@ -148,6 +148,15 @@ describe("createPostAtom", () => {
     expect(singletonStore.get(composerAttachmentsAtom)).toEqual([]);
   });
 
+  it("closes the quote dialog when the session is unknown as the quote succeeds", async () => {
+    singletonStore.set(quoteDialogAtom, quoted);
+    const succeed = await publishFrom(createQuoteAtom, { content: "q", quotedPostId: quoted.id });
+    setTestSession(signedOutSession());
+    await succeed();
+
+    expect(singletonStore.get(quoteDialogAtom)).toBeNull();
+  });
+
   // The wire contract (plan 005 area 4): one multipart part per image, in
   // the order the person arranged them, beside the text parts.
   it("sends the images as repeated ordered attachments parts, with video and privacy as text", async () => {

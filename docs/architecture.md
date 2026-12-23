@@ -145,7 +145,7 @@ uses the Access check, request scope, response headers and
 `Access-Control-Allow-*` headers. Its large-body exceptions are the multipart
 profile-image upload (`PUT /api/v1/me/images/{kind}`), multipart post creation
 (`POST /api/v1/posts`), and multipart message send (`POST /api/v1/messages`), which take the session-gated large-body admission,
-ceiling and one concurrency slot (up to eight more uploads wait for it, 20 seconds at most; others get 503). The web app
+ceiling and one concurrency slot (up to eight more uploads wait for it, 20 seconds at most, and one client address holds three; others get 503). The web app
 reaches it through the client generated from
 `packages/api/openapi.json`, whose one mutator sends cookies and turns the
 single error body into a typed `RestApiError`.
@@ -472,7 +472,8 @@ need the Access-protected deployed checks.
    `packages/api/src/moderation-actions.ts` call guarded database transactions owned by
    `moderation-post.ts` and `moderation-user.ts`. Each batch owns state checks,
    report stamps, session revocation where applicable, the audit and in-app
-   notice. Wrappers send the owed email only after the batch commits.
+   notice. Wrappers send the owed email only after the batch commits; the notices to
+   the reporters whose reports it closed wait for the jobs Worker.
 4. **Audit.** `moderation_action` is append-only. Conditional audit inserts
    record the actual state being changed, and their new IDs gate dependent
    writes. One transaction serializes the whole batch: a losing concurrent restore cannot

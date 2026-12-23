@@ -190,8 +190,15 @@ export async function reportContent(
             resolutionNote: null,
             // Content its author deleted may be erased since: never replace the
             // copy with less. A message cannot change, so its first copy stays.
-            snapshotText: sql`coalesce(nullif(excluded.snapshot_text, ''), ${report.snapshotText})`,
-            snapshotJson: sql`coalesce(${report.snapshotJson}, excluded.snapshot_json)`,
+            // An edited post keeps two copies at most, the first text reported
+            // (`firstText`) and the latest, and never the same text twice.
+            snapshotText: sql`case
+              when excluded.snapshot_text = ${report.snapshotJson} ->> 'firstText'
+                then ${report.snapshotText}
+              else coalesce(nullif(excluded.snapshot_text, ''), ${report.snapshotText}) end`,
+            snapshotJson: sql`coalesce(${report.snapshotJson}, excluded.snapshot_json,
+              case when nullif(excluded.snapshot_text, '') <> nullif(${report.snapshotText}, '')
+                then jsonb_build_object('firstText', ${report.snapshotText}) end)`,
             createdAt: now,
           },
         });

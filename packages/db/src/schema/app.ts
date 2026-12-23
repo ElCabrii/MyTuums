@@ -454,7 +454,9 @@ export const followRequest = pgTable(
  *
  * The design splits the one `snapshot_content` column: post text goes to
  * `snapshot_text`, the message evidence window (a JSON object) to
- * `snapshot_json`. A row carries at most one; user-target reports carry none.
+ * `snapshot_json`. A post reported again after an edit also keeps the text it was
+ * first reported with, as `{firstText}` in `snapshot_json`. User-target reports
+ * carry none.
  * `targetId` deliberately has NO foreign key — reports are evidence and must
  * survive their target's deletion.
  */

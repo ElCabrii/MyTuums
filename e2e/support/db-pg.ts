@@ -76,9 +76,16 @@ export async function createUser(
     );
   }
 
-  // SAFETY: A successful Better Auth sign-up response owns this `user` contract;
-  // failures have already been rejected above before the response is consumed.
-  const body = (await response.json()) as { user: CreatedUser };
+  // The answer carries no user: it says the same for a registered address.
+  assertTestPlatform();
+  const db = await getDb();
+  const { user } = await schemaModulePromise;
+  const [created] = await db
+    .select({ id: user.id, username: user.username, name: user.name, email: user.email })
+    .from(user)
+    .where(eq(user.email, input.email.toLowerCase()));
+  if (!created?.username) throw new Error(`createUser("${input.username}") created no account`);
+  const { username } = created;
 
   // With `requireEmailVerification` (packages/auth), a password sign-up creates
   // the account but issues no session until the email is proved. Fixture
@@ -89,10 +96,10 @@ export async function createUser(
   // account. A spec that needs the pending state passes `{ verifyEmail: false }`
   // and leaves the column alone.
   if (options.verifyEmail ?? true) {
-    await markEmailVerified(body.user.id);
+    await markEmailVerified(created.id);
   }
 
-  return body.user;
+  return { ...created, username, displayUsername: username };
 }
 
 /**

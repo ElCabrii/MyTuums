@@ -32,7 +32,8 @@ seconds, then answers 503; it stops when its client disconnects. It
 polls because a Worker request must not wait on another request's promise. The
 session is looked up only after the slot is taken, because the lookup opens the
 request's database connection, and at most `WORKER_UPLOAD_WAITERS` (8) wait per
-isolate. The slot is freed in a `finally`, which runs after a connection reset only
+isolate. One client address (`getClientIp`, so an IPv6 `/64` is one) holds at most
+`WORKER_UPLOADS_PER_ADDRESS` (3), waiting or running. The slot and that count are freed in a `finally`, which runs after a connection reset only
 because `createRequestScope` hands the request to `waitUntil` at its start: workerd
 drops everything else a cancelled request was doing.
 Auth receives a lazy stream capped at 1 MiB and no read deadline, because Better
@@ -193,8 +194,8 @@ middleware in `packages/api/src/rest/middleware.ts`. REST bodies keep the small
 cap except the multipart profile-image `PUT /api/v1/me/images/{kind}`, the
 multipart `POST /api/v1/posts`, and the multipart `POST /api/v1/messages`, which share session-gated large-body
 admission, ceiling and exclusive slot.
-The contract in `packages/api/src/rest/contract.ts` is the web-importable half;
-the OpenAPI file is generated from it.
+The OpenAPI file is generated from the contract in `packages/api/src/rest/contract.ts`.
+The web app may import only the error body, `packages/api/src/rest/schema.ts`.
 `application.ts` composes Access validation, the HTTP boundary, real auth/REST,
 image authorizers and video capability delivery, database health and public page
 metadata. Construct it with one environment's services, asset binding and media

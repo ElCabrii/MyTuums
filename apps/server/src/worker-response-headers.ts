@@ -27,7 +27,8 @@ export async function workerResponseHeaders(options: {
       "default-src 'self'",
       "base-uri 'self'",
       "object-src 'none'",
-      "img-src 'self' https: blob:",
+      // Pictures are our own `/media/` files; video covers redirect to Stream.
+      `img-src 'self' blob:${media}`,
       "font-src 'self'",
       `script-src 'self' https://accounts.google.com 'unsafe-hashes' '${await stylesheetHash}'`,
       "style-src 'self' 'unsafe-inline' https://accounts.google.com",

@@ -110,8 +110,7 @@ describe("AvatarUpgradePrompt", () => {
   });
 
   it("stays quiet without an original to seed the editor from", async () => {
-    // OAuth provider pictures: small display variant, no retained original —
-    // the offer's fix cannot run, so the honest rendering is nothing.
+    // The offer's fix cannot run, so the honest rendering is nothing.
     await renderPromptWithWidth(512, null);
 
     expect(screen.queryByText(m.avatar_upgrade_title())).not.toBeInTheDocument();

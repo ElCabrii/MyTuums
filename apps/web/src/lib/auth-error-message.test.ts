@@ -15,6 +15,7 @@ describe("localizeAuthError", () => {
       "Change a handle through the username field, not the display username field.",
       m.validation_username_canonical_write,
     ],
+    ["Username is already taken. Please try another.", m.validation_username_taken],
     ["Display Name is required.", m.validation_display_name_required],
     ["Please enter a valid email address.", m.validation_email_invalid],
     ["Password must be at least 8 characters long.", m.validation_password_length],
@@ -28,6 +29,7 @@ describe("localizeAuthError", () => {
       "You must accept the Terms of Service and Privacy Policy to create an account.",
       m.validation_terms_required,
     ],
+    ["Too many requests. Please try again later.", m.api_error_too_fast],
     // The admin plugin's default `bannedUserMessage`, thrown verbatim on the
     // password/username/passkey paths — the stopgap for issue #74's "any
     // path that still falls through to the banner" (`signInAtom`/

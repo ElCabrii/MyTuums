@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { count } from "drizzle-orm";
@@ -184,4 +184,43 @@ void test("counts come back as JavaScript numbers, through pg and drizzle alike"
   const [drizzleCount] = await db.database.select({ total: count() }).from(post);
   assert.ok(Number.isFinite(drizzleCount.total), "drizzle count() must arrive as a number");
   assert.ok(drizzleCount.total >= 2);
+});
+
+void test("0015 clears provider tokens and provider pictures, and keeps everything else", async () => {
+  const uploaded = "/media/avatars/a/b.webp";
+  const provider = await insertUser(db.pool, {
+    image: "https://lh3.googleusercontent.com/a/abc",
+    bannerImage: "https://cdn.example.test/banner.png",
+  });
+  const member = await insertUser(db.pool, { image: uploaded, bannerImage: uploaded });
+  await db.pool.query(
+    `insert into account (id, account_id, provider_id, user_id, scope, password, updated_at,
+       access_token, refresh_token, id_token, access_token_expires_at, refresh_token_expires_at)
+     values ('with-tokens', 'g1', 'google', $1, 'openid', null, now(), 'a', 'r', 'i', now(), now()),
+            ('password', 'c1', 'credential', $2, null, 'hash', now(), null, null, null, null, null)`,
+    [provider, member],
+  );
+
+  const file = `${committedPgMigrationsFolder}/0015_drop_provider_tokens_and_pictures.sql`;
+  await db.pool.query(readFileSync(file, "utf8"));
+
+  const users = await db.pool.query<{ id: string; image: string; banner_image: string }>(
+    'select id, image, banner_image from "user" where id in ($1, $2)',
+    [provider, member],
+  );
+  assert.deepEqual(
+    new Map(users.rows.map((row) => [row.id, [row.image, row.banner_image]])),
+    new Map([
+      [provider, [null, null]],
+      [member, [uploaded, uploaded]],
+    ]),
+  );
+  const accounts = await db.pool.query(
+    `select id, account_id, scope, password, num_nonnulls(access_token, refresh_token, id_token,
+       access_token_expires_at, refresh_token_expires_at) as kept from account order by id desc`,
+  );
+  assert.deepEqual(accounts.rows, [
+    { id: "with-tokens", account_id: "g1", scope: "openid", password: null, kept: 0 },
+    { id: "password", account_id: "c1", scope: null, password: "hash", kept: 0 },
+  ]);
 });

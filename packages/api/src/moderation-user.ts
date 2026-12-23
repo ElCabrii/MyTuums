@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { user } from "@my-tuums/db/schema";
 import type { PgDatabase } from "@my-tuums/db";
 
+import { moderationEmailRows, reporterEmailRows } from "./moderation-email.js";
 import { canManageRole, roleAtLeast } from "./roles.js";
 import type { UserRole } from "./roles.js";
 import {
@@ -172,13 +173,25 @@ export async function moderateUserTx(
         : args.operation === "unban"
           ? sql`banned = false, ban_reason = null, ban_expires = null`
           : sql`role = ${finalRole}`;
+  const fallbackLocale = args.emailLocale ?? "en";
+  // Any open report about the account, its posts or its messages, or a report
+  // actioned by a post removal still in force (removing a post closes its reports
+  // right before a follow-up sanction).
+  const reported = sql`exists (select 1 from report r
+    left join post p on r.target_type = 'post' and p.id = r.target_id
+    left join message m on r.target_type = 'message' and m.id = r.target_id
+    where (r.resolved_at is null and (p.author_id = ${args.userId} or m.sender_id = ${args.userId}
+        or (r.target_type = 'user' and r.target_id = ${args.userId})))
+      or (p.author_id = ${args.userId} and p.removed_at is not null
+        and r.resolved_outcome = 'actioned'))`;
   const emailContent =
     args.operation === "suspend"
       ? sql`jsonb_build_object('kind', 'user_suspended', 'reason', ${args.reason}::text,
               'expiresAt', floor(extract(epoch from ((select created_at from inserted)
-                + ${args.durationSeconds} * interval '1 second')) * 1000)::bigint)`
+                + ${args.durationSeconds} * interval '1 second')) * 1000)::bigint, 'reported', ${reported})`
       : args.operation === "ban"
-        ? sql`jsonb_build_object('kind', 'user_banned', 'reason', ${args.reason}::text)`
+        ? sql`jsonb_build_object('kind', 'user_banned', 'reason', ${args.reason}::text,
+              'reported', ${reported})`
         : args.operation === "unban"
           ? sql`jsonb_build_object('kind', ${action === "user_unbanned" ? "user_unbanned" : "user_unsuspended"}::text)`
           : sql`jsonb_build_object('kind', 'role_changed', 'role', ${finalRole}::text, 'reason', null)`;
@@ -203,18 +216,12 @@ export async function moderateUserTx(
             date_trunc('milliseconds', clock_timestamp())
           where exists (select 1 from inserted)
         )`,
-    sql`mail as (
-          insert into moderation_email
-            (id, source_id, user_id, locale, content, attempts, next_attempt_at,
-             lease_id, lease_until, failed_at, created_at, expires_at)
-          select gen_random_uuid()::text, ${actionId}, u.id,
-            case when u.locale_preference in ('en', 'fr') then u.locale_preference
-              else ${args.emailLocale ?? "en"} end,
-            ${emailContent}, 0, date_trunc('milliseconds', clock_timestamp()), null, null, null,
-            date_trunc('milliseconds', clock_timestamp()),
-            date_trunc('milliseconds', clock_timestamp()) + interval '1 day'
-          from "user" u where u.id = ${args.userId} and exists (select 1 from inserted)
-        )`,
+    sql`mail as (${moderationEmailRows({
+      sourceId: actionId,
+      content: emailContent,
+      fallbackLocale,
+      recipients: sql`u.id = ${args.userId} and exists (select 1 from inserted)`,
+    })})`,
   ];
   if (args.closeAppeals) {
     ctes.push(sql`appeals as (
@@ -239,7 +246,15 @@ export async function moderateUserTx(
             resolution_note = ${args.reason}
           where target_type = 'user' and target_id = ${args.userId}
             and resolved_at is null and exists (select 1 from inserted)
+          returning reporter_id
         )`);
+    ctes.push(
+      sql`reporter_mail as (${reporterEmailRows({
+        sourceId: actionId,
+        subjectId: args.userId,
+        fallbackLocale,
+      })})`,
+    );
   }
   const updated = await tx.execute<{ ban_expires: Date | string | null }>(sql`
         with ${sql.join(ctes, sql`, `)}

@@ -93,6 +93,7 @@ export function VerifyEmailPage() {
           <MailCheck className="text-primary mx-auto h-8 w-8" />
           <h1 className="text-2xl font-bold tracking-tight">{m.auth_verify_title()}</h1>
           <p className="text-muted-foreground text-sm">{m.auth_verify_subtitle()}</p>
+          <p className="text-muted-foreground text-sm">{m.auth_verify_not_arrived()}</p>
         </div>
 
         {sent && (

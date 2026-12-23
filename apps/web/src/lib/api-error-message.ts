@@ -3,7 +3,7 @@ import {
   NULL_CHARACTER_MESSAGE,
   ONBOARDING_REQUIRED_MESSAGE,
 } from "@my-tuums/auth/rules";
-import { RestApiError, type RestErrorCode } from "@/api/rest-client";
+import { RestApiError, RestUnreachableError, type RestErrorCode } from "@/api/rest-client";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -111,8 +111,7 @@ const statusCodes = new Map<number, RestErrorCode>([
 
 /** A failed API call in the person's language, or `fallback` when nothing more useful is known. */
 export function localizeApiError(error: Error | null | undefined, fallback: string): string {
-  // `fetch` rejects with a TypeError when no answer came back at all.
-  if (error instanceof TypeError) return m.api_error_offline();
+  if (error instanceof RestUnreachableError) return m.api_error_offline();
   if (!(error instanceof RestApiError)) return fallback;
   const code = statusCodes.get(error.status) ?? error.code;
   return knownApiMessages.get(error.message)?.() ?? codeMessages[code]?.() ?? fallback;

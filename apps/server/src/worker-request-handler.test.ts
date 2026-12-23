@@ -15,6 +15,7 @@ import {
   WORKER_BODY_READ_TIMEOUT_MS,
   WORKER_UPLOAD_SLOT_WAIT_MS,
   WORKER_UPLOAD_WAITERS,
+  WORKER_UPLOADS_PER_ADDRESS,
   type WorkerRequestDependencies,
 } from "./worker-request-handler.js";
 import { workerResponseHeaders } from "./worker-response-headers.js";
@@ -388,7 +389,10 @@ it("looks a waiting upload's session up only once it has the slot, and refuses a
   const first = upload();
   await reading;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-  const waiting = Array.from({ length: WORKER_UPLOAD_WAITERS }, () => upload());
+  // Different people: one address may not fill the queue (below).
+  const waiting = Array.from({ length: WORKER_UPLOAD_WAITERS }, (_, index) =>
+    upload({ ...largeUploadHeaders, "cf-connecting-ip": `198.51.100.${index}` }),
+  );
   await vi.advanceTimersByTimeAsync(1_000);
   expect(lookups).toBe(1);
 
@@ -413,6 +417,73 @@ it("looks a waiting upload's session up only once it has the slot, and refuses a
   expect((await holder).status).toBe(200);
   await vi.advanceTimersByTimeAsync(1_000);
   expect((await next).status).toBe(200);
+});
+
+it("lets one address hold three uploads, so a flood from it cannot refuse someone else's", async () => {
+  let holding = true;
+  let started!: () => void;
+  const reading = new Promise<void>((resolve) => (started = resolve));
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  const handle = await fixture({
+    resolveSession: (request) =>
+      Promise.resolve(
+        request.headers.get("cookie")?.endsWith("=revoked")
+          ? { kind: "anonymous" }
+          : { kind: "authenticated", userId: "viewer" },
+      ),
+    async handleRest() {
+      started();
+      if (holding) await finished;
+      return new Response("stored");
+    },
+  });
+  const upload = (address: string, session = "valid", signal?: AbortSignal) =>
+    handle(
+      request("/api/v1/me/images/avatar", {
+        method: "PUT",
+        body: "x".repeat(SMALL_BODY_MAX_BYTES + 1),
+        headers: {
+          ...largeUploadHeaders,
+          cookie: `__Secure-better-auth.session_token=${session}`,
+          "cf-connecting-ip": address,
+        },
+        signal,
+      }),
+    );
+  const first = upload("203.0.113.1");
+  await reading;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+
+  // One IPv6 customer owns a whole /64, so its addresses count as one.
+  const client = new AbortController();
+  const flood = Array.from({ length: WORKER_UPLOADS_PER_ADDRESS }, (_, index) =>
+    upload(`2001:db8:1:2::${index + 1}`, "revoked", client.signal),
+  );
+  await vi.advanceTimersByTimeAsync(1_000);
+  // No timer moves here: over the cap is answered at once, like any full queue.
+  const refused = await upload("2001:db8:1:2:ffff::9");
+  expect([refused.status, await refused.text()]).toEqual([503, "Server busy"]);
+  const neighbour = upload("2001:db8:1:3::1");
+  await vi.advanceTimersByTimeAsync(1_000);
+
+  // Clients that leave while waiting give their places back.
+  client.abort();
+  await vi.advanceTimersByTimeAsync(1_000);
+  for (const answer of flood) expect((await answer).status).toBe(503);
+  const returning = Array.from({ length: WORKER_UPLOADS_PER_ADDRESS }, () =>
+    upload("2001:db8:1:2::1", "revoked"),
+  );
+  await vi.advanceTimersByTimeAsync(1_000);
+  holding = false;
+  finish();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect((await first).status).toBe(200);
+  expect((await neighbour).status).toBe(200);
+  // So do refused sessions, and finished uploads.
+  for (const answer of returning) expect((await answer).status).toBe(401);
+  for (let index = 0; index <= WORKER_UPLOADS_PER_ADDRESS; index += 1)
+    expect((await upload("2001:db8:1:2::1")).status).toBe(200);
 });
 
 const largeUploadHeaders = {

@@ -161,7 +161,8 @@ error-code enum for it.
 - **Deleted content is erased, and a case comes first.** `src/content-retention.ts`
   (same Workflow, after the moderation pruning) erases author-deleted posts and
   messages after 30 days, deletes groups nobody is in, and logins expired for
-  12 months. It locks `report` and `appeal` in `SHARE` mode; any new write path that
+  12 months. It locks `report` and `appeal` in `SHARE` mode while erasing content
+  and groups, not while deleting logins; any new write path that
   copies live content into a report must take the `ROW EXCLUSIVE` lock on `report`
   before reading that content, as `reportContent` does.
   `content-retention.int.test.ts` pins every limit and what survives.
@@ -220,8 +221,11 @@ error-code enum for it.
   audit row's ID gates every dependent write (report stamps, session revocation, the
   in-app notice, appeal closure), so a failed guard leaves none of them. A durable
   email snapshot commits in the same batch; wrappers send after commit and the jobs
-  Worker recovers pending notices. A case resolution has one notice per reporter, so
-  only the jobs Worker sends those: the moderator never waits for them. One person's
+  Worker recovers pending notices. A dismissal, removal, suspension or ban has one
+  `case_resolved` notice per reporter whose open report it closes, so only the jobs
+  Worker sends those: the moderator never waits for them. The outbox is unique per
+  decision and person, so the decision's own subject must not be among them. Whether
+  a report existed (`reported`) is fixed in the notice's content by that statement. One person's
   notices go out in order, except that a reporter's notice never holds back another
   and is sent after all others. Appeal review composes the inverse statements
   into its own batch and only the winner sends mail.

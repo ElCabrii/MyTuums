@@ -44,7 +44,8 @@ function createMemoryAuthStorage() {
   });
 }
 
-const createRuntimeAuth = (providers?: AuthOptions["providers"], rateLimitEnabled?: boolean) =>
+/** The production configuration on this file's database; tests override only what they are about. */
+export const createRuntimeAuth = (overrides: Partial<AuthOptions> = {}) =>
   createAuth({
     db,
     origin: webOrigin,
@@ -52,21 +53,20 @@ const createRuntimeAuth = (providers?: AuthOptions["providers"], rateLimitEnable
     // An in-memory fixed window: the app's limiter is a Durable Object, but
     // Better Auth's own endpoint budgets are the security control under test.
     rateLimitStorage: createMemoryAuthStorage(),
-    providers,
-    rateLimitEnabled,
     sendEmail: (email) => {
       authEmails.push(email);
       return Promise.resolve();
     },
+    ...overrides,
   });
 export const auth = createRuntimeAuth();
 /** The production instance with every social provider configured, for the OAuth callback tests. */
 const fakeCredentials = { clientId: "test-client-id", clientSecret: "test-client-secret" };
-export const providerAuth = createRuntimeAuth(
-  { google: fakeCredentials, discord: fakeCredentials, twitch: fakeCredentials },
+export const providerAuth = createRuntimeAuth({
+  providers: { google: fakeCredentials, discord: fakeCredentials, twitch: fakeCredentials },
   // Every test starts a sign-in from one IP; the sign-in budget is not what these pin.
-  false,
-);
+  rateLimitEnabled: false,
+});
 export const authTest = createTestAuth(db, webOrigin, secret);
 export const testHelpers = () => resolveTestHelpers(authTest);
 

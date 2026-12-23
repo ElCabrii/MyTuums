@@ -1,4 +1,4 @@
-import { atom } from "jotai";
+import { atom, type Getter } from "jotai";
 import { atomEffect } from "jotai-effect";
 import { selectAtom } from "jotai/utils";
 import { roleAtLeast, USER_ROLES, type UserRole } from "@my-tuums/api/roles";
@@ -87,6 +87,16 @@ export const isSignedInAtom = atom((get) => get(viewerAtom) !== null);
 
 /** The signed-in user's id, or undefined while signed out. */
 export const viewerIdAtom = atom((get) => get(viewerAtom)?.id);
+
+/**
+ * Whether a composer still holds what `authorId` published from it. Not once
+ * the next account is signed in; with nobody signed in (an expired session) it
+ * is still the author's.
+ */
+export const isStillAuthor = (get: Getter, authorId: string | undefined): boolean => {
+  const viewerId = get(viewerIdAtom);
+  return !viewerId || viewerId === authorId;
+};
 
 /** The signed-in user's URL handle (the normalised username, per `handleOf`), or null. */
 export const viewerHandleAtom = atom((get) => handleOf(get(viewerAtom)));
