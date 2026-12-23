@@ -96,7 +96,7 @@ export default tseslint.config(
   },
   // The browser-safe boundary (CONTEXT.md, "The browser-safe subpaths stay
   // dependency-free"): apps/web may take only these subpaths of the API and
-  // auth packages, plus types from the API root. A value import of a package
+  // auth packages, plus types from the API root and @my-tuums/observability. A value import of a package
   // root would bundle the router, the schema and Better Auth into the SPA.
   {
     files: ["apps/web/**/*.{ts,tsx}"],
@@ -169,6 +169,24 @@ export default tseslint.config(
                 "cloudflare:*",
               ],
               message: "Browser-safe modules must not import server, database or runtime packages.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // @my-tuums/observability is bundled by the web app and every Worker, and it
+  // decides what may be logged, so it imports nothing but its own files.
+  {
+    files: ["packages/observability/src/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^(?!\\./[a-z-]+\\.js$|vitest$)",
+              message: "packages/observability must stay dependency-free and browser-safe.",
             },
           ],
         },

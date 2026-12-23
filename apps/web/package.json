@@ -1,7 +1,7 @@
 {
   "name": "@my-tuums/web",
   "private": true,
-  "version": "0.10.7",
+  "version": "0.10.8",
   "type": "module",
   "scripts": {
     "dev": "cross-env MYTUUMS_LOCAL_DEV=1 vite --host localhost --port 5173 --strictPort",
@@ -23,6 +23,7 @@
     "@fontsource-variable/inter": "^5.3.2",
     "@my-tuums/api": "workspace:*",
     "@my-tuums/auth": "workspace:*",
+    "@my-tuums/observability": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "better-auth": "catalog:",

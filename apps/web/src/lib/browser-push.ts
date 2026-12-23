@@ -25,7 +25,10 @@ export async function activatePushWorker(registration: ServiceWorkerRegistration
   const worker = registration.installing ?? registration.waiting;
   if (!worker) return;
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => finish(new Error("Service worker update timed out.")), 10000);
+    const timer = setTimeout(
+      () => finish(new DOMException("Service worker update timed out.", "TimeoutError")),
+      10000,
+    );
     function finish(error?: Error) {
       clearTimeout(timer);
       worker?.removeEventListener("statechange", changed);

@@ -1,6 +1,6 @@
 {
   "name": "my-tuums",
-  "version": "0.10.7",
+  "version": "0.10.8",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.29.0",
@@ -23,7 +23,7 @@
     "verify:full": "pnpm verify && pnpm test:e2e",
     "test": "turbo run test",
     "test:unit": "turbo run test:unit --concurrency=1",
-    "test:fast": "turbo run test:unit --concurrency=1 --filter=@my-tuums/api --filter=@my-tuums/auth --filter=@my-tuums/db --filter=@my-tuums/link-fetcher && pnpm --filter @my-tuums/server test:pure && pnpm --filter @my-tuums/web test:node",
+    "test:fast": "turbo run test:unit --concurrency=1 --filter=@my-tuums/api --filter=@my-tuums/auth --filter=@my-tuums/db --filter=@my-tuums/link-fetcher --filter=@my-tuums/observability && pnpm --filter @my-tuums/server test:pure && pnpm --filter @my-tuums/web test:node",
     "test:integration": "pnpm --filter @my-tuums/db test:integration && pnpm --filter @my-tuums/api test:integration && pnpm turbo run test:integration --filter=@my-tuums/server && pnpm --filter @my-tuums/jobs test:unit",
     "test:e2e": "pnpm --filter @my-tuums/e2e e2e",
     "test:e2e:ui": "pnpm --filter @my-tuums/e2e e2e:ui",

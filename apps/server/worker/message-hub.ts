@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { MessagePushEvent } from "@my-tuums/api/message-events";
+import { reportBackendFailure } from "@my-tuums/observability";
 
 /**
  * One user's live message-event connections (issue #408): the SSE half of
@@ -37,6 +38,19 @@ const MAX_STREAM_MS = 10 * 60_000;
  */
 const retryFrame = () => `retry: ${2_500 + Math.floor(Math.random() * 5_001)}\n\n`;
 
+/** Reports an unexpected failure without its details, then lets it through. */
+function reported<T>(operation: string, run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    reportBackendFailure(
+      { event: "message_hub_failed", service: "server", component: "message-hub", operation },
+      error,
+    );
+    throw error;
+  }
+}
+
 interface Connection {
   write(chunk: string): void;
   close(): void;
@@ -49,6 +63,10 @@ export class MessageHub extends DurableObject {
 
   /** The stream endpoint the worker route proxies for an authenticated user. */
   fetch(request: Request): Response {
+    return reported("connect", () => this.#connect(request));
+  }
+
+  #connect(request: Request): Response {
     if (new URL(request.url).pathname !== "/connect") {
       return new Response("Not found", { status: 404 });
     }
@@ -115,12 +133,14 @@ export class MessageHub extends DurableObject {
 
   /** Fans one thin invalidation event out to every live connection. */
   publish(event: MessagePushEvent): void {
-    const frame = `event: ${event.kind}\ndata: ${JSON.stringify(event)}\n\n`;
-    // A copy: a failing write closes its connection, which mutates the set
-    // mid-iteration.
-    for (const connection of this.#connections.slice()) {
-      connection.write(frame);
-    }
+    reported("publish", () => {
+      const frame = `event: ${event.kind}\ndata: ${JSON.stringify(event)}\n\n`;
+      // A copy: a failing write closes its connection, which mutates the set
+      // mid-iteration.
+      for (const connection of this.#connections.slice()) {
+        connection.write(frame);
+      }
+    });
   }
 
   #startKeepAlive(): void {

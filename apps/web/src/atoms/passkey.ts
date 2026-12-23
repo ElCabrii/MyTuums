@@ -4,6 +4,7 @@ import { atomWithQuery, queryClientAtom } from "jotai-tanstack-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { authClient } from "@/lib/auth-client";
 import { authErrorAtom, authErrorTextOf, authPendingAtom, errorCodeOf } from "@/atoms/auth";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -26,7 +27,11 @@ export const passkeysAtom = atomWithQuery(() => ({
   queryKey: passkeysQueryKey,
   queryFn: async () => {
     const res = await authClient.passkey.listUserPasskeys();
-    if (res.error) throw new Error(res.error.message ?? "Failed to load passkeys");
+    if (res.error) {
+      throw Object.assign(new Error(res.error.message ?? "Failed to load passkeys"), {
+        status: res.error.status,
+      });
+    }
     return res.data;
   },
   // Enrolling a passkey elsewhere is rare enough that background refetching
@@ -97,7 +102,7 @@ export const addPasskeyAtom = atom(null, async (get, set, name?: string): Promis
     await invalidatePasskeys(get(queryClientAtom));
     return true;
   } catch (err) {
-    console.error("Passkey registration error:", err);
+    reportClientError({ area: "auth", action: "passkey_add_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return false;
   } finally {
@@ -123,7 +128,7 @@ export const renamePasskeyAtom = atom(
       await invalidatePasskeys(get(queryClientAtom));
       return true;
     } catch (err) {
-      console.error("Passkey rename error:", err);
+      reportClientError({ area: "auth", action: "passkey_rename_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return false;
     } finally {
@@ -145,7 +150,7 @@ export const deletePasskeyAtom = atom(null, async (get, set, id: string): Promis
     await invalidatePasskeys(get(queryClientAtom));
     return true;
   } catch (err) {
-    console.error("Passkey delete error:", err);
+    reportClientError({ area: "auth", action: "passkey_delete_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return false;
   } finally {

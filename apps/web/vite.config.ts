@@ -164,6 +164,11 @@ export default defineConfig({
         target: apiTarget,
         changeOrigin: true,
       },
+      // Browser error reports, sent in dev only with VITE_MONITORING_ENABLED=true.
+      "/monitoring": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
       // The private-message event stream (issue #408). SSE through the dev
       // proxy works because http-proxy streams the response body as it
       // arrives; in production this is same-origin, like /api/v1 above.

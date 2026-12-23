@@ -5,12 +5,16 @@ import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Provider } from "jotai";
 import { queryClient } from "@/lib/query-client";
+import { createReactErrorHooks, installGlobalErrorListeners } from "@/lib/monitoring";
 import { store } from "@/lib/store";
 import { promotePrintStylesheet } from "@/lib/promote-print-stylesheet";
 import { RouteErrorPage } from "@/components/route-error-page";
 import { registerServiceWorker } from "@/lib/register-service-worker";
 import { parseSearch, stringifySearch } from "@/lib/search-params";
 import { routeTree } from "./routeTree.gen";
+
+// First, so a failure in the rest of the boot is reported too.
+installGlobalErrorListeners();
 
 // Boot-time fallback for the non-blocking stylesheet trick — see the
 // function's own doc comment for why this cannot be left to the `onload`
@@ -38,7 +42,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+ReactDOM.createRoot(document.getElementById("root")!, createReactErrorHooks()).render(
   <React.StrictMode>
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>

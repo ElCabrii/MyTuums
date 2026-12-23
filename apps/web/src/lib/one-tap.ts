@@ -1,6 +1,7 @@
 import { createAuthClient } from "better-auth/client";
 import { oneTapClient } from "better-auth/client/plugins";
 import { shouldOfferOneTap } from "@/lib/auth-client";
+import { reportClientError } from "@/lib/monitoring";
 import { isReturningVisitor } from "@/lib/returning-visitor";
 import { postSignInDestination } from "@/lib/redirect";
 
@@ -41,7 +42,7 @@ let oneTapPrompted = false;
 /**
  * Shows the One Tap prompt, if this deployment configured Google.
  *
- * Deliberately fire-and-forget and deliberately silent on failure: One Tap is
+ * Deliberately fire-and-forget and deliberately silent on screen on failure: One Tap is
  * an accelerator sitting above a sign-in form that already works. A blocked
  * prompt, a third-party-cookie restriction or a dismissal should leave the
  * page exactly as it was, not raise an error about a thing the person never
@@ -73,7 +74,8 @@ export function promptOneTap(): void {
   // gate recorded survives a One Tap sign-in too.
   const destination = postSignInDestination();
 
-  void oneTapAuthClient.oneTap({ callbackURL: destination ?? "/" }).catch((error) => {
-    console.debug("Google One Tap unavailable:", error);
+  void oneTapAuthClient.oneTap({ callbackURL: destination ?? "/" }).catch((cause: unknown) => {
+    // A dismissal resolves. A warning only: a content blocker stops the script too.
+    reportClientError({ level: "warn", area: "auth", action: "one_tap_failed", error: cause });
   });
 }

@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { m } from "@/paraglide/messages.js";
 import { APP_VERSION } from "@/lib/app-version";
 import { AnalyticsPreferencesButton } from "@/components/analytics-consent";
+import { LazyErrorBoundary } from "@/components/lazy-error-boundary";
 
 // The locale switcher is the only footer control that pulls in popover
 // machinery (floating-ui + focus management); lazy-loading it keeps the
@@ -11,6 +12,8 @@ import { AnalyticsPreferencesButton } from "@/components/analytics-consent";
 const FooterLocaleMenu = lazy(() =>
   import("@/components/footer-locale-menu").then((mod) => ({ default: mod.FooterLocaleMenu })),
 );
+
+const localeMenuPlaceholder = <span aria-hidden="true" className="inline-flex h-8 min-w-32" />;
 
 /**
  * The site-wide footer: wordmark, copyright, legal links, and the lazy-loaded
@@ -51,9 +54,11 @@ export function Footer() {
             {m.legal_notice()}
           </Link>
           <AnalyticsPreferencesButton className="hover:text-foreground hover:underline" />
-          <Suspense fallback={<span aria-hidden="true" className="inline-flex h-8 min-w-32" />}>
-            <FooterLocaleMenu />
-          </Suspense>
+          <LazyErrorBoundary fallback={localeMenuPlaceholder}>
+            <Suspense fallback={localeMenuPlaceholder}>
+              <FooterLocaleMenu />
+            </Suspense>
+          </LazyErrorBoundary>
         </div>
       </div>
     </footer>

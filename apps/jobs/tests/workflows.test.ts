@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { Miniflare, Response as LocalResponse } from "miniflare";
+import { Miniflare, Response as LocalResponse, type WorkerdStructuredLog } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { R2Bucket, Workflow, WorkflowInstance } from "@cloudflare/workers-types";
 import { createR2Storage } from "@my-tuums/api/r2-storage";
@@ -123,6 +123,7 @@ export class GameSyncWorkflow extends CatalogWorkflow {
 const appealSecret = "synthetic-appeal-secret-at-least-32-characters";
 
 let runtime: Miniflare | undefined;
+const logs: WorkerdStructuredLog[] = [];
 let database: PgTestDatabase | undefined;
 let appRole: PgAppRole | undefined;
 let workflows: {
@@ -147,6 +148,9 @@ if (reachable) {
   const mediaBucket = `mytuums_${randomUUID()}_test`;
   runtime = new Miniflare({
     unsafeTriggerHandlers: true,
+    handleStructuredLogs: (log) => {
+      logs.push(log);
+    },
     workers: [
       {
         config: {
@@ -300,6 +304,15 @@ async function rows<T>(text: string, values?: unknown[]): Promise<T[]> {
   // SAFETY: every caller passes the concrete row shape of its own query; pg's
   // generic is bypassed so the anti-slop rules keep a concrete value type.
   return (await pool().query(text, values)).rows as T[];
+}
+
+/** Waits for one logged event that holds every part. Structured logs arrive as printed objects. */
+async function logged(...parts: string[]) {
+  await expect
+    .poll(() => logs.some(({ message }) => parts.every((part) => message.includes(part))), {
+      message: parts.join(", "),
+    })
+    .toBe(true);
 }
 
 async function completed(instance: WorkflowInstance) {
@@ -678,6 +691,9 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     await completed(await workflows.VIDEO_WORKFLOW.get(`video-${id}`));
     await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${four.getTime()}`));
     await completed(await workflows.MAINTENANCE_WORKFLOW.get(`prune-${four.getTime()}-0`));
+    await logged("jobs_cron_heartbeat", "mode: 'ok'", "dispatched: 3");
+    await logged("workflow_completed", "workflow: 'video'");
+    await logged("daily_job_completed", "job: 'prune'", "durationMs: ");
     expect(
       await rows<{ state: string }>("select state from video where id = $1", [id]),
     ).toMatchObject([{ state: "failed" }]);
@@ -769,6 +785,7 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       .poll(async () => (await instance.status()).status, { timeout: 20_000 })
       .toBe("errored");
     expect(await storage.listByPrefix("avatars/restored/")).toHaveLength(25);
+    await logged("daily_job_failed", "job: 'inventory'", "MediaReconcileRefusedError");
     await storage.removeMany(keys);
   }, 30_000);
 
@@ -802,8 +819,22 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
        values ($1, $2, $3, 'Overdue private submission', true)`,
       [videoId, authorId, randomUUID()],
     );
+    // One deadlock, which the transaction retry absorbs. A sequence survives the rollback.
+    await pool().query(`
+      create sequence deadlock_once_seq;
+      create function deadlock_once() returns trigger language plpgsql security definer as $$
+      begin
+        if nextval('public.deadlock_once_seq') = 1 then
+          raise exception 'deadlock detected' using errcode = '40P01';
+        end if;
+        return new;
+      end $$;
+      create trigger deadlock_once before update on video
+        for each row when (new.id = '${videoId}') execute function deadlock_once();
+    `);
     // The first two duties read this table; renaming it makes them fail.
     await pool().query("alter table moderation_email rename to moderation_email_offline");
+    logs.length = 0;
     const id = `recover-${Date.now()}`;
     let instance: WorkflowInstance;
     try {
@@ -812,11 +843,21 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
         .poll(async () => (await instance.status()).status, { timeout: 20_000 })
         .toBe("errored");
     } finally {
-      await pool().query("alter table moderation_email_offline rename to moderation_email");
+      await pool().query(`
+        alter table moderation_email_offline rename to moderation_email;
+        drop trigger deadlock_once on video;
+        drop function deadlock_once();
+        drop sequence deadlock_once_seq;
+      `);
     }
     expect(
       await rows<{ state: string }>("select state from video where id = $1", [videoId]),
     ).toMatchObject([{ state: "failed" }]);
     expect(await rows("select * from notification where video_id = $1", [videoId])).toHaveLength(1);
+    await logged("workflow_step_failed", "step: 'clean-moderation-email'", "dbCode: '42P01'");
+    await logged("db_query_failed", "level: 'error'", "dbCode: '42P01'");
+    // A retried failure must not open a Workers Issue.
+    await logged("db_query_failed", "level: 'warn'", "dbCode: '40P01'");
+    expect(JSON.stringify(logs)).not.toMatch(/moderation_email\b|Overdue private/);
   }, 30_000);
 });

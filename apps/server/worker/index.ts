@@ -20,6 +20,7 @@ import {
   type EnvironmentIdentityResult,
 } from "@my-tuums/db/environment-identity";
 import { readDatabaseUrl } from "@my-tuums/db/database-url";
+import { reportBackendFailure } from "@my-tuums/observability";
 import { configuration } from "./configuration.js";
 import { createWorkerApplicationPg } from "./application.js";
 import { createWorkerLinkTransport } from "./link-transport.js";
@@ -80,6 +81,11 @@ async function application(env: PgApplicationEnv) {
         rateLimitStorage: createAuthRateLimitStorage(env.AUTH_COUNTERS),
         providers,
         disableSessionRefresh: isWritesBlocked(config.MAINTENANCE_MODE),
+        onRequestError: (cause) =>
+          reportBackendFailure(
+            { event: "auth_request_failed", service: "server", component: "auth" },
+            cause,
+          ),
       }),
     stream,
     videoWorkflow: env.VIDEO_WORKFLOW,
@@ -130,13 +136,24 @@ export default {
       handler = undefined;
       const requestId = crypto.randomUUID();
       if (error instanceof EnvironmentIdentityError) {
-        console.error({
+        reportBackendFailure({
           event: "environment_identity_refused",
+          service: "server",
+          component: "worker",
+          requestId,
           source: error.source,
           reason: error.reason,
         });
       } else {
-        console.error({ event: "application_initialization_failed", requestId });
+        reportBackendFailure(
+          {
+            event: "application_initialization_failed",
+            service: "server",
+            component: "worker",
+            requestId,
+          },
+          error,
+        );
       }
       if (request.body && !request.body.locked) await request.body.cancel().catch(() => {});
       return new Response(request.method === "HEAD" ? null : "Service unavailable", {

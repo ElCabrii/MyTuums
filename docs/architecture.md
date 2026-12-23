@@ -22,9 +22,10 @@ apps/jobs ──▶ packages/api/cloudflare-jobs, packages/db
 apps/link-fetcher ──▶ packages/api (the link-card transport and guard only)
 apps/branding ──▶ apps/server/src/access.ts (Worker side only; no workspace imports in the browser)
 e2e ──▶ packages/api, packages/auth, packages/db
+every app, packages/db ──▶ packages/observability (no dependencies, browser-safe)
 ```
 
-`packages/api`, `packages/auth` and `packages/db` export TypeScript source.
+`packages/api`, `packages/auth`, `packages/db` and `packages/observability` export TypeScript source.
 Wrangler bundles them for Workers; local maintenance and test tools use tsx or
 fixture bundling. The browser may import only the dependency-free subpaths listed
 in [root context](../CONTEXT.md#cross-cutting-invariants). It never imports a
@@ -124,6 +125,7 @@ auth, media and the message stream do not pass through it.
 | 1     | `GET/HEAD /live`, `/health`              | after Access; `/live` is process liveness only, `/health` also pings Postgres                                                                                                                                                                                                        |
 | 2     | normalized `/api/auth/admin/*`           | always 404                                                                                                                                                                                                                                                                           |
 | 2b    | any request with `Authorization: Bearer` | a native app's token is accepted only on `/api/v1` (not `POST /api/v1/native/authorizations`), `/media` and two `/api/auth` endpoints (`get-session`, `sign-out`), otherwise 403; with a session cookie too, 400 ([native sign-in](native-auth.md))                                  |
+| 2c    | `/monitoring`                            | `POST` only, same-origin JSON, no session, also during maintenance; 60 a minute per client address, 4 KiB, allowlisted fields; answers 204 and logs one `client_error_reported`                                                                                                      |
 | 3     | `/api/auth`                              | bounded lazy body, Better Auth admission and dispatch                                                                                                                                                                                                                                |
 | 4     | `/api/v1`                                | the REST API (`packages/api/src/rest/server.ts`): the Access check, request scope and response headers every API route gets, and `SMALL_BODY_MAX_BYTES` body admission (the multipart profile-image PUT, `POST /api/v1/posts`, and `POST /api/v1/messages` take the large-body path) |
 | 5     | `/media`                                 | GET/HEAD, current per-key authorization                                                                                                                                                                                                                                              |
@@ -157,6 +159,27 @@ live SSE connections (bounded, keep-alive pings, a random reconnect delay each, 
 session reauthorizes on reconnect). Events are thin invalidation notices;
 every payload comes back from Postgres-backed REST routes, and Postgres remains the
 single source of truth (issue #408).
+
+## Observability
+
+**Source of truth:** `packages/observability`, `apps/web/src/lib/monitoring.ts`
+
+Workers and the browser share `@my-tuums/observability`, which has no dependencies: one
+event shape, one list of what a value may look like, and one reading of an error (its
+class and codes, never its message). Some service modules still write their own
+content-free `{ event }` objects straight to the console.
+
+- **Workers** write events to the console as objects, which Workers Logs indexes by
+  field; an `error` event also becomes a Workers Issue. The app gives its raw errors to
+  `reportBackendFailure`; the jobs Worker also logs each Cron tick and how each daily
+  run ended.
+- **Postgres** is reported by the `onQueryTrace` hook of
+  `packages/db/src/request-database.ts`: failed and slow queries, by verb.
+- **The browser** posts to the same-origin `/monitoring`, where the app parses the
+  body with the package's own parser and logs it as an event of the `web` service.
+
+Workers Traces is off for privacy. Settings and alerts: [operations](operations.md#observability). What may
+never be logged: [security](security.md#configuration-and-secrets).
 
 ## API context — REST at `/api/v1`
 

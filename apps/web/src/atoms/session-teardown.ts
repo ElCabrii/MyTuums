@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { reportClientError } from "@/lib/monitoring";
 
 /**
  * Everything on this browser that belonged to the viewer, discarded in one
@@ -33,7 +34,10 @@ function clearFamily<Param>(family: {
   for (const param of family.getParams()) family.remove(param);
 }
 
-/** Loads and clears one independent family without making sign-out wait on its chunk. */
+/**
+ * Loads and clears one independent family without making sign-out wait on its
+ * chunk. `name` is a constant: it is what a failure is reported as.
+ */
 function sweepFamily<Module>(
   name: string,
   load: () => Promise<Module>,
@@ -41,8 +45,13 @@ function sweepFamily<Module>(
 ): void {
   void load()
     .then(clear)
-    .catch((error) => {
-      console.error(`Failed to clear ${name} state after sign-out`, error);
+    .catch((cause: unknown) => {
+      reportClientError({
+        area: "auth",
+        action: "clear_state_failed",
+        detailCode: name,
+        error: cause,
+      });
     });
 }
 
@@ -81,7 +90,7 @@ export function clearViewerState(queryClient: QueryClient): void {
   queryClient.clear();
 
   sweepFamily(
-    "video upload",
+    "video_upload",
     () => import("@/atoms/video-upload"),
     ({ clearVideoUploadFamilies }) => {
       clearVideoUploadFamilies();
@@ -98,21 +107,21 @@ export function clearViewerState(queryClient: QueryClient): void {
   // Only the game PAGE atoms — they carry `viewerHasFavoritedGame`. The
   // directory's list family is viewer-free and deliberately not swept.
   sweepFamily(
-    "game page",
+    "game_page",
     () => import("@/atoms/games"),
     ({ clearGameFamilies }) => {
       clearGameFamilies();
     },
   );
   sweepFamily(
-    "post feed",
+    "post_feed",
     () => import("@/atoms/post-feed"),
     ({ clearPostFeedFamily }) => {
       clearPostFeedFamily();
     },
   );
   sweepFamily(
-    "user list",
+    "user_list",
     () => import("@/atoms/user-list"),
     ({ clearUserListFamily }) => {
       clearUserListFamily();
@@ -130,7 +139,7 @@ export function clearViewerState(queryClient: QueryClient): void {
   // id for the next viewer. The drafts are keyed by recipient and swept with
   // them — a half-typed message belongs to the viewer, not the browser.
   sweepFamily(
-    "message thread",
+    "message_thread",
     () => import("@/atoms/messages"),
     ({ clearMessageThreadFamily, clearMessageDrafts }) => {
       clearMessageThreadFamily();
@@ -138,7 +147,7 @@ export function clearViewerState(queryClient: QueryClient): void {
     },
   );
   sweepFamily(
-    "reply continuation",
+    "reply_continuation",
     () => import("@/atoms/reply-continuation"),
     ({ clearReplyContinuationFamily }) => {
       clearReplyContinuationFamily();
@@ -154,7 +163,7 @@ export function clearViewerState(queryClient: QueryClient): void {
     },
   );
   sweepFamily(
-    "post composer",
+    "post_composer",
     () => import("@/atoms/composer"),
     ({ clearComposerAttachments, clearComposerPrivacy }) => {
       clearComposerAttachments();
@@ -179,7 +188,7 @@ export function clearViewerState(queryClient: QueryClient): void {
   // The quote dialog's draft belongs to whoever opened it, and its target is
   // a cached post row from the signed-out session.
   sweepFamily(
-    "quote composer",
+    "quote_composer",
     () => import("@/atoms/quote-composer"),
     ({ clearQuoteComposerState }) => {
       clearQuoteComposerState();
@@ -217,7 +226,7 @@ export function clearViewerState(queryClient: QueryClient): void {
     },
   );
   sweepFamily(
-    "composer mention",
+    "composer_mention",
     () => import("@/atoms/composer-mentions"),
     ({ clearComposerMentionFamilies }) => {
       clearComposerMentionFamilies();
@@ -232,7 +241,7 @@ export function clearViewerState(queryClient: QueryClient): void {
  */
 export function clearSavedDraft(ownerId: string | undefined): void {
   sweepFamily(
-    "post draft",
+    "post_draft",
     () => import("@/atoms/composer"),
     ({ clearComposerDraft }) => {
       clearComposerDraft(ownerId);

@@ -12,6 +12,7 @@ import { validateBio, validateDisplayName } from "@/lib/auth-validation";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
 import { viewerAtom, viewerHandleAtom } from "@/atoms/session";
 import { localizeApiError } from "@/lib/api-error-message";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -128,7 +129,7 @@ export const saveProfileAtom = atom(null, async (get, set): Promise<boolean> => 
     set(invalidateOwnProfileAtom);
     return true;
   } catch (err) {
-    console.error("Profile save error:", err);
+    reportClientError({ area: "auth", action: "profile_save_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return false;
   } finally {
@@ -223,6 +224,6 @@ export function messageForUploadError(err: Error): string {
     return m.validation_image_unreadable();
   }
 
-  console.error("Image upload error:", err);
+  reportClientError({ area: "auth", action: "profile_image_failed", error: err });
   return localizeApiError(err, m.common_something_went_wrong());
 }

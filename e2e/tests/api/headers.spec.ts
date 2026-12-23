@@ -23,7 +23,7 @@ function expectSecurityHeaders(headers: Record<string, string | string[] | undef
  * and carries the directives `apps/server/src/worker-response-headers.ts`
  * derives from what the app actually loads: same-origin by default, images
  * from this app and Stream only (video covers redirect there), and the `accounts.google.com` allowance Google One Tap
- * needs. The script-src hash is asserted by shape, not by literal value — it
+ * needs, and Cloudflare's Web Analytics beacon. The script-src hash is asserted by shape, not by literal value — it
  * moves whenever the shared onload-handler constant does.
  */
 function expectContentSecurityPolicy(headers: Record<string, string | string[] | undefined>): void {
@@ -48,6 +48,7 @@ function expectContentSecurityPolicy(headers: Record<string, string | string[] |
   const scriptSrc = directives.find((d) => d.startsWith("script-src "));
   expect(scriptSrc).toContain("'self'");
   expect(scriptSrc).toContain("https://accounts.google.com");
+  expect(scriptSrc?.split(" ")).toContain("https://static.cloudflareinsights.com");
   expect(scriptSrc).toContain("'unsafe-hashes'");
   expect(scriptSrc).toMatch(/'sha256-[\w+/]+=*'/);
   expect(scriptSrc).not.toContain("blob:");

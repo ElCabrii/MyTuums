@@ -3,6 +3,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { authErrorAtom, signOutAtom } from "@/atoms/auth";
 import { viewerIdAtom } from "@/atoms/session";
 import { clearSavedDraft } from "@/atoms/session-teardown";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -14,7 +15,7 @@ import { m } from "@/paraglide/messages.js";
  * happens after: the navigate and the single error path. Every entry point
  * (header menu, settings, the post-reset "log in" button) calls this, so a
  * rejected sign-out behaves the same from each: the error is surfaced
- * through `authErrorAtom` (and logged), and the visitor is left on the
+ * through `authErrorAtom` (and reported), and the visitor is left on the
  * page they were on.
  *
  * This hook is the sole owner of the post-sign-out destination. The signed-in
@@ -40,7 +41,7 @@ export function useSignOut({ keepDraft = false } = {}): () => Promise<void> {
       if (!keepDraft) clearSavedDraft(viewerId);
       void navigate({ to: "/login" });
     } catch (err) {
-      console.error("Failed to sign out", err);
+      reportClientError({ area: "auth", action: "sign_out_failed", error: err });
       setAuthError(m.common_something_went_wrong());
     }
   };

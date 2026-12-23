@@ -58,7 +58,7 @@ export function restErrorBody(error: { code: string; message: string; data?: unk
   };
 }
 
-/** The content-free record of one unexpected REST failure. */
+/** The content-free record of one REST failure answered with a 5xx. */
 export interface ApiFailureEvent {
   event: "api_failed";
   requestId: string;
@@ -68,7 +68,15 @@ export interface ApiFailureEvent {
   error: string;
   /** A database code, only when it looks like one. */
   code?: string;
+  /** The HTTP status answered. */
+  status?: number;
 }
+
+/**
+ * Receives each failure. `cause` is the raw error: it may hold SQL and personal
+ * data, so an observer may log only its class and codes.
+ */
+export type ApiFailureObserver = (event: ApiFailureEvent, cause?: unknown) => void;
 
 const errorName = z.string().regex(/^[A-Za-z0-9_]{1,60}$/);
 const databaseCode = z.object({ code: z.string().regex(/^[A-Z0-9_]{1,40}$/) });

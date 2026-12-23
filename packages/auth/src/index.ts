@@ -140,6 +140,12 @@ export interface AuthOptions {
    * Without it, answers wait: tests read the mail as soon as they get one.
    */
   runInBackground?: (promise: Promise<unknown>) => void;
+  /**
+   * Receives the raw error behind each 5xx auth answer, in place of the bare
+   * `auth_request_failed` log. It may hold SQL, recipients or tokens: log only
+   * its class and codes.
+   */
+  onRequestError?: (cause: unknown) => void;
 }
 
 /** Bind auth to this environment's Postgres database, origin and mail transport. */
@@ -162,6 +168,7 @@ export function configureAuth({
   providers = {},
   disableSessionRefresh = false,
   runInBackground,
+  onRequestError,
   database,
   onUserCreated,
   onSignedIn,
@@ -179,6 +186,18 @@ export function configureAuth({
   const passkeyRpId = new URL(webOrigin).hostname;
   const { socialProviders } = createSocialProviders(providers);
   const signUpMinimum = new WeakMap<Request, Promise<void>>();
+  const reportRequestError = (cause: unknown) => {
+    // The hook writes the event itself; a second bare one would double every failure.
+    if (!onRequestError) {
+      console.error({ event: "auth_request_failed" });
+      return;
+    }
+    try {
+      onRequestError(cause);
+    } catch {
+      // Reporting cannot replace the sanitized answer.
+    }
+  };
   return betterAuth({
     baseURL: webOrigin,
     secret,
@@ -194,9 +213,9 @@ export function configureAuth({
     logger: {
       level: "warn",
       log(level) {
-        const event = { event: "auth_diagnostic", level };
-        if (level === "error") console.error(event);
-        else console.warn(event);
+        // Bots, bad origins and expired states land here at "error", and Workers Issues
+        // groups `console.error`. A real failure already reaches `onRequestError`.
+        console.warn({ event: "auth_diagnostic", level: "warn", severity: level });
       },
     },
     onAPIError: {
@@ -204,7 +223,7 @@ export function configureAuth({
         // Better Auth otherwise also uses a global logger in this path,
         // bypassing the configured logger for some API errors.
         if (!isAPIError(error)) {
-          console.error({ event: "auth_request_failed" });
+          reportRequestError(error);
           // Better Call otherwise logs the original failure after this callback.
           // Its APIError path preserves a 500 without printing SQL or providers.
           throw new APIError("INTERNAL_SERVER_ERROR", {
@@ -212,7 +231,7 @@ export function configureAuth({
             message: "Internal Server Error",
           });
         }
-        if (error.statusCode >= 500) console.error({ event: "auth_request_failed" });
+        if (error.statusCode >= 500) reportRequestError(error);
       },
     },
 

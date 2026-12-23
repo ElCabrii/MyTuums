@@ -23,7 +23,12 @@ export interface GifWorkerRequest {
 
 export type GifWorkerResponse =
   | { ok: true; bytes: ArrayBuffer; frameCount: number }
-  | { ok: false; problem: "type" | "size" | "decode" };
+  | {
+      ok: false;
+      problem: "type" | "size" | "decode";
+      /** Set when the codec itself failed, rather than refusing the file. */
+      unexpectedError?: Error;
+    };
 
 function postResponse(response: GifWorkerResponse): void {
   if (response.ok) {
@@ -48,14 +53,15 @@ self.addEventListener("message", (event: MessageEvent<GifWorkerRequest>) => {
     };
     postResponse(response);
   } catch (err) {
-    // SAFETY: `processAnimatedGif` only ever throws `ImageError`; a `problem`
-    // of "decode" is the safe default for anything else since an `Error`
-    // instance itself cannot cross the structured-clone boundary as a class.
+    // `processAnimatedGif` refuses a file with `ImageError`; "decode" is the
+    // safe default for anything else. A clone keeps no class of ours, so the
+    // problem crosses as text and only an unexpected error crosses as itself.
     const problem = err instanceof ImageError ? err.problem : "decode";
     const response: GifWorkerResponse = {
       ok: false,
       problem: problem === "type" || problem === "size" ? problem : "decode",
     };
+    if (err instanceof Error && !(err instanceof ImageError)) response.unexpectedError = err;
     postResponse(response);
   }
 });

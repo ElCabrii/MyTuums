@@ -30,7 +30,8 @@ export async function workerResponseHeaders(options: {
       // Pictures are our own `/media/` files; video covers redirect to Stream.
       `img-src 'self' blob:${media}`,
       "font-src 'self'",
-      `script-src 'self' https://accounts.google.com 'unsafe-hashes' '${await stylesheetHash}'`,
+      // Cloudflare injects its Web Analytics beacon at the edge.
+      `script-src 'self' https://accounts.google.com https://static.cloudflareinsights.com 'unsafe-hashes' '${await stylesheetHash}'`,
       "style-src 'self' 'unsafe-inline' https://accounts.google.com",
       `connect-src 'self' https://accounts.google.com${media}`,
       `media-src 'self' blob:${media}`,

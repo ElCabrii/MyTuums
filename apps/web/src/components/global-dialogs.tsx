@@ -1,4 +1,4 @@
-import { useAtomValue } from "jotai";
+import { useAtom, type PrimitiveAtom } from "jotai";
 import {
   reportDialogAtom,
   blockDialogAtom,
@@ -7,6 +7,7 @@ import {
   quoteDialogAtom,
 } from "@/atoms/dialog-targets";
 import { shareDialogAtom } from "@/atoms/share-dialog";
+import { LazyErrorBoundary, LazyLoadError } from "@/components/lazy-error-boundary";
 import { lazy, Suspense, useState, type ReactNode, type ComponentType } from "react";
 
 const ReportDialog = lazy(() =>
@@ -45,43 +46,57 @@ export function GlobalDialogs({
 }) {
   const { ReportDialog, BlockDialog, DeletePostDialog, EditPostDialog, QuoteDialog, ShareDialog } =
     dialogs;
-  const report = useAtomValue(reportDialogAtom);
-  const block = useAtomValue(blockDialogAtom);
-  const deletePost = useAtomValue(deletePostDialogAtom);
-  const editPost = useAtomValue(editPostDialogAtom);
-  const quote = useAtomValue(quoteDialogAtom);
-  const share = useAtomValue(shareDialogAtom);
 
   return (
     <>
-      <RequestedDialog requested={report !== null}>
+      <RequestedDialog target={reportDialogAtom}>
         <ReportDialog />
       </RequestedDialog>
-      <RequestedDialog requested={block !== null}>
+      <RequestedDialog target={blockDialogAtom}>
         <BlockDialog />
       </RequestedDialog>
-      <RequestedDialog requested={deletePost !== null}>
+      <RequestedDialog target={deletePostDialogAtom}>
         <DeletePostDialog />
       </RequestedDialog>
-      <RequestedDialog requested={editPost !== null}>
+      <RequestedDialog target={editPostDialogAtom}>
         <EditPostDialog />
       </RequestedDialog>
-      <RequestedDialog requested={quote !== null}>
+      <RequestedDialog target={quoteDialogAtom}>
         <QuoteDialog />
       </RequestedDialog>
-      <RequestedDialog requested={share !== null}>
+      <RequestedDialog target={shareDialogAtom}>
         <ShareDialog />
       </RequestedDialog>
     </>
   );
 }
 
-function RequestedDialog({ requested, children }: { requested: boolean; children: ReactNode }) {
+function RequestedDialog<Target>({
+  target,
+  children,
+}: {
+  target: PrimitiveAtom<Target | null>;
+  children: ReactNode;
+}) {
+  const [requested, setRequested] = useAtom(target);
   const [hasRequested, setHasRequested] = useState(false);
-  if (requested && !hasRequested) setHasRequested(true);
+  if (requested !== null && !hasRequested) setHasRequested(true);
 
   // Keep the wrapper mounted after first use: its own closed-state render
   // owns focus restoration, exit behavior, and body/mutation cleanup. Each
   // boundary suspends independently so one slow import cannot hide another.
-  return hasRequested ? <Suspense fallback={null}>{children}</Suspense> : null;
+  if (!hasRequested) return null;
+  return (
+    <LazyErrorBoundary
+      fallback={
+        requested !== null && (
+          <div className="bg-background fixed inset-x-4 bottom-20 z-50 mx-auto max-w-sm rounded-2xl shadow-lg">
+            <LazyLoadError onClose={() => setRequested(null)} />
+          </div>
+        )
+      }
+    >
+      <Suspense fallback={null}>{children}</Suspense>
+    </LazyErrorBoundary>
+  );
 }

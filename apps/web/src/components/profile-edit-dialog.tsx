@@ -19,6 +19,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { ErrorBanner } from "@/components/error-banner";
+import { LazyErrorBoundary } from "@/components/lazy-error-boundary";
 import { localizeAuthError } from "@/lib/auth-error-message";
 import { m } from "@/paraglide/messages.js";
 
@@ -101,21 +102,23 @@ export function ProfileEditDialog() {
             </div>
           </div>
         )}
-        <Suspense
-          fallback={
-            <Loader2
-              className="mx-auto size-6 animate-spin"
-              aria-label={m.profile_editor_loading()}
+        <LazyErrorBoundary>
+          <Suspense
+            fallback={
+              <Loader2
+                className="mx-auto size-6 animate-spin"
+                aria-label={m.profile_editor_loading()}
+              />
+            }
+          >
+            <ProfileSection
+              onSaved={() => {
+                setConfirmDiscard(false);
+                setOpen(false);
+              }}
             />
-          }
-        >
-          <ProfileSection
-            onSaved={() => {
-              setConfirmDiscard(false);
-              setOpen(false);
-            }}
-          />
-        </Suspense>
+          </Suspense>
+        </LazyErrorBoundary>
       </DialogContent>
     </Dialog>
   );

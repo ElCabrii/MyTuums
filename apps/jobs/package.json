@@ -14,6 +14,7 @@
   "dependencies": {
     "@my-tuums/api": "workspace:*",
     "@my-tuums/db": "workspace:*",
+    "@my-tuums/observability": "workspace:*",
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {

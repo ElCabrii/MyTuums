@@ -54,6 +54,12 @@ import {
   deliverPushNotifications,
 } from "@my-tuums/api/cloudflare-jobs";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
+import {
+  createDatabaseQueryTracer,
+  emitStructuredEvent,
+  formatSafeStepFailure,
+  reportBackendFailure,
+} from "@my-tuums/observability";
 import { translateGameSummary } from "./translate-summary.js";
 
 /**
@@ -97,8 +103,9 @@ async function requireEnvironment(env: PgJobsEnv): Promise<void> {
   );
   const result = await identityCheck();
   if (!result.ok) {
-    console.error({
+    reportBackendFailure({
       event: "environment_identity_refused",
+      service: "jobs",
       source: result.source,
       reason: result.reason,
     });
@@ -115,15 +122,99 @@ function streamService(env: PgJobsEnv) {
   });
 }
 
+const traceQuery = createDatabaseQueryTracer({
+  service: "jobs",
+  emit(event) {
+    // SQLSTATE 22 and 23 are refused values and constraints: ordinary answers, not outages.
+    const code = event.dbCode ?? "";
+    if (/^2[23]/.test(code)) return;
+    // `withTransactionRetry` replays these two; a last refusal still fails its caller.
+    const retried = code === "40001" || code === "40P01";
+    emitStructuredEvent(retried ? { ...event, level: "warn" } : event);
+  },
+});
+
 function withDb<T>(env: PgJobsEnv, work: (db: PgDatabase) => Promise<T>): Promise<T> {
   return withRequestDatabase(readDatabaseUrl(env), (request) => work(request.db), {
     applicationName: "mytuums-jobs",
     queryTimeoutMillis: JOB_QUERY_TIMEOUT_MILLIS,
+    onQueryTrace: traceQuery,
   });
 }
 
+type WorkflowName = "video" | "game-sync" | "maintenance";
+type DailyJob = "game-sync" | "inventory" | "prune";
+
+/**
+ * What Workflows and Cron may persist or show of a failure: a fixed label with
+ * the error's class and code. The raw error is left out on purpose, not even as
+ * its cause: it can hold SQL and personal data.
+ */
+function safeFailure(label: string, cause: unknown): Error {
+  // A refusal repeats on retry, so it ends the run failed at once (never forced here).
+  return cause instanceof MediaReconcileRefusedError
+    ? new NonRetryableError(
+        formatSafeStepFailure("Media cleanup refused: too many objects look unreferenced", cause),
+      )
+    : new Error(formatSafeStepFailure(label, cause));
+}
+
+type SafeStep = <T>(step: string, label: string, work: () => Promise<T>) => Promise<T>;
+
+/**
+ * Logs how a run and its steps end. A run's duration counts from the instance's
+ * creation, so a replay keeps it.
+ *
+ * `safeStep` runs a step's work and lets out only a `safeFailure`. It logs
+ * every failed attempt, retries included.
+ */
+async function observedRun<T>(
+  { timestamp }: WorkflowEvent<JobParams>,
+  workflow: WorkflowName,
+  job: DailyJob | undefined,
+  run: (safeStep: SafeStep) => Promise<T>,
+): Promise<T> {
+  // The engine gives a step's error back without its class, so the raw one waits here.
+  let stepError: unknown;
+  const safeStep: SafeStep = async (step, label, work) => {
+    try {
+      const result = await work();
+      stepError = undefined;
+      return result;
+    } catch (error) {
+      stepError = error;
+      reportBackendFailure(
+        { event: "workflow_step_failed", service: "jobs", workflow, step },
+        error,
+      );
+      throw safeFailure(label, error);
+    }
+  };
+  const durationMs = () => Date.now() - Number(timestamp);
+  try {
+    const result = await run(safeStep);
+    const done = { level: "info", service: "jobs", durationMs: durationMs() } as const;
+    emitStructuredEvent({ ...done, event: "workflow_completed", workflow });
+    if (job) emitStructuredEvent({ ...done, event: "daily_job_completed", job });
+    return result;
+  } catch (error) {
+    if (job)
+      reportBackendFailure(
+        { event: "daily_job_failed", service: "jobs", job, durationMs: durationMs() },
+        stepError ?? error,
+      );
+    throw error;
+  }
+}
+
 export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
-  async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+  run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+    return observedRun(event, "video", undefined, (safeStep) =>
+      this.#process(event, step, safeStep),
+    );
+  }
+
+  async #process(event: WorkflowEvent<JobParams>, step: WorkflowStep, safeStep: SafeStep) {
     await requireEnvironment(this.env);
     const id = event.payload.entityId;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
@@ -139,37 +230,38 @@ export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
               retries: { limit: 3, delay: "5 seconds", backoff: "exponential" },
               timeout: "2 minutes",
             },
-            async () => {
-              try {
-                const stream = streamService(this.env);
-                return await withDb(this.env, (db) =>
-                  advanceStreamVideo(
-                    db,
-                    {
-                      status: (videoId, uid) => stream.status(videoId, uid),
-                      uploadCaptions: (videoId, uid, language, text) =>
-                        stream.uploadCaptions(
-                          videoId,
-                          uid,
-                          language,
-                          new ReadableStream<Uint8Array>({
-                            start(controller) {
-                              controller.enqueue(new TextEncoder().encode(text));
-                              controller.close();
-                            },
-                          }),
-                        ),
-                    },
-                    id,
-                  ),
-                );
-              } catch {
-                throw new Error("Video processing step is temporarily unavailable.");
-              }
-            },
+            () =>
+              safeStep(
+                `process-${poll}`,
+                "Video processing step is temporarily unavailable",
+                () => {
+                  const stream = streamService(this.env);
+                  return withDb(this.env, (db) =>
+                    advanceStreamVideo(
+                      db,
+                      {
+                        status: (videoId, uid) => stream.status(videoId, uid),
+                        uploadCaptions: (videoId, uid, language, text) =>
+                          stream.uploadCaptions(
+                            videoId,
+                            uid,
+                            language,
+                            new ReadableStream<Uint8Array>({
+                              start(controller) {
+                                controller.enqueue(new TextEncoder().encode(text));
+                                controller.close();
+                              },
+                            }),
+                          ),
+                      },
+                      id,
+                    ),
+                  );
+                },
+              ),
           )
           .catch(() => {
-            console.error({ event: "video_poll_failed", poll });
+            reportBackendFailure({ event: "video_poll_failed", service: "jobs", poll });
             return "waiting" as const;
           });
         if (result === "done") return { videoId: id };
@@ -178,19 +270,27 @@ export class VideoWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
     } catch {
       // Retry exhaustion also needs the atomic failure/notice/cleanup transition.
     }
-    await step.do("fail-unfinished-video", async () => {
-      try {
-        await withDb(this.env, (db) => failStreamVideo(db, id));
-      } catch {
-        throw new Error("Video failure recovery is temporarily unavailable.");
-      }
-    });
+    await step.do("fail-unfinished-video", () =>
+      safeStep(
+        "fail-unfinished-video",
+        "Video failure recovery is temporarily unavailable",
+        async () => {
+          await withDb(this.env, (db) => failStreamVideo(db, id));
+        },
+      ),
+    );
     return { videoId: id };
   }
 }
 
 export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
-  async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+  run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+    return observedRun(event, "game-sync", "game-sync", (safeStep) =>
+      this.#sync(event, step, safeStep),
+    );
+  }
+
+  async #sync(event: WorkflowEvent<JobParams>, step: WorkflowStep, safeStep: SafeStep) {
     await requireEnvironment(this.env);
     const match = /^games-(\d{13})$/.exec(event.payload.entityId);
     if (!match) throw new Error("Invalid game sync identifier.");
@@ -201,25 +301,26 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
         timeout: "30 minutes",
         retries: { limit: 2, delay: "1 minute", backoff: "exponential" },
       },
-      async () => {
-        try {
-          const result = await withDb(this.env, (db) =>
-            syncGamesCatalog({
-              db,
-              storage: createR2Storage(this.env.MEDIA),
-              transport: createIgdbTransport(),
-              clientId: this.env.IGDB_CLIENT_ID,
-              clientSecret: this.env.IGDB_CLIENT_SECRET,
-              now: () => scheduledAt,
-              skipIfCurrent: true,
-            }),
-          );
-          return { status: "published", ...result };
-        } catch (error) {
-          if (error instanceof CatalogAlreadyCurrent) return { status: "current" };
-        }
-        throw new Error("Game catalog sync is temporarily unavailable.");
-      },
+      () =>
+        safeStep("sync-catalog", "Game catalog sync is temporarily unavailable", async () => {
+          try {
+            const result = await withDb(this.env, (db) =>
+              syncGamesCatalog({
+                db,
+                storage: createR2Storage(this.env.MEDIA),
+                transport: createIgdbTransport(),
+                clientId: this.env.IGDB_CLIENT_ID,
+                clientSecret: this.env.IGDB_CLIENT_SECRET,
+                now: () => scheduledAt,
+                skipIfCurrent: true,
+              }),
+            );
+            return { status: "published", ...result };
+          } catch (error) {
+            if (error instanceof CatalogAlreadyCurrent) return { status: "current" };
+            throw error;
+          }
+        }),
     );
     if (this.env.GAME_TRANSLATION_ENABLED !== "true") return catalog;
     let afterGameId = 0;
@@ -233,29 +334,29 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
           timeout: "15 minutes",
           retries: { limit: 2, delay: "1 minute", backoff: "exponential" },
         },
-        async () => {
-          try {
-            return await withDb(this.env, (db) =>
-              translateGameSummaries({
-                db,
-                afterGameId,
-                translate: async (text) => {
-                  const signal = AbortSignal.timeout(30_000);
-                  return translateGameSummary(text, async (chunk) => {
-                    const response = await this.env.AI.run(
-                      "@cf/meta/m2m100-1.2b",
-                      { text: chunk, source_lang: "en", target_lang: "fr" },
-                      { signal },
-                    );
-                    return "translated_text" in response ? (response.translated_text ?? "") : "";
-                  });
-                },
-              }),
-            );
-          } catch {
-            throw new Error("Game description translation is temporarily unavailable.");
-          }
-        },
+        () =>
+          safeStep(
+            `translate-summaries-${batch}`,
+            "Game description translation is temporarily unavailable",
+            () =>
+              withDb(this.env, (db) =>
+                translateGameSummaries({
+                  db,
+                  afterGameId,
+                  translate: async (text) => {
+                    const signal = AbortSignal.timeout(30_000);
+                    return translateGameSummary(text, async (chunk) => {
+                      const response = await this.env.AI.run(
+                        "@cf/meta/m2m100-1.2b",
+                        { text: chunk, source_lang: "en", target_lang: "fr" },
+                        { signal },
+                      );
+                      return "translated_text" in response ? (response.translated_text ?? "") : "";
+                    });
+                  },
+                }),
+              ),
+          ),
       );
       translated += result.translated;
       failed += result.failed;
@@ -267,42 +368,40 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   }
 }
 
-// A refusal repeats on retry, so it ends the run failed at once (never forced here).
-function inventoryFailure(refused: boolean): Error {
-  return refused
-    ? new NonRetryableError("Media cleanup refused: too many objects look unreferenced.")
-    : new Error("Media inventory recovery is temporarily unavailable.");
-}
-
 type Duty = () => Promise<Rpc.Serializable<unknown>>;
 
 export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
-  async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+  run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+    const { entityId } = event.payload;
+    const job = (["inventory", "prune"] as const).find((name) => entityId.startsWith(`${name}-`));
+    return observedRun(event, "maintenance", job, (safeStep) =>
+      this.#maintain(entityId, step, safeStep),
+    );
+  }
+
+  async #maintain(entityId: string, step: WorkflowStep, safeStep: SafeStep) {
     await requireEnvironment(this.env);
-    const entityId = event.payload.entityId;
     const prune = /^prune-(\d{13})-(\d{1,9})$/.exec(entityId);
     const inventory = /^inventory-\d{13}$/.test(entityId);
     if (!/^recover-\d{13}$/.test(entityId) && !prune && !inventory)
       throw new Error("Invalid maintenance identifier.");
     if (inventory) {
-      await step.do("reconcile-media", { timeout: "15 minutes" }, async () => {
-        try {
-          return await withDb(this.env, (db) =>
+      await step.do("reconcile-media", { timeout: "15 minutes" }, () =>
+        safeStep("reconcile-media", "Media inventory recovery is temporarily unavailable", () =>
+          withDb(this.env, (db) =>
             reconcileMedia({
               storage: createR2Storage(this.env.MEDIA),
               readReferences: () => readMediaReferences(db),
             }),
-          );
-        } catch (error) {
-          throw inventoryFailure(error instanceof MediaReconcileRefusedError);
-        }
-      });
+          ),
+        ),
+      );
     } else if (prune) {
       const erase = isContentErasureOn(this.env.CONTENT_ERASURE);
       for (let batch = 0; batch < 100; batch += 1) {
-        const more = await step.do(`prune-${batch}`, async () => {
-          try {
-            return await withDb(this.env, async (db) => {
+        const more = await step.do(`prune-${batch}`, () =>
+          safeStep(`prune-${batch}`, "Pruning is temporarily unavailable", () =>
+            withDb(this.env, async (db) => {
               // Moderation records past their twelve months go before the erasures,
               // which then find the evidence they held free (docs/product.md). Any
               // one with more left keeps the loop, and then the continuation intent, going.
@@ -322,63 +421,66 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
                 await jobIntentInsert(db, { id: next, kind: "maintenance", entityId: next });
               }
               return hasMore;
-            });
-          } catch {
-            throw new Error("Pruning is temporarily unavailable.");
-          }
-        });
+            }),
+          ),
+        );
         if (!more) break;
       }
     } else {
       const failedDuties: string[] = [];
       const duty = async (
         name: string,
-        ...rest: [callback: Duty] | [config: WorkflowStepConfig, callback: Duty]
+        label: string,
+        work: Duty,
+        config: WorkflowStepConfig = {},
       ) => {
         try {
-          if (rest.length === 1) await step.do(name, rest[0]);
-          else await step.do(name, rest[0], rest[1]);
+          await step.do(name, config, () => safeStep(name, label, work));
         } catch {
           failedDuties.push(name);
-          console.error({ event: "maintenance_duty_failed", duty: name });
+          reportBackendFailure({ event: "maintenance_duty_failed", service: "jobs", duty: name });
         }
       };
       // Account deletion (docs/product.md): reminders queue before delivery so
       // they go out in this run, and the purge precedes the media and Stream
       // cleanup that clears the debt its deletions record. Batches are bounded;
       // anything left waits for the next minute.
-      await duty("queue-deletion-reminders", async () => {
-        try {
-          return await withDb(this.env, async (db) => ({
+      await duty(
+        "queue-deletion-reminders",
+        "Account deletion reminders are temporarily unavailable",
+        () =>
+          withDb(this.env, async (db) => ({
             queued: await queueDeletionReminders(db),
-          }));
-        } catch {
-          throw new Error("Account deletion reminders are temporarily unavailable.");
-        }
-      });
-      await duty("purge-deleted-accounts", { timeout: "2 minutes" }, async () => {
-        try {
+          })),
+      );
+      await duty(
+        "purge-deleted-accounts",
+        "Account purge is temporarily unavailable",
+        async () => {
           const result = await withDb(this.env, (db) => purgeDeletedAccounts(db));
           if (result.failed > 0) {
             // Counts only: which accounts failed is read from the database.
-            console.error({ event: "account_purge_failed", failed: result.failed });
+            reportBackendFailure({
+              event: "account_purge_failed",
+              service: "jobs",
+              failed: result.failed,
+            });
             failedDuties.push("purge-deleted-accounts");
           }
           return result;
-        } catch {
-          throw new Error("Account purge is temporarily unavailable.");
-        }
-      });
-      await duty("clean-moderation-email", async () => {
-        try {
-          return await withDb(this.env, (db) => cleanupModerationEmails(db));
-        } catch {
-          throw new Error("Moderation email cleanup is temporarily unavailable.");
-        }
-      });
-      await duty("deliver-moderation-email", { timeout: "2 minutes" }, async () => {
-        try {
-          return await withDb(this.env, (db) =>
+        },
+        { timeout: "2 minutes" },
+      );
+      await duty(
+        "clean-moderation-email",
+        "Moderation email cleanup is temporarily unavailable",
+        () => withDb(this.env, (db) => cleanupModerationEmails(db)),
+      );
+      await duty(
+        "deliver-moderation-email",
+        "Moderation email recovery is temporarily unavailable",
+        () =>
+          withDb(this.env, (db) =>
             deliverModerationEmails({
               db,
               emailSender: { send: createEmailSender(this.env.EMAIL, this.env.EMAIL_FROM) },
@@ -386,74 +488,75 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               appealToken: createAppealTokenSigner(this.env.APPEAL_TOKEN_SECRET),
               requestId: entityId,
             }),
-          );
-        } catch {
-          throw new Error("Moderation email recovery is temporarily unavailable.");
-        }
-      });
+          ),
+        { timeout: "2 minutes" },
+      );
       // Post-upload and link-card images are media intents on this side, so one
       // duty covers both; the daily inventory reaps anything they miss.
-      await duty("clean-media", async () => {
-        try {
-          return await withDb(this.env, (db) =>
-            cleanupMediaIntents(db, createR2Storage(this.env.MEDIA)),
-          );
-        } catch {
-          throw new Error("Media cleanup is temporarily unavailable.");
-        }
-      });
-      await duty("clean-native-codes", async () => {
-        try {
+      await duty("clean-media", "Media cleanup is temporarily unavailable", () =>
+        withDb(this.env, (db) => cleanupMediaIntents(db, createR2Storage(this.env.MEDIA))),
+      );
+      await duty(
+        "clean-native-codes",
+        "Native sign-in code cleanup is temporarily unavailable",
+        async () => {
           await withDb(this.env, (db) => cleanupNativeAuthorizationCodes(db));
-        } catch {
-          throw new Error("Native sign-in code cleanup is temporarily unavailable.");
-        }
-      });
-      await duty("clean-catalog-versions", async () => {
-        try {
+        },
+      );
+      await duty(
+        "clean-catalog-versions",
+        "Catalog cleanup is temporarily unavailable",
+        async () => {
           await withDb(this.env, (db) => cleanupGameCatalogLease(db));
-        } catch {
-          throw new Error("Catalog cleanup is temporarily unavailable.");
-        }
-      });
-      await duty("expire-processing", async () => {
-        try {
-          return await withDb(this.env, (db) => expireStreamProcessing(db));
-        } catch {
-          throw new Error("Video deadline recovery is temporarily unavailable.");
-        }
-      });
-      await duty("expire-uploads", async () => {
-        try {
-          return await withDb(this.env, (db) => expireStreamUploads(db));
-        } catch {
-          throw new Error("Video upload expiry is temporarily unavailable.");
-        }
-      });
+        },
+      );
+      await duty("expire-processing", "Video deadline recovery is temporarily unavailable", () =>
+        withDb(this.env, (db) => expireStreamProcessing(db)),
+      );
+      await duty("expire-uploads", "Video upload expiry is temporarily unavailable", () =>
+        withDb(this.env, (db) => expireStreamUploads(db)),
+      );
       await duty(
         "clean-stream",
+        "Video storage cleanup is temporarily unavailable",
+        () => withDb(this.env, (db) => cleanStreamUploads(db, streamService(this.env))),
         {
           timeout: "5 minutes",
           retries: { limit: 2, delay: "30 seconds", backoff: "exponential" },
         },
-        async () => {
-          try {
-            return await withDb(this.env, (db) => cleanStreamUploads(db, streamService(this.env)));
-          } catch {
-            throw new Error("Video storage cleanup is temporarily unavailable.");
-          }
-        },
       );
       const pushPrivateKey = this.env.WEB_PUSH_PRIVATE_JWK;
       if (pushPrivateKey) {
-        await duty("deliver-browser-push", { timeout: "3 minutes" }, async () => {
-          try {
+        await duty(
+          "deliver-browser-push",
+          "Browser push delivery is temporarily unavailable",
+          async () => {
             const sender = await createPushSender(pushPrivateKey, `mailto:${this.env.EMAIL_FROM}`);
-            return await withDb(this.env, (db) => deliverPushNotifications(db, sender));
-          } catch {
-            throw new Error("Browser push delivery is temporarily unavailable.");
-          }
-        });
+            const counts = { sent: 0, gone: 0, retry: 0 };
+            const result = await withDb(this.env, (db) =>
+              deliverPushNotifications(db, {
+                publicKey: sender.publicKey,
+                async send(endpoint) {
+                  // The delivery treats a send that throws as one to retry, too.
+                  const outcome = await sender.send(endpoint).catch(() => "retry" as const);
+                  counts[outcome] += 1;
+                  return outcome;
+                },
+              }),
+            );
+            emitStructuredEvent({
+              event: "push_delivery_summary",
+              level: counts.retry > 0 ? "warn" : "info",
+              service: "jobs",
+              processed: result.processed,
+              sent: counts.sent,
+              gone: counts.gone,
+              failed: counts.retry,
+            });
+            return result;
+          },
+          { timeout: "3 minutes" },
+        );
       }
       if (failedDuties.length > 0)
         throw new Error(`Maintenance duties failed: ${failedDuties.join(", ")}.`);
@@ -466,9 +569,14 @@ export default {
   async scheduled(controller, env) {
     // Maintenance mode pauses the minute job; Workflows already running are
     // left alone, since the operator waits for them during the copy.
-    if (isWritesBlocked(env.MAINTENANCE_MODE)) return;
-    await requireEnvironment(env);
+    const heartbeat = { event: "jobs_cron_heartbeat", level: "info", service: "jobs" } as const;
+    if (isWritesBlocked(env.MAINTENANCE_MODE)) {
+      emitStructuredEvent({ ...heartbeat, mode: "maintenance_skipped" });
+      return;
+    }
+    const started = Date.now();
     try {
+      await requireEnvironment(env);
       await withDb(env, async (db) => {
         const scheduledAt = new Date(controller.scheduledTime);
         const recoveryId = `recover-${controller.scheduledTime}`;
@@ -496,10 +604,23 @@ export default {
         };
         const monitoring = await monitorDispatchedJobs(db, workflows);
         const dispatch = await createJobDispatcher(db, workflows).recover();
-        console.log({ event: "jobs_recovered", monitoring, dispatch });
+        emitStructuredEvent({
+          ...heartbeat,
+          mode: "ok",
+          durationMs: Date.now() - started,
+          monitored: monitoring.scanned,
+          completed: monitoring.completed,
+          restarted: monitoring.restarted,
+          due: dispatch.scanned,
+          dispatched: dispatch.dispatched,
+        });
       });
-    } catch {
-      throw new Error("Scheduled job recovery is temporarily unavailable.");
+    } catch (error) {
+      reportBackendFailure(
+        { event: "jobs_cron_failed", service: "jobs", durationMs: Date.now() - started },
+        error,
+      );
+      throw safeFailure("Scheduled job recovery is temporarily unavailable", error);
     }
   },
 } satisfies ExportedHandler<PgJobsEnv>;

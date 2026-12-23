@@ -211,8 +211,14 @@ output with `timestamptz(3)`, and text IDs throughout.
 | `./maintenance-environment`, `./target`, `./confirm`        | guarded CLI targets and the typed confirmation             | Node maintenance CLIs                                       |
 | `./promote`, `./grant-founder-badge`, `./stamp-join-badges` | bootstrap and badge-stamping helpers                       | `scripts/admin.ts`, `packages/auth`, API tests              |
 
+`./request-database` takes an optional `onQueryTrace`, which wraps each query with
+its verb. `createRequestScope` also takes `onBackgroundError`, which receives what a
+background task rejected with (by default its class and SQLSTATE are logged as
+`background_task_failed`). `withRequestDatabase` has no background tasks: its caller
+awaits everything and gets every error.
+
 This package must not import `packages/api` or `packages/auth` — the dependency
-direction is one way.
+direction is one way. It may import the dependency-free `packages/observability`.
 
 ## Generated files
 

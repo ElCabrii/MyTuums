@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RestApiError, RestUnreachableError, restFetch } from "@/api/rest-client";
 import { retryUnlessClientError } from "@/lib/api-types";
+import { setMonitoringAdapterForTesting } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /** The bodies these tests answer with: one success payload and the two error shapes. */
@@ -119,6 +120,50 @@ describe("restFetch", () => {
       code: "INTERNAL_SERVER_ERROR",
       message: m.common_something_went_wrong(),
     });
+  });
+
+  it("names a failure by the server's request ID and a route without the caller's values", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(new Response("", { status: 500, headers: { "x-request-id": "req-1" } })),
+      ),
+    );
+
+    expect(await failure()).toMatchObject({ requestId: "req-1", route: "/api/v1/games/*" });
+  });
+
+  it("reports a 2xx it cannot read, but not a body cut off on the way", async () => {
+    const report = vi.fn();
+    setMonitoringAdapterForTesting(report);
+    const cutOff = new Response("{}");
+    vi.spyOn(cutOff, "json").mockRejectedValue(new TypeError("network error"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(cutOff));
+    await failure();
+    expect(report).not.toHaveBeenCalled();
+
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response("<!doctype html>", { headers: { "x-request-id": "req-2" } }),
+        ),
+    );
+    await failure();
+    expect(report.mock.calls).toEqual([
+      [
+        {
+          level: "error",
+          area: "api",
+          action: "invalid_json",
+          status: 200,
+          route: "/api/v1/games/*",
+          requestId: "req-2",
+        },
+      ],
+    ]);
+    setMonitoringAdapterForTesting(null);
   });
 
   it("tells an unreachable server from a cancelled request", async () => {

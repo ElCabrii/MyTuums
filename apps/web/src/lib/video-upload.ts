@@ -1,6 +1,20 @@
 import { beginVideoUpload, finishVideoUpload, getVideoUpload } from "@/api/generated/api";
 import { VIDEO_INPUT_TYPES } from "@my-tuums/api/constants";
 
+/** Where an upload stopped; fixed names, because they are reported. */
+export type VideoUploadStage = "begin" | "status" | "offset" | "chunk" | "finish";
+
+/** The provider refused or dropped a transfer. Never carries its URL. */
+export class VideoTransferError extends Error {
+  constructor(
+    message: string,
+    readonly responseStatus?: number,
+  ) {
+    super(message);
+    this.name = "VideoTransferError";
+  }
+}
+
 /** XHR exposes upload progress without reading a source video into JS memory. */
 function uploadChunk(
   url: string,
@@ -26,10 +40,10 @@ function uploadChunk(
         request.getResponseHeader("Upload-Offset") === String(offset + part.size)
       )
         resolve();
-      else reject(new Error("The video part could not be uploaded."));
+      else reject(new VideoTransferError("The video part could not be uploaded.", request.status));
     };
     request.onerror = request.ontimeout = () =>
-      reject(new Error("The upload connection was interrupted."));
+      reject(new VideoTransferError("The upload connection was interrupted."));
     request.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
     request.onloadend = () => signal.removeEventListener("abort", abort);
     request.send(part);
@@ -43,6 +57,10 @@ async function uploadOffset(url: string, byteSize: number, signal: AbortSignal):
     credentials: "omit",
     redirect: "error",
     headers: { "Tus-Resumable": "1.0.0" },
+  }).catch((cause: unknown) => {
+    throw cause instanceof TypeError
+      ? new VideoTransferError("The upload connection was interrupted.")
+      : cause;
   });
   const raw = response.headers.get("Upload-Offset");
   if (
@@ -51,7 +69,7 @@ async function uploadOffset(url: string, byteSize: number, signal: AbortSignal):
     raw === null ||
     !/^\d+$/.test(raw)
   )
-    throw new Error("The upload position could not be verified.");
+    throw new VideoTransferError("The upload position could not be verified.", response.status);
   const offset = Number(raw);
   if (!Number.isSafeInteger(offset) || offset > byteSize)
     throw new Error("Invalid upload position.");
@@ -66,6 +84,7 @@ export async function uploadVideo(
     signal: AbortSignal;
     onSession: (id: string) => void;
     onProgress: (bytes: number) => void;
+    onStage?: (stage: VideoUploadStage) => void;
   },
 ): Promise<string> {
   const contentType = VIDEO_INPUT_TYPES.find((type) => type === file.type);
@@ -73,6 +92,7 @@ export async function uploadVideo(
   const { signal } = options;
   let videoId = options.videoId;
   if (!videoId) {
+    options.onStage?.("begin");
     // Retain the response even if cancellation arrives during begin: the
     // caller needs the assigned ID to cancel its durable storage obligation.
     const session = await beginVideoUpload({ byteSize: file.size, contentType });
@@ -80,14 +100,17 @@ export async function uploadVideo(
     options.onSession(videoId);
   }
   signal.throwIfAborted();
+  options.onStage?.("status");
   const status = await getVideoUpload(videoId, { signal });
   if (status.byteSize !== file.size) throw new Error("This upload is no longer available.");
   if (status.state === "uploaded") return videoId;
   if (status.state !== "uploading") throw new Error("This upload is no longer available.");
   if (!status.uploadUrl) throw new Error("This upload is no longer available.");
   const chunkBytes = 8 * 1024 * 1024;
+  options.onStage?.("offset");
   let bytes = await uploadOffset(status.uploadUrl, file.size, signal);
   options.onProgress(bytes);
+  options.onStage?.("chunk");
   while (bytes < file.size) {
     signal.throwIfAborted();
     const part = file.slice(bytes, bytes + chunkBytes);
@@ -98,6 +121,7 @@ export async function uploadVideo(
     options.onProgress(bytes);
   }
   signal.throwIfAborted();
+  options.onStage?.("finish");
   await finishVideoUpload(videoId, { signal });
   return videoId;
 }

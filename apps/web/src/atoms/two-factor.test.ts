@@ -142,14 +142,12 @@ describe("verifyTwoFactorAtom", () => {
     const store = createStore();
     store.set(twoFactorCodeAtom, "123456");
     verifyTotp.mockRejectedValueOnce(new Error("network down"));
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const ok = await store.set(verifyTwoFactorAtom, "totp");
 
     expect(ok).toBe(false);
     expect(store.get(authErrorAtom)).toBe(m.common_something_went_wrong());
     expect(store.get(authPendingAtom)).toBe(false);
-    consoleError.mockRestore();
   });
 });
 

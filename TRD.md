@@ -37,6 +37,8 @@ Intentional deviations from the default stack:
 - packages/api: business logic and REST routes.
 - packages/auth: authentication configuration and account rules.
 - packages/db: schema, migrations and database tooling.
+- packages/observability: the shapes and values its structured events may hold. Some
+  packages/api modules still log their own content-free events, a few with an opaque ID.
 
 The application and API share one origin. Postgres is authoritative.
 External provider operations remain outside database transactions.
@@ -72,6 +74,8 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   and on `/media/*`; everywhere else it is refused with 403.
 - `/media/*`: authorized media delivery. Voice notes accept one `Range: bytes=` and answer 206.
 - `/events/messages`: authenticated SSE invalidations.
+- `/monitoring`: the web app's own error reports. `POST` only, same-origin JSON, no
+  session, 4 KiB.
 - `/live` and `/health`: operational health endpoints.
 
 See `packages/api/openapi.json` for the REST contract and
@@ -128,6 +132,10 @@ See docs/security.md for the full security contract.
 
 Cloudflare Workers, Durable Objects, Workflows, R2, Stream,
 Images, Email Service, Workers AI and an isolated Container.
+
+Monitoring is Cloudflare only: Workers Logs and Issues on every hosted Worker, and
+Containers Logs. Browser errors reach them through `/monitoring`. Workers Traces is
+off for privacy.
 
 PlanetScale Postgres through TLS-protected PgBouncer.
 Separate local, preview and production resources.
@@ -300,6 +308,8 @@ service worker (caches only visited chunks).
 2026-12-18 — Upgrade Better Auth and its plugins and CLI to 1.7.30, carrying upstream #12185 as a temporary pnpm patch (`patches/better-auth@1.7.30.patch`) so sanitized `onAPIError` responses are not swallowed and SQL, parameters or tokens are not logged; drop the patch and its `patchedDependencies` entry once a Better Auth release includes #12185; anonymous `/update-user` now returns 401 before checking handle uniqueness, while signed-in probes remain rate-limited. Use the existing required Durable Object custom rate-limit storage with the memory fallback setting to prevent 1.7 from demanding an unused database table; schema generation preserves the existing Postgres timestamps, defaults and uniqueness — rejected: unpatched 1.7 error handling, preserving anonymous handle probing, and adding an unused database rate-limit table.
 
 2026-12-18 — Upgrade Hono to 5.0.1 — keep the HTTP framework current. v5 is ESM-only, moves the runtime adapters to `@hono/*` packages and removes deprecated APIs; `@hono/zod-openapi` stays at 1.6.4, the newest release eligible under the 7-day minimum release age, and its `hono >=4.10.0` peer resolves to 5.0.1 — rejected: staying on 4.x, which gets security fixes only until the end of April 2027.
+
+2026-12-23 — Monitoring is Cloudflare only (Workers Logs and Issues, Containers Logs), through the zero-dependency `packages/observability` — one place decides what its structured events may hold, and no error data leaves Cloudflare — rejected: Sentry or another third-party SDK; and Workers Traces, whose spans record URL paths with reset tokens, push endpoints, R2 keys, User-Agent and location.
 
 ## Open questions
 

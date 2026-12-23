@@ -34,6 +34,7 @@ describe("workerResponseHeaders", () => {
     const scriptSrc = directives.find((directive) => directive.startsWith("script-src "));
     expect(scriptSrc).toContain("'self'");
     expect(scriptSrc).toContain("https://accounts.google.com");
+    expect(scriptSrc?.split(" ")).toContain("https://static.cloudflareinsights.com");
     expect(scriptSrc).toContain("'unsafe-hashes'");
     expect(scriptSrc).toMatch(/'sha256-[\w+/]+=*'/);
     expect(scriptSrc).not.toContain("blob:");

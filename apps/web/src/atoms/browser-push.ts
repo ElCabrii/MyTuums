@@ -6,6 +6,7 @@ import {
   decodePushKey,
   supportsBrowserPush,
 } from "@/lib/browser-push";
+import { reportClientError } from "@/lib/monitoring";
 import {
   deleteApiV1PushSubscription,
   getApiV1PushSubscription,
@@ -43,7 +44,11 @@ export const toggleBrowserPushAtom = atomWithMutation((get) => ({
     // Called from the user's button click, before any subscription or network awaits.
     if (enable && (await Notification.requestPermission()) !== "granted") return;
     const registration = await browserPushRegistration();
-    if (!registration?.active) throw new Error("Service worker unavailable.");
+    if (!registration?.active) {
+      const error = new Error("Service worker unavailable.");
+      reportClientError({ area: "push", action: "sw_unavailable", error });
+      throw error;
+    }
     let subscription = await registration.pushManager.getSubscription();
     if (!enable) {
       await deleteApiV1PushSubscription();
@@ -53,7 +58,10 @@ export const toggleBrowserPushAtom = atomWithMutation((get) => ({
       return;
     }
     if (!publicKey) throw new Error("Push delivery unavailable.");
-    await activatePushWorker(registration);
+    await activatePushWorker(registration).catch((cause: unknown) => {
+      reportClientError({ area: "push", action: "sw_activation_failed", error: cause });
+      throw cause;
+    });
     const applicationServerKey = decodePushKey(publicKey);
     const existingKey = subscription?.options.applicationServerKey;
     if (

@@ -4,6 +4,7 @@ import { hasCurrentLegalConsent, LEGAL_VERSION } from "@my-tuums/auth/rules";
 import { authClient } from "@/lib/auth-client";
 import { waitForSession } from "@/lib/session-sync";
 import { isSignedInAtom, viewerAtom } from "@/atoms/session";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /** The legal acceptance checkbox in the global consent dialog. */
@@ -84,7 +85,7 @@ export const acceptLegalConsentAtom = atom(null, async (get, set): Promise<boole
     set(legalConsentCheckboxAtom, RESET);
     return true;
   } catch (err) {
-    console.error("Legal consent error:", err);
+    reportClientError({ area: "auth", action: "legal_consent_failed", error: err });
     set(legalConsentErrorAtom, m.legal_consent_error());
     return false;
   } finally {

@@ -28,7 +28,6 @@ const pure = [
   "src/worker-document.test.ts",
   "src/worker-request-handler.test.ts",
   "src/worker-response-headers.test.ts",
-  "worker/api.test.ts",
 ];
 
 // Each file owns a database and starts its own workerd; four at most keeps the

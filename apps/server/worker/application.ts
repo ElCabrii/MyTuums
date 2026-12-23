@@ -15,6 +15,12 @@ import {
   type StreamService,
 } from "@my-tuums/api/cloudflare-app";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
+import {
+  createDatabaseQueryTracer,
+  emitStructuredEvent,
+  reportBackendFailure,
+  safeErrorDetails,
+} from "@my-tuums/observability";
 import { createWorkerRest } from "@my-tuums/api/rest/server";
 import { createAccessVerifier } from "../src/access.js";
 import { createPublicHeadTransform } from "../src/public-heads.js";
@@ -22,6 +28,19 @@ import { createWorkerDocumentTransform } from "../src/worker-document.js";
 import { workerResponseHeaders } from "../src/worker-response-headers.js";
 import { createWorkerRequestHandler } from "../src/worker-request-handler.js";
 import { createWorkerMediaResolver } from "./media.js";
+
+const traceQuery = createDatabaseQueryTracer({
+  service: "server",
+  slowQueryMs: 500,
+  emit(event) {
+    // SQLSTATE 22 and 23 are refused values and constraints: ordinary answers, not outages.
+    const code = event.dbCode ?? "";
+    if (/^2[23]/.test(code)) return;
+    // `withTransactionRetry` replays these two; a last refusal still fails its caller.
+    const retried = code === "40001" || code === "40P01";
+    emitStructuredEvent(retried ? { ...event, level: "warn" } : event);
+  },
+});
 
 type Session = Awaited<ReturnType<Auth["api"]["getSession"]>>;
 
@@ -49,7 +68,15 @@ export async function createWorkerApplicationPg(
     clientMinimums?: { ios?: string; android?: string; desktop?: string };
   },
 ) {
-  const scope = createRequestScope(options.connectionString, { applicationName: "mytuums-app" });
+  const scope = createRequestScope(options.connectionString, {
+    applicationName: "mytuums-app",
+    onQueryTrace: traceQuery,
+    onBackgroundError: (cause) =>
+      reportBackendFailure(
+        { event: "background_task_failed", service: "server", component: "db" },
+        cause,
+      ),
+  });
   const { db } = scope;
   const auth = options.createAuth(db, scope.waitUntil);
   const jobs = options.videoWorkflow
@@ -96,7 +123,11 @@ export async function createWorkerApplicationPg(
       if (key.startsWith("games/")) return canViewGameCoverMedia();
       return canViewProfileMedia(db, key, viewerId);
     },
-    observe: (event) => console.error(event),
+    observe({ event }) {
+      // Workers Issues groups every console.error, and hits and misses are normal.
+      if (event === "media_cache_hit" || event === "media_cache_miss") console.log({ event });
+      else reportBackendFailure({ event, service: "server", component: "media" });
+    },
   });
   const handle = createWorkerRequestHandler({
     origin: options.webOrigin,
@@ -108,7 +139,11 @@ export async function createWorkerApplicationPg(
       try {
         const found = await session(request.headers);
         return found ? { kind: "authenticated", userId: found.user.id } : { kind: "anonymous" };
-      } catch {
+      } catch (error) {
+        reportBackendFailure(
+          { event: "session_resolution_failed", service: "server", component: "auth" },
+          error,
+        );
         return { kind: "unavailable" };
       }
     },
@@ -117,7 +152,15 @@ export async function createWorkerApplicationPg(
       session,
       (input) => createNativeSession(auth, input),
       services,
-      (event) => console.error(event),
+      // Not through the emitter: it would redact `procedure`, a route template already safe.
+      (event, cause) =>
+        console.error({
+          level: "error",
+          service: "server",
+          component: "api",
+          ...safeErrorDetails(cause),
+          ...event,
+        }),
       options.clientMinimums,
     ),
     async resolveMedia(key, viewerId, request, waitUntil) {
@@ -134,6 +177,7 @@ export async function createWorkerApplicationPg(
       });
     },
     fetchAsset: (request) => options.assets.fetch(request),
+    rateLimiter: options.rateLimiter,
     // The authenticated user's hub instance streams the response; the abort
     // signal rides the proxied request so a client disconnect reaches the hub.
     streamMessageEvents: (userId, request) =>
@@ -146,7 +190,7 @@ export async function createWorkerApplicationPg(
     responseHeaders: await workerResponseHeaders(options),
     writesBlocked: isWritesBlocked(options.maintenanceMode),
     clientMinimums: options.clientMinimums,
-    observe: (event) => console.error(event),
+    observe: (failure, cause) => reportBackendFailure(failure, cause),
   });
   // No answer reads the database while its body streams, so the connection
   // closes when the handler and its background tasks are done.

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { atomWithQuery, queryClientAtom } from "jotai-tanstack-query";
 import { authClient } from "@/lib/auth-client";
 import { authErrorAtom } from "@/atoms/auth";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /** One login of this account: a browser, or a native app (which carries a platform and device name). */
@@ -74,7 +75,7 @@ export const revokeSessionAtom = atom(null, async (get, set, token: string): Pro
     await get(queryClientAtom).invalidateQueries({ queryKey: sessionsQueryKey });
     return true;
   } catch (err) {
-    console.error("Revoke session error:", err);
+    reportClientError({ area: "auth", action: "session_revoke_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return false;
   }

@@ -44,6 +44,9 @@ export default {
         ),
       transformDocument: createWorkerDocumentTransform((path, html) => Promise.resolve(html)),
       responseHeaders,
+      rateLimiter: {
+        consume: () => Promise.resolve({ allowed: true, remaining: 1, retryAfterSeconds: 0 }),
+      },
       observe() {},
     });
     return handle(request);

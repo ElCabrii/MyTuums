@@ -9,6 +9,7 @@ import {
   failureDetails,
   restErrorBody,
   type ApiFailureEvent,
+  type ApiFailureObserver,
   type AppErrorCode,
 } from "../errors.js";
 import { registerAccountDeletionRoutes } from "./account/routes.js";
@@ -70,6 +71,30 @@ function clientErrorCode(status: number): AppErrorCode {
   }
 }
 
+/** Deliberate refusals that still mean something broke. 501 is a feature that is off. */
+const REPORTED_STATUSES = new Set([500, 502, 503, 504]);
+
+/** Tells the observer about one 5xx, content-free. */
+function observeFailure(c: HonoContext<RestEnv>, error: Error, status: number): void {
+  try {
+    // A refusal that wraps a failure is reported as that failure.
+    const cause = error instanceof AppError ? (error.cause ?? error) : error;
+    const details = failureDetails(cause);
+    const event: ApiFailureEvent = {
+      event: "api_failed",
+      requestId: c.get("requestId") || "unknown",
+      // The matched route template, never the caller's path or params.
+      procedure: `${c.req.method} ${routePath(c)}`,
+      error: details.error,
+      status,
+    };
+    if (details.code) event.code = details.code;
+    c.env.observe(event, cause);
+  } catch {
+    /* Logging cannot replace the response. */
+  }
+}
+
 /** The REST app's one error handler; exported so tests can prove its branches. */
 export function restOnError(error: Error, c: HonoContext<RestEnv>) {
   if (error instanceof AppError) {
@@ -77,6 +102,8 @@ export function restOnError(error: Error, c: HonoContext<RestEnv>) {
     const maintenance = maintenanceDetails.safeParse(error.data);
     if (error.code === "SERVICE_UNAVAILABLE" && maintenance.success) {
       headers["retry-after"] = String(maintenance.data.retryAfterSeconds);
+    } else if (REPORTED_STATUSES.has(error.status)) {
+      observeFailure(c, error, error.status);
     }
     // SAFETY: AppError's status uses the fixed code-to-status mapping, so it
     // is always a status Hono's c.json accepts.
@@ -94,21 +121,8 @@ export function restOnError(error: Error, c: HonoContext<RestEnv>) {
       error.status,
     );
   }
-  // Unexpected: 500 with no details, logged content-free.
-  try {
-    const details = failureDetails(error);
-    const event: ApiFailureEvent = {
-      event: "api_failed",
-      requestId: c.get("requestId") || "unknown",
-      // The matched route template, never the caller's path or params.
-      procedure: `${c.req.method} ${routePath(c)}`,
-      error: details.error,
-    };
-    if (details.code) event.code = details.code;
-    c.env.observe(event);
-  } catch {
-    /* Logging cannot replace the response. */
-  }
+  // Unexpected: 500 with no details.
+  observeFailure(c, error, 500);
   return c.json(
     { error: { code: "INTERNAL_SERVER_ERROR" as const, message: "Internal server error." } },
     500,
@@ -173,7 +187,7 @@ export function createWorkerRest(
   getSession: (headers: Headers) => Promise<Context["session"]>,
   createNativeSession: RestBindings["createNativeSession"],
   services: ApiServices,
-  observe: (event: ApiFailureEvent) => void,
+  observe: ApiFailureObserver,
   clientMinimums?: ClientMinimums,
 ) {
   const app = createRestApp();

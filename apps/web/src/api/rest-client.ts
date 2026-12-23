@@ -1,5 +1,7 @@
 import { clientTooOldErrorSchema, restErrorSchema } from "@my-tuums/api/rest/schema";
-import type { z } from "zod";
+import { sanitizeRoutePath } from "@my-tuums/observability";
+import { RestApiError, RestUnreachableError } from "@/api/rest-errors";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -13,30 +15,7 @@ import { m } from "@/paraglide/messages.js";
  * production, so `window.location` is the API origin in both dev and prod.
  */
 
-/** The contract's error body, parsed once at the boundary. */
-type RestErrorBody =
-  z.infer<typeof restErrorSchema>["error"] | z.infer<typeof clientTooOldErrorSchema>["error"];
-
-/** One code from the contract's fixed list. */
-export type RestErrorCode = RestErrorBody["code"];
-
-/** A failed REST call: the HTTP status plus the API's own error body. */
-export class RestApiError extends Error {
-  status: number;
-  code: RestErrorCode;
-  details: RestErrorBody["details"];
-
-  constructor(status: number, body: RestErrorBody) {
-    super(body.message);
-    this.name = "RestApiError";
-    this.status = status;
-    this.code = body.code;
-    this.details = body.details;
-  }
-}
-
-/** `fetch` got no answer at all: offline, DNS, a dropped connection. */
-export class RestUnreachableError extends Error {}
+export { RestApiError, RestUnreachableError, type RestErrorCode } from "@/api/rest-errors";
 
 /**
  * Orval's type hook for the error its generated TanStack Query code declares.
@@ -62,7 +41,25 @@ export let restFetch = async <T>(url: string, options: RequestInit): Promise<T> 
     // Anything else is a cancelled request, which callers recognise themselves.
     throw cause instanceof TypeError ? new RestUnreachableError(cause.message, { cause }) : cause;
   });
-  const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
+  const origin = {
+    route: sanitizeRoutePath(url),
+    requestId: response.headers.get("x-request-id") ?? undefined,
+  };
+  const body: unknown =
+    response.status === 204
+      ? null
+      : await response.json().catch((cause: unknown) => {
+          // A cancelled or cut-off body is not bad JSON, and a failed call is reported as itself.
+          if (response.ok && cause instanceof SyntaxError) {
+            reportClientError({
+              area: "api",
+              action: "invalid_json",
+              status: response.status,
+              ...origin,
+            });
+          }
+          return null;
+        });
   if (!response.ok) {
     const parsed = restErrorSchema.or(clientTooOldErrorSchema).safeParse(body);
     throw new RestApiError(
@@ -76,6 +73,7 @@ export let restFetch = async <T>(url: string, options: RequestInit): Promise<T> 
             code: "INTERNAL_SERVER_ERROR",
             message: response.statusText || m.common_something_went_wrong(),
           },
+      origin,
     );
   }
   // SAFETY: the generated operation's declared 2xx payload type; contract.ts

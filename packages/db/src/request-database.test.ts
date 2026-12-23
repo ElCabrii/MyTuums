@@ -292,3 +292,64 @@ void test("background work keeps the connection open, then closes it", async () 
   );
   assert.equal(await openBackends(app), 0, "a failed request closes too");
 });
+
+void test("a query trace sees the verb and the outcome, never the SQL", async () => {
+  const seen: string[] = [];
+  const secret = `secret-${randomUUID()}`;
+  await withRequestDatabase(
+    pgTestUrl(db.name),
+    async ({ db: request }) => {
+      const { rows } = await request.execute<{ n: number }>(sql`select 1 as n`);
+      assert.equal(rows[0].n, 1, "the trace returns the query's own result");
+      await request.transaction((tx) => tx.execute(sql`with x as (select 1) select * from x`));
+      await assert.rejects(request.execute(sql`select ${secret}::uuid`), { code: "22P02" });
+      await request.execute(sql`table "user"`);
+    },
+    {
+      onQueryTrace: async (operation, run) => {
+        try {
+          const result = await run();
+          seen.push(`${operation} ok`);
+          return result;
+        } catch (error) {
+          seen.push(`${operation} failed`);
+          throw error;
+        }
+      },
+    },
+  );
+  assert.deepEqual(seen, [
+    "select ok",
+    "begin ok",
+    "with ok",
+    "commit ok",
+    "select failed",
+    "query ok",
+  ]);
+});
+
+void test("a failed background task is reported, content-free by default", async (t) => {
+  const failure = Object.assign(new TypeError("secret-message"), { code: "57014" });
+  const logged = t.mock.method(console, "error", () => {});
+  const runWith = (onBackgroundError?: (cause: unknown) => void) =>
+    createRequestScope(pgTestUrl(db.name), { onBackgroundError }).run((waitUntil) => {
+      waitUntil(Promise.reject(failure));
+      return Promise.resolve("answer");
+    });
+
+  assert.equal(await runWith(), "answer");
+  assert.deepEqual(
+    logged.mock.calls.map((call) => call.arguments),
+    [[{ event: "background_task_failed", errorClass: "TypeError", dbCode: "57014" }]],
+  );
+
+  const reported: unknown[] = [];
+  assert.equal(await runWith((cause) => reported.push(cause)), "answer");
+  assert.deepEqual(reported, [failure]);
+  assert.equal(logged.mock.callCount(), 1, "the callback replaces the default log");
+
+  const throwing = runWith(() => {
+    throw new Error("reporter down");
+  });
+  assert.equal(await throwing, "answer");
+});

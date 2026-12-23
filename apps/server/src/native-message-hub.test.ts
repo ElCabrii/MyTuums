@@ -1,19 +1,36 @@
-import { readFile } from "node:fs/promises";
-import { stripTypeScriptTypes } from "node:module";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Miniflare } from "miniflare";
+import { build } from "tsup";
+import { Miniflare, type WorkerdStructuredLog } from "miniflare";
 import { unstable_readConfig as readConfig } from "wrangler";
 import { afterAll, expect, it } from "vitest";
 import { z } from "zod";
 import type { MessagePushEvent } from "@my-tuums/api/message-events";
 
-// Execute the production class in workerd; only erase TypeScript, never
+// Execute the production class in workerd; only bundle it, never
 // replace its streaming or RPC implementation. No account or remote
 // resources are used — one synthetic hub per test user name.
-const contents = stripTypeScriptTypes(
-  await readFile(new URL("../worker/message-hub.ts", import.meta.url), "utf8"),
-);
+const outDir = await mkdtemp(join(tmpdir(), "mytuums-hub-test-"));
+await build({
+  config: false,
+  entry: { index: fileURLToPath(new URL("../worker/message-hub.ts", import.meta.url)) },
+  platform: "neutral",
+  target: "es2022",
+  format: ["esm"],
+  external: ["cloudflare:workers"],
+  noExternal: [/^@my-tuums\//],
+  outDir,
+  silent: true,
+});
+const contents = await readFile(join(outDir, "index.js"), "utf8");
+await rm(outDir, { recursive: true, force: true });
+const logs: WorkerdStructuredLog[] = [];
 const runtime = new Miniflare({
+  handleStructuredLogs: (log) => {
+    logs.push(log);
+  },
   workers: [
     {
       config: {
@@ -188,6 +205,16 @@ it("a disconnected reader drops out without breaking fan-out to the rest", async
   await HUBS.getByName("cleanup-user").publish({ kind: "unread" });
   expect((await staying.read()).chunk).toContain(`"kind":"unread"`);
   await staying.reader.cancel();
+});
+
+it("reports an event it cannot send by class only, and still fails the call", async () => {
+  // A BigInt crosses RPC but not JSON: a failure no live connection explains.
+  // SAFETY: the wrong type is the point; the hub only serializes the event.
+  const event = { kind: "message", conversationId: 1n } as never;
+  await expect(HUBS.getByName("private-user").publish(event)).rejects.toThrow();
+  await expect.poll(() => JSON.stringify(logs)).toContain("message_hub_failed");
+  expect(JSON.stringify(logs)).toContain("TypeError");
+  expect(JSON.stringify(logs)).not.toContain("private-user");
 });
 
 it("refuses unknown paths", async () => {

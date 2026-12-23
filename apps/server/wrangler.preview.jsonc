@@ -94,8 +94,14 @@
   "upload_source_maps": true,
   "observability": {
     "enabled": true,
-    "head_sampling_rate": 1,
     "redact_query_string": true,
-    "logs": { "invocation_logs": false },
+    "issues": { "enabled": true },
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": false,
+      "persist": true,
+    },
+    "traces": { "enabled": false },
   },
 }
