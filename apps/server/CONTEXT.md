@@ -72,9 +72,13 @@ tests and the maintenance CLIs.
   runs before its lazy body stream is read; large `/api/v1` admission (multipart uploads) checks sessions.
   Reading an API body has a total 120-second deadline; a stalled upload answers
   408 and frees the large-upload slot. Up to eight more large uploads wait for the slot, 20 seconds at most, before their session lookup; others answer 503. One client address holds at most three, waiting or running.
-  Unexpected API failures log one
-  content-free `api_failed` event (request ID, matched route or procedure, error class
+  API failures answered with a 5xx log one
+  content-free `api_failed` event (status, request ID, matched route or procedure, error class
   name, database code only when it looks like one).
+- `POST /monitoring` is the browser's own error beacon. It needs no session, works
+  during maintenance, refuses a cross-site post (403) and anything but
+  `application/json` (415), takes 4 KiB and 60 reports a minute per address, and logs one
+  `client_error_reported` with only what `parseClientErrorPayload` lets through.
 - Hono routes and middleware run in registration order, which is the HTTP route
   order. Four Hono defaults are overridden and pinned by
   `src/worker-request-handler.test.ts`: `getPath` returns the canonical path
@@ -84,7 +88,7 @@ tests and the maintenance CLIs.
   ones); and HEAD runs the GET route with its body stripped. Do not use
   `hono/body-limit` (it trusts a declared length) or `c.req.param` for media keys.
 - Both rate-limit counters use separate SQLite Durable Objects. Failed counter
-  access must not grant admission; no raw caller identifiers belong in logs.
+  access must not grant admission, except to `/monitoring`, which protects nothing; no raw caller identifiers belong in logs.
 - Media authorization runs before storage access and again before delivery.
   Media responses are private/no-store; no public R2 URL bypasses authorization.
   Eligible immutable R2 image bytes additionally serve from the Workers Cache

@@ -1,0 +1,10 @@
+{
+  "extends": "@my-tuums/tsconfig/node.json",
+  "compilerOptions": {
+    // Browsers and Workers both load this package: no Node types, so a Node API fails to compile.
+    "lib": ["ES2022", "DOM"],
+    "types": [],
+    "outDir": "dist"
+  },
+  "include": ["src"]
+}

@@ -126,6 +126,13 @@ describe("processAnimatedGif", () => {
     expect(rgbaAt(frames[2].patch, 2)).toEqual(background);
   });
 
+  it("refuses a corrupt file as unreadable instead of failing unexpectedly", () => {
+    const truncated = sourceGif().slice(0, 40);
+    expect(() => processAnimatedGif(truncated, { maxWidth: 4, maxHeight: 4, maxBytes: 1 })).toThrow(
+      expect.objectContaining({ name: "ImageError", problem: "decode" }),
+    );
+  });
+
   it("rejects a re-encoded result that exceeds the target byte cap", () => {
     expect(() =>
       processAnimatedGif(sourceGif(), {

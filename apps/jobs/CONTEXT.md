@@ -25,6 +25,11 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   Private post text and captions are loaded inside a step. Errors are sanitized
   inside `step.do` before Workflows can persist them; database errors may contain
   bound private values and must not be attached as causes to persisted errors.
+  `observedRun` hands each run a `safeStep` that does this: the step's label plus the
+  error's class and code, and one `workflow_step_failed` per failed attempt.
+- Every Cron tick logs `jobs_cron_heartbeat` (`mode` is `ok` or `maintenance_skipped`)
+  or `jobs_cron_failed`. The game sync, inventory and pruning runs end with
+  `daily_job_completed` or `daily_job_failed`; alert on their absence.
 - Video polls reload current database state. Only an author-confirmed submission can
   publish. Cancellation, ownership and the database-clock deadline win over late
   provider replies. Captions use a native readable stream, replace the same
@@ -98,7 +103,7 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
 - The `deliver-browser-push` duty sends at most 25 leased browser-push deliveries
   per minute (`deliverPushNotifications`). It runs only when the optional
   `WEB_PUSH_PRIVATE_JWK` secret is set; without it the duty is skipped and the
-  other duties are unaffected. Endpoints and provider errors never enter logs or
+  other duties are unaffected. Each run logs `push_delivery_summary`, counts only. Endpoints and provider errors never enter logs or
   Workflow results. Key generation and rollout:
   [docs/browser-notifications.md](../../docs/browser-notifications.md#configuration-and-rollout).
 

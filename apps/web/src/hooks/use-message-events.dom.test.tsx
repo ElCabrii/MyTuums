@@ -3,6 +3,7 @@ import { act } from "@testing-library/react";
 import type { QueryKey } from "@tanstack/react-query";
 import { renderWithProviders } from "@/test/render";
 import { useMessageEvents } from "@/hooks/use-message-events";
+import { setMonitoringAdapterForTesting } from "@/lib/monitoring";
 import { messageDraftFor, setMessageDraft } from "@/atoms/messages";
 import {
   conversationsQueryKeyPrefix,
@@ -196,6 +197,26 @@ describe("useMessageEvents", () => {
     unmount();
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(constructors).toHaveLength(6);
+  });
+
+  it("reports a stream refused five times in a row, once", async () => {
+    const report = vi.fn();
+    setMonitoringAdapterForTesting(report);
+    const { unmount } = await renderProbe();
+    await act(async () => {
+      await vi.waitFor(() => expect(constructors).toHaveLength(1));
+    });
+    vi.useFakeTimers();
+    for (let failures = 1; failures <= 7; failures++) {
+      act(() => constructors.at(-1)?.fail(true));
+      expect(report).toHaveBeenCalledTimes(failures < 5 ? 0 : 1);
+      await act(() => vi.advanceTimersByTimeAsync(300_000));
+    }
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({ area: "messages", action: "sse_closed" }),
+    );
+    unmount();
+    setMonitoringAdapterForTesting(null);
   });
 
   it("leaves a stream the browser is already retrying alone", async () => {

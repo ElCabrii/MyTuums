@@ -569,6 +569,7 @@ describe("gates", () => {
           requestId: "rest-test-request-id",
           procedure: "GET /api/v1/games/:slug",
           error: "TypeError",
+          status: 500,
         },
       ]);
     } finally {

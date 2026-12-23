@@ -120,20 +120,21 @@ names `--remote --environment=preview|production`. See
 
 ## Repository layout
 
-| Path                | What lives there                                                                     |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `apps/web`          | the SPA: file routes in `src/routes`, Jotai state in `src/atoms`, i18n in `messages` |
-| `apps/server`       | the application Worker (auth, API, media, SPA assets), Durable Objects, dev tooling  |
-| `apps/jobs`         | the jobs Worker: minute Cron, Workflows (video, game sync, maintenance)              |
-| `apps/link-fetcher` | the private Worker + Container that fetches link-preview targets                     |
-| `apps/branding`     | the public landing site served at `about.mytuums.com`                                |
-| `packages/api`      | REST API routes, business rules, moderation, media, rate limiting, browser push      |
-| `packages/auth`     | the single better-auth instance and its providers, email and hooks                   |
-| `packages/db`       | Drizzle schema, committed Postgres migrations, maintenance and deploy CLIs           |
-| `e2e`               | the Playwright suite                                                                 |
-| `docs`              | architecture, product, operations, security, videos, browser notifications           |
-| `scripts`           | repository tooling (`check-docs.ts`, `create-push-keys.ts`)                          |
-| `tools/oxlint`      | vendored repository-local Oxlint plugins                                             |
+| Path                     | What lives there                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `apps/web`               | the SPA: file routes in `src/routes`, Jotai state in `src/atoms`, i18n in `messages` |
+| `apps/server`            | the application Worker (auth, API, media, SPA assets), Durable Objects, dev tooling  |
+| `apps/jobs`              | the jobs Worker: minute Cron, Workflows (video, game sync, maintenance)              |
+| `apps/link-fetcher`      | the private Worker + Container that fetches link-preview targets                     |
+| `apps/branding`          | the public landing site served at `about.mytuums.com`                                |
+| `packages/api`           | REST API routes, business rules, moderation, media, rate limiting, browser push      |
+| `packages/auth`          | the single better-auth instance and its providers, email and hooks                   |
+| `packages/db`            | Drizzle schema, committed Postgres migrations, maintenance and deploy CLIs           |
+| `packages/observability` | what may be logged to Cloudflare, shared by every Worker and the browser             |
+| `e2e`                    | the Playwright suite                                                                 |
+| `docs`                   | architecture, product, operations, security, videos, browser notifications           |
+| `scripts`                | repository tooling (`check-docs.ts`, `create-push-keys.ts`)                          |
+| `tools/oxlint`           | vendored repository-local Oxlint plugins                                             |
 
 Every application and package directory carries its own `CONTEXT.md` — the
 authoritative map, boundaries, invariants, and verification guidance for that area.

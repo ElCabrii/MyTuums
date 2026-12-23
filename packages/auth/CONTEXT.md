@@ -42,7 +42,9 @@ Provider and database messages may contain recipients, credentials, SQL paramete
 or email capabilities and must never be forwarded. Unexpected HTTP failures emit
 `auth_request_failed` and become a generic `INTERNAL_SERVER_ERROR` response.
 Known API errors retain their status; framework warnings/errors emit
-`auth_diagnostic` with severity only.
+`auth_diagnostic` at `warn`, with Better Auth's own level as `severity`. `onRequestError` receives the raw error
+behind each 5xx and replaces the bare `auth_request_failed` log; log only its class
+and codes.
 
 Better Call logs non-API failures after Better Auth's callback returns.
 Converting those failures to a sanitized APIError prevents that second leak;

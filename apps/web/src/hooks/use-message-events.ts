@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useAtomValue } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
+import { reportClientError } from "@/lib/monitoring";
 import {
   conversationsQueryKeyPrefix,
   isMessageThreadKey,
@@ -15,6 +16,8 @@ import {
 const conversationEventSchema = z.object({ conversationId: z.uuid() });
 const BASE_RETRY_MS = 5_000;
 const MAX_RETRY_MS = 300_000;
+/** Fewer closed streams in a row than this is an ordinary deploy or blip. */
+const REPORT_AFTER_FAILURES = 5;
 
 /**
  * The real-time half of private messages (issue #408): one EventSource for
@@ -92,6 +95,9 @@ export function useMessageEvents(): void {
         const delay =
           Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** attempt) * (0.5 + Math.random() / 2);
         attempt += 1;
+        if (attempt === REPORT_AFTER_FAILURES) {
+          reportClientError({ level: "warn", area: "messages", action: "sse_closed", attempt });
+        }
         retry = setTimeout(connect, delay);
       };
 

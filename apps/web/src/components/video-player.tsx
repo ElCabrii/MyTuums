@@ -10,6 +10,7 @@ import {
   videoSourceOwnerAtom,
 } from "@/atoms/video-playback";
 import type { Post } from "@/lib/api-types";
+import { reportClientError } from "@/lib/monitoring";
 import { parseVideoPreviews, videoTime, type VideoPreview } from "@/lib/video-previews";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -86,6 +87,10 @@ export function VideoPlayer({ attachment }: { attachment: VideoAttachment }) {
     };
     setError(null);
     void import("hls.js")
+      .catch((cause: unknown) => {
+        reportClientError({ area: "video", action: "hls_import_failed", error: cause });
+        throw cause;
+      })
       .then(({ default: HlsPlayer }) => {
         if (disposed) return;
         if (HlsPlayer.isSupported()) {
@@ -109,6 +114,12 @@ export function VideoPlayer({ attachment }: { attachment: VideoAttachment }) {
           });
           hls.on(HlsPlayer.Events.ERROR, (_event, data) => {
             if (data.fatal) {
+              reportClientError({
+                level: data.type === HlsPlayer.ErrorTypes.NETWORK_ERROR ? "warn" : "error",
+                area: "video",
+                action: "hls_fatal",
+                detailCode: data.details,
+              });
               setError(m.video_playback_error());
               requestPlayback({ id, play: false, releaseSource: true });
             }

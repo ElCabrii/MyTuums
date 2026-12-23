@@ -1,6 +1,12 @@
 import type { GifTarget } from "@/lib/gif-pipeline";
 import { ImageError } from "@/lib/media-layout";
+import { reportClientError } from "@/lib/monitoring";
 import type { GifWorkerRequest, GifWorkerResponse } from "@/lib/gif-variant-worker";
+
+/** For a broken worker only: a file it refuses is the person's to fix. */
+function reportWorkerFailure(stage: "start" | "run" | "message", cause?: unknown): void {
+  reportClientError({ area: "media", action: "gif_worker_failed", stage, error: cause });
+}
 
 /**
  * Runs the animated-GIF codec in a dedicated worker and returns the re-encoded
@@ -20,7 +26,8 @@ export async function createAnimatedGifVariant(file: File, target: GifTarget): P
     let worker: Worker;
     try {
       worker = new Worker(new URL("./gif-variant-worker.ts", import.meta.url), { type: "module" });
-    } catch {
+    } catch (error) {
+      reportWorkerFailure("start", error);
       reject(new ImageError("decode"));
       return;
     }
@@ -38,16 +45,25 @@ export async function createAnimatedGifVariant(file: File, target: GifTarget): P
       if (response.ok) {
         finish(() => resolve(new File([response.bytes], file.name, { type: "image/gif" })));
       } else {
+        if (response.unexpectedError) reportWorkerFailure("run", response.unexpectedError);
         finish(() => reject(new ImageError(response.problem)));
       }
     };
-    worker.onerror = () => finish(() => reject(new ImageError("decode")));
-    worker.onmessageerror = () => finish(() => reject(new ImageError("decode")));
+    // Uncaught in the worker, or its script never loaded.
+    worker.onerror = () => {
+      reportWorkerFailure("run");
+      finish(() => reject(new ImageError("decode")));
+    };
+    worker.onmessageerror = () => {
+      reportWorkerFailure("message");
+      finish(() => reject(new ImageError("decode")));
+    };
 
     const request: GifWorkerRequest = { source, target };
     try {
       worker.postMessage(request, [source]);
-    } catch {
+    } catch (error) {
+      reportWorkerFailure("message", error);
       finish(() => reject(new ImageError("decode")));
     }
   });

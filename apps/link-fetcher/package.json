@@ -13,6 +13,7 @@
   "dependencies": {
     "@cloudflare/containers": "0.3.7",
     "@my-tuums/api": "workspace:*",
+    "@my-tuums/observability": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

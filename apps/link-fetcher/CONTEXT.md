@@ -23,6 +23,13 @@ call, reaches the application as "our service is unavailable" and is retried
 after a minute; 502 means the link itself failed or was refused and stays a
 cached "no card".
 
+The Worker logs every failed answer as `link_fetch_failed` (5xx or no answer) or
+`link_fetch_rejected` (4xx), and the Container's stops and errors, never a target
+URL. A dead or refused link is a 502 and logs at `warn`; every other 5xx is ours and
+logs at `error`. Workers Issues groups any 5xx a Worker returns, the 502 included, so
+[alert rules](../../docs/operations.md#queries-and-alerts) filter it.
+Stopping after idle time exits non-zero (SIGTERM or SIGKILL) and is logged as normal.
+
 Each hosted environment has a separate `lite` Container that sleeps after 60
 seconds without requests. The default Wrangler file is a non-routable build
 configuration; preview and production name their deployed Workers. This keeps

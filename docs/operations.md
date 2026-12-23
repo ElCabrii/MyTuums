@@ -241,6 +241,8 @@ in `apps/web/src/vite-env.d.ts` is checked against this list:
 - `VITE_GOOGLE_CLIENT_ID`
 - `VITE_GOOGLE_ANALYTICS`
 - `VITE_WEB_ORIGIN`
+- `VITE_APP_RELEASE`
+- `VITE_MONITORING_ENABLED`
 
 `VITE_SOCIAL_PROVIDERS` must agree with the credentials configured on the app
 Worker. `VITE_GOOGLE_CLIENT_ID` is Google's public client identifier for One
@@ -249,7 +251,10 @@ deployment command. `VITE_GOOGLE_ANALYTICS` is also derived from the target
 Worker's `GOOGLE_ANALYTICS` setting; `enabled` exposes the consent UI and
 connects it to the same-origin Zaraz runtime. The public GA4 measurement ID
 lives in Cloudflare's zone-level Zaraz tool configuration instead of the browser
-bundle.
+bundle. `VITE_APP_RELEASE` names the build in browser error reports; the deployment
+command sets it to `<version>+<short commit>`, such as `0.10.7+f273c208`.
+`VITE_MONITORING_ENABLED` is unset in hosted builds, which send reports: `false`
+stops them, and `true` also sends them from the Vite dev server.
 
 The `mytuums.com` Zaraz configuration uses automatic script injection, disables
 automatic history tracking, and fires one GA4 page-view action only for the
@@ -373,14 +378,99 @@ No exception to the 90-day rule remains.
 
 ## Observability
 
-Hosted app, branding and jobs configurations enable observability and upload
-source maps; the link fetcher enables observability without source maps. The app,
-branding and link-fetcher Workers redact query strings because authentication and
-appeal URLs can contain capabilities. Automatic invocation logs remain disabled on
-the public HTTP Workers; application failures emit content-free events with
-request IDs. Unexpected API failures add one `api_failed` event with
-the matched route template and the error class name; messages, SQL and caller
-values stay out.
+**Source of truth:** the `observability` block of each `apps/*/wrangler.*.jsonc`,
+`packages/observability`, `packages/db/src/deploy-configs.test.ts`
+
+Monitoring uses Cloudflare only. Every hosted Worker (app, jobs, link fetcher,
+branding) turns on the products below and uploads source maps.
+
+| Product         | What it holds                                                         | Sampling |
+| --------------- | --------------------------------------------------------------------- | -------- |
+| Workers Logs    | our structured events; automatic invocation logs stay off             | 100%     |
+| Workers Issues  | uncaught exceptions, failed invocations, 5xx answers and `error` logs | all      |
+| Containers Logs | the link-fetcher Container's own output, through its Worker's setting | 100%     |
+
+**Workers Traces is off on purpose** (`traces.enabled: false`), because its spans hold
+personal data; [security](security.md#configuration-and-secrets) says which. The test
+named above refuses a hosted config that turns it on. Do not turn it on without a
+privacy review.
+
+[Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) are
+kept for seven days. Since 2026-12-01 they share one account allowance with Containers
+Logs and are billed beyond it
+([pricing](https://developers.cloudflare.com/observability/pricing/)).
+
+Query strings are redacted because authentication and appeal URLs can contain
+capabilities. Events carry fixed names, codes and a request ID, never messages, SQL
+or caller values; the rules are in
+[security](security.md#configuration-and-secrets). API failures answered with a 5xx
+add one `api_failed` event with the status, the matched route template and the error
+class name. Postgres is covered by `db_query_failed` and `db_slow_query` (500 ms and
+over). A deadlock or serialization failure (`40P01`, `40001`) logs at `warn`, because
+its transaction is retried.
+
+### Browser errors
+
+The web app posts unexpected failures to its own `POST /monitoring`, with no SDK.
+Each one becomes a `client_error_reported` event with `service` `web`, its `area`,
+`action`, `errorClass`, `route` and `release`. The endpoint takes only
+`application/json` and refuses a post from another site, but a script outside a browser
+can still post there, so read a report as a claim, not as proof. Dropped connections
+and chunks a newer deploy removed arrive as `warn`.
+
+**Cloudflare Web Analytics (RUM)** measures page speed. It is a dashboard setting of
+the zone, reported on for `mytuums.com` with automatic setup; no code here turns it
+on. The
+[automatic setup](https://developers.cloudflare.com/web-analytics/faq/) loads
+`https://static.cloudflareinsights.com/beacon.min.js` and reports to the same-origin
+`/cdn-cgi/rum`. The Content-Security-Policy of the app and of the branding site allows
+both, plus `https://cloudflareinsights.com`, which only a manually installed snippet
+reports to ([security](security.md#media)). Until a release carries that
+policy, browsers block the script. On 2026-12-23 neither site's HTML contained the
+script when fetched with `curl`; the dashboard can exclude EU visitors, so check that
+setting first. Before relying on RUM, check in a browser that the script loads, that it
+sends no capability from a URL, and that the privacy policy covers it: the beacon does
+not wait for the analytics consent choice.
+
+### Queries and alerts
+
+None of these alerts exists until someone creates it in the dashboard. In the
+[Query Builder](https://developers.cloudflare.com/workers/observability/query-builder/),
+filter on the event's own fields:
+
+| Question                      | Filter                                                             | Alert when                                                                     |
+| ----------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Is Postgres reachable?        | `event = health_check_failed`                                      | any; only a probe of `/health` logs it, so point an uptime check there         |
+| Did the app start?            | `event = application_initialization_failed`                        | any; every request answers 503 while it lasts                                  |
+| Is it the right environment?  | `event = environment_identity_refused`                             | any                                                                            |
+| Is the minute Cron alive?     | `event = jobs_cron_heartbeat`                                      | fewer than 5 in 10 minutes; `mode` is `maintenance_skipped` during a freeze    |
+| Did the Cron fail?            | `event = jobs_cron_failed`                                         | more than 2 in 10 minutes                                                      |
+| Did a daily job fail?         | `event = daily_job_failed`, grouped by `job`                       | any (`game-sync` starts at 00:00, `inventory` at 03:00, `prune` at 04:00, UTC) |
+| Did a daily job run?          | `event = daily_job_completed`, grouped by `job`                    | a job has none in 26 hours                                                     |
+| Are queries failing?          | `event = db_query_failed` and `level = error`, grouped by `dbCode` | more than 10 in 5 minutes                                                      |
+| Did a release break browsers? | `event = client_error_reported`, grouped by `release`              | more than 50 in 10 minutes, or well above the previous release                 |
+| Is the link fetcher down?     | `event = link_fetch_failed` and `level = error`                    | more than 10 in 10 minutes; a dead external link is a `warn` with `status` 502 |
+
+The thresholds are starting points; adjust them once a normal week is known.
+
+- **Counts:** create a [monitor](https://developers.cloudflare.com/notifications/monitors/)
+  on the `logs.workersLogs` dataset. It needs one numeric column named `value`.
+- **Missing events:** a monitor cannot fire on a query that returns no rows. Use an
+  ungrouped `COUNT(*) AS value` with `<`, one monitor per daily job, and prove on
+  preview that it fires at zero before trusting it.
+- **New errors:** in Workers Issues, add an
+  [automation](https://developers.cloudflare.com/workers/observability/issues/automations/)
+  with an occurrence threshold of 1, and one for recurrence after inactivity. Filter
+  these out of both, because Issues groups them whatever level we log:
+  - `client_error_reported`: anyone can forge one, so page on the count in the table
+    above, never on a first occurrence.
+  - link-fetcher 502 and 503 answers: a 502 is a dead or refused link, a 503 a busy
+    Container. Issues indexes any 5xx a Worker returns.
+  - 503 answers to writes during planned maintenance.
+
+To follow one failure, search its `x-request-id` response header as `requestId`.
+
+### Probes and other sources
 
 `/live` answers process liveness without touching the database; `/health` checks
 the environment's Postgres connection. Production serves both publicly; preview

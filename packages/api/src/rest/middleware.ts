@@ -10,7 +10,7 @@ import {
 import type { MiddlewareHandler } from "hono";
 import { z } from "zod";
 import type { ApiServices, Context, SessionUser } from "../context.js";
-import { AppError } from "../errors.js";
+import { AppError, type ApiFailureObserver } from "../errors.js";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "../maintenance.js";
 import { containsNul } from "../input-guards.js";
 import type { RateLimitPolicy } from "../rate-limit.js";
@@ -33,7 +33,7 @@ export interface RestBindings {
   createNativeSession: (
     input: Parameters<typeof createNativeSession>[1],
   ) => ReturnType<typeof createNativeSession>;
-  observe: (event: import("../errors.js").ApiFailureEvent) => void;
+  observe: ApiFailureObserver;
   requestId: string;
   clientMinimums?: ClientMinimums;
 }
@@ -70,9 +70,9 @@ export function requestContext(): MiddlewareHandler<RestEnv> {
     let session: Context["session"];
     try {
       session = await c.env.getSession(c.req.raw.headers);
-    } catch {
+    } catch (cause) {
       // A session store that cannot answer fails closed, like /media does.
-      throw new AppError("SERVICE_UNAVAILABLE", { message: "Service unavailable." });
+      throw new AppError("SERVICE_UNAVAILABLE", { message: "Service unavailable.", cause });
     }
     c.set("session", session);
     await next();

@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { signOutAtom } from "@/atoms/auth";
+import { reportClientError } from "@/lib/monitoring";
 
 /**
  * Sends the viewer back through the normal login (every method) and returns
@@ -17,7 +18,7 @@ export function useSignInAgain(): () => Promise<void> {
       await signOut();
       void navigate({ to: "/login", search: { redirect: here } });
     } catch (error) {
-      console.error("Failed to sign out", error);
+      reportClientError({ area: "auth", action: "sign_out_failed", error });
     }
   };
 }

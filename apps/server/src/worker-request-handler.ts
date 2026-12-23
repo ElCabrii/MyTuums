@@ -9,6 +9,14 @@ import { AppError, restErrorBody } from "@my-tuums/api/errors";
 import { getClientIp } from "@my-tuums/auth/client-ip";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "@my-tuums/api/rest/csrf";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "@my-tuums/api/maintenance";
+import type { RateLimiter, RateLimitPolicy } from "@my-tuums/api/rate-limit";
+import {
+  CLIENT_ERROR_MAX_BYTES,
+  emitStructuredEvent,
+  parseClientErrorPayload,
+  sanitizeRoutePath,
+  type BackendFailure,
+} from "@my-tuums/observability";
 import { clientVersionResponse, type ClientMinimums } from "@my-tuums/api/rest/client-version";
 
 type SessionLookup =
@@ -40,7 +48,10 @@ export interface WorkerRequestDependencies {
   /** Set from MAINTENANCE_MODE once per isolate; reads keep working. */
   writesBlocked?: boolean;
   clientMinimums?: ClientMinimums;
-  observe(event: { event: "request_failed"; requestId: string }): void;
+  /** Counts the browser error reports of one address. */
+  rateLimiter: RateLimiter;
+  /** `cause` is the raw error and may hold personal data: log only its class and codes. */
+  observe(failure: BackendFailure, cause: unknown): void;
 }
 
 export const WORKER_AUTH_MAX_BODY_BYTES = 1024 * 1024;
@@ -59,6 +70,11 @@ export const WORKER_UPLOAD_WAITERS = 8;
 // Waiting and running together, so one address cannot fill the queue. Three
 // leaves room for people who share one, at home or behind a mobile carrier.
 export const WORKER_UPLOADS_PER_ADDRESS = 3;
+const CLIENT_ERROR_BUDGET: RateLimitPolicy = {
+  name: "clientError",
+  limit: 60,
+  windowMs: 60_000,
+};
 const clientAddress = z.union([z.ipv4(), z.ipv6()]);
 const restAppealPath = "/api/v1/appeals";
 
@@ -401,13 +417,33 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
   function failure(c: Context<HttpEnv>, cause: unknown): Response {
     if (cause instanceof BodyTooLarge) return payloadTooLarge(c);
     if (cause instanceof BodyTimeout) return reply(408, "Request timeout");
-    // Do not expose/log a database error's bound values, tokens or request URL.
+    report(c, "request_failed", 500, cause);
+    return reply(500, "Internal server error");
+  }
+  /** Do not expose/log a database error's bound values, tokens or request URL. */
+  function report(
+    c: Context<HttpEnv>,
+    event: string,
+    status: number,
+    cause: unknown,
+    component?: string,
+  ): void {
     try {
-      deps.observe({ event: "request_failed", requestId: c.get("requestId") });
+      deps.observe(
+        {
+          event,
+          service: "server",
+          component,
+          requestId: c.get("requestId"),
+          method: c.req.method,
+          route: sanitizeRoutePath(c.req.path),
+          status,
+        },
+        cause,
+      );
     } catch {
       /* Logging cannot replace the response. */
     }
-    return reply(500, "Internal server error");
   }
   // Replaces Hono's default, which logs the raw error.
   app.onError((error, c) => failure(c, error));
@@ -484,7 +520,8 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
       try {
         await check?.();
         return Response.json({ status: "ok" });
-      } catch {
+      } catch (error) {
+        report(c, "health_check_failed", 503, error, "health");
         return Response.json({ status: "error", reason: "database unreachable" }, { status: 503 });
       }
     };
@@ -539,6 +576,27 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
       return reply(400, "Invalid content length");
     c.set("declared", lengthHeader === null ? null : Number(lengthHeader));
     return next();
+  });
+
+  // The browser's own error reports. Signed-out pages and maintenance send them too.
+  app.all("/monitoring", async (c) => {
+    if (c.req.method !== "POST") return reply(405, "Method not allowed", { Allow: "POST" });
+    // Another site must not make its visitors flood the logs, each from their own address.
+    if (isCrossSiteWrite(c.req.raw.headers, origin)) return reply(403, CROSS_SITE_WRITE_MESSAGE);
+    if (!/^application\/json\s*(?:;|$)/i.test(c.req.raw.headers.get("content-type") ?? ""))
+      return reply(415, "Unsupported media type");
+    if ((c.get("declared") ?? 0) > CLIENT_ERROR_MAX_BYTES) return payloadTooLarge(c);
+    const key = `${CLIENT_ERROR_BUDGET.name}:ip:${getClientIp(c.req.raw.headers) ?? "unknown"}`;
+    // Unlike every other budget this one fails open: a report protects nothing, and
+    // an outage is when reports matter.
+    const budget = await deps.rateLimiter.consume(key, CLIENT_ERROR_BUDGET).catch(() => null);
+    if (budget && !budget.allowed)
+      return reply(429, "Too many requests", { "retry-after": String(budget.retryAfterSeconds) });
+    const bounded = await boundedRequest(c.req.raw, CLIENT_ERROR_MAX_BYTES);
+    const result = parseClientErrorPayload(new Uint8Array(await bounded.arrayBuffer()));
+    if (!result.ok) return reply(400, "Invalid report");
+    emitStructuredEvent({ event: "client_error_reported", service: "web", ...result.payload });
+    return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
   });
 
   app.all("/api/auth/*", async (c) => {

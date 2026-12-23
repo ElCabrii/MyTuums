@@ -87,6 +87,14 @@ interface WranglerConfig {
   r2_buckets?: { binding: string; bucket_name: string; jurisdiction: string }[];
   vars?: Record<string, string>;
   secrets?: { required?: string[] };
+  upload_source_maps?: boolean;
+  observability?: {
+    enabled?: boolean;
+    redact_query_string?: boolean;
+    issues?: { enabled?: boolean };
+    logs?: { enabled?: boolean; invocation_logs?: boolean };
+    traces?: { enabled?: boolean };
+  };
 }
 
 function read(config: string): WranglerConfig {
@@ -131,6 +139,44 @@ void test("each hosted Postgres config keeps its deployment shape and binds no D
       config.secrets?.required ?? [],
       item.secrets,
       `${where} changed required secrets`,
+    );
+  }
+});
+
+// Trace spans record what our events never do: paths holding reset tokens, push endpoints,
+// R2 keys, User-Agent and location. Turning them on needs a privacy review first.
+void test("every hosted Worker sends logs and issues to Cloudflare, without URLs or traces", () => {
+  for (const worker of [
+    "server/wrangler.preview",
+    "server/wrangler.production",
+    "jobs/wrangler.preview",
+    "jobs/wrangler.production",
+    "link-fetcher/wrangler.preview",
+    "link-fetcher/wrangler.production",
+    // Branding has no preview Worker.
+    "branding/wrangler.production",
+  ]) {
+    const { observability, upload_source_maps } = read(`${root}apps/${worker}.jsonc`);
+    assert.deepEqual(
+      {
+        enabled: observability?.enabled,
+        redactQueryString: observability?.redact_query_string,
+        issues: observability?.issues?.enabled,
+        logs: observability?.logs?.enabled,
+        invocationLogs: observability?.logs?.invocation_logs,
+        traces: observability?.traces?.enabled,
+        sourceMaps: upload_source_maps,
+      },
+      {
+        enabled: true,
+        redactQueryString: true,
+        issues: true,
+        logs: true,
+        invocationLogs: false,
+        traces: false,
+        sourceMaps: true,
+      },
+      worker,
     );
   }
 });

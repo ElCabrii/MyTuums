@@ -1,3 +1,4 @@
+import { reportBackendFailure, sanitizeRoutePath } from "@my-tuums/observability";
 import { createAccessVerifier } from "../../server/src/access.js";
 
 function createHandler(env: BrandingEnv) {
@@ -30,8 +31,17 @@ function createHandler(env: BrandingEnv) {
         if (url.pathname === "/") url.pathname = "/index.html";
         response = await env.ASSETS.fetch(new Request(url, request));
       }
-    } catch {
-      console.error({ event: "branding_request_failed", requestId });
+    } catch (error) {
+      reportBackendFailure(
+        {
+          event: "branding_request_failed",
+          service: "branding",
+          requestId,
+          route: sanitizeRoutePath(new URL(request.url).pathname),
+          status: 503,
+        },
+        error,
+      );
       response = new Response("Service unavailable", { status: 503 });
     } finally {
       if (request.body && !request.body.locked) request.body.cancel().catch(() => {});
@@ -50,11 +60,12 @@ function createHandler(env: BrandingEnv) {
         "default-src 'self'",
         "base-uri 'self'",
         "object-src 'none'",
-        "script-src 'self'",
+        // Cloudflare injects its Web Analytics beacon at the edge.
+        "script-src 'self' https://static.cloudflareinsights.com",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self'",
         "font-src 'self'",
-        "connect-src 'self'",
+        "connect-src 'self' https://cloudflareinsights.com",
         "form-action 'self'",
         "frame-ancestors 'none'",
       ].join("; "),

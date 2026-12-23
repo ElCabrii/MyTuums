@@ -233,6 +233,21 @@ app's build from the same origin.
   no automatic trigger; only the controller's `MyTuumsPageview` event can run
   it after app consent. The GA4 measurement ID lives only in the zone's Zaraz
   tool configuration.
+- **Unexpected failures go through `src/lib/monitoring.ts`, not `console.error`.**
+  It posts fixed names, a status, an error's class and a route template to the
+  same-origin `/monitoring`; no SDK and no third party.
+  `action`, `stage` and `detailCode` are constants, never a message, an ID, a URL
+  or typed text. It drops expected failures itself: cancelled, offline, any 4xx,
+  a refused file and planned maintenance. It also drops repeats within 30 seconds
+  and anything past 20 reports per page. `QueryCache` and `MutationCache`
+  (`src/lib/query-client.ts`) already report every failed request, so a query or
+  mutation needs no report of its own. An error thrown for a Better Auth refusal
+  must carry its `status`, or a 4xx counts as a failure; one for a write also carries the
+  answer as `details`, or maintenance does. A chunk that would not load reports as `warn`. Under Vitest nothing is
+  sent; use `setMonitoringAdapterForTesting`.
+- **A lazy component sits inside `LazyErrorBoundary`**
+  (`src/components/lazy-error-boundary.tsx`), so a chunk a newer deploy removed
+  costs one control and not the page. Lazy routes have the router's own boundary.
 - **Release notes travel with their release.** Vite compiles only
   `changelog/<version>.<locale>.md` matching `package.json`; the browser ships
   rendered HTML, not Marked or historical notes. `ChangelogDialog` shows it
@@ -425,14 +440,15 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 
 ## Dependencies and boundaries
 
-- Import exactly seven runtime workspace modules and no others:
+- Import exactly eight runtime workspace modules and no others:
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
   `@my-tuums/api/roles`, `@my-tuums/api/rest/schema` (the error schema the
-  REST client parses) and `@my-tuums/auth/rules`. All seven must stay free of
+  REST client parses), `@my-tuums/auth/rules` and `@my-tuums/observability`.
+  All eight must stay free of
   `@my-tuums/db`, which
   throws at module load in a browser. The production bundle contains the
-  seven and nothing else from the packages. Production builds have no source
+  eight and nothing else from the packages. Production builds have no source
   maps; to confirm it after a change, build with `--sourcemap` and check the
   maps' `sources`.
 - **`src/lib/auth-validation.ts` is a form adapter, not a rule book.** The
@@ -449,10 +465,13 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
   password sign-up returns no session — `/register` navigates to
   `/verify-email` itself rather than waiting on `useRedirectWhenSignedIn`, and
   `/login` does the same on the `EMAIL_NOT_VERIFIED` outcome.
-- In dev, Vite proxies `/api/auth`, `/api/v1`, `/media` and `/events` (the
-  message stream) to the local Worker on `:3001`.
-- Four `VITE_*` variables are read: `VITE_SOCIAL_PROVIDERS`,
-  `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_ANALYTICS`, and `VITE_WEB_ORIGIN`. All are inlined at build time — see
+- In dev, Vite proxies `/api/auth`, `/api/v1`, `/media`, `/monitoring` and
+  `/events` (the message stream) to the local Worker on `:3001`.
+- Six `VITE_*` variables are read: `VITE_SOCIAL_PROVIDERS`,
+  `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_ANALYTICS`, `VITE_WEB_ORIGIN`,
+  `VITE_APP_RELEASE` (names the release in an error report) and
+  `VITE_MONITORING_ENABLED` (`false` stops error reports; `true` posts them from
+  the dev server, which otherwise logs them to the console). All are inlined at build time — see
   [docs/operations.md](../../docs/operations.md).
 
 ## Generated files

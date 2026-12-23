@@ -33,6 +33,12 @@ interface ImportMetaEnv {
 
   /** Enables consent-gated GA4 page views through Cloudflare Zaraz. */
   readonly VITE_GOOGLE_ANALYTICS?: "enabled";
+
+  /** The release a browser error report names: a version, a commit, or both. */
+  readonly VITE_APP_RELEASE?: string;
+
+  /** `"false"` turns error reports off; `"true"` posts them from the dev server too. */
+  readonly VITE_MONITORING_ENABLED?: string;
 }
 
 interface ImportMeta {

@@ -264,8 +264,17 @@ function fitLayout(
   };
 }
 
+/** gifuct-js throws whatever a corrupt file trips over; for us that is an unreadable file. */
+function readGif<Result>(read: () => Result): Result {
+  try {
+    return read();
+  } catch {
+    throw new ImageError("decode");
+  }
+}
+
 export function processAnimatedGif(source: ArrayBuffer, target: GifTarget): AnimatedGifResult {
-  const parsed = parseGIF(source);
+  const parsed = readGif(() => parseGIF(source));
   const screen = { width: parsed.lsd.width, height: parsed.lsd.height };
 
   // A cheap upper-bound guard BEFORE decompression: frame count and declared
@@ -293,7 +302,7 @@ export function processAnimatedGif(source: ArrayBuffer, target: GifTarget): Anim
     throw new ImageError("size");
   }
 
-  const frames = decompressFrames(parsed, true);
+  const frames = readGif(() => decompressFrames(parsed, true));
   if (frames.length === 0) throw new ImageError("decode");
 
   // The precise totals `gifWithinLimits` checks server-side, now from the

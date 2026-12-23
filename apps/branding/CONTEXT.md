@@ -14,7 +14,7 @@ It reuses the server's Access verifier as a server-side dependency only.
 Keep `run_worker_first: true`, `html_handling: none` and `not_found_handling: none`.
 Only `/` maps to `/index.html`; missing paths stay 404. Responses are private,
 uncached and carry restrictive security headers. Only GET/HEAD are accepted.
-Logs contain a failure event and generated request ID; invocation logs are off
+Logs contain a failure event with the error's class, a route template and the generated request ID; invocation logs are off
 and query-string redaction is enabled in native observability.
 
 `pnpm --filter @my-tuums/branding build` builds Vite assets and performs a Wrangler

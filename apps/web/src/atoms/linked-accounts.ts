@@ -3,6 +3,7 @@ import { atomWithQuery, queryClientAtom } from "jotai-tanstack-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { authClient, type SocialProviderId } from "@/lib/auth-client";
 import { authErrorAtom, authErrorTextOf, authPendingAtom } from "@/atoms/auth";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -23,7 +24,11 @@ export const linkedAccountsAtom = atomWithQuery(() => ({
   queryKey: linkedAccountsQueryKey,
   queryFn: async () => {
     const res = await authClient.listAccounts();
-    if (res.error) throw new Error(res.error.message ?? "Failed to load linked accounts");
+    if (res.error) {
+      throw Object.assign(new Error(res.error.message ?? "Failed to load linked accounts"), {
+        status: res.error.status,
+      });
+    }
     return res.data;
   },
   staleTime: 60_000,
@@ -65,7 +70,7 @@ export const linkProviderAtom = atom(
         set(authErrorAtom, res.error.message || m.common_something_went_wrong());
       }
     } catch (err) {
-      console.error("Account link error:", err);
+      reportClientError({ area: "auth", action: "account_link_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
     } finally {
       set(authPendingAtom, false);
@@ -93,7 +98,7 @@ export const unlinkProviderAtom = atom(
       await invalidateLinkedAccounts(get(queryClientAtom));
       return true;
     } catch (err) {
-      console.error("Account unlink error:", err);
+      reportClientError({ area: "auth", action: "account_unlink_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return false;
     } finally {

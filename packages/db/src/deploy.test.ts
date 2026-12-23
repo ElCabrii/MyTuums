@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { parseClientErrorPayload } from "@my-tuums/observability";
 import {
+  appRelease,
   assertDatabaseSecret,
   assertMarkers,
   assertMigrationTarget,
@@ -371,4 +373,13 @@ void test("a database with no accounts refuses until the Postgres backup is rest
   assert.doesNotThrow(() =>
     assertMarkers("production", { database: "production", bucket: "production", accounts: 1 }),
   );
+});
+
+void test("the browser's release names the version and the short commit, or the version alone", () => {
+  const release = appRelease("0.10.7", "f273c2081234567890abcdef1234567890abcdef");
+  assert.equal(release, "0.10.7+f273c208");
+  assert.equal(appRelease("0.10.7"), "0.10.7");
+  // The beacon refuses a release it cannot read, and every report with it.
+  const body = { level: "error", area: "react", action: "render", release };
+  assert.ok(parseClientErrorPayload(new TextEncoder().encode(JSON.stringify(body))).ok);
 });

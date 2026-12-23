@@ -12,6 +12,7 @@ import { viewerHandleAtom } from "@/atoms/session";
 import { profileAtomFamily } from "@/atoms/profile";
 import { themeAtom, type Theme } from "@/atoms/theme";
 import { getLocale, setLocale } from "@/paraglide/runtime.js";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -101,7 +102,7 @@ export const changeHandleAtom = atom(null, async (get, set): Promise<string | nu
     set(handleChangeDraftAtom, RESET);
     return get(viewerHandleAtom);
   } catch (err) {
-    console.error("Handle change error:", err);
+    reportClientError({ area: "auth", action: "handle_change_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return null;
   } finally {
@@ -178,7 +179,7 @@ export const changePasswordAtom = atom(null, async (get, set): Promise<boolean> 
     set(passwordChangedAtom, true);
     return true;
   } catch (err) {
-    console.error("Password change error:", err);
+    reportClientError({ area: "auth", action: "password_change_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return false;
   } finally {
@@ -235,7 +236,7 @@ export const saveThemePreferenceAtom = atom(
       set(themeAtom, preference);
       return true;
     } catch (err) {
-      console.error("Theme preference error:", err);
+      reportClientError({ area: "auth", action: "theme_preference_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return false;
     } finally {
@@ -273,7 +274,7 @@ export const saveLocalePreferenceAtom = atom(
       if (preference !== getLocale()) void setLocale(preference);
       return true;
     } catch (err) {
-      console.error("Locale preference error:", err);
+      reportClientError({ area: "auth", action: "locale_preference_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return false;
     } finally {
@@ -321,7 +322,7 @@ export const saveIsPrivateAtom = atom(
       }
       return true;
     } catch (err) {
-      console.error("Privacy preference error:", err);
+      reportClientError({ area: "auth", action: "privacy_preference_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return false;
     } finally {

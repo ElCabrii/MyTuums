@@ -19,6 +19,8 @@ import {
   type WorkerRequestDependencies,
 } from "./worker-request-handler.js";
 import { workerResponseHeaders } from "./worker-response-headers.js";
+import { CLIENT_ERROR_MAX_BYTES } from "@my-tuums/observability";
+import type { RateLimitPolicy } from "@my-tuums/api/rate-limit";
 
 const origin = "https://preview.example.test";
 const accessHeaders = {
@@ -91,6 +93,9 @@ async function fixture(overrides: Partial<WorkerRequestDependencies> = {}) {
     responseHeaders: await workerResponseHeaders({
       streamOrigins: ["https://customer-test.cloudflarestream.com"],
     }),
+    rateLimiter: {
+      consume: () => Promise.resolve({ allowed: true, remaining: 1, retryAfterSeconds: 0 }),
+    },
     observe() {},
     ...overrides,
   };
@@ -842,7 +847,14 @@ it("never reports query tokens or raw dependency errors", async () => {
   expect(response.status).toBe(500);
   expect(await response.text()).toBe("Internal server error");
   expect(events).toEqual([
-    { event: "request_failed", requestId: response.headers.get("x-request-id") },
+    {
+      event: "request_failed",
+      service: "server",
+      requestId: response.headers.get("x-request-id"),
+      method: "GET",
+      route: "/api/v1/games",
+      status: 500,
+    },
   ]);
 });
 
@@ -1117,11 +1129,14 @@ it("overrides an asset's own cache policy on documents and keeps its policy and 
 
 it("serves the probes to GET and HEAD only, and a database failure leaks nothing", async () => {
   let pings = 0;
+  const failure = new Error("password=hunter2");
+  const reports: { event: object; cause: unknown }[] = [];
   const handle = await fixture({
     pingDb: () => {
       pings += 1;
-      return Promise.reject(new Error("password=hunter2"));
+      return Promise.reject(failure);
     },
+    observe: (event, cause) => reports.push({ event, cause }),
   });
   for (const path of ["/live", "/health"]) {
     const refused = await handle(request(path, { method: "POST", body: "{}" }));
@@ -1137,6 +1152,20 @@ it("serves the probes to GET and HEAD only, and a database failure leaks nothing
   expect(down.status).toBe(503);
   expect(await down.json()).toEqual({ status: "error", reason: "database unreachable" });
   expect(pings).toBe(1);
+  expect(reports).toEqual([
+    {
+      event: {
+        event: "health_check_failed",
+        service: "server",
+        component: "health",
+        requestId: down.headers.get("x-request-id"),
+        method: "GET",
+        route: "/health",
+        status: 503,
+      },
+      cause: failure,
+    },
+  ]);
 });
 
 it("answers malformed percent-encoding with 400 after Access, never a 500 or a page", async () => {
@@ -1809,7 +1838,14 @@ it("answers 500 without details for anything a dependency throws, not only Error
   expect(await response.text()).toBe("Internal server error");
   expectSecurityHeaders(response);
   expect(events).toEqual([
-    { event: "request_failed", requestId: response.headers.get("x-request-id") },
+    {
+      event: "request_failed",
+      service: "server",
+      requestId: response.headers.get("x-request-id"),
+      method: "GET",
+      route: "/api/v1/games",
+      status: 500,
+    },
   ]);
 });
 
@@ -2162,5 +2198,150 @@ describe("set-auth-token", () => {
     const response = await handle(request("/api/auth/sign-in/email", { method: "POST" }));
     expect(response.headers.get("access-control-expose-headers")).toBe("X-Other, Retry-After");
     expect(response.headers.get("set-auth-token")).toBeNull();
+  });
+});
+
+describe("POST /monitoring", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function captureLogs() {
+    return {
+      error: vi.spyOn(console, "error").mockImplementation(() => {}),
+      warn: vi.spyOn(console, "warn").mockImplementation(() => {}),
+      log: vi.spyOn(console, "log").mockImplementation(() => {}),
+    };
+  }
+  const report = { level: "error", area: "react", action: "render" };
+  const beacon = (body: string, headers: Record<string, string> = {}) =>
+    request("/monitoring", {
+      method: "POST",
+      body,
+      headers: { "content-type": "application/json", ...headers },
+    });
+
+  it.each(["error", "warn"] as const)(
+    "logs a signed-out browser's %s during maintenance, and nothing about the person",
+    async (level) => {
+      const logs = captureLogs();
+      const handle = await fixture({
+        writesBlocked: true,
+        resolveSession: () => Promise.reject(new Error("A report needs no session.")),
+      });
+      const response = await handle(
+        beacon(
+          JSON.stringify({
+            ...report,
+            level,
+            route: "/users/private-handle?token=private-token",
+            errorClass: "TypeError",
+            message: "private-message",
+          }),
+          {
+            cookie: "session=private-cookie",
+            referer: "https://preview.example.test/private-referer",
+            "user-agent": "private-agent",
+          },
+        ),
+      );
+      expect(response.status).toBe(204);
+      expect(await response.text()).toBe("");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("strict-transport-security")).toContain("max-age=");
+      expect(logs[level].mock.calls).toEqual([
+        [
+          {
+            event: "client_error_reported",
+            service: "web",
+            level,
+            area: "react",
+            action: "render",
+            route: "/users/*",
+            errorClass: "TypeError",
+          },
+        ],
+      ]);
+      expect(logs[level === "error" ? "warn" : "error"]).not.toHaveBeenCalled();
+      expect(logs.log).not.toHaveBeenCalled();
+    },
+  );
+
+  it("accepts POST only", async () => {
+    const handle = await fixture();
+    for (const method of ["GET", "HEAD", "PUT", "OPTIONS"]) {
+      const response = await handle(request("/monitoring", { method }));
+      expect(response.status).toBe(405);
+      expect(response.headers.get("allow")).toBe("POST");
+    }
+  });
+
+  it.each([
+    ["another origin", { origin: "https://evil.example" }, 403],
+    ["a cross-site page that withholds its origin", { "sec-fetch-site": "cross-site" }, 403],
+    ["a sibling subdomain", { "sec-fetch-site": "same-site" }, 403],
+    ["a form-friendly content type", { "content-type": "text/plain" }, 415],
+    ["a content type that only starts like JSON", { "content-type": "application/jsonp" }, 415],
+    ["our own page", { origin, "sec-fetch-site": "same-origin" }, 204],
+    ["a JSON charset", { "content-type": "application/json; charset=utf-8" }, 204],
+  ])("answers a report from %s", async (_name, headers, status) => {
+    const logs = captureLogs();
+    const consume = vi.fn(() =>
+      Promise.resolve({ allowed: true, remaining: 1, retryAfterSeconds: 0 }),
+    );
+    const handle = await fixture({ rateLimiter: { consume } });
+    expect((await handle(beacon(JSON.stringify(report), headers))).status).toBe(status);
+    // A refused report costs its sender's address nothing: they did not choose to send it.
+    const accepted = status === 204 ? 1 : 0;
+    expect(consume).toHaveBeenCalledTimes(accepted);
+    expect(logs.error).toHaveBeenCalledTimes(accepted);
+  });
+
+  it("refuses oversized, malformed and free-text reports without logging them", async () => {
+    const logs = captureLogs();
+    const handle = await fixture();
+    const oversized = "x".repeat(CLIENT_ERROR_MAX_BYTES + 1);
+    expect((await handle(beacon(oversized))).status).toBe(413);
+    expect((await handle(beacon(oversized, { "content-length": "1" }))).status).toBe(413);
+    expect(
+      (await handle(beacon("{}", { "content-length": String(CLIENT_ERROR_MAX_BYTES + 1) }))).status,
+    ).toBe(413);
+    for (const body of [
+      "",
+      "not json",
+      "[]",
+      JSON.stringify({ ...report, action: "Could not load the post by bob" }),
+      JSON.stringify({ ...report, code: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln" }),
+    ])
+      expect((await handle(beacon(body))).status, body).toBe(400);
+    for (const spy of Object.values(logs)) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("limits each address, and still accepts reports when the counter is down", async () => {
+    const logs = captureLogs();
+    const seen: { key: string; policy: RateLimitPolicy }[] = [];
+    const limited = await fixture({
+      rateLimiter: {
+        consume(key, policy) {
+          seen.push({ key, policy });
+          return Promise.resolve({ allowed: false, remaining: 0, retryAfterSeconds: 17 });
+        },
+      },
+    });
+    const refused = await limited(beacon(JSON.stringify(report)));
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("17");
+    expect(logs.error).not.toHaveBeenCalled();
+    expect(seen).toEqual([
+      {
+        key: "clientError:ip:192.0.2.8",
+        policy: { name: "clientError", limit: 60, windowMs: 60_000 },
+      },
+    ]);
+
+    const down = await fixture({
+      rateLimiter: { consume: () => Promise.reject(new Error("counter down")) },
+    });
+    expect((await down(beacon(JSON.stringify(report)))).status).toBe(204);
+    expect(logs.error).toHaveBeenCalledTimes(1);
   });
 });

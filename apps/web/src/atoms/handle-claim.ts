@@ -6,6 +6,7 @@ import { waitForCompletion } from "@/lib/session-sync";
 import { dateOfBirthToIso, validateDateOfBirth, validateUsername } from "@/lib/auth-validation";
 import { needsDobAtom, needsHandleAtom } from "@/atoms/session";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -126,7 +127,7 @@ export const claimWelcomeFieldsAtom = atom(null, async (get, set): Promise<boole
     await waitForCompletion();
     return true;
   } catch (err) {
-    console.error("Welcome claim error:", err);
+    reportClientError({ area: "auth", action: "welcome_claim_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return false;
   } finally {

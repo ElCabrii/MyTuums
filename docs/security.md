@@ -50,6 +50,7 @@ URLs remain disabled.
 | The branding page                          | `about.mytuums.com` — a separate Worker with built SPA assets                                                                           |
 | Static assets                              | anything with a file extension — the SPA cannot boot otherwise                                                                          |
 | `POST /api/v1/native/sessions`             | a native app redeeming its one-time code; PKCE-bound, single-use, rate-limited by client address — see [native sign-in](native-auth.md) |
+| `POST /monitoring`                         | the browser's error beacon — see [below](#the-browser-error-beacon-post-monitoring)                                                     |
 | `POST /api/v1/appeals`                     | the appeal intake: capability-gated, not session-gated — see below                                                                      |
 | post thread, list (reply modes), link card | session-optional reads; the list admits an anonymous caller only on its `parentId`/`continuationRootId` modes — the permalink's halves  |
 
@@ -84,7 +85,8 @@ it reads no session, database or bucket, and the app Worker answers 404 for any
 host but its own (`apps/server/src/worker-request-handler.ts`), so branding opens
 no path on the app's hostnames. Its scripts are same-origin module scripts from its
 own build, already covered by the enforced CSP's `script-src 'self'` (which has
-no inline allowance), and HSTS `includeSubDomains` — sent by the apex all
+no inline allowance; the only other script host is Cloudflare's Web Analytics
+beacon), and HSTS `includeSubDomains` — sent by the apex all
 along — now does real work keeping the subdomain HTTPS-only, which is intended.
 
 ### The signed-out appeal mutation: `POST /api/v1/appeals`
@@ -121,6 +123,34 @@ never the post path for an anonymous caller), the budget each spends, the
 appealable/current/latest gates, the replay policy and the insert whose unique
 constraints settle a race the pre-read cannot. That ordering — verify, then
 charge, then read — is the module's invariant, not the procedure's.
+
+### The browser error beacon: `POST /monitoring`
+
+Signed-out pages fail too, so the beacon takes no session and works during
+maintenance. Everything in it is untrusted: anyone can forge a report, and a forged
+`error` can open a Workers Issue. It therefore changes nothing but the logs.
+
+- **Admission.** Any method but `POST` gets 405. Exact-origin, Access and client-address
+  admission run first, as for every route. One address may send 60 reports a minute,
+  then gets 429.
+- **Same origin, JSON only.** `isCrossSiteWrite` refuses a post from another site or a
+  sibling subdomain with 403, and any `Content-Type` but `application/json` gets 415.
+  Otherwise any page could make its visitors flood the logs, each from their own address
+  and budget. Both checks run before the budget is charged. A client that is not a browser can still
+  post, so keep `client_error_reported` out of alerts on a first occurrence
+  ([alerts](operations.md#queries-and-alerts)).
+- **It is the one budget that fails open.** If the counter cannot be read the report is
+  still taken: it protects nothing, and an outage is when reports matter.
+- **Size.** 4 KiB, counted while reading, so a false `Content-Length` does not help.
+- **Content.** `parseClientErrorPayload` rebuilds the report from an allowlist: unknown
+  fields are dropped, one invalid known field refuses the whole report, and the route
+  is reduced to a template. The check judges text by its form, so a short handle would
+  pass as an `action`: the browser code must send constants only.
+- **Privacy.** Cookies, the client address, `Referer`, `User-Agent`, the account and the
+  request ID of the report itself are never logged. The address is used only as the
+  counter's hashed key. A report may carry the request ID of the API call that failed.
+- **No new recipient.** Reports stay in Cloudflare, already the host; there is no
+  third-party SDK or subprocessor.
 
 ## Authentication and sessions
 
@@ -390,6 +420,7 @@ limits anonymous reads and appeal capabilities; Better Auth limits auth requests
 | `rateLimit(policy)` middleware              | `<policy>:user:<id>`                                       |
 | `rateLimitCapability(context, policy, key)` | `<policy>:appeal:<nonce>` or `<policy>:appeal:<actionId>`  |
 | `publicRateLimit(policy)`                   | `<policy>:user:<id>` or `<policy>:ip:<normalized address>` |
+| `POST /monitoring`                          | `clientError:ip:<normalized address>`, 60 a minute         |
 | better-auth's own limiter                   | per IP, stored in a dedicated Durable Object               |
 
 The native HTTP boundary overwrites `x-mytuums-client-ip` before auth, API or
@@ -427,7 +458,8 @@ cache-served cards included — and a feed asks for one card per post.
 
 The deployed API limiter is **fixed-window and durable**. A policy/caller pair
 maps to an opaque, hashed Durable Object name; an atomic SQLite counter keeps
-the window across isolate restarts, and counter failures fail closed. Preview
+the window across isolate restarts, and counter failures fail closed, except for
+`/monitoring`. Preview
 and production have separate namespaces. `createRateLimiter` (`packages/api/src/testing/rate-limiter.ts`) is the in-memory
 substitute used by isolated tests; its `maxKeys` warning does not cap admission.
 Better Auth uses a separate durable counter with inactivity-window semantics.
@@ -668,6 +700,14 @@ trigger: the app's consent controller is the only caller that emits its custom
 `MyTuumsPageview` event, and withdrawal disables that caller and clears existing
 analytics identifiers.
 
+Cloudflare Web Analytics (RUM) is separate from Zaraz and from that consent choice.
+The app and branding policies both list `https://static.cloudflareinsights.com` in
+`script-src`, for the beacon Cloudflare injects at the edge, and
+`https://cloudflareinsights.com` in `connect-src`. The injected beacon reports to the
+same-origin `/cdn-cgi/rum`, which `'self'` covers; the second host serves only a
+manually installed snippet. Its status is in
+[operations](operations.md#browser-errors).
+
 **Executable inline scripts use per-response nonces.** Cloudflare's Zaraz and
 JavaScript Detections features inject inline `<script>` elements after the
 Worker returns HTML. Every HTML response therefore receives a fresh random
@@ -817,6 +857,12 @@ view-history store to leak.
   would otherwise be untracked-but-committable files holding live credentials.
 - Worker observability redacts query strings (`redact_query_string`), because
   query strings are where tokens end up, and automatic invocation logs are off.
+- **Workers Traces stays off** (`traces.enabled: false` in every Wrangler config; pinned
+  for the hosted ones by `packages/db/src/deploy-configs.test.ts`). Its spans record what
+  redaction does not cover: `url.path`, which holds password-reset tokens, the outbound
+  URLs of push endpoints, R2 object keys, the `User-Agent` and the visitor's location.
+  Turning it on needs a privacy review first. Workers Logs, Workers Issues, Containers
+  Logs, the query events and `POST /monitoring` cover the same failures without them.
 - Native auth/provider diagnostics must not include credentials, recipients,
   SQL parameters, media keys or capability URLs. Better Auth receives a safe
   logger; its API-error hook converts unexpected failures to a generic 500
@@ -827,17 +873,33 @@ view-history store to leak.
   mail failures retain only the generated request identifier. Local workerd
   and API regressions enforce these properties; hosted log inspection remains
   a deployment gate.
-- An unexpected API failure logs exactly one content-free
-  `api_failed` event: the request ID, the matched route template (such as
+- An API failure answered with 500, 502, 503 or 504, thrown or refused on
+  purpose, logs exactly one content-free
+  `api_failed` event: the status, the request ID, the matched route template (such as
   `POST /api/v1/posts` —
   never the caller's URL), the error's class name when it is a
   plain identifier, and a database code only when it looks like one
   (`/^[A-Z0-9_]{1,40}$/`). Error messages, stacks, causes, SQL, parameters,
   input, URLs, queries, user and network identifiers, cookies and headers never
-  enter it. Expected refusals (an `AppError` or framework client error below 500) and a caller that
+  enter it. Client errors below 500, planned maintenance (`writes-blocked`), a 501 and a caller that
   disconnected are not logged, and a throwing logger cannot change the
   response.
-
+- `packages/observability` owns the events written through it. They carry fixed
+  names, numbers, an error's class, its SQLSTATE or application code, and a
+  route template built from a list of known words, so an unknown segment logs as
+  `*`. Any text that looks like an ID, token, email, URL, file name, SQL or
+  sentence is replaced by `[redacted]`. The observers `onRequestError`,
+  `onBackgroundError` and the API's `observe` receive the raw error: pass it
+  only to `safeErrorDetails` or `reportBackendFailure`, never to `console`.
+  A query event gets the statement's verb, never its SQL.
+- Some `packages/api` modules still write their own `{ event }` objects to `console`,
+  outside those rules. They hold no message, URL, token or content, but a few carry the
+  opaque ID needed to find the row, such as `videoId`, `intentId` or a `jobId` built
+  from one.
+- Browser error reports follow the same rules; see
+  [the error beacon](#the-browser-error-beacon-post-monitoring).
+- The link-fetcher Container's process logs nothing itself. If Node crashes, its own
+  crash output reaches Containers Logs unfiltered; the Worker logs only the exit code.
 - Every third-party GitHub Action is pinned to a full commit SHA; every
   checkout sets `persist-credentials: false` so the `GITHUB_TOKEN` cannot ride
   out in an uploaded artefact.

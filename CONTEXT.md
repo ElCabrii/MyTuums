@@ -13,17 +13,18 @@ Turborepo on Node 24, TypeScript strict everywhere. It runs on Cloudflare
 environments are `local`, `preview` and `production`; deploys and resource
 identities are in [docs/operations.md](docs/operations.md).
 
-| Workspace           | Package                  | Owns                                                              |
-| ------------------- | ------------------------ | ----------------------------------------------------------------- |
-| `apps/web`          | `@my-tuums/web`          | React 19 + Vite SPA, TanStack Router, Jotai                       |
-| `apps/branding`     | `@my-tuums/branding`     | the public landing site served at about.mytuums.com               |
-| `apps/server`       | `@my-tuums/server`       | Cloudflare application Worker and native maintenance CLIs         |
-| `apps/link-fetcher` | `@my-tuums/link-fetcher` | private Cloudflare Container for guarded rich-link HTTP           |
-| `apps/jobs`         | `@my-tuums/jobs`         | Cloudflare Workflows, video processing, Cron recovery and pruning |
-| `packages/api`      | `@my-tuums/api`          | REST API (`/api/v1`), business rules, media, moderation           |
-| `packages/auth`     | `@my-tuums/auth`         | the single better-auth instance                                   |
-| `packages/db`       | `@my-tuums/db`           | Drizzle schema, migrations, test-database guards                  |
-| `e2e`               | `@my-tuums/e2e`          | Playwright journeys over the real stack                           |
+| Workspace                | Package                   | Owns                                                              |
+| ------------------------ | ------------------------- | ----------------------------------------------------------------- |
+| `apps/web`               | `@my-tuums/web`           | React 19 + Vite SPA, TanStack Router, Jotai                       |
+| `apps/branding`          | `@my-tuums/branding`      | the public landing site served at about.mytuums.com               |
+| `apps/server`            | `@my-tuums/server`        | Cloudflare application Worker and native maintenance CLIs         |
+| `apps/link-fetcher`      | `@my-tuums/link-fetcher`  | private Cloudflare Container for guarded rich-link HTTP           |
+| `apps/jobs`              | `@my-tuums/jobs`          | Cloudflare Workflows, video processing, Cron recovery and pruning |
+| `packages/api`           | `@my-tuums/api`           | REST API (`/api/v1`), business rules, media, moderation           |
+| `packages/auth`          | `@my-tuums/auth`          | the single better-auth instance                                   |
+| `packages/db`            | `@my-tuums/db`            | Drizzle schema, migrations, test-database guards                  |
+| `packages/observability` | `@my-tuums/observability` | what may be logged: safe events, errors, routes, client beacon    |
+| `e2e`                    | `@my-tuums/e2e`           | Playwright journeys over the real stack                           |
 
 ## Context routing
 
@@ -40,6 +41,7 @@ identities are in [docs/operations.md](docs/operations.md).
 | Sign-in, OAuth providers, sessions, auth email             | [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                                                               |
 | Native app sign-in, bearer tokens                          | [docs/native-auth.md](docs/native-auth.md), [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                   |
 | Account deletion (request, cancel, purge, emails)          | [docs/product.md](docs/product.md#account-deletion), [packages/api/CONTEXT.md](packages/api/CONTEXT.md)            |
+| Logged events, error details, the client error beacon      | [packages/observability/CONTEXT.md](packages/observability/CONTEXT.md)                                             |
 | Schema, migrations, test databases                         | [packages/db/CONTEXT.md](packages/db/CONTEXT.md)                                                                   |
 | End-to-end journeys                                        | [e2e/CONTEXT.md](e2e/CONTEXT.md)                                                                                   |
 | Workflows, CI jobs                                         | [.github/CONTEXT.md](.github/CONTEXT.md)                                                                           |
@@ -81,7 +83,8 @@ to the owning context.
   of `packages/api/src/rest` is not web-importable: `rest/contract` alone would
   add every route's schemas and Drizzle to the first download.
   Those subpaths are the only imports `apps/web` may take from the API/auth
-  packages.
+  packages. `@my-tuums/observability` is browser-safe as a whole: it has no
+  runtime dependency and may import only its own files.
 - **Auth-owned user fields are written through the auth client only.**
   `packages/auth`'s database hooks enforce their user-field rules; an API
   route writing them bypasses validation. The duplicated handle columns

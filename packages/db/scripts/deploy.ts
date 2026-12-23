@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import pg from "pg";
@@ -569,7 +570,18 @@ function readAppConfig(target: PgDeployTarget) {
   return appSchema.parse(unstable_readConfig({ config: appConfigPath(target) }));
 }
 
-async function assertDeployment(target: PgDeployTarget) {
+/** What a browser error report names: "0.10.7+f273c208", or the version alone without a commit. */
+export function appRelease(version: string, commit?: string): string {
+  return commit ? `${version}+${commit.slice(0, 8)}` : version;
+}
+
+function packageVersion(): string {
+  const manifest = readFileSync(`${root}package.json`, "utf8");
+  return z.object({ version: z.string() }).parse(JSON.parse(manifest)).version;
+}
+
+/** Resolves to the commit it admitted. */
+async function assertDeployment(target: PgDeployTarget): Promise<string> {
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   const branch =
@@ -593,6 +605,7 @@ async function assertDeployment(target: PgDeployTarget) {
     await currentCheckSuite(headers),
     () => requireTestedTree(commit, branch, target, read),
   );
+  return commit;
 }
 
 export async function runPgDeploy(options: {
@@ -637,7 +650,7 @@ export async function runPgDeploy(options: {
     return;
   }
 
-  await assertDeployment(target);
+  const commit = await assertDeployment(target);
   if (
     !process.env.VITE_GOOGLE_CLIENT_ID ||
     process.env.VITE_SOCIAL_PROVIDERS !== "google,discord,twitch"
@@ -648,6 +661,7 @@ export async function runPgDeploy(options: {
   }
   process.env.VITE_WEB_ORIGIN = app.vars.WEB_ORIGIN;
   process.env.VITE_GOOGLE_ANALYTICS = app.vars.GOOGLE_ANALYTICS;
+  process.env.VITE_APP_RELEASE = appRelease(packageVersion(), commit);
   console.log(`Deploying verified ${target} commit to Postgres ${targetLabel(migrationTarget)}.`);
   for (const step of steps) {
     console.log(step.description);

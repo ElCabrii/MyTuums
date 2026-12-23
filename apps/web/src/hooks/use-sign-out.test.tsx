@@ -7,6 +7,7 @@ import { setTestSignedOut } from "@/test/auth-fixture";
 import { renderWithProviders } from "@/test/render";
 import { authErrorAtom } from "@/atoms/auth";
 import { authClient } from "@/lib/auth-client";
+import { resetMonitoringStateForTesting, setMonitoringAdapterForTesting } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -93,8 +94,9 @@ describe("useSignOut", () => {
   // (issue #282): the catch branch is the hook's single error path, shared
   // by every surface, so it is proven once against the hook rather than
   // per consumer.
-  it("stays on the page, logs, and surfaces the shared auth error when sign-out rejects", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("stays on the page, reports, and surfaces the shared auth error when sign-out rejects", async () => {
+    const report = vi.fn();
+    setMonitoringAdapterForTesting(report);
     vi.mocked(authClient.signOut).mockRejectedValueOnce(new Error("network down"));
 
     const store = createStore();
@@ -108,18 +110,19 @@ describe("useSignOut", () => {
     await user.click(screen.getByRole("button", { name: m.auth_sign_out() }));
 
     await waitFor(() =>
-      expect(consoleError).toHaveBeenCalledWith("Failed to sign out", expect.anything()),
+      expect(report).toHaveBeenCalledWith(
+        expect.objectContaining({ area: "auth", action: "sign_out_failed" }),
+      ),
     );
     expect(router.state.location.pathname).toBe("/settings/account");
     expect(store.get(authErrorAtom)).toBe(m.common_something_went_wrong());
-    consoleError.mockRestore();
+    setMonitoringAdapterForTesting(null);
   });
 
   // Better Auth's client resolves a refused request as `{ error }` instead of
   // rejecting, so without a check the person would be sent to /login (and the
   // caches wiped) while the server still holds their session.
   it("stays signed in, keeps the caches and surfaces the error when the server refuses the sign-out", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(authClient.signOut).mockResolvedValueOnce({
       data: null,
       error: { status: 500, statusText: "Internal Server Error", message: "boom" },
@@ -138,6 +141,32 @@ describe("useSignOut", () => {
     await waitFor(() => expect(store.get(authErrorAtom)).toBe(m.common_something_went_wrong()));
     expect(router.state.location.pathname).toBe("/settings/account");
     expect(queryClient.getQueryData(["viewer-owned"])).toBe("still here");
-    consoleError.mockRestore();
+  });
+
+  it("does not report a sign-out refused by planned maintenance, only an unplanned 503", async () => {
+    const report = vi.fn();
+    resetMonitoringStateForTesting();
+    setMonitoringAdapterForTesting(report);
+    const store = createStore();
+    await renderWithProviders(<SignOutButton />, {
+      store,
+      initialPath: "/settings/account",
+      signedInAs: true,
+    });
+    const refuse = async (body: { message: string; error?: string; reason?: string }) => {
+      vi.mocked(authClient.signOut).mockResolvedValueOnce({
+        data: null,
+        error: { ...body, status: 503, statusText: "Service Unavailable" },
+      });
+      store.set(authErrorAtom, null);
+      await userEvent.setup().click(screen.getByRole("button", { name: m.auth_sign_out() }));
+      await waitFor(() => expect(store.get(authErrorAtom)).toBe(m.common_something_went_wrong()));
+    };
+
+    await refuse({ error: "maintenance", reason: "writes-blocked", message: "Back soon." });
+    expect(report).not.toHaveBeenCalled();
+    await refuse({ message: "Service unavailable" });
+    expect(report).toHaveBeenCalledTimes(1);
+    setMonitoringAdapterForTesting(null);
   });
 });

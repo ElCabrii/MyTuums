@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { safeErrorDetails } from "@my-tuums/observability";
 import pg from "pg";
 import { corkClientSocket } from "./socket-cork.js";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -32,6 +33,22 @@ export interface RequestDatabaseOptions {
   queryTimeoutMillis?: number;
   /** Shows up in `pg_stat_activity`; useful for tests and diagnostics. */
   applicationName?: string;
+  /**
+   * Wraps each query, opening the connection included. `operation` is the
+   * statement's verb, such as "select", never its SQL. It must return what
+   * `run` returns and rethrow what it throws.
+   */
+  onQueryTrace?: <T>(operation: string, run: () => Promise<T>) => Promise<T>;
+}
+
+/** Only a scope runs background tasks: `withRequestDatabase` awaits all its work. */
+export interface RequestScopeOptions extends RequestDatabaseOptions {
+  /**
+   * Receives what a background task rejected with. It may hold personal data:
+   * log only its class and codes. Without it, exactly those are logged as
+   * `background_task_failed`.
+   */
+  onBackgroundError?: (cause: unknown) => void;
 }
 
 /** The app's limit; jobs pass a longer one. */
@@ -150,6 +167,29 @@ export interface RequestDatabase {
   close(): Promise<void>;
 }
 
+const SQL_VERB =
+  /^\s*(begin|commit|delete|insert|release|rollback|savepoint|select|set|update|with)\b/i;
+
+/** The statement's verb from a fixed list, so no other SQL text can reach a trace. */
+function queryOperation(query: string | { text: string }): string {
+  const text = query instanceof Object ? query.text : query;
+  return SQL_VERB.exec(text)?.[1].toLowerCase() ?? "query";
+}
+
+/** A task nobody awaits: its failure is reported here or never seen. */
+function reportBackgroundError(
+  cause: unknown,
+  report: RequestScopeOptions["onBackgroundError"],
+): void {
+  try {
+    if (report) return report(cause);
+    const { errorClass, dbCode } = safeErrorDetails(cause);
+    console.error({ event: "background_task_failed", errorClass, dbCode });
+  } catch {
+    // Reporting cannot keep the request's connection open.
+  }
+}
+
 /** One request's connection: opened by its first query, with at most one transaction at a time. */
 function createConnection(connectionString: string, options: RequestDatabaseOptions) {
   const queryTimeoutMillis = options.queryTimeoutMillis ?? DEFAULT_QUERY_TIMEOUT_MILLIS;
@@ -180,24 +220,28 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
       throw new DatabaseConnectionError(code);
     }
   };
+  const runQuery = async (...args: Parameters<pg.Client["query"]>) => {
+    if (closed) throw new Error("This request's database is already closed.");
+    await (opening ??= open());
+    try {
+      // The overload set types a spread call as the callback form; at
+      // runtime Drizzle always awaits the returned promise.
+      return await Promise.resolve(client.query(...args));
+    } catch (error) {
+      const code = error instanceof Error ? queryTimeoutCode(queryFailure(error)) : undefined;
+      if (code === undefined) throw error;
+      // The client stops waiting. The server query keeps running until it
+      // finishes or PgBouncer's 30 s `query_timeout` cancels it; destroying
+      // the socket leaves no reusable connection behind.
+      closed = true;
+      await client.end().catch(() => {});
+      throw new DatabaseConnectionError(code);
+    }
+  };
   return {
-    async query(...args: Parameters<pg.Client["query"]>) {
-      if (closed) throw new Error("This request's database is already closed.");
-      await (opening ??= open());
-      try {
-        // The overload set types a spread call as the callback form; at
-        // runtime Drizzle always awaits the returned promise.
-        return await Promise.resolve(client.query(...args));
-      } catch (error) {
-        const code = error instanceof Error ? queryTimeoutCode(queryFailure(error)) : undefined;
-        if (code === undefined) throw error;
-        // The client stops waiting. The server query keeps running until it
-        // finishes or PgBouncer's 30 s `query_timeout` cancels it; destroying
-        // the socket leaves no reusable connection behind.
-        closed = true;
-        await client.end().catch(() => {});
-        throw new DatabaseConnectionError(code);
-      }
+    query(...args: Parameters<pg.Client["query"]>) {
+      const trace = options.onQueryTrace;
+      return trace ? trace(queryOperation(args[0]), () => runQuery(...args)) : runQuery(...args);
     },
     /** One connection holds one transaction: a second BEGIN would join the first one's work. */
     async exclusive<T>(run: () => Promise<T>): Promise<T> {
@@ -253,7 +297,7 @@ export type WaitUntil = (promise: Promise<unknown>) => void;
  * once, yet two requests can never share a transaction. A query outside a
  * request is refused.
  */
-export function createRequestScope(connectionString: string, options: RequestDatabaseOptions = {}) {
+export function createRequestScope(connectionString: string, options: RequestScopeOptions = {}) {
   const storage = new AsyncLocalStorage<{ connection: Connection; track: WaitUntil }>();
   const running = () => {
     const request = storage.getStore();
@@ -275,7 +319,7 @@ export function createRequestScope(connectionString: string, options: RequestDat
         const task = promise
           .then(
             () => {},
-            () => {},
+            (cause: unknown) => reportBackgroundError(cause, options.onBackgroundError),
           )
           .finally(() => tasks.delete(task));
         tasks.add(task);

@@ -3,13 +3,14 @@ import { atomFamily } from "jotai-family";
 import { z } from "zod";
 import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES } from "@my-tuums/api/constants";
 import { cancelVideoUpload } from "@/api/generated/api";
+import { reportClientError } from "@/lib/monitoring";
 import { store } from "@/lib/store";
 import {
   preflightVideo,
   type VideoPreflightRejection,
   type VideoVerifier,
 } from "@/lib/video-preflight";
-import { uploadVideo } from "@/lib/video-upload";
+import { uploadVideo, VideoTransferError, type VideoUploadStage } from "@/lib/video-upload";
 
 export interface VideoAttachmentInput {
   videoId: string;
@@ -28,6 +29,8 @@ export const videoDraftAtomFamily = atomFamily<string, PrimitiveAtom<VideoDraft 
 
 export type VideoSelectionVerdict =
   { accepted: true } | { accepted: false; reason: VideoPreflightRejection };
+
+const MAX_ATTEMPTS = 3;
 
 function cancelSession(videoId: string): void {
   void cancelVideoUpload(videoId).catch(() => {
@@ -55,7 +58,8 @@ export const resumeVideoUploadAtomFamily = atomFamily((scope: string) =>
       if (latest && current()) set(draftAtom, { ...latest, ...patch });
     };
     update({ status: "uploading" });
-    for (let attempt = 0; attempt < 3; attempt++) {
+    let stage: VideoUploadStage = "begin";
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       try {
         await uploadVideo(draft.file, {
           videoId: get(draftAtom)?.videoId ?? null,
@@ -65,6 +69,9 @@ export const resumeVideoUploadAtomFamily = atomFamily((scope: string) =>
             else cancelSession(videoId);
           },
           onProgress: (bytes) => update({ bytes }),
+          onStage: (next) => {
+            stage = next;
+          },
         });
         update({ status: "uploaded", bytes: draft.file.size });
         return;
@@ -74,8 +81,21 @@ export const resumeVideoUploadAtomFamily = atomFamily((scope: string) =>
           update({ status: "limit" });
           return;
         }
-        if (attempt < 2)
+        if (attempt < MAX_ATTEMPTS - 1) {
           await new Promise<void>((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
+          continue;
+        }
+        const transfer = error instanceof VideoTransferError ? error : undefined;
+        reportClientError({
+          // A transfer without an answer is the person's connection dropping.
+          level: transfer && transfer.responseStatus === undefined ? "warn" : "error",
+          area: "video",
+          action: "upload_failed",
+          stage,
+          attempt: MAX_ATTEMPTS,
+          status: transfer?.responseStatus,
+          error,
+        });
       }
     }
     update({ status: "paused" });

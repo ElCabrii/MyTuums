@@ -3,6 +3,7 @@ import { atomWithReset, RESET } from "jotai/utils";
 import { authClient } from "@/lib/auth-client";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
 import { validateTwoFactorCode } from "@/lib/auth-validation";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -133,7 +134,7 @@ export const startTwoFactorSetupAtom = atom(null, async (get, set): Promise<bool
     set(twoFactorPasswordAtom, RESET);
     return true;
   } catch (err) {
-    console.error("Two-factor enable error:", err);
+    reportClientError({ area: "auth", action: "two_factor_enable_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return false;
   } finally {
@@ -155,7 +156,7 @@ export const disableTwoFactorAtom = atom(null, async (get, set): Promise<boolean
     set(twoFactorSetupAtom, null);
     return true;
   } catch (err) {
-    console.error("Two-factor disable error:", err);
+    reportClientError({ area: "auth", action: "two_factor_disable_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return false;
   } finally {
@@ -254,7 +255,7 @@ export const verifyTwoFactorAtom = atom(
       set(twoFactorCodeAtom, RESET);
       return true;
     } catch (err) {
-      console.error("Two-factor verification error:", err);
+      reportClientError({ area: "auth", action: "two_factor_verify_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return false;
     } finally {
@@ -275,7 +276,7 @@ export const sendTwoFactorOtpAtom = atom(null, async (_get, set): Promise<boolea
     }
     return true;
   } catch (err) {
-    console.error("Two-factor OTP send error:", err);
+    reportClientError({ area: "auth", action: "two_factor_otp_send_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return false;
   } finally {

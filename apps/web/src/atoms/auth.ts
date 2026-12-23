@@ -10,6 +10,7 @@ import { SESSION_NOT_FRESH } from "@/lib/auth-error-message";
 import { LEGAL_VERSION, normalizeUsername } from "@my-tuums/auth/rules";
 import { postSignInDestination, sanitizeDestination } from "@/lib/redirect";
 import { offerTwoFactorAtom } from "@/atoms/onboarding";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
 /** Set by `signInAtom`/`signUpAtom`/`signOutAtom`/`requestPasswordResetAtom`/`resetPasswordAtom`; the form's `role="alert"` reads this. */
@@ -101,7 +102,7 @@ export const resendVerificationEmailAtom = atom(
       set(verifyEmailSentAtom, true);
       return true;
     } catch (err) {
-      console.error("Verification email resend error:", err);
+      reportClientError({ area: "auth", action: "verification_email_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return false;
     } finally {
@@ -305,7 +306,7 @@ export const signInAtom = atom(
 
       return { status: "signed-in" };
     } catch (err) {
-      console.error("Login error:", err);
+      reportClientError({ area: "auth", action: "sign_in_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return { status: "failed" };
     } finally {
@@ -357,7 +358,7 @@ export const signInWithProviderAtom = atom(
         set(authErrorAtom, res.error.message || m.common_something_went_wrong());
       }
     } catch (err) {
-      console.error("Social sign-in error:", err);
+      reportClientError({ area: "auth", action: "social_sign_in_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
     } finally {
       set(authPendingAtom, false);
@@ -405,7 +406,7 @@ export const signInWithPasskeyAtom = atom(
       }
       return "signed-in";
     } catch (err) {
-      console.error("Passkey sign-in error:", err);
+      reportClientError({ area: "auth", action: "passkey_sign_in_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return "failed";
     } finally {
@@ -472,7 +473,7 @@ export const signUpAtom = atom(null, async (_get, set, fields: SignUpArgs): Prom
     set(verifyEmailAtom, body.email);
     return true;
   } catch (err) {
-    console.error("Registration error:", err);
+    reportClientError({ area: "auth", action: "sign_up_failed", error: err });
     set(authErrorAtom, m.common_something_went_wrong());
     return false;
   } finally {
@@ -497,7 +498,13 @@ export const signOutAtom = atom(null, async (get, set): Promise<void> => {
     // The client resolves a refused request as `{ error }` rather than throwing;
     // stop before any teardown, since the server session is still live.
     const res = await authClient.signOut();
-    if (res.error) throw new Error(res.error.message || "Sign-out failed");
+    // Status and details let `reportClientError` tell a refusal or maintenance from a failure.
+    if (res.error) {
+      throw Object.assign(new Error(res.error.message || "Sign-out failed"), {
+        status: res.error.status,
+        details: res.error,
+      });
+    }
     // Not redundant with the line above — see `lib/session-sync.ts`. Without
     // it the caller navigates while the session store still reports the old
     // user, and `useRedirectWhenSignedIn` bounces them back.
@@ -555,7 +562,7 @@ export const requestPasswordResetAtom = atom(
       set(forgotPasswordSentAtom, true);
       return true;
     } catch (err) {
-      console.error("Password reset request error:", err);
+      reportClientError({ area: "auth", action: "password_reset_request_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return false;
     } finally {
@@ -602,7 +609,7 @@ export const resetPasswordAtom = atom(
       set(resetPasswordDoneAtom, true);
       return { status: "success" };
     } catch (err) {
-      console.error("Password reset error:", err);
+      reportClientError({ area: "auth", action: "password_reset_failed", error: err });
       set(authErrorAtom, m.common_something_went_wrong());
       return { status: "failed" };
     } finally {

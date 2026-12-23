@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "jotai";
 import { installTestRestFetch, RestApiError } from "@/api/rest-client";
+import { setMonitoringAdapterForTesting } from "@/lib/monitoring";
 import type {
   VideoPreflightRejection,
   VideoPreflightVerdict,
@@ -162,4 +163,48 @@ describe("resumeVideoUploadAtomFamily", () => {
     );
     expect(begin).toHaveBeenCalledTimes(3);
   });
+
+  it.each([
+    ["a refusal as an error", () => Promise.resolve(new Response(null, { status: 410 })), 410],
+    [
+      "a dropped connection as a warning",
+      () => Promise.reject(new TypeError("offline")),
+      undefined,
+    ],
+  ])(
+    "reports the last failure only, %s, never by URL or file name",
+    async (_name, answer, code) => {
+      vi.useFakeTimers();
+      const report = vi.fn();
+      setMonitoringAdapterForTesting(report);
+      status.mockResolvedValue({
+        byteSize: FILE_BYTES,
+        state: "uploading",
+        uploadUrl: "https://upload.videodelivery.net/tus/secret",
+      });
+      vi.stubGlobal("fetch", answer);
+      const store = createStore();
+
+      await store.set(selectVideoAtomFamily("composer"), file, verifyingWith({ ok: true }));
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect(store.get(videoDraftAtomFamily("composer"))).toMatchObject({ status: "paused" });
+      expect(report.mock.calls).toEqual([
+        [
+          {
+            level: code === undefined ? "warn" : "error",
+            area: "video",
+            action: "upload_failed",
+            errorClass: "VideoTransferError",
+            stage: "offset",
+            status: code,
+            attempt: 3,
+          },
+        ],
+      ]);
+      setMonitoringAdapterForTesting(null);
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    },
+  );
 });

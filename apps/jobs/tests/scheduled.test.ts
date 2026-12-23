@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { Miniflare } from "miniflare";
+import { Miniflare, type WorkerdStructuredLog } from "miniflare";
 import { describe, expect, it } from "vitest";
 import { createPgTestDatabase } from "@my-tuums/db/testing";
 
@@ -14,6 +14,7 @@ import { createPgTestDatabase } from "@my-tuums/db/testing";
  * opening a connection or writing an intent, because the copy is reading the
  * same database. Workflows already running are not touched — the operator
  * waits for them, and the Workflow suite covers their execution.
+ * Each tick also leaves one heartbeat or one failure event for the alerts.
  */
 
 const appsJobs = fileURLToPath(new URL("..", import.meta.url));
@@ -39,51 +40,91 @@ function listening(): Promise<boolean> {
 
 const reachable = await listening();
 
-describe.skipIf(!reachable)("Postgres scheduled job in maintenance mode", () => {
-  it("does nothing when writes are blocked", async () => {
-    const outDir = join(tmpdir(), `mytuums-pg-jobs-${randomUUID()}`);
-    execFileSync(
-      "pnpm",
-      ["exec", "wrangler", "deploy", "--dry-run", "--outdir", outDir, "--config", "wrangler.jsonc"],
-      { cwd: appsJobs, stdio: "pipe" },
-    );
-    const bundle = await readFile(join(outDir, "index.js"), "utf8");
-
-    const database = await createPgTestDatabase();
-    const runtime = new Miniflare({
-      // The only way to trigger `scheduled()` in workerd locally.
-      unsafeTriggerHandlers: true,
-      workers: [
-        {
-          config: {
-            name: "pg-jobs",
-            compatibilityDate: "2026-12-08",
-            compatibilityFlags: ["nodejs_compat"],
-            manifest: {
-              mainModule: "index.js",
-              modules: { "index.js": { type: "esm", contents: bundle } },
-            },
-            env: {
-              DATABASE_URL: { type: "json", value: databaseUrl(database.name) },
-              MAINTENANCE_MODE: { type: "json", value: "writes-blocked" },
-            },
-            triggers: [{ type: "scheduled", schedule: "* * * * *" }],
-          },
-        },
-      ],
-    });
-    try {
-      const response = await runtime.dispatchFetch(
-        `http://localhost/cdn-cgi/local/scheduled?time=${Date.now()}&format=json`,
+const bundle = reachable
+  ? await (async () => {
+      const outDir = join(tmpdir(), `mytuums-pg-jobs-${randomUUID()}`);
+      execFileSync(
+        "pnpm",
+        [
+          "exec",
+          "wrangler",
+          "deploy",
+          "--dry-run",
+          "--outdir",
+          outDir,
+          "--config",
+          "wrangler.jsonc",
+        ],
+        { cwd: appsJobs, stdio: "pipe" },
       );
-      expect(response.status, await response.clone().text()).toBe(200);
+      return readFile(join(outDir, "index.js"), "utf8");
+    })()
+  : "";
+
+/** Fires one Cron tick and returns its status and everything it logged. */
+async function tick(database: string, maintenanceMode: string) {
+  const logs: WorkerdStructuredLog[] = [];
+  const runtime = new Miniflare({
+    // The only way to trigger `scheduled()` in workerd locally.
+    unsafeTriggerHandlers: true,
+    handleStructuredLogs: (log) => {
+      logs.push(log);
+    },
+    workers: [
+      {
+        config: {
+          name: "pg-jobs",
+          compatibilityDate: "2026-12-08",
+          compatibilityFlags: ["nodejs_compat"],
+          manifest: {
+            mainModule: "index.js",
+            modules: { "index.js": { type: "esm", contents: bundle } },
+          },
+          env: {
+            DATABASE_URL: { type: "json", value: databaseUrl(database) },
+            MAINTENANCE_MODE: { type: "json", value: maintenanceMode },
+            WEB_ORIGIN: { type: "json", value: "https://preview.mytuums.com" },
+          },
+          triggers: [{ type: "scheduled", schedule: "* * * * *" }],
+        },
+      },
+    ],
+  });
+  try {
+    const response = await runtime.dispatchFetch(
+      `http://localhost/cdn-cgi/local/scheduled?time=${Date.now()}&format=json`,
+    );
+    const text = await response.text();
+    await expect.poll(() => logs.length).toBeGreaterThan(0);
+    return { status: response.status, text, logs: JSON.stringify(logs) };
+  } finally {
+    await runtime.dispose();
+  }
+}
+
+describe.skipIf(!reachable)("Postgres scheduled job", () => {
+  it("does nothing but say so when writes are blocked", async () => {
+    const database = await createPgTestDatabase();
+    try {
+      const { status, text, logs } = await tick(database.name, "writes-blocked");
+      expect(status, text).toBe(200);
+      expect(logs).toContain("jobs_cron_heartbeat");
+      expect(logs).toContain("maintenance_skipped");
       const { rows } = await database.pool.query<{ n: number }>(
         "select count(*)::int as n from job_intent",
       );
       expect(rows[0]?.n).toBe(0);
     } finally {
-      await runtime.dispose();
       await database.drop();
     }
+  }, 120_000);
+
+  it("reports a tick that failed, without the reason's text", async () => {
+    const { logs } = await tick("mytuums_missing_test", "off");
+    expect(logs).toContain("jobs_cron_failed");
+    expect(logs).toContain("EnvironmentIdentityError");
+    expect(logs).not.toContain("jobs_cron_heartbeat");
+    expect(logs).not.toContain("mytuums_missing_test");
+    expect(logs).not.toContain(adminUrl.password);
   }, 120_000);
 });

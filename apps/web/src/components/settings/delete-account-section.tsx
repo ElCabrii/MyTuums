@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
@@ -71,7 +72,7 @@ function DeleteAccountDialog() {
       await signOut();
       void navigate({ to: "/login", search: { redirect: here } });
     } catch (error) {
-      console.error("Failed to sign out", error);
+      reportClientError({ area: "auth", action: "sign_out_failed", error });
     }
   };
 

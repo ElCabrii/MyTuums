@@ -6,8 +6,8 @@ and preview. The deployment entrypoint is `index.ts`; resource identities are in
 
 `../src/worker-request-handler.ts` owns the HTTP boundary as one Hono app, built by
 `createWorkerRequestHandler`: exact-origin and environment admission first, trusted
-edge identity, `/live` and `/health` probes, normalized admin endpoint denial, auth,
-REST, media, the message event stream and gated static assets, registered in that
+edge identity, `/live` and `/health` probes, normalized admin endpoint denial, the
+`/monitoring` error beacon, auth, REST, media, the message event stream and gated static assets, registered in that
 order. `/live` answers without the database; `/health` pings Postgres. Hono matches routes on the
 canonical path; the media key is read from the raw URL instead, so Hono never
 normalizes it.
@@ -67,7 +67,7 @@ account ID or appeal capability into the object name or logs.
 Counter admission is a synchronous SQL transaction with no external I/O.
 Windows survive eviction and runtime restarts. An alarm clears expired storage;
 a delayed alarm checks the stored deadline so it cannot erase a fresh window.
-No counter failure may grant admission. There is no public counter HTTP endpoint
+No counter failure may grant admission, except to the `/monitoring` error beacon. There is no public counter HTTP endpoint
 or reset API.
 
 `message-hub.ts` owns the SQLite-backed `MessageHub` Durable Object — one
@@ -209,7 +209,11 @@ a minute instead of caching "no card" for a week.
 ## Deployment entrypoint and artifact checks
 
 `index.ts` creates one application handler per isolate, inside the first request.
-Initialization errors are content-free and retryable. Its configuration accepts
+Initialization errors are content-free and retryable: `application_initialization_failed`
+carries the error's class and the answer's request ID. `application.ts` gives every other
+failure to `reportBackendFailure`, and leaves refused values and constraints (SQLSTATE 22
+and 23) out of `db_query_failed`, because Workers Issues groups each error log; a retried
+deadlock or serialization failure (`40P01`, `40001`) logs at `warn`. Its configuration accepts
 only the preview or production origin/account/Stream tuple and requires the auth
 and appeal secrets, the Stream token and all three OAuth credential pairs;
 `WEB_PUSH_PUBLIC_KEY` is optional (without it the UI reports push unavailable).
