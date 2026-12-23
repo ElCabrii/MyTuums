@@ -12,12 +12,42 @@ const providerVideos = z.object({
   result: z.array(z.object({ uid: streamId, creator: z.string() })).max(100),
 });
 
+/** Safe to log: a fixed operation name, an HTTP status and an error class, never provider text. */
+export type StreamFailure = { operation?: string; status?: number; errorClass?: string };
+
 /** Provider diagnostics, signed capabilities and credentials never enter public errors or logs. */
 export class StreamError extends Error {
-  constructor(readonly reason: "unavailable" | "invalid_response" | "ownership" | "not_private") {
+  constructor(
+    readonly reason: "unavailable" | "invalid_response" | "ownership" | "not_private",
+    readonly failure: StreamFailure = {},
+  ) {
     super("The video provider could not complete this operation.");
     this.name = "StreamError";
   }
+}
+
+/** The loggable part of a caught error; a name that is not a plain identifier becomes "Error". */
+export const caughtError = z
+  .object({
+    name: z
+      .string()
+      .regex(/^[A-Za-z0-9_.-]{1,64}$/)
+      .catch("Error"),
+    statusCode: z.number().optional().catch(undefined),
+    status: z.number().optional().catch(undefined),
+  })
+  .transform((error) => ({ errorClass: error.name, status: error.statusCode ?? error.status }))
+  .catch({ errorClass: "Error", status: undefined });
+
+/** The binding failure to throw, or null when the video is already gone. */
+function bindingFailure(
+  operation: "details" | "delete",
+  { errorClass, status }: z.infer<typeof caughtError>,
+): StreamError | null {
+  if (errorClass === "NotFoundError" || status === 404) return null;
+  const failure: StreamFailure = { operation, errorClass };
+  if (status !== undefined) failure.status = status;
+  return new StreamError("unavailable", failure);
 }
 
 /** Upload URLs are capabilities: validate their destination before returning one to a browser. */
@@ -101,24 +131,30 @@ export function createStreamService(config: {
   const send = config.fetch ?? fetch;
   const creator = (videoId: string) => `${namespace}:${videoIdSchema.parse(videoId)}`;
 
-  async function request(url: string, init: RequestInit) {
+  async function request(
+    operation: "create_upload" | "read_captions" | "find_uploads",
+    url: string,
+    init: RequestInit,
+  ) {
+    let response: Response;
     try {
       const headers = new Headers(init.headers);
       headers.set("Authorization", `Bearer ${config.apiToken}`);
-      const response = await send(url, {
+      response = await send(url, {
         ...init,
         redirect: "manual",
         signal: AbortSignal.timeout(20_000),
         headers,
       });
-      if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
-        throw new StreamError("unavailable");
-      }
-      return response;
-    } catch {
-      throw new StreamError("unavailable");
+    } catch (error) {
+      const { errorClass } = caughtError.parse(error);
+      throw new StreamError("unavailable", { operation, errorClass });
     }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new StreamError("unavailable", { operation, status: response.status });
+    }
+    return response;
   }
 
   async function details(videoId: string, uid: string) {
@@ -129,9 +165,10 @@ export function createStreamService(config: {
         throw new StreamError("ownership");
       return value;
     } catch (error) {
-      if (error instanceof Error && error.name === "NotFoundError") return null;
       if (error instanceof StreamError) throw error;
-      throw new StreamError("unavailable");
+      const failure = bindingFailure("details", caughtError.parse(error));
+      if (failure) throw failure;
+      return null;
     }
   }
 
@@ -144,7 +181,7 @@ export function createStreamService(config: {
         `maxDurationSeconds ${btoa(String(VIDEO_MAX_DURATION_SECONDS))}`,
         `expiry ${btoa(expiresAt.toISOString())}`,
       ].join(",");
-      const response = await request(`${endpoint}?direct_user=true`, {
+      const response = await request("create_upload", `${endpoint}?direct_user=true`, {
         method: "POST",
         headers: {
           "Tus-Resumable": "1.0.0",
@@ -231,6 +268,7 @@ export function createStreamService(config: {
       if (!/^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(language))
         throw new StreamError("invalid_response");
       const response = await request(
+        "read_captions",
         `${endpoint}/${streamId.parse(uid)}/captions/${language}/vtt`,
         { method: "GET" },
       );
@@ -243,8 +281,8 @@ export function createStreamService(config: {
       try {
         await config.binding.video(uid).delete();
       } catch (error) {
-        if (!(error instanceof Error && error.name === "NotFoundError"))
-          throw new StreamError("unavailable");
+        const failure = bindingFailure("delete", caughtError.parse(error));
+        if (failure) throw failure;
       }
     },
     /** Return one bounded recovery page; the cleanup caller repeats until empty. */
@@ -255,7 +293,9 @@ export function createStreamService(config: {
         limit: "100",
         include_counts: "false",
       });
-      const response = await request(`${endpoint}?${query.toString()}`, { method: "GET" });
+      const response = await request("find_uploads", `${endpoint}?${query.toString()}`, {
+        method: "GET",
+      });
       const parsed = await readProviderVideos(response);
       if (parsed.result.some((item) => item.creator !== expectedCreator))
         throw new StreamError("ownership");

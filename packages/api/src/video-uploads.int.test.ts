@@ -384,9 +384,26 @@ it("logs why a provider cleanup was deferred, without the video's private data",
       ...stream,
       remove: () => Promise.reject(new TypeError("fetch failed")),
     });
+    await db.update(videoCleanup).set({ nextAttemptAt: new Date(0) });
+    // A refused listing proves nothing was deleted, so the debt must survive it.
+    await cleanStreamUploads(db, {
+      ...stream,
+      findUploads: () =>
+        Promise.reject(new StreamError("unavailable", { operation: "find_uploads", status: 403 })),
+    });
+    const log = {
+      event: "stream_cleanup_deferred",
+      level: "error",
+      service: "jobs",
+      hasStreamUid: true,
+    };
     expect(spy.mock.calls).toEqual([
-      [{ event: "stream_cleanup_deferred", videoId: upload.id, reason: "ownership" }],
-      [{ event: "stream_cleanup_deferred", videoId: upload.id, reason: "TypeError" }],
+      [{ ...log, reason: "ownership", attempts: 1 }],
+      [{ ...log, reason: "TypeError", errorClass: "TypeError", attempts: 2 }],
+      [{ ...log, reason: "unavailable", operation: "find_uploads", status: 403, attempts: 3 }],
+    ]);
+    expect(await db.select().from(videoCleanup)).toMatchObject([
+      { videoId: upload.id, attempts: 3 },
     ]);
   } finally {
     spy.mockRestore();
