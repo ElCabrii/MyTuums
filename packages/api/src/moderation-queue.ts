@@ -468,21 +468,19 @@ export async function getModerationCase(
         .innerJoin(user, eq(user.id, message.senderId))
         .where(eq(message.id, args.targetId))
         .limit(1);
-      const evidence = (
-        await Promise.all(
-          reports.map(async (row) => {
-            const snapshot = parseStoredMessageReportSnapshot(row.snapshotJson);
-            return snapshot
-              ? [
-                  {
-                    reporterId: row.reporterId,
-                    snapshot: await refreshMessageReportVideos(db, snapshot),
-                  },
-                ]
-              : [];
-          }),
-        )
-      ).flat();
+      const evidence: {
+        reporterId: string;
+        snapshot: NonNullable<StoredMessageReportSnapshot>;
+      }[] = [];
+      for (const row of reports) {
+        const snapshot = parseStoredMessageReportSnapshot(row.snapshotJson);
+        if (snapshot) {
+          evidence.push({
+            reporterId: row.reporterId,
+            snapshot: await refreshMessageReportVideos(db, snapshot),
+          });
+        }
+      }
       return {
         kind: "message" as const,
         message: row ?? null,
