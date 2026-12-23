@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { video, videoCleanup, videoSubmission } from "@my-tuums/db/schema";
-import { StreamError, type StreamService } from "./stream.js";
+import { caughtError, StreamError, type StreamFailure, type StreamService } from "./stream.js";
 import { withTransactionRetry } from "./transactions.js";
 
 const timestamp = sql`date_trunc('milliseconds', clock_timestamp())`;
@@ -109,16 +109,24 @@ export async function cleanStreamUploads(
             * interval '1 millisecond'`,
         })
         .where(unchanged);
+      // The kind of failure only: provider messages may carry URLs or tokens.
+      const { errorClass } = caughtError.parse(error);
+      const failure: StreamFailure = error instanceof StreamError ? error.failure : { errorClass };
+      const reason =
+        error instanceof StreamError
+          ? error.reason
+          : error instanceof Error
+            ? errorClass
+            : "unknown";
       console.error({
         event: "stream_cleanup_deferred",
-        videoId: debt.videoId,
-        // The kind of failure only: provider messages may carry URLs or tokens.
-        reason:
-          error instanceof StreamError
-            ? error.reason
-            : error instanceof Error
-              ? error.name
-              : "unknown",
+        level: "error",
+        service: "jobs",
+        reason,
+        // Only the keys that are known: operation, status, errorClass.
+        ...failure,
+        attempts: debt.attempts + 1,
+        hasStreamUid: debt.streamUid !== null,
       });
     }
   }

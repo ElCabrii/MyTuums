@@ -35,4 +35,19 @@ const server = createServer((request, response) => {
 });
 server.requestTimeout = 10000;
 server.headersTimeout = 10000;
-server.listen(8080, "0.0.0.0");
+server.listen(Number(process.env.PORT ?? 8080), "0.0.0.0");
+
+let stopping = false;
+/** As PID 1, Node ignores a signal without a handler, so the idle Container would never sleep. */
+function stop(): void {
+  if (stopping) return;
+  stopping = true;
+  server.close(() => process.exit(0));
+  server.closeIdleConnections();
+  setTimeout(() => {
+    server.closeAllConnections();
+    process.exit(0);
+  }, 3000).unref();
+}
+process.on("SIGTERM", stop);
+process.on("SIGINT", stop);

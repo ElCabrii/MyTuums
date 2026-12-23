@@ -49,7 +49,8 @@ export class ContainerLog {
   }
 
   /**
-   * The idle stop ends in SIGTERM or, when Node ignores that, SIGKILL: both exit non-zero.
+   * The server exits 0 on the idle SIGTERM. 143 (ended by SIGTERM itself) and 137 (a forced
+   * SIGKILL) after idle time are still ordinary stops, not crashes.
    * shortcut: `#idle` is in memory, so an idle SIGKILL after an eviction logs as
    * an error; store it if that shows up in Issues.
    */

@@ -192,6 +192,75 @@ it("bounds provider responses and keeps provider diagnostics out of application 
   await expect(service.findUploads(id)).rejects.toMatchObject({ reason: "invalid_response" });
 });
 
+it.each([401, 403, 404, 500])(
+  "reports a refused provider request with its operation and status: %i",
+  async (status) => {
+    const service = createStreamService({
+      binding: provider().binding,
+      accountId: "b".repeat(32),
+      apiToken: "synthetic-token",
+      namespace: "mytuums-test",
+      fetch: () => Promise.resolve(new Response("private diagnostics", { status })),
+    });
+    await expect(service.findUploads(id)).rejects.toMatchObject({
+      reason: "unavailable",
+      failure: { operation: "find_uploads", status },
+    });
+  },
+);
+
+it("reports a failed provider connection by error class only", async () => {
+  let error = new Error("private https://api.example/capability");
+  const service = createStreamService({
+    binding: provider().binding,
+    accountId: "b".repeat(32),
+    apiToken: "synthetic-token",
+    namespace: "mytuums-test",
+    fetch: () => Promise.reject(error),
+  });
+  error.name = "TimeoutError";
+  await expect(service.findUploads(id)).rejects.toMatchObject({
+    reason: "unavailable",
+    failure: { operation: "find_uploads", errorClass: "TimeoutError" },
+  });
+  error = new Error("private");
+  error.name = "https://api.example/capability";
+  await expect(service.findUploads(id)).rejects.toMatchObject({
+    failure: { operation: "find_uploads", errorClass: "Error" },
+  });
+});
+
+it.each(["details", "delete"] as const)(
+  "treats a binding 404 from %s as already deleted and reports any other failure safely",
+  async (operation) => {
+    const fake = provider();
+    let error: Error = Object.assign(new Error("private diagnostics"), { statusCode: 404 });
+    const service = createStreamService({
+      binding: {
+        video: (requested) => ({
+          ...fake.binding.video(requested),
+          [operation]: () => Promise.reject(error),
+        }),
+      },
+      accountId: "b".repeat(32),
+      apiToken: "synthetic-token",
+      namespace: "mytuums-test",
+    });
+    await expect(service.remove(id, uid)).resolves.toBeUndefined();
+    error = Object.assign(new Error("private diagnostics"), { status: 404 });
+    await expect(service.remove(id, uid)).resolves.toBeUndefined();
+    error = Object.assign(new Error("private diagnostics"), {
+      name: "InternalError",
+      statusCode: 500,
+    });
+    await expect(service.remove(id, uid)).rejects.toMatchObject({
+      reason: "unavailable",
+      message: "The video provider could not complete this operation.",
+      failure: { operation, errorClass: "InternalError", status: 500 },
+    });
+  },
+);
+
 it.each([
   "http://upload.videodelivery.net/tus/id",
   "https://127.0.0.1/upload",
