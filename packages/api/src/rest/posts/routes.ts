@@ -178,7 +178,15 @@ export function registerPostRoutes(app: OpenAPIHono<RestEnv>) {
     },
     async (c) => {
       const { url } = c.req.valid("json");
-      return c.json(wireLinkCard(await resolveLinkCard(c.get("services"), url)), 200);
+      const services = c.get("services");
+      const policy = RATE_LIMITS.linkCardFetch;
+      const card = await resolveLinkCard(services, url, {
+        chargeFetch: async () => {
+          const key = `${policy.name}:user:${member(c).id}`;
+          return (await services.rateLimiter.consume(key, policy)).allowed;
+        },
+      });
+      return c.json(wireLinkCard(card), 200);
     },
   );
 

@@ -126,20 +126,26 @@ export const RATE_LIMITS = {
    */
   markRead: { name: "notification", limit: 60, windowMs: MINUTE },
   /**
-   * Link preview unfurls (issue #260). The one policy that can spend an
-   * *outbound* request per call — a fetch of an author-chosen URL, bounded in
-   * size and time (see LINK_CARD_* in constants). Its own namespace so burning
-   * it cannot lock a caller out of reading feeds.
+   * Link preview views (issue #260). Its own namespace so burning it cannot
+   * lock a caller out of reading feeds.
    *
    * 300, the same budget as `read`, because this middleware charges a unit on
    * EVERY call — a cache hit consumes the budget exactly like a first fetch,
    * and the feed asks for a card per post: at 20 posts a page, a tier of 60
    * was three pages of card-bearing posts inside one window, silently
-   * dropping every card after them. Only the rare first view of a URL costs
-   * an outbound request; the tier is sized for the views, not the fetches,
-   * which the per-URL revalidation window already bounds.
+   * dropping every card after them. The tier is sized for the views; the
+   * outbound fetches behind a few of them are `linkCardFetch`'s.
    */
   linkCard: { name: "linkCard", limit: 300, windowMs: MINUTE },
+  /**
+   * Fetching the page behind a link preview: an *outbound* request to an
+   * author-chosen URL, bounded in size and time (see LINK_CARD_* in constants).
+   * Charged inside `resolveLinkCard`, only when no fresh card is stored, so a
+   * stored card is free. Past it the link shows without a preview instead of
+   * failing. 30 covers a whole page of 20 posts whose links nobody has opened
+   * yet, and stops one account from keeping the fetcher busy with made-up URLs.
+   */
+  linkCardFetch: { name: "linkCardFetch", limit: 30, windowMs: MINUTE },
   /**
    * Sending private messages (issue #408). A conversation is a burst-y,
    * chat-shaped habit — a live exchange legitimately sends far more per minute
