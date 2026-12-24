@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { post, user } from "@my-tuums/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SEARCH_PAGE_SIZE, SEARCH_QUERY_MAX_LENGTH } from "./constants.js";
-import { upsertGames } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import { restRequest } from "./testing/rest.js";
 import {
@@ -631,7 +631,6 @@ describe("search.games", () => {
         platforms: [],
         popularityRank,
       })),
-      new Date(),
     );
   });
 

@@ -7,7 +7,6 @@
  * Network work (IGDB, covers, storage) happens before the transaction; a failed
  * run leaves the previous catalog untouched.
  */
-import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { PgDatabase } from "@my-tuums/db";
 import { game } from "@my-tuums/db/schema";
@@ -134,9 +133,6 @@ function parsePage<Row>(schema: z.ZodType<Row>, endpoint: string, rows: readonly
   return parsed.data;
 }
 
-/** Direct row insertion is reserved for integration fixtures. */
-type GameWriter = Pick<PgDatabase, "insert">;
-
 function chunk<T>(items: readonly T[], size: number): T[][] {
   const batches: T[][] = [];
   for (let index = 0; index < items.length; index += size) {
@@ -168,52 +164,6 @@ function releaseYear(firstReleaseDate: number | null | undefined): number | null
   if (firstReleaseDate == null) return null;
   const year = new Date(firstReleaseDate * 1000).getUTCFullYear();
   return Number.isFinite(year) ? year : null;
-}
-
-/**
- * Integration fixture helper. Production sync and seeding use game-catalog.ts.
- * `hashtagKey` and `createdAt`
- * are deliberately ABSENT from the `set` clause: an existing key is sticky
- * (Q29) and a creation timestamp is a creation timestamp — the omission is
- * the rule, not an oversight.
- */
-export async function upsertGames(
-  writer: GameWriter,
-  rows: readonly StagedGameRow[],
-  _now: Date,
-): Promise<void> {
-  void _now;
-  // 100 rows keeps each statement
-  // comfortably below Postgres's 65,535 parameter limit without a round trip per row.
-  for (const batch of chunk(rows, 100)) {
-    await writer
-      .insert(game)
-      .values(
-        batch.map((row) => ({
-          ...row,
-          name: stripNul(row.name),
-          summary: stripNul(row.summary),
-          genres: [...row.genres],
-          platforms: [...row.platforms],
-        })),
-      )
-      .onConflictDoUpdate({
-        target: game.igdbId,
-        set: {
-          slug: sql`excluded.slug`,
-          name: sql`excluded.name`,
-          summary: sql`excluded.summary`,
-          coverMediaPath: sql`excluded.cover_media_path`,
-          coverImageId: sql`excluded.cover_image_id`,
-          firstReleaseYear: sql`excluded.first_release_year`,
-          firstReleaseDate: sql`excluded.first_release_date`,
-          hypeCount: sql`excluded.hype_count`,
-          genres: sql`excluded.genres`,
-          platforms: sql`excluded.platforms`,
-          popularityRank: sql`excluded.popularity_rank`,
-        },
-      });
-  }
 }
 
 export function validateStaged(rows: readonly StagedGameRow[], maxYear: number): void {

@@ -12,7 +12,8 @@ import {
   releaseGameCatalog,
 } from "./game-catalog.js";
 import { setGameFavorite } from "./games.js";
-import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import type { StagedGameRow } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 
 /**
  * Two connections at once: the lease lets one sync start, a takeover fences
@@ -53,7 +54,7 @@ async function secondConnection(): Promise<{ db: PgDatabase; close: () => void }
 beforeAll(async () => {
   pg = await createPgTestDatabase();
   db = createPgDatabase(pg.pool);
-  await upsertGames(db, [row({ igdbId: 1, name: "Original" })], now);
+  await upsertGames(db, [row({ igdbId: 1, name: "Original" })]);
 });
 afterAll(async () => {
   await pg.drop();

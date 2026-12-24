@@ -8,10 +8,10 @@ import {
   addGameToCatalog,
   syncGamesCatalog,
   UnknownIgdbGameError,
-  upsertGames,
   type AddGameResult,
   type StagedGameRow,
 } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import type { IgdbGameRow, IgdbTransport, TwitchTopGame } from "./igdb.js";
 import { testStorage, testStorageObjects, truncateAll } from "./testing/harness.js";
 
@@ -160,9 +160,10 @@ function doomGames(): Map<number, IgdbGameRow> {
       10,
       {
         id: 10,
-        name: "DOOM",
+        // Postgres refuses a NUL, so one left in would fail the whole catalog.
+        name: "DO\u0000OM",
         slug: "doom",
-        summary: "  The 1993 classic.  ",
+        summary: "  The 1993\u0000 classic.  ",
         first_release_date: Date.UTC(1993, 11, 10) / 1000,
         cover: { image_id: "co1993" },
         genres: [{ name: " Shooter " }, { name: "" }, { name: "Shooter" }],
@@ -311,7 +312,7 @@ describe("syncGamesCatalog", () => {
   it("preserves existing rows when unavailable popularity records leave too few valid games", async () => {
     const catalog = doomCatalog();
     catalog.games.delete(FILLER_BASE + GAMES_CATALOG_SIZE - 3);
-    await upsertGames(db, [stagedRow({ igdbId: 10 })], new Date());
+    await upsertGames(db, [stagedRow({ igdbId: 10 })]);
     const before = await db.select().from(game);
     testStorageObjects.clear();
     await expect(runSync(catalog)).rejects.toThrow(
@@ -322,7 +323,7 @@ describe("syncGamesCatalog", () => {
   });
 
   it("preserves the catalog and covers when IGDB cannot fill the target", async () => {
-    await upsertGames(db, [stagedRow({ igdbId: 10 })], new Date());
+    await upsertGames(db, [stagedRow({ igdbId: 10 })]);
     const before = await db.select().from(game);
     testStorageObjects.clear();
     await expect(runSync({ ...doomCatalog(), popularIds: [10, 20, 10] })).rejects.toThrow(
@@ -347,6 +348,7 @@ describe("syncGamesCatalog", () => {
     expect(rows).toHaveLength(GAMES_CATALOG_SIZE);
     const byId = new Map(rows.map((row) => [row.igdbId, row]));
     expect(byId.get(10)).toMatchObject({
+      name: "DOOM",
       slug: "doom",
       // The lower IGDB id keeps the bare key; the 2016 collider takes the
       // year suffix.
@@ -470,11 +472,9 @@ describe("syncGamesCatalog", () => {
   });
 
   it("is fail-closed: a run whose API fails leaves the previous catalog byte-identical", async () => {
-    await upsertGames(
-      db,
-      [stagedRow({ igdbId: 10, name: "DOOM", hashtagKey: "doom", slug: "doom" })],
-      new Date(),
-    );
+    await upsertGames(db, [
+      stagedRow({ igdbId: 10, name: "DOOM", hashtagKey: "doom", slug: "doom" }),
+    ]);
     const before = await db.select().from(game);
     testStorageObjects.clear();
 
@@ -645,15 +645,14 @@ describe("syncGamesCatalog", () => {
 
 describe("addGameToCatalog", () => {
   const NOSTALE = 55220;
-  const SEEDED_AT = new Date("2026-01-01T00:00:00Z");
 
   /** The game the issue names, hydrated the way IGDB answers it. */
   function nostaleRow(): IgdbGameRow {
     return {
       id: NOSTALE,
-      name: "NosTale",
+      name: "Nos\u0000Tale",
       slug: "nostale",
-      summary: " An anime-style MMORPG. ",
+      summary: " An anime\u0000-style MMORPG. ",
       first_release_date: Date.UTC(2007, 5, 29) / 1000,
       cover: { image_id: "co55220" },
       genres: [{ name: " RPG " }, { name: "" }, { name: "RPG" }],
@@ -679,11 +678,9 @@ describe("addGameToCatalog", () => {
   }
 
   it("publishes the requested game beside verbatim incumbents, cover uploaded and intent consumed", async () => {
-    await upsertGames(
-      db,
-      [stagedRow({ igdbId: 10, name: "DOOM", hashtagKey: "doom", popularityRank: 2 })],
-      SEEDED_AT,
-    );
+    await upsertGames(db, [
+      stagedRow({ igdbId: 10, name: "DOOM", hashtagKey: "doom", popularityRank: 2 }),
+    ]);
     testStorageObjects.clear();
 
     const result = await runAdd({
@@ -731,7 +728,7 @@ describe("addGameToCatalog", () => {
   });
 
   it("refuses an unknown igdb id and leaves the published catalog untouched", async () => {
-    await upsertGames(db, [stagedRow({ igdbId: 10 })], SEEDED_AT);
+    await upsertGames(db, [stagedRow({ igdbId: 10 })]);
     const before = await db.select().from(game);
 
     await expect(runAdd({ top: [], games: new Map(), covers: new Map() })).rejects.toBeInstanceOf(
@@ -742,7 +739,7 @@ describe("addGameToCatalog", () => {
   });
 
   it("fails the run when the cover download fails, publishing nothing", async () => {
-    await upsertGames(db, [stagedRow({ igdbId: 10 })], SEEDED_AT);
+    await upsertGames(db, [stagedRow({ igdbId: 10 })]);
     const before = await db.select().from(game);
     testStorageObjects.clear();
 
@@ -757,7 +754,7 @@ describe("addGameToCatalog", () => {
   });
 
   it("is a no-op for a game the catalog already holds", async () => {
-    await upsertGames(db, [stagedRow({ igdbId: NOSTALE, name: "NosTale" })], SEEDED_AT);
+    await upsertGames(db, [stagedRow({ igdbId: NOSTALE, name: "NosTale" })]);
     const before = await db.select().from(game);
 
     const result = await runAdd({

@@ -17,7 +17,8 @@ import {
   type TestUser,
 } from "../testing/harness.js";
 import { createLinkFetchTransport } from "../link-card-node.js";
-import { upsertGames, type StagedGameRow } from "../games-sync.js";
+import type { StagedGameRow } from "../games-sync.js";
+import { upsertGames } from "../testing/games.js";
 import { RATE_LIMITS, type RateLimiter } from "../rate-limit.js";
 import { createRateLimiter } from "../testing/rate-limiter.js";
 import type { ApiServices, Context } from "../context.js";
@@ -41,8 +42,6 @@ import {
  * against its route schema, signed in and signed out, and every gate is
  * driven to its refusal.
  */
-
-const now = new Date("2026-09-04T00:00:00.000Z");
 
 function seedRow(overrides: Partial<StagedGameRow> & { igdbId: number }): StagedGameRow {
   return {
@@ -123,7 +122,7 @@ async function restJson(path: string, init: RequestInit = {}, testUser?: TestUse
 
 beforeAll(async () => {
   await truncateAll();
-  await upsertGames(db, SEED, now);
+  await upsertGames(db, SEED);
 });
 
 afterAll(async () => {

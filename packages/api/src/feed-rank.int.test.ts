@@ -16,7 +16,8 @@ import {
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FEED_RANK_POOL_LIMIT, RANK_SNAPSHOT_INVALID_MESSAGE } from "./constants.js";
-import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import type { StagedGameRow } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import {
   anonContext,
   contextFor,
@@ -116,15 +117,11 @@ let pLikeSeedPost = "";
 
 beforeAll(async () => {
   await truncateAll();
-  await upsertGames(
-    db,
-    [
-      seedGame({ igdbId: 51, slug: "doom", hashtagKey: "doom", name: "DOOM" }),
-      seedGame({ igdbId: 52, slug: "hades", hashtagKey: "hades", name: "Hades" }),
-      seedGame({ igdbId: 53, slug: "celeste", hashtagKey: "celeste", name: "Celeste" }),
-    ],
-    new Date(),
-  );
+  await upsertGames(db, [
+    seedGame({ igdbId: 51, slug: "doom", hashtagKey: "doom", name: "DOOM" }),
+    seedGame({ igdbId: 52, slug: "hades", hashtagKey: "hades", name: "Hades" }),
+    seedGame({ igdbId: 53, slug: "celeste", hashtagKey: "celeste", name: "Celeste" }),
+  ]);
 
   viewer = await createTestUser();
   cold = await createTestUser();

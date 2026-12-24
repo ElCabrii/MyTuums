@@ -5,7 +5,8 @@ import { post } from "@my-tuums/db/schema";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { extractHashtagKeys, gameMentionsFor } from "./games.js";
-import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import type { StagedGameRow } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import { searchPosts } from "./search.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
 
@@ -17,8 +18,6 @@ import { contextFor, createTestUser, truncateAll, type TestUser } from "./testin
  * contract is pinned here too; the module it lives in is integration-scoped
  * by its imports, and these tests need the database either way.
  */
-
-const now = new Date("2026-09-04T00:00:00.000Z");
 
 function seedRow(overrides: Partial<StagedGameRow> & { igdbId: number }): StagedGameRow {
   return {
@@ -44,14 +43,10 @@ let hadesPostId: string;
 
 beforeAll(async () => {
   await truncateAll();
-  await upsertGames(
-    db,
-    [
-      seedRow({ igdbId: 41, slug: "game-doom", hashtagKey: "doom", name: "Doom" }),
-      seedRow({ igdbId: 42, slug: "game-hades", hashtagKey: "hades", name: "Hades" }),
-    ],
-    now,
-  );
+  await upsertGames(db, [
+    seedRow({ igdbId: 41, slug: "game-doom", hashtagKey: "doom", name: "Doom" }),
+    seedRow({ igdbId: 42, slug: "game-hades", hashtagKey: "hades", name: "Hades" }),
+  ]);
 
   author = await createTestUser();
   const inserted = await db

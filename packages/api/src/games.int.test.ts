@@ -7,7 +7,8 @@ import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing"
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { countingPg } from "./testing/counting.js";
 import { translateGameSummaries } from "./game-translations.js";
-import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import type { StagedGameRow } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import { getGameBySlug, listGames, setGameFavorite } from "./games.js";
 import { createTestUser, truncateAll } from "./testing/harness.js";
 
@@ -20,8 +21,6 @@ import { createTestUser, truncateAll } from "./testing/harness.js";
  * the shared skeleton's enforcement), and the favorite read model answers
  * per viewer while its count stays public.
  */
-
-const now = new Date("2026-09-04T00:00:00.000Z");
 
 /**
  * Seven games whose rank, name and year orders all differ, with one null
@@ -58,7 +57,7 @@ const SEED: StagedGameRow[] = [
 
 beforeAll(async () => {
   await truncateAll();
-  await upsertGames(db, SEED, now);
+  await upsertGames(db, SEED);
 });
 
 afterAll(async () => {
@@ -159,57 +158,53 @@ describe("the game list", () => {
   it("lists unreleased games only, most-wanted first — released games never surface no matter their hypes", async () => {
     const future = Math.floor(new Date("2028-01-01T00:00:00Z").getTime() / 1000);
     const past = Math.floor(new Date("2020-01-01T00:00:00Z").getTime() / 1000);
-    await upsertGames(
-      db,
-      [
-        {
-          igdbId: 11,
-          slug: "upcoming-high",
-          hashtagKey: "upcominghigh",
-          name: "Upcoming High",
-          summary: null,
-          coverMediaPath: null,
-          coverImageId: null,
-          firstReleaseYear: 2028,
-          firstReleaseDate: future,
-          hypeCount: 500,
-          genres: [],
-          platforms: [],
-          popularityRank: null,
-        },
-        {
-          igdbId: 12,
-          slug: "upcoming-tba",
-          hashtagKey: "upcomingtba",
-          name: "Upcoming TBA",
-          summary: null,
-          coverMediaPath: null,
-          coverImageId: null,
-          firstReleaseYear: null,
-          firstReleaseDate: null,
-          hypeCount: 900,
-          genres: [],
-          platforms: [],
-          popularityRank: null,
-        },
-        {
-          igdbId: 13,
-          slug: "released-hot",
-          hashtagKey: "releasedhot",
-          name: "Released Hot",
-          summary: null,
-          coverMediaPath: null,
-          coverImageId: null,
-          firstReleaseYear: 2020,
-          firstReleaseDate: past,
-          hypeCount: 9999,
-          genres: [],
-          platforms: [],
-          popularityRank: null,
-        },
-      ],
-      now,
-    );
+    await upsertGames(db, [
+      {
+        igdbId: 11,
+        slug: "upcoming-high",
+        hashtagKey: "upcominghigh",
+        name: "Upcoming High",
+        summary: null,
+        coverMediaPath: null,
+        coverImageId: null,
+        firstReleaseYear: 2028,
+        firstReleaseDate: future,
+        hypeCount: 500,
+        genres: [],
+        platforms: [],
+        popularityRank: null,
+      },
+      {
+        igdbId: 12,
+        slug: "upcoming-tba",
+        hashtagKey: "upcomingtba",
+        name: "Upcoming TBA",
+        summary: null,
+        coverMediaPath: null,
+        coverImageId: null,
+        firstReleaseYear: null,
+        firstReleaseDate: null,
+        hypeCount: 900,
+        genres: [],
+        platforms: [],
+        popularityRank: null,
+      },
+      {
+        igdbId: 13,
+        slug: "released-hot",
+        hashtagKey: "releasedhot",
+        name: "Released Hot",
+        summary: null,
+        coverMediaPath: null,
+        coverImageId: null,
+        firstReleaseYear: 2020,
+        firstReleaseDate: past,
+        hypeCount: 9999,
+        genres: [],
+        platforms: [],
+        popularityRank: null,
+      },
+    ]);
 
     const page = await listGames(db, { sort: "upcoming", limit: 50 });
     const slugs = page.items.map((item) => item.slug);
@@ -275,7 +270,6 @@ describe("the game list", () => {
         platforms: [],
         popularityRank: rank,
       })),
-      now,
     );
 
     const byName = await listGames(db, { sort: "popularity", q: "world", limit: 20 });
@@ -301,25 +295,6 @@ describe("the game list", () => {
 });
 
 describe("text hygiene on the way in and out", () => {
-  it("cleans NUL from names and summaries on the way in", async () => {
-    await upsertGames(
-      db,
-      [
-        seedRow({
-          igdbId: 61,
-          slug: "clean-me",
-          name: "Clean\u0000Name",
-          summary: "Sum\u0000mary",
-        }),
-      ],
-      now,
-    );
-
-    const cleaned = await getGameBySlug(db, { slug: "clean-me", locale: "en", viewerId: null });
-    expect(cleaned?.name).toBe("CleanName");
-    expect(cleaned?.summary).toBe("Summary");
-  });
-
   it("answers NOT_FOUND for a slug carrying a NUL instead of a 500", async () => {
     expect(
       await getGameBySlug(db, { slug: "clean\u0000me", locale: "en", viewerId: null }),
@@ -331,20 +306,16 @@ describe("text hygiene on the way in and out", () => {
   });
 
   it("writes a translation with NUL cleaned and the exact source", async () => {
-    await upsertGames(
-      db,
-      [
-        seedRow({
-          igdbId: 62,
-          slug: "to-translate",
-          name: "To Translate",
-          summary: "English only",
-        }),
-      ],
-      now,
-    );
+    await upsertGames(db, [
+      seedRow({
+        igdbId: 62,
+        slug: "to-translate",
+        name: "To Translate",
+        summary: "English only",
+      }),
+    ]);
 
-    // Everything up to the previous test's game (id 61) is already behind the cursor.
+    // The cursor skips the games seeded for the other tests.
     const result = await translateGameSummaries({
       db,
       afterGameId: 61,
@@ -370,11 +341,9 @@ describe("favourite round trips", () => {
   beforeAll(async () => {
     // Its own database: the counter wraps a dedicated connection.
     pg = await createPgTestDatabase();
-    await upsertGames(
-      createPgDatabase(pg.pool),
-      [seedRow({ igdbId: 1, slug: "clean-me", name: "Clean Me" })],
-      now,
-    );
+    await upsertGames(createPgDatabase(pg.pool), [
+      seedRow({ igdbId: 1, slug: "clean-me", name: "Clean Me" }),
+    ]);
   });
   afterAll(async () => {
     await pg.drop();

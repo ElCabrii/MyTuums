@@ -11,7 +11,7 @@ import {
 } from "./testing/harness.js";
 import { closeDb, db } from "./testing/runtime.js";
 import { restRequest } from "./testing/rest.js";
-import { upsertGames } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import { getGameBySlug, listGameFavorites, listGames, setGameFavorite } from "./games.js";
 import { listNotifications, unreadNotificationCount } from "./notifications.js";
 import { pushStatus } from "./push.js";
@@ -83,27 +83,23 @@ describe("every group's main read projection", () => {
     await setUserRole(staffAccount.id, "staff");
     const staff = await freshSessionFor(staffAccount);
 
-    await upsertGames(
-      db,
-      [
-        {
-          igdbId: 9001,
-          slug: "privacy-game",
-          hashtagKey: "privacygame",
-          name: "Privacy Game",
-          summary: null,
-          coverMediaPath: null,
-          coverImageId: null,
-          firstReleaseYear: 2020,
-          firstReleaseDate: null,
-          hypeCount: 0,
-          genres: [],
-          platforms: [],
-          popularityRank: 1,
-        },
-      ],
-      new Date("2026-09-04T00:00:00.000Z"),
-    );
+    await upsertGames(db, [
+      {
+        igdbId: 9001,
+        slug: "privacy-game",
+        hashtagKey: "privacygame",
+        name: "Privacy Game",
+        summary: null,
+        coverMediaPath: null,
+        coverImageId: null,
+        firstReleaseYear: 2020,
+        firstReleaseDate: null,
+        hypeCount: 0,
+        genres: [],
+        platforms: [],
+        popularityRank: 1,
+      },
+    ]);
 
     // Relationships, content and moderation state, so each read below has a
     // populated answer rather than passing on an empty object.

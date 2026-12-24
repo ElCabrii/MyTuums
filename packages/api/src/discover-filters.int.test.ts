@@ -6,7 +6,8 @@ import { post, postRepost } from "@my-tuums/db/schema";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { upsertGames, type StagedGameRow } from "./games-sync.js";
+import type { StagedGameRow } from "./games-sync.js";
+import { upsertGames } from "./testing/games.js";
 import { extractRankHashtagKeys } from "./feed-rank.js";
 import { containsHashtag } from "./search-text.js";
 import { contextFor, createTestUser, truncateAll, type TestUser } from "./testing/harness.js";
@@ -19,8 +20,6 @@ import { contextFor, createTestUser, truncateAll, type TestUser } from "./testin
  * and the filters refuse the reply/profile/bookmarks modes they would
  * otherwise combine with ambiguously.
  */
-
-const now = new Date("2026-09-04T00:00:00.000Z");
 
 function seedRow(overrides: Partial<StagedGameRow> & { igdbId: number }): StagedGameRow {
   return {
@@ -47,11 +46,7 @@ let crossoverPostId: string;
 
 beforeAll(async () => {
   await truncateAll();
-  await upsertGames(
-    db,
-    [seedRow({ igdbId: 51, slug: "doom", hashtagKey: "doom", name: "DOOM" })],
-    now,
-  );
+  await upsertGames(db, [seedRow({ igdbId: 51, slug: "doom", hashtagKey: "doom", name: "DOOM" })]);
 
   viewer = await createTestUser();
   const marker = randomUUID();
