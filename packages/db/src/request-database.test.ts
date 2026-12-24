@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { connect, createServer, type AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { sql } from "drizzle-orm";
-import { createPgTestDatabase, pgTestUrl, type PgTestDatabase } from "./testing/index.js";
+import {
+  createPgTestDatabase,
+  pgTestPoolerUrl,
+  pgTestUrl,
+  type PgTestDatabase,
+} from "./testing/index.js";
 import { user } from "./schema/index.js";
 import {
   createRequestScope,
@@ -352,4 +359,100 @@ void test("a failed background task is reported, content-free by default", async
     throw new Error("reporter down");
   });
   assert.equal(await throwing, "answer");
+});
+
+/** Stands between a client and Postgres, and counts how often the client sent after an answer. */
+async function countingRelay(connectionString: string) {
+  const url = new URL(connectionString);
+  const { hostname, port } = url;
+  let trips = 0;
+  let answered = true;
+  const relay = createServer((client) => {
+    const server = connect(Number(port), hostname);
+    client.on("data", (bytes) => {
+      if (answered) trips += 1;
+      answered = false;
+      server.write(bytes);
+    });
+    server.on("data", (bytes) => {
+      answered = true;
+      client.write(bytes);
+    });
+    client.on("close", () => server.destroy());
+    server.on("close", () => client.destroy());
+  });
+  await once(relay.listen(0, "127.0.0.1"), "listening");
+  // SAFETY: a TCP server that is listening always has an AddressInfo.
+  url.host = `127.0.0.1:${(relay.address() as AddressInfo).port}`;
+  return {
+    url: url.toString(),
+    async during(work: () => Promise<void>): Promise<number> {
+      trips = 0;
+      await work();
+      return trips;
+    },
+    close: () => relay.close(),
+  };
+}
+
+// Each trip is about 3 ms in production, and every write is a transaction.
+void test("a transaction's BEGIN costs no trip of its own", async () => {
+  const relay = await countingRelay(pgTestUrl(db.name));
+  try {
+    await withRequestDatabase(relay.url, async ({ db: request }) => {
+      await request.execute(sql`select 1`);
+      const trips = await relay.during(async () => {
+        await request.transaction((tx) => tx.execute(sql`select ${"one"}::text`));
+      });
+      assert.equal(trips, 2, "BEGIN with the statement, then COMMIT");
+    });
+  } finally {
+    relay.close();
+  }
+});
+
+void test("a transaction whose first statement fails is rolled back", async () => {
+  await withRequestDatabase(pgTestUrl(db.name), async ({ db: request }) => {
+    await assert.rejects(
+      request.transaction((tx) => tx.execute(sql`select 1 / ${0}::integer`)),
+      { code: "22012" },
+    );
+    // A transaction left open would refuse this one.
+    await request.execute(sql`select 1`);
+  });
+});
+
+// PgBouncer lends each server connection to one transaction at a time. BEGIN leaves
+// together with the statement after it, so pin that both land on the same connection.
+void test("480 transactions sharing PgBouncer's connections never mix", async () => {
+  const pooler = new URL(pgTestPoolerUrl());
+  pooler.pathname = `/${db.name}`;
+  await db.pool.query("create table mix (n integer primary key)");
+  const read = sql`select pg_current_xact_id()::text as id`;
+  const ids: string[] = [];
+  // Four clients for each of the pool's 20 connections, and every other transaction rolls back.
+  await Promise.all(
+    Array.from({ length: 80 }, (_, client) =>
+      withRequestDatabase(pooler.toString(), async ({ db: request }) => {
+        for (let n = client * 6; n < client * 6 + 6; n += 1) {
+          const undo = n % 2 === 1;
+          const work = request.transaction(async (tx) => {
+            const first = (await tx.execute<{ id: string }>(read)).rows[0].id;
+            await tx.execute(sql`insert into mix values (${n})`);
+            const last = (await tx.execute<{ id: string }>(read)).rows[0].id;
+            assert.equal(last, first, "one transaction from BEGIN to COMMIT");
+            ids.push(first);
+            if (undo) throw new Error("undo");
+          });
+          await (undo ? assert.rejects(work, { message: "undo" }) : work);
+        }
+      }),
+    ),
+  );
+  assert.equal(new Set(ids).size, 480, "no two requests may share a transaction");
+  const { rows } = await db.pool.query<{ kept: number; undone: number }>(
+    `select count(*) filter (where n % 2 = 0) as kept, count(*) filter (where n % 2 = 1) as undone
+     from mix`,
+  );
+  assert.deepEqual(rows[0], { kept: 240, undone: 0 }, "exactly the rolled back writes are gone");
 });

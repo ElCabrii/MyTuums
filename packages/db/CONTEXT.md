@@ -235,7 +235,8 @@ output with `timestamptz(3)`, and text IDs throughout.
 its verb. `createRequestScope` also takes `onBackgroundError`, which receives what a
 background task rejected with (by default its class and SQLSTATE are logged as
 `background_task_failed`). `withRequestDatabase` has no background tasks: its caller
-awaits everything and gets every error.
+awaits everything and gets every error. A transaction's `BEGIN` waits for the next
+statement and leaves in one write with it, so it costs no round trip.
 
 This package must not import `packages/api` or `packages/auth` — the dependency
 direction is one way. It may import the dependency-free `packages/observability`.

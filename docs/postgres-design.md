@@ -36,6 +36,9 @@ only) and no `LISTEN`. PlanetScale's PgBouncer `query_timeout` and
 `idle_transaction_timeout` (30 s, branch parameters) are the server-side
 backstop; the client keeps its own query timer (10 s app, 30 s jobs).
 
+A transaction's `BEGIN` waits in the client and leaves in one write with its first
+statement, so opening a transaction costs no trip of its own.
+
 ## Tables that change
 
 | Table                                    | Change                                                                           |
@@ -196,7 +199,7 @@ select pg_catalog.translate(pg_catalog.casefold(public.unaccent('public.unaccent
 
 Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the only search predicate. Never build a `LIKE` pattern from visitor text.
 
-**Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`.
+**Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`. The API suites use a plain pool, so they count `BEGIN` as a trip that the Workers' request database saves. That pool goes through a local PgBouncer in transaction mode, so code that relies on session state fails there first.
 
 ## Copying the data
 

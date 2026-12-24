@@ -27,6 +27,22 @@ void test("a corked socket sends the held messages as one write", () => {
   assert.equal(Buffer.from(socket.writes[0] ?? []).toString(), "PBDES");
 });
 
+// request-database.ts corks around BEGIN and a statement that corks its own messages.
+void test("a cork inside a cork still sends one write", () => {
+  const socket = fakeSocket();
+  addCork(socket);
+  socket.cork?.();
+  socket.write(Buffer.from("begin,"));
+  socket.cork?.();
+  socket.write(Buffer.from("statement"));
+  socket.uncork?.();
+  socket.uncork?.();
+  assert.deepEqual(
+    socket.writes.map((bytes) => Buffer.from(bytes).toString()),
+    ["begin,statement"],
+  );
+});
+
 void test("writes outside a cork pass straight through, and callbacks still run", () => {
   const socket = fakeSocket();
   addCork(socket);
