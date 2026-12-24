@@ -212,6 +212,8 @@ Fold the bound query through the same function too — never in JavaScript again
 | A game with 40 tagged posts     | 500 → 19 | 167 → 6       |
 | A game with 8,333, past the cap | 52 → 53  | 7 → 8         |
 
+**JIT.** Keep the compiler off (`pgconf.jit=off`, [operations](operations.md#cloudflare-deployment)). It starts at an estimated cost of 100,000, and our estimates pass that on queries that run for milliseconds: with 50,000 accounts, compiling took 211 of the 241 ms of a user search and 258 of the 288 ms of the `@` suggestions, and 13 of the 14 ms of a short page of replies. The feeds took the same time with it on or off. **Tested.**
+
 **Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`. The API suites use a plain pool, so they count `BEGIN` as a trip that the Workers' request database saves. That pool goes through a local PgBouncer in transaction mode, so code that relies on session state fails there first.
 
 ## Copying the data

@@ -231,6 +231,21 @@ pscale branch resize mytuums <branch> --parameters pgbouncer.query_timeout=30 \
 Both branches (`preview`, `main`) have it since 2026-12-05. The client keeps its
 own query timer (10 s app, 30 s jobs).
 
+Switch Postgres's JIT compiler off on both branches too. It is on by default and
+compiles every query whose estimated cost passes 100,000, which takes most of the time
+of a short one ([measured](postgres-design.md#patterns)). Look at the live value first;
+the change needs no restart:
+
+```bash
+pscale branch parameters list mytuums <branch> --namespace pgconf --internal=false
+pscale branch resize mytuums <branch> --parameters pgconf.jit=off --wait
+```
+
+As of 2026-12-24 the value has been neither read nor changed on either branch. The CLI
+refuses a parameter that the list does not show; `show jit;` then reads the value, and
+`alter database <name> set jit = off`, run as the database's owner, sets it for new
+connections.
+
 Releases apply incremental committed migrations only; see
 [Migrations](#migrations).
 
