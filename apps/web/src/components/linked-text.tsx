@@ -336,10 +336,7 @@ function renderSegment(segment: Segment, gameMentions?: Record<string, string>):
   switch (segment.kind) {
     case "mention":
       return (
-        <ProfileLink
-          username={segment.username}
-          className="text-link hover:text-link/80 underline underline-offset-2"
-        >
+        <ProfileLink username={segment.username} className="text-link underline underline-offset-2">
           {segment.label}
         </ProfileLink>
       );
@@ -354,7 +351,7 @@ function renderSegment(segment: Segment, gameMentions?: Record<string, string>):
           href={segment.href}
           target="_blank"
           rel="noopener noreferrer nofollow ugc"
-          className="text-link hover:text-link/80 underline underline-offset-2"
+          className="text-link underline underline-offset-2"
         >
           {segment.label}
         </a>
@@ -373,15 +370,15 @@ function renderSegment(segment: Segment, gameMentions?: Record<string, string>):
       // matches. The label stays as typed while the link carries the
       // canonical target, the same split as a mention's label versus its
       // `/@handle` href.
-      const gameSlug = gameMentions?.[segment.tag];
-      if (gameSlug !== undefined) {
-        return <GameHashtagLink label={segment.label} slug={gameSlug} />;
+      // `Object.hasOwn`, or `#constructor` would find the map's own prototype.
+      if (gameMentions && Object.hasOwn(gameMentions, segment.tag)) {
+        return <GameHashtagLink label={segment.label} slug={gameMentions[segment.tag]} />;
       }
       return (
         <Link
           to="/search"
           search={{ q: `#${segment.tag}` }}
-          className="text-link hover:text-link/80 underline underline-offset-2"
+          className="text-link underline underline-offset-2"
         >
           {segment.label}
         </Link>
