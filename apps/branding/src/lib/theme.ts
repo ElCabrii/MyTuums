@@ -8,16 +8,26 @@
 const STORAGE_KEY = "mytuums-ui-theme";
 const DARK_MEDIA_QUERY = "(prefers-color-scheme: dark)";
 
+/** `--background` of each theme in src/index.css as hex, for the browser's own bars. */
+const BAR_COLORS = { light: "#f6f6f8", dark: "#09090b" };
+
 export type ThemeChoice = "light" | "dark" | "system";
 
 function matchesDarkScheme(): boolean {
   return window.matchMedia(DARK_MEDIA_QUERY).matches;
 }
 
-/** Applies a choice to the document — the one place the `.dark` class is set. */
+/**
+ * Applies a choice to the document — the one place the `.dark` class and the
+ * `theme-color` metas are set. Both metas get the same color: index.html keys
+ * them to the OS scheme, which the visitor's choice may contradict.
+ */
 export function applyTheme(choice: ThemeChoice): void {
   const dark = choice === "system" ? matchesDarkScheme() : choice === "dark";
   document.documentElement.classList.toggle("dark", dark);
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+    meta.setAttribute("content", dark ? BAR_COLORS.dark : BAR_COLORS.light);
+  }
 }
 
 /** This device's stored choice, or `null` when it never made one. */
