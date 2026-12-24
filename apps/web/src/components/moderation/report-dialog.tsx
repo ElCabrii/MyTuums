@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { POST_REPORT_REASONS, USER_REPORT_REASONS } from "@my-tuums/api/constants";
 import { reportAtom, reportReasonAtom, resetReportFormEffect } from "@/atoms/moderation";
@@ -33,23 +34,34 @@ import { m } from "@/paraglide/messages.js";
 export function ReportDialog() {
   const target = useAtomValue(reportDialogAtom);
   const setTarget = useSetAtom(reportDialogAtom);
+  // Closing drops the answer with the body, an error included: wait for it.
+  const [isPending, setIsPending] = useState(false);
 
   return (
     <Dialog
       open={target !== null}
       onOpenChange={(next) => {
-        if (!next) setTarget(null);
+        if (!next && !isPending) setTarget(null);
       }}
     >
-      {target && <ReportDialogBody target={target} />}
+      {target && <ReportDialogBody target={target} onPendingChange={setIsPending} />}
     </Dialog>
   );
 }
 
 /** The data-backed half of the report dialog — mounted only while a target is set. */
-function ReportDialogBody({ target }: { target: ReportDialogTarget }) {
+function ReportDialogBody({
+  target,
+  onPendingChange,
+}: {
+  target: ReportDialogTarget;
+  onPendingChange: (isPending: boolean) => void;
+}) {
   useAtomValue(resetReportFormEffect);
   const report = useAtomValue(reportAtom);
+  useEffect(() => {
+    onPendingChange(report.isPending);
+  }, [report.isPending, onPendingChange]);
   const [reason, setReason] = useAtom(reportReasonAtom);
   // The stable reason codes come from the shared constants — the same set the
   // server validates against, so the picker can never offer an invalid one.

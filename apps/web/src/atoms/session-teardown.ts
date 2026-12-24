@@ -1,5 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
+import {
+  blockDialogAtom,
+  deletePostDialogAtom,
+  editPostDialogAtom,
+  reportDialogAtom,
+} from "@/atoms/dialog-targets";
+import { shareDialogAtom } from "@/atoms/share-dialog";
 import { reportClientError } from "@/lib/monitoring";
+import { store } from "@/lib/store";
 
 /**
  * Everything on this browser that belonged to the viewer, discarded in one
@@ -88,6 +96,14 @@ function sweepFamily<Module>(
  */
 export function clearViewerState(queryClient: QueryClient): void {
   queryClient.clear();
+
+  // The root layout outlives the session, so an open dialog would stand over
+  // /login. The quote dialog's target goes with its draft, below.
+  store.set(reportDialogAtom, null);
+  store.set(blockDialogAtom, null);
+  store.set(deletePostDialogAtom, null);
+  store.set(editPostDialogAtom, null);
+  store.set(shareDialogAtom, null);
 
   sweepFamily(
     "video_upload",

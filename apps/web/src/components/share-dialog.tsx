@@ -2,8 +2,6 @@ import { ResponsiveDialogContent } from "@/components/responsive-dialog-content"
 import { useAtomValue, useSetAtom } from "jotai";
 import { Copy } from "lucide-react";
 import type { Post } from "@/lib/api-types";
-import { ProfileLink } from "@/components/profile-link";
-import { LinkedText } from "@/components/linked-text";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { shareDialogAtom } from "@/atoms/share-dialog";
 import { copyPostLink, postPermalinkUrl } from "@/lib/share";
@@ -47,27 +45,21 @@ function ShareDialogBody({ post }: { post: Post }) {
         <DialogTitle>{m.post_share_dialog_title()}</DialogTitle>
         <DialogDescription>{m.post_share_dialog_description()}</DialogDescription>
       </DialogHeader>
-      <div className="space-y-3 px-6 pb-6">
+      <div className="space-y-3">
         {/* The post being shared, previewed as the reader will land on it:
-            author line, words, images. The dialog only opens from a live
+            author line, words, images. Plain text, because a link would change
+            the page behind the open dialog. The dialog only opens from a live
             card's action bar, so there is no tombstone shape to degrade to. */}
         <div className="border-border bg-muted/20 rounded-lg border p-3">
-          <div className="mb-1 flex flex-wrap items-center gap-1.5">
-            {authorHandle ? (
-              <ProfileLink
-                username={authorHandle}
-                className="flex items-center gap-1.5 hover:underline"
-              >
-                <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
-                <span className="text-muted-foreground text-xs">@{authorHandle}</span>
-              </ProfileLink>
-            ) : (
-              <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
+          <div className="mb-1 flex items-center gap-1.5">
+            <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
+            {authorHandle && (
+              <span className="text-muted-foreground shrink-0 text-xs">@{authorHandle}</span>
             )}
           </div>
           {post.content && (
             <p className="text-foreground/90 text-sm leading-relaxed break-words whitespace-pre-line">
-              <LinkedText text={post.content} />
+              {post.content}
             </p>
           )}
           <PostAttachmentGrid attachments={post.attachments} />
