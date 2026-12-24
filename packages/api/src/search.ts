@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, not, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, not, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { game, post, user } from "@my-tuums/db/schema";
 import { containsNullCharacter } from "@my-tuums/auth/rules";
@@ -48,6 +48,11 @@ export function userQueryRank(q: string) {
   end`;
 }
 
+type SuggestedGame = Pick<
+  typeof game.$inferSelect,
+  "slug" | "hashtagKey" | "name" | "coverMediaPath" | "firstReleaseYear"
+>;
+
 /** The header dropdown's users and games; `posts` stays an empty compatibility field. */
 export async function searchTypeahead(
   db: Pick<PgDatabase, "select">,
@@ -55,27 +60,24 @@ export async function searchTypeahead(
 ) {
   if (containsNullCharacter(args.q)) return { users: [], games: [], posts: [] };
 
-  const users = await db
-    .select(searchUserSelection(args.viewerId))
-    .from(user)
-    .where(and(visibleUser(args.viewerId), matchesUserQuery(args.q)))
+  const games = sql<SuggestedGame[]>`(
+    select coalesce(json_agg(g.card), '[]') from (
+      select json_build_object('slug', ${game.slug}, 'hashtagKey', ${game.hashtagKey},
+        'name', ${game.name}, 'coverMediaPath', ${game.coverMediaPath},
+        'firstReleaseYear', ${game.firstReleaseYear}) as card
+      from ${game} where ${matchesGameQuery(args.q)}
+      order by coalesce(${game.popularityRank}, 2147483647), ${game.igdbId} limit 3
+    ) g
+  )`;
+  // Joined to one constant row, so the games arrive even when no user matches.
+  const rows = await db
+    .select({ user: searchUserSelection(args.viewerId), games })
+    .from(sql`(select 1) one`)
+    .leftJoin(user, and(visibleUser(args.viewerId), matchesUserQuery(args.q)))
     .orderBy(userQueryRank(args.q), desc(user.createdAt), desc(user.id))
     .limit(5);
 
-  const games = await db
-    .select({
-      slug: game.slug,
-      hashtagKey: game.hashtagKey,
-      name: game.name,
-      coverMediaPath: game.coverMediaPath,
-      firstReleaseYear: game.firstReleaseYear,
-    })
-    .from(game)
-    .where(matchesGameQuery(args.q))
-    .orderBy(sql`coalesce(${game.popularityRank}, 2147483647) asc`, asc(game.igdbId))
-    .limit(3);
-
-  return { users, games, posts: [] };
+  return { users: rows.flatMap((row) => row.user ?? []), games: rows[0]?.games ?? [], posts: [] };
 }
 
 /** The results page's users, newest first, keyset-paginated like every list. */

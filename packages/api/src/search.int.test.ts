@@ -1,5 +1,6 @@
 import { api } from "./testing/api.js";
-import { closeDb, db } from "./testing/runtime.js";
+import { countingPg } from "./testing/counting.js";
+import { closeDb, db, local } from "./testing/runtime.js";
 import { randomUUID } from "node:crypto";
 
 import { post, user } from "@my-tuums/db/schema";
@@ -558,11 +559,18 @@ describe("search viewer context", () => {
 });
 
 describe("search.games", () => {
-  // Four games seeded for these tests: two matching "world" via NAME, one
-  // matching only via its HASHTAG KEY (the resolution half of the matcher),
-  // one not matching at all. Ranks chosen so the popularity order differs
-  // from the seed order.
+  // Two match "world" via NAME, one only via its HASHTAG KEY (the resolution
+  // half of the matcher), and one unranked match falls past the cap of three.
+  // Ranks chosen so the popularity order differs from the seed order.
   const SEEDED = [
+    {
+      igdbId: 910_000,
+      slug: "world-unranked",
+      hashtagKey: "worldunranked",
+      name: "World Unranked",
+      popularityRank: null,
+      firstReleaseYear: null,
+    },
     {
       igdbId: 910_001,
       slug: "world-at-war",
@@ -644,6 +652,31 @@ describe("search.games", () => {
     // recommendation path (issue Q4) is this same matcher.
     const byKey = await searchTypeahead(db, { q: "worldofwarcraft", viewerId: viewer.id });
     expect(byKey.games.map((game) => game.slug)).toEqual(["wow-classic"]);
+  });
+
+  it("answers in one trip, with users and games or with games alone", async () => {
+    const viewer = await createTestUser();
+    const counted = await countingPg(local);
+    try {
+      const alone = await searchTypeahead(counted.db, { q: "world", viewerId: viewer.id });
+      expect(counted.take()).toBe(1);
+      expect(alone.users).toEqual([]);
+      expect(alone.games[0]).toEqual({
+        slug: "other-world",
+        hashtagKey: "otherworld",
+        name: "Other World",
+        coverMediaPath: null,
+        firstReleaseYear: 2019,
+      });
+
+      const fan = await createTestUser({ username: "worldfan" });
+      const both = await searchTypeahead(counted.db, { q: "world", viewerId: viewer.id });
+      expect(counted.take()).toBe(1);
+      expect(both.users.map((user) => user.id)).toEqual([fan.id]);
+      expect(both.games).toEqual(alone.games);
+    } finally {
+      counted.close();
+    }
   });
 
   it("matches game names across accents — pokemon finds Pokémon Rouge", async () => {
