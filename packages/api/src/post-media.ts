@@ -81,21 +81,18 @@ export function preparePostAttachments(
   });
 }
 
-/** Uploads every prepared object; a failure cleans the partial batch. */
+/** Uploads every prepared object at once; a failure waits for the rest, then cleans the whole batch. */
 export async function writePostAttachments(
   storage: ObjectStorage,
   prepared: readonly PreparedPostAttachment[],
 ): Promise<void> {
-  const written: PreparedPostAttachment[] = [];
-  for (const attachment of prepared) {
-    try {
-      await storage.put(attachment.key, attachment.bytes, attachment.contentType);
-      written.push(attachment);
-    } catch (error) {
-      await discardPostAttachments(storage, [...written, attachment]);
-      throw error;
-    }
-  }
+  const writes = await Promise.allSettled(
+    prepared.map(({ key, bytes, contentType }) => storage.put(key, bytes, contentType)),
+  );
+  const failed = writes.find((write) => write.status === "rejected");
+  if (!failed) return;
+  await discardPostAttachments(storage, prepared);
+  throw failed.reason;
 }
 
 /** Best-effort cleanup for objects that are not (or no longer) referenced. */
@@ -135,7 +132,7 @@ export function postAttachmentRows(
   );
 }
 
-/** One served attachment — the same wire shape `../post-media.ts` defines. */
+/** One served attachment. */
 export interface PostAttachment {
   id: string;
   url: string;
