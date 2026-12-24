@@ -249,7 +249,7 @@ export function patchFollowState(
  * follow/unfollow so it can be undone.
  *
  * Scoped to a single person on purpose: follow and unfollow of two different
- * people are genuinely concurrent (same `scope` argument as `atoms/like.ts`),
+ * people are genuinely concurrent (see `atoms/optimistic-toggle.ts`),
  * so rolling one back must not replay cached state the other's mutation — or
  * confirmation — has since written into the same profile/list/search entries.
  * The snapshot therefore records only this person's pre-update values (plus
@@ -365,7 +365,7 @@ function restoreSuggestionRows(
  * rediscovered shorter (issue #127). Cancellation is initiated (fire-and-forget)
  * before the snapshot; the snapshot and patch then run synchronously with no
  * `await` between them, so no refetch can land between the read and the write
- * to poison the rollback. Returns the snapshot for `onError` to feed
+ * to poison the rollback. Returns the snapshot to feed
  * {@link restoreFollowCaches}.
  */
 export function beginFollowPatch(
