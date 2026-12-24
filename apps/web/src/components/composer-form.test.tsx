@@ -16,7 +16,7 @@ import { makeUserSummary } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 import { ComposerForm } from "@/components/composer-form";
 import { installTestPostAttachment } from "@/lib/media";
-import { videoDraftAtomFamily } from "@/atoms/video-upload";
+import { clearVideoDraft, videoDraftAtomFamily } from "@/atoms/video-upload";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -524,6 +524,21 @@ describe("ComposerForm", () => {
       expect(moveFirstRight).not.toBeDisabled();
       expect(removeFirst).not.toBeDisabled();
     });
+  });
+
+  it("drops images still being prepared when their draft is discarded", async () => {
+    let finish: ((file: File) => void) | undefined;
+    installTestPostAttachment(() => new Promise<File>((resolve) => (finish = resolve)));
+    const onAttachmentsChange = vi.fn();
+    await renderComposer({ value: "hello", onAttachmentsChange, attachments: [] });
+    const file = new File([VALID_PNG_BYTES], "late.png", { type: "image/png" });
+    fireEvent.change(await openMediaPicker(), { target: { files: [file] } });
+    await waitFor(() => expect(finish).toBeDefined());
+
+    clearVideoDraft("composer");
+    finish?.(file);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Post" })).toBeEnabled());
+    expect(onAttachmentsChange).not.toHaveBeenCalled();
   });
 
   it("rejects malformed and declared-type-mismatched image bytes", async () => {
