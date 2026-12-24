@@ -1,46 +1,53 @@
 import { test, expect } from "../../support/fixtures";
+import type { Locator, Page } from "@playwright/test";
 import { E2E } from "../../playwright.config";
+import { ALICE } from "../../support/users";
 import { NONBLOCKING_STYLESHEET_ONLOAD_HANDLER } from "@my-tuums/api/constants";
 
 /**
  * Closes a real gap in this suite (issue #61's finding, not the issue itself):
  * every other CSP check — `apps/server/src/worker-response-headers.test.ts`,
- * `e2e/tests/api/headers.spec.ts` — asserts the header's *string*, never
- * hands it to a browser. Nothing in the suite loads a DOCUMENT under this
- * policy, and a CSP header on a subresource or XHR response (which is all the
- * `api` project ever sees — it has no browser) is not enforced the way a
- * document-response header is. This spec is the cheapest honest fix for that:
- * a real Chromium page, navigating to a real document, carrying the exact
- * header string this run's own server just sent.
+ * `e2e/tests/api/headers.spec.ts` — asserts the header's *string*. Only a
+ * browser enforces it, and only on a document; the other browser specs load
+ * their documents from Vite preview, which does not send it.
  *
- * What this does NOT do, and why: it does not build and serve the actual
- * `apps/web` bundle under this header (that's what would fully close the
- * gap). The e2e stack's `chromium` project runs against Vite `dev`
- * deliberately (`playwright.config.ts`'s comment on the web `webServer`
- * entry) so a clean checkout needs no separate build step; the server here
- * never sets `WEB_DIST`, so it never serves an HTML document at all in this
- * suite. Standing up a third, build-then-serve stack just for this one
- * assertion would be the kind of e2e restructuring this suite's speed
- * depends on avoiding. Instead, this test fetches the real header from the
- * real running server (`GET /health`, which — like every response —
- * carries it, per `worker-response-headers.ts`) and hands that exact string to a
- * synthetic document containing the specific cross-origin resources and the
- * exact shared-constant inline handler this policy's directives exist for:
- * Google's script and stylesheet (`script-src`/`style-src`
- * `accounts.google.com` — the fix for the finding this spec exists to catch:
- * `style-src` used to omit the host GSI's injected stylesheet needs), and the
- * non-blocking stylesheet's hash-gated `onload` (`script-src`
- * `'unsafe-hashes' 'sha256-…'`).
+ * The built pages are opened on the real server, under the header it sends. The
+ * synthetic document covers what this build does not load by itself: Google's
+ * script and stylesheet (`script-src`/`style-src` `accounts.google.com` —
+ * `style-src` used to omit the host GSI's injected stylesheet needs).
  *
- * RESIDUAL RISK a human should still watch on first deploy: this proves the
- * header's directives are individually well-formed and permit the resources
- * they were written for, under real browser enforcement. It does NOT prove
- * the real built `index.html` — with its real script bundle, real inline
- * splash `<style>`, real Base UI positioning — renders violation-free end to
- * end. That would need the built-SPA-under-the-real-server setup described
- * above; short of that, the first production (or a manual `docker:up`) load
- * with DevTools open is the actual proof.
+ * Not covered: the scripts Cloudflare injects at the edge, which rely on the
+ * nonce from `worker-request-handler.ts`, and Google's live code.
  */
+
+/**
+ * Opens a page of the built app on the real server and expects nothing in it to
+ * break the policy it is served with.
+ */
+async function expectNoViolation(page: Page, path: string, loaded: Locator): Promise<void> {
+  const violations: string[] = [];
+  page.on("console", (message) => {
+    const [, violation] = message.text().split("csp-violation: ");
+    if (violation) violations.push(violation);
+  });
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      console.debug(`csp-violation: ${event.effectiveDirective} ${event.blockedURI}`);
+    });
+  });
+
+  await page.goto(`${E2E.serverUrl}${path}`);
+  await expect(loaded).toBeVisible();
+
+  // One forbidden picture, last: its event proves that the policy is enforced on
+  // this page and that every earlier event has arrived.
+  const forbidden = "https://forbidden.example/pixel.png";
+  await page.evaluate((url) => {
+    new Image().src = url;
+  }, forbidden);
+  await expect.poll(() => violations).toEqual([`img-src ${forbidden}`]);
+}
+
 test.describe("Content-Security-Policy enforcement", () => {
   test("a document served under the real header loads Google's script and stylesheet, and the hash-gated inline handler, with zero CSP violations", async ({
     page,
@@ -138,5 +145,28 @@ test.describe("Content-Security-Policy enforcement", () => {
     expect(blobImageLoaded).toBe(true);
 
     expect(cspViolations).toEqual([]);
+  });
+
+  test("the built login page causes no CSP violation", async ({ signedOutPage }) => {
+    await expectNoViolation(signedOutPage, "/login", signedOutPage.getByLabel("Username or Email"));
+  });
+
+  test("the built home feed causes no CSP violation", async ({ page, db }) => {
+    await db.seedPosts(await db.getUserId(ALICE.username), 1);
+    // A feed opens with a write, which the API takes only from the web app's
+    // origin. The server has a port of its own here, so the request names it.
+    await page.route("**/api/v1/feeds/**", async (route) => {
+      const headers = { ...route.request().headers(), origin: E2E.webUrl };
+      await route.fulfill({ response: await route.fetch({ headers }) });
+    });
+    await expectNoViolation(
+      page,
+      "/",
+      page.getByRole("button", { name: /^Like this post/ }).first(),
+    );
+  });
+
+  test("the built game directory causes no CSP violation", async ({ page }) => {
+    await expectNoViolation(page, "/games", page.getByRole("link", { name: /League of Legends/ }));
   });
 });

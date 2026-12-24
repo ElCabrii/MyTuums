@@ -41,7 +41,9 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
 
 - The backend binds only `127.0.0.1:3101`. Vite preview binds `localhost:5273` and
   proxies API/media requests as before. Browser navigation tests cover the
-  client gate; `tests/api` covers the Worker's own page and media gates.
+  client gate; `tests/api` covers the Worker's own page and media gates. Only
+  `csp.spec.ts` opens the built pages on the Worker itself, because Vite preview
+  does not send its Content-Security-Policy.
 - Postgres database `mytuums_e2e_test`, R2 name `mytuums-e2e_test` and the
   `.wrangler/e2e_pg_test` root are fixed and checked; the database name must end
   in `_test` and its host must be loopback. No remote resource selector is
