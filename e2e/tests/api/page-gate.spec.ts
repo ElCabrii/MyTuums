@@ -12,13 +12,13 @@ import { test, expect } from "@playwright/test";
  *
  * This has to be an `api`-project spec, not a browser one: `apps/web/
  * vite.config.ts` proxies API, auth and media requests to the server
- * in dev — every page request is served by Vite itself — so a browser spec's
+ * — every page request is served by Vite itself — so a browser spec's
  * navigation never reaches this server at all. The `chromium` project's own
  * signed-out coverage (`like.spec.ts`'s "the site gate holds a visitor at
  * /login", `welcome.spec.ts`'s route guard, `a11y.spec.ts`'s `/login` check)
  * exercises the CLIENT gate, `useRequireSignedIn`; this file is what actually
- * observes the server one, over the wire, the way a production deployment
- * (`WEB_DIST` set) would serve it.
+ * observes the server one, over the wire, the way production serves it: the
+ * Worker with the built app in its assets.
  */
 test.describe("page gate", () => {
   test("a signed-out visitor to a page path is redirected to /login with the destination preserved", async ({
@@ -34,16 +34,14 @@ test.describe("page gate", () => {
     request,
   }) => {
     // The id does not need to exist: the gate's decision is made before the
-    // SPA (or the head transform) ever looks the post up. In the dev stack
-    // the server serves no static files, so the non-redirect answer is a 404
-    // here and a 200 under a WEB_DIST deployment — what this spec can assert
-    // in every environment is that the gate let the request through.
+    // SPA (or the head transform) ever looks the post up, and the page itself
+    // says that the post is gone.
     const response = await request.get("/post/0d97ee29-7896-4c53-9161-c54fc1ca1b51", {
       maxRedirects: 0,
     });
 
-    expect(response.status()).not.toBe(302);
-    expect(response.headers()["location"]).toBeUndefined();
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("text/html");
   });
 
   test("the game directory is public — the hub and every /games/ slug pass the gate (issue #314)", async ({
@@ -53,8 +51,8 @@ test.describe("page gate", () => {
     // any lookup, so an arbitrary slug proves the rule.
     for (const pathname of ["/games", "/games/doom"]) {
       const response = await request.get(pathname, { maxRedirects: 0 });
-      expect(response.status(), pathname).not.toBe(302);
-      expect(response.headers()["location"], pathname).toBeUndefined();
+      expect(response.status(), pathname).toBe(200);
+      expect(response.headers()["content-type"], pathname).toContain("text/html");
     }
   });
 });

@@ -10,16 +10,10 @@ test.describe("profile", () => {
   // response body during a profile visit and asserting neither fixture
   // email ever appears in it, or in the rendered page itself.
   test("no email appears in the rendered page or in any API response", async ({ page, db }) => {
-    const bodies: string[] = [];
+    const reading: Promise<string>[] = [];
     page.on("response", (response) => {
       const { pathname } = new URL(response.url());
-      if (!pathname.startsWith("/api/v1/")) return;
-      void response
-        .text()
-        .then((text) => {
-          bodies.push(text);
-        })
-        .catch(() => undefined);
+      if (pathname.startsWith("/api/v1/")) reading.push(response.text());
     });
 
     const target = await db.createUser(uniqueUser("privacycheck"));
@@ -38,7 +32,8 @@ test.describe("profile", () => {
     expect(pageText).not.toContain(target.email);
     expect(pageText).not.toContain(ALICE.email);
 
-    expect(bodies.length).toBeGreaterThan(0);
+    const bodies = await Promise.all(reading);
+    expect(bodies.some((body) => body.includes(post.content))).toBe(true);
     for (const body of bodies) {
       expect(body).not.toContain(target.email);
       expect(body).not.toContain(ALICE.email);
