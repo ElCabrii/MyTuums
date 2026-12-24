@@ -36,10 +36,15 @@ import {
 import { createStore } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import { createTestQueryClient } from "@/test/factories";
-import { patchTestSessionUser, setTestSession, signedInSession } from "@/test/auth-fixture";
+import {
+  patchTestSessionUser,
+  setTestSession,
+  signedInSession,
+  signedOutSession,
+} from "@/test/auth-fixture";
 import { focusManager } from "@tanstack/react-query";
 import { authClient } from "@/lib/auth-client";
-import { sessionAtom } from "@/atoms/session";
+import { forgetViewerAtom, sessionAtom } from "@/atoms/session";
 import { acceptLegalConsentAtom, legalConsentCheckboxAtom } from "@/atoms/legal-consent";
 import { clearViewerState } from "@/atoms/session-teardown";
 import { makeNotification } from "@/test/factories";
@@ -391,3 +396,48 @@ describe("clearAllNotificationsAtom", () => {
     expect(list.pages[0].items.map((item) => item.id)).toEqual(["n-1"]);
   });
 });
+
+// The same hazard as issue #408: signing out cannot cancel a request already on
+// its way, and the list's query key names no viewer.
+it.each(["delete", "clearAll"] as const)(
+  "a late failed %s cannot put the previous viewer's notifications in the next viewer's list",
+  async (action) => {
+    const key = notificationsListQueryOptions().queryKey;
+    const listOf = (id: string) => ({
+      pages: [{ items: [makeNotification({ id })], nextCursor: null }],
+      pageParams: [undefined],
+    });
+    setTestSession(signedInSession());
+    const unsubscribeSession = singletonStore.sub(sessionAtom, () => {});
+    try {
+      singletonQueryClient.setQueryData(key, listOf("previous"));
+      let refuse: (error: Error) => void = () => {};
+      api[action].mockReturnValueOnce(
+        new Promise<RestBody>((_resolve, reject) => {
+          refuse = reject;
+        }),
+      );
+      const pending =
+        action === "delete"
+          ? singletonStore.get(deleteNotificationAtom).mutateAsync({ id: "previous" })
+          : singletonStore.get(clearAllNotificationsAtom).mutateAsync({});
+      const result = expect(pending).rejects.toThrow("late failure");
+      await vi.waitFor(() => expect(api[action]).toHaveBeenCalled());
+
+      setTestSession(signedOutSession());
+      singletonStore.set(forgetViewerAtom);
+      singletonQueryClient.clear();
+      setTestSession(signedInSession({ id: "next-viewer" }));
+      const current = listOf("current");
+      singletonQueryClient.setQueryData(key, current);
+      refuse(new Error("late failure"));
+      await result;
+
+      expect(singletonQueryClient.getQueryData(key)).toEqual(current);
+    } finally {
+      setTestSession(signedOutSession());
+      singletonStore.set(forgetViewerAtom);
+      unsubscribeSession();
+    }
+  },
+);
