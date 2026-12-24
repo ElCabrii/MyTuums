@@ -32,10 +32,24 @@ jobs:
         with:
           persist-credentials: false
 
+      # The upstream action, even pinned, pipes https://opencode.ai/install into bash and so runs the
+      # newest release of the day next to our key. This runs the same command from a checked file.
+      # To upgrade, take a release at least 7 days old and the sha256 its page shows for the asset.
+      - name: Install opencode
+        env:
+          VERSION: v1.18.25
+          SHA256: 58a3729a6f3432dd6d2917fcc4a949788891a035818646ad480e12c947f56e78
+        run: |
+          archive="$RUNNER_TEMP/opencode.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/anomalyco/opencode/releases/download/$VERSION/opencode-linux-x64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check
+          mkdir "$RUNNER_TEMP/opencode"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/opencode" opencode
+          echo "$RUNNER_TEMP/opencode" >> "$GITHUB_PATH"
+
       - name: Run opencode
-        uses: anomalyco/opencode/github@cb7d8b2f5e44876ef98b661dc10590c915af3a9f # v1.18.25
+        run: opencode github run
         env:
           ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
-        with:
-          model: zai-coding-plan/glm-5.3
-          variant: max
+          MODEL: zai-coding-plan/glm-5.3
+          VARIANT: max
