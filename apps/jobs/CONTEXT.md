@@ -64,7 +64,7 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   application logs. The database guards make replay safe.
 - Stream expiry and cleanup use bounded API passes. A provider deletion failure
   remains durable debt, including after account/post deletion. Minute maintenance
-  also expires image uploads and cleans media intents and obsolete catalog rows.
+  also expires image uploads, cleans media intents and clears an expired catalog lease.
   Daily 03:00 UTC inventory lists R2 objects before reading one Postgres reference snapshot.
   It refuses to delete (`MediaReconcileRefusedError`, never forced) when at least 20
   unreferenced objects are more than half of those listed: the step fails without
@@ -72,11 +72,15 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   backoff capped at one hour (only `recover-*` ids are retired), so it retries and logs
   the refusal until the database is right or an operator runs `reconcile:media --force`.
   The guard stops a wipe, not a partial loss.
-- Daily 00:00 UTC game sync stages the catalog in the database and publishes atomically.
-  Its scheduled timestamp prevents replay from replacing an identical or newer
-  snapshot. The thirty-minute database lease fences stale attempts; each Workflow
-  step returns only status and counts. Cold cover-download performance still
-  requires remote measurement.
+- Daily 00:00 UTC game sync builds and validates the whole catalog in memory, uploads
+  changed covers, then writes every row in one transaction, so a failed run leaves the
+  previous catalog as it was; nothing is staged in the database. A thirty-minute lease
+  on one row, fenced by a UUID per run, stops a stale attempt from publishing, and the
+  scheduled timestamp stops a replay from replacing an identical or newer snapshot.
+  When IGDB gives a slug to another game, that game gets it and the row that still held
+  it becomes `<slug>-<igdb id>`; two games IGDB returns under one slug fail the run
+  before any write. Each Workflow step returns only status and counts. Cold
+  cover-download performance still requires remote measurement.
 - After catalog publication (including an already-current replay), game sync
   translates missing or changed English summaries into French through Workers AI
   `@cf/meta/m2m100-1.2b`. Steps process 25 descriptions, at most 250 steps per run;
@@ -182,8 +186,8 @@ The manual `pnpm games:sync [--remote --environment=preview|production]`
 administration command writes the same
 Postgres game-sync intent shape as Cron. It takes its timestamp from the database and relies on
 scheduled recovery for dispatch. It never invokes IGDB outside this Worker and
-its success means queued, not completed. Stable Workflow IDs and staged catalog
-fencing are unchanged. Local administrative requests need recovery connected to
+its success means queued, not completed. Stable Workflow IDs and the catalog lease
+apply to it as they do to Cron. Local administrative requests need recovery connected to
 the same local Postgres persistence. A remote request must select preview or
 production explicitly; each has its own scheduled recovery.
 

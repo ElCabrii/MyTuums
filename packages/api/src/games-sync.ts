@@ -20,6 +20,7 @@ import {
   GAME_GENRES_MAX,
   GAME_LABEL_MAX_LENGTH,
   GAME_PLATFORMS_MAX,
+  GAME_SLUG_MAX_LENGTH,
   GAME_SUMMARY_MAX_LENGTH,
   GAMES_CATALOG_SIZE,
   GAMES_HYDRATION_BATCH,
@@ -169,6 +170,7 @@ function releaseYear(firstReleaseDate: number | null | undefined): number | null
 export function validateStaged(rows: readonly StagedGameRow[], maxYear: number): void {
   const violations: string[] = [];
   const seenIds = new Set<number>();
+  const seenSlugs = new Set<string>();
   const seenKeys = new Set<string>();
 
   if (rows.length === 0) violations.push("no games staged");
@@ -178,6 +180,10 @@ export function validateStaged(rows: readonly StagedGameRow[], maxYear: number):
 
     if (row.name.trim() === "") violations.push(`igdb ${row.igdbId} has an empty name`);
     if (row.slug.trim() === "") violations.push(`igdb ${row.igdbId} has an empty slug`);
+    if (seenSlugs.has(row.slug)) {
+      violations.push(`duplicate slug "${row.slug}" (igdb ${row.igdbId})`);
+    }
+    seenSlugs.add(row.slug);
     if (!/^[a-z0-9]+$/.test(row.hashtagKey)) {
       violations.push(`igdb ${row.igdbId} has a non-alphanumeric hashtag key "${row.hashtagKey}"`);
     }
@@ -212,6 +218,25 @@ export function validateStaged(rows: readonly StagedGameRow[], maxYear: number):
   }
 
   if (violations.length > 0) throw new CatalogValidationError(violations);
+}
+
+/**
+ * IGDB gives a slug to another game when it merges or renames one. The game
+ * IGDB names now gets it, and a row still holding it from an earlier run moves
+ * to `<slug>-<igdb id>`. `fresh` is the ids whose slug IGDB returned this run.
+ */
+function yieldClaimedSlugs(staged: readonly StagedGameRow[], fresh: ReadonlySet<number>): void {
+  const taken = new Set(staged.map((row) => row.slug));
+  const claimed = new Set(staged.filter((row) => fresh.has(row.igdbId)).map((row) => row.slug));
+  for (const row of staged) {
+    if (fresh.has(row.igdbId) || !claimed.has(row.slug)) continue;
+    const { slug } = row;
+    for (let attempt = 1; taken.has(row.slug); attempt += 1) {
+      const suffix = attempt === 1 ? `-${row.igdbId}` : `-${row.igdbId}-${attempt}`;
+      row.slug = slug.slice(0, GAME_SLUG_MAX_LENGTH - suffix.length) + suffix;
+    }
+    taken.add(row.slug);
+  }
 }
 
 async function hydrateGames(client: IgdbClient, ids: readonly number[]): Promise<IgdbGameRow[]> {
@@ -459,7 +484,12 @@ async function buildGamesCatalog(
     if (assigned !== undefined) row.hashtagKey = assigned;
   }
 
-  // 6. Validate everything, before any write (the Q28 pin).
+  // 6. Settle slugs that changed hands, then validate everything, before any
+  //    write (the Q28 pin). A known game IGDB returns with no slug kept its own.
+  yieldClaimedSlugs(
+    staged,
+    new Set([...hydrated.values()].filter((row) => row.slug.trim() !== "").map((row) => row.id)),
+  );
   validateStaged(staged, now.getUTCFullYear() + 5);
 
   // 7. Covers — bucket-only, before the transaction, only where IGDB's image
@@ -539,7 +569,7 @@ async function buildGamesCatalog(
     }
   }
 
-  // 8. Stage invisibly, then publish the complete projection and pointer atomically.
+  // 8. Publish every row in one transaction.
   await publishGameCatalog(deps.db, runningId, staged, now, staged.length);
 
   // Failed removals retry; the catalog itself already committed.
@@ -698,8 +728,9 @@ async function appendGameToCatalog(
   const assigned = assignments.get(deps.igdbId);
   if (assigned !== undefined) added.hashtagKey = assigned;
 
-  // The same fail-closed gate as the sync: every incumbent re-staged verbatim,
-  // the newcomer complete, or nothing publishes.
+  // The same fail-closed gate as the sync: every incumbent re-staged verbatim
+  // (but for a slug the newcomer now owns), the newcomer complete, or nothing publishes.
+  yieldClaimedSlugs(staged, new Set([deps.igdbId]));
   validateStaged(staged, now.getUTCFullYear() + 5);
   await publishGameCatalog(deps.db, runningId, staged, now, staged.length);
 
