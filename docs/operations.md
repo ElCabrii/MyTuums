@@ -458,7 +458,9 @@ filter on the event's own fields:
 | Are unlinks stuck?            | `event = gaming_intents_delivered`, maximum of `oldestPendingHours` | 24 or more: someone's deleted gaming data is still in Gaming                   |
 | Is the link fetcher down?     | `event = link_fetch_failed` and `level = error`                     | more than 10 in 10 minutes; a dead external link is a `warn` with `status` 502 |
 
-The thresholds are starting points; adjust them once a normal week is known.
+The thresholds are starting points; adjust them once a normal week is known. A daily
+job whose minute Cron missed (an outage, a freeze) starts at the next full hour of the
+same UTC day.
 
 - **Counts:** create a [monitor](https://developers.cloudflare.com/notifications/monitors/)
   on the `logs.workersLogs` dataset. It needs one numeric column named `value`.
@@ -636,8 +638,9 @@ or none, erases nothing and ends the whole run errored, every retry included.
 - **For good:** set it to `off` in `apps/jobs/wrangler.production.jsonc`, commit and
   deploy as usual.
 
-A run reads the value when it starts, so do this before 04:00 UTC. A run already in
-progress may finish with the value it started with; a small backlog takes seconds.
+A run reads the value when it starts, so do this before 04:00 UTC, or, if Cron missed
+that minute, before the next full hour. A run already in progress may finish with the
+value it started with; a small backlog takes seconds.
 To stop a long one, switch `CONTENT_ERASURE` off first, then terminate the instance
 (`prune-<start time in milliseconds>-<n>`). If it is ever started again, it reads
 the new value. Pausing or terminating without the switch stops only that run, not
@@ -657,7 +660,10 @@ To resume, set it back to `on` the same way. The next run catches up.
 pages, public reads, `/live`, `/health` and media reads keep working, while
 API mutations, auth POSTs, uploads, media writes and push subscriptions answer
 503, and the jobs Cron writes nothing. Workflows that are already running are
-not cancelled; wait for them to finish.
+not cancelled; wait for them to finish. The daily jobs a freeze made Cron miss start
+at the first full hour after it, on the same UTC day, the media inventory and the
+permanent erasures included: after a restore, check the database against the bucket
+before you lift the freeze.
 
 It is a Worker variable passed on every deploy, not a secret, so a secret cannot
 silently keep the site read-only afterwards. The deploy command has no default

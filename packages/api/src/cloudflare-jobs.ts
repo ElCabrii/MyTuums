@@ -5,7 +5,12 @@ export { advanceStreamVideo, type StreamProcessor } from "./stream-job.js";
 export { failStreamVideo, expireStreamProcessing } from "./stream-processing.js";
 export { cleanStreamUploads, expireStreamUploads } from "./stream-cleanup.js";
 export { createStreamService } from "./stream.js";
-export { createJobDispatcher, jobIntentInsert, monitorDispatchedJobs } from "./jobs.js";
+export {
+  createJobDispatcher,
+  hasInstance,
+  jobIntentInsert,
+  monitorDispatchedJobs,
+} from "./jobs.js";
 export { purgeDeletedAccounts, queueDeletionReminders } from "./account-deletion.js";
 export { cleanupNativeAuthorizationCodes } from "./native-auth.js";
 export { pruneExpiredNotifications } from "./notification-retention.js";

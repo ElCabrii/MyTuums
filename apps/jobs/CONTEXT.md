@@ -42,9 +42,15 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   independently (including `clean-native-codes`, which deletes expired native
   sign-in codes): a failing duty is logged by step name only, the remaining duties
   still run, and the instance then ends errored.
-- Cron commits a stable maintenance intent before dispatch. 04:00 UTC
-  also commits the daily pruning intent, an hour after the media inventory. Pruning deletes at most 5,000 notifications (and
-  250 of each moderation record, below) per step, at most 100 steps per instance, and records a continuation intent if more work remains.
+- Cron commits a stable maintenance intent before dispatch. The daily jobs are due at
+  00:00 (game sync), 03:00 (media inventory) and 04:00 UTC (pruning). Each full hour
+  commits an intent for every one already due that day, under the id of its due time,
+  unless that Workflow instance exists: a missed minute costs an hour and not a day,
+  and a run that finished or that an operator terminated is not started again. The
+  Workflow is asked because monitoring deletes the intent of a finished run.
+- Pruning deletes at most 5,000 notifications (and 250 of each moderation record,
+  below) per step, at most 100 steps per instance, and records a continuation intent
+  if more work remains.
 - Dispatch acknowledges only confirmed instance creation. Monitoring visits at
   most fifty due instances, retires confirmed completion and restarts errored
   instances under the same ID with backoff; an errored minute-recovery intent

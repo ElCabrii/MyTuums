@@ -682,49 +682,6 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     await expect(worker.fetch("https://jobs.test/")).rejects.toThrow("does not export a fetch()");
   });
 
-  it("runs Cron dispatch, deadline recovery and daily pruning through the scheduled entrypoint", async () => {
-    const authorId = randomUUID();
-    const id = randomUUID();
-    await pool().query(
-      `insert into "user" (id, email, name, email_verified) values ($1, $2, $3, true)`,
-      [authorId, `${authorId}@example.test`, "Synthetic overdue author"],
-    );
-    await pool().query(
-      `insert into video (id, author_id, state, byte_size, stream_creator_id, stream_uid, expires_at)
-       values ($1, $2, 'queued', 10, $3, $4, $5)`,
-      [id, authorId, `mytuums-test:${id}`, id.replaceAll("-", ""), new Date(0)],
-    );
-    await pool().query(
-      `insert into video_submission (video_id, author_id, post_id, content, is_private)
-       values ($1, $2, $3, 'Overdue private submission', true)`,
-      [id, authorId, randomUUID()],
-    );
-    await pool().query(`insert into job_intent (id, kind, entity_id) values ($1, 'video', $2)`, [
-      `video-${id}`,
-      id,
-    ]);
-    const four = new Date("2026-09-16T04:00:00.000Z");
-    const worker = await runtime!.getWorker("jobs");
-    expect(await worker.scheduled({ scheduledTime: four, cron: "* * * * *" })).toMatchObject({
-      outcome: "ok",
-    });
-    await completed(await workflows.VIDEO_WORKFLOW.get(`video-${id}`));
-    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${four.getTime()}`));
-    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`prune-${four.getTime()}-0`));
-    await logged("jobs_cron_heartbeat", "mode: 'ok'", "dispatched: 3");
-    await logged("workflow_completed", "workflow: 'video'");
-    await logged("daily_job_completed", "job: 'prune'", "durationMs: ");
-    expect(
-      await rows<{ state: string }>("select state from video where id = $1", [id]),
-    ).toMatchObject([{ state: "failed" }]);
-    expect(await rows("select * from notification where video_id = $1", [id])).toHaveLength(1);
-    expect(await rows("select * from job_intent")).toHaveLength(3);
-    expect(await worker.scheduled({ scheduledTime: four, cron: "* * * * *" })).toMatchObject({
-      outcome: "ok",
-    });
-    expect(await rows("select * from job_intent")).toHaveLength(0);
-  }, 30_000);
-
   it("runs the daily 5,000-game catalog Workflow with private R2 covers and skips replay", async () => {
     const midnight = new Date("2026-09-15T00:00:00.000Z");
     const id = `games-${midnight.getTime()}`;
@@ -732,6 +689,11 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     expect(await worker.scheduled({ scheduledTime: midnight, cron: "* * * * *" })).toMatchObject({
       outcome: "ok",
     });
+    // The inventory and the pruning are not due yet.
+    expect(await rows("select id from job_intent order by id")).toEqual([
+      { id },
+      { id: `recover-${midnight.getTime()}` },
+    ]);
     const instance = await workflows.GAME_SYNC_WORKFLOW.get(id);
     expect((await completed(instance)).output).toMatchObject({
       status: "published",
@@ -766,6 +728,56 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       translations: { translated: 0, failed: 1, hasMore: false },
     });
     expect(await rows("select * from game_catalog_lease")).toEqual([snapshot]);
+  }, 300_000);
+
+  it("runs Cron dispatch, deadline recovery and each daily job once, late if its minute was missed", async () => {
+    const authorId = randomUUID();
+    const id = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, $3, true)`,
+      [authorId, `${authorId}@example.test`, "Synthetic overdue author"],
+    );
+    await pool().query(
+      `insert into video (id, author_id, state, byte_size, stream_creator_id, stream_uid, expires_at)
+       values ($1, $2, 'queued', 10, $3, $4, $5)`,
+      [id, authorId, `mytuums-test:${id}`, id.replaceAll("-", ""), new Date(0)],
+    );
+    await pool().query(
+      `insert into video_submission (video_id, author_id, post_id, content, is_private)
+       values ($1, $2, $3, 'Overdue private submission', true)`,
+      [id, authorId, randomUUID()],
+    );
+    await pool().query(`insert into job_intent (id, kind, entity_id) values ($1, 'video', $2)`, [
+      `video-${id}`,
+      id,
+    ]);
+    const hour = (value: number) => Date.UTC(2026, 8, 16, value);
+    const worker = await runtime!.getWorker("jobs");
+    const tick = async (time: number) =>
+      expect(
+        await worker.scheduled({ scheduledTime: new Date(time), cron: "* * * * *" }),
+      ).toMatchObject({ outcome: "ok" });
+    // The day's first tick: the catalog sync and the inventory missed theirs.
+    await tick(hour(4));
+    await completed(await workflows.VIDEO_WORKFLOW.get(`video-${id}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(4)}`));
+    await completed(await workflows.GAME_SYNC_WORKFLOW.get(`games-${hour(0)}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`inventory-${hour(3)}`));
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`prune-${hour(4)}-0`));
+    await logged("jobs_cron_heartbeat", "mode: 'ok'", "dispatched: 5");
+    await logged("workflow_completed", "workflow: 'video'");
+    await logged("daily_job_completed", "job: 'prune'", "durationMs: ");
+    expect(
+      await rows<{ state: string }>("select state from video where id = $1", [id]),
+    ).toMatchObject([{ state: "failed" }]);
+    expect(await rows("select * from notification where video_id = $1", [id])).toHaveLength(1);
+    expect(await rows("select * from job_intent")).toHaveLength(5);
+    await tick(hour(4));
+    expect(await rows("select * from job_intent")).toHaveLength(0);
+    // Later hours leave the jobs that ran alone.
+    await tick(hour(5));
+    expect(await rows("select id from job_intent")).toEqual([{ id: `recover-${hour(5)}` }]);
+    await completed(await workflows.MAINTENANCE_WORKFLOW.get(`recover-${hour(5)}`));
   }, 300_000);
 
   it("cleans R2 debt and reconciles orphans while retaining the live game cover", async () => {

@@ -33,6 +33,12 @@ export async function jobIntentInsert(
     on conflict (id) do nothing`);
 }
 
+/** A handle alone is not proof that an instance exists: read its status. An unknown id may throw. */
+export async function hasInstance(workflow: Pick<JobWorkflow, "get">, id: string) {
+  const instance = await workflow.get(id);
+  return (await instance.status()).status !== "unknown";
+}
+
 /** Each Worker recovers only the kinds for which it owns a Workflow binding. */
 export function createJobDispatcher(
   db: Pick<PgDatabase, "select" | "update">,
@@ -51,10 +57,9 @@ export function createJobDispatcher(
         await workflow.create({ id: job.id, params: { entityId: job.entityId } });
       } catch {
         // A duplicate ID or lost creation acknowledgement can already have a
-        // durable instance. A handle alone is not proof: read its status.
-        const instance = await workflow.get(job.id);
-        const status = await instance.status();
-        if (status.status === "unknown") throw new Error("Workflow creation is unconfirmed.");
+        // durable instance.
+        if (!(await hasInstance(workflow, job.id)))
+          throw new Error("Workflow creation is unconfirmed.");
       }
       await db
         .update(jobIntent)

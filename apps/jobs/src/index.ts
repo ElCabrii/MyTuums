@@ -25,6 +25,7 @@ import {
   expireStreamProcessing,
   expireStreamUploads,
   failStreamVideo,
+  hasInstance,
   jobIntentInsert,
   pruneExpiredNotifications,
   pruneModerationRecords,
@@ -582,6 +583,16 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
   }
 }
 
+/**
+ * The daily jobs and the UTC hour each is due. Every full hour asks for all that are due so far, so
+ * a tick lost to an outage or a freeze delays a job, erasures included, by an hour and not a day.
+ */
+const DAILY_JOBS = [
+  { hour: 0, kind: "game-sync", id: (due: number) => `games-${due}` },
+  { hour: 3, kind: "maintenance", id: (due: number) => `inventory-${due}` },
+  { hour: 4, kind: "maintenance", id: (due: number) => `prune-${due}-0` },
+] as const;
+
 export default {
   async scheduled(controller, env) {
     // Maintenance mode pauses the minute job; Workflows already running are
@@ -598,27 +609,21 @@ export default {
         const scheduledAt = new Date(controller.scheduledTime);
         const recoveryId = `recover-${controller.scheduledTime}`;
         await jobIntentInsert(db, { id: recoveryId, kind: "maintenance", entityId: recoveryId });
-        if (scheduledAt.getUTCHours() === 0 && scheduledAt.getUTCMinutes() === 0) {
-          const gameId = `games-${controller.scheduledTime}`;
-          await jobIntentInsert(db, { id: gameId, kind: "game-sync", entityId: gameId });
-        }
-        if (scheduledAt.getUTCHours() === 3 && scheduledAt.getUTCMinutes() === 0) {
-          const inventoryId = `inventory-${controller.scheduledTime}`;
-          await jobIntentInsert(db, {
-            id: inventoryId,
-            kind: "maintenance",
-            entityId: inventoryId,
-          });
-        }
-        if (scheduledAt.getUTCHours() === 4 && scheduledAt.getUTCMinutes() === 0) {
-          const pruneId = `prune-${controller.scheduledTime}-0`;
-          await jobIntentInsert(db, { id: pruneId, kind: "maintenance", entityId: pruneId });
-        }
         const workflows = {
           video: env.VIDEO_WORKFLOW,
           maintenance: env.MAINTENANCE_WORKFLOW,
           "game-sync": env.GAME_SYNC_WORKFLOW,
         };
+        if (scheduledAt.getUTCMinutes() === 0) {
+          for (const { hour, kind, id } of DAILY_JOBS) {
+            if (scheduledAt.getUTCHours() < hour) continue;
+            const jobId = id(new Date(scheduledAt).setUTCHours(hour, 0, 0, 0));
+            // A finished job's intent is deleted, so only its Workflow shows that it ran. When
+            // that is unreadable, ask: dispatch never starts a second instance of one id.
+            if (await hasInstance(workflows[kind], jobId).catch(() => false)) continue;
+            await jobIntentInsert(db, { id: jobId, kind, entityId: jobId });
+          }
+        }
         const monitoring = await monitorDispatchedJobs(db, workflows);
         const dispatch = await createJobDispatcher(db, workflows).recover();
         emitStructuredEvent({
