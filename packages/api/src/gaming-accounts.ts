@@ -413,15 +413,20 @@ async function saveDisplayNames(
   accounts: GamingAccountRow[],
   live: ReadonlyMap<string, { displayName: string }>,
 ): Promise<void> {
+  const names = accounts
+    .map(({ linkId, displayName }) => ({
+      linkId,
+      displayName,
+      name: stripNul(live.get(linkId)?.displayName ?? ""),
+    }))
+    .filter(({ name, displayName }) => name && name !== displayName);
+  if (names.length === 0) return;
   try {
-    for (const { linkId, displayName } of accounts) {
-      const name = stripNul(live.get(linkId)?.displayName ?? "");
-      if (!name || name === displayName) continue;
-      await db
-        .update(userGamingAccount)
-        .set({ displayName: name })
-        .where(eq(userGamingAccount.linkId, linkId));
-    }
+    await db.execute(sql`
+      update user_gaming_account a set display_name = v.name
+      from unnest(${sql.param(names.map(({ linkId }) => linkId))}::text[],
+        ${sql.param(names.map(({ name }) => name))}::text[]) as v(link_id, name)
+      where a.link_id = v.link_id`);
   } catch {
     console.error({ event: "gaming_display_name_update_deferred" });
   }
@@ -431,7 +436,7 @@ async function saveDisplayNames(
 export async function readUserGaming(
   db: PgDatabase,
   gaming: GamingClient,
-  args: { username: string; viewerId: string },
+  args: { username: string; viewerId: string; writesBlocked: boolean },
 ) {
   const { isOwner, accounts } = await visibleGamingAccounts(db, args);
   if (accounts.length === 0) return { status: "ok" as const, accounts: [] };
@@ -441,7 +446,7 @@ export async function readUserGaming(
   const live = new Map(
     summary.ok ? summary.data.accounts.map((account) => [account.linkId, account]) : [],
   );
-  await saveDisplayNames(db, accounts, live);
+  if (!args.writesBlocked) await saveDisplayNames(db, accounts, live);
   return {
     status: summary.ok ? ("ok" as const) : ("unavailable" as const),
     accounts: accounts.map(({ linkId, provider, displayName, showLibrary }) => {

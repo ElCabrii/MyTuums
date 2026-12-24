@@ -39,10 +39,11 @@ import { wireGamingAccount, wireSteamLibrary, wireUserGaming } from "./wire.js";
 function caller(c: HonoContext<RestEnv>) {
   const current = c.get("session");
   if (!current) throw new AppError("UNAUTHORIZED");
-  const { db, webOrigin, gaming } = c.get("services");
+  const { db, webOrigin, gaming, writesBlocked } = c.get("services");
   return {
     db,
     webOrigin,
+    writesBlocked: writesBlocked === true,
     userId: current.user.id,
     sessionId: current.session.id,
     gaming: createGamingClient(gaming, { service: "server", requestId: c.get("requestId") }),
@@ -129,10 +130,12 @@ export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   app.openapi({ ...userGamingRoute, middleware: protectedRead }, async (c) => {
-    const { db, gaming, userId } = caller(c);
+    const { db, gaming, userId, writesBlocked } = caller(c);
     const { username } = c.req.valid("param");
     return c.json(
-      wireUserGaming(await readUserGaming(db, gaming, { username, viewerId: userId })),
+      wireUserGaming(
+        await readUserGaming(db, gaming, { username, viewerId: userId, writesBlocked }),
+      ),
       200,
     );
   });

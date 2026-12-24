@@ -593,18 +593,45 @@ describe("a profile's gaming accounts", () => {
     expect(await card(viewer)).toMatchObject(counts);
   });
 
-  it("saves the name Gaming answers with, without queueing anything for Gaming", async () => {
+  it("saves the name Gaming answers with for each link, without queueing anything for Gaming", async () => {
     const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
-    const linkId = await seedLink(owner, { visibility: "everyone", displayName: "Steam Player" });
-    const queued = await intentOf(linkId);
+    const seed = () => seedLink(owner, { visibility: "everyone", displayName: "Steam Player" });
+    const links = [await seed(), await seed()];
+    const queued = await Promise.all(links.map(intentOf));
+    const { service } = fakeGaming();
+    const gaming: GamingInternalService = {
+      ...service,
+      getUserGamingSummary: async (call, input) => {
+        const answer = await service.getUserGamingSummary(call, input);
+        if (!answer.ok) return answer;
+        const accounts = answer.data.accounts.map((account) => ({
+          ...account,
+          displayName: `Live ${account.linkId}`,
+        }));
+        return { ok: true, data: { accounts } };
+      },
+    };
 
-    expect((await readGaming(viewer, owner, fakeGaming().service)).status).toBe(200);
+    expect((await readGaming(viewer, owner, gaming)).status).toBe(200);
 
     const list = await restRequest(ACCOUNTS, {}, owner);
-    expect(gamingAccountsPageSchema.parse(await list.json()).items).toMatchObject([
-      { linkId, displayName: "Live name" },
+    const { items } = gamingAccountsPageSchema.parse(await list.json());
+    expect(new Map(items.map(({ linkId, displayName }) => [linkId, displayName]))).toEqual(
+      new Map(links.map((linkId) => [linkId, `Live ${linkId}`])),
+    );
+    expect(await Promise.all(links.map(intentOf))).toEqual(queued);
+  });
+
+  it("shows the live name but saves nothing while writes are paused", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    await seedLink(owner, { visibility: "everyone" });
+    const response = await readGaming(viewer, owner, fakeGaming().service, { writesBlocked: true });
+    expect(userGamingSchema.parse(await response.json()).accounts).toMatchObject([
+      { displayName: "Live name" },
     ]);
-    expect(await intentOf(linkId)).toEqual(queued);
+    expect(await db.select().from(userGamingAccount)).toMatchObject([
+      { displayName: "Stored name" },
+    ]);
   });
 
   it.each([
