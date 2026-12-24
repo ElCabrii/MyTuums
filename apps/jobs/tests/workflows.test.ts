@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -45,24 +45,27 @@ const reachable = await listening();
 // Wrangler needs a config file on disk; write a minimal one per entry.
 async function buildEntry(name: string, entry: string): Promise<string> {
   const outDir = join(tmpdir(), `mytuums-pg-jobs-${name}-${randomUUID()}`);
-  const { mkdir, writeFile } = await import("node:fs/promises");
-  await mkdir(outDir, { recursive: true });
-  const config = join(outDir, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: `pg-jobs-${name}-test`,
-      main: entry,
-      compatibility_date: "2026-12-08",
-      compatibility_flags: ["nodejs_compat"],
-    }),
-  );
-  execFileSync(
-    "pnpm",
-    ["exec", "wrangler", "deploy", "--dry-run", "--outdir", outDir, "--config", config],
-    { cwd: appsJobs, stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
-  );
-  return readFile(join(outDir, `${name}.js`), "utf8");
+  try {
+    await mkdir(outDir, { recursive: true });
+    const config = join(outDir, "wrangler.jsonc");
+    await writeFile(
+      config,
+      JSON.stringify({
+        name: `pg-jobs-${name}-test`,
+        main: entry,
+        compatibility_date: "2026-12-08",
+        compatibility_flags: ["nodejs_compat"],
+      }),
+    );
+    execFileSync(
+      "pnpm",
+      ["exec", "wrangler", "deploy", "--dry-run", "--outdir", outDir, "--config", config],
+      { cwd: appsJobs, stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
+    );
+    return await readFile(join(outDir, `${name}.js`), "utf8");
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
 }
 
 const bundle = reachable

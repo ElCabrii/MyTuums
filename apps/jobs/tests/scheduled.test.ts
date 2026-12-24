@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { connect } from "node:net";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -43,21 +43,25 @@ const reachable = await listening();
 const bundle = reachable
   ? await (async () => {
       const outDir = join(tmpdir(), `mytuums-pg-jobs-${randomUUID()}`);
-      execFileSync(
-        "pnpm",
-        [
-          "exec",
-          "wrangler",
-          "deploy",
-          "--dry-run",
-          "--outdir",
-          outDir,
-          "--config",
-          "wrangler.jsonc",
-        ],
-        { cwd: appsJobs, stdio: "pipe" },
-      );
-      return readFile(join(outDir, "index.js"), "utf8");
+      try {
+        execFileSync(
+          "pnpm",
+          [
+            "exec",
+            "wrangler",
+            "deploy",
+            "--dry-run",
+            "--outdir",
+            outDir,
+            "--config",
+            "wrangler.jsonc",
+          ],
+          { cwd: appsJobs, stdio: "pipe" },
+        );
+        return await readFile(join(outDir, "index.js"), "utf8");
+      } finally {
+        await rm(outDir, { recursive: true, force: true });
+      }
     })()
   : "";
 
