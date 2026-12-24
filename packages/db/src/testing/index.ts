@@ -23,6 +23,12 @@ const DEFAULT_POOLER_URL = "postgres://mytuums:mytuums_local_only@127.0.0.1:5543
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 const TEST_DATABASE_NAME = /^[a-z0-9_]+_test$/;
 const TEMPLATE_LOCK = "mytuums_postgres_template";
+/**
+ * Worktrees share one local server by default, so the path of each checkout
+ * marks its databases: the setup script of one must not drop those of another,
+ * whose tests may be running.
+ */
+const OWN_PREFIX = `mytuums_${createHash("sha256").update(committedPgMigrationsFolder).digest("hex").slice(0, 8)}_`;
 
 export function pgTestAdminUrl(): string {
   return process.env.PG_TEST_ADMIN_URL ?? DEFAULT_ADMIN_URL;
@@ -102,7 +108,7 @@ function templateDatabaseName(): string {
       hash.update(readFileSync(path));
     }
   }
-  return `mytuums_template_${hash.digest("hex").slice(0, 12)}_test`;
+  return `${OWN_PREFIX}template_${hash.digest("hex").slice(0, 12)}_test`;
 }
 
 let templateReady: Promise<string> | undefined;
@@ -160,7 +166,7 @@ export interface PgTestDatabase {
  * possible through the pool, so "two writers at once" tests can run.
  */
 export async function createPgTestDatabase(
-  database = `mytuums_${randomUUID().replaceAll("-", "")}_test`,
+  database = `${OWN_PREFIX}${randomUUID().replaceAll("-", "")}_test`,
 ): Promise<PgTestDatabase> {
   assertLocalTestDatabase(database);
   const template = await ensureTemplate();
@@ -234,13 +240,15 @@ export async function createPgAppRole(database: PgTestDatabase): Promise<PgAppRo
 }
 
 /**
- * Drops every disposable database this suite owns: per-file copies and the
- * migration templates. Setup-only — it must not run while tests are using
- * them. The localhost and `_test` guards still apply.
- */ export async function dropStalePgTestDatabases(): Promise<void> {
+ * Drops every disposable database this checkout owns: per-file copies and the
+ * migration templates. Setup-only — it must not run while this checkout's tests
+ * are using them. The localhost and `_test` guards still apply.
+ */
+export async function dropStalePgTestDatabases(prefix = OWN_PREFIX): Promise<void> {
   await withAdmin(async (client) => {
     const { rows } = await client.query<{ datname: string }>(
-      "select datname from pg_database where datname like 'mytuums\\_%\\_test'",
+      "select datname from pg_database where starts_with(datname, $1) and datname like '%\\_test'",
+      [prefix],
     );
     for (const { datname } of rows) {
       assertLocalTestDatabase(datname);
