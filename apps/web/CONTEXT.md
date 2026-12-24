@@ -665,6 +665,10 @@ just sent one, also when a video or the composer changes height, and keeps the
 message being read in place when older ones load. A message pulls it down once,
 as it is sent: it can stay pending long after its sender has scrolled up.
 
+A first message moves from `/messages/new/…` to its new thread, which has a
+composer of its own. `composerFocusAtom` hands it the focus in the commit that
+removes the old one, so nothing typed meanwhile is lost.
+
 Below the `md` breakpoint, a half-second touch hold on a message opens its
 actions dialog; deletion still requires a separate tap. Movement, scrolling,
 cancellation and early release cancel the hold. Media controls and links keep

@@ -170,6 +170,8 @@ test.describe("messages", () => {
     // Scoped to the thread pane: the conversation list's preview row carries
     // the same words, and an unscoped getByText would match both.
     await expect(bobPage.locator("section").getByText(firstMessage)).toBeVisible();
+    // Regression: the move dropped the focus, and with it whatever was typed next.
+    await expect(bobPage.getByRole("textbox", { name: "Write a message" })).toBeFocused();
 
     // Alice's side: a request, not an inbox row — her mail badge stays flat
     // while the requests entry carries its own count.

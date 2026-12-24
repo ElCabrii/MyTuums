@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  composerFocusAtom,
   conversationWithFamily,
   deleteMessageAtom,
   hideConversationAtom,
@@ -671,6 +672,17 @@ function Composer({
 }) {
   const draftKey = messageDraftKey({ recipientId, conversationId });
   const [draft, setDraft] = useAtom(messageDraftAtomFamily(draftKey));
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const [focusIn, setFocusIn] = useAtom(composerFocusAtom);
+  // Before the browser handles the next key: with the old text box gone and
+  // this one not focused, that key would be lost and a phone's keyboard close.
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!text || focusIn !== conversationId) return;
+    text.focus();
+    text.setSelectionRange(text.value.length, text.value.length);
+    setFocusIn(null);
+  }, [conversationId, focusIn, setFocusIn]);
   const send = useAtomValue(sendMessageAtom);
   const navigate = useNavigate();
   const queryClient = useAtomValue(queryClientAtom);
@@ -835,6 +847,7 @@ function Composer({
             if (seedUser) {
               seedFirstMessageThread(queryClient, message.conversationId, seedUser, message);
             }
+            if (document.activeElement === textRef.current) setFocusIn(message.conversationId);
             void navigate({
               to: "/messages/$conversationId",
               params: { conversationId: message.conversationId },
@@ -953,6 +966,7 @@ function Composer({
           )}
         </div>
         <textarea
+          ref={textRef}
           value={draft}
           rows={1}
           maxLength={MESSAGE_BODY_MAX_LENGTH}

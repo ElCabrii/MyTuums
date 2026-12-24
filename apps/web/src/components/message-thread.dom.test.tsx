@@ -494,12 +494,12 @@ it("switching conversations starts from an empty composer — a draft never cros
   await waitFor(() => expect(composer()).toHaveValue(""));
 });
 
-it("first contact seeds the thread and the draft typed during the move survives it", async () => {
+it.each([true, false])("a first message hands over its draft and focus: %s", async (focused) => {
   // The new-message pane's send: the conversation id arrives with the
-  // message, and the URL moves to the real thread. Two contracts: the
+  // message, and the URL moves to the real thread. Three contracts: the
   // thread's cache is seeded with the sent message (no skeleton
-  // round-trip), and text typed around the remount is still in the
-  // composer when the thread pane mounts.
+  // round-trip), text typed around the remount is still in the composer
+  // when the thread pane mounts, and typing goes on without a click there.
   api.conversationWith.mockResolvedValue({
     conversationId: null,
     hidden: false,
@@ -546,6 +546,7 @@ it("first contact seeds the thread and the draft typed during the move survives 
   const composer = () => screen.getByRole("textbox", { name: "Write a message" });
   await waitFor(() => expect(composer()).toBeVisible());
 
+  if (focused) act(() => composer().focus());
   fireEvent.change(composer(), { target: { value: "first contact" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(api.send).toHaveBeenCalled());
@@ -563,12 +564,23 @@ it("first contact seeds the thread and the draft typed during the move survives 
   // (what the route change does): the draft is still in the composer.
   fireEvent.change(composer(), { target: { value: "still typing" } });
   screen.unmount();
-  const second = await renderWithProviders(
-    <MessageThreadPane key="c-new" conversationId="c-new" />,
-    { signedInAs: { id: VIEWER }, queryClient, store: screen.store },
-  );
+  const openThread = () =>
+    renderWithProviders(<MessageThreadPane conversationId="c-new" />, {
+      signedInAs: { id: VIEWER },
+      queryClient,
+      store: screen.store,
+    });
+  const second = await openThread();
   await waitFor(() => expect(second.getByText("first contact")).toBeVisible());
-  expect(second.getByRole("textbox", { name: "Write a message" })).toHaveValue("still typing");
+  await userEvent.keyboard(", and on");
+  expect(second.getByRole("textbox", { name: "Write a message" })).toHaveValue(
+    focused ? "still typing, and on" : "still typing",
+  );
+
+  // Once only: opened again later, the thread leaves the focus where it is.
+  second.unmount();
+  const later = await openThread();
+  expect(later.getByRole("textbox", { name: "Write a message" })).not.toHaveFocus();
 });
 
 it("renders message media: image thumbnails, a voice player, and the video's processing/failed states", async () => {
