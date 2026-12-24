@@ -402,6 +402,45 @@ export async function deleteReport(input: {
 }
 
 /**
+ * Inserts an accepted conversation between two users who have never talked and
+ * returns its id. They take turns, one second apart and `bId` last, and both
+ * have read everything, so it leaves no unread badge behind for later specs.
+ */
+export async function seedConversation(aId: string, bId: string, count: number): Promise<string> {
+  assertTestPlatform();
+  const db = await getDb();
+  const { conversation, conversationParticipant, message } = await schemaModulePromise;
+  const [userAId, userBId] = aId < bId ? [aId, bId] : [bId, aId];
+  const lastMessageAt = new Date();
+  const [created] = await db
+    .insert(conversation)
+    .values({ userAId, userBId, lastMessageAt })
+    .returning({ id: conversation.id });
+  if (!created) throw new Error("seedConversation: insert returned no row.");
+
+  await db.insert(conversationParticipant).values(
+    [aId, bId].map((userId) => ({
+      conversationId: created.id,
+      userId,
+      status: "active" as const,
+      lastReadAt: lastMessageAt,
+    })),
+  );
+  await db.insert(message).values(
+    Array.from({ length: count }, (_, index) => {
+      const newer = count - 1 - index;
+      return {
+        conversationId: created.id,
+        senderId: newer % 2 === 0 ? bId : aId,
+        body: `Message ${String(index + 1)} of ${String(count)}`,
+        createdAt: new Date(lastMessageAt.getTime() - newer * 1000),
+      };
+    }),
+  );
+  return created.id;
+}
+
+/**
  * Deletes the conversation between two users (issue #408) — cascades its
  * participants and messages. Specs share one database, so the messages
  * journey must reset the fixture pair's thread to make "first message lands

@@ -56,10 +56,32 @@ test("desktop header search stays centered despite unequal navigation and accoun
   }
 });
 
-test("issue 352: Games sorts and privacy table stay inside a 320px document in both locales", async ({
+test("issue 352: Games sorts, privacy table and settings stay inside a 320px document in both locales", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 740 });
+  // The widest control in settings only shows once a Steam account is linked.
+  const displayName = "Gordon Freeman";
+  await page.route("**/api/v1/me/gaming-accounts", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            linkId: "link-1",
+            provider: "steam",
+            displayName,
+            visibility: "followers",
+            showRanks: false,
+            showLibrary: true,
+            showMatches: false,
+            publicStatsProfile: false,
+            createdAt: "2026-12-24T00:00:00.000Z",
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
   for (const locale of ["en", "fr"]) {
     await page
       .context()
@@ -85,6 +107,14 @@ test("issue 352: Games sorts and privacy table stay inside a 320px document in b
     await page.goto("/privacy");
     await expect(page.getByRole("table")).toBeVisible();
     await expectNoPageOverflow(page);
+    await page.goto("/settings/account");
+    await expect(page.getByText(displayName, { exact: true })).toBeVisible();
+    for (const tab of await page.getByRole("tab").all()) {
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tabpanel").getByText(/^(Loading|Chargement)/)).toHaveCount(0);
+      await expectNoPageOverflow(page);
+    }
   }
 });
 

@@ -98,6 +98,49 @@ test.describe("messages", () => {
       .toBeLessThanOrEqual(1);
   });
 
+  // Regression: older messages scrolled the whole page out of its frame, loading
+  // them moved what was being read, and each send dropped the phone's keyboard.
+  test("a long thread scrolls in its own pane, keeps its place and keeps the composer focused", async ({
+    page,
+    db,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const friend = await db.createUser(uniqueUser("scroll"));
+    // Ten more than the newest page of twenty.
+    const id = await db.seedConversation(friend.id, await db.getUserId(ALICE.username), 30);
+    await page.goto(`/messages/${id}`);
+
+    const thread = page.locator("section");
+    const pageScroll = () =>
+      page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    await expect(thread.getByText("Message 30 of 30")).toBeInViewport();
+    expect(await pageScroll()).toBeLessThanOrEqual(0);
+
+    const loadOlder = thread.getByRole("button", { name: "Load older messages" });
+    const wasOldest = thread.getByText("Message 11 of 30");
+    await loadOlder.scrollIntoViewIfNeeded();
+    const before = await wasOldest.boundingBox();
+    if (!before) throw new Error("The oldest loaded message has no layout box");
+    await loadOlder.click();
+    await expect(thread.getByText("Message 1 of 30")).toBeAttached();
+    const after = await wasOldest.boundingBox();
+    expect(after?.y).toBeCloseTo(before.y, 0);
+
+    const composer = page.getByRole("textbox", { name: "Write a message" });
+    const sendButton = page.getByRole("button", { name: "Send", exact: true });
+    for (const [body, send] of [
+      ["Sent with Enter", () => composer.press("Enter")],
+      ["Sent with the button", () => sendButton.click()],
+    ] as const) {
+      await composer.fill(body);
+      await send();
+      await expect(thread.getByText(body)).toBeInViewport();
+      await expect(composer).toHaveValue("");
+      await expect(composer).toBeFocused();
+    }
+    expect(await pageScroll()).toBeLessThanOrEqual(0);
+  });
+
   test("a first message lands as a request, accepting moves it to the inbox, and the reply arrives live", async ({
     page,
     bobPage,
