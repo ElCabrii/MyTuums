@@ -298,6 +298,12 @@ error-code enum for it.
   newest first. Maintenance is request-time only (one batch inserts, sweeps and trims).
   Weights, windows and caps are the `FEED_RANK_*` constants; the narrative is in
   [docs/architecture.md](../../docs/architecture.md#ranked-feeds).
+- **Feeds read short ID lists first** (`FewIds` in `src/feed-rank.ts`): the posts that
+  may carry a game's tag (`post_hashtags_idx`, up to 500). Past a cap the list is null
+  and the feed tests every row; both must answer the same feed
+  (`src/feed-few-ids.int.test.ts`). A list only narrows: `containsHashtag` and the
+  live visibility filters still decide. The numbers are in
+  [docs/postgres-design.md](../../docs/postgres-design.md#patterns).
 - **Relationship decisions and effects share one batch.** A block leaves no follow
   edge or pending request in either direction; public/private branching and block
   checks run in the same batch as the insert, notification and badge writes;

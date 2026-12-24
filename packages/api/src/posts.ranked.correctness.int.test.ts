@@ -169,6 +169,7 @@ it(`the continuation walks ${WALKED_POSTS} posts with no repeats at page sizes 5
     items: [],
     hasInterests: false,
     expiresAt: new Date(NOW.getTime() + HOUR),
+    taggedIds: null,
   });
 
   async function walk(scope: RankScope, pageSize: number): Promise<string[]> {

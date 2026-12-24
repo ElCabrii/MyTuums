@@ -3,7 +3,7 @@ import { and, desc, eq, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { SelectResultFields } from "drizzle-orm/query-builders/select.types";
 import type { PgDatabase } from "@my-tuums/db";
-import { follow, game, post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/schema";
+import { follow, post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/schema";
 import { z } from "zod";
 import {
   POST_PAGE_SIZE,
@@ -24,6 +24,7 @@ import {
 import {
   buildRankSnapshot,
   extractRankHashtagKeys,
+  findGameTag,
   loadRankSnapshot,
   rankContinuation,
   suggestRankAuthors,
@@ -459,6 +460,7 @@ async function feedEventPage(
     includeReposts: boolean;
     q?: string;
     gameHashtagKey?: string;
+    taggedIds: string[] | null;
   },
 ) {
   const decoded = args.cursor ? postFeedCursor.decode(args.cursor) : undefined;
@@ -482,6 +484,7 @@ async function feedEventPage(
     args.q || args.gameHashtagKey ? isNull(post.removedAt) : undefined,
     args.q ? containsText(post.content, args.q) : undefined,
     args.gameHashtagKey ? containsHashtag(post.content, args.gameHashtagKey) : undefined,
+    args.taggedIds ? textIn(post.id, args.taggedIds) : undefined,
     args.authorId ? eq(post.authorId, args.authorId) : undefined,
     args.kind === "shares" ? not(isNull(post.quotedPostId)) : undefined,
     args.kind === "posts"
@@ -509,6 +512,7 @@ async function feedEventPage(
       : undefined,
     args.q ? containsText(feedOriginal.content, args.q) : undefined,
     args.gameHashtagKey ? containsHashtag(feedOriginal.content, args.gameHashtagKey) : undefined,
+    args.taggedIds ? textIn(postRepost.postId, args.taggedIds) : undefined,
     args.authorId ? eq(postRepost.userId, args.authorId) : undefined,
     args.kind === "posts" ? isNull(feedOriginal.parentId) : undefined,
     args.feed === "following"
@@ -991,15 +995,9 @@ export async function listPosts(
   const kind = input.kind ?? (input.includeReplies ? "all" : "posts");
 
   if (!input.parentId) {
-    let gameHashtagKey: string | undefined;
-    if (input.gameSlug) {
-      const [matched] = await db
-        .select({ hashtagKey: game.hashtagKey })
-        .from(game)
-        .where(eq(game.slug, input.gameSlug))
-        .limit(1);
-      if (!matched) return { items: [], nextCursor: null, gameMentions: {}, ranking: null };
-      gameHashtagKey = matched.hashtagKey;
+    const tag = input.gameSlug ? await findGameTag(db, input.gameSlug) : undefined;
+    if (input.gameSlug && !tag) {
+      return { items: [], nextCursor: null, gameMentions: {}, ranking: null };
     }
     const page = await feedEventPage(db, {
       viewerId,
@@ -1013,7 +1011,8 @@ export async function listPosts(
       kind,
       includeReposts: input.includeReposts ?? false,
       q: input.q,
-      gameHashtagKey,
+      gameHashtagKey: tag?.gameHashtagKey,
+      taggedIds: tag?.taggedIds ?? null,
     });
     return {
       ...page,

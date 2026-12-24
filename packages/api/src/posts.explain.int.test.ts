@@ -26,8 +26,13 @@ beforeAll(async () => {
     from generate_series(1, 300) as g`);
   await pgDb.pool.query(`
     insert into post (id, author_id, content, created_at)
-    select 'p-' || g, 'u-' || (1 + g % 200), 'post ' || g, now() - (g || ' seconds')::interval
+    select 'p-' || g, 'u-' || (1 + g % 200),
+      'post ' || g || case when g % 1000 = 0 then ' #doom' when g % 10 = 0 then ' #common' else '' end,
+      now() - (g || ' seconds')::interval
     from generate_series(1, 30000) as g`);
+  await pgDb.pool.query(`
+    insert into game (igdb_id, slug, hashtag_key, name)
+    values (1, 'doom', 'doom', 'DOOM'), (2, 'common', 'common', 'Common')`);
   await pgDb.pool.query(`
     insert into post (id, author_id, content, parent_id, created_at)
     select 'r-' || g, 'u-' || (1 + g % 200), 'reply ' || g, 'p-1',
@@ -111,6 +116,14 @@ it("the chronological home feeds walk post_created_idx", async () => {
   for (const feed of ["global", "following"] as const) {
     const plan = await listAndExplain({ feed, limit: 20 });
     expect(plan, feed).not.toMatch(/Seq Scan on post( |$)/);
+  }
+});
+
+it.each(["doom", "common"])("a game feed looks #%s up in post_hashtags_idx", async (gameSlug) => {
+  for (const input of [{ feed: "global" }, { feed: "discover", ranked: true }] as const) {
+    const plan = await listAndExplain({ ...input, gameSlug, limit: 20 });
+    expect(plan).toContain("Bitmap Index Scan on post_hashtags_idx");
+    expect(plan).not.toMatch(/Seq Scan on post( |$)/);
   }
 });
 

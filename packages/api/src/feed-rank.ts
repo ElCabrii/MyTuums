@@ -4,6 +4,7 @@ import {
   and,
   desc,
   eq,
+  getTableColumns,
   gt,
   gte,
   isNull,
@@ -12,6 +13,7 @@ import {
   not,
   notExists,
   sql,
+  type AnyColumn,
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
@@ -110,7 +112,44 @@ const rankReposter = alias(user, "rank_reposter");
 const laterRepost = alias(postRepost, "later_repost");
 const laterReposter = alias(user, "later_reposter");
 
-interface RankSource {
+/** Up to this many matches, a filtered feed looks at them alone. */
+export const RARE_MATCH_LIMIT = 500;
+
+/**
+ * Ids a feed keeps to, read before it: given a short list, Postgres looks the rows up; given the
+ * same rows as a subquery, it tests every post. Null when they are too many: the feed then tests.
+ */
+interface FewIds {
+  /** The posts that may carry the game's tag. `containsHashtag` still decides. */
+  taggedIds: string[] | null;
+}
+
+/** Every id in `rows`, or null when there are more than `most`. */
+const fewIds = (rows: SQL, most: number) =>
+  sql<string[] | null>`(
+    select case when count(*) <= ${most} then coalesce(array_agg(few.id), '{}') end
+    from (${rows} limit ${most + 1}) as few
+  )`;
+
+function taggedIdsOf(gameHashtagKey: PgColumn) {
+  return fewIds(
+    sql`select ${post.id} as id from ${post}
+      where public.mytuums_hashtags(${post.content}) @> array[${gameHashtagKey}]::text[]`,
+    RARE_MATCH_LIMIT,
+  );
+}
+
+/** A game's tag and its `taggedIds`; undefined for an unknown game. */
+export async function findGameTag(db: RankStore, slug: string) {
+  const [found] = await db
+    .select({ gameHashtagKey: game.hashtagKey, taggedIds: taggedIdsOf(game.hashtagKey) })
+    .from(game)
+    .where(eq(game.slug, slug))
+    .limit(1);
+  return found;
+}
+
+interface RankSource extends FewIds {
   viewerId: string;
   scope: RankScope;
   q: string | undefined;
@@ -250,6 +289,7 @@ async function fetchAuthoredCandidates(
         and(
           rankPostFilters(args),
           rankAuthoredScope(args),
+          args.taggedIds ? textIn(post.id, args.taggedIds) : undefined,
           gte(post.createdAt, args.cutoff),
           after
             ? sql`(${post.createdAt}, ${post.id}) < (${sql.param(after.eventAt, post.createdAt)}, ${after.postId})`
@@ -289,6 +329,7 @@ async function fetchRepostCandidates(
         .where(
           and(
             rankReposterFilters(args),
+            args.taggedIds ? textIn(postRepost.postId, args.taggedIds) : undefined,
             gte(postRepost.createdAt, args.cutoff),
             after
               ? sql`(${postRepost.createdAt}, ${postRepost.postId}) < (${sql.param(after.eventAt, postRepost.createdAt)}, ${after.postId})`
@@ -300,9 +341,6 @@ async function fetchRepostCandidates(
     args.gameHashtagKey,
   );
 }
-
-/** Up to this many matches, a filtered continuation looks at them alone. */
-const RARE_MATCH_LIMIT = 500;
 
 /**
  * The chronological continuation past a frozen snapshot, one query.
@@ -330,6 +368,7 @@ export async function rankContinuation(
     scope: snapshot.scope,
     q: snapshot.q ?? undefined,
     gameHashtagKey: snapshot.gameHashtagKey ?? undefined,
+    taggedIds: snapshot.taggedIds,
   };
   const eligible = and(
     rankPostFilters(source),
@@ -347,7 +386,8 @@ export async function rankContinuation(
   // Arms looking for a rare word never fill a page, so each would fold every
   // post's text. One bounded scan finds the few matches and both arms keep to
   // them; past the limit the word is common enough for the arms to stop early.
-  // Following's follow filter already keeps its repost arm small.
+  // Following's follow filter already keeps its repost arm small, and a tag's
+  // few posts are already known.
   const matched = db.$with("rank_matched").as(
     db
       .select({ id: post.id })
@@ -356,11 +396,14 @@ export async function rankContinuation(
       .where(eligible)
       .limit(RARE_MATCH_LIMIT + 1),
   );
-  const filtered = source.scope !== "following" && Boolean(source.q ?? source.gameHashtagKey);
-  const commonOrMatched = (postId: PgColumn) =>
-    filtered
+  const filtered =
+    source.scope !== "following" && !source.taggedIds && Boolean(source.q ?? source.gameHashtagKey);
+  const commonOrMatched = (postId: AnyColumn<{ data: string }>) => {
+    if (source.taggedIds) return textIn(postId, source.taggedIds);
+    return filtered
       ? sql`((select count(*) from ${matched}) > ${RARE_MATCH_LIMIT} or ${postId} in (select id from ${matched}))`
       : undefined;
+  };
   const authored = db
     .select({
       postId: sql<string>`${post.id}`.as("rank_post_id"),
@@ -637,7 +680,7 @@ export interface RankObservedEntry {
   score: number;
 }
 
-export interface BuiltRankSnapshot {
+export interface BuiltRankSnapshot extends FewIds {
   id: string;
   createdAt: Date;
   expiresAt: Date;
@@ -658,28 +701,23 @@ export async function buildRankSnapshot(
     observe?: (entries: RankObservedEntry[]) => void;
   },
 ): Promise<BuiltRankSnapshot> {
-  let gameHashtagKey: string | null = null;
   // One connection serves the request, so every read here waits for the one before.
   const viewerHistory = await fetchViewerHistory(db, args.viewerId);
-  if (args.gameSlug) {
-    const [matched] = await db
-      .select({ hashtagKey: game.hashtagKey })
-      .from(game)
-      .where(eq(game.slug, args.gameSlug))
-      .limit(1);
-    if (!matched) {
-      return persistRankSnapshot(db, {
-        viewerId: args.viewerId,
-        scope: args.scope,
-        q: args.q,
-        gameSlug: args.gameSlug,
-        gameHashtagKey: null,
-        items: [],
-        hasInterests: hasAnyHistory(viewerHistory),
-        now: args.now,
-      });
-    }
-    gameHashtagKey = matched.hashtagKey;
+  const tag = args.gameSlug ? await findGameTag(db, args.gameSlug) : undefined;
+  const gameHashtagKey = tag?.gameHashtagKey ?? null;
+  const taggedIds = tag?.taggedIds ?? null;
+  if (args.gameSlug && !tag) {
+    return persistRankSnapshot(db, {
+      viewerId: args.viewerId,
+      scope: args.scope,
+      q: args.q,
+      gameSlug: args.gameSlug,
+      gameHashtagKey,
+      items: [],
+      hasInterests: hasAnyHistory(viewerHistory),
+      taggedIds,
+      now: args.now,
+    });
   }
 
   const windowCutoff = (days: number) => new Date(args.now.getTime() - days * 86_400_000);
@@ -689,6 +727,7 @@ export async function buildRankSnapshot(
     scope: args.scope,
     q: args.q,
     gameHashtagKey: gameHashtagKey ?? undefined,
+    taggedIds,
   };
   const merge = (authored: RankCandidate[], reposts: RankCandidate[]): RankCandidate[] => {
     const byPost = new Map<string, RankCandidate>();
@@ -784,13 +823,14 @@ export async function buildRankSnapshot(
     gameHashtagKey,
     items,
     hasInterests: hasAnyHistory(viewerHistory),
+    taggedIds,
     now: args.now,
   });
 }
 
 async function persistRankSnapshot(
   db: PgDatabase,
-  args: {
+  args: FewIds & {
     viewerId: string;
     scope: RankScope;
     q: string | undefined;
@@ -854,6 +894,7 @@ async function persistRankSnapshot(
           items: args.items,
           hasInterests: args.hasInterests,
           gameHashtagKey: args.gameHashtagKey,
+          taggedIds: args.taggedIds,
         };
       }),
     );
@@ -867,7 +908,7 @@ async function persistRankSnapshot(
   }
 }
 
-export interface LoadedRankSnapshot {
+export interface LoadedRankSnapshot extends FewIds {
   id: string;
   createdAt: Date;
   scope: RankScope;
@@ -895,7 +936,10 @@ export async function loadRankSnapshot(
   },
 ): Promise<LoadedRankSnapshot> {
   const [row] = await db
-    .select()
+    .select({
+      ...getTableColumns(feedRankSnapshot),
+      taggedIds: args.gameSlug ? taggedIdsOf(feedRankSnapshot.gameHashtagKey) : sql<null>`null`,
+    })
     .from(feedRankSnapshot)
     .where(and(eq(feedRankSnapshot.id, args.snapshotId), gt(feedRankSnapshot.expiresAt, args.now)))
     .limit(1);
@@ -912,6 +956,7 @@ export async function loadRankSnapshot(
     items: row.items,
     hasInterests: row.hasInterests,
     expiresAt: row.expiresAt,
+    taggedIds: row.taggedIds,
   };
 }
 
