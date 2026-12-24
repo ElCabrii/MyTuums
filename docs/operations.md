@@ -177,7 +177,8 @@ managed login looks like `pscale_api_<id>` (preview is
 `pscale_api_ebowcjhh0opt`; production is `mytuums_production_app`) — so read it
 back and record it as `appRole` in `packages/db/pg-environments.json`; never
 assume a name such as `mytuums_preview_app`. `pnpm db:grant` grants exactly
-what the app needs. No password is handled by the repository.
+what the app needs, including an explicit `CONNECT`, and stops if the login
+could not connect without `PUBLIC`'s. No password is handled by the repository.
 
 GitHub Actions runs that same command after the target's required checks
 pass for the exact pushed commit, or for a pull request with the same files
@@ -337,7 +338,8 @@ Every destructive Postgres tool now also takes
 `--environment=preview|production` (or `development|test` for a loopback
 database). It checks both the host and the branch id after the dot in the login
 against `packages/db/pg-environments.json`, so preview and production — which
-share a host — cannot be confused. The typed confirmation is
+share a host — cannot be confused. The database must be `postgres`: the preview
+branch also holds MyTuums-Gaming's `mytuums_gaming`. The typed confirmation is
 `<environment> <branch id>` (for example `preview 5cvdpl88im3b`), never a
 password. This covers `db:migrate`, `db:grant`,
 `db:promote`, `db:grant:founder`, `prune:notifications` and the

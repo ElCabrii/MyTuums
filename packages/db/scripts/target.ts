@@ -113,11 +113,15 @@ export function isRecordedHost(host: string): boolean {
   return host.length > 0 && !host.startsWith(UNRECORDED_HOST_PREFIX);
 }
 
+/** Core's database on every hosted branch. The preview branch also holds `mytuums_gaming`. */
+const HOSTED_DATABASE = "postgres";
+
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
 /**
- * The hosted target must match the recorded host, be direct, and carry the
- * recorded branch id in its login. The password is never read or shown.
+ * The hosted target must match the recorded host, be direct, carry the recorded
+ * branch id in its login and name Core's own database. The password is never
+ * read or shown.
  */
 export function assertHostedTarget(
   environment: HostedEnvironment,
@@ -148,6 +152,11 @@ export function assertHostedTarget(
   if (!user.endsWith(`.${record.branch}`)) {
     throw new PgTargetError(
       `The target's login is not for the recorded ${environment} branch; refusing.`,
+    );
+  }
+  if (target.database !== HOSTED_DATABASE) {
+    throw new PgTargetError(
+      `The target must name the ${HOSTED_DATABASE} database, not another one on the ${environment} branch; refusing.`,
     );
   }
 }

@@ -24,9 +24,9 @@ const environment: PgEnvironment = {
   appRole: "mytuums_test_app",
 };
 const migrationTarget: PgTarget = {
-  url: "postgres://postgres.previewbranch1:do-not-print@db.example.test/mytuums",
+  url: "postgres://postgres.previewbranch1:do-not-print@db.example.test/postgres",
   host: "db.example.test",
-  database: "mytuums",
+  database: "postgres",
   direct: true,
 };
 
@@ -334,7 +334,7 @@ void test("a login for another branch on the same host refuses", () => {
       () =>
         assertMigrationTarget(
           "preview",
-          { ...migrationTarget, url: `postgres://${user}:do-not-print@db.example.test/mytuums` },
+          { ...migrationTarget, url: `postgres://${user}:do-not-print@db.example.test/postgres` },
           environment,
         ),
       (error: Error) => /branch/.test(error.message) && !error.message.includes("do-not-print"),

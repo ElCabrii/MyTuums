@@ -270,9 +270,9 @@ void test("founder grants once, refuses missing/already/spent, and two at once n
 // Preview and production share a host; only the branch id in the login differs.
 const environments = readPgEnvironments();
 const hostedTarget = (environment: "preview" | "production", branch: string) => ({
-  url: `postgres://postgres.${branch}:do-not-print@${environments[environment].host}/mytuums?sslmode=require`,
+  url: `postgres://postgres.${branch}:do-not-print@${environments[environment].host}/postgres?sslmode=require`,
   host: environments[environment].host,
-  database: "mytuums",
+  database: "postgres",
   direct: true,
 });
 const forbiddenPrompt = (question: string): Promise<string> => {
