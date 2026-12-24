@@ -6,14 +6,12 @@ import { retryUnlessClientError, type SearchTypeahead } from "@/lib/api-types";
 import { getApiV1SearchTypeahead, getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
 import { hydrateSearchTypeahead } from "@/api/rest-dates";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
+import { debounceMs } from "@/lib/debounce";
 import {
   searchPostsQueryOptions,
   searchUsersQueryOptions,
   untagged,
 } from "@/lib/query-definitions";
-
-/** How long a keystroke may sit before its query fires, in milliseconds. */
-export const debounceMs = 300;
 
 /** The value shown in the SearchBox input — written on every keystroke. */
 export const searchInputAtom = atom("");

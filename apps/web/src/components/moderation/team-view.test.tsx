@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore } from "jotai";
-import { debounceMs } from "@/atoms/search";
+import { debounceMs } from "@/lib/debounce";
 import { debouncedTeamSearchAtom, roleSelectAtom, teamSearchInputAtom } from "@/atoms/moderation";
 import { createTestQueryClient, makeTeamMember } from "@/test/factories";
 import { queryFixtures } from "@/test/query-fixtures";

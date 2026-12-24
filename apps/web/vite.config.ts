@@ -6,6 +6,7 @@ import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import { preloadInjectionPlugin } from "./build-inject-plugin.ts";
 import { pwaPlugin } from "./pwa-plugin.ts";
 import { crawlerDocuments } from "./crawler-documents-plugin.ts";
+import { signedOutChunksPlugin } from "./signed-out-chunks-plugin.ts";
 import { loadBuiltChangelog } from "./src/build/changelog.ts";
 import path from "node:path";
 import pkg from "./package.json" with { type: "json" };
@@ -83,6 +84,7 @@ export default defineConfig({
     // Emits a versioned, hashed-asset precache without adding a Workbox-sized
     // dependency for the app's intentionally small offline-shell policy.
     pwaPlugin(),
+    signedOutChunksPlugin(),
   ],
   resolve: {
     alias: {
@@ -144,6 +146,13 @@ export default defineConfig({
             // In the shell's chunk they would make login load all of it.
             { name: "icons", priority: 4, minShareCount: 2, test: /lucide-react/ },
             { name: "menu", priority: 3, test: /components[\\/]ui[\\/]dropdown-menu\.tsx/ },
+            // What the shell has in common with the pages signed-out people
+            // read. signed-out-chunks-plugin.ts fails the build if one is missing.
+            {
+              name: "shared",
+              priority: 2,
+              test: /src[\\/](?:lib[\\/](?:query-definitions|api-error-message)|atoms[\\/]query-readiness|components[\\/](?:game-cover|user-avatar)|hooks[\\/]use-sign-out|paraglide[\\/]messages[\\/]user_(?:unknown|view_profile))\.[jt]sx?$|jotai-family/,
+            },
             { name: "signed-in", priority: 1, test: /components[\\/]signed-in-shell\.tsx/ },
           ],
         },

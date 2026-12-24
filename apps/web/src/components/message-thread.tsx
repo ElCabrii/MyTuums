@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  composerFocusAtom,
   conversationWithFamily,
   deleteMessageAtom,
   hideConversationAtom,
@@ -431,12 +432,18 @@ function MessageScroll({
   const pinned = useRef(true);
   const scrollTop = useRef(0);
   const oldest = useRef<{ row: HTMLElement; top: number } | null>(null);
+  // The last message shown as it was sent. A photo stays pending for a while,
+  // and its sender may well be reading older messages by then.
+  const lastSent = useRef<string | null>(null);
 
   // Before paint, so the reader never sees the list at the wrong place.
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    if (pinned.current || items.at(-1)?.pending) {
+    const newest = items.at(-1);
+    const justSent = newest?.pending && newest.id !== lastSent.current;
+    if (justSent) lastSent.current = newest.id;
+    if (pinned.current || justSent) {
       // At (or near) the newest message, or just sent one: stay with it.
       element.scrollTop = element.scrollHeight;
     } else if (oldest.current?.row.isConnected) {
@@ -665,6 +672,17 @@ function Composer({
 }) {
   const draftKey = messageDraftKey({ recipientId, conversationId });
   const [draft, setDraft] = useAtom(messageDraftAtomFamily(draftKey));
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const [focusIn, setFocusIn] = useAtom(composerFocusAtom);
+  // Before the browser handles the next key: with the old text box gone and
+  // this one not focused, that key would be lost and a phone's keyboard close.
+  useLayoutEffect(() => {
+    const text = textRef.current;
+    if (!text || focusIn !== conversationId) return;
+    text.focus();
+    text.setSelectionRange(text.value.length, text.value.length);
+    setFocusIn(null);
+  }, [conversationId, focusIn, setFocusIn]);
   const send = useAtomValue(sendMessageAtom);
   const navigate = useNavigate();
   const queryClient = useAtomValue(queryClientAtom);
@@ -829,6 +847,7 @@ function Composer({
             if (seedUser) {
               seedFirstMessageThread(queryClient, message.conversationId, seedUser, message);
             }
+            if (document.activeElement === textRef.current) setFocusIn(message.conversationId);
             void navigate({
               to: "/messages/$conversationId",
               params: { conversationId: message.conversationId },
@@ -947,6 +966,7 @@ function Composer({
           )}
         </div>
         <textarea
+          ref={textRef}
           value={draft}
           rows={1}
           maxLength={MESSAGE_BODY_MAX_LENGTH}

@@ -163,13 +163,29 @@ app's build from the same origin.
   them.** `src/components/signed-in-shell.tsx` is one lazy chunk: the header, the
   phone navigation, the toasts, the message event stream and the "deletion was
   cancelled" notice. `__root.tsx` keeps the header's height free while it loads
-  (`--header-height` in `src/index.css`: change it with the header) and, on a
-  device that has had a session, fetches it beside `/get-session`. The
-  chunk groups are in `vite.config.ts`. A signed-out page that imports something
-  from the shell's chunk downloads all of it, so shared code of any size needs
-  its own group, as the icons and the dropdown menu have. Browser code imports
-  `zod/mini`; lint refuses `zod`. After a change to imports or groups, build and
-  run `grep -o modulepreload apps/web/dist/index.html | wc -l`: it should say 4.
+  (`--header-height` in `src/index.css`: change it with the header). The chunk
+  groups are in `vite.config.ts`. Browser code imports `zod/mini`; lint refuses
+  `zod`. After a change to imports or groups, build and run
+  `grep -o modulepreload apps/web/dist/index.html | wc -l`: it should say 4.
+- **Signed-out pages never download the signed-in shell.** One import from its
+  chunk brings all of it, so what the two have in common is in the `shared`
+  group (icons and the dropdown menu have their own). When something is missing
+  there, `signed-out-chunks-plugin.ts` fails the build and names the pages and
+  the modules: add them to `shared`, or load the code on demand. Code that only
+  signed-in people use on such a page goes through `signedInChunk`
+  (`src/hooks/use-signed-in-chunk.ts`), as the shell and the thread's reply box
+  do: a device that has had a session fetches it beside `/get-session`. The
+  reply box's placeholder is as tall as an empty `ReplyComposer`: change them
+  together.
+- **Home asks for its feed early.** `src/routes/index.tsx` holds `homeFeedAtom`
+  while the page's code downloads, and the page shares its request. Do not
+  preload `/api/auth/get-session` in `index.html` as well: Safari never hands
+  the answer to `fetch` (WebKit bug 236009), so each load would look the session
+  up twice. Nor make the two match with `no-cors`: Safari then also hands it to
+  the next page, which would show an old session.
+- **A link fetches its page's code when it is pointed at, focused or touched**
+  (`defaultPreload` in `src/main.tsx`). Most of those pages are never opened, so
+  a route's `loader` must not ask for data when it is given `preload`.
 - **Video players load with the first video.** Render `LazyVideoPlayer`
   (`src/components/lazy-video-player.tsx`), whose placeholder is as tall as the
   player. Change its control-bar heights when the player's control bar changes.
@@ -646,7 +662,12 @@ against the page and stretch it.
 
 `MessageScroll` stays at the newest message while the reader is there or has
 just sent one, also when a video or the composer changes height, and keeps the
-message being read in place when older ones load.
+message being read in place when older ones load. A message pulls it down once,
+as it is sent: it can stay pending long after its sender has scrolled up.
+
+A first message moves from `/messages/new/…` to its new thread, which has a
+composer of its own. `composerFocusAtom` hands it the focus in the commit that
+removes the old one, so nothing typed meanwhile is lost.
 
 Below the `md` breakpoint, a half-second touch hold on a message opens its
 actions dialog; deletion still requires a separate tap. Movement, scrolling,

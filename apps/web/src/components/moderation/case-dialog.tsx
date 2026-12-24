@@ -78,7 +78,7 @@ import { reasonBadgeVariant, reasonLabel, roleLabel } from "@/components/moderat
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { UserAvatar } from "@/components/user-avatar";
 import { RelativeTime } from "@/components/relative-time";
-import { formatDateTime, formatJoinDate, formatRelativeTime } from "@/lib/format";
+import { formatDateTime, formatJoinDate } from "@/lib/format";
 import type { ModerationCaseDetail } from "@/lib/api-types";
 import { lostToError } from "@/lib/load-error";
 import { handleOf } from "@/lib/user";
@@ -504,9 +504,10 @@ function EditHistorySection({
                   className="text-muted-foreground text-xs font-normal"
                   title={formatDateTime(version.createdAt, locale)}
                 >
-                  {m.moderation_case_edit_history_replaced({
-                    time: formatRelativeTime(version.createdAt, locale, m.post_just_now()),
-                  })}
+                  <RelativeTime
+                    date={version.createdAt}
+                    sentence={(time) => m.moderation_case_edit_history_replaced({ time })}
+                  />
                 </span>
               </ItemTitle>
             </ItemContent>

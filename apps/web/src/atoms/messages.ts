@@ -151,6 +151,12 @@ export const messageDraftFor = (key: string): string => store.get(messageDraftAt
 export const setMessageDraft = (key: string, body: string): void =>
   store.set(messageDraftAtomFamily(key), body);
 
+/**
+ * The conversation a first message has just opened, while its own composer has
+ * yet to take the focus over from the new-message page's.
+ */
+export const composerFocusAtom = atom<string | null>(null);
+
 /** The failed messages at the top of each draft, in the order they were sent. */
 const returnedMessages = new Map<string, Array<{ order: number; body: string }>>();
 let sendCount = 0;

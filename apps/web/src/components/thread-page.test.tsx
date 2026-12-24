@@ -75,7 +75,7 @@ describe("ThreadPage query states", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(m.post_load_error());
     expect(screen.getByText("Still here")).toBeInTheDocument();
-    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    expect(await screen.findByRole("textbox")).toBeInTheDocument();
   });
 
   it("retries a transient error and renders the recovered thread", async () => {

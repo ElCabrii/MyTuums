@@ -346,6 +346,62 @@ it("retries the older messages that failed to load, not the whole conversation",
   expect(api.thread.mock.calls.map(([, cursor]) => cursor)).toEqual(["older"]);
 });
 
+// Regression: every change to the list jumped back to a message still being
+// sent, so nobody could read older ones while a photo or voice note uploaded.
+it("shows a message as it is sent, then lets older ones load without jumping back to it", async () => {
+  // A 400px window on 1000px of messages, each row 100px below the one before.
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(1000);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(400);
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return [...(this.parentElement?.children ?? [])].indexOf(this) * 100;
+  });
+  api.send.mockReturnValue(new Promise(() => {}));
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  const page = (bodies: string[], nextCursor: string | null) => ({
+    conversationId: "c-1",
+    lastReadAt: new Date(),
+    hidden: false,
+    group: null,
+    user: null,
+    items: bodies.map((body) => pageMessage({ id: body, body })),
+    nextCursor,
+  });
+  queryClient.setQueryData(messageThreadQueryOptions("c-1").queryKey, {
+    pages: [page(["opened with"], "older")],
+    pageParams: [undefined],
+  });
+  api.thread.mockImplementation((_id, cursor) =>
+    Promise.resolve(
+      cursor === null
+        ? page(["opened with"], "older")
+        : page(["a little later", "from long ago"], null),
+    ),
+  );
+  const screen = await render();
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  const thread = screen.getByText("opened with").closest<HTMLElement>(".overflow-y-auto");
+  if (!thread) throw new Error("The thread has no scrolling pane");
+  const scrollToTop = () => {
+    thread.scrollTop = 0;
+    fireEvent.scroll(thread);
+  };
+
+  scrollToTop();
+  const composer = screen.getByRole("textbox", { name: "Write a message" });
+  fireEvent.change(composer, { target: { value: "still sending" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByText("still sending");
+  expect(thread.scrollTop).toBe(1000);
+
+  scrollToTop();
+  fireEvent.click(screen.getByRole("button", { name: m.messages_load_older() }));
+  await screen.findByText("from long ago");
+  // Two rows came in above and the button left: what was being read is 100px lower.
+  expect(thread.scrollTop).toBe(100);
+});
+
 it("announces a message from someone else, but not old ones or the viewer's own", async () => {
   const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
   const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute));
@@ -438,12 +494,12 @@ it("switching conversations starts from an empty composer — a draft never cros
   await waitFor(() => expect(composer()).toHaveValue(""));
 });
 
-it("first contact seeds the thread and the draft typed during the move survives it", async () => {
+it.each([true, false])("a first message hands over its draft and focus: %s", async (focused) => {
   // The new-message pane's send: the conversation id arrives with the
-  // message, and the URL moves to the real thread. Two contracts: the
+  // message, and the URL moves to the real thread. Three contracts: the
   // thread's cache is seeded with the sent message (no skeleton
-  // round-trip), and text typed around the remount is still in the
-  // composer when the thread pane mounts.
+  // round-trip), text typed around the remount is still in the composer
+  // when the thread pane mounts, and typing goes on without a click there.
   api.conversationWith.mockResolvedValue({
     conversationId: null,
     hidden: false,
@@ -490,6 +546,7 @@ it("first contact seeds the thread and the draft typed during the move survives 
   const composer = () => screen.getByRole("textbox", { name: "Write a message" });
   await waitFor(() => expect(composer()).toBeVisible());
 
+  if (focused) act(() => composer().focus());
   fireEvent.change(composer(), { target: { value: "first contact" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(api.send).toHaveBeenCalled());
@@ -507,12 +564,23 @@ it("first contact seeds the thread and the draft typed during the move survives 
   // (what the route change does): the draft is still in the composer.
   fireEvent.change(composer(), { target: { value: "still typing" } });
   screen.unmount();
-  const second = await renderWithProviders(
-    <MessageThreadPane key="c-new" conversationId="c-new" />,
-    { signedInAs: { id: VIEWER }, queryClient, store: screen.store },
-  );
+  const openThread = () =>
+    renderWithProviders(<MessageThreadPane conversationId="c-new" />, {
+      signedInAs: { id: VIEWER },
+      queryClient,
+      store: screen.store,
+    });
+  const second = await openThread();
   await waitFor(() => expect(second.getByText("first contact")).toBeVisible());
-  expect(second.getByRole("textbox", { name: "Write a message" })).toHaveValue("still typing");
+  await userEvent.keyboard(", and on");
+  expect(second.getByRole("textbox", { name: "Write a message" })).toHaveValue(
+    focused ? "still typing, and on" : "still typing",
+  );
+
+  // Once only: opened again later, the thread leaves the focus where it is.
+  second.unmount();
+  const later = await openThread();
+  expect(later.getByRole("textbox", { name: "Write a message" })).not.toHaveFocus();
 });
 
 it("renders message media: image thumbnails, a voice player, and the video's processing/failed states", async () => {

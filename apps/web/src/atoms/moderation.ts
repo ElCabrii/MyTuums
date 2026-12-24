@@ -50,7 +50,7 @@ import {
   teamQueryOptions,
   teamSearchQueryOptions,
 } from "@/lib/query-definitions";
-import { debounceMs } from "@/atoms/search";
+import { debounceMs } from "@/lib/debounce";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
 import { store } from "@/lib/store";
 import { isSignedInAtom } from "@/atoms/session";

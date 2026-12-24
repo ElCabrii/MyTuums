@@ -359,6 +359,71 @@ describe("ImageCropDialog", () => {
     expect(onApply).toHaveBeenLastCalledWith({ x: 0.5, y: 0.5, scale: 1 });
   });
 
+  it("zooms with two fingers around what they hold, then drags with the one that stays", async () => {
+    const animationFrame = stubAnimationFrame();
+    stubDecode(800, 800);
+    stubFrameSize(400, 400);
+    const onApply = vi.fn<(crop: Crop) => void>();
+    await renderWithProviders(
+      <ImageCropDialog kind="avatar" file={file()} onApply={onApply} onCancel={vi.fn()} />,
+    );
+    const apply = screen.getByRole("button", { name: m.settings_image_crop_apply() });
+    await waitFor(() => expect(apply).toBeEnabled());
+    const crop = () => {
+      act(() => animationFrame.flush());
+      fireEvent.click(apply);
+      return onApply.mock.calls.at(-1)![0];
+    };
+    const frame = screen.getByRole("application");
+    const finger = (pointerId: number, clientX: number) => ({ pointerId, clientX, clientY: 200 });
+
+    // Three quarters along the picture is under x = 300, halfway between them.
+    fireEvent.pointerDown(frame, finger(1, 250));
+    fireEvent.pointerDown(frame, finger(2, 350));
+    fireEvent.pointerMove(frame, finger(1, 200));
+    fireEvent.pointerMove(frame, finger(2, 400));
+    const pinched = crop();
+    expect(pinched.scale).toBeCloseTo(2, 5);
+    // It still is: the window is half the picture now, and 300 half of its half.
+    expect(pinched.x + 0.25 / 2).toBeCloseTo(0.75, 5);
+    expect(pinched.y).toBeCloseTo(0.5, 5);
+
+    fireEvent.pointerUp(frame, finger(1, 200));
+    expect(crop()).toEqual(pinched);
+    fireEvent.pointerMove(frame, finger(2, 440));
+    const dragged = crop();
+    expect(dragged.scale).toBe(pinched.scale);
+    expect(dragged.x).toBeCloseTo(pinched.x - 40 / 400 / 2, 5);
+  });
+
+  it("zooms with the buttons, which keep the focus at either end of the range", async () => {
+    stubDecode(800, 800);
+    const onApply = vi.fn<(crop: Crop) => void>();
+    await renderWithProviders(
+      <ImageCropDialog kind="avatar" file={file()} onApply={onApply} onCancel={vi.fn()} />,
+    );
+    const user = userEvent.setup();
+    const apply = screen.getByRole("button", { name: m.settings_image_crop_apply() });
+    await waitFor(() => expect(apply).toBeEnabled());
+    const scale = () => {
+      fireEvent.click(apply);
+      return onApply.mock.calls.at(-1)![0].scale;
+    };
+    const zoomIn = screen.getByRole("button", { name: m.settings_image_crop_zoom_in() });
+    const zoomOut = screen.getByRole("button", { name: m.settings_image_crop_zoom_out() });
+    expect(zoomOut).toHaveAttribute("aria-disabled", "true");
+
+    await user.click(zoomIn);
+    expect(scale()).toBeCloseTo(1.1, 5);
+    await user.click(zoomOut);
+    expect(scale()).toBe(1);
+    expect(zoomOut).toHaveAttribute("aria-disabled", "true");
+    expect(zoomOut).toHaveFocus();
+
+    await user.tripleClick(zoomIn);
+    expect(scale()).toBeCloseTo(1.331, 5);
+  });
+
   it("keeps a mid-drag wheel zoom: the next move pans at the zoom on screen", async () => {
     // Regression: `dragRef` captured the descriptor at pointer-down, so a wheel
     // zoom during the drag updated the preview but not the capture — and the
