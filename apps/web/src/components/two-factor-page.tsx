@@ -114,7 +114,7 @@ export function TwoFactorPage() {
               type="checkbox"
               checked={trustDevice}
               onChange={(e) => setTrustDevice(e.target.checked)}
-              className="border-border accent-primary h-4 w-4 rounded"
+              className="border-border accent-primary h-4 w-4 shrink-0 rounded"
             />
             <span>{m.twofa_trust_device()}</span>
           </label>

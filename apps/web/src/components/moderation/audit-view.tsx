@@ -52,21 +52,30 @@ export function AuditView() {
       loadingFallback={<AuditSkeleton />}
     >
       <Card size="sm" className="py-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{m.moderation_audit_action()}</TableHead>
-              <TableHead>{m.moderation_audit_target()}</TableHead>
-              <TableHead>{m.moderation_audit_actor()}</TableHead>
-              <TableHead className="text-right">{m.moderation_audit_when()}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {entries.map((entry) => (
-              <AuditRow key={entry.id} entry={entry} />
-            ))}
-          </TableBody>
-        </Table>
+        {/* Scrolls in place of the table's own container, which no key could
+            reach: nothing in the table takes the focus. */}
+        <div
+          role="region"
+          aria-label={m.moderation_tab_audit()}
+          tabIndex={0}
+          className="focus-visible:ring-ring overflow-x-auto rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-inset *:data-[slot=table-container]:overflow-visible"
+        >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{m.moderation_audit_action()}</TableHead>
+                <TableHead>{m.moderation_audit_target()}</TableHead>
+                <TableHead>{m.moderation_audit_actor()}</TableHead>
+                <TableHead className="text-right">{m.moderation_audit_when()}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {entries.map((entry) => (
+                <AuditRow key={entry.id} entry={entry} />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </Card>
     </PaginatedState>
   );

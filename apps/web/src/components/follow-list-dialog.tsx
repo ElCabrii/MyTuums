@@ -72,8 +72,9 @@ export function FollowListDialog({
         </DialogHeader>
 
         {/* The list scrolls inside the dialog rather than growing it past the
-            viewport — "Load more" can add pages indefinitely. */}
-        <div className="max-h-[60vh] overflow-y-auto px-6 pb-6">
+            viewport — "Load more" can add pages indefinitely. As wide as the
+            dialog, so that it does not cut the rows' focus rings. */}
+        <div className="-mx-6 max-h-[60vh] overflow-y-auto px-6">
           <UserList
             username={username}
             direction={direction}

@@ -143,7 +143,7 @@ function ConfiguredAnalyticsConsent({ analytics }: { analytics: AnalyticsAdapter
             </Link>
           </p>
         </div>
-        <div className="grid shrink-0 grid-cols-2 gap-2">
+        <div className="grid shrink-0 gap-2 min-[25rem]:grid-cols-2">
           <Button variant="outline" onClick={() => choose("denied")}>
             {m.analytics_consent_refuse()}
           </Button>
@@ -153,7 +153,7 @@ function ConfiguredAnalyticsConsent({ analytics }: { analytics: AnalyticsAdapter
           {preferencesOpen && consent !== null && (
             <Button
               variant="ghost"
-              className="col-span-2"
+              className="col-span-full"
               onClick={() => setPreferencesOpen(false)}
             >
               {m.common_close()}

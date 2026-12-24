@@ -69,9 +69,8 @@ function RootLayout() {
   // splash unmounts.
   const settled = useAtomValue(sessionSettledAtom);
   const signedIn = useAtomValue(isSignedInAtom);
-  const isMessagesTree = useRouterState({ select: (state) => state.location.pathname }).startsWith(
-    "/messages",
-  );
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const isMessagesTree = pathname.startsWith("/messages");
 
   // While the first /get-session is in flight this renders nothing: the
   // splash is static markup in index.html (`#app-splash`), already painted
@@ -80,6 +79,19 @@ function RootLayout() {
   // queries against a session that is about to change under it — this is the
   // fix for the signed-out flash on cold load, see sessionSettledAtom.
   if (!settled) return <HeadContent />;
+
+  // A screen of its own: chrome covered by it would still take the focus and be
+  // read out, and an open dialog would trap both.
+  if (pathname === "/banned") {
+    return (
+      <>
+        <HeadContent />
+        <main className="text-foreground antialiased">
+          <Outlet />
+        </main>
+      </>
+    );
+  }
 
   // The header renders only for a real session — never the Log in / Register
   // chrome. Signed-out visitors (on /login and friends) get a bare page; see

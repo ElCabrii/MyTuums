@@ -74,7 +74,7 @@ export function PostAttachmentGrid({
 
   if (compact) {
     return (
-      <div className="flex flex-wrap gap-1.5" aria-label={m.post_images_hint()}>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={m.post_images_hint()}>
         {attachments.map((attachment, index) => (
           <img
             key={attachment.id}
@@ -100,6 +100,7 @@ export function PostAttachmentGrid({
       className={`mb-3 grid gap-2 overflow-hidden rounded-lg ${
         isSingle ? "grid-cols-1" : "grid-cols-2"
       }`}
+      role="group"
       aria-label={m.post_images_hint()}
     >
       {attachments.map((attachment, index) => {

@@ -12,16 +12,16 @@ import { m } from "@/paraglide/messages.js";
  * the array as given. Display names are Paraglide messages keyed by badge
  * id, never API data: the API never speaks them.
  *
- * Visual language: every badge is drawn in the brand color (`text-primary`,
- * the theme's main color) and families are distinguished by silhouette alone
+ * Visual language: every badge is drawn in the brand color
+ * (`BADGE_COLOR`) and families are distinguished by silhouette alone
  * — an audience for follower tiers, a heart for post-like tiers, a clock and
  * a rocket for the join tiers, a crown for founder. Tier is the tooltip's
  * to say; the icons themselves stay one color so the row reads as a single
  * MyTuums distinction rather than a palette.
  */
 
-/** Every badge icon's color: the brand color, light and dark themes alike. */
-const BADGE_COLOR = "text-primary";
+/** Every badge icon's color: the brand color, in the lighter shade a dark page needs. */
+const BADGE_COLOR = "text-primary dark:text-link";
 
 /** The follower tiers' silhouette: an audience gathered around one person. */
 const FOLLOWERS_MARK = (

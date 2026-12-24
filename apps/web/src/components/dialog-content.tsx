@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { XIcon } from "lucide-react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 // A relative path, because lint refuses this DialogContent by its usual one.
 import { DialogClose, DialogContent as BaseDialogContent } from "./ui/dialog";
@@ -13,14 +14,21 @@ import { m } from "@/paraglide/messages.js";
 export function DialogContent({
   children,
   showCloseButton = true,
+  closeClassName,
   ...props
-}: ComponentProps<typeof BaseDialogContent>) {
+}: ComponentProps<typeof BaseDialogContent> & { closeClassName?: string }) {
   return (
     <BaseDialogContent {...props} showCloseButton={false}>
       {children}
       {showCloseButton && (
         <DialogClose
-          render={<Button variant="ghost" className="absolute top-4 right-4" size="icon-sm" />}
+          render={
+            <Button
+              variant="ghost"
+              className={cn("absolute top-4 right-4", closeClassName)}
+              size="icon-sm"
+            />
+          }
         >
           <XIcon />
           <span className="sr-only">{m.common_close()}</span>

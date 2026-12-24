@@ -316,11 +316,16 @@ function SearchField({
             aria-activedescendant={
               open && highlight >= 0 ? `search-suggestion-${highlight}` : undefined
             }
-            // `pr-9` clears room for the custom ✕. The browser's own search
-            // cancel is hidden: it is unstylable (the native glyph shows up
-            // in accent color and answers the cursor with a default arrow),
-            // so the app draws the button it can style instead.
-            className="w-full pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden"
+            // `pr-9` clears room for the custom ✕, which an empty field does
+            // not show and a narrow phone needs for the placeholder. The
+            // browser's own search cancel is hidden: it is unstylable (the
+            // native glyph shows up in accent color and answers the cursor
+            // with a default arrow), so the app draws the button it can style
+            // instead.
+            className={cn(
+              "w-full pl-9 [&::-webkit-search-cancel-button]:hidden",
+              value !== "" && "pr-9",
+            )}
             value={value}
             onChange={(event) => onValueChange(event.target.value)}
             onFocus={onFocus}

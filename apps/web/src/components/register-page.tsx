@@ -250,7 +250,7 @@ export function RegisterPage() {
               checked={legalAccepted}
               onChange={(e) => setLegalAccepted(e.target.checked)}
               aria-labelledby="legal-acceptance-label"
-              className="border-border accent-primary mt-0.5 h-4 w-4 rounded"
+              className="border-border accent-primary mt-0.5 h-4 w-4 shrink-0 rounded"
             />
             <span id="legal-acceptance-label" className="text-muted-foreground">
               <label htmlFor="legalAccepted" className="cursor-pointer">
