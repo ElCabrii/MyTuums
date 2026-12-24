@@ -657,11 +657,14 @@ notification when a badge is earned.
 
 ## Linked gaming accounts
 
-The API is ready; the web pages come next, and nothing can be linked until the
-private MyTuums-Gaming service is deployed and bound.
+Nothing can be linked until the private MyTuums-Gaming service is deployed and
+bound; until then Settings says that gaming accounts are unavailable.
 
-A person links a Steam account by signing in at Steam, at most three per
-provider. An account somebody else linked is refused, never moved. Linking one's
+A person links a Steam account in Settings → Account → Gaming accounts, at most
+three per provider. Each link asks for consent with an unticked box, separate
+from the terms and privacy policy accepted at sign-up, so nobody who does not link
+is ever asked. They sign in at Steam, and on the way back confirm the `@handle`
+that gets the account; nothing is linked before that. An account somebody else linked is refused, never moved. Linking one's
 own account again returns the existing link.
 
 A new link is visible to its owner only and shares no library. For each link the owner chooses
@@ -674,6 +677,13 @@ The owner can ask for a sync, which Gaming allows every 15 minutes, and can unli
 time: the synced data is then deleted. A ban or a pending account deletion pauses
 syncing, and the account purge unlinks. If Gaming is down, profiles still list the
 linked accounts, without their data.
+
+A profile that shows the viewer a Steam account has a Steam tab: the account's
+name, number of games and play time, then its library, sorted by play time, last
+played or name, searched by name, or narrowed to the games MyTuums has a page
+for. Those link to their page and use its cover; any other game has a local
+placeholder, never a picture from Steam. Settings offers who sees the account and
+whether the library shows. The stats-site choice has no control yet and stays off.
 
 ## Games
 

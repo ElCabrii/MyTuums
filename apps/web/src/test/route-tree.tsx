@@ -175,6 +175,7 @@ function createTestRouteTree(ui: ReactNode) {
     // and the handle-less avatar's /welcome link (header.test.tsx).
     stubRoute("/welcome"),
     stubRoute("/settings/account"),
+    stubRoute("/settings/gaming/callback/steam"),
     // The bookmarks page (issue #262) — a header-test navigation target via
     // the account menu's Bookmarks item.
     stubRoute("/bookmarks"),

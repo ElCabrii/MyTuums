@@ -114,6 +114,13 @@ export function clearViewerState(queryClient: QueryClient): void {
     },
   );
   sweepFamily(
+    "gaming",
+    () => import("@/atoms/gaming"),
+    ({ clearGamingFamilies }) => {
+      clearGamingFamilies();
+    },
+  );
+  sweepFamily(
     "post_feed",
     () => import("@/atoms/post-feed"),
     ({ clearPostFeedFamily }) => {
