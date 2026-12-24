@@ -299,8 +299,9 @@ error-code enum for it.
   Weights, windows and caps are the `FEED_RANK_*` constants; the narrative is in
   [docs/architecture.md](../../docs/architecture.md#ranked-feeds).
 - **Feeds read short ID lists first** (`FewIds` in `src/feed-rank.ts`): the posts that
-  may carry a game's tag (`post_hashtags_idx`, up to 500). Past a cap the list is null
-  and the feed tests every row; both must answer the same feed
+  may carry a game's tag (`post_hashtags_idx`, up to 500) and the accounts Following
+  keeps to (up to 85 ranked, 50 chronological). Past a cap the list is null and the
+  feed tests every row; both must answer the same feed
   (`src/feed-few-ids.int.test.ts`). A list only narrows: `containsHashtag` and the
   live visibility filters still decide. The numbers are in
   [docs/postgres-design.md](../../docs/postgres-design.md#patterns).

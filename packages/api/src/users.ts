@@ -71,7 +71,7 @@ const stampedBadges = sql<string[]>`coalesce((
   select array_agg(${userBadge.badge}) from ${userBadge} where ${userBadge.userId} = ${user.id}
 ), '{}'::text[])`;
 
-export function viewerIsFollowing(viewerId: string, userId: SQLWrapper = user.id) {
+export function viewerIsFollowing(viewerId: string | null, userId: SQLWrapper = user.id) {
   return sql<boolean>`exists (
     select 1 from ${follow}
     where ${follow.followingId} = ${userId} and ${follow.followerId} = ${viewerId}

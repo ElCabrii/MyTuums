@@ -312,6 +312,7 @@ it("serves every event a plain in-memory reading of the rules serves, in order, 
   const inFollowing = (id: string) => id === viewer || personOf.get(id)?.followed === true;
   const visible = (id: string) => personOf.get(id)?.hidden === false;
   const ranked = posts.slice(0, 40).map((row) => row.id);
+  const followedIds = people.map((person) => person.id).filter(inFollowing);
   const taggedIds = posts.filter((row) => row.content.includes("#doom")).map((row) => row.id);
 
   function expectedEvents(scope: RankScope, word: string) {
@@ -360,9 +361,12 @@ it("serves every event a plain in-memory reading of the rules serves, in order, 
         expect(expected.length, label).toBeGreaterThan(5);
         expect(expected.length, label).toBeLessThan(100);
       }
-      const many = { taggedIds: null };
-      const few = { taggedIds };
-      for (const ids of gameHashtagKey ? [few, many] : [many]) {
+      const many = { followedIds: null, taggedIds: null };
+      const few = {
+        followedIds: scope === "following" ? followedIds : null,
+        taggedIds: gameHashtagKey ? taggedIds : null,
+      };
+      for (const ids of few.followedIds || few.taggedIds ? [few, many] : [many]) {
         const snapshot: LoadedRankSnapshot = {
           id: "snapshot",
           createdAt: cutoff,

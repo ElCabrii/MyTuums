@@ -21,6 +21,7 @@ import { alias, unionAll, type PgColumn } from "drizzle-orm/pg-core";
 import type { PgDatabase } from "@my-tuums/db";
 import {
   feedRankSnapshot,
+  follow,
   game,
   post,
   postLike,
@@ -112,6 +113,10 @@ const rankReposter = alias(user, "rank_reposter");
 const laterRepost = alias(postRepost, "later_repost");
 const laterReposter = alias(user, "later_reposter");
 
+/** The most follows a feed looks up one by one; past it, a walk over the posts is faster. */
+export const FEW_FOLLOWED_RANKED = 85;
+export const FEW_FOLLOWED_CHRONOLOGICAL = 50;
+
 /** Up to this many matches, a filtered feed looks at them alone. */
 export const RARE_MATCH_LIMIT = 500;
 
@@ -120,6 +125,8 @@ export const RARE_MATCH_LIMIT = 500;
  * same rows as a subquery, it tests every post. Null when they are too many: the feed then tests.
  */
 interface FewIds {
+  /** The viewer and everyone they follow, for Following. */
+  followedIds: string[] | null;
   /** The posts that may carry the game's tag. `containsHashtag` still decides. */
   taggedIds: string[] | null;
 }
@@ -131,12 +138,29 @@ const fewIds = (rows: SQL, most: number) =>
     from (${rows} limit ${most + 1}) as few
   )`;
 
+function followedIdsOf(viewerId: string | null, most: number) {
+  return fewIds(
+    sql`select ${viewerId}::text as id
+      union all
+      select ${follow.followingId} from ${follow} where ${follow.followerId} = ${viewerId}`,
+    most + 1,
+  );
+}
+
 function taggedIdsOf(gameHashtagKey: PgColumn) {
   return fewIds(
     sql`select ${post.id} as id from ${post}
       where public.mytuums_hashtags(${post.content}) @> array[${gameHashtagKey}]::text[]`,
     RARE_MATCH_LIMIT,
   );
+}
+
+/** `followedIds` for a chronological feed. A ranked one reads them with its history. */
+export async function readFollowedIds(db: RankStore, viewerId: string | null) {
+  const { rows } = await db.execute<{ ids: string[] | null }>(
+    sql`select ${followedIdsOf(viewerId, FEW_FOLLOWED_CHRONOLOGICAL)} as ids`,
+  );
+  return rows[0]?.ids ?? null;
 }
 
 /** A game's tag and its `taggedIds`; undefined for an unknown game. */
@@ -147,6 +171,16 @@ export async function findGameTag(db: RankStore, slug: string) {
     .where(eq(game.slug, slug))
     .limit(1);
   return found;
+}
+
+/** Whether `userId` is the viewer or someone they follow. */
+export function inFollowing(
+  args: { viewerId: string | null; followedIds: string[] | null },
+  userId: AnyColumn<{ data: string }>,
+) {
+  return args.followedIds
+    ? textIn(userId, args.followedIds)
+    : sql`(${userId} = ${args.viewerId} or ${viewerIsFollowing(args.viewerId, userId)})`;
 }
 
 interface RankSource extends FewIds {
@@ -171,9 +205,7 @@ function rankPostFilters(args: RankSource) {
 }
 
 function rankAuthoredScope(args: RankSource) {
-  return args.scope === "following"
-    ? sql`(${post.authorId} = ${args.viewerId} or ${viewerIsFollowing(args.viewerId, post.authorId)})`
-    : undefined;
+  return args.scope === "following" ? inFollowing(args, post.authorId) : undefined;
 }
 
 /** The repost arm's actor filters: scope plus the reposter's own visibility. */
@@ -183,9 +215,7 @@ function rankReposterFilters(
   reposter: typeof rankReposter | typeof laterReposter = rankReposter,
 ) {
   return and(
-    args.scope === "following"
-      ? sql`(${repost.userId} = ${args.viewerId} or ${viewerIsFollowing(args.viewerId, repost.userId)})`
-      : undefined,
+    args.scope === "following" ? inFollowing(args, repost.userId) : undefined,
     not(invisibleAuthorOf(args.viewerId, reposter.id, reposter)),
     not(privateUserHiddenOf(args.viewerId, reposter)),
   );
@@ -368,6 +398,7 @@ export async function rankContinuation(
     scope: snapshot.scope,
     q: snapshot.q ?? undefined,
     gameHashtagKey: snapshot.gameHashtagKey ?? undefined,
+    followedIds: snapshot.followedIds,
     taggedIds: snapshot.taggedIds,
   };
   const eligible = and(
@@ -485,6 +516,7 @@ interface ViewerHistory {
   likedTopicKeys: Set<string>;
   repostedTopicKeys: Set<string>;
   hasAnyFollow: boolean;
+  followedIds: string[] | null;
 }
 
 /**
@@ -492,9 +524,13 @@ interface ViewerHistory {
  * (bounded to `FEED_RANK_THREAD_WALK_MAX_DEPTH`) instead of one query per
  * level.
  */
-async function fetchViewerHistory(db: RankStore, viewerId: string): Promise<ViewerHistory> {
+async function fetchViewerHistory(
+  db: RankStore,
+  viewerId: string,
+  scope: RankScope,
+): Promise<ViewerHistory> {
   // One round trip for every scalar history signal. The JSON aggregates keep
-  // the four bounded lists and the follow probe in one row, so the whole
+  // the four bounded lists and the follows in one row, so the whole
   // history costs two statements: this one and the thread walk below.
   const history = await db.execute<{
     likes: { id: string; authorId: string; content: string }[];
@@ -502,6 +538,7 @@ async function fetchViewerHistory(db: RankStore, viewerId: string): Promise<View
     favorites: string[];
     replies: { id: string; parentId: string | null }[];
     hasFollow: boolean;
+    followedIds: string[] | null;
   }>(sql`
     select
       (select coalesce(json_agg(json_build_object('id', post.id, 'authorId', post.author_id,
@@ -551,7 +588,8 @@ async function fetchViewerHistory(db: RankStore, viewerId: string): Promise<View
          order by post.created_at desc
          limit ${FEED_RANK_HISTORY_LIMIT}
        ) r) as replies,
-      exists (select 1 from follow where follow.follower_id = ${viewerId}) as "hasFollow"`);
+      exists (select 1 from follow where follow.follower_id = ${viewerId}) as "hasFollow",
+      ${scope === "following" ? followedIdsOf(viewerId, FEW_FOLLOWED_RANKED) : sql`null`} as "followedIds"`);
 
   const row = history.rows[0];
   const likes = row?.likes ?? [];
@@ -660,6 +698,7 @@ async function fetchViewerHistory(db: RankStore, viewerId: string): Promise<View
     likedTopicKeys,
     repostedTopicKeys,
     hasAnyFollow: row?.hasFollow ?? false,
+    followedIds: row?.followedIds ?? null,
   };
 }
 
@@ -702,7 +741,8 @@ export async function buildRankSnapshot(
   },
 ): Promise<BuiltRankSnapshot> {
   // One connection serves the request, so every read here waits for the one before.
-  const viewerHistory = await fetchViewerHistory(db, args.viewerId);
+  const viewerHistory = await fetchViewerHistory(db, args.viewerId, args.scope);
+  const { followedIds } = viewerHistory;
   const tag = args.gameSlug ? await findGameTag(db, args.gameSlug) : undefined;
   const gameHashtagKey = tag?.gameHashtagKey ?? null;
   const taggedIds = tag?.taggedIds ?? null;
@@ -715,6 +755,7 @@ export async function buildRankSnapshot(
       gameHashtagKey,
       items: [],
       hasInterests: hasAnyHistory(viewerHistory),
+      followedIds,
       taggedIds,
       now: args.now,
     });
@@ -727,6 +768,7 @@ export async function buildRankSnapshot(
     scope: args.scope,
     q: args.q,
     gameHashtagKey: gameHashtagKey ?? undefined,
+    followedIds,
     taggedIds,
   };
   const merge = (authored: RankCandidate[], reposts: RankCandidate[]): RankCandidate[] => {
@@ -823,6 +865,7 @@ export async function buildRankSnapshot(
     gameHashtagKey,
     items,
     hasInterests: hasAnyHistory(viewerHistory),
+    followedIds,
     taggedIds,
     now: args.now,
   });
@@ -894,6 +937,7 @@ async function persistRankSnapshot(
           items: args.items,
           hasInterests: args.hasInterests,
           gameHashtagKey: args.gameHashtagKey,
+          followedIds: args.followedIds,
           taggedIds: args.taggedIds,
         };
       }),
@@ -938,6 +982,10 @@ export async function loadRankSnapshot(
   const [row] = await db
     .select({
       ...getTableColumns(feedRankSnapshot),
+      followedIds:
+        args.scope === "following"
+          ? followedIdsOf(args.viewerId, FEW_FOLLOWED_RANKED)
+          : sql<null>`null`,
       taggedIds: args.gameSlug ? taggedIdsOf(feedRankSnapshot.gameHashtagKey) : sql<null>`null`,
     })
     .from(feedRankSnapshot)
@@ -956,6 +1004,7 @@ export async function loadRankSnapshot(
     items: row.items,
     hasInterests: row.hasInterests,
     expiresAt: row.expiresAt,
+    followedIds: row.followedIds,
     taggedIds: row.taggedIds,
   };
 }

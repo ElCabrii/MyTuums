@@ -1,15 +1,22 @@
 import { beforeEach, expect, it } from "vitest";
-import { game, post, postRepost, user } from "@my-tuums/db/schema";
+import { follow, game, post, postRepost, user } from "@my-tuums/db/schema";
 import { POST_PAGE_SIZE_MAX } from "./constants.js";
-import { findGameTag, RARE_MATCH_LIMIT } from "./feed-rank.js";
+import {
+  buildRankSnapshot,
+  FEW_FOLLOWED_CHRONOLOGICAL,
+  FEW_FOLLOWED_RANKED,
+  findGameTag,
+  RARE_MATCH_LIMIT,
+  readFollowedIds,
+} from "./feed-rank.js";
 import { listPosts, type PostListInput } from "./posts.js";
 import { detId } from "./testing/det.js";
 import { truncateAll } from "./testing/harness.js";
 import { db } from "./testing/runtime.js";
 
 /**
- * A feed names the posts it keeps to while they are few, and tests every row once they are many.
- * Both sides of the limit must answer the same feed.
+ * A feed names the accounts or posts it keeps to while they are few, and tests every row once they
+ * are many. Both sides of each limit must answer the same feed.
  */
 
 const NOW = new Date("2026-10-01T12:00:00.000Z");
@@ -21,6 +28,9 @@ beforeEach(truncateAll);
 
 const addUsers = (ids: string[]) =>
   db.insert(user).values(ids.map((id) => ({ id, name: id, email: `${id}@example.test` })));
+
+const followAll = (ids: string[]) =>
+  db.insert(follow).values(ids.map((id) => ({ followerId: "viewer", followingId: id })));
 
 /** Every item of the viewer's feed, over all its pages: the post, and who reposted it. */
 async function readAll(input: PostListInput) {
@@ -39,6 +49,54 @@ async function readAll(input: PostListInput) {
   } while (cursor);
   return items;
 }
+
+it.each([
+  { ranked: true, few: FEW_FOLLOWED_RANKED },
+  { ranked: false, few: FEW_FOLLOWED_CHRONOLOGICAL },
+])(
+  "Following (ranked: $ranked) is right for nobody followed, and alike for $few accounts and one more",
+  async ({ ranked, few }) => {
+    const silent = Array.from({ length: few }, (_, index) => `silent-${index}`);
+    await addUsers(["viewer", "friend", "stranger", ...silent]);
+    await db.insert(post).values(
+      ["viewer", "friend", "stranger"].flatMap((authorId) =>
+        [1, OLD].map((hours) => ({
+          id: `${authorId}-${hours}`,
+          authorId,
+          content: "a post",
+          createdAt: hoursAgo(hours),
+        })),
+      ),
+    );
+    await db.insert(postRepost).values([
+      { postId: "stranger-1", userId: "friend", createdAt: hoursAgo(0.5) },
+      { postId: `stranger-${OLD}`, userId: "viewer", createdAt: hoursAgo(OLD - 1) },
+      { postId: "friend-1", userId: "stranger", createdAt: hoursAgo(0.5) },
+    ]);
+    const read = () => readAll({ feed: "following", ranked });
+    const followedIds = async () => {
+      if (!ranked) return readFollowedIds(db, "viewer");
+      const filters = { q: undefined, gameSlug: undefined, now: NOW };
+      return (await buildRankSnapshot(db, { viewerId: "viewer", scope: "following", ...filters }))
+        .followedIds;
+    };
+
+    const own = ["viewer-1 by author", `viewer-${OLD} by author`, `stranger-${OLD} by viewer`];
+    expect(await followedIds()).toEqual(["viewer"]);
+    expect((await read()).sort()).toEqual([...own].sort());
+
+    await followAll(["friend", ...silent.slice(1)]);
+    expect(await followedIds()).toHaveLength(few + 1);
+    const atLimit = await read();
+    expect([...atLimit].sort()).toEqual(
+      [...own, "friend-1 by author", `friend-${OLD} by author`, "stranger-1 by friend"].sort(),
+    );
+
+    await followAll([silent[0]]);
+    expect(await followedIds()).toBeNull();
+    expect(await read()).toEqual(atLimit);
+  },
+);
 
 it.each([{ feed: "discover", ranked: true } as const, { feed: "global" } as const])(
   `the $feed feed of a game is alike for ${RARE_MATCH_LIMIT} posts that may carry its tag and one more`,

@@ -3,7 +3,7 @@ import { and, desc, eq, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { SelectResultFields } from "drizzle-orm/query-builders/select.types";
 import type { PgDatabase } from "@my-tuums/db";
-import { follow, post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/schema";
+import { post, postBookmark, postLike, postRepost, user } from "@my-tuums/db/schema";
 import { z } from "zod";
 import {
   POST_PAGE_SIZE,
@@ -25,8 +25,10 @@ import {
   buildRankSnapshot,
   extractRankHashtagKeys,
   findGameTag,
+  inFollowing,
   loadRankSnapshot,
   rankContinuation,
+  readFollowedIds,
   suggestRankAuthors,
   type LoadedRankSnapshot,
   type RankScope,
@@ -460,6 +462,7 @@ async function feedEventPage(
     includeReposts: boolean;
     q?: string;
     gameHashtagKey?: string;
+    followedIds: string[] | null;
     taggedIds: string[] | null;
   },
 ) {
@@ -492,12 +495,7 @@ async function feedEventPage(
       : args.kind === "replies"
         ? not(isNull(post.parentId))
         : undefined,
-    args.feed === "following"
-      ? sql`(${post.authorId} = ${args.viewerId} or exists (
-            select 1 from ${follow}
-            where ${follow.followingId} = ${post.authorId} and ${follow.followerId} = ${args.viewerId}
-          ))`
-      : undefined,
+    args.feed === "following" ? inFollowing(args, post.authorId) : undefined,
     not(invisibleAuthor(args.viewerId)),
     not(privatePostHidden(args.viewerId)),
   ];
@@ -515,12 +513,7 @@ async function feedEventPage(
     args.taggedIds ? textIn(postRepost.postId, args.taggedIds) : undefined,
     args.authorId ? eq(postRepost.userId, args.authorId) : undefined,
     args.kind === "posts" ? isNull(feedOriginal.parentId) : undefined,
-    args.feed === "following"
-      ? sql`(${postRepost.userId} = ${args.viewerId} or exists (
-            select 1 from ${follow}
-            where ${follow.followingId} = ${postRepost.userId} and ${follow.followerId} = ${args.viewerId}
-          ))`
-      : undefined,
+    args.feed === "following" ? inFollowing(args, postRepost.userId) : undefined,
   ];
 
   const repostArm =
@@ -1013,6 +1006,7 @@ export async function listPosts(
       q: input.q,
       gameHashtagKey: tag?.gameHashtagKey,
       taggedIds: tag?.taggedIds ?? null,
+      followedIds: input.feed === "following" ? await readFollowedIds(db, viewerId) : null,
     });
     return {
       ...page,

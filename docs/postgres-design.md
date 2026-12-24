@@ -201,10 +201,14 @@ Fold the bound query through the same function too — never in JavaScript again
 
 **Hashtags.** `public.mytuums_hashtags(content)` (migration 0018) lists a post's distinct `#[a-z0-9]+` tags in lowercase, and the partial GIN index `post_hashtags_idx` finds the posts that hold one; a post without a tag is not in it. The list is wider than the filter: it may hold a tag that `containsHashtag` refuses (`x#doom`, `#doom-way`) and never misses one it accepts, so the index only narrows and the filter still decides. An index needs an `IMMUTABLE` function, and `collate "C"` makes this one so: only ASCII letters change case, whatever the locale or Unicode version. A migration that changes what the function returns must also `reindex` the index, which otherwise keeps the old answers. With 120,000 posts, 28,333 of them tagged, the index takes 208 kB and adds 14 µs to the insert of a post without a tag and 31 µs to one with tags.
 
-**Short ID lists first.** Given `post.id = any($ids)`, Postgres looks the rows up. Given the same IDs as an `exists` or a subquery, it walks the posts newest first and tests each one, so a page that cannot fill reads the whole history. A feed therefore reads the IDs first, inside a statement it sends anyway where there is one, and asks for one more than a cap (`FewIds` in `feed-rank.ts`): 500 posts that may carry a game's tag. Past the cap the list is dropped and the feed keeps its walk, which fills a page early when matches are common. A list never decides what may be seen: visibility is still checked on every row. First page of 20 with 120,000 posts, before and after, in milliseconds:
+**Short ID lists first.** Given `post.id = any($ids)`, Postgres looks the rows up. Given the same IDs as an `exists` or a subquery, it walks the posts newest first and tests each one, so a page that cannot fill reads the whole history. A feed therefore reads the IDs first, inside a statement it sends anyway where there is one, and asks for one more than a cap (`FewIds` in `feed-rank.ts`): 500 posts that may carry a game's tag; 85 followed accounts for a ranked feed, 50 for a chronological one. Past the cap the list is dropped and the feed keeps its walk, which fills a page early when matches are common. A list never decides what may be seen: visibility is still checked on every row. First page of 20 with 120,000 posts, before and after, in milliseconds:
 
 | Feed                            | Ranked   | Chronological |
 | ------------------------------- | -------- | ------------- |
+| Following, nobody followed      | 159 → 10 | 110 → 2       |
+| Following, 1 account            | 51 → 14  | 19 → 7        |
+| Following, 20 accounts          | 21 → 13  | 8 → 12        |
+| Following, 85 accounts          | 22 → 17  | past the cap  |
 | A game with 40 tagged posts     | 500 → 19 | 167 → 6       |
 | A game with 8,333, past the cap | 52 → 53  | 7 → 8         |
 
