@@ -1,6 +1,8 @@
 import {
+  Bell,
   Gamepad2,
-  Heart,
+  IdCard,
+  Mail,
   MessageCircle,
   Repeat2,
   ShieldCheck,
@@ -17,11 +19,13 @@ interface Feature {
 
 const FEATURES: readonly Feature[] = [
   { icon: MessageCircle, title: m.feature_posts_title, text: m.feature_posts_text },
-  { icon: Heart, title: m.feature_engagement_title, text: m.feature_engagement_text },
+  { icon: Mail, title: m.feature_messages_title, text: m.feature_messages_text },
+  { icon: Gamepad2, title: m.feature_games_title, text: m.feature_games_text },
   { icon: Repeat2, title: m.feature_reposts_title, text: m.feature_reposts_text },
   { icon: Users, title: m.feature_follows_title, text: m.feature_follows_text },
+  { icon: IdCard, title: m.feature_identity_title, text: m.feature_identity_text },
+  { icon: Bell, title: m.feature_notifications_title, text: m.feature_notifications_text },
   { icon: ShieldCheck, title: m.feature_moderation_title, text: m.feature_moderation_text },
-  { icon: Gamepad2, title: m.feature_identity_title, text: m.feature_identity_text },
 ];
 
 /**

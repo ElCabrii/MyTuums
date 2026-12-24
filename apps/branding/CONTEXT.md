@@ -74,7 +74,8 @@ pipeline. The native branding Worker serves the build after Access validation.
   app's own `index.html` mirrors the same list.
 - **`crawler-documents/` owns the production robots, sitemap and llms documents.**
   The shared Vite crawler-documents plugin emits these only for production;
-  private builds emit a disallow policy and empty sitemap.
+  private builds emit a disallow policy and empty sitemap. `llms.txt` names the
+  same features as the page: change both together.
 
 ## Generated files
 
