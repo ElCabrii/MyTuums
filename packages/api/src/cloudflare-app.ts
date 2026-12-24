@@ -17,7 +17,5 @@ export { resolveVideoMedia } from "./video-media.js";
 export { canViewPostMedia } from "./post-media.js";
 export { canViewMessageMedia } from "./message-media.js";
 export { canViewProfileMedia } from "./profile-media-authorization.js";
-export { canViewLinkCardMedia } from "./link-card.js";
-export { canViewGameCoverMedia } from "./game-media.js";
 export { publicPostHead } from "./public-post-head.js";
 export { publicGameHead } from "./public-game-head.js";

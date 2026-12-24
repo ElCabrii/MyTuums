@@ -5,6 +5,7 @@ import {
   LARGE_BODY_MAX_BYTES,
   SMALL_BODY_MAX_BYTES,
 } from "@my-tuums/api/constants";
+import { isPublicMediaKey } from "@my-tuums/api/image";
 import { AppError, restErrorBody } from "@my-tuums/api/errors";
 import { getClientIp } from "@my-tuums/auth/client-ip";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "@my-tuums/api/rest/csrf";
@@ -666,12 +667,13 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
     const request = c.req.raw;
     if (request.method !== "GET" && request.method !== "HEAD")
       return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
-    const session = hasCredential(request) ? await deps.resolveSession(request) : null;
-    if (session?.kind === "unavailable") return reply(503, "Service unavailable");
     // Pass the decoded, unnormalized key to its authorizer: normalization must
     // never turn a traversal-shaped object key into a valid stored object.
     const decoded = decodeURIComponent(new URL(request.url).pathname);
     const key = decoded.startsWith("/media/") ? decoded.slice("/media/".length) : "";
+    const session =
+      hasCredential(request) && !isPublicMediaKey(key) ? await deps.resolveSession(request) : null;
+    if (session?.kind === "unavailable") return reply(503, "Service unavailable");
     return key
       ? ((await deps.resolveMedia(
           key,

@@ -44,7 +44,9 @@ Better Call 1.4.6 router (`onRequest` runs before `getBody`) and exercised in `.
 streams retain a 413 response even if the framework translates their read error.
 Unused and failed bodies are cancelled. Appeal bodies retain the 16 KiB
 limit and require a declared length. Media fails closed on a session-store
-outage; only the page shell preserves the existing fail-open presentation rule.
+outage, except game covers and link-card images: they are public, so no session
+is looked up for them. Only the page shell preserves the existing fail-open
+presentation rule.
 
 Configure static assets with `run_worker_first: true` and no automatic SPA
 fallback. The handler explicitly fetches an uncompressed index document after

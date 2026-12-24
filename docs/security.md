@@ -515,7 +515,7 @@ makes the server dial out (issue #260):
   bytes like an upload, and stored in this app's own bucket under
   `link-cards/` — never hot-linked. `/media/link-cards/*` is readable without
   a session by design: it mirrors already-public web content, and the
-  anonymous permalink needs it (see `canViewLinkCardMedia`).
+  anonymous permalink needs it (see `isPublicMediaKey`).
 - A card is shared by every post carrying its URL, so a hostile unfurl is a
   viewer-wide object: `moderation.purgeLinkCard` (moderator gate, `moderate`
   tier) nulls the row, removes the stored image, and stops the URL from ever
@@ -647,7 +647,9 @@ not the boundary:
 **Retrieval:**
 
 - `/media` requires GET or HEAD, then resolves the session if a cookie is
-  present. Session-optional since 0.4.0 (the public permalink renders media):
+  present and the key can be private. Game covers and link-card images are
+  public (`isPublicMediaKey`): they need neither a session nor the database.
+  Session-optional since 0.4.0 (the public permalink renders media):
   an anonymous caller proceeds with a **null viewer**, and whether they may
   see a key is the per-key authorization below — never a blanket answer. A
   cookie-bearing caller whose session store cannot be read gets 503, fail

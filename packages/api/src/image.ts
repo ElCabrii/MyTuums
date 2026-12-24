@@ -232,3 +232,11 @@ export function isSafeObjectKey(key: string): boolean {
     )
   );
 }
+
+/**
+ * Game covers and link preview images: public web content this app mirrored, so
+ * no per-viewer decision exists and serving one needs no session and no database.
+ */
+export function isPublicMediaKey(key: string): boolean {
+  return key.startsWith("games/") || key.startsWith("link-cards/");
+}

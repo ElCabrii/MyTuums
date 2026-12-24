@@ -3,8 +3,6 @@ import { pingDb, type PgDatabase } from "@my-tuums/db";
 import { createRequestScope, type WaitUntil } from "@my-tuums/db/request-database";
 import {
   type ApiServices,
-  canViewGameCoverMedia,
-  canViewLinkCardMedia,
   canViewMessageMedia,
   canViewPostMedia,
   canViewProfileMedia,
@@ -14,6 +12,7 @@ import {
   type JobWorkflow,
   type StreamService,
 } from "@my-tuums/api/cloudflare-app";
+import { isPublicMediaKey } from "@my-tuums/api/image";
 import { isWritesBlocked } from "@my-tuums/api/maintenance";
 import {
   createDatabaseQueryTracer,
@@ -120,8 +119,7 @@ export async function createWorkerApplicationPg(
     async authorize(key, viewerId) {
       if (key.startsWith("posts/")) return canViewPostMedia(db, key, viewerId);
       if (key.startsWith("messages/")) return canViewMessageMedia(db, key, viewerId);
-      if (key.startsWith("link-cards/")) return canViewLinkCardMedia();
-      if (key.startsWith("games/")) return canViewGameCoverMedia();
+      if (isPublicMediaKey(key)) return true;
       return canViewProfileMedia(db, key, viewerId);
     },
     observe({ event }) {

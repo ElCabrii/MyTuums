@@ -22,9 +22,9 @@ import { beginMediaUpload, cleanupMediaIntents } from "./media-intents.js";
 import { withTransactionRetry } from "./transactions.js";
 
 /**
- * The Postgres cache half of `../link-card.ts`. The wire rules — the SSRF
- * guard, the size/time caps, the Open Graph parser — stay in the shared
- * modules; this module only decides when they run.
+ * The cache of link cards. The wire rules — the SSRF guard, the size/time
+ * caps, the Open Graph parser — live in `./link-card-http.ts`; this module
+ * only decides when they run.
  *
  * One upsert decides a fetch: the insert takes the upload intent only while it
  * is live, and the conflict update refuses a purged row. A purge therefore
@@ -40,7 +40,7 @@ export interface LinkCardDeps {
 
 const timestamp = sql`date_trunc('milliseconds', clock_timestamp())`;
 
-/** The Postgres cache read of `../link-card.ts`: fresh or stale, a purged URL is null. */
+/** The cached card of a URL, fresh or stale; a purged URL is null. */
 export async function readCachedLinkCard(
   db: Pick<PgDatabase, "select">,
   rawUrl: string,
@@ -311,18 +311,6 @@ const IMAGE_EXTENSION = {
 /** A fresh, unguessable key under which one card's lead image is stored. */
 export function linkCardImageObjectKey(id: string, type: AllowedImageType): string {
   return `link-cards/${id}.${IMAGE_EXTENSION[type]}`;
-}
-
-/**
- * `/media/link-cards/*` authorization: any viewer, signed in or not.
- *
- * The image is public web content this app mirrored into its private bucket
- * precisely so it is never hot-linked from the target; there is no per-viewer
- * decision to make. Anonymous callers reach it through the public post
- * permalink (0.4.0), which renders the same cards a signed-in feed does.
- */
-export function canViewLinkCardMedia(): Promise<boolean> {
-  return Promise.resolve(true);
 }
 
 /**

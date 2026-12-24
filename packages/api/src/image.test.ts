@@ -628,6 +628,9 @@ describe("isSafeObjectKey", () => {
     expectKeys([
       ["avatars/../../etc/passwd", false],
       ["../secrets/key.webp", false],
+      // Served without a session (`isPublicMediaKey`), so only this refuses a way out.
+      [`games/../posts/u/${UUID}/${UUID}.webp`, false],
+      [`link-cards/../posts/u/${UUID}/${UUID}.webp`, false],
       [`/avatars/u/${UUID}.webp`, false],
       [`backups/u/${UUID}.webp`, false],
       [`avatars/u/${UUID}.svg`, false],
