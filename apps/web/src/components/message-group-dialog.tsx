@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { UserAvatar } from "@/components/user-avatar";
 import { DialogContent } from "@/components/dialog-content";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { isComposing } from "@/lib/ime";
 import type { ConversationItem, SearchTypeahead } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
@@ -273,7 +274,7 @@ function PeoplePicker({
           disabled={disabled}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter") {
+            if (event.key === "Enter" && !isComposing(event)) {
               event.preventDefault();
               setSubmitted(query);
             }

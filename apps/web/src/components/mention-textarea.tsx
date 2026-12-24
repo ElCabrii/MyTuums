@@ -24,6 +24,7 @@ import { measureCaretLine } from "@/lib/caret-measure";
 import { caretPanelPlacement } from "@/lib/caret-panel";
 import { nextHighlight, suggestionRows, type SuggestionRow } from "@/lib/search-suggestions";
 import { type SearchUser, type TypeaheadGame } from "@/lib/api-types";
+import { isComposing } from "@/lib/ime";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 
@@ -428,6 +429,8 @@ export function MentionTextarea({
   };
 
   const handleMentionKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // The input method's own list uses the same keys.
+    if (isComposing(event)) return;
     if (!showMentionSuggestions) {
       if (event.key === "Escape" && mentionState.open) {
         setMentionState((previous) => ({ ...previous, open: false, highlight: -1 }));

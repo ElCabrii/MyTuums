@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { installTestRestFetch } from "@/api/rest-client";
@@ -51,4 +51,19 @@ it("searches once per pause in typing, and never offers one tag's games for anot
     expect(screen.getByRole("option", { name: /Game for hades/ })).toBeInTheDocument(),
   );
   expect(search.mock.calls).toEqual([["witcher"], ["hades"]]);
+});
+
+it("leaves the keys of an input method that is still composing alone", async () => {
+  const user = userEvent.setup();
+  await renderWithProviders(<Field />, { signedInAs: true });
+  const field = screen.getByRole("textbox");
+  await user.type(field, "#witcher");
+  await screen.findByRole("option", { name: /Game for witcher/ });
+  await user.keyboard("{ArrowDown}");
+
+  fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+  expect(field).toHaveValue("#witcher");
+
+  await user.keyboard("{Enter}");
+  expect(field).toHaveValue("#witchergame");
 });

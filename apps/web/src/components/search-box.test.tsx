@@ -289,6 +289,20 @@ describe("SearchBox debounce and keyboard contract", () => {
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
+  // Safari marks the Enter that accepts composed text only with key code 229.
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    "leaves Enter to an input method that is still composing (%o)",
+    async (composing) => {
+      const { router, user } = await openSuggestions("にほん", { users: [], games: [], posts: [] });
+
+      fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", ...composing });
+      expect(router.state.location.pathname).toBe("/");
+
+      await user.keyboard("{Enter}");
+      expect(router.state.location.search).toMatchObject({ q: "にほん" });
+    },
+  );
+
   it("reopens suggestions on the first real focus after Enter navigation", async () => {
     const { user } = await openSuggestions("hello", {
       users: [makeUserSummary({ name: "Alex Mercer", username: "alexmercer" })],

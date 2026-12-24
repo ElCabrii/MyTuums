@@ -67,6 +67,7 @@ import { LoadErrorAlert } from "@/components/load-error-alert";
 import { LinkedText } from "@/components/linked-text";
 import { RelativeTime } from "@/components/relative-time";
 import { UserAvatar } from "@/components/user-avatar";
+import { isComposing } from "@/lib/ime";
 import { lostToError } from "@/lib/load-error";
 import { handleOf } from "@/lib/user";
 import { stageImages } from "@/lib/media";
@@ -955,7 +956,7 @@ function Composer({
             if (event.key !== "Enter" || event.shiftKey) return;
             // A composition session owns Enter (confirming the candidate);
             // sending under it would fire half-typed text.
-            if (event.nativeEvent.isComposing) return;
+            if (isComposing(event)) return;
             event.preventDefault();
             submit();
           }}

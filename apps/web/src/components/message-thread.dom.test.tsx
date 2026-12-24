@@ -360,6 +360,18 @@ it("refuses to send past the length limit, and says by how much", async () => {
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 });
 
+it("does not send on the Enter that accepts composed text, in Safari either", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-ime" />);
+  seedThread(queryClient, "c-ime", [pageMessage()], new Date());
+  const composer = (await render()).getByRole("textbox", { name: "Write a message" });
+  fireEvent.change(composer, { target: { value: "にほん" } });
+
+  fireEvent.keyDown(composer, { key: "Enter", keyCode: 229 });
+
+  expect(composer).toHaveValue("にほん");
+  expect(api.send).not.toHaveBeenCalled();
+});
+
 it("switching conversations starts from an empty composer — a draft never crosses recipients", async () => {
   const { queryClient, render } = makePane(<ConversationSwitcher />);
   const now = new Date();
