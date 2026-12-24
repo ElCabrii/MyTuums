@@ -63,6 +63,22 @@ stay text.
   `post_account_tombstone` makes any other null author a refusal. The trigger
   runs before the unchanged `ON DELETE CASCADE` foreign keys and covers every
   deletion path, not only the purge.
+- **`gaming_sync_intent` is written only by triggers** (migration
+  `0017_gaming_triggers`), one row per link with the latest state
+  MyTuums-Gaming must reach. A worker may lease, reschedule and delete a row, and
+  deletes it only while `revision` and `desired_state` are the ones it sent.
+  - A new `user_gaming_account` sends revision 1. Changing `public_stats_profile`
+    or `show_library` always raises `revision`; the other columns send nothing.
+  - `user.banned` and `user.deletion_requested_at` pause: any change to either
+    raises `revision` on each of the account's links. `ban_expires` passing changes
+    no row, so an expired suspension resumes at the next sign-in, when Better Auth
+    clears `banned`.
+  - `unlinked` is final. It comes from deleting a link (cascades included) or a
+    `verifying` `gaming_link_attempt` with no published link, and publishing that
+    link ID afterwards is refused (`gaming_link_ended`, SQLSTATE 23514).
+  - Publishing is one transaction: lock the attempt, insert the link, then delete
+    the attempt. End a `verifying` attempt by deleting it: moving it to
+    `abandoned` first skips the undo.
 - **Connections are explicit.** No database is constructed at module import;
   callers supply the environment's `DATABASE_URL` and get one pool per request
   or Workflow step. Test databases are guarded `_test` Postgres databases.
@@ -126,9 +142,10 @@ Drizzle-generated except where noted as hand-written.
 
 ## Postgres layout
 
-The schema and migrations live in `src/schema/` and `drizzle-pg/`. 39 tables (the design's 43 minus `rate_limit`,
+The schema and migrations live in `src/schema/` and `drizzle-pg/`. 44 tables (the design's 43 minus `rate_limit`,
 `post_media_upload` and the three `game_catalog_*` tables, plus
-`game_catalog_lease`), auth tables hand-copied from the `auth` CLI's pg-adapter
+`game_catalog_lease`, `environment_identity`, `native_authorization_code` and the
+three gaming tables), auth tables hand-copied from the `auth` CLI's pg-adapter
 output with `timestamptz(3)`, and text IDs throughout.
 
 | Path                           | What it is                                                                                                                                |

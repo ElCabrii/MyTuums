@@ -1058,6 +1058,111 @@ export const gameCatalogLease = pgTable(
   ],
 );
 
+/**
+ * A gaming account this user linked. MyTuums-Gaming owns the provider identity
+ * and the synced data; Core keeps the consent and who may see what. Triggers
+ * (0017) turn every change Gaming must know into a `gaming_sync_intent`.
+ */
+export const userGamingAccount = pgTable(
+  "user_gaming_account",
+  {
+    linkId: text("link_id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<"steam" | "riot">().notNull(),
+    /** Shown when Gaming cannot be reached. */
+    displayName: text("display_name").notNull(),
+    visibility: text("visibility")
+      .$type<"everyone" | "followers" | "only_me">()
+      .notNull()
+      .default("only_me"),
+    showRanks: boolean("show_ranks").notNull().default(true),
+    showLibrary: boolean("show_library").notNull().default(false),
+    showMatches: boolean("show_matches").notNull().default(false),
+    publicStatsProfile: boolean("public_stats_profile").notNull().default(false),
+    /** Gaming applies only a newer revision; a trigger keeps it rising. */
+    revision: integer("revision").notNull().default(1),
+    consentedAt: ts("consented_at").notNull(),
+    consentVersion: text("consent_version").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("user_gaming_account_provider", sql`${t.provider} in ('steam', 'riot')`),
+    check(
+      "user_gaming_account_visibility",
+      sql`${t.visibility} in ('everyone', 'followers', 'only_me')`,
+    ),
+    check("user_gaming_account_revision", sql`${t.revision} >= 1`),
+    index("user_gaming_account_user_idx").on(t.userId, t.createdAt, t.linkId),
+  ],
+);
+
+/**
+ * A sign-in at a gaming provider that has not finished. Publishing the link
+ * inserts `user_gaming_account` first, then deletes this row: deleting a
+ * `verifying` row without a published link tells Gaming to undo it.
+ */
+export const gamingLinkAttempt = pgTable(
+  "gaming_link_attempt",
+  {
+    linkId: text("link_id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => session.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<"steam" | "riot">().notNull(),
+    stateHash: text("state_hash").notNull().unique(),
+    providerCodeVerifier: text("provider_code_verifier").notNull(),
+    status: text("status")
+      .$type<"pending" | "verifying" | "abandoned">()
+      .notNull()
+      .default("pending"),
+    expiresAt: ts("expires_at").notNull(),
+    /** The deadline sent to Gaming, which never commits the link after it. */
+    commitBefore: ts("commit_before"),
+  },
+  (t) => [
+    check("gaming_link_attempt_provider", sql`${t.provider} in ('steam', 'riot')`),
+    check("gaming_link_attempt_status", sql`${t.status} in ('pending', 'verifying', 'abandoned')`),
+    index("gaming_link_attempt_exp_idx").on(t.expiresAt, t.linkId),
+    index("gaming_link_attempt_user_idx").on(t.userId),
+    index("gaming_link_attempt_session_idx").on(t.sessionId),
+  ],
+);
+
+/** What Gaming applies to a live link; an `unlinked` intent carries `{}`. */
+export interface GamingSyncPayload {
+  publicProfile?: boolean;
+  syncLibrary?: boolean;
+}
+
+/**
+ * The latest state Gaming must reach for one link, written only by triggers.
+ * No foreign key: the unlink must outlive the account it came from.
+ */
+export const gamingSyncIntent = pgTable(
+  "gaming_sync_intent",
+  {
+    linkId: text("link_id").primaryKey(),
+    desiredState: text("desired_state").$type<"active" | "paused" | "unlinked">().notNull(),
+    revision: integer("revision").notNull().default(0),
+    payload: jsonb("payload").$type<GamingSyncPayload>().notNull().default({}),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: ts("next_attempt_at").notNull().defaultNow(),
+    leaseUntil: ts("lease_until"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("gaming_sync_intent_state", sql`${t.desiredState} in ('active', 'paused', 'unlinked')`),
+    check("gaming_sync_intent_revision", sql`${t.revision} >= 0`),
+    check("gaming_sync_intent_attempts", sql`${t.attempts} >= 0`),
+    index("gaming_sync_intent_due_idx").on(t.nextAttemptAt, t.linkId),
+  ],
+);
+
 /** Drizzle relations for `post` — the joins `with` queries can reach. */
 export const postRelations = relations(post, ({ one, many }) => ({
   author: one(user, { fields: [post.authorId], references: [user.id] }),

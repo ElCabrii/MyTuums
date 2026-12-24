@@ -113,6 +113,20 @@
       "when": 1797954750901,
       "tag": "0015_drop_provider_tokens_and_pictures",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798074975290,
+      "tag": "0016_gaming_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798074975604,
+      "tag": "0017_gaming_triggers",
+      "breakpoints": true
     }
   ]
 }

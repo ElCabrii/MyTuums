@@ -105,6 +105,13 @@ message text, edit history, files; the rows stay as tombstones), deletes groups
 nobody has been in for 30 days, and logins expired for 12 months, never content
 an open report or appeal shows.
 
+`user_gaming_account`, `gaming_link_attempt` and `gaming_sync_intent` (migrations
+`0016`, `0017`) hold linked gaming accounts: Core keeps the consent and who may see
+what, the private MyTuums-Gaming service keeps the provider identity and the synced
+data. Triggers record what Gaming must learn (settings, a pause for a ban or a
+pending deletion, an unlink) in `gaming_sync_intent`, in the same transaction as
+the change. That table has no foreign key, so an unlink survives the account.
+
 Enforce ownership, uniqueness and transactional invariants in
 Postgres. Cleanup obligations survive deletion of their owners.
 Apply retention rules documented in docs/product.md.
@@ -168,6 +175,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-24 — Linked gaming accounts are synced to MyTuums-Gaming through one `gaming_sync_intent` row per link, written only by database triggers, and its RPC contract is vendored in `packages/gaming-contract` with a pinned SHA-256 (needs approval) — a trigger covers every path that bans, closes or deletes an account, the purge included; a revision that only rises makes reordered retries safe, and an unlink is final; the hash shows a contract change in review — rejected: writing intents in each API route (the next new path would miss one), an append-only outbox (only the latest state matters), a foreign key on the intent (the unlink would go with the account), a published npm package.
 
 2026-12-22 — Google, Discord and Twitch tokens and pictures are not stored, and migration `0015` clears the ones kept so far (approved) — no code reads a token after sign-in, and a provider's picture link made every viewer's browser contact that provider. New provider accounts start with the default picture — rejected: encrypting the tokens (keeps something nobody uses), copying the picture into our storage (nobody asked for their picture to be published here).
 

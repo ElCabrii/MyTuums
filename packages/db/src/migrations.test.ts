@@ -41,11 +41,11 @@ void test("the committed migrations apply to an empty database", async () => {
 
   await runPgMigrations(db.pool, committedPgMigrationsFolder);
 
-  assert.equal(await tableCount(), 41);
+  assert.equal(await tableCount(), 44);
   const triggerCount = await db.pool.query<{ count: string }>(
     "select count(*) from pg_trigger where not tgisinternal",
   );
-  assert.equal(Number(triggerCount.rows[0].count), 15);
+  assert.equal(Number(triggerCount.rows[0].count), 21);
 });
 
 void test("a second migration run changes nothing", async () => {
