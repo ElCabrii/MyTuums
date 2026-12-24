@@ -9,6 +9,7 @@ import { createRateLimiter } from "../testing/rate-limiter.js";
 import { createTestUser, freshSessionFor, seedPosts, truncateAll } from "../testing/harness.js";
 import { formRequest, restRequest } from "../testing/rest.js";
 import { closeDb, db } from "../testing/runtime.js";
+import { gamingRoutes } from "./gaming/contract.js";
 import { messageRoutes } from "./messages/contract.js";
 import { moderationRoutes } from "./moderation/contract.js";
 import { postRoutes } from "./posts/contract.js";
@@ -27,7 +28,13 @@ afterAll(async () => {
   await closeDb();
 });
 
-const routes = [...postRoutes, ...messageRoutes, ...moderationRoutes, ...videoRoutes].filter(
+const routes = [
+  ...postRoutes,
+  ...messageRoutes,
+  ...moderationRoutes,
+  ...videoRoutes,
+  ...gamingRoutes,
+].filter(
   // Excluded because it has no gates: a banned account cannot sign in to appeal.
   (route) => route.operationId !== "openAppeal",
 );

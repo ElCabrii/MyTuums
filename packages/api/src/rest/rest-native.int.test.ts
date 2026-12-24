@@ -25,7 +25,7 @@ import {
   truncateAll,
   type TestUser,
 } from "../testing/harness.js";
-import { jsonRequest, restRequest } from "../testing/rest.js";
+import { REST_TEST_REQUEST_ID, jsonRequest, restRequest } from "../testing/rest.js";
 import { auth, closeDb, db } from "../testing/runtime.js";
 
 /**
@@ -522,7 +522,7 @@ describe("new native login email", () => {
     expect(response.status).toBe(200);
     expect(error).toHaveBeenCalledWith({
       event: "native_sign_in_email_failed",
-      requestId: "rest-test-request-id",
+      requestId: REST_TEST_REQUEST_ID,
     });
     error.mockRestore();
   });

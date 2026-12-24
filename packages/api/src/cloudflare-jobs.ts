@@ -16,6 +16,7 @@ export {
   eraseDeletedContent,
   isContentErasureOn,
 } from "./content-retention.js";
+export { deliverGamingIntents } from "./gaming-sync.js";
 export { createR2Storage } from "./r2-storage.js";
 export { cleanupMediaIntents, readMediaReferences } from "./media-intents.js";
 export { MediaReconcileRefusedError, reconcileMedia } from "./reconcile-media.js";

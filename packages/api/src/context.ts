@@ -1,6 +1,7 @@
 import type { OutgoingEmail } from "@my-tuums/auth";
 import type { Auth } from "@my-tuums/auth";
 import type { PgDatabase } from "@my-tuums/db";
+import type { GamingInternalService } from "@my-tuums/gaming-contract";
 import type { LinkFetchTransport } from "./link-card-http.js";
 import type { MessageNotifier } from "./message-events.js";
 import type { RateLimiter } from "./rate-limit.js";
@@ -36,6 +37,8 @@ export interface ApiServices {
   emailSender: EmailSender;
   /** Null where no MessageHub binding exists (jobs, tests without one). */
   messageNotifier: MessageNotifier | null;
+  /** The private MyTuums-Gaming service. Absent until it is deployed: gaming features then degrade. */
+  gaming?: GamingInternalService;
   /** Public VAPID key; absent environments cannot subscribe browsers. */
   webPushPublicKey?: string;
   webOrigin: string;

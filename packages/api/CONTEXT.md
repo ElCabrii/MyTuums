@@ -22,7 +22,7 @@ mapping); `src/rest/contract.ts` and `src/rest/server.ts` assemble them, and
 rules (`post-input.ts`, `message-input.ts`, `moderation-inputs.ts`), so a rule
 has one definition. Areas: posts and feeds, videos, messages and groups,
 moderation (twenty routes; `POST /api/v1/appeals` is the signed-out write),
-notifications, push, games, search, and account/users/follows.
+notifications, push, games, search, linked gaming accounts, and account/users/follows.
 `/events/messages` (the MessageHub stream) is not part of the API.
 
 The global REST version gate reads `X-MyTuums-Client` as
@@ -114,6 +114,7 @@ error-code enum for it.
 | Change media URLs or variants                                 | `src/constants.ts` (`MEDIA_VARIANT_WIDTHS`, `mediaVariantKey`), `src/r2-storage.ts`                                                                                      | `apps/server/worker/media.ts` (Cloudflare Images generates the variants), `src/reconcile-media.ts`, the web app's `srcset` builders                                                                                                                      |
 | Add a shared constant for the web app                         | `src/constants.ts`                                                                                                                                                       | must stay free of `@my-tuums/db`                                                                                                                                                                                                                         |
 | Change account deletion (grace, hiding, purge, emails)        | `src/account-deletion.ts`, `src/visibility.ts` (`deactivatedOf`), `src/rest/account/`                                                                                    | `../auth/src/rules.ts` (grace days), `../db/src/account-deletion.ts`, `src/moderation-email-content.ts` + `../auth/src/email.ts` (the two notices), `apps/jobs` duties, `docs/product.md`                                                                |
+| Change linked gaming accounts                                 | `src/gaming-accounts.ts` (rules), `src/gaming-client.ts` (every RPC, timeouts, retry), `src/gaming-sync.ts` (the jobs duty), `src/rest/gaming/`                          | `src/testing/gaming.ts` (the in-memory service, which parses inputs with the contract); `../db/CONTEXT.md` for the triggers; `docs/security.md` Linked gaming accounts                                                                                   |
 | Change an account rule                                        | `../auth/src/rules.ts`                                                                                                                                                   | not `src/constants.ts` — see the invariant below                                                                                                                                                                                                         |
 
 ## Invariants
@@ -128,6 +129,14 @@ error-code enum for it.
   no native value. `src/rest/rest-native.int.test.ts` covers the handshake and
   that revoking from the web, a password reset and a ban each stop the bearer.
 
+- **Gaming calls never share a transaction, and publishing has one order.** All
+  RPCs go through `createGamingClient`, which turns a throw, a timeout, an answer outside the
+  contract or a missing binding into `UNAVAILABLE`. `completeGamingLink` claims the attempt, calls
+  Gaming, then in one transaction locks the attempt and the user, inserts the link and only then
+  deletes the attempt: the other order has a trigger undo the link. Give up a
+  `verifying` attempt by deleting it, except when Gaming's answer was lost: it then stays for the jobs duty. Link IDs
+  are 12 random bytes as base64url, because the contract refuses a UUID. No code here
+  writes `gaming_sync_intent` except the duty's lease, reschedule and conditional delete.
 - **Account deletion is one module and one predicate.** `src/account-deletion.ts`
   holds the request (one transaction: dates, sessions, native codes, the
   confirmation notice), the reminder queue and the purge; `src/rest/account/`

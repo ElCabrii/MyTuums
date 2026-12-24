@@ -298,12 +298,12 @@ describe("createRateLimiter", () => {
 });
 
 describe("RATE_LIMITS", () => {
-  it("defines eighteen tiers with distinct names", () => {
+  it("defines twenty tiers with distinct names", () => {
     const policies = Object.values(RATE_LIMITS);
-    expect(policies).toHaveLength(18);
+    expect(policies).toHaveLength(20);
     // Distinct names are the whole mechanism: `name` namespaces the counter, so
     // two tiers sharing one would silently share a budget.
-    expect(new Set(policies.map((p) => p.name)).size).toBe(18);
+    expect(new Set(policies.map((p) => p.name)).size).toBe(20);
     // And the moderation tiers exist at all — a tier dropped from RATE_LIMITS
     // would unmask the procedure that names it in its `.use(rateLimit(...))`.
     expect(Object.keys(RATE_LIMITS)).toEqual(

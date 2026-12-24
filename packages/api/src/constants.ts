@@ -875,3 +875,6 @@ export const VIDEO_INPUT_TYPES = ["video/mp4", "video/quicktime", "video/webm"] 
 /** Small private groups keep membership and live delivery bounded. */
 export const GROUP_MEMBER_LIMIT = 10;
 export const GROUP_NAME_MAX_LENGTH = 80;
+
+/** Accounts one person may link per gaming provider. */
+export const GAMING_LINKS_PER_PROVIDER = 3;

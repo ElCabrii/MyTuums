@@ -6,6 +6,7 @@ import {
   createAppealTokenSigner,
   createR2Storage,
   createStreamService,
+  type ApiServices,
 } from "@my-tuums/api/cloudflare-app";
 import { createDistributedRateLimiter } from "@my-tuums/api/distributed-rate-limit";
 import { createMessageNotifier } from "@my-tuums/api/message-events";
@@ -28,7 +29,11 @@ export { RateLimitCounter } from "./rate-limit-counter.js";
 export { AuthRateLimitCounter } from "./auth-rate-limit-counter.js";
 export { MessageHub } from "./message-hub.js";
 
-type PgApplicationEnv = AppEnv & { DATABASE_URL: string };
+type PgApplicationEnv = AppEnv & {
+  DATABASE_URL: string;
+  /** Not in the Wrangler configs until MyTuums-Gaming is deployed: a missing target fails the deploy. */
+  GAMING_API?: ApiServices["gaming"];
+};
 
 let identityCheck: (() => Promise<EnvironmentIdentityResult>) | undefined;
 
@@ -95,6 +100,7 @@ async function application(env: PgApplicationEnv) {
     messageNotifier: createMessageNotifier(env.MESSAGE_HUB),
     linkTransport: createWorkerLinkTransport(env.LINK_FETCHER),
     appealToken: createAppealTokenSigner(config.APPEAL_TOKEN_SECRET),
+    gaming: env.GAMING_API,
     webPushPublicKey: config.WEB_PUSH_PUBLIC_KEY,
     messageHub: env.MESSAGE_HUB,
     bucket: env.MEDIA,

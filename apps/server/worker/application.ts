@@ -94,6 +94,7 @@ export async function createWorkerApplicationPg(
     emailSender: options.emailSender,
     messageNotifier: options.messageNotifier,
     linkTransport: options.linkTransport,
+    gaming: options.gaming,
     writesBlocked: isWritesBlocked(options.maintenanceMode),
   };
 

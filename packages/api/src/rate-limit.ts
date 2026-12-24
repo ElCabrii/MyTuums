@@ -168,6 +168,13 @@ export const RATE_LIMITS = {
    * once, so a handful a minute only bounds a client stuck in a loop.
    */
   accountDeletion: { name: "accountDeletion", limit: 5, windowMs: MINUTE },
+  /**
+   * Linking, changing and unlinking a gaming account. Each can call the Gaming
+   * service, and a completed link makes it call the provider.
+   */
+  gamingLink: { name: "gamingLink", limit: 10, windowMs: MINUTE },
+  /** Asking for a sync now. Gaming has its own 15-minute cooldown per link. */
+  gamingRefresh: { name: "gamingRefresh", limit: 10, windowMs: MINUTE },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 /**

@@ -1,0 +1,474 @@
+import { and, asc, count, eq, not, sql } from "drizzle-orm";
+import { normalizeUsername } from "@my-tuums/auth/rules";
+import type { PgDatabase } from "@my-tuums/db";
+import { game, gamingLinkAttempt, user, userGamingAccount } from "@my-tuums/db/schema";
+import { GAMING_LINKS_PER_PROVIDER } from "./constants.js";
+import { AppError } from "./errors.js";
+import type { GamingClient } from "./gaming-client.js";
+import { base64Url, codeChallengeOf, sha256 } from "./native-auth.js";
+import { stripNul } from "./sql.js";
+import { lockUserState, withTransactionRetry } from "./transactions.js";
+import { viewerIsFollowing } from "./users.js";
+import { deactivated, privateUserHidden, visibleUser } from "./visibility.js";
+
+/**
+ * Linked gaming accounts. Core keeps the consent and who may see what; the
+ * private MyTuums-Gaming service keeps the provider identity and the synced
+ * data. Database triggers (0017) queue everything Gaming must learn, so nothing
+ * here writes `gaming_sync_intent`, and no Gaming call runs in a transaction.
+ */
+
+export type GamingAccountRow = typeof userGamingAccount.$inferSelect;
+type Provider = GamingAccountRow["provider"];
+
+/** The consent text shown when linking. Change it when the text changes meaning. */
+const GAMING_CONSENT_VERSION = "2026-12-24";
+
+/** Every field Steam's positive assertion carries; Gaming then checks each value. */
+const STEAM_PROOF_FIELDS = [
+  "ns",
+  "mode",
+  "op_endpoint",
+  "claimed_id",
+  "identity",
+  "return_to",
+  "response_nonce",
+  "assoc_handle",
+  "signed",
+  "sig",
+].map((name) => `openid.${name}`);
+
+/** A 16-character link ID, the only form Gaming accepts (`opaqueIdSchema`); a UUID is refused. */
+const newLinkId = () => base64Url(crypto.getRandomValues(new Uint8Array(12)));
+const newSecret = () => base64Url(crypto.getRandomValues(new Uint8Array(32)));
+
+async function sha256Hex(value: string): Promise<string> {
+  return Array.from(await sha256(value), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Steam OpenID has no `state` of its own, so ours travels in the return address it signs. */
+function steamReturnTo(webOrigin: string, state: string): string {
+  return `${webOrigin}/settings/gaming/callback/steam?state=${encodeURIComponent(state)}`;
+}
+
+export function gamingUnavailable(reason = "GAMING_UNAVAILABLE") {
+  return new AppError("SERVICE_UNAVAILABLE", {
+    message: "Gaming accounts are unavailable right now. Try again later.",
+    data: { reason },
+  });
+}
+
+function linkRefused(reason: "LINK_ATTEMPT_INVALID" | "PROOF_INVALID") {
+  return new AppError("BAD_REQUEST", {
+    message: "This account could not be linked. Start again.",
+    data: { reason },
+  });
+}
+
+function noSuchLink() {
+  return new AppError("NOT_FOUND", { message: "No such linked account." });
+}
+
+function accountClosing() {
+  return new AppError("FORBIDDEN", { message: "This account cannot be changed right now." });
+}
+
+/** A request already past the session check when its account asked for deletion. */
+export async function refuseDeactivated(db: PgDatabase, userId: string): Promise<void> {
+  const [owner] = await db.select({ deactivated }).from(user).where(eq(user.id, userId));
+  if (!owner || owner.deactivated) throw accountClosing();
+}
+
+export function listGamingAccounts(db: PgDatabase, userId: string): Promise<GamingAccountRow[]> {
+  return db
+    .select()
+    .from(userGamingAccount)
+    .where(eq(userGamingAccount.userId, userId))
+    .orderBy(asc(userGamingAccount.createdAt), asc(userGamingAccount.linkId));
+}
+
+export async function startGamingLink(
+  db: PgDatabase,
+  gaming: GamingClient,
+  args: { userId: string; sessionId: string; webOrigin: string; provider: "steam" },
+) {
+  const state = newSecret();
+  const verifier = newSecret();
+  // Before the insert: Gaming only builds an address here, so a failure leaves nothing to clean.
+  const begun = await gaming.call("beginLink", {
+    provider: args.provider,
+    state,
+    nonce: await sha256Hex(`gaming-nonce:${state}`),
+    codeChallenge: await codeChallengeOf(verifier),
+    returnTo: steamReturnTo(args.webOrigin, state),
+  });
+  if (!begun.ok) {
+    if (begun.error.code !== "PROVIDER_DISABLED") throw gamingUnavailable();
+    throw new AppError("BAD_REQUEST", {
+      message: "This provider cannot be linked yet.",
+      data: { reason: "PROVIDER_DISABLED" },
+    });
+  }
+  const [attempt] = await db
+    .insert(gamingLinkAttempt)
+    .values({
+      linkId: newLinkId(),
+      userId: args.userId,
+      sessionId: args.sessionId,
+      provider: args.provider,
+      stateHash: await sha256Hex(state),
+      providerCodeVerifier: verifier,
+      expiresAt: sql`clock_timestamp() + interval '10 minutes'`,
+    })
+    .returning({ linkId: gamingLinkAttempt.linkId, expiresAt: gamingLinkAttempt.expiresAt });
+  return {
+    attemptId: attempt.linkId,
+    authorizeUrl: begun.data.authorizeUrl,
+    expiresAt: attempt.expiresAt,
+  };
+}
+
+/** The `openid.*` fields by name, or null when one is repeated or missing. */
+function steamProof(entries: readonly string[][]): Record<string, string> | null {
+  const proof = new Map<string, string>();
+  for (const [name = "", value = ""] of entries) {
+    if (!name.startsWith("openid.")) continue;
+    if (proof.has(name)) return null;
+    proof.set(name, value);
+  }
+  return STEAM_PROOF_FIELDS.every((name) => proof.get(name)) ? Object.fromEntries(proof) : null;
+}
+
+/**
+ * Gives up a `verifying` attempt. The trigger on this delete tells Gaming to
+ * undo the link, so the row must not be moved to `abandoned` first.
+ */
+async function endAttempt(db: PgDatabase, linkId: string): Promise<void> {
+  await db.delete(gamingLinkAttempt).where(eq(gamingLinkAttempt.linkId, linkId));
+}
+
+export async function completeGamingLink(
+  db: PgDatabase,
+  gaming: GamingClient,
+  args: {
+    userId: string;
+    sessionId: string;
+    webOrigin: string;
+    state: string;
+    entries: readonly string[][];
+  },
+): Promise<GamingAccountRow> {
+  const { userId } = args;
+  // One statement, so a state works once, and only for the person and login that started it.
+  const [attempt] = await db
+    .update(gamingLinkAttempt)
+    .set({ status: "verifying", commitBefore: sql`clock_timestamp() + interval '15 seconds'` })
+    .where(
+      and(
+        eq(gamingLinkAttempt.stateHash, await sha256Hex(args.state)),
+        eq(gamingLinkAttempt.userId, userId),
+        eq(gamingLinkAttempt.sessionId, args.sessionId),
+        eq(gamingLinkAttempt.status, "pending"),
+        sql`${gamingLinkAttempt.expiresAt} > clock_timestamp()`,
+      ),
+    )
+    .returning();
+  if (!attempt?.commitBefore) throw linkRefused("LINK_ATTEMPT_INVALID");
+  const { linkId, provider } = attempt;
+
+  const params = steamProof(args.entries);
+  if (provider !== "steam" || !params) {
+    await endAttempt(db, linkId);
+    throw linkRefused("PROOF_INVALID");
+  }
+
+  const existing = await listGamingAccounts(db, userId);
+  const linked = await gaming.call(
+    "linkAccount",
+    {
+      linkId,
+      provider,
+      existingUserLinkIds: existing.map((account) => account.linkId),
+      proof: {
+        kind: "steam_openid",
+        params,
+        expectedReturnTo: steamReturnTo(args.webOrigin, args.state),
+      },
+    },
+    attempt.commitBefore,
+  );
+  if (!linked.ok) {
+    switch (linked.error.code) {
+      case "ALREADY_LINKED":
+        await endAttempt(db, linkId);
+        throw new AppError("CONFLICT", {
+          message: "This account is already linked to someone else.",
+          data: { reason: "ALREADY_LINKED" },
+        });
+      case "PROOF_INVALID":
+      case "LINK_ENDED":
+        await endAttempt(db, linkId);
+        throw linkRefused("PROOF_INVALID");
+      default:
+        // Gaming may have committed. The attempt stays `verifying` until the
+        // `deliver-gaming-intents` duty settles it and has the link undone.
+        throw gamingUnavailable(
+          linked.error.code === "PROVIDER_UNAVAILABLE" ? linked.error.code : undefined,
+        );
+    }
+  }
+
+  const { reusedLinkId, displayName } = linked.data;
+  if (reusedLinkId !== null) {
+    await endAttempt(db, linkId);
+    const [reused] = await db
+      .select()
+      .from(userGamingAccount)
+      .where(and(eq(userGamingAccount.linkId, reusedLinkId), eq(userGamingAccount.userId, userId)));
+    // Unlinked while Steam was answering, so Gaming is about to end that link.
+    if (!reused) throw linkRefused("PROOF_INVALID");
+    return reused;
+  }
+  return publishGamingLink(db, { linkId, userId, provider, displayName: stripNul(displayName) });
+}
+
+/**
+ * Makes a link Gaming holds visible in Core. The link is inserted before its
+ * attempt is deleted: the other way round, the delete would have it undone.
+ */
+async function publishGamingLink(
+  db: PgDatabase,
+  link: { linkId: string; userId: string; provider: Provider; displayName: string },
+): Promise<GamingAccountRow> {
+  const ofAttempt = eq(gamingLinkAttempt.linkId, link.linkId);
+  const outcome = await withTransactionRetry(() =>
+    db.transaction(async (tx) => {
+      const [held] = await tx
+        .select({ linkId: gamingLinkAttempt.linkId })
+        .from(gamingLinkAttempt)
+        .where(and(ofAttempt, eq(gamingLinkAttempt.status, "verifying")))
+        .for("no key update");
+      // The login ended, or the jobs Worker gave the attempt up: Gaming undoes the link.
+      if (!held) return "gone";
+      const [owner] = (await lockUserState(tx, [link.userId])).rows;
+      const isBanned =
+        owner?.banned && (owner.banExpires === null || owner.banExpires.getTime() > Date.now());
+      const [{ links }] = await tx
+        .select({ links: count() })
+        .from(userGamingAccount)
+        .where(
+          and(
+            eq(userGamingAccount.userId, link.userId),
+            eq(userGamingAccount.provider, link.provider),
+          ),
+        );
+      const refusal =
+        !owner || owner.deactivated || isBanned
+          ? "closed"
+          : links >= GAMING_LINKS_PER_PROVIDER
+            ? "limit"
+            : null;
+      if (refusal) {
+        await tx.delete(gamingLinkAttempt).where(ofAttempt);
+        return refusal;
+      }
+      const [account] = await tx
+        .insert(userGamingAccount)
+        .values({ ...link, consentedAt: sql`now()`, consentVersion: GAMING_CONSENT_VERSION })
+        .returning();
+      await tx.delete(gamingLinkAttempt).where(ofAttempt);
+      return account;
+    }),
+  );
+  if (outcome === "limit") {
+    throw new AppError("CONFLICT", {
+      message: `You can link at most ${GAMING_LINKS_PER_PROVIDER} accounts per provider.`,
+      data: { reason: "LINK_LIMIT" },
+    });
+  }
+  if (outcome === "closed") throw accountClosing();
+  if (outcome === "gone") throw linkRefused("LINK_ATTEMPT_INVALID");
+  return outcome;
+}
+
+const ownLink = (userId: string, linkId: string) =>
+  and(eq(userGamingAccount.linkId, linkId), eq(userGamingAccount.userId, userId));
+
+export type GamingAccountSettings = Partial<
+  Pick<
+    GamingAccountRow,
+    "visibility" | "showRanks" | "showLibrary" | "showMatches" | "publicStatsProfile"
+  >
+>;
+
+/** `revision` is left alone: a trigger raises it when Gaming must hear about the change. */
+export async function updateGamingAccount(
+  db: PgDatabase,
+  args: { userId: string; linkId: string; settings: GamingAccountSettings },
+): Promise<GamingAccountRow> {
+  const [account] = await db
+    .update(userGamingAccount)
+    .set(args.settings)
+    .where(ownLink(args.userId, args.linkId))
+    .returning();
+  if (!account) throw noSuchLink();
+  return account;
+}
+
+export async function removeGamingAccount(
+  db: PgDatabase,
+  gaming: GamingClient,
+  args: { userId: string; linkId: string },
+): Promise<{ removed: boolean }> {
+  const removed = await db
+    .delete(userGamingAccount)
+    .where(ownLink(args.userId, args.linkId))
+    .returning({ linkId: userGamingAccount.linkId });
+  if (removed.length === 0) return { removed: false };
+  // Only faster: the queued intent has Gaming delete the data whatever this answers.
+  await gaming.call("unlinkAccount", { linkId: args.linkId });
+  return { removed: true };
+}
+
+export async function refreshGamingAccount(
+  db: PgDatabase,
+  gaming: GamingClient,
+  args: { userId: string; linkId: string },
+) {
+  const [account] = await db
+    .select({ linkId: userGamingAccount.linkId })
+    .from(userGamingAccount)
+    .where(ownLink(args.userId, args.linkId));
+  if (!account) throw noSuchLink();
+  const result = await gaming.call("requestRefresh", { linkId: account.linkId });
+  if (result.ok) return result.data;
+  switch (result.error.code) {
+    case "COOLDOWN":
+      throw new AppError("TOO_MANY_REQUESTS", {
+        message: "This account was refreshed recently. Try again later.",
+        data: {
+          reason: "REFRESH_COOLDOWN",
+          retryAfterSeconds: result.error.retryAfterSeconds ?? 60,
+        },
+      });
+    case "NOT_FOUND":
+      throw noSuchLink();
+    default:
+      throw gamingUnavailable();
+  }
+}
+
+/**
+ * The links of a profile this viewer may see, oldest first. A profile the viewer
+ * may not open is a 404, private accounts included, before Gaming hears anything.
+ */
+async function visibleGamingAccounts(
+  db: PgDatabase,
+  args: { username: string; viewerId: string },
+): Promise<{ isOwner: boolean; accounts: GamingAccountRow[] }> {
+  const [target] = await db
+    .select({ id: user.id, isFollowed: viewerIsFollowing(args.viewerId) })
+    .from(user)
+    .where(
+      and(
+        eq(user.username, normalizeUsername(args.username)),
+        visibleUser(args.viewerId),
+        not(privateUserHidden(args.viewerId)),
+      ),
+    )
+    .limit(1);
+  if (!target) throw new AppError("NOT_FOUND", { message: "No such user." });
+  const isOwner = target.id === args.viewerId;
+  const accounts = (await listGamingAccounts(db, target.id)).filter(
+    ({ visibility }) =>
+      isOwner || visibility === "everyone" || (visibility === "followers" && target.isFollowed),
+  );
+  return { isOwner, accounts };
+}
+
+/** A profile's gaming cards. A Gaming outage still shows which accounts are linked. */
+export async function readUserGaming(
+  db: PgDatabase,
+  gaming: GamingClient,
+  args: { username: string; viewerId: string },
+) {
+  const { isOwner, accounts } = await visibleGamingAccounts(db, args);
+  if (accounts.length === 0) return { status: "ok" as const, accounts: [] };
+  const summary = await gaming.call("getUserGamingSummary", {
+    linkIds: accounts.map((account) => account.linkId),
+  });
+  const live = new Map(
+    summary.ok ? summary.data.accounts.map((account) => [account.linkId, account]) : [],
+  );
+  return {
+    status: summary.ok ? ("ok" as const) : ("unavailable" as const),
+    accounts: accounts.map(({ linkId, provider, displayName, showLibrary }) => {
+      const data = live.get(linkId);
+      // The sync state says whether the Steam library is private, so it hides with the counts.
+      const showsLibrary = isOwner || showLibrary;
+      return {
+        linkId,
+        provider,
+        displayName: data?.displayName ?? displayName,
+        showsLibrary,
+        steam: (showsLibrary && data?.steam) || null,
+        sync: (showsLibrary && data?.sync) || null,
+      };
+    }),
+  };
+}
+
+export async function readSteamLibrary(
+  db: PgDatabase,
+  gaming: GamingClient,
+  args: {
+    username: string;
+    viewerId: string;
+    linkId?: string;
+    sort: "playtime" | "recent" | "name";
+    q?: string;
+    matchedOnly?: boolean;
+    minPlaytimeMinutes?: number;
+    cursor?: string;
+    limit: number;
+  },
+) {
+  const { username, viewerId, linkId, ...query } = args;
+  const { isOwner, accounts } = await visibleGamingAccounts(db, { username, viewerId });
+  const account = accounts.find(
+    (link) =>
+      link.provider === "steam" &&
+      (isOwner || link.showLibrary) &&
+      (linkId === undefined || link.linkId === linkId),
+  );
+  if (!account) throw new AppError("NOT_FOUND", { message: "No such library." });
+  const library = await gaming.call("getSteamLibrary", { linkId: account.linkId, ...query });
+  if (!library.ok) {
+    switch (library.error.code) {
+      case "BAD_CURSOR":
+        throw new AppError("BAD_REQUEST", { message: "Malformed pagination cursor." });
+      case "NOT_FOUND":
+        throw new AppError("NOT_FOUND", { message: "No such library." });
+      default:
+        throw gamingUnavailable();
+    }
+  }
+  const { items, nextCursor, sync } = library.data;
+  const ids = items.flatMap(({ igdbId }) => igdbId ?? []);
+  const games =
+    ids.length === 0
+      ? []
+      : await db
+          .select({ igdbId: game.igdbId, slug: game.slug, coverMediaPath: game.coverMediaPath })
+          .from(game)
+          .where(sql`${game.igdbId} = any(${sql.param(ids)}::int[])`);
+  const pages = new Map(games.map((page) => [page.igdbId, page]));
+  return {
+    items: items.map((item) => ({
+      ...item,
+      game: (item.igdbId !== null && pages.get(item.igdbId)) || null,
+    })),
+    nextCursor,
+    sync,
+  };
+}

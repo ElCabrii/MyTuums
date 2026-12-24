@@ -13,6 +13,9 @@ import { createRestApp } from "../rest/server.js";
 import type { ApiServices, Context } from "../context.js";
 import type { RestBindings } from "../rest/middleware.js";
 
+/** A UUID, as in the Worker: the Gaming contract refuses anything else. */
+export const REST_TEST_REQUEST_ID = "00000000-0000-4000-8000-000000000001";
+
 const app = createRestApp();
 const linkTransport = createLinkFetchTransport();
 const getSession = (headers: Headers): Promise<Context["session"]> =>
@@ -52,7 +55,7 @@ export function restRequest(
       observe: () => {
         /* Unexpected 500s surface as status codes in these suites. */
       },
-      requestId: "rest-test-request-id",
+      requestId: REST_TEST_REQUEST_ID,
     }),
   );
 }

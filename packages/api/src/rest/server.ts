@@ -14,6 +14,7 @@ import {
 } from "../errors.js";
 import { registerAccountDeletionRoutes } from "./account/routes.js";
 import { registerGameRoutes } from "./games/routes.js";
+import { registerGamingRoutes } from "./gaming/routes.js";
 import { registerMessageRoutes } from "./messages/routes.js";
 import { registerModerationRoutes } from "./moderation/routes.js";
 import { registerNativeRoutes } from "./native/routes.js";
@@ -170,6 +171,7 @@ export function createRestApp() {
   registerModerationRoutes(app);
   registerNativeRoutes(app);
   registerAccountDeletionRoutes(app);
+  registerGamingRoutes(app);
 
   // Unknown /api/v1 paths answer in the same error format, not the SPA's 404.
   app.all("*", (c) =>

@@ -120,6 +120,8 @@
     "@hono/zod-openapi": "1.6.4",
     "@my-tuums/auth": "workspace:*",
     "@my-tuums/db": "workspace:*",
+    "@my-tuums/gaming-contract": "workspace:*",
+    "@my-tuums/observability": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "hono": "5.0.3",
     "undici": "^8.14.1",
