@@ -15,9 +15,13 @@ import {
   type PgToolEnvironment,
 } from "./target.js";
 import { parseArgs } from "node:util";
+import { z } from "zod";
 import { ask } from "./confirm.js";
 
 const MIGRATION_LOCK = "mytuums_pg_migrate";
+const LOCK_TIMEOUT = "10s";
+/** Drizzle's own message is only the statement; why it failed is in the cause. */
+const lockTimeoutError = z.object({ cause: z.object({ code: z.literal("55P03") }) });
 
 /**
  * Apply every committed Postgres migration once. A session advisory lock on a
@@ -66,9 +70,19 @@ export async function runPgMigrate(
   await client.connect();
   try {
     await client.query("select pg_advisory_lock(hashtext($1))", [MIGRATION_LOCK]);
+    // Every later query on a table waits behind a blocked DDL statement, so it gives up and rolls
+    // back. Only from here on: the limit would also end the wait for another run above.
+    await client.query(`set lock_timeout = '${LOCK_TIMEOUT}'`);
     log(`Applying Postgres migrations to ${targetLabel(target)}.`);
     await migrate(drizzle(client), { migrationsFolder: folder });
     log("Postgres migrations up to date.");
+  } catch (error) {
+    if (!lockTimeoutError.safeParse(error).success) throw error;
+    throw new PgTargetError(
+      `A migration waited ${LOCK_TIMEOUT} for a table of ${targetLabel(target)} that another query ` +
+        "is using. No migration was applied; run it again later.",
+      { cause: error },
+    );
   } finally {
     await client.query("select pg_advisory_unlock(hashtext($1))", [MIGRATION_LOCK]).catch(() => {});
     await client.end().catch(() => {});
