@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { getRouteApi, Link, useLocation } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { RestApiError } from "@/api/rest-client";
@@ -8,12 +9,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PostCard } from "@/components/post-card";
 import { ThreadReplyFeed } from "@/components/thread-reply-feed";
 import { ProfileMessage } from "@/components/profile-message";
+import { LazyErrorBoundary } from "@/components/lazy-error-boundary";
 import { LoadErrorAlert } from "@/components/load-error-alert";
-import { ReplyComposer } from "@/components/reply-composer";
+import type { ReplyComposer } from "@/components/reply-composer";
 import { isSignedInAtom } from "@/atoms/session";
 import { postFeedAtom } from "@/atoms/post-feed";
 import { threadAtomFamily } from "@/atoms/thread";
 import { useDocumentHead } from "@/hooks/use-document-head";
+import { signedInChunk, useSignedInChunk } from "@/hooks/use-signed-in-chunk";
 import { postPageDescription, postPageName } from "@/lib/document-head";
 import { lostToError } from "@/lib/load-error";
 import { sanitizeDestination } from "@/lib/redirect";
@@ -22,6 +25,7 @@ import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
 
 const routeApi = getRouteApi("/post/$postId");
+const replyComposer = signedInChunk(() => import("@/components/reply-composer"));
 
 /**
  * The `ThreadPage` loading state: the header row, one focused-post-shaped
@@ -62,6 +66,16 @@ export function ThreadSkeleton() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** The reply composer, or a card as tall as an empty one until its code is here. */
+function ReplyBox(props: ComponentProps<typeof ReplyComposer>) {
+  const Composer = useSignedInChunk(replyComposer)?.ReplyComposer;
+  return Composer ? (
+    <Composer {...props} />
+  ) : (
+    <div className="border-border bg-card h-[10.9375rem] rounded-xl border shadow-sm" />
   );
 }
 
@@ -182,7 +196,9 @@ export function ThreadPage() {
             prompt in its place is the one thing this public page asks of a
             reader who cannot interact yet. */}
         {signedIn ? (
-          <ReplyComposer parentId={post.id} replyingTo={authorHandle} />
+          <LazyErrorBoundary>
+            <ReplyBox parentId={post.id} replyingTo={authorHandle} />
+          </LazyErrorBoundary>
         ) : (
           <p className="text-muted-foreground border-border/60 rounded-lg border border-dashed p-4 text-sm">
             <Link

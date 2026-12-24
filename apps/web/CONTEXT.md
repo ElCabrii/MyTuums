@@ -163,13 +163,20 @@ app's build from the same origin.
   them.** `src/components/signed-in-shell.tsx` is one lazy chunk: the header, the
   phone navigation, the toasts, the message event stream and the "deletion was
   cancelled" notice. `__root.tsx` keeps the header's height free while it loads
-  (`--header-height` in `src/index.css`: change it with the header) and, on a
-  device that has had a session, fetches it beside `/get-session`. The
-  chunk groups are in `vite.config.ts`. A signed-out page that imports something
-  from the shell's chunk downloads all of it, so shared code of any size needs
-  its own group, as the icons and the dropdown menu have. Browser code imports
-  `zod/mini`; lint refuses `zod`. After a change to imports or groups, build and
-  run `grep -o modulepreload apps/web/dist/index.html | wc -l`: it should say 4.
+  (`--header-height` in `src/index.css`: change it with the header). The chunk
+  groups are in `vite.config.ts`. Browser code imports `zod/mini`; lint refuses
+  `zod`. After a change to imports or groups, build and run
+  `grep -o modulepreload apps/web/dist/index.html | wc -l`: it should say 4.
+- **Signed-out pages never download the signed-in shell.** One import from its
+  chunk brings all of it, so what the two have in common is in the `shared`
+  group (icons and the dropdown menu have their own). When something is missing
+  there, `signed-out-chunks-plugin.ts` fails the build and names the pages and
+  the modules: add them to `shared`, or load the code on demand. Code that only
+  signed-in people use on such a page goes through `signedInChunk`
+  (`src/hooks/use-signed-in-chunk.ts`), as the shell and the thread's reply box
+  do: a device that has had a session fetches it beside `/get-session`. The
+  reply box's placeholder is as tall as an empty `ReplyComposer`: change them
+  together.
 - **Video players load with the first video.** Render `LazyVideoPlayer`
   (`src/components/lazy-video-player.tsx`), whose placeholder is as tall as the
   player. Change its control-bar heights when the player's control bar changes.

@@ -1,5 +1,5 @@
 import { createRootRoute, HeadContent, Outlet, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useAtomValue } from "jotai";
 import { GlobalDialogs } from "@/components/global-dialogs";
 import { Footer } from "@/components/footer";
@@ -14,19 +14,12 @@ import { localeDocumentEffect, localePreferenceEffect } from "@/atoms/locale";
 import { isSignedInAtom, sessionSettledAtom, sessionSettledEffect } from "@/atoms/session";
 import { useRequireHandle } from "@/hooks/use-require-handle";
 import { useRequireSignedIn } from "@/hooks/use-require-signed-in";
+import { signedInChunk, useSignedInChunk } from "@/hooks/use-signed-in-chunk";
 import { fallbackHead } from "@/lib/document-head";
-import { isReturningVisitor } from "@/lib/returning-visitor";
 import { cn } from "cn";
 import { m } from "@/paraglide/messages.js";
 
-type SignedInShell = typeof import("@/components/signed-in-shell");
-let loadedShell: SignedInShell | undefined;
-async function loadSignedInShell() {
-  loadedShell = await import("@/components/signed-in-shell");
-  return loadedShell;
-}
-// This device has had a session: fetch the shell beside /get-session, not after it.
-if (isReturningVisitor()) void loadSignedInShell().catch(() => undefined);
+const signedInShell = signedInChunk(() => import("@/components/signed-in-shell"));
 
 export const Route = createRootRoute({
   head: fallbackHead,
@@ -144,25 +137,15 @@ function RootLayout() {
   );
 }
 
-/**
- * One end of the signed-in shell. Not `lazy`: React keeps a Suspense
- * placeholder up for at least 300 ms, and this chunk is often here already.
- */
+/** One end of the signed-in shell. */
 function SignedInPart({
   name,
   placeholder = null,
 }: {
-  name: keyof SignedInShell;
+  name: keyof typeof import("@/components/signed-in-shell");
   placeholder?: ReactNode;
 }) {
-  const [shell, setShell] = useState(loadedShell);
-  const [error, setError] = useState<Error | null>(null);
-  useEffect(() => {
-    if (!shell) void loadSignedInShell().then(setShell, setError);
-  }, [shell]);
-  // For the error boundary around it.
-  if (error) throw error;
-  const Part = shell?.[name];
+  const Part = useSignedInChunk(signedInShell)?.[name];
   return Part ? <Part /> : placeholder;
 }
 

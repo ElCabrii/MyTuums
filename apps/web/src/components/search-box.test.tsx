@@ -3,13 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createStore } from "jotai";
 import { SearchBox } from "@/components/search-box";
-import {
-  debounceMs,
-  debouncedSearchQueryAtom,
-  searchHighlightAtom,
-  searchInputAtom,
-} from "@/atoms/search";
+import { debouncedSearchQueryAtom, searchHighlightAtom, searchInputAtom } from "@/atoms/search";
 import type { SearchTypeahead } from "@/lib/api-types";
+import { debounceMs } from "@/lib/debounce";
 import { typeaheadQueryOptions } from "@/atoms/search";
 import { createTestQueryClient, makeUserSummary } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";

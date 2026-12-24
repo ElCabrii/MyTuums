@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Loader2 } from "lucide-react";
 import { composerMentionAtomFamily } from "@/atoms/composer-mentions";
-import { debounceMs, typeaheadQueryAtomFamily } from "@/atoms/search";
+import { typeaheadQueryAtomFamily } from "@/atoms/search";
 import { GameCover } from "@/components/game-cover";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-avatar";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/composer-mentions";
 import { measureCaretLine } from "@/lib/caret-measure";
 import { caretPanelPlacement } from "@/lib/caret-panel";
+import { debounceMs } from "@/lib/debounce";
 import { nextHighlight, suggestionRows, type SuggestionRow } from "@/lib/search-suggestions";
 import { type SearchUser, type TypeaheadGame } from "@/lib/api-types";
 import { isComposing } from "@/lib/ime";
