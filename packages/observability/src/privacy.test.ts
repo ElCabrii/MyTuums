@@ -5,6 +5,8 @@ import {
   formatSafeStepFailure,
   parseClientErrorPayload,
   reportBackendFailure,
+  reportGamingCallFailed,
+  reportGamingIntentsDelivered,
   safeErrorDetails,
   sanitizeRoutePath,
   type EventSink,
@@ -75,6 +77,14 @@ describe("sanitizeRoutePath", () => {
     ["/@gabriel", "/@*"],
     ["/%40gabriel", "/*"],
     ["/api/v1/users/gabriel/followers", "/api/v1/users/*/followers"],
+    [
+      "/api/v1/me/gaming-accounts/AbCdEfGh01234567/refreshes",
+      "/api/v1/me/gaming-accounts/*/refreshes",
+    ],
+    [
+      `/settings/gaming/callback/steam?state=${SECRETS.resetToken}`,
+      "/settings/gaming/callback/steam",
+    ],
     ["//evil.example/gabriel", "/*"],
     ["http://[", "/*"],
   ])("%s becomes %s", (input, expected) => {
@@ -205,6 +215,49 @@ describe("emitStructuredEvent", () => {
       warn: broken,
       error: broken,
     });
+  });
+});
+
+describe("the gaming events", () => {
+  it("carry their fixed fields and nothing a caller adds", () => {
+    const { lines, sink } = capture();
+    const extra = { linkId: "AbCdEfGh01234567", displayName: "Gordon" };
+    const failure = { method: "linkAccount", outcome: "timeout", durationMs: 12_000 } as const;
+    const counts = {
+      attempted: 3,
+      delivered: 2,
+      failed: 1,
+      stuckAttemptsCleaned: 0,
+      oldestPendingHours: 5,
+    };
+    reportGamingCallFailed("server", { ...failure, ...extra }, sink);
+    reportGamingIntentsDelivered({ ...counts, ...extra }, sink);
+    expect(lines).toEqual([
+      {
+        method: "warn",
+        event: { event: "gaming_call_failed", level: "warn", service: "server", ...failure },
+      },
+      {
+        method: "warn",
+        event: { event: "gaming_intents_delivered", level: "warn", service: "jobs", ...counts },
+      },
+    ]);
+  });
+
+  it("log every method name of the contract as it is", () => {
+    const { lines, sink } = capture();
+    for (const method of [
+      "beginLink",
+      "linkAccount",
+      "unlinkAccount",
+      "updateLinkPreferences",
+      "getUserGamingSummary",
+      "getSteamLibrary",
+      "requestRefresh",
+    ]) {
+      reportGamingCallFailed("jobs", { method, outcome: "threw", durationMs: 1 }, sink);
+      expect(lines.at(-1)?.event.method).toBe(method);
+    }
   });
 });
 
