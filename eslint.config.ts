@@ -8,7 +8,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 
 // The modules the web app bundles from other packages; two blocks below guard them.
 const browserSafeFiles = [
-  "packages/api/src/{constants,badges,dimensions,post-image,post-image-validation,roles}.ts",
+  "packages/api/src/{constants,badges,dimensions,post-image,post-image-validation,roles,rest/codes}.ts",
   "packages/auth/src/{rules,native}.ts",
 ];
 
@@ -135,10 +135,11 @@ export default tseslint.config(
             {
               // A regex, not a glob: `no-restricted-imports` matches globs with
               // gitignore semantics, and `@my-tuums/api/*` also matches the
-              // `rest` directory, so `!@my-tuums/api/rest/schema` could never
+              // `rest` directory, so `!@my-tuums/api/rest/codes` could never
               // re-include it. The lookahead names the same allowlist.
               regex:
-                "^@my-tuums/api/(?!constants$|badges$|dimensions$|post-image$|roles$|rest/schema$).*",
+                "^@my-tuums/api/(?!constants$|badges$|dimensions$|post-image$|roles$|rest/codes$).*",
+              allowTypeImports: true,
               message: "apps/web may import only the browser-safe API subpaths.",
             },
             {
@@ -155,6 +156,20 @@ export default tseslint.config(
                 "apps/web reads gaming data through /api/v1, never the private RPC contract.",
             },
           ],
+        },
+      ],
+    },
+  },
+  // One value import of classic Zod adds 19 kB (gzip) to every first load.
+  {
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "apps/web/src/{build,test}/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportDeclaration[source.value='zod'][importKind!='type']",
+          message: "Import from zod/mini in browser code.",
         },
       ],
     },
@@ -203,20 +218,14 @@ export default tseslint.config(
       ],
     },
   },
-  // `rest/schema` is the web-importable part of packages/api/src/rest: the
-  // error body the REST client parses. codes.ts is its one dependency.
-  // contract.ts keeps the same package rule, but it reaches every route's
-  // schemas, so the web must not import it. Unlike the block above, this one
-  // re-allows `@my-tuums/auth/rules` — account rules are browser-safe
-  // themselves — so the shared locale list keeps its single definition. The
-  // server half of rest/ (middleware.ts, server.ts) is deliberately not listed
-  // here and stays server-only.
+  // The rest of packages/api/src/rest reaches the web as types only: schema.ts
+  // brings classic Zod and contract.ts every route's schemas. Both keep the
+  // package rule above, with one difference: `@my-tuums/auth/rules` is allowed
+  // (account rules are browser-safe themselves), so the shared locale list
+  // keeps its single definition. The server half of rest/ (middleware.ts,
+  // server.ts) is deliberately not listed here and stays server-only.
   {
-    files: [
-      "packages/api/src/rest/codes.ts",
-      "packages/api/src/rest/contract.ts",
-      "packages/api/src/rest/schema.ts",
-    ],
+    files: ["packages/api/src/rest/{contract,schema}.ts"],
     rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",
@@ -248,7 +257,7 @@ export default tseslint.config(
   // browser bundle, and the package rule above cannot see through one. The core
   // rule, so it adds to the package rules instead of replacing them.
   {
-    files: [...browserSafeFiles, "packages/api/src/rest/{codes,schema}.ts"],
+    files: [...browserSafeFiles, "packages/api/src/rest/schema.ts"],
     rules: {
       "no-restricted-imports": [
         "error",

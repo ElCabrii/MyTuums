@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { SearchPage } from "@/components/search-page";
 import { pageHead } from "@/lib/document-head";
 import { m } from "@/paraglide/messages.js";
@@ -20,4 +20,4 @@ export const Route = createFileRoute("/search")({
   },
 });
 
-const searchPageSchema = z.object({ q: z.string().trim().optional() });
+const searchPageSchema = z.object({ q: z.optional(z.string().check(z.trim())) });

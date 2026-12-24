@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { DiscoverPage } from "@/components/discover-page";
 import { m } from "@/paraglide/messages.js";
 import { pageHead } from "@/lib/document-head";
@@ -18,6 +18,6 @@ export const Route = createFileRoute("/discover")({
   validateSearch: (search) => discoverSearchSchema.parse(search),
 });
 
-const freeText = z.string().trim().optional();
+const freeText = z.optional(z.string().check(z.trim()));
 
 const discoverSearchSchema = z.object({ q: freeText, game: freeText });

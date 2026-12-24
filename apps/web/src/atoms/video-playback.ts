@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 import { jsonStorage } from "@/lib/json-storage";
-import { z } from "zod";
+import * as z from "zod/mini";
 
 const storedAutoplayAtom = atomWithStorage<unknown>(
   "my-tuums.video-autoplay",

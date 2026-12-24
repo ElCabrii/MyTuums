@@ -459,8 +459,8 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 - Import exactly eight runtime workspace modules and no others:
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
-  `@my-tuums/api/roles`, `@my-tuums/api/rest/schema` (the error schema the
-  REST client parses), `@my-tuums/auth/rules` and `@my-tuums/observability`.
+  `@my-tuums/api/roles`, `@my-tuums/api/rest/codes` (the error codes the REST
+  client accepts), `@my-tuums/auth/rules` and `@my-tuums/observability`.
   All eight must stay free of
   `@my-tuums/db`, which
   throws at module load in a browser. The production bundle contains the

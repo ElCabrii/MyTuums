@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 import { jsonStorage } from "@/lib/json-storage";

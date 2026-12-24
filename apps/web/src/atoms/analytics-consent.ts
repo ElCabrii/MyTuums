@@ -1,6 +1,6 @@
 import { atom } from "jotai";
 import { atomWithStorage, RESET } from "jotai/utils";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { ANALYTICS_CONSENT_LIFETIME_MS } from "@/lib/analytics-config";
 import { jsonStorage } from "@/lib/json-storage";
 
@@ -10,7 +10,7 @@ export type AnalyticsConsent = "granted" | "denied";
 
 const storedConsentSchema = z.object({
   decision: z.enum(["granted", "denied"]),
-  decidedAt: z.number().finite().nonnegative(),
+  decidedAt: z.number().check(z.nonnegative()),
 });
 
 /**

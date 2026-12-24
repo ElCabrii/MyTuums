@@ -17,7 +17,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import { retryUnlessClientError, type PostListPage } from "@/lib/api-types";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { RestApiError } from "@/api/rest-client";
 import {
   createFeedSnapshot,

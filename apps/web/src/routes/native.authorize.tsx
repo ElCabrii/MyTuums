@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { NativeAuthorizePage } from "@/components/native-authorize-page";
 import { pageHead } from "@/lib/document-head";
 import { m } from "@/paraglide/messages.js";
 
-const text = z.string().optional().catch(undefined);
+const text = z.catch(z.optional(z.string()), undefined);
 const searchSchema = z.object({
   platform: text,
   redirect_uri: text,

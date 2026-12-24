@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppealPage } from "@/components/moderation/appeal-page";
 import { pageHead } from "@/lib/document-head";
 import { m } from "@/paraglide/messages.js";
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const Route = createFileRoute("/appeal")({
   head: () => pageHead(m.appeal_title(), m.appeal_document_description(), "/appeal"),
@@ -20,6 +20,6 @@ export const Route = createFileRoute("/appeal")({
 
 /** The two identifiers the appeal page accepts from its URL, both optional. */
 const appealSearchSchema = z.object({
-  token: z.string().optional(),
-  postId: z.string().optional(),
+  token: z.optional(z.string()),
+  postId: z.optional(z.string()),
 });

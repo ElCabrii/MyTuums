@@ -23,7 +23,7 @@ import { cn } from "cn";
 import { Input } from "@/components/ui/input";
 import { AlertCircle, CheckCircle2, KeyRound, Loader2, Lock } from "lucide-react";
 import { m } from "@/paraglide/messages.js";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { pageHead } from "@/lib/document-head";
 
 export const Route = createFileRoute("/reset-password")({
@@ -45,8 +45,8 @@ export const Route = createFileRoute("/reset-password")({
 
 /** The two params BetterAuth's reset-password redirect carries, both optional. */
 const resetPasswordSearchSchema = z.object({
-  token: z.string().optional(),
-  error: z.string().optional(),
+  token: z.optional(z.string()),
+  error: z.optional(z.string()),
 });
 
 /**
