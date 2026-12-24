@@ -184,8 +184,21 @@ export type MessageThread = Omit<ListThread200, "items" | "lastReadAt"> & {
 /** A stored message as `POST /api/v1/messages` returns it. */
 export type SentMessage = Omit<SendMessage200, "createdAt"> & { createdAt: Date };
 
+/**
+ * Equal timestamps share one `Date`, so a refetch that repeats a row leaves it
+ * untouched and `memo` can skip it: React Query's structural sharing counts
+ * every new `Date` as a change. Nothing may mutate these dates.
+ */
+const dates = new Map<string, Date>();
+
 function toDate(iso: string): Date {
-  return new Date(iso);
+  const known = dates.get(iso);
+  if (known) return known;
+  // Starting over only costs one full render.
+  if (dates.size >= 10_000) dates.clear();
+  const date = new Date(iso);
+  dates.set(iso, date);
+  return date;
 }
 
 function hydrateUser(user: GetApiV1SearchUsers200ItemsItem): SearchUser {

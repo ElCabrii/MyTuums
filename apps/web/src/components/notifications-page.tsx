@@ -12,16 +12,15 @@ import {
 } from "@/atoms/notifications";
 import { actionIcon, actionLabel } from "@/components/moderation/labels";
 import { PaginatedState } from "@/components/paginated-state";
+import { RelativeTime } from "@/components/relative-time";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { formatRelativeTime } from "@/lib/format";
 import type { NotificationItem } from "@/lib/api-types";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
-import { getLocale } from "@/paraglide/runtime.js";
 
 /**
  * The `/notifications` page (issue #259): everything that happened to the
@@ -235,11 +234,9 @@ function NotificationRow({
   deleting: boolean;
   onDelete: (id: string) => void;
 }) {
-  const locale = getLocale();
   const actor = item.actor;
   const handle = handleOf(actor);
   const displayName = actor?.name || handle || m.user_unknown();
-  const when = formatRelativeTime(item.createdAt, locale, m.post_just_now());
   const reason = item.action?.reason ?? null;
 
   // The delete button sits BESIDE the link, never inside it: a button in a
@@ -278,7 +275,7 @@ function NotificationRow({
       ) : (
         <span
           aria-hidden="true"
-          className="bg-primary/10 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+          className="bg-primary/10 text-primary dark:text-link flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
         >
           {item.action?.code ? actionIcon(item.action.code) : <Bell className="h-5 w-5" />}
         </span>
@@ -311,7 +308,7 @@ function NotificationRow({
           dateTime={item.createdAt.toISOString()}
           className="text-muted-foreground mt-0.5 block text-xs"
         >
-          {when}
+          <RelativeTime date={item.createdAt} />
         </time>
       </div>
     </>

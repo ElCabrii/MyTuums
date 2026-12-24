@@ -170,6 +170,12 @@ app's build from the same origin.
 - **Video players load with the first video.** Render `LazyVideoPlayer`
   (`src/components/lazy-video-player.tsx`), whose placeholder is as tall as the
   player. Change its control-bar heights when the player's control bar changes.
+- **Never change a date that came from the API.** `src/api/rest-dates.ts` gives
+  equal timestamps one shared `Date`, so a refetch that repeats a row returns the
+  same row and the memoised post cards and message rows skip it. Make a copy
+  before calling a setter. Those rows no longer re-render with every refetch, so
+  a relative time ("3 minutes ago") goes through `RelativeTime` or
+  `PostTimestamps`, which follow `minuteAtom`; formatted in a row it would freeze.
 - **One Jotai store, one QueryClient, one router.** `src/lib/store.ts` is
   hydrated with `queryClientAtom` at module scope, never through
   `useHydrateAtoms` — that only applies on a component's first render, so any
@@ -629,6 +635,12 @@ mobile browser chrome is visible and detaches the composer from the fixed
 navigation. The navigation reservation includes its border and safe-area inset;
 message lists contain overscroll, while thread headers and composers do not
 shrink. The composer centers a single text line and grows up to its height cap.
+The list is `relative`, or each bubble's visually hidden button would be placed
+against the page and stretch it.
+
+`MessageScroll` stays at the newest message while the reader is there or has
+just sent one, also when a video or the composer changes height, and keeps the
+message being read in place when older ones load.
 
 Below the `md` breakpoint, a half-second touch hold on a message opens its
 actions dialog; deletion still requires a separate tap. Movement, scrolling,

@@ -76,6 +76,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { reasonBadgeVariant, reasonLabel, roleLabel } from "@/components/moderation/labels";
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { UserAvatar } from "@/components/user-avatar";
+import { RelativeTime } from "@/components/relative-time";
 import { formatDateTime, formatJoinDate, formatRelativeTime } from "@/lib/format";
 import type { ModerationCaseDetail } from "@/lib/api-types";
 import { lostToError } from "@/lib/load-error";
@@ -268,7 +269,7 @@ function TargetMessageCard({
         <CardDescription className="flex flex-wrap items-center gap-1.5">
           {target.message && (
             <span className="text-xs" title={formatDateTime(target.message.createdAt, locale)}>
-              {formatRelativeTime(target.message.createdAt, locale, m.post_just_now())}
+              <RelativeTime date={target.message.createdAt} />
             </span>
           )}
           {target.message?.deletedAt && (
@@ -663,7 +664,7 @@ function ReportsSection({
                       className="text-muted-foreground text-xs font-normal"
                       title={formatDateTime(report.createdAt, locale)}
                     >
-                      {formatRelativeTime(report.createdAt, locale, m.post_just_now())}
+                      <RelativeTime date={report.createdAt} />
                     </span>
                     {targetEditedAt && targetEditedAt > report.createdAt && (
                       <Badge variant="secondary">
@@ -745,7 +746,7 @@ function AppealSection({ appeal }: { appeal: ModerationCaseDetail["appeals"][num
           className="text-muted-foreground text-xs"
           title={formatDateTime(appeal.createdAt, locale)}
         >
-          {formatRelativeTime(appeal.createdAt, locale, m.post_just_now())}
+          <RelativeTime date={appeal.createdAt} />
         </p>
         {isOpen && (
           <>

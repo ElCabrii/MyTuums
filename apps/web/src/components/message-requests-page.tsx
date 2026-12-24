@@ -2,16 +2,15 @@ import { JoinGroupButton } from "@/components/message-group-invitation";
 import { messagePreview } from "@/lib/message-preview";
 import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
-import { getLocale } from "@/paraglide/runtime.js";
 import { MailQuestion } from "lucide-react";
 import { acceptRequestAtom, declineRequestAtom, messageRequestsAtom } from "@/atoms/messages";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaginatedState } from "@/components/paginated-state";
+import { RelativeTime } from "@/components/relative-time";
+import { UserAvatar } from "@/components/user-avatar";
 import type { MessageRequestItem } from "@/lib/api-types";
-import { formatRelativeTime } from "@/lib/format";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 
@@ -69,20 +68,20 @@ function RequestsSkeleton() {
 }
 
 function RequestRow({ item }: { item: MessageRequestItem }) {
-  const locale = getLocale();
   const accept = useAtomValue(acceptRequestAtom);
   const decline = useAtomValue(declineRequestAtom);
   const handle = handleOf(item.user);
   const displayName = item.group?.name || item.user?.name || handle || m.user_unknown();
-  const when = formatRelativeTime(item.lastMessageAt, locale, m.post_just_now());
   const busy = accept.isPending || decline.isPending;
 
   return (
     <div className="border-border bg-card flex items-start gap-3 rounded-xl border p-4">
-      <Avatar className="h-10 w-10 shrink-0">
-        {item.user?.image && <AvatarImage src={item.user?.image} alt="" />}
-        <AvatarFallback>{displayName.slice(0, 1).toUpperCase()}</AvatarFallback>
-      </Avatar>
+      <UserAvatar
+        user={{ name: displayName, image: item.user?.image }}
+        alt=""
+        className="h-10 w-10 shrink-0"
+        fallbackClassName="bg-primary text-primary-foreground text-xs font-bold"
+      />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           {handle ? (
@@ -96,7 +95,9 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
           ) : (
             <span className="truncate text-sm font-semibold">{displayName}</span>
           )}
-          <span className="text-muted-foreground shrink-0 text-xs">{when}</span>
+          <span className="text-muted-foreground shrink-0 text-xs">
+            <RelativeTime date={item.lastMessageAt} />
+          </span>
         </div>
         <p className="text-muted-foreground mt-1 line-clamp-2 text-sm">
           {item.group

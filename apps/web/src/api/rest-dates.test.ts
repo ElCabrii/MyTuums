@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { replaceEqualDeep } from "@tanstack/react-query";
 import type {
   GetApiV1Me200,
   GetApiV1MeFollowRequests200,
@@ -222,6 +223,16 @@ describe("post page and thread date hydration", () => {
     expect(hydrated.nextCursor).toBe("next");
     const branch = hydrated.continuations?.[0]?.items[0];
     expect(branch?.createdAt).toBeInstanceOf(Date);
+  });
+
+  // Otherwise every refetch re-renders every card in the feed.
+  it("gives React Query nothing new when a refetch repeats the page", () => {
+    // SAFETY: the same JSON round trip as above.
+    const wire = () =>
+      JSON.parse(JSON.stringify(makePostListPage({ items: [reposted] }))) as PostReplyPage;
+    const cached = hydratePostPage(wire());
+
+    expect(replaceEqualDeep(cached, hydratePostPage(wire()))).toBe(cached);
   });
 
   it("adds no continuations key to a page the server sent without one", () => {
