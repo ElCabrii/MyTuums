@@ -521,7 +521,6 @@ describe("updateUser racing follow", () => {
     gate = await (db as typeof db & { $client: { connect(): Promise<Gate> } }).$client.connect();
   });
   afterAll(async () => {
-    await gate.query("select pg_advisory_unlock_all()");
     gate.release();
     await db.execute(sql`drop trigger gate_privacy on "user"`);
     await db.execute(sql`drop function gate_privacy()`);
@@ -532,7 +531,8 @@ describe("updateUser racing follow", () => {
     for (let round = 0; round < 100; round += 1) {
       await resetPair();
 
-      await gate.query("select pg_advisory_lock($1)", [GATE]);
+      await gate.query("begin");
+      await gate.query("select pg_advisory_xact_lock($1)", [GATE]);
       try {
         // The real app path: Better Auth writes isPrivate.
         // SAFETY: `isPrivate` is a declared additional field; the generated
@@ -545,7 +545,7 @@ describe("updateUser racing follow", () => {
 
         const followResult = followUser(db, follower.id, target.id);
         await waitFor(followBlocked, "the follow to wait behind the switch");
-        await gate.query("select pg_advisory_unlock($1)", [GATE]);
+        await gate.query("commit");
 
         await switchResult;
         const result = await followResult;
@@ -561,7 +561,8 @@ describe("updateUser racing follow", () => {
         expect(state.edge, `round ${round}`).toBe(false);
         expect(state.request, `round ${round}`).toBe(1);
       } finally {
-        await gate.query("select pg_advisory_unlock($1)", [GATE]);
+        // Nothing to do after the commit above; a failure before it must still open the gate.
+        await gate.query("rollback");
       }
     }
   }, 120_000);

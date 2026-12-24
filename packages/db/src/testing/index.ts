@@ -18,6 +18,7 @@ export const committedPgMigrationsFolder = fileURLToPath(
  * The password is the compose file's fixed local value.
  */
 const DEFAULT_ADMIN_URL = "postgres://mytuums:mytuums_local_only@127.0.0.1:55432/postgres";
+const DEFAULT_POOLER_URL = "postgres://mytuums:mytuums_local_only@127.0.0.1:55433/postgres";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 const TEST_DATABASE_NAME = /^[a-z0-9_]+_test$/;
@@ -25,6 +26,11 @@ const TEMPLATE_LOCK = "mytuums_postgres_template";
 
 export function pgTestAdminUrl(): string {
   return process.env.PG_TEST_ADMIN_URL ?? DEFAULT_ADMIN_URL;
+}
+
+/** The same server behind PgBouncer in transaction mode, as production reaches it. */
+export function pgTestPoolerUrl(): string {
+  return process.env.PG_TEST_POOLER_URL ?? DEFAULT_POOLER_URL;
 }
 
 /**
@@ -54,6 +60,18 @@ export function pgTestUrl(database: string): string {
   const url = new URL(pgTestAdminUrl());
   assertLocalDatabaseUrl(url.toString());
   url.pathname = `/${database}`;
+  return url.toString();
+}
+
+/**
+ * Where a test database's own pool connects. A suite that sets `PG_TEST_POOLED`
+ * goes through PgBouncer; creating, migrating and dropping stay on the server.
+ */
+function pgTestPoolUrl(database: string): string {
+  const url = new URL(pgTestUrl(database));
+  if (process.env.PG_TEST_POOLED !== "1") return url.toString();
+  assertLocalDatabaseUrl(pgTestPoolerUrl());
+  url.host = new URL(pgTestPoolerUrl()).host;
   return url.toString();
 }
 
@@ -153,7 +171,7 @@ export async function createPgTestDatabase(
     );
   });
 
-  const pool = createPgPool(pgTestUrl(database));
+  const pool = createPgPool(pgTestPoolUrl(database));
   return {
     name: database,
     pool,

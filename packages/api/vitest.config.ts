@@ -11,6 +11,8 @@ const integrationEnvironment = {
   BETTER_AUTH_SECRET: "vitest-integration-secret-at-least-32-chars",
   BETTER_AUTH_URL: "http://localhost:3001",
   WEB_ORIGIN: "http://localhost:3001",
+  // Through PgBouncer in transaction mode, like production.
+  PG_TEST_POOLED: "1",
 };
 
 // Each file owns a database and up to two pools of 10 connections, so four

@@ -112,9 +112,9 @@ gates and the operator fallback are in
   wait still covers one newer branch run of that commit; a second queued run is
   outside it and fails the deployment instead of proceeding.
   The runner has 4 CPUs and 15 GiB. Jobs are safe to run side by side except
-  `E2E tests`, whose app ports are fixed in `../e2e`: `db:test:setup` takes a free
-  host port when `PG_TEST_PORT=0`, under a per-run Compose project, and the image
-  check runs by image id.
+  `E2E tests`, whose app ports are fixed in `../e2e`: `db:test:setup` takes free
+  host ports for Postgres and PgBouncer when `PG_TEST_PORT=0`, under a per-run
+  Compose project, and the image check runs by image id.
   `actions/setup` points `TMPDIR` at the runner-owned temporary directory, avoiding the host
   `/tmp` quota that previously caused SQLite write failures during badge tests.
   Turbo explicitly passes `TMPDIR` through its strict environment filter; setting
