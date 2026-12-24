@@ -216,3 +216,9 @@ export const homeFeedScopeAtom = atom<FeedScope | null>((get) => {
   if (get(sessionPendingAtom)) return null;
   return get(isSignedInAtom) ? get(feedScopeAtom) : "global";
 });
+
+/** The feed the *home* page is about to show, for its loader to ask for early. */
+export const homeFeedAtom = atom((get) => {
+  const scope = get(homeFeedScopeAtom);
+  return scope && get(postFeedAtom({ feed: scope, ranked: true }));
+});

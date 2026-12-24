@@ -177,6 +177,12 @@ app's build from the same origin.
   do: a device that has had a session fetches it beside `/get-session`. The
   reply box's placeholder is as tall as an empty `ReplyComposer`: change them
   together.
+- **Home asks for its feed early.** `src/routes/index.tsx` holds `homeFeedAtom`
+  while the page's code downloads, and the page shares its request. Do not
+  preload `/api/auth/get-session` in `index.html` as well: Safari never hands
+  the answer to `fetch` (WebKit bug 236009), so each load would look the session
+  up twice. Nor make the two match with `no-cors`: Safari then also hands it to
+  the next page, which would show an old session.
 - **A link fetches its page's code when it is pointed at, focused or touched**
   (`defaultPreload` in `src/main.tsx`). Most of those pages are never opened, so
   a route's `loader` must not ask for data when it is given `preload`.

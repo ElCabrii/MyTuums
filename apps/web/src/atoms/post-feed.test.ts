@@ -23,6 +23,7 @@ import {
   clearPostFeedFamily,
   decode,
   encode,
+  homeFeedAtom,
   homeFeedScopeAtom,
   postFeedAtom,
   postFeedKey,
@@ -44,6 +45,7 @@ import {
 } from "@/test/factories";
 import {
   patchTestSessionUser,
+  pendingSession,
   setTestSession,
   setTestSignedOut,
   signedInSession,
@@ -574,6 +576,32 @@ describe("homeFeedScopeAtom", () => {
 
     store.set(feedScopeAtom, "global");
     expect(store.get(homeFeedScopeAtom)).toBe("global");
+  });
+});
+
+// The home route holds this atom while the page's code is still downloading.
+describe("homeFeedAtom", () => {
+  it("asks for the feed once the session is known, and the page shares that request", async () => {
+    const { store } = freshStoreWithClient();
+    establishSession(store, pendingSession());
+    postRest.snapshot.mockResolvedValue(
+      makePostListPage({ items: [makePost({ content: "early" })], nextCursor: null }),
+    );
+    const stop = store.sub(homeFeedAtom, () => {});
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(postRest.snapshot).not.toHaveBeenCalled();
+
+    setTestSession(signedInSession());
+    await vi.waitFor(() => expect(postRest.snapshot).toHaveBeenCalledTimes(1));
+    const page = postFeedAtom({ feed: "global", ranked: true });
+    const leave = store.sub(page, () => {});
+    await vi.waitFor(() => {
+      expect(store.get(page).data?.pages[0]?.items[0]?.content).toBe("early");
+    });
+    expect(postRest.snapshot).toHaveBeenCalledTimes(1);
+
+    stop();
+    leave();
   });
 });
 
