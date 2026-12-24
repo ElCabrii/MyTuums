@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
+import { Minus, Plus } from "lucide-react";
 import { IMAGE_LIMITS, type ImageKind } from "@my-tuums/api/constants";
 import {
   calculateCropFrame,
@@ -33,10 +34,10 @@ import { m } from "@/paraglide/messages.js";
  * The crop/reposition editor for one image slot (issue #151).
  *
  * Shown after a file is picked and before the upload commits. The person drags
- * to pan and scrolls to zoom inside a frame of the slot's exact aspect; on
- * Apply the chosen `Crop` is handed back so the caller can bake it into the
- * display variant (`createDisplayVariant(file, kind, crop)`). The original file
- * is never touched here — the crop is a view, not a mutation.
+ * to pan, and pinches, scrolls or uses − and + to zoom, inside a frame of the
+ * slot's exact aspect; on Apply the chosen `Crop` is handed back so the caller
+ * can bake it into the display variant (`createDisplayVariant(file, kind, crop)`).
+ * The original file is never touched here — the crop is a view, not a mutation.
  *
  * Neither slot zooms out past its default window: that window is the largest
  * aspect-true rectangle inside the source, already spanning its full width or
@@ -55,8 +56,15 @@ import { m } from "@/paraglide/messages.js";
 /** The most the editor will zoom in; beyond this a crop is a sub-pixel sliver. */
 const MAX_CROP_SCALE = 8;
 
-/** Zoom step: one wheel notch or key press, in or out. */
+/** Zoom step: one wheel notch, key or button press, in or out. */
 const ZOOM_STEP = 1.1;
+
+/**
+ * Quick taps must not zoom the page as well. And at its limit a button stays
+ * focusable, so it is not `:disabled`: the ARIA state dims it.
+ */
+const ZOOM_BUTTON_CLASS =
+  "touch-manipulation aria-disabled:pointer-events-none aria-disabled:opacity-50";
 
 /** How far an arrow key moves the image, as a share of the crop frame. */
 const PAN_STEP = 0.05;
@@ -77,6 +85,23 @@ interface CropChange {
   x?: number;
   y?: number;
   zoom?: number;
+  /** What the zoom leaves in place, counted like the move but from the window's middle. */
+  around?: Point;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** Where one or two fingers hold the picture, and how far apart they are. */
+function gripOf([a, b = a]: Point[]) {
+  return {
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+    // One finger, or the mouse, is at no distance from itself: 1 never zooms.
+    spread: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+  };
 }
 
 /** Leaves room for the dialog header and actions without shrinking the source preview arbitrarily. */
@@ -128,99 +153,86 @@ export function ImageCropDialog({
           return box.width / box.height;
         })()
     : IMAGE_LIMITS[kind].maxWidth / IMAGE_LIMITS[kind].maxHeight;
-  const dragRef = useRef<{
-    pointerId: number;
-    lastX: number;
-    lastY: number;
-    pendingX: number;
-    pendingY: number;
-    crop: Crop;
-    cropFrameWidth: number;
-    cropFrameHeight: number;
-    animationFrameId: number | null;
-  } | null>(null);
+  /** The mouse or each finger on the frame: where the crop has followed it to, and where it is. */
+  const pointersRef = useRef(new Map<number, { from: Point; to: Point }>());
+  const animationFrameRef = useRef<number | null>(null);
   /**
    * The crop every writer sees, mirroring the state. The wheel listener below
    * outlives many renders, so the `crop` it closed over would be the one it
-   * attached with — and a functional `setCrop` update cannot rebase the drag
-   * anchor, because the updater must stay pure. Every path that sets the state
-   * writes this ref too, so the two can never disagree.
+   * attached with. `applyChange` sets both, so the two can never disagree.
    */
   const cropRef = useRef(crop);
 
-  /** Applies only the latest pointer position and rebases at every rendered frame. */
-  const applyPendingDrag = useCallback(() => {
-    const drag = dragRef.current;
-    if (!drag || !dims) return;
-    drag.animationFrameId = null;
-
-    const dx = drag.pendingX - drag.lastX;
-    const dy = drag.pendingY - drag.lastY;
-    const rect = calculateCropRect(dims, kind, drag.crop);
-    const next = clampCrop(
-      {
-        x: drag.crop.x - (dx / drag.cropFrameWidth) * (rect.width / dims.width),
-        y: drag.crop.y - (dy / drag.cropFrameHeight) * (rect.height / dims.height),
-        scale: drag.crop.scale,
-      },
-      dims,
-      kind,
-    );
-
-    drag.lastX = drag.pendingX;
-    drag.lastY = drag.pendingY;
-    drag.crop = next;
-    const changed =
-      next.x !== cropRef.current.x ||
-      next.y !== cropRef.current.y ||
-      next.scale !== cropRef.current.scale;
-    cropRef.current = next;
-    if (changed) setCrop(next);
-  }, [dims, kind]);
-
-  const flushPendingDrag = useCallback(() => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    if (drag.animationFrameId !== null) {
-      cancelAnimationFrame(drag.animationFrameId);
-    }
-    applyPendingDrag();
-  }, [applyPendingDrag]);
-
-  /** Changes the latest crop, never one captured by a listener that outlives many renders. */
-  const changeCrop = useCallback(
-    ({ x = 0, y = 0, zoom = 1 }: CropChange) => {
+  const applyChange = useCallback(
+    ({ x = 0, y = 0, zoom = 1, around = { x: 0, y: 0 } }: CropChange) => {
       if (!dims) return;
-      flushPendingDrag();
       const from = cropRef.current;
       const rect = calculateCropRect(dims, kind, from);
       // The zoom floor is the slot's default window (`minCropScale`) — below it
       // the window would leave the source.
-      const scale = Math.max(from.scale * zoom, minCropScale(dims, kind));
+      const scale = Math.min(Math.max(from.scale * zoom, minCropScale(dims, kind)), MAX_CROP_SCALE);
+      const shrink = 1 - from.scale / scale;
       const next = clampCrop(
         {
-          x: from.x + x * (rect.width / dims.width),
-          y: from.y + y * (rect.height / dims.height),
-          scale: Math.min(scale, MAX_CROP_SCALE),
+          x: from.x + (x + around.x * shrink) * (rect.width / dims.width),
+          y: from.y + (y + around.y * shrink) * (rect.height / dims.height),
+          scale,
         },
         dims,
         kind,
       );
       cropRef.current = next;
       setCrop(next);
-      // A drag in progress goes on from here: from the crop captured at
-      // pointer-down, its next move would undo this change.
-      if (dragRef.current) dragRef.current.crop = next;
     },
-    [dims, flushPendingDrag, kind],
+    [dims, kind],
+  );
+
+  /**
+   * Moves the crop from where it last followed the pointers to where they are
+   * now, at most once per rendered frame. Each pointer keeps its own two
+   * positions, so a finger that lands or lifts moves nothing by itself.
+   */
+  const followPointers = useCallback(() => {
+    if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
+    animationFrameRef.current = null;
+    const pointers = [...pointersRef.current.values()];
+    if (!dims || !frame || pointers.length === 0) return;
+    const before = gripOf(pointers.map(({ from }) => from));
+    const after = gripOf(pointers.map(({ to }) => to));
+    for (const pointer of pointers) pointer.from = pointer.to;
+
+    const preview = frame.getBoundingClientRect();
+    const fixedCropRect = calculateCropRect(dims, kind, DEFAULT_CROP);
+    const width =
+      kind === "banner" ? preview.width * (fixedCropRect.width / dims.width) : preview.width;
+    const height =
+      kind === "banner" ? preview.height * (fixedCropRect.height / dims.height) : preview.height;
+    // A frame with no laid-out size would turn every move into a division by
+    // zero; there is nothing to pan against.
+    if (width === 0 || height === 0) return;
+    applyChange({
+      x: (before.x - after.x) / width,
+      y: (before.y - after.y) / height,
+      zoom: after.spread / before.spread,
+      around: {
+        x: (after.x - preview.left - preview.width / 2) / width,
+        y: (after.y - preview.top - preview.height / 2) / height,
+      },
+    });
+  }, [applyChange, dims, frame, kind]);
+
+  /** Changes the latest crop, never one captured by a listener that outlives many renders. */
+  const changeCrop = useCallback(
+    (change: CropChange) => {
+      followPointers();
+      applyChange(change);
+    },
+    [applyChange, followPointers],
   );
 
   useEffect(
     () => () => {
-      const animationFrameId = dragRef.current?.animationFrameId;
-      if (animationFrameId !== null && animationFrameId !== undefined) {
-        cancelAnimationFrame(animationFrameId);
-      }
+      if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
     },
     [],
   );
@@ -258,15 +270,6 @@ export function ImageCropDialog({
       // The page must not scroll while the person is zooming the crop.
       event.preventDefault();
       changeCrop({ zoom: event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP });
-      // The zoomed crop already includes every pixel panned so far; move the
-      // drag's anchor to the pointer, so its next move does not count them twice.
-      const drag = dragRef.current;
-      if (drag) {
-        drag.lastX = event.clientX;
-        drag.lastY = event.clientY;
-        drag.pendingX = event.clientX;
-        drag.pendingY = event.clientY;
-      }
     };
     // Not React's `onWheel`: React attaches wheel passively at the root, so a
     // passive handler cannot `preventDefault()` and the page would scroll
@@ -284,61 +287,24 @@ export function ImageCropDialog({
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (!dims || !frame) return;
-    const previewRect = frame.getBoundingClientRect();
-    const fixedCropRect = calculateCropRect(dims, kind, DEFAULT_CROP);
-    const cropFrameWidth =
-      kind === "banner"
-        ? previewRect.width * (fixedCropRect.width / dims.width)
-        : previewRect.width;
-    const cropFrameHeight =
-      kind === "banner"
-        ? previewRect.height * (fixedCropRect.height / dims.height)
-        : previewRect.height;
-    // A frame with no laid-out size would turn every drag delta into a
-    // division by zero; there is nothing to pan against, so ignore the press.
-    if (cropFrameWidth === 0 || cropFrameHeight === 0) return;
-    dragRef.current = {
-      pointerId: event.pointerId,
-      lastX: event.clientX,
-      lastY: event.clientY,
-      pendingX: event.clientX,
-      pendingY: event.clientY,
-      // The ref rather than the rendered `crop`: a wheel notch in the same
-      // frame as this press may not have re-rendered yet, and the drag must
-      // start from the descriptor the person is actually looking at.
-      crop: cropRef.current,
-      cropFrameWidth,
-      cropFrameHeight,
-      animationFrameId: null,
-    };
+    // Two fingers make a pinch; a third one has nothing to add.
+    if (!dims || !frame || pointersRef.current.size === 2) return;
     frame.setPointerCapture(event.pointerId);
+    followPointers();
+    const at = { x: event.clientX, y: event.clientY };
+    pointersRef.current.set(event.pointerId, { from: at, to: at });
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag || event.pointerId !== drag.pointerId) return;
-    drag.pendingX = event.clientX;
-    drag.pendingY = event.clientY;
-    if (drag.animationFrameId === null) {
-      drag.animationFrameId = requestAnimationFrame(applyPendingDrag);
-    }
+    const pointer = pointersRef.current.get(event.pointerId);
+    if (!pointer) return;
+    pointer.to = { x: event.clientX, y: event.clientY };
+    animationFrameRef.current ??= requestAnimationFrame(followPointers);
   }
 
   function onPointerEnd(event: PointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    drag.pendingX = event.clientX;
-    drag.pendingY = event.clientY;
-    flushPendingDrag();
-    dragRef.current = null;
-  }
-
-  function onPointerCancel(event: PointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    if (drag.animationFrameId !== null) cancelAnimationFrame(drag.animationFrameId);
-    dragRef.current = null;
+    followPointers();
+    pointersRef.current.delete(event.pointerId);
   }
 
   const label = kind === "avatar" ? m.settings_avatar_label() : m.settings_banner_label();
@@ -375,8 +341,12 @@ export function ImageCropDialog({
               onKeyDown={onKeyDown}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
-              onPointerUp={onPointerEnd}
-              onPointerCancel={onPointerCancel}
+              onPointerUp={(event) => {
+                onPointerMove(event);
+                onPointerEnd(event);
+              }}
+              // Not a move: a cancelled touch may not say where it was.
+              onPointerCancel={onPointerEnd}
             >
               {source && (
                 <>
@@ -406,6 +376,34 @@ export function ImageCropDialog({
                   )}
                 </>
               )}
+            </div>
+          )}
+          {!failed && (
+            <div className="mt-3 flex justify-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={m.settings_image_crop_zoom_out()}
+                disabled={!dims || crop.scale <= minCropScale(dims, kind)}
+                focusableWhenDisabled
+                className={ZOOM_BUTTON_CLASS}
+                onClick={() => changeCrop({ zoom: 1 / ZOOM_STEP })}
+              >
+                <Minus />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={m.settings_image_crop_zoom_in()}
+                disabled={!dims || crop.scale >= MAX_CROP_SCALE}
+                focusableWhenDisabled
+                className={ZOOM_BUTTON_CLASS}
+                onClick={() => changeCrop({ zoom: ZOOM_STEP })}
+              >
+                <Plus />
+              </Button>
             </div>
           )}
         </div>
