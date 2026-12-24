@@ -237,11 +237,12 @@ function createConnection(connectionString: string, options: RequestDatabaseOpti
   };
   const runQuery = async (...args: Parameters<pg.Client["query"]>) => {
     if (closed) throw new Error("This request's database is already closed.");
+    // Before a BEGIN is held, or it would carry off a query still waiting for this.
+    await (opening ??= open());
     if (queryOperation(args[0]) === "begin") {
       begin = args;
       return undefined;
     }
-    await (opening ??= open());
     try {
       // The overload set types a spread call as the callback form; at
       // runtime Drizzle always awaits the returned promise.

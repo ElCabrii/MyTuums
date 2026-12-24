@@ -411,6 +411,28 @@ void test("a transaction's BEGIN costs no trip of its own", async () => {
   }
 });
 
+// Both wait for the connection to open, and the BEGIN must not reach the query there.
+void test("a query started before a transaction is not rolled back with it", async () => {
+  await withRequestDatabase(pgTestUrl(db.name), async ({ db: request }) => {
+    const add = (id: string) =>
+      sql`insert into "user" (id, name, email) values (${id}, 'n', ${id})`;
+    // `then` starts it: a Drizzle query on its own waits to be awaited.
+    const beside = request.execute(add("beside")).then(({ rowCount }) => rowCount);
+    await assert.rejects(
+      request.transaction(async (tx) => {
+        await tx.execute(add("inside"));
+        throw new Error("undo");
+      }),
+      { message: "undo" },
+    );
+    assert.equal(await beside, 1);
+    const { rows } = await request.execute<{ id: string }>(
+      sql`select id from "user" where id in ('beside', 'inside')`,
+    );
+    assert.deepEqual(rows, [{ id: "beside" }]);
+  });
+});
+
 void test("a transaction whose first statement fails is rolled back", async () => {
   await withRequestDatabase(pgTestUrl(db.name), async ({ db: request }) => {
     await assert.rejects(
