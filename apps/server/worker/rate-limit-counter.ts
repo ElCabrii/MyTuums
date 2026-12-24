@@ -36,8 +36,8 @@ export class RateLimitCounter extends DurableObject {
         )
         .one();
     });
-    // The alarm follows the persisted window; denied requests do not extend it.
-    await this.ctx.storage.setAlarm(bucket.reset_at);
+    // One alarm per window, set by the request that opens it: each call is a billed write.
+    if (bucket.count === 1) await this.ctx.storage.setAlarm(bucket.reset_at);
     const allowed = bucket.count <= policy.limit;
     return {
       allowed,

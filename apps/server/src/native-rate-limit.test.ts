@@ -12,6 +12,21 @@ import type { RateLimitPolicy, RateLimitResult } from "@my-tuums/api/rate-limit"
 const contents = stripTypeScriptTypes(
   await readFile(new URL("../worker/rate-limit-counter.ts", import.meta.url), "utf8"),
 );
+// The production class plus a view of what it stores and how often it sets its alarm.
+const inspected = `import { RateLimitCounter } from "./counter.js";
+export { RateLimitCounter };
+export class InspectedCounter extends RateLimitCounter {
+  alarmWrites = 0;
+  constructor(ctx, env) {
+    super(ctx, env);
+    const setAlarm = ctx.storage.setAlarm.bind(ctx.storage);
+    ctx.storage.setAlarm = (at) => (this.alarmWrites++, setAlarm(at));
+  }
+  inspect() {
+    const tables = this.ctx.storage.sql.exec("select name from sqlite_master where name = 'counter'");
+    return { alarmWrites: this.alarmWrites, stored: tables.toArray().length };
+  }
+}`;
 function createRuntime(resourcePersistencePath?: string) {
   return new Miniflare({
     resourcePersistencePath,
@@ -20,13 +35,27 @@ function createRuntime(resourcePersistencePath?: string) {
         config: {
           name: "rate-limit-test",
           compatibilityDate: "2026-12-08",
-          manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents } } },
-          exports: { RateLimitCounter: { type: "durable-object", storage: "sqlite" } },
+          manifest: {
+            mainModule: "index.js",
+            modules: {
+              "index.js": { type: "esm", contents: inspected },
+              "counter.js": { type: "esm", contents },
+            },
+          },
+          exports: {
+            RateLimitCounter: { type: "durable-object", storage: "sqlite" },
+            InspectedCounter: { type: "durable-object", storage: "sqlite" },
+          },
           env: {
             COUNTERS: {
               type: "durable-object",
               worker: "rate-limit-test",
               exportName: "RateLimitCounter",
+            },
+            INSPECTED: {
+              type: "durable-object",
+              worker: "rate-limit-test",
+              exportName: "InspectedCounter",
             },
           },
         },
@@ -34,13 +63,17 @@ function createRuntime(resourcePersistencePath?: string) {
     ],
   });
 }
+type Counter = { consume(policy: RateLimitPolicy): Promise<RateLimitResult> };
 type CounterBindings = {
-  COUNTERS: {
-    getByName(name: string): { consume(policy: RateLimitPolicy): Promise<RateLimitResult> };
+  COUNTERS: { getByName(name: string): Counter };
+  INSPECTED: {
+    getByName(
+      name: string,
+    ): Counter & { inspect(): Promise<{ alarmWrites: number; stored: number }> };
   };
 };
 const runtime = createRuntime();
-const { COUNTERS } = await runtime.getBindings<CounterBindings>("rate-limit-test");
+const { COUNTERS, INSPECTED } = await runtime.getBindings<CounterBindings>("rate-limit-test");
 afterAll(() => runtime.dispose());
 
 it("shares one budget across concurrent clients and keeps policy/caller budgets separate", async () => {
@@ -78,6 +111,16 @@ it("allows a fresh window after expiry", async () => {
     })
     .toBe(true);
 });
+
+it("sets one alarm per window, which deletes the counter", async () => {
+  const counter = INSPECTED.getByName("caller");
+  const policy = { name: "alarm", limit: 2, windowMs: 1000 };
+  // The third is refused: a refusal must not write either.
+  await Promise.all([1, 2, 3].map(() => counter.consume(policy)));
+  await expect
+    .poll(() => counter.inspect(), { interval: 100, timeout: 10_000 })
+    .toEqual({ alarmWrites: 1, stored: 0 });
+}, 15_000);
 
 it("propagates unavailable storage instead of admitting unmetered requests", async () => {
   const limiter = createDistributedRateLimiter({
