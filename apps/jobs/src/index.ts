@@ -33,6 +33,7 @@ import {
   isContentErasureOn,
   deleteAbandonedGroups,
   deleteExpiredSessions,
+  deleteStaleLinkCards,
   cleanupNativeAuthorizationCodes,
   purgeDeletedAccounts,
   deliverGamingIntents,
@@ -68,9 +69,9 @@ import { translateGameSummary } from "./translate-summary.js";
 /**
  * Every scheduled job runs here: moderation email cleanup and delivery, notification
  * retention, push delivery, media/Stream cleanup, the daily inventory,
- * games sync and translation. Link-card images have no separate cron; their
- * replaced objects are `link:` media intents and are cleaned by `clean-media`
- * and the daily inventory.
+ * games sync and translation. Link-card images have no separate cron: one that
+ * was replaced, or whose card the daily pruning deleted, is a `link:` media
+ * intent, cleaned by `clean-media` and the daily inventory.
  *
  * A `pg.Client` lives for one step and is closed before the step returns, so
  * a Workflow replay never reuses a stale session.
@@ -411,6 +412,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               const results: { hasMore: boolean }[] = [
                 await pruneExpiredNotifications(db),
                 await pruneModerationRecords(db),
+                await deleteStaleLinkCards(db),
               ];
               if (erase)
                 results.push(
@@ -444,6 +446,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
         } catch {
           failedDuties.push(name);
           reportBackendFailure({ event: "maintenance_duty_failed", service: "jobs", duty: name });
+          return undefined;
         }
       };
       // Account deletion (docs/product.md): reminders queue before delivery so
@@ -470,7 +473,6 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               service: "jobs",
               failed: result.failed,
             });
-            failedDuties.push("purge-deleted-accounts");
           }
           return result;
         },

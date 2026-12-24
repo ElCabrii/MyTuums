@@ -672,6 +672,13 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
        values ($1, $2, $3, 'follow', now() - interval '91 days')`,
       [randomUUID(), author, follower],
     );
+    const link = `https://example.test/${randomUUID()}`;
+    await pool().query(
+      `insert into link_card (id, url, domain, title, image_media_path, fetched_at)
+       values ($1, $2, 'example.test', 'Old card', '/media/link-cards/old.webp',
+         now() - interval '91 days')`,
+      [randomUUID(), link],
+    );
     const start = Date.now();
     const prune = (contentErasure: string, offset: number) => {
       const id = `prune-${start + offset}-0`;
@@ -685,22 +692,23 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
         `select (select count(*)::int from post where id = $1 and content <> '') as posts,
            (select count(*)::int from conversation where id = $2) as groups,
            (select count(*)::int from session where user_id = $3) as logins,
-           (select count(*)::int from notification where recipient_id = $3) as notifications`,
-        [gone, groupId, author],
+           (select count(*)::int from notification where recipient_id = $3) as notifications,
+           (select count(*)::int from link_card where url = $4) as cards,
+           (select count(*)::int from media_intent where scope = 'link:' || $4) as images`,
+        [gone, groupId, author, link],
       );
       return counts;
     };
 
-    const mistyped = await prune("Off", 0);
-    await expect
-      .poll(async () => (await mistyped.status()).status, { timeout: 20_000 })
-      .toBe("errored");
-    expect(await left()).toEqual({ posts: 1, groups: 1, logins: 1, notifications: 1 });
+    await ended(await prune("Off", 0), "errored");
+    const erasable = { posts: 1, groups: 1, logins: 1 };
+    expect(await left()).toEqual({ ...erasable, notifications: 1, cards: 1, images: 0 });
     // Off holds back the erasures alone: the other pruning still runs.
     await completed(await prune("off", 1));
-    expect(await left()).toEqual({ posts: 1, groups: 1, logins: 1, notifications: 0 });
+    const pruned = { notifications: 0, cards: 0, images: 1 };
+    expect(await left()).toEqual({ ...erasable, ...pruned });
     await completed(await prune("on", 2));
-    expect(await left()).toEqual({ posts: 0, groups: 0, logins: 0, notifications: 0 });
+    expect(await left()).toEqual({ posts: 0, groups: 0, logins: 0, ...pruned });
   }, 60_000);
 
   it("does not expose an HTTP handler", async () => {

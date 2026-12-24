@@ -51,9 +51,9 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   unless that Workflow instance exists: a missed minute costs an hour and not a day,
   and a run that finished or that an operator terminated is not started again. The
   Workflow is asked because monitoring deletes the intent of a finished run.
-- Pruning deletes at most 5,000 notifications (and 250 of each moderation record,
-  below) per step, at most 100 steps per instance, and records a continuation intent
-  if more work remains.
+- Pruning deletes at most 5,000 notifications (and 250 of each moderation record and
+  1,000 link cards, below) per step, at most 100 steps per instance, and records a
+  continuation intent if more work remains.
 - Dispatch acknowledges only confirmed instance creation. Monitoring visits at
   most fifty due instances, retires confirmed completion and restarts errored
   instances under the same ID with backoff; an errored minute-recovery intent
@@ -124,6 +124,11 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   resolved reports and moderation actions older than 12 months after their
   decision, 250 of each per step, never an open case or a ban in force
   (docs/product.md, "Moderation records").
+- Each batch also runs `deleteStaleLinkCards`: link cards last fetched more than 90 days
+  ago, 1,000 per step. No trigger covers a deleted card, so the same statement queues its
+  stored image as a `link:` cleanup intent for `clean-media`. The next signed-in view of
+  the link fetches the card again. A card a moderator purged is never deleted: that row
+  is what stops the URL from unfurling again. `CONTENT_ERASURE` does not affect this.
 - It then runs the permanent erasures (docs/product.md, "Content people deleted"):
   `eraseDeletedContent` and `deleteAbandonedGroups`, at most 1,000 rows of each
   kind per step, and `deleteExpiredSessions`, 5,000 per step. `CONTENT_ERASURE`
