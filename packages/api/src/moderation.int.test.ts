@@ -1957,7 +1957,7 @@ describe("unbanEffect", () => {
     // Never banned. Strict mode — what moderation.unbanUser uses — refuses
     // with the caller-facing error.
     await expect(
-      unbanEffect(anonContext.db, {
+      unbanEffect(anonContext, {
         userId: target.id,
         actorId: actor.id,
         actorRole: "staff",
@@ -1968,7 +1968,7 @@ describe("unbanEffect", () => {
     // must not fail over a lost race with a manual unban, and the appeal
     // still gets stamped.
     await expect(
-      unbanEffect(anonContext.db, {
+      unbanEffect(anonContext, {
         userId: target.id,
         actorId: actor.id,
         actorRole: "staff",
@@ -1989,7 +1989,7 @@ describe("unbanEffect", () => {
     await setUserBan(target.id, { reason: "permanent spam", expiresAt: null });
     const actor = await staffUser();
 
-    const pending = await unbanEffect(anonContext.db, {
+    const pending = await unbanEffect(anonContext, {
       userId: target.id,
       actorId: actor.id,
       actorRole: "staff",
@@ -2954,7 +2954,7 @@ describe("appeal flow", () => {
     // Use raw effects as fixtures so this test can isolate the latest-action
     // gate. The public wrappers now close the old appeal as superseded, which
     // is covered by the forward-action tests above.
-    await restorePostEffect(anonContext.db, {
+    await restorePostEffect(anonContext, {
       postId: postRow.id,
       actorId: mod.id,
       actorRole: "moderator",

@@ -5,7 +5,6 @@ import { appeal, moderationAction, post } from "@my-tuums/db/schema";
 import type { AppealTokenSigner } from "./appeal-token.js";
 import { APPEALABLE_ACTIONS } from "./constants.js";
 import { moderationActionState } from "./moderation-state.js";
-import { RATE_LIMITS, rateLimitCapability } from "./rate-limit.js";
 import { lockUserState, withTransactionRetry } from "./transactions.js";
 
 export interface AppealRequest {
@@ -97,45 +96,8 @@ function refusalExpression(target: AppealTarget) {
     else null end`;
 }
 
-/** The whole request context, instead of a bare handle. */
-interface AppealContext {
-  db: PgDatabase;
-  session: { user?: { id: string } } | null;
-  appealToken: AppealTokenSigner;
-  rateLimiter: Parameters<typeof rateLimitCapability>[0]["rateLimiter"];
-}
-
-/**
- * Open one appeal from either capability. Accepts both call shapes:
- * `(context, input)` and `(db, args)`. A context supplies its session, signer and rate limiter.
- */
-export function openAppeal(
-  source: AppealContext,
-  args: Omit<OpenAppealArgs, "appealToken" | "charge" | "sessionUserId">,
-): ReturnType<typeof openAppealBody>;
-export function openAppeal(
-  source: PgDatabase,
-  args: OpenAppealArgs,
-): ReturnType<typeof openAppealBody>;
-export async function openAppeal(
-  source: PgDatabase | AppealContext,
-  args: OpenAppealArgs | Omit<OpenAppealArgs, "appealToken" | "charge" | "sessionUserId">,
-) {
-  if ("db" in source) {
-    const body: OpenAppealArgs = {
-      ...args,
-      sessionUserId:
-        source.session?.user?.id ?? ("sessionUserId" in args ? args.sessionUserId : undefined),
-      appealToken: source.appealToken,
-      charge: (key) => rateLimitCapability(source, RATE_LIMITS.report, key),
-    };
-    return openAppealBody(source.db, body);
-  }
-  // SAFETY: a bare database matches only the second overload, which takes the complete args.
-  return openAppealBody(source, args as OpenAppealArgs);
-}
-
-async function openAppealBody(db: PgDatabase, args: OpenAppealArgs) {
+/** Open one appeal from either capability: an emailed link or the author's removed post. */
+export async function openAppeal(db: PgDatabase, args: OpenAppealArgs) {
   if ((args.token ? 1 : 0) + (args.postId ? 1 : 0) !== 1) {
     throw new AppError("BAD_REQUEST", {
       message: "Provide either an appeal link or the removed post.",

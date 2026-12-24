@@ -231,7 +231,7 @@ describe("forward moderation effects", () => {
     const undoRole = await failWrites("update on user");
     try {
       await expect(
-        setRoleEffect(anonContext.db, {
+        setRoleEffect(anonContext, {
           userId: bob.id,
           actorId: admin.id,
           actorRole: "admin",
@@ -337,7 +337,7 @@ describe("forward moderation effects", () => {
     // newer sentence in every interleaving — the overturn can never
     // clobber it.
     await Promise.all([
-      setRoleEffect(anonContext.db, {
+      setRoleEffect(anonContext, {
         userId: bob.id,
         actorId: admin.id,
         actorRole: "admin",
