@@ -76,7 +76,8 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
   A bearer token is accepted only on `get-session` and `sign-out` here, on `/api/v1/*` (except `POST /native/authorizations`)
   and on `/media/*`; everywhere else it is refused with 403.
-- `/media/*`: authorized media delivery. Voice notes accept one `Range: bytes=` and answer 206.
+- `/media/*`: authorized media delivery. Game covers and link-card images are public and need no session.
+  Voice notes accept one `Range: bytes=` and answer 206.
 - `/events/messages`: authenticated SSE invalidations.
 - `/monitoring`: the web app's own error reports. `POST` only, same-origin JSON, no
   session, 4 KiB.
@@ -179,6 +180,22 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-24 — A transaction's BEGIN is held back and leaves in one write with its first statement, through pg's pipeline mode on the request's single connection (needs approval) — every transaction costs one round trip less, about 3 ms on the hosted database; a request still runs one transaction at a time — rejected: sending a request's queries in parallel (order and errors get harder to follow), moving transactions into SQL functions.
+
+2026-12-24 — The API integration suites reach Postgres through a pinned PgBouncer 1.26.1 container in transaction mode, locally and in CI (needs approval) — hosted traffic does, so code that leans on a session (a session-level lock or setting) now fails in a test; one suite did. The database and Worker suites still connect directly — rejected: testing against Postgres directly only.
+
+2026-12-24 — Completing a gaming sign-in locks the user, then the attempt, like every other gaming path (needs approval) — the opposite order could deadlock with another change to the same account — rejected: relying on the deadlock retry.
+
+2026-12-24 — Reading a profile saves no Steam display names while writes are paused (needs approval) — a read wrote to the database during MAINTENANCE_MODE=writes-blocked; the next read after the pause saves them — rejected: refusing the read during a pause.
+
+2026-12-24 — Game covers and link-card images are served without a session lookup or a database query (needs approval) — both are public web content the app mirrored, so every viewer got the same answer; the key's shape is still checked first, and they stay available during a session-store outage while private media answers 503 — rejected: a public bucket or browser caching (a purged link image must disappear at once).
+
+2026-12-24 — The request that opens a rate-limit window sets its only alarm (needs approval) — Cloudflare bills each setAlarm() as a written row, so every later request in the window writes one row instead of two — rejected: no alarm (expired counters would stay stored).
+
+2026-12-24 — Browser code parses with zod/mini, and lint refuses classic zod in apps/web (needs approval) — keeps classic Zod out of the first download — rejected: dropping validation of URL, storage and API-error data.
+
+2026-12-24 — The first download is five scripts; the signed-in header, phone navigation, toasts and message events are one chunk, fetched beside /get-session on a device that has had a session (needs approval) — signed-out pages do not need them — rejected: one bundle for everyone; React.lazy for that chunk, which delays the header by 300 ms.
 
 2026-12-24 — Core reaches MyTuums-Gaming through one client that answers `UNAVAILABLE` for every failure, and a minute duty delivers the queued intents until Gaming confirms (needs approval) — a Gaming outage may cost a profile at most 800 ms and never a 5xx: `/users/{username}/gaming` degrades to `200 { status: "unavailable" }`, while `/users/{username}/steam-library`, which has nothing to show without Gaming, answers `503`; and an unlink is a deletion of personal data that must not expire. A link whose answer was lost is undone by the same queue. The specific cause of a refusal is `details.reason`, so the closed error-code list is unchanged. `GAMING_API` stays optional and out of the Wrangler configurations until the Gaming Workers are deployed. The scheduled `reconcileLinks` drift check is not built yet: no job calls it, and it will be added and enabled once `GAMING_API` is bound on the hosted environments — rejected: new error codes (they break generated native clients), a Queue (one more resource, and only the latest state matters), a required binding (Core could not be deployed first).
 

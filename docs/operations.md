@@ -71,9 +71,12 @@ maintenance. They are not a third hosted environment.
 
 The hosted `wrangler.<target>.jsonc` configs are the Postgres ones: the Workers
 read the database from the `DATABASE_URL` secret (`apps/server/worker/index.ts`,
-jobs `apps/jobs/src/index.ts` are the entries), and placement uses
-`placement.region = "aws:eu-central-1"` so the Worker runs near the PlanetScale
-database ([placement docs](https://developers.cloudflare.com/workers/configuration/placement)).
+jobs `apps/jobs/src/index.ts` are the entries). Both Workers set
+`placement.region = "aws:eu-central-1"`, but it only moves the app Worker: its
+`fetch()` handler runs near the PlanetScale database. Cloudflare never places Cron
+handlers or Workflows and ignores a Worker without `fetch()`, so the jobs Worker may
+run far from the database
+([limits](https://developers.cloudflare.com/workers/configuration/placement/#review-limitations)).
 
 The Worker entrypoints validate each hosted origin, database, media bucket,
 Stream namespace and Access mode as one tuple. Never mix resource bindings
