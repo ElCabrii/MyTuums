@@ -5,7 +5,8 @@ import * as pgSchema from "@my-tuums/db/schema";
 import { createPgTestDatabase, type PgTestDatabase } from "@my-tuums/db/testing";
 import { getThread, listPosts } from "./posts.js";
 import { publishPost } from "./post-publication.js";
-import { addPostReaction } from "./post-reactions.js";
+import { addPostBookmark, addPostReaction, removePostReaction } from "./post-reactions.js";
+import { createPost } from "./post-service.js";
 import { countingPg } from "./testing/counting.js";
 
 /** Round trips per post call, BEGIN and COMMIT included. */
@@ -83,9 +84,21 @@ it("keeps every post call within its round-trip ceiling", async () => {
       }),
     );
 
-    await measure("like", () =>
-      addPostReaction(counter.db, { postId: ids.target, actorId: authorId, kind: "like" }),
+    const [author] = await pgDatabase.select().from(pgSchema.user);
+    if (!author) throw new Error("no author");
+    await measure("reply (service)", () =>
+      createPost({ db: counter.db, storage: null, videoUploads: null }, author, {
+        content: "trip reply through the service",
+        parentId: ids.root,
+        isPrivate: false,
+        attachments: [],
+      }),
     );
+
+    const target = { postId: ids.target, actorId: authorId };
+    await measure("like", () => addPostReaction(counter.db, { ...target, kind: "like" }));
+    await measure("unlike", () => removePostReaction(counter.db, { ...target, kind: "like" }));
+    await measure("bookmark", () => addPostBookmark(counter.db, ids.target, authorId));
 
     await measure("thread", () =>
       getThread(counter.db, { postId: ids.reply3, viewerId: authorId }),
@@ -104,10 +117,14 @@ it("keeps every post call within its round-trip ceiling", async () => {
     const byName = new Map(trips.map((trip) => [trip.call, trip.pg]));
     expect(byName.get("create text")).toBeLessThanOrEqual(4);
     expect(byName.get("reply")).toBeLessThanOrEqual(5);
+    // The same reply: publication's locks are the only check of a text.
+    expect(byName.get("reply (service)")).toBe(byName.get("reply"));
     expect(byName.get("like")).toBeLessThanOrEqual(5);
-    expect(byName.get("thread")).toBeLessThanOrEqual(3);
-    expect(byName.get("list global")).toBeLessThanOrEqual(4);
-    expect(byName.get("list bookmarks")).toBeLessThanOrEqual(4);
+    expect(byName.get("unlike")).toBeLessThanOrEqual(1);
+    expect(byName.get("bookmark")).toBeLessThanOrEqual(1);
+    expect(byName.get("thread")).toBeLessThanOrEqual(1);
+    expect(byName.get("list global")).toBeLessThanOrEqual(2);
+    expect(byName.get("list bookmarks")).toBeLessThanOrEqual(1);
   } finally {
     counter.close();
   }

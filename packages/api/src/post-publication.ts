@@ -34,9 +34,6 @@ export interface PublishPostArgs {
   quotedPostId: string | null;
   isPrivate: boolean;
   attachments: PublishAttachment[];
-  /** Resolved earlier by the caller; publication re-reads the real authors. */
-  parentAuthorId?: string;
-  quotedAuthorId?: string;
   imageUpload?: boolean;
 }
 
@@ -202,8 +199,8 @@ export async function publishPost(db: PgDatabase, args: PublishPostArgs): Promis
       }
 
       const notices = [
-        noticeCte(args.parentAuthorId ?? parentAuthor, args.authorId, "reply", args.postId),
-        noticeCte(args.quotedAuthorId ?? quotedAuthor, args.authorId, "quote", args.postId),
+        noticeCte(parentAuthor, args.authorId, "reply", args.postId),
+        noticeCte(quotedAuthor, args.authorId, "quote", args.postId),
       ].filter((notice): notice is SQL => notice !== undefined);
 
       return insertPostRows(tx, args, notices);
@@ -221,6 +218,11 @@ export async function insertPostRows(
   args: PublishPostArgs,
   notices: SQL[],
 ): Promise<CreatedPost> {
+  const attachments = args.attachments.map(
+    (attachment) => sql`(${attachment.id ?? crypto.randomUUID()}, ${attachment.position}::integer,
+      ${attachment.mediaPath}, ${attachment.contentType}, ${attachment.videoId ?? null},
+      ${attachment.byteSize}::integer, ${attachment.width}::integer, ${attachment.height}::integer)`,
+  );
   const inserted = await tx.execute<{
     id: string;
     content: string;
@@ -237,6 +239,18 @@ export async function insertPostRows(
         returning id, content, created_at, parent_id, quoted_post_id
       )`,
         ...notices,
+        ...(attachments.length > 0
+          ? [
+              sql`attached as (
+        insert into ${postAttachment} (id, post_id, position, media_path, content_type, video_id,
+          byte_size, width, height, created_at)
+        select v.id, inserted.id, v.position, v.media_path, v.content_type, v.video_id,
+          v.byte_size, v.width, v.height, ${timestamp}
+        from inserted cross join (values ${sql.join(attachments, sql`, `)})
+          as v(id, position, media_path, content_type, video_id, byte_size, width, height)
+      )`,
+            ]
+          : []),
       ],
       sql`, `,
     )}
@@ -244,23 +258,6 @@ export async function insertPostRows(
 
   const row = inserted.rows[0];
   if (!row) throw new Error("Post publication did not return its row.");
-
-  if (args.attachments.length > 0) {
-    await tx.insert(postAttachment).values(
-      args.attachments.map((attachment) => ({
-        id: attachment.id ?? crypto.randomUUID(),
-        postId: args.postId,
-        position: attachment.position,
-        mediaPath: attachment.mediaPath,
-        contentType: attachment.contentType,
-        videoId: attachment.videoId ?? null,
-        byteSize: attachment.byteSize,
-        width: attachment.width,
-        height: attachment.height,
-        createdAt: timestamp,
-      })),
-    );
-  }
 
   return {
     id: row.id,

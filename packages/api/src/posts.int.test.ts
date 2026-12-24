@@ -420,11 +420,23 @@ describe("post.create", () => {
     expect(testStorageObjects.size).toBe(1);
   });
 
-  it("replying to a parentId that doesn't exist is NOT_FOUND", async () => {
+  it("replying to a parentId that doesn't exist is NOT_FOUND, and stores no image", async () => {
     const author = await createTestUser();
-    await expect(
-      api.post.create(contextFor(author), { content: "orphan reply", parentId: randomUUID() }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    let writes = 0;
+    const storage: typeof testStorage = {
+      ...testStorage,
+      put: async (...args) => {
+        writes += 1;
+        await testStorage.put(...args);
+      },
+    };
+    const context: Context = { ...contextFor(author), storage };
+    for (const attachments of [[], [postImage("orphan.png")]]) {
+      await expect(
+        api.post.create(context, { content: "orphan", parentId: randomUUID(), attachments }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    }
+    expect(writes).toBe(0);
   });
 });
 
