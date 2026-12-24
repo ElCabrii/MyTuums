@@ -95,6 +95,30 @@ describe("PasswordSection", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("says when it cannot tell whether there is a password, and stays while retrying", async () => {
+    const queryClient = createTestQueryClient();
+    await queryFixtures(queryClient).query.error(linkedAccountsQueryKey, new Error("offline"));
+    let answer!: () => void;
+    vi.mocked(authClient.listAccounts).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ data: [{ providerId: "credential" }], error: null });
+        }),
+    );
+    await renderWithProviders(<PasswordSection />, { queryClient, signedInAs: true });
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(m.settings_linked_error());
+    const heading = screen.getByRole("heading", { name: m.settings_password_title() });
+    await user.click(screen.getByRole("button", { name: m.common_try_again() }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(heading).toBeVisible();
+
+    act(() => answer());
+    expect(await screen.findByLabelText(m.auth_field_current_password())).toBeVisible();
+    expect(heading).toBeVisible();
+  });
+
   it("reports validation without a request", async () => {
     const store = createStore();
     const queryClient = createTestQueryClient();
