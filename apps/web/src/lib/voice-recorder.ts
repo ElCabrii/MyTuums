@@ -142,7 +142,10 @@ export function createVoiceRecorder(options: {
           durationMs: elapsedMs,
         };
         recorder = null;
-        if (finished && !cancelled) onEvent({ kind: "stopped", voice });
+        // The browser also stops a recorder whose microphone is unplugged or
+        // taken by a call. What it captured until then is still a note.
+        finished = true;
+        if (!cancelled) onEvent({ kind: "stopped", voice });
       };
       startedAt = now();
       recorder.onerror = () => {
