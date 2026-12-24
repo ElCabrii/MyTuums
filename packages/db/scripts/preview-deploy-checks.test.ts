@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { requireBranchTip, requireCheckout, runSteps, verifyPreviewHealth } from "./deploy.js";
+import {
+  requireBranchTip,
+  requireCheckout,
+  runPgDeploy,
+  runSteps,
+  verifyPreviewHealth,
+} from "./deploy.js";
 import {
   requireDeploymentBranch,
   requirePreviewChecks,
@@ -568,6 +574,17 @@ await test("a checkout that changes during the build stops the deploy before a W
     await assert.rejects(deploy, /unchanged, clean checkout/);
     assert.deepEqual(ran, ["build"]);
   }
+});
+
+// Its stand-in for the migration login named a database that the target check refuses.
+await test("a dry run prints both plans without any secret", async (t) => {
+  delete process.env.MIGRATION_DATABASE_URL;
+  const log = t.mock.method(console, "log", () => {});
+  for (const target of ["preview", "production"] as const)
+    await runPgDeploy({ target, dryRun: true, maintenance: undefined, allowRollback: false });
+  const plan = log.mock.calls.map((call) => String(call.arguments[0]));
+  assert.ok(plan.length > 0 && plan.every((line) => line.startsWith("[dry-run] ")));
+  assert.equal(plan.filter((line) => line.includes("Postgres migrations")).length, 2);
 });
 
 // Wave 5E: this step printed "verify … through Access" and checked nothing.

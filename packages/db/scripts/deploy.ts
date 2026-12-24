@@ -688,14 +688,10 @@ export async function runPgDeploy(options: {
   if (migrationUrl !== undefined) {
     migrationTarget = resolvePgTarget({ DATABASE_URL: migrationUrl });
   } else if (dryRun) {
-    // Dry runs need no secret; the recorded host is enough to print the plan.
-    migrationTarget = {
-      // No login and no secret: the recorded host and branch stand in for it.
-      url: `postgres://dry-run.${environment.branch}@${environment.host}/mytuums`,
-      host: environment.host,
-      database: "mytuums",
-      direct: true,
-    };
+    // Dry runs need no login and no secret: the recorded host and branch stand in for them.
+    migrationTarget = resolvePgTarget({
+      DATABASE_URL: `postgres://dry-run.${environment.branch}@${environment.host}/postgres`,
+    });
   } else {
     throw new PgDeployError(
       "Set MIGRATION_DATABASE_URL to the migration login's direct connection before deploying.",
