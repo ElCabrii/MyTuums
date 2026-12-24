@@ -43,6 +43,8 @@ routing live in [CONTEXT.md](CONTEXT.md).
   `packages/db/scripts/deploy-preview.ts`, applies them before replacing the
   Workers.
 - Keep credentials and `.env` contents out of source, logs, and reports.
+- Read [SOURCES.md](.agents/skills/SOURCES.md) before using a vendored skill.
+  Never run its remote `@next`/`@latest` installs or fetch GitHub `main` URLs.
 
 ## Browser inspection
 

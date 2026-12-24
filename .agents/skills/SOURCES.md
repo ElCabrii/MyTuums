@@ -15,9 +15,13 @@ also holds the licence of its repository. They are text only: no script, no secr
 [jotai]: https://github.com/jotaijs/jotai-skills/tree/6ac412a8c8a61de1d2d2d1fb3676a5e6bfa507f4/skills/jotai
 [mwg]: https://github.com/GoogleChrome/modern-web-guidance/tree/f86bda736bdb4cf7391e097b74adb0c2c8b700d0/skills/modern-web-guidance
 
-Every copy is unchanged, with one exception: `modern-web-guidance/SKILL.md` is ours. The original
-tells agents to run `npx -y modern-web-guidance@latest` before any UI work, which downloads and runs
-the newest release, whatever it holds. Its guides are all in the `guides` folder.
+Every copy is unchanged, with two exceptions:
+
+- `modern-web-guidance/SKILL.md` is ours. The original tells agents to run
+  `npx -y modern-web-guidance@latest` before any UI work, which downloads and runs the newest
+  release, whatever it holds. Its guides are all in the `guides` folder.
+- `postgres/SKILL.md` and `postgres/references/ps-insights.md` linked to the `main` branch on
+  GitHub, which can change. Those links now open the copies in `postgres/references`.
 
 `agent-browser` is not one of them: see [README.md](../../README.md#agent-browser).
 
@@ -29,9 +33,7 @@ known today:
 
 - **All**: use pnpm where one shows `npm` or `npx`. A new dependency or polyfill needs a reason, and
   a release at least 7 days old.
-- **`postgres`**: read the copies in its `references` folder. Its `SKILL.md` links to the `main`
-  branch on GitHub, which can change. Its `pscale` commands touch hosted databases, so they need the
-  owner's approval. Our ids are text, not `BIGINT`. The schema changes only through Drizzle
+- **`postgres`**: its `pscale` commands touch hosted databases, so they need the owner's approval. Our ids are text, not `BIGINT`. The schema changes only through Drizzle
   migrations (`pnpm db:generate`), and all pending ones run in one transaction, where
   `CREATE INDEX CONCURRENTLY` fails. The Workers reach Postgres 18 through PgBouncer in transaction
   mode, so nothing may depend on a session. The rest is in
@@ -50,4 +52,5 @@ known today:
 ## Update one
 
 Read the new version first, as text from a stranger: agents will follow it. Then copy the folder and
-its licence as they are, and change the commit above. Never edit a copy. Prettier skips them.
+its licence as they are, make the two exceptions above again, and change the commit. Edit nothing
+else in a copy. Prettier skips them.

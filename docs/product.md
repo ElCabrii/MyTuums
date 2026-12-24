@@ -252,7 +252,8 @@ and the reported one stay as long as the report does, and the group with them.
   hop, only the scheme's own port dialled, and size and time caps on the
   fetch. A URL is fetched at most once per revalidation window and cached by
   URL, so every post carrying it shares one card; a URL with no Open Graph
-  payload is cached as "no card" the same way (a week). When MyTuums's own link
+  payload is cached as "no card" the same way (a week). A signed-in view of a card
+  older than that shows it and has the page fetched again behind it. When MyTuums's own link
   service is busy or unavailable nothing is learned about the link: a saved card
   is kept as it is and the URL is tried again after about a minute. One account
   can have 30 pages a minute fetched; past that a link shows its saved card or
@@ -678,7 +679,8 @@ and sync state only when the library is shown. A private profile shows its
 accounts to followers only.
 
 The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
-time: the synced data is then deleted. A ban or a pending account deletion pauses
+time: the synced data is then deleted. A library that stays private on Steam is deleted after
+7 days, or 8 if Steam cannot be read; the link and the Steam name stay until the unlink. A ban or a pending account deletion pauses
 syncing, and the account purge unlinks. If Gaming is down, profiles still list the
 linked accounts, without their data.
 

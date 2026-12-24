@@ -1,8 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { game } from "@my-tuums/db/schema";
-import { mediaVariantPath } from "./constants.js";
-import { truncate } from "./public-post-head.js";
+import { mediaVariantPath, truncateText } from "./constants.js";
 
 /**
  * The crawler-facing head of
@@ -27,9 +26,9 @@ export async function publicGameHead(
 
   const collapsed = row.summary?.replace(/\s+/gu, " ").trim() ?? "";
   return {
-    title: truncate(row.name, TITLE_MAX_LENGTH),
+    title: truncateText(row.name, TITLE_MAX_LENGTH),
     description: collapsed
-      ? truncate(collapsed, DESCRIPTION_MAX_LENGTH)
+      ? truncateText(collapsed, DESCRIPTION_MAX_LENGTH)
       : `${row.name} on MyTuums — the social media, for gamers.`,
     imagePath: row.coverMediaPath ? mediaVariantPath(row.coverMediaPath, 640) : null,
   };

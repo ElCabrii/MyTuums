@@ -11,6 +11,7 @@ import {
   readLiveMaintenance,
   readPgEnvironments,
   resolveMaintenance,
+  runSteps,
   secretNames,
   type PgDeployInput,
   type PgEnvironment,
@@ -150,6 +151,35 @@ void test("a freeze set after the first read still stops the deploy before the W
   assert.ok(
     !descriptions(input({ maintenance: "off" })).some((step) => step.includes("re-read the live")),
   );
+});
+
+// Wave 7A: it asked for a clean checkout, as if nothing had changed, with the new Workers live.
+void test("a deploy that stops after the Workers are replaced says that they are live", async () => {
+  /** The error of a deploy whose checkout changes while the step named by `during` runs. */
+  const stopped = async (during: string) => {
+    let changed = false;
+    const steps = pgDeploySteps(input({ target: "production" })).map((step) => ({
+      ...step,
+      run: () => {
+        changed ||= step.description.includes(during);
+        return Promise.resolve();
+      },
+    }));
+    const deploy = runSteps(steps, () => {
+      if (changed) throw new PgDeployError("Deployment requires a clean checkout.");
+    });
+    return deploy.then(
+      () => assert.fail("the deploy went on"),
+      (error: Error) => error.message,
+    );
+  };
+
+  assert.match(
+    await stopped("@my-tuums/server"),
+    /^Deployment requires a clean checkout\.\nALREADY LIVE with this release: mytuums-production-jobs and mytuums-production-app\. Not finished: "pnpm --filter @my-tuums\/branding/u,
+  );
+  // Nothing is live before them, and the message must not say so.
+  assert.equal(await stopped("pnpm build"), "Deployment requires a clean checkout.");
 });
 
 // Shapes from wrangler 4.173.1: `deployments status --json` prints the API's latest

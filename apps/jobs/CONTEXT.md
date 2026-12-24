@@ -128,17 +128,19 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   resolved reports and moderation actions older than 12 months after their
   decision, 250 of each per step, never an open case or a ban in force
   (docs/product.md, "Moderation records").
-- Each batch also runs `deleteStaleLinkCards`: link cards last fetched more than 90 days
-  ago, 1,000 per step. No trigger covers a deleted card, so the same statement queues its
-  stored image as a `link:` cleanup intent for `clean-media`. The next signed-in view of
-  the link fetches the card again. A card a moderator purged is never deleted: that row
-  is what stops the URL from unfurling again. `CONTENT_ERASURE` does not affect this.
 - It then runs the permanent erasures (docs/product.md, "Content people deleted"):
   `eraseDeletedContent` and `deleteAbandonedGroups`, at most 1,000 rows of each
   kind per step, and `deleteExpiredSessions`, 5,000 per step. `CONTENT_ERASURE`
   (`on` or `off`; anything else ends the run errored before it deletes anything) skips
   these three and nothing else: see
   [Stopping the permanent erasures](../../docs/operations.md#stopping-the-permanent-erasures).
+- Once a batch finds nothing more of all that, it runs `deleteStaleLinkCards`: link cards
+  last fetched more than 90 days ago, 1,000 per step. It comes last because a failure ends
+  the run, and a cache must never keep what people deleted in the database. No trigger covers
+  a deleted card, so the same statement queues its stored image as a `link:` cleanup intent
+  for `clean-media`. The next signed-in view of the link fetches the card again. A card a
+  moderator purged is never deleted: that row is what stops the URL from unfurling again.
+  `CONTENT_ERASURE` does not affect this.
 - The `deliver-browser-push` duty sends at most 25 leased browser-push deliveries
   per minute (`deliverPushNotifications`). It runs only when the optional
   `WEB_PUSH_PRIVATE_JWK` secret is set; without it the duty is skipped and the

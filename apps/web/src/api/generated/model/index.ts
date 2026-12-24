@@ -6569,6 +6569,7 @@ export type GetLinkCard200Card = {
   description: string | null;
   /** @nullable */
   imageUrl: string | null;
+  fetchedAt: string;
 } | null;
 
 export type GetLinkCard200 = {
@@ -6673,6 +6674,7 @@ export type ResolveLinkCard200Card = {
   description: string | null;
   /** @nullable */
   imageUrl: string | null;
+  fetchedAt: string;
 } | null;
 
 export type ResolveLinkCard200 = {

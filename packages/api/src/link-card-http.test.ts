@@ -800,10 +800,9 @@ describe("parseOpenGraphMetadata", () => {
     expect(metadata!.imageUrl).toBeNull();
   });
 
-  it("never cuts an emoji in half at the limit", () => {
-    // The cut falls after unit 299, between the two halves of the emoji.
+  it("counts an emoji at the limit as one character and keeps it whole", () => {
     const html = `<meta property="og:title" content="${"t".repeat(298)}😀tail">`;
-    expect(parseOpenGraphMetadata(html, base)?.title).toBe(`${"t".repeat(298)}…`);
+    expect(parseOpenGraphMetadata(html, base)?.title).toBe(`${"t".repeat(298)}😀…`);
   });
 
   const card = `<meta property="og:title" content="Still read">`;

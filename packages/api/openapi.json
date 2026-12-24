@@ -13488,6 +13488,10 @@
                         "imageUrl": {
                           "type": "string",
                           "nullable": true
+                        },
+                        "fetchedAt": {
+                          "type": "string",
+                          "format": "date-time"
                         }
                       },
                       "required": [
@@ -13495,7 +13499,8 @@
                         "domain",
                         "title",
                         "description",
-                        "imageUrl"
+                        "imageUrl",
+                        "fetchedAt"
                       ]
                     }
                   },
@@ -13700,6 +13705,10 @@
                         "imageUrl": {
                           "type": "string",
                           "nullable": true
+                        },
+                        "fetchedAt": {
+                          "type": "string",
+                          "format": "date-time"
                         }
                       },
                       "required": [
@@ -13707,7 +13716,8 @@
                         "domain",
                         "title",
                         "description",
-                        "imageUrl"
+                        "imageUrl",
+                        "fetchedAt"
                       ]
                     }
                   },

@@ -437,8 +437,9 @@ app's build from the same origin.
   `PostCard` asks `firstLinkUrl` (exported by `linked-text.tsx`, the same
   scanner that renders the inline links) for the first URL only, and
   `linkCardAtom` (`src/atoms/link-card.ts`) asks per URL — a public cached `GET
-/link-cards`, then, for a signed-in viewer's miss only, `POST /link-cards` to have
-  the page fetched (the viewer state rides in the key) — is
+/link-cards`, then, for a signed-in viewer only, `POST /link-cards` to have the
+  page fetched: on a miss, or behind a card over a week old (`fetchedAt`), which
+  stays if that fails (the viewer state rides in the key) — is
   deliberately absent from the sign-out sweep, because no field in a card is
   viewer-relative. `PostLinkCard` renders nothing for a pending, failed or
   card-less URL: the plain inline link is the whole fallback. A redacted post

@@ -775,8 +775,8 @@ describe("addGameToCatalog", () => {
   });
 
   it("never stores half an emoji where a long summary is cut", async () => {
-    const kept = "a".repeat(GAME_SUMMARY_MAX_LENGTH - 1);
-    const long = { ...nostaleRow(), summary: `${kept}😀 and more`, cover: null };
+    const kept = `${"a".repeat(GAME_SUMMARY_MAX_LENGTH - 1)}😀`;
+    const long = { ...nostaleRow(), summary: `${kept} and more`, cover: null };
     await runAdd({ top: [], games: new Map([[NOSTALE, long]]), covers: new Map() });
 
     const [stored] = await db.select({ summary: game.summary }).from(game);

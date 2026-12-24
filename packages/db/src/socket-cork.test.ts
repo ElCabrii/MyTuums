@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Socket } from "node:net";
+import { Duplex } from "node:stream";
 import pg from "pg";
 import { addCork, corkClientSocket, type CorkableSocket } from "./socket-cork.js";
 
@@ -13,6 +14,10 @@ function fakeSocket(): CorkableSocket & { writes: Uint8Array[] } {
       callback?.();
       return true;
     },
+    destroy() {
+      return this;
+    },
+    emit: () => true,
   };
 }
 
@@ -79,3 +84,23 @@ void test("a node-postgres client in Node keeps its own corking socket", () => {
   assert.ok(client.connection.stream instanceof Socket);
   assert.ok(!Object.hasOwn(client.connection.stream, "cork"), "a Node socket keeps its own cork");
 });
+
+// Like pg-cloudflare's socket while TCP or TLS gets no answer: `destroy` ends in no "close".
+for (const [name, corks] of [
+  ["has no cork", { cork: undefined, uncork: undefined }],
+  // As a later pg-cloudflare may. A `Duplex` brings its own.
+  ["can cork", {}],
+] as const)
+  void test(`node-postgres gives up in time on a socket that never opens and ${name}`, async () => {
+    const socket = Object.assign(new Duplex(), corks, {
+      connect() {},
+      setNoDelay() {},
+      destroy() {
+        return this;
+      },
+    });
+    const client = new pg.Client({ stream: () => socket, connectionTimeoutMillis: 20 });
+    corkClientSocket(client);
+    await assert.rejects(client.connect(), /terminated/);
+    await client.end();
+  });

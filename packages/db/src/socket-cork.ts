@@ -12,6 +12,8 @@ import type pg from "pg";
  */
 export interface CorkableSocket {
   write(chunk: Uint8Array | string, encoding?: BufferEncoding, callback?: () => void): boolean;
+  destroy(error?: Error): this;
+  emit(event: "close"): boolean;
   cork?: () => void;
   uncork?: () => void;
 }
@@ -41,11 +43,27 @@ export function addCork<T extends CorkableSocket>(socket: T): T {
 }
 
 /**
- * Add the cork to a node-postgres client's socket. The client creates its
- * socket in its constructor and keeps the same object through TLS
- * (pg-cloudflare upgrades it in place), so this runs once, before connect.
- * A Node socket already corks and is left unchanged.
+ * node-postgres gives up on a connection by destroying its socket, then waits for
+ * "close". pg-cloudflare's socket says so only once TCP and TLS are up, which may be
+ * never, so this says it at once. node-postgres listens for the first "close" alone.
+ */
+function closeOnDestroy(socket: CorkableSocket): void {
+  const destroy = socket.destroy.bind(socket);
+  socket.destroy = (error) => {
+    queueMicrotask(() => socket.emit("close"));
+    return destroy(error);
+  };
+}
+
+/**
+ * Prepare a node-postgres client's socket. The client creates its socket in its
+ * constructor and keeps the same object through TLS (pg-cloudflare upgrades it in
+ * place), so this runs once, before connect. A socket that already corks, like
+ * Node's, keeps its own cork.
  */
 export function corkClientSocket(client: pg.Client): void {
-  addCork(client.connection.stream);
+  const socket = client.connection.stream;
+  // Apart from the cork: a pg-cloudflare that learns to cork may still close too late.
+  closeOnDestroy(socket);
+  addCork(socket);
 }

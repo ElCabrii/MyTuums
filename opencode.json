@@ -1,5 +1,11 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "permission": {
+    "bash": {
+      "npx *": "deny",
+      "pnpm dlx *": "deny"
+    }
+  },
   "lsp": {
     "typescript": {
       "command": ["pnpm", "exec", "tsc", "--lsp", "--stdio"]

@@ -156,7 +156,8 @@ report ok, and to name the release just deployed, within a minute. Preview's
 `/health` sits behind the same Access policy as the application. With
 `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` in the environment the
 command checks it the same way; without them it prints `NOT VERIFIED` (a warning
-on the run in CI), so check it through Access before reopening writes. Both hosted jobs Workers keep their
+on the run in CI, whose `ci-fast.yml` does not pass them yet), so check it
+through Access before reopening writes. Both hosted jobs Workers keep their
 minute Cron schedule so durable video, notification and game-sync recovery
 continues after deployment.
 
@@ -206,7 +207,10 @@ Hyperdrive is not used: measured from the placed preview Worker, the direct
 pooled connection answered each query in about 3 ms where the Hyperdrive binding
 took 18-20 ms (full numbers in [postgres-design](postgres-design.md#connections)).
 Because pg-cloudflare's socket has no `cork`, `packages/db/src/socket-cork.ts`
-adds it, joining each query's protocol messages into one write.
+adds it, joining each query's protocol messages into one write. It also makes a
+socket that is given up report its end at once: pg-cloudflare's does so only once
+TCP and TLS are up, so a connection the server never answered used to outlive its
+timeout.
 
 The app and jobs Workers read one secret, `DATABASE_URL`: the app login's
 PgBouncer URL, never the migration login. Set it on both Workers, piping the
@@ -375,7 +379,8 @@ Every database change must also work with the previous application version:
 add tables, columns, indexes and triggers first and remove them in a later
 release, so a mixed rollout during the deploy keeps both versions working. If a
 deploy fails after migrations were applied, fix the cause and rerun the
-deployment; never undo a schema change by hand.
+deployment; never undo a schema change by hand. One that stops after a Worker
+was replaced names, in its error, those that are already live.
 
 ## Backups and exports
 

@@ -410,7 +410,6 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
               const results: { hasMore: boolean }[] = [
                 await pruneExpiredNotifications(db),
                 await pruneModerationRecords(db),
-                await deleteStaleLinkCards(db),
               ];
               if (erase)
                 results.push(
@@ -418,7 +417,10 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
                   await deleteAbandonedGroups(db),
                   await deleteExpiredSessions(db),
                 );
-              const hasMore = results.some((result) => result.hasMore);
+              let hasMore = results.some((result) => result.hasMore);
+              // A cache, so it goes once nothing is left to erase: a failure here ends
+              // the run, and must never keep what people deleted in the database.
+              if (!hasMore) ({ hasMore } = await deleteStaleLinkCards(db));
               if (batch === 99 && hasMore) {
                 const next = `prune-${prune[1]}-${Number(prune[2]) + 1}`;
                 await jobIntentInsert(db, { id: next, kind: "maintenance", entityId: next });

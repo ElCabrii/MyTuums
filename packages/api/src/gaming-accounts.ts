@@ -22,7 +22,7 @@ export type GamingAccountRow = typeof userGamingAccount.$inferSelect;
 type Provider = GamingAccountRow["provider"];
 
 /** The consent text shown when linking. Change it when the text changes meaning. */
-const GAMING_CONSENT_VERSION = "2026-12-24";
+const GAMING_CONSENT_VERSION = "2026-12-24.2";
 
 /** Every field Steam's positive assertion carries; Gaming then checks each value. */
 const STEAM_PROOF_FIELDS = [

@@ -21,7 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Context } from "./context.js";
 import { createRateLimiter } from "./testing/rate-limiter.js";
 import { LINK_CARD_REFRESH_MS, LINK_CARD_RETRY_MS } from "./constants.js";
-import { resolveLinkCard } from "./link-card.js";
+import { resolveLinkCard, type LinkCardView } from "./link-card.js";
 import { cleanupMediaIntents } from "./media-intents.js";
 import { purgeLinkCard } from "./moderation.js";
 import { RATE_LIMITS } from "./rate-limit.js";
@@ -102,6 +102,9 @@ function contextWithTransport(user: TestUser, transport: LinkFetchTransport): Co
 /** Every test fetches a URL of its own — `link_card` rows survive across tests in this file.
  */
 const url = (path: string) => `https://example.com${path}`;
+
+/** What a card shows: a refresh that keeps it moves only the date of its last fetch. */
+const shown = (card: LinkCardView | null) => ({ ...card, fetchedAt: null });
 
 describe("post.linkCard", () => {
   it("refuses to fetch a loopback target — a real local server that never hears a request", async () => {
@@ -242,11 +245,13 @@ describe("post.linkCard", () => {
 
     const anonymous = await anonymousCard(target, transport);
 
-    expect(anonymous).toEqual(member);
+    expect(anonymous).toEqual({
+      card: { ...member.card, fetchedAt: member.card?.fetchedAt.toISOString() },
+    });
     expect(transport.htmlRequests).toBe(1);
   });
 
-  it("an anonymous caller is served a stale card without revalidating it", async () => {
+  it("an anonymous caller is served a stale card, its age included, without revalidating it", async () => {
     const user = await createTestUser();
     const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
     const target = url("/anon-stale");
@@ -262,7 +267,10 @@ describe("post.linkCard", () => {
 
     const anonymous = await anonymousCard(target, transport);
 
-    expect(anonymous).toEqual(member);
+    // The web app reads that age to have the card fetched again for a signed-in viewer.
+    expect(anonymous).toEqual({
+      card: { ...member.card, fetchedAt: new Date(0).toISOString() },
+    });
     expect(transport.htmlRequests).toBe(1);
   });
 
@@ -278,6 +286,7 @@ describe("post.linkCard", () => {
       title: "A very good article",
       description: "What it is about",
       imageUrl: first.card?.imageUrl ?? null,
+      fetchedAt: first.card?.fetchedAt,
     });
 
     // The image is stored under our own prefix and served from /media/, never
@@ -354,7 +363,7 @@ describe("post.linkCard", () => {
 
     const dead = scriptedTransport({ html: undefined });
     const second = await api.post.linkCard(contextWithTransport(user, dead), { url: pageUrl });
-    expect(second.card).toEqual(first.card);
+    expect(shown(second.card)).toEqual(shown(first.card));
 
     // The failed revalidation must not blank the row: a negative overwrite
     // here would make the very next request (fresh row) drop every post
@@ -367,7 +376,7 @@ describe("post.linkCard", () => {
     // And the next caller is served from that preserved row without another
     // doomed outbound attempt.
     const third = await api.post.linkCard(contextWithTransport(user, dead), { url: pageUrl });
-    expect(third.card).toEqual(first.card);
+    expect(third.card).toEqual(second.card);
     expect(dead.htmlRequests).toBe(1);
   });
 
@@ -419,7 +428,8 @@ describe("post.linkCard", () => {
         .set({ fetchedAt: new Date(Date.now() - 8 * 24 * hour) })
         .where(eq(linkCard.url, target));
 
-      expect(await resolveLinkCard(contextWithTransport(user, down), target)).toEqual(first);
+      const kept = await resolveLinkCard(contextWithTransport(user, down), target);
+      expect(shown(kept)).toEqual(shown(first));
 
       const row = await rowFor(target);
       expect({ ...row, fetchedAt: null }).toEqual({ ...saved, fetchedAt: null });
@@ -450,7 +460,8 @@ describe("post.linkCard", () => {
                 }),
               ),
       };
-      expect(await resolveLinkCard(contextWithTransport(user, imageDown), target)).toEqual(first);
+      const kept = await resolveLinkCard(contextWithTransport(user, imageDown), target);
+      expect(shown(kept)).toEqual(shown(first));
 
       const row = await rowFor(target);
       expect({ ...row, fetchedAt: null }).toEqual({ ...saved, fetchedAt: null });
@@ -473,7 +484,8 @@ describe("post.linkCard", () => {
         ...contextWithTransport(user, transport),
         storage: { ...testStorage, put: () => Promise.reject(new Error("bucket down")) },
       };
-      expect(await resolveLinkCard(bucketDown, target)).toEqual(first);
+      const kept = await resolveLinkCard(bucketDown, target);
+      expect(shown(kept)).toEqual(shown(first));
 
       const row = await rowFor(target);
       expect({ ...row, fetchedAt: null }).toEqual({ ...saved, fetchedAt: null });
@@ -648,7 +660,9 @@ describe("post.linkCard", () => {
       .update(linkCard)
       .set({ fetchedAt: new Date(0) })
       .where(eq(linkCard.url, url("/fetch-budget/0")));
-    expect(await unfurl("/fetch-budget/0")).toEqual(stored);
+    expect(await unfurl("/fetch-budget/0")).toMatchObject({
+      card: { title: "A very good article", fetchedAt: new Date(0).toISOString() },
+    });
     expect(transport.htmlRequests).toBe(limit);
 
     // The budget is each account's own.

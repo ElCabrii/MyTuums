@@ -137,6 +137,8 @@ export interface PgDeployInput {
 export interface PgDeployStep {
   description: string;
   run: () => Promise<void>;
+  /** The Worker this step puts live. */
+  worker?: string;
 }
 
 function pnpm(args: string[]): void {
@@ -521,6 +523,7 @@ export function pgDeploySteps(
       : []),
     {
       description: `pnpm ${planned("@my-tuums/jobs").join(" ")}`,
+      worker: workerName(target, "jobs"),
       run: () =>
         Promise.resolve(
           pnpm(workerDeployArgs("@my-tuums/jobs", `wrangler.${target}.jsonc`, mode())),
@@ -528,6 +531,7 @@ export function pgDeploySteps(
     },
     {
       description: `pnpm ${[...planned("@my-tuums/server"), ...release].join(" ")}`,
+      worker: workerName(target, "app"),
       run: () =>
         Promise.resolve(
           pnpm([
@@ -682,10 +686,21 @@ async function assertDeployment(
 
 /** The build and the migrations take minutes, so the checkout is read again before every step. */
 export async function runSteps(steps: PgDeployStep[], checkCheckout: () => void): Promise<void> {
+  const live: string[] = [];
   for (const step of steps) {
     console.log(step.description);
-    checkCheckout();
-    await step.run();
+    try {
+      checkCheckout();
+      await step.run();
+    } catch (error) {
+      if (!live.length || !(error instanceof Error)) throw error;
+      throw new PgDeployError(
+        `${error.message}\nALREADY LIVE with this release: ${live.join(" and ")}. ` +
+          `Not finished: "${step.description}" and every step after it. Fix the cause and run the deploy again.`,
+        { cause: error },
+      );
+    }
+    if (step.worker) live.push(step.worker);
   }
 }
 

@@ -711,6 +711,45 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
     expect(await left()).toEqual({ posts: 0, groups: 0, logins: 0, ...pruned });
   }, 60_000);
 
+  it("erases everything people deleted even while the link-card sweep keeps failing", async () => {
+    const author = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified) values ($1, $2, 'Synthetic', true)`,
+      [author, `${author}@example.test`],
+    );
+    // More than one batch, so the first failure must not come before the second one.
+    await pool().query(
+      `insert into post (id, author_id, content, deleted_at)
+       select gen_random_uuid(), $1, 'deleted words', now() - interval '31 days'
+       from generate_series(1, 1001)`,
+      [author],
+    );
+    await pool().query(
+      `insert into link_card (id, url, fetched_at) values ($1, $2, now() - interval '91 days')`,
+      [randomUUID(), `https://example.test/${randomUUID()}`],
+    );
+    await pool().query(
+      `create function refuse_card_delete() returns trigger language plpgsql
+       as $$ begin raise exception 'synthetic failure'; end $$`,
+    );
+    await pool().query(
+      `create trigger refuse_card_delete before delete on link_card
+       for each row execute function refuse_card_delete()`,
+    );
+    try {
+      const id = `prune-${Date.now()}-0`;
+      await ended(
+        await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } }),
+        "errored",
+      );
+      expect(
+        await rows("select id from post where author_id = $1 and content <> ''", [author]),
+      ).toEqual([]);
+    } finally {
+      await pool().query("drop function refuse_card_delete() cascade");
+    }
+  }, 60_000);
+
   it("does not expose an HTTP handler", async () => {
     const worker = await runtime!.getWorker("jobs");
     await expect(worker.fetch("https://jobs.test/")).rejects.toThrow("does not export a fetch()");

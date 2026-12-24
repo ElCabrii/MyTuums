@@ -132,6 +132,7 @@ function cardView(row: typeof linkCard.$inferSelect): LinkCardView | null {
     title: row.title,
     description: row.description,
     imageUrl: row.imageMediaPath,
+    fetchedAt: row.fetchedAt,
   };
 }
 
@@ -299,6 +300,8 @@ export interface LinkCardView {
   title: string;
   description: string | null;
   imageUrl: string | null;
+  /** When its page was last asked for. Past `LINK_CARD_REFRESH_MS`, resolving the card asks again. */
+  fetchedAt: Date;
 }
 
 /** A fresh, unguessable key under which one card's lead image is stored. */

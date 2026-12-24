@@ -142,9 +142,9 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
   return batches;
 }
 
-/** An emoji the limit would split is left out whole. */
+/** Counts code points, like `truncateText`, so an emoji is one character and stays whole. */
 function truncate(value: string, max: number): string {
-  return value.slice(0, max).replace(/\p{Surrogate}$/u, "");
+  return [...value].slice(0, max).join("");
 }
 
 /** Display labels: trimmed, non-empty, length-capped, count-capped, in IGDB's order. */

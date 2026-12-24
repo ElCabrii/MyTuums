@@ -130,6 +130,7 @@ export function wireLinkCard(card: LinkCardView | null) {
       title: card.title,
       description: card.description,
       imageUrl: card.imageUrl,
+      fetchedAt: card.fetchedAt.toISOString(),
     },
   };
 }

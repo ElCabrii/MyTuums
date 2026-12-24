@@ -1009,6 +1009,9 @@ joined members drops out of Message requests; neither reveals the block.
   Blocks, bans, closed and private accounts answer 404, and each link's own visibility
   is applied, all before Gaming is called. Game counts, sync state and library stay hidden from others
   unless the owner shares the library.
+- **A library that turns private on Steam is not kept.** Gaming hides it at the first sync that
+  reads it as private and deletes it after 7 days, or 8 when Steam cannot be read. The link stays,
+  and so does the Steam display name, which Core also stores to show the account.
 - **An unlink always reaches Gaming.** Deleting a link, or the account, queues the deletion of
   its synced data in the same transaction, and it is retried until Gaming confirms. A sign-in
   whose answer was lost is undone the same way.

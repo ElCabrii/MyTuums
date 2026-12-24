@@ -182,7 +182,7 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
-2026-12-24 — A deploy takes only its branch's latest commit on GitHub, from a checkout that does not change meanwhile, and ends when `/health` names that release (needs approval) — re-running an old CI run replaced the newer release that was live, and a healthy answer from the old version passed for the new one. `--allow-rollback` deploys an older commit on purpose; CI never passes it — rejected: accepting any healthy version.
+2026-12-24 — A deploy takes only its branch's latest commit on GitHub, from a checkout that does not change meanwhile, and ends when `/health` names that release (needs approval) — re-running an old CI run replaced the newer release that was live, and a healthy answer from the old version passed for the new one. `--allow-rollback` deploys an older commit on purpose; CI never passes it. Preview's `/health` sits behind Cloudflare Access: CI reads it only once `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` are added to `ci-fast.yml`, and until then a preview deploy ends with a `NOT VERIFIED` warning — rejected: accepting any healthy version.
 
 2026-12-24 — A migration gives up and rolls back after waiting 10 seconds for a busy table (needs approval) — a schema change that waits behind a long query makes every later query on that table wait too — rejected: waiting without a limit, as before.
 
@@ -196,7 +196,7 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 2026-12-24 — The minute purge draws its ten accounts at random from all that are due (needs approval) — it took the ten due longest, so ten accounts whose deletion kept failing would have blocked every other one — rejected: a retry column on `user`, which needs a migration.
 
-2026-12-24 — A link card and its image are deleted 90 days after the card's last fetch, whatever `CONTENT_ERASURE` says (needs approval) — nothing ever removed one, and it is a cache: the next signed-in view of the link fetches it again. A card a moderator purged stays, because its row is what keeps the link from showing one again — rejected: a delete trigger that queues the image, which needs a migration for one caller.
+2026-12-24 — A link card and its image are deleted 90 days after the card's last fetch, whatever `CONTENT_ERASURE` says (needs approval) — nothing ever removed one, and it is a cache: the next signed-in view of the link fetches it again. A card people still see never gets that old: the API gives its `fetchedAt`, and a signed-in view of one over a week old has the page fetched again. The sweep runs last, once nothing people deleted is left to erase, because a failure ends the run. A card a moderator purged stays, because its row is what keeps the link from showing one again — rejected: a delete trigger that queues the image, which needs a migration for one caller.
 
 2026-12-24 — When IGDB gives a game the slug another game held, that game gets it here too and the old holder moves to `<slug>-<igdb id>` (needs approval) — the unique index refused the whole catalog, on that day's sync and every one after it. A link to `/games/<slug>` then opens the game IGDB means — rejected: giving the suffix to the new holder, which leaves the address on a game IGDB no longer calls that.
 

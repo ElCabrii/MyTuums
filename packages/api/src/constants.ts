@@ -11,6 +11,20 @@
 export const POST_MAX_LENGTH = 500;
 
 /**
+ * Text cut to `maxLength` characters, its ellipsis included. The server's page titles and
+ * the web app's both use this, so they cut a post at the same place. It counts code points:
+ * an emoji is one character, and `slice` on the string itself could leave half of it.
+ */
+export function truncateText(value: string, maxLength: number): string {
+  const characters = [...value];
+  if (characters.length <= maxLength) return value;
+  return `${characters
+    .slice(0, maxLength - 1)
+    .join("")
+    .trimEnd()}…`;
+}
+
+/**
  * Initial post-media scope. The same limits apply to top-level posts and
  * replies because both are rows in `post` and share one composer contract.
  * Attachments are stored as the validated bytes the web app re-encoded for

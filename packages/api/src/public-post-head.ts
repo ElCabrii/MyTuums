@@ -1,7 +1,7 @@
 import { and, eq, isNull, not, sql } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { post, postAttachment, user } from "@my-tuums/db/schema";
-import { mediaVariantPath } from "./constants.js";
+import { mediaVariantPath, truncateText } from "./constants.js";
 import { invisibleAuthor, privatePostHidden } from "./visibility.js";
 
 /**
@@ -17,13 +17,6 @@ export interface PublicPostHead {
   title: string;
   description: string;
   imagePath: string | null;
-}
-
-/** Counts like the web app, in UTF-16 units; an emoji the limit would split is left out whole. */
-export function truncate(value: string, maxLength: number): string {
-  if (value.length <= maxLength) return value;
-  const cut = value.slice(0, maxLength - 1).replace(/\p{Surrogate}$/u, "");
-  return `${cut.trimEnd()}…`;
 }
 
 export async function publicPostHead(
@@ -65,9 +58,9 @@ export async function publicPostHead(
 
   const collapsed = row.content?.replace(/\s+/gu, " ").trim();
   return {
-    title: collapsed ? truncate(collapsed, TITLE_MAX_LENGTH) : "Post",
+    title: collapsed ? truncateText(collapsed, TITLE_MAX_LENGTH) : "Post",
     description: collapsed
-      ? truncate(collapsed, DESCRIPTION_MAX_LENGTH)
+      ? truncateText(collapsed, DESCRIPTION_MAX_LENGTH)
       : "The social media, for gamers.",
     imagePath: row.image
       ? row.image.isVideo

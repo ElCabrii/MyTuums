@@ -1,6 +1,7 @@
 import {
   FOLLOW_PAGE_SIZE,
   GAMES_PAGE_SIZE,
+  LINK_CARD_REFRESH_MS,
   MESSAGE_PAGE_SIZE,
   MODERATION_PAGE_SIZE,
   NOTIFICATION_PAGE_SIZE,
@@ -604,18 +605,28 @@ export function threadQueryOptions(postId: string) {
  * it per view is exactly what the procedure's rate tier exists to stop.
  *
  * REST splits the old call in two: a public GET answers from the server's
- * cache, and only a signed-in viewer's miss POSTs to fetch the page. The
- * viewer's state rides in the key so a card an anonymous read left empty is
- * asked for again once they sign in.
+ * cache, and only a signed-in viewer POSTs to have the page fetched, on a miss
+ * or once the stored card is a week old: a card nobody refreshes is deleted
+ * after 90 days, even one people still see every day. The viewer's state rides
+ * in the key so a card an anonymous read left empty is asked for again once
+ * they sign in.
  */
 export function linkCardQueryOptions(url: string, isSignedIn: boolean) {
   return {
     ...queryOptions({
       queryKey: [...linkCardQueryKeyPrefix, url, isSignedIn] as const,
-      queryFn: async ({ signal }) => {
+      queryFn: async ({ client, queryKey, signal }) => {
         const cached = await getLinkCard({ url }, { signal });
-        if (cached.card || !isSignedIn) return cached;
-        return resolveLinkCard({ url }, { signal });
+        if (!isSignedIn) return cached;
+        if (!cached.card) return resolveLinkCard({ url }, { signal });
+        if (Date.now() - Date.parse(cached.card.fetchedAt) > LINK_CARD_REFRESH_MS) {
+          // Not awaited: the stored card shows meanwhile, and stays if this fails.
+          resolveLinkCard({ url }).then(
+            (fresh) => client.setQueryData(queryKey, fresh),
+            () => {},
+          );
+        }
+        return cached;
       },
     }),
     staleTime: 5 * 60_000,

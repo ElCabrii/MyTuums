@@ -136,6 +136,7 @@ const linkCardSchema = z.object({
   title: z.string(),
   description: z.string().nullable(),
   imageUrl: z.string().nullable(),
+  fetchedAt: isoDateTime,
 });
 export const linkCardResultSchema = z.object({ card: linkCardSchema.nullable() });
 
