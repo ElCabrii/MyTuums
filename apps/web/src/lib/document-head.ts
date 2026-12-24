@@ -133,6 +133,10 @@ function setMetaContent(selector: string, content: string): void {
   document.querySelector(selector)?.setAttribute("content", content);
 }
 
+/** Cuts between code points: `slice` on the string itself can leave half an emoji. */
 function truncate(value: string, maxLength: number): string {
-  return value.length > maxLength ? `${value.slice(0, maxLength - 1).trimEnd()}…` : value;
+  const characters = [...value];
+  if (characters.length <= maxLength) return value;
+  const cut = characters.slice(0, maxLength - 1).join("");
+  return `${cut.trimEnd()}…`;
 }
