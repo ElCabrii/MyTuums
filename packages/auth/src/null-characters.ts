@@ -17,6 +17,7 @@
  * would have to be re-added for every plugin.
  */
 import { APIError } from "better-auth/api";
+import { stringFieldValue } from "./profile.js";
 import { containsNullCharacter, NULL_CHARACTER_MESSAGE } from "./rules.js";
 
 /** The same shape the API input guard walks, with the same depth bound. */
@@ -36,13 +37,6 @@ type AuthValue =
 
 const MAX_INPUT_DEPTH = 32;
 
-/** The text value of a string primitive (or boxed string), without a runtime `typeof` branch. */
-function stringValue(value: AuthValue | undefined): string | null {
-  return Object.prototype.toString.call(value) === "[object String]"
-    ? String.prototype.valueOf.call(value)
-    : null;
-}
-
 function isPlainObject(value: AuthValue): value is { readonly [key: string]: AuthValue } {
   return (
     value !== null &&
@@ -59,7 +53,7 @@ function isPlainObject(value: AuthValue): value is { readonly [key: string]: Aut
  */
 function hasBrokenText(value: AuthValue | undefined, depth = 0): boolean {
   if (depth > MAX_INPUT_DEPTH) return true;
-  const text = stringValue(value);
+  const text = stringFieldValue(value);
   if (text !== null) return containsNullCharacter(text) || /\p{Surrogate}/u.test(text);
   if (
     value instanceof File ||

@@ -24,6 +24,7 @@ import { LINK_CARD_REFRESH_MS, LINK_CARD_RETRY_MS } from "./constants.js";
 import { resolveLinkCard } from "./link-card.js";
 import { cleanupMediaIntents } from "./media-intents.js";
 import { purgeLinkCard } from "./moderation.js";
+import { RATE_LIMITS } from "./rate-limit.js";
 import { createLinkFetchTransport } from "./link-card-node.js";
 import { LinkServiceUnavailableError, type LinkFetchTransport } from "./link-card-http.js";
 import {
@@ -610,6 +611,51 @@ describe("post.linkCard", () => {
     const refused = await unfurl();
     expect(refused.status).toBe(429);
     expect(await refused.json()).toMatchObject({ error: { code: "TOO_MANY_REQUESTS" } });
+  });
+
+  it("charges the fetch budget only for a page it fetches, and fetches nothing past it", async () => {
+    const user = await createTestUser();
+    const transport = scriptedTransport({ html: () => OG_PAGE, image: () => PNG_BYTES });
+    const services = { rateLimiter: createRateLimiter(), linkTransport: transport };
+    const unfurl = async (path: string, viewer = user) => {
+      const body = jsonRequest("POST", { url: url(path) });
+      const response = await restRequest("/api/v1/link-cards", body, viewer, services);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const { limit } = RATE_LIMITS.linkCardFetch;
+
+    // One fetch, then more views of the stored card than the whole budget holds.
+    const stored = await unfurl("/fetch-budget/0");
+    expect(stored).toMatchObject({ card: { title: "A very good article" } });
+    for (let view = 0; view < limit; view += 1) {
+      expect(await unfurl("/fetch-budget/0")).toEqual(stored);
+    }
+    // Those views were free: every other fetch of the budget is still there.
+    for (let page = 1; page < limit; page += 1) {
+      expect(await unfurl(`/fetch-budget/${page}`)).toMatchObject({
+        card: { title: "A very good article" },
+      });
+    }
+    expect(transport.htmlRequests).toBe(limit);
+
+    // Past it, a new link has no card and leaves no row, so the next viewer can still fetch it.
+    expect(await unfurl("/fetch-budget/over")).toEqual({ card: null });
+    const over = eq(linkCard.url, url("/fetch-budget/over"));
+    expect(await db.select().from(linkCard).where(over)).toEqual([]);
+    // A stored card keeps being served, even one that is due for a refresh.
+    await db
+      .update(linkCard)
+      .set({ fetchedAt: new Date(0) })
+      .where(eq(linkCard.url, url("/fetch-budget/0")));
+    expect(await unfurl("/fetch-budget/0")).toEqual(stored);
+    expect(transport.htmlRequests).toBe(limit);
+
+    // The budget is each account's own.
+    const other = await createTestUser();
+    expect(await unfurl("/fetch-budget/over", other)).toMatchObject({
+      card: { title: "A very good article" },
+    });
   });
 });
 

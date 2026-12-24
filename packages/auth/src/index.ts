@@ -12,7 +12,7 @@ import { stampJoinBadgesPg } from "@my-tuums/db/stamp-join-badges";
 import type { OAuthCredentials } from "./env.js";
 import { validateDateOfBirthHook } from "./dob.js";
 import { shortenedName, validateProfileFieldsHook } from "./profile.js";
-import { validateLegalAcceptanceHook } from "./legal.js";
+import { stampLegalConsent, validateLegalAcceptanceHook } from "./legal.js";
 import { NATIVE_SESSION_SECONDS } from "./native.js";
 import { rejectBrokenText } from "./null-characters.js";
 import {
@@ -45,7 +45,8 @@ import { createSocialProviders, refuseUnverifiedProviderSignUp } from "./social.
  * validate disjoint fields, and the first violation throws.
  */
 type AuthUserWrite = Parameters<typeof validateDateOfBirthHook>[0] &
-  Parameters<typeof validateProfileFieldsHook>[0] & {
+  Parameters<typeof validateProfileFieldsHook>[0] &
+  Parameters<typeof stampLegalConsent>[0] & {
     username?: string | null;
     displayUsername?: string | null;
   };
@@ -53,10 +54,11 @@ type AuthUserWrite = Parameters<typeof validateDateOfBirthHook>[0] &
 const validateUserWrite = async (user: AuthUserWrite) => {
   await validateDateOfBirthHook(user);
   await validateProfileFieldsHook(user);
+  const consent = stampLegalConsent(user);
 
   if (user.username !== undefined && user.username !== null) {
     const username = normalizeUsername(user.username);
-    return { data: { username, displayUsername: username } };
+    return { data: { ...consent, username, displayUsername: username } };
   }
 
   // The username plugin exposes displayUsername as an update-user input even
@@ -68,12 +70,12 @@ const validateUserWrite = async (user: AuthUserWrite) => {
     throw new APIError("BAD_REQUEST", { message: USERNAME_CANONICAL_WRITE_MESSAGE });
   }
 
-  return { data: {} };
+  return { data: consent };
 };
 
 /**
- * The create path also carries the legal-acceptance rule, which the update
- * path must NOT: consent is a condition of *creating* an account, and
+ * The create path also requires legal acceptance, which the update path must
+ * NOT: consent is a condition of *creating* an account, and
  * `lastLoginMethod({ storeInDatabase: true })` updates the row it just made
  * from inside the same `/sign-up/email` request. Running the rule on that
  * update rejected it — the body is `{ lastLoginMethod }` and carries no
@@ -84,16 +86,17 @@ const validateUserWrite = async (user: AuthUserWrite) => {
  * its link would make each viewer's browser contact Google, Discord or Twitch.
  */
 const validateUserCreate = async (
-  user: AuthUserWrite & Parameters<typeof validateLegalAcceptanceHook>[0],
+  user: AuthUserWrite,
   context: Parameters<typeof validateLegalAcceptanceHook>[1],
 ) => {
+  // Before the shared rules: their consent check answers with the signed-in message.
+  await validateLegalAcceptanceHook(user, context);
   const shortened = shortenedName(user);
   const changes = {
     ...(shortened !== null && { name: shortened }),
     ...(context?.path !== "/sign-up/email" && { image: null }),
   };
   const normalized = await validateUserWrite({ ...user, ...changes });
-  await validateLegalAcceptanceHook(user, context);
   return { data: { ...changes, ...normalized.data } };
 };
 
@@ -129,9 +132,9 @@ export interface AuthOptions {
   rateLimitStorage: AuthRateLimitStorage;
   providers?: { google?: OAuthCredentials; discord?: OAuthCredentials; twitch?: OAuthCredentials };
   /**
-   * While MAINTENANCE_MODE is `writes-blocked`, a session read must not
-   * refresh `updated_at`/`expires_at`: the export and the copy need a still
-   * database. BetterAuth 1.7.30 exposes exactly this switch.
+   * Set while MAINTENANCE_MODE is `writes-blocked`: the export and the copy need
+   * a still database, so a read must not write on the side. No session is
+   * refreshed, no expired session is deleted and no expired verification is swept.
    */
   disableSessionRefresh?: boolean;
   /**
@@ -250,6 +253,8 @@ export function configureAuth({
     session: {
       cookieCache: { enabled: false },
       disableSessionRefresh,
+      // Without it, the read that finds an expired session deletes the row.
+      deferSessionRefresh: disableSessionRefresh,
       // Which app and device a native login belongs to, so the sessions list
       // can name it (null for browser sessions). Written only by
       // `createNativeSession`, never from a request body.
@@ -258,6 +263,9 @@ export function configureAuth({
         deviceName: { type: "string", required: false, input: false },
       },
     },
+
+    // Without it, opening a password-reset link deletes every expired row.
+    verification: { disableCleanup: disableSessionRefresh },
 
     emailAndPassword: {
       enabled: true,
@@ -392,7 +400,8 @@ export function configureAuth({
         // Consent evidence for the Legal documents. The
         // email/password sign-up path requires both; existing accounts and
         // OAuth/passkey sign-ups leave them null until the web app's global
-        // legal consent dialog records them.
+        // legal consent dialog records them. Only the current version is
+        // accepted, and the stored time is the server's (./legal.ts).
         legalAcceptedAt: { type: "date", required: false },
         legalVersion: { type: "string", required: false },
 
@@ -479,7 +488,7 @@ export function configureAuth({
         // updateUser is how the /welcome claim and every settings edit arrive;
         // the same field rules, and this is the only place they actually hold —
         // the columns are bare `text` and the client's checks are skippable.
-        // Deliberately not the legal rule: see validateUserCreate.
+        // Consent is checked when sent, but never required: see validateUserCreate.
         update: { before: validateUserWrite },
       },
       account: {
@@ -634,6 +643,9 @@ export function configureAuth({
     ],
 
     trustedOrigins: [webOrigin],
+    // Nothing here calls it, and it only has the default budget of 100 requests
+    // in 10 seconds: with a stolen session, a fast way to guess the password.
+    disabledPaths: ["/verify-password"],
     advanced: {
       // One query instead of two for each session, account and email lookup.
       database: { joins: true },

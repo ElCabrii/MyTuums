@@ -1968,8 +1968,14 @@ describe("maintenance mode", () => {
         message: maintenanceMessage,
       });
     }
-    // OAuth and email-verification callbacks are GETs that write.
-    for (const path of ["/api/auth/callback/google", "/api/auth/verify-email?token=x"]) {
+    // Callbacks from a provider or an email, and passkey challenges, are GETs that write.
+    for (const path of [
+      "/api/auth/callback/google",
+      "/api/auth/verify-email?token=x",
+      "/api/auth/delete-user/callback?token=x",
+      "/api/auth/passkey/generate-authenticate-options",
+      "/api/auth/passkey/generate-register-options",
+    ]) {
       expect((await handle(request(path))).status, path).toBe(503);
     }
 
