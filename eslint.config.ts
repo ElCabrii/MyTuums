@@ -120,6 +120,11 @@ export default tseslint.config(
               message: "apps/web must never import the database package.",
             },
             {
+              name: "@my-tuums/gaming-contract",
+              message:
+                "apps/web reads gaming data through /api/v1, never the private RPC contract.",
+            },
+            {
               name: "@/components/ui/dialog",
               importNames: ["DialogContent"],
               message:
@@ -143,6 +148,11 @@ export default tseslint.config(
             {
               group: ["@my-tuums/db/*"],
               message: "apps/web must never import the database package.",
+            },
+            {
+              group: ["@my-tuums/gaming-contract/*"],
+              message:
+                "apps/web reads gaming data through /api/v1, never the private RPC contract.",
             },
           ],
         },

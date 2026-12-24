@@ -22,10 +22,11 @@ apps/jobs ──▶ packages/api/cloudflare-jobs, packages/db
 apps/link-fetcher ──▶ packages/api (the link-card transport and guard only)
 apps/branding ──▶ apps/server/src/access.ts (Worker side only; no workspace imports in the browser)
 e2e ──▶ packages/api, packages/auth, packages/db
+packages/gaming-contract ──▶ zod only (vendored; server side only, never apps/web)
 every app, packages/db ──▶ packages/observability (no dependencies, browser-safe)
 ```
 
-`packages/api`, `packages/auth`, `packages/db` and `packages/observability` export TypeScript source.
+`packages/api`, `packages/auth`, `packages/db`, `packages/gaming-contract` and `packages/observability` export TypeScript source.
 Wrangler bundles them for Workers; local maintenance and test tools use tsx or
 fixture bundling. The browser may import only the dependency-free subpaths listed
 in [root context](../CONTEXT.md#cross-cutting-invariants). It never imports a

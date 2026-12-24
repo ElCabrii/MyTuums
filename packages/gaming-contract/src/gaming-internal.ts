@@ -1,0 +1,176 @@
+import { z } from "zod";
+import {
+  gamingAccountDtoSchema,
+  matchCardDtoSchema,
+  providerSchema,
+  riotGameSchema,
+  sharedMatchDtoSchema,
+  steamLibraryItemDtoSchema,
+  syncDtoSchema,
+} from "./dto.js";
+import {
+  cursorSchema,
+  isoDateTimeSchema,
+  opaqueIdSchema,
+  pageSchema,
+  rpcMethod,
+  type RpcSignature,
+} from "./rpc.js";
+
+const linkIds = z.array(opaqueIdSchema).min(1).max(10);
+const pageLimit = z.int().min(1).max(100);
+/** Gaming stores it as a Postgres `integer`, and a new link starts at 0. */
+const revision = z.int32().min(1);
+const token = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/);
+/** PKCE's alphabet and bounds (RFC 7636). */
+const codeVerifier = z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/);
+/** Gaming still checks the exact value: this only bounds it. */
+const returnUrl = z.url({ protocol: /^https?$/ }).max(2048);
+
+const steamProofSchema = z.object({
+  kind: z.literal("steam_openid"),
+  params: z
+    .record(z.string().min(1).max(64), z.string().max(2048))
+    .refine((params) => Object.keys(params).length <= 32, "Too many parameters"),
+  expectedReturnTo: returnUrl,
+});
+const riotProofSchema = z.object({
+  kind: z.literal("riot_rso"),
+  code: z.string().min(1).max(4096),
+  codeVerifier,
+  nonce: token,
+  redirectUri: returnUrl,
+});
+
+const linkFields = {
+  linkId: opaqueIdSchema,
+  /** This user's other links, so Gaming spots a self-relink without learning who they are. */
+  existingUserLinkIds: z.array(opaqueIdSchema).max(10),
+};
+
+/** Phase 1A: each method's input and result, the one definition both repositories parse with. */
+export const gamingInternalContract = {
+  beginLink: rpcMethod(
+    z.object({
+      provider: providerSchema,
+      state: token,
+      nonce: token,
+      codeChallenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+      returnTo: returnUrl,
+    }),
+    z.object({ authorizeUrl: z.url({ protocol: /^https?$/ }) }),
+    ["PROVIDER_DISABLED"],
+  ),
+
+  /**
+   * Idempotent by `linkId`: an existing link is returned before the proof is used.
+   * An account another user holds answers ALREADY_LINKED (HTTP 409 in MyTuums) and
+   * is never transferred. Relinking an account this user already holds returns the
+   * surviving link as `reusedLinkId`.
+   */
+  linkAccount: rpcMethod(
+    z.discriminatedUnion("provider", [
+      z.object({ ...linkFields, provider: z.literal("steam"), proof: steamProofSchema }),
+      z.object({ ...linkFields, provider: z.literal("riot"), proof: riotProofSchema }),
+    ]),
+    z.object({
+      displayName: z.string(),
+      created: z.boolean(),
+      reusedLinkId: opaqueIdSchema.nullable(),
+    }),
+    ["PROOF_INVALID", "PROVIDER_UNAVAILABLE", "ALREADY_LINKED", "LINK_ENDED"],
+  ),
+
+  /** An unknown ID answers `removed: false` and still blocks a late `linkAccount`. */
+  unlinkAccount: rpcMethod(
+    z.object({ linkId: opaqueIdSchema }),
+    z.object({ removed: z.boolean() }),
+  ),
+
+  /** Applies only when `linkRevision` is newer, so reordered retries are safe. */
+  updateLinkPreferences: rpcMethod(
+    z.object({
+      linkId: opaqueIdSchema,
+      linkRevision: revision,
+      publicProfile: z.boolean(),
+      syncLibrary: z.boolean(),
+      paused: z.boolean(),
+    }),
+    z.object({ appliedRevision: revision }),
+    ["NOT_FOUND"],
+  ),
+
+  getUserGamingSummary: rpcMethod(
+    z.object({ linkIds }),
+    z.object({ accounts: z.array(gamingAccountDtoSchema) }),
+  ),
+
+  getSteamLibrary: rpcMethod(
+    z.object({
+      linkId: opaqueIdSchema,
+      sort: z.enum(["playtime", "recent", "name"]),
+      q: z.string().min(1).max(100).optional(),
+      matchedOnly: z.boolean().optional(),
+      minPlaytimeMinutes: z.int().nonnegative().optional(),
+      cursor: cursorSchema.optional(),
+      limit: pageLimit,
+    }),
+    pageSchema(steamLibraryItemDtoSchema).extend({ sync: syncDtoSchema }),
+    ["NOT_FOUND", "BAD_CURSOR"],
+  ),
+
+  requestRefresh: rpcMethod(
+    z.object({ linkId: opaqueIdSchema }),
+    z.object({ status: z.enum(["queued", "running"]), nextRefreshAt: isoDateTimeSchema }),
+    ["COOLDOWN", "NOT_FOUND"],
+  ),
+
+  /** `core-jobs` only: pages through every live link for the drift check. */
+  reconcileLinks: rpcMethod(
+    z.object({ cursor: cursorSchema.optional(), limit: z.int().min(1).max(1000) }),
+    z.object({ linkIds: z.array(opaqueIdSchema), nextCursor: cursorSchema.nullable() }),
+  ),
+};
+
+/** Phase 1B, after Riot's approval. Absent from the service until then. */
+export const gamingInternalPhase1bContract = {
+  listRecentMatches: rpcMethod(
+    z.object({
+      linkIds,
+      game: riotGameSchema.optional(),
+      cursor: cursorSchema.optional(),
+      limit: pageLimit,
+    }),
+    pageSchema(matchCardDtoSchema),
+    ["BAD_CURSOR"],
+  ),
+  getMatchCard: rpcMethod(
+    z.object({ linkId: opaqueIdSchema, matchId: z.string().min(1).max(128) }),
+    matchCardDtoSchema,
+    ["NOT_FOUND"],
+  ),
+  getSharedMatches: rpcMethod(
+    z.object({
+      viewerLinkIds: linkIds,
+      targetLinkIds: linkIds,
+      game: riotGameSchema.optional(),
+      cursor: cursorSchema.optional(),
+      limit: pageLimit,
+    }),
+    pageSchema(sharedMatchDtoSchema).extend({
+      total: z.int().nonnegative(),
+      totalIsCapped: z.boolean(),
+    }),
+    ["BAD_CURSOR"],
+  ),
+};
+
+type Phase1a = typeof gamingInternalContract;
+type Phase1b = typeof gamingInternalPhase1bContract;
+
+/** The private entrypoint MyTuums binds. Breaking changes become `GamingInternalServiceV2`. */
+export type GamingInternalService = {
+  [Name in keyof Phase1a]: RpcSignature<Phase1a[Name]>;
+} & {
+  [Name in keyof Phase1b]?: RpcSignature<Phase1b[Name]>;
+};

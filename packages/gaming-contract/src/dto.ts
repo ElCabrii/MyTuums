@@ -1,0 +1,84 @@
+import { z } from "zod";
+import { isoDateTimeSchema, opaqueIdSchema } from "./rpc.js";
+
+const count = z.int().nonnegative();
+
+export const providerSchema = z.enum(["steam", "riot"]);
+export type Provider = z.infer<typeof providerSchema>;
+
+/** The Riot games of Phase 1B. */
+export const riotGameSchema = z.enum(["lol", "tft"]);
+export type RiotGame = z.infer<typeof riotGameSchema>;
+
+export const syncDtoSchema = z.object({
+  status: z.enum(["never", "queued", "running", "ok", "failed", "provider_private"]),
+  lastSyncedAt: isoDateTimeSchema.nullable(),
+  nextRefreshAt: isoDateTimeSchema.nullable(),
+});
+export type SyncDto = z.infer<typeof syncDtoSchema>;
+
+/** Riot's own rank. Never a derived MMR or ELO, which Riot's policy forbids. */
+export const rankDtoSchema = z.object({
+  game: riotGameSchema,
+  region: z.string(),
+  queue: z.string(),
+  tier: z.string(),
+  division: z.string().nullable(),
+  leaguePoints: count,
+  wins: count,
+  losses: count,
+  capturedAt: isoDateTimeSchema,
+});
+export type RankDto = z.infer<typeof rankDtoSchema>;
+
+/** The linked player's side only, never another player. MyTuums stores it as a snapshot. */
+export const matchCardDtoSchema = z.object({
+  v: z.literal(1),
+  matchId: z.string().min(1).max(128),
+  game: riotGameSchema,
+  queue: z.string(),
+  patch: z.string(),
+  startedAt: isoDateTimeSchema,
+  durationSeconds: count,
+  result: z.enum(["win", "loss", "remake"]).nullable(),
+  /** TFT only. */
+  placement: z.int().min(1).max(8).nullable(),
+  unit: z.object({ id: z.string(), name: z.string(), iconKey: z.string().nullable() }).nullable(),
+  stats: z.object({ kills: count, deaths: count, assists: count, cs: count }).nullable(),
+  traits: z.array(z.object({ id: z.string(), name: z.string(), tier: count })),
+});
+export type MatchCardDto = z.infer<typeof matchCardDtoSchema>;
+
+export const sharedMatchDtoSchema = z.object({
+  matchId: z.string().min(1).max(128),
+  game: riotGameSchema,
+  startedAt: isoDateTimeSchema,
+  sameTeam: z.boolean(),
+  viewerCard: matchCardDtoSchema,
+  targetCard: matchCardDtoSchema,
+});
+export type SharedMatchDto = z.infer<typeof sharedMatchDtoSchema>;
+
+export const gamingAccountDtoSchema = z.object({
+  linkId: opaqueIdSchema,
+  provider: providerSchema,
+  displayName: z.string(),
+  /** The English stats.mytuums.com path, or null when the profile is not public. */
+  publicPath: z.string().startsWith("/").nullable(),
+  steam: z.object({ gameCount: count, totalPlaytimeMinutes: count }).nullable(),
+  /** Empty in Phase 1A. */
+  topRanks: z.array(rankDtoSchema).max(3),
+  sync: syncDtoSchema,
+});
+export type GamingAccountDto = z.infer<typeof gamingAccountDtoSchema>;
+
+export const steamLibraryItemDtoSchema = z.object({
+  appId: z.int().positive(),
+  name: z.string(),
+  /** MyTuums attaches its own game page and cover by this ID. */
+  igdbId: z.int().positive().nullable(),
+  playtimeMinutes: count,
+  playtime2wMinutes: count,
+  lastPlayedAt: isoDateTimeSchema.nullable(),
+});
+export type SteamLibraryItemDto = z.infer<typeof steamLibraryItemDtoSchema>;

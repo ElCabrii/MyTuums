@@ -13,39 +13,41 @@ Turborepo on Node 24, TypeScript strict everywhere. It runs on Cloudflare
 environments are `local`, `preview` and `production`; deploys and resource
 identities are in [docs/operations.md](docs/operations.md).
 
-| Workspace                | Package                   | Owns                                                              |
-| ------------------------ | ------------------------- | ----------------------------------------------------------------- |
-| `apps/web`               | `@my-tuums/web`           | React 19 + Vite SPA, TanStack Router, Jotai                       |
-| `apps/branding`          | `@my-tuums/branding`      | the public landing site served at about.mytuums.com               |
-| `apps/server`            | `@my-tuums/server`        | Cloudflare application Worker and native maintenance CLIs         |
-| `apps/link-fetcher`      | `@my-tuums/link-fetcher`  | private Cloudflare Container for guarded rich-link HTTP           |
-| `apps/jobs`              | `@my-tuums/jobs`          | Cloudflare Workflows, video processing, Cron recovery and pruning |
-| `packages/api`           | `@my-tuums/api`           | REST API (`/api/v1`), business rules, media, moderation           |
-| `packages/auth`          | `@my-tuums/auth`          | the single better-auth instance                                   |
-| `packages/db`            | `@my-tuums/db`            | Drizzle schema, migrations, test-database guards                  |
-| `packages/observability` | `@my-tuums/observability` | what may be logged: safe events, errors, routes, client beacon    |
-| `e2e`                    | `@my-tuums/e2e`           | Playwright journeys over the real stack                           |
+| Workspace                  | Package                     | Owns                                                              |
+| -------------------------- | --------------------------- | ----------------------------------------------------------------- |
+| `apps/web`                 | `@my-tuums/web`             | React 19 + Vite SPA, TanStack Router, Jotai                       |
+| `apps/branding`            | `@my-tuums/branding`        | the public landing site served at about.mytuums.com               |
+| `apps/server`              | `@my-tuums/server`          | Cloudflare application Worker and native maintenance CLIs         |
+| `apps/link-fetcher`        | `@my-tuums/link-fetcher`    | private Cloudflare Container for guarded rich-link HTTP           |
+| `apps/jobs`                | `@my-tuums/jobs`            | Cloudflare Workflows, video processing, Cron recovery and pruning |
+| `packages/api`             | `@my-tuums/api`             | REST API (`/api/v1`), business rules, media, moderation           |
+| `packages/auth`            | `@my-tuums/auth`            | the single better-auth instance                                   |
+| `packages/db`              | `@my-tuums/db`              | Drizzle schema, migrations, test-database guards                  |
+| `packages/observability`   | `@my-tuums/observability`   | what may be logged: safe events, errors, routes, client beacon    |
+| `packages/gaming-contract` | `@my-tuums/gaming-contract` | vendored RPC contract with the private MyTuums-Gaming service     |
+| `e2e`                      | `@my-tuums/e2e`             | Playwright journeys over the real stack                           |
 
 ## Context routing
 
-| If the change is about                                     | Go to                                                                                                              |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| UI, routes, client state, i18n copy, theme                 | [apps/web/CONTEXT.md](apps/web/CONTEXT.md)                                                                         |
-| The public landing site at `about.mytuums.com`             | [apps/branding/CONTEXT.md](apps/branding/CONTEXT.md)                                                               |
-| HTTP routing, config validation, headers, Worker runtime   | [apps/server/CONTEXT.md](apps/server/CONTEXT.md)                                                                   |
-| Cloudflare background execution and scheduled recovery     | [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                                                                       |
-| Outbound rich-link networking                              | [apps/link-fetcher/CONTEXT.md](apps/link-fetcher/CONTEXT.md)                                                       |
-| Business rules, REST API routes, moderation, media/storage | [packages/api/CONTEXT.md](packages/api/CONTEXT.md)                                                                 |
-| Browser push (subscriptions, delivery, keys)               | [packages/api/CONTEXT.md](packages/api/CONTEXT.md), [docs/browser-notifications.md](docs/browser-notifications.md) |
-| Video upload, processing, playback                         | [docs/videos.md](docs/videos.md), [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                                     |
-| Sign-in, OAuth providers, sessions, auth email             | [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                                                               |
-| Native app sign-in, bearer tokens                          | [docs/native-auth.md](docs/native-auth.md), [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                   |
-| Account deletion (request, cancel, purge, emails)          | [docs/product.md](docs/product.md#account-deletion), [packages/api/CONTEXT.md](packages/api/CONTEXT.md)            |
-| Logged events, error details, the client error beacon      | [packages/observability/CONTEXT.md](packages/observability/CONTEXT.md)                                             |
-| Schema, migrations, test databases                         | [packages/db/CONTEXT.md](packages/db/CONTEXT.md)                                                                   |
-| End-to-end journeys                                        | [e2e/CONTEXT.md](e2e/CONTEXT.md)                                                                                   |
-| Workflows, CI jobs                                         | [.github/CONTEXT.md](.github/CONTEXT.md)                                                                           |
-| Repository lint and TypeScript tooling                     | root configs, `package.json`, `tools/oxlint/`                                                                      |
+| If the change is about                                     | Go to                                                                                                                        |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| UI, routes, client state, i18n copy, theme                 | [apps/web/CONTEXT.md](apps/web/CONTEXT.md)                                                                                   |
+| The public landing site at `about.mytuums.com`             | [apps/branding/CONTEXT.md](apps/branding/CONTEXT.md)                                                                         |
+| HTTP routing, config validation, headers, Worker runtime   | [apps/server/CONTEXT.md](apps/server/CONTEXT.md)                                                                             |
+| Cloudflare background execution and scheduled recovery     | [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                                                                                 |
+| Outbound rich-link networking                              | [apps/link-fetcher/CONTEXT.md](apps/link-fetcher/CONTEXT.md)                                                                 |
+| Business rules, REST API routes, moderation, media/storage | [packages/api/CONTEXT.md](packages/api/CONTEXT.md)                                                                           |
+| Browser push (subscriptions, delivery, keys)               | [packages/api/CONTEXT.md](packages/api/CONTEXT.md), [docs/browser-notifications.md](docs/browser-notifications.md)           |
+| Video upload, processing, playback                         | [docs/videos.md](docs/videos.md), [apps/jobs/CONTEXT.md](apps/jobs/CONTEXT.md)                                               |
+| Sign-in, OAuth providers, sessions, auth email             | [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                                                                         |
+| Native app sign-in, bearer tokens                          | [docs/native-auth.md](docs/native-auth.md), [packages/auth/CONTEXT.md](packages/auth/CONTEXT.md)                             |
+| Account deletion (request, cancel, purge, emails)          | [docs/product.md](docs/product.md#account-deletion), [packages/api/CONTEXT.md](packages/api/CONTEXT.md)                      |
+| Logged events, error details, the client error beacon      | [packages/observability/CONTEXT.md](packages/observability/CONTEXT.md)                                                       |
+| Schema, migrations, test databases                         | [packages/db/CONTEXT.md](packages/db/CONTEXT.md)                                                                             |
+| Linked gaming accounts, the MyTuums-Gaming RPC contract    | [packages/gaming-contract/CONTEXT.md](packages/gaming-contract/CONTEXT.md), [packages/db/CONTEXT.md](packages/db/CONTEXT.md) |
+| End-to-end journeys                                        | [e2e/CONTEXT.md](e2e/CONTEXT.md)                                                                                             |
+| Workflows, CI jobs                                         | [.github/CONTEXT.md](.github/CONTEXT.md)                                                                                     |
+| Repository lint and TypeScript tooling                     | root configs, `package.json`, `tools/oxlint/`                                                                                |
 
 Cross-package questions — how the pieces fit, what a request does end to end —
 are answered in [docs/architecture.md](docs/architecture.md).

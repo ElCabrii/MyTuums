@@ -32,6 +32,11 @@ clients/
 # generator-owned and uses its own tab-based style
 tools/oxlint/anti-slop/
 
+# Vendored from MyTuums-Gaming; reformatting would change the contract hash
+packages/gaming-contract/src/
+packages/gaming-contract/scripts/
+packages/gaming-contract/contract-hash.json
+
 # Lockfiles and package-manager artifacts
 pnpm-lock.yaml
 
