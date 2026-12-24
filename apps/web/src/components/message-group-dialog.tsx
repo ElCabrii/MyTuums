@@ -14,6 +14,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { DialogContent } from "@/components/dialog-content";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { isComposing } from "@/lib/ime";
+import { rowAction } from "@/lib/row-action";
 import type { ConversationItem, SearchTypeahead } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";
 
@@ -156,7 +157,7 @@ function GroupEditor({
           <ul className="space-y-2">
             {group.members.map((member) => (
               <li key={member.id} className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate">
+                <span id={`member-${member.id}`} className="min-w-0 truncate">
                   {member.name}
                   {member.username && (
                     <span className="text-muted-foreground"> @{member.username}</span>
@@ -164,6 +165,7 @@ function GroupEditor({
                 </span>
                 {member.id !== viewerId && (
                   <Button
+                    {...rowAction(`member-${member.id}`, "remove")}
                     variant="ghost"
                     size="sm"
                     disabled={command.isPending}

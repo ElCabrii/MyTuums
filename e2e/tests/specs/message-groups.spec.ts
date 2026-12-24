@@ -22,8 +22,7 @@ test("group invitations join the same live thread and removal closes the other b
   await expect(page.locator("section").getByText("Welcome to our group")).toBeVisible();
 
   await bobPage.goto("/messages/requests");
-  const invitation = bobPage.locator("section").getByText(name, { exact: true }).locator("../..");
-  await invitation.getByRole("button", { name: "Join", exact: true }).click();
+  await bobPage.getByRole("button", { name: `Join ${name}` }).click();
   await expect(bobPage).toHaveURL(page.url());
   await expect(bobPage.locator("section").getByText("Welcome to our group")).toBeVisible();
   await bobPage.getByRole("textbox", { name: "Write a message" }).fill("Hello everyone");
@@ -38,12 +37,8 @@ test("group invitations join the same live thread and removal closes the other b
   await details.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByRole("heading", { name: `${name} renamed` })).toBeVisible();
   await bobPage.getByRole("button", { name: "Members (2)" }).click();
-  await details
-    .getByRole("listitem")
-    .filter({ hasText: ALICE.name })
-    .getByRole("button", { name: "Remove", exact: true })
-    .click();
-  await details.getByRole("button", { name: "Remove", exact: true }).last().click();
+  await details.getByRole("button", { name: `Remove ${ALICE.name}` }).click();
+  await details.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Write a message" })).toHaveCount(0);
   await expect(page.locator("section").getByText("Hello everyone")).toHaveCount(0);
   // Same end state as leaving: the inbox, not a "Couldn't load" pane.
@@ -70,8 +65,7 @@ test("leaving a group returns to the inbox instead of a thread load error", asyn
   await expect(page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/);
 
   await bobPage.goto("/messages/requests");
-  const invitation = bobPage.locator("section").getByText(name, { exact: true }).locator("../..");
-  await invitation.getByRole("button", { name: "Join", exact: true }).click();
+  await bobPage.getByRole("button", { name: `Join ${name}` }).click();
   await expect(bobPage).toHaveURL(page.url());
 
   await page.getByRole("button", { name: "Members (2)" }).click();

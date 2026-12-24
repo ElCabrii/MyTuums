@@ -238,6 +238,9 @@ app's build from the same origin.
   replaces the content. Otherwise the content stays with `LoadErrorAlert`
   beside it. The alert takes the query: its retry repeats the request that
   failed, and a retry that succeeds moves keyboard focus to the new content.
+- **A button repeated in every row says which row.** Spread `rowAction`
+  (`src/lib/row-action.ts`) on it, or a screen reader hears "Unblock" ten times.
+  A `role="status"` region must be in the page before its text arrives.
 - **A failed API call never shows the server's English.** `localizeApiError`
   (`src/lib/api-error-message.ts`) picks the sentence: a translation of a known
   refusal, else what the error code says, else the page's own fallback. Better

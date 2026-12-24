@@ -270,9 +270,38 @@ export function MessageThreadPane({ conversationId }: { conversationId: string }
         viewerId={viewerId ?? ""}
         showSenders={Boolean(header?.group)}
       />
+      <IncomingMessageStatus newestFirst={messages} viewerId={viewerId ?? ""} />
       <Composer key={conversationId} conversationId={conversationId} recipientId={other?.id} />
     </div>
   );
+}
+
+/** Says that a message has arrived, to someone who cannot see it appear. */
+function IncomingMessageStatus({
+  newestFirst,
+  viewerId,
+}: {
+  newestFirst: ThreadItem[];
+  viewerId: string;
+}) {
+  // What the thread opened with is not news, nor is what "Load older" brings.
+  const [openedAt] = useState(
+    () => newestFirst.find((item) => !item.pending)?.createdAt ?? new Date(0),
+  );
+  const incoming = newestFirst.find((item) => item.senderId !== viewerId);
+
+  return (
+    <p role="status" className="sr-only">
+      {incoming && incoming.createdAt > openedAt && (
+        // A new element per message: the same words again are then announced again.
+        <span key={incoming.id}>{m.messages_new_from({ name: senderNameOf(incoming) })}</span>
+      )}
+    </p>
+  );
+}
+
+function senderNameOf(item: ThreadItem): string {
+  return item.senderDeleted ? m.messages_sender_deleted() : item.senderName || m.user_unknown();
 }
 
 /** On phones the list, and its page heading, is hidden while a thread is open. */
@@ -504,11 +533,7 @@ const MessageRow = memo(function MessageRow({
           }`}
         >
           {showSenders && !mine && (
-            <p className="mb-1 text-xs font-semibold">
-              {item.senderDeleted
-                ? m.messages_sender_deleted()
-                : item.senderName || m.user_unknown()}
-            </p>
+            <p className="mb-1 text-xs font-semibold">{senderNameOf(item)}</p>
           )}
           {item.pending && item.pendingMedia ? (
             <PendingMediaChip pendingMedia={item.pendingMedia} />

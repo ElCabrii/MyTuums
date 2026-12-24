@@ -74,6 +74,11 @@ describe("CaseDialog — mention rendering", () => {
     const mention = screen.getByRole("link", { name: "@Alice" });
     expect(mention).toHaveAttribute("href", "/@alice");
     expect(mention.closest("p")?.textContent).toBe(content);
+    // Announced as the link it is, not as a button.
+    expect(screen.getByRole("link", { name: m.moderation_case_open_post() })).toHaveAttribute(
+      "href",
+      "/post/post-1",
+    );
   });
 
   // An image-only post (issue #202) stores `content` as ""; the case view

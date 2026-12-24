@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { toggleFollowAtomFamily } from "@/atoms/follow";
 import { cancelFollowRequestAtom } from "@/atoms/follow-requests";
 import { viewerIdAtom } from "@/atoms/session";
+import { rowAction } from "@/lib/row-action";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -12,12 +13,21 @@ import { m } from "@/paraglide/messages.js";
  * mutation. Existing tests mount those states without a `followRequest`
  * mock; only this branch needs one.
  */
-function RequestedButton({ userId, className }: { userId: string; className?: string }) {
+function RequestedButton({
+  userId,
+  nameId,
+  className,
+}: {
+  userId: string;
+  nameId?: string;
+  className?: string;
+}) {
   // A mutation atom, not a write-only action — `useAtomValue` yields
   // `{ mutate }`, where `useSetAtom` would give the setter type error.
   const cancelRequest = useAtomValue(cancelFollowRequestAtom);
   return (
     <Button
+      {...(nameId && rowAction(nameId, "follow"))}
       type="button"
       variant="outline"
       size="sm"
@@ -42,12 +52,15 @@ export function FollowButton({
   userId,
   isFollowing,
   hasRequested,
+  nameId,
   className,
 }: {
   userId: string;
   isFollowing: boolean;
   /** Pending outbound request (issue #328). Omitted reads as none. */
   hasRequested?: boolean;
+  /** In a list of people: the id of the element that shows this one's name. */
+  nameId?: string;
   className?: string;
 }) {
   const viewerId = useAtomValue(viewerIdAtom);
@@ -67,7 +80,7 @@ export function FollowButton({
   // the request is rare enough that no optimistic patch is worth the
   // rollback surface.
   if (!isFollowing && hasRequested) {
-    return <RequestedButton userId={userId} className={className} />;
+    return <RequestedButton userId={userId} nameId={nameId} className={className} />;
   }
 
   // Deliberately no pending/disabled state: the optimistic flip *is* the
@@ -76,6 +89,7 @@ export function FollowButton({
   // exists to make safe.
   return isFollowing ? (
     <Button
+      {...(nameId && rowAction(nameId, "follow"))}
       type="button"
       variant="outline"
       size="sm"
@@ -91,6 +105,7 @@ export function FollowButton({
     </Button>
   ) : (
     <Button
+      {...(nameId && rowAction(nameId, "follow"))}
       type="button"
       size="sm"
       onClick={toggleFollow}

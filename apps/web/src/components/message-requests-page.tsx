@@ -11,6 +11,7 @@ import { PaginatedState } from "@/components/paginated-state";
 import { RelativeTime } from "@/components/relative-time";
 import { UserAvatar } from "@/components/user-avatar";
 import type { MessageRequestItem } from "@/lib/api-types";
+import { rowAction } from "@/lib/row-action";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 
@@ -72,6 +73,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
   const decline = useAtomValue(declineRequestAtom);
   const handle = handleOf(item.user);
   const displayName = item.group?.name || item.user?.name || handle || m.user_unknown();
+  const nameId = `request-${item.conversationId}`;
   const busy = accept.isPending || decline.isPending;
 
   return (
@@ -86,6 +88,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
         <div className="flex items-baseline justify-between gap-2">
           {handle ? (
             <Link
+              id={nameId}
               to="/@{$username}"
               params={{ username: handle }}
               className="hover:text-primary truncate text-sm font-semibold no-underline"
@@ -93,7 +96,9 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
               {displayName}
             </Link>
           ) : (
-            <span className="truncate text-sm font-semibold">{displayName}</span>
+            <span id={nameId} className="truncate text-sm font-semibold">
+              {displayName}
+            </span>
           )}
           <span className="text-muted-foreground shrink-0 text-xs">
             <RelativeTime date={item.lastMessageAt} />
@@ -108,10 +113,11 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
         </p>
         <div className="mt-3 flex gap-2">
           {item.group ? (
-            <JoinGroupButton conversationId={item.conversationId} />
+            <JoinGroupButton conversationId={item.conversationId} nameId={nameId} />
           ) : (
             <>
               <Link
+                {...rowAction(nameId, "view")}
                 to="/messages/$conversationId"
                 params={{ conversationId: item.conversationId }}
                 // A link has no `disabled`: while a decision is in flight it is
@@ -130,6 +136,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
                 {m.messages_requests_view()}
               </Link>
               <Button
+                {...rowAction(nameId, "accept")}
                 size="sm"
                 variant="secondary"
                 disabled={busy}
@@ -140,6 +147,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
             </>
           )}
           <Button
+            {...rowAction(nameId, "decline")}
             size="sm"
             variant="ghost"
             disabled={busy}

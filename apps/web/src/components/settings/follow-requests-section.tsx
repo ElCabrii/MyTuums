@@ -11,6 +11,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { ProfileLink } from "@/components/profile-link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { rowAction } from "@/lib/row-action";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 
@@ -70,25 +71,27 @@ export function FollowRequestsSection() {
         {people.map((user) => {
           const handle = handleOf(user);
           const displayName = user.name || handle || "";
+          const nameId = `follow-request-${user.id}`;
           return (
             <div key={user.id} className="flex items-center gap-3 py-2">
               <UserAvatar user={user} alt={displayName} className="h-9 w-9" />
               <div className="min-w-0 flex-1">
                 {handle ? (
                   <ProfileLink username={handle} className="block min-w-0 hover:underline">
-                    <span className="text-foreground block truncate text-sm font-bold">
+                    <span id={nameId} className="text-foreground block truncate text-sm font-bold">
                       {displayName}
                     </span>
                     <span className="text-muted-foreground block truncate text-xs">@{handle}</span>
                   </ProfileLink>
                 ) : (
-                  <span className="text-foreground block truncate text-sm font-bold">
+                  <span id={nameId} className="text-foreground block truncate text-sm font-bold">
                     {displayName}
                   </span>
                 )}
               </div>
               <div className="flex shrink-0 gap-2">
                 <Button
+                  {...rowAction(nameId, "accept")}
                   type="button"
                   size="sm"
                   onClick={() => accept.mutate({ requesterId: user.id })}
@@ -97,6 +100,7 @@ export function FollowRequestsSection() {
                   {m.settings_privacy_accept()}
                 </Button>
                 <Button
+                  {...rowAction(nameId, "reject")}
                   type="button"
                   variant="outline"
                   size="sm"

@@ -42,7 +42,8 @@ import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { PostTimestamps } from "@/components/post-timestamps";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import {
   Card,
   CardAction,
@@ -355,22 +356,16 @@ function TargetPostCard({
         <CardAction>
           {/* A new tab, not a navigation: reading the post in context must not
               cost the moderator the case they are half-way through. */}
-          <Button
-            variant="ghost"
-            size="xs"
-            nativeButton={false}
-            render={
-              <Link
-                to="/post/$postId"
-                params={{ postId: target.id }}
-                target="_blank"
-                rel="noreferrer"
-              />
-            }
+          <Link
+            to="/post/$postId"
+            params={{ postId: target.id }}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(buttonVariants({ variant: "ghost", size: "xs" }))}
           >
             <ExternalLink />
             {m.moderation_case_open_post()}
-          </Button>
+          </Link>
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -575,22 +570,16 @@ function TargetUserCard({
         </CardDescription>
         {userHandle && (
           <CardAction>
-            <Button
-              variant="ghost"
-              size="xs"
-              nativeButton={false}
-              render={
-                <Link
-                  to="/@{$username}"
-                  params={{ username: userHandle }}
-                  target="_blank"
-                  rel="noreferrer"
-                />
-              }
+            <Link
+              to="/@{$username}"
+              params={{ username: userHandle }}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(buttonVariants({ variant: "ghost", size: "xs" }))}
             >
               <ExternalLink />
               {m.moderation_case_view_profile()}
-            </Button>
+            </Link>
           </CardAction>
         )}
       </CardHeader>

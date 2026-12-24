@@ -8,6 +8,7 @@ import { NotFoundPage } from "@/components/not-found-page";
 import { LegalConsentDialog } from "@/components/legal-consent-dialog";
 import { AnalyticsConsent } from "@/components/analytics-consent";
 import { ChangelogDialog } from "@/components/changelog-dialog";
+import { buttonVariants } from "@/components/ui/button";
 import { themeClassEffect } from "@/atoms/theme";
 import { localeDocumentEffect, localePreferenceEffect } from "@/atoms/locale";
 import { isSignedInAtom, sessionSettledAtom, sessionSettledEffect } from "@/atoms/session";
@@ -15,6 +16,8 @@ import { useRequireHandle } from "@/hooks/use-require-handle";
 import { useRequireSignedIn } from "@/hooks/use-require-signed-in";
 import { fallbackHead } from "@/lib/document-head";
 import { isReturningVisitor } from "@/lib/returning-visitor";
+import { cn } from "cn";
+import { m } from "@/paraglide/messages.js";
 
 const loadSignedInShell = () => import("@/components/signed-in-shell");
 const SignedInHeader = lazy(() =>
@@ -102,6 +105,7 @@ function RootLayout() {
           }
         }}
       >
+        {signedIn && <SkipLink />}
         {signedIn && (
           <LazyErrorBoundary>
             {/* As tall as the header, so the page does not jump when it arrives. */}
@@ -110,7 +114,7 @@ function RootLayout() {
             </Suspense>
           </LazyErrorBoundary>
         )}
-        <main className="flex-1">
+        <main id="main" className="flex-1 outline-none">
           <Outlet />
         </main>
         {/* The messages tree is a fixed-height app surface (its list and
@@ -139,5 +143,28 @@ function RootLayout() {
         <AnalyticsConsent />
       </div>
     </>
+  );
+}
+
+/** The first stop of the Tab key: past the header, straight to the page. */
+function SkipLink() {
+  return (
+    <a
+      href="#main"
+      className={cn(
+        buttonVariants(),
+        "fixed top-2 left-2 z-50 -translate-y-20 focus:translate-y-0 motion-reduce:transition-none",
+      )}
+      onClick={(event) => {
+        // Moves the focus only: following the hash would add a step to the Back button.
+        event.preventDefault();
+        const main = document.getElementById("main");
+        if (!main) return;
+        main.tabIndex = -1;
+        main.focus();
+      }}
+    >
+      {m.nav_skip_to_content()}
+    </a>
   );
 }

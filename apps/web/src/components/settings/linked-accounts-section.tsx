@@ -6,6 +6,7 @@ import { socialProviders } from "@/lib/auth-client";
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/settings/section";
+import { rowAction } from "@/lib/row-action";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -46,9 +47,12 @@ export function LinkedAccountsSection() {
                 key={provider.id}
                 className="border-border/50 bg-background/40 flex items-center gap-2 rounded-2xl border px-4 py-2.5"
               >
-                <span className="flex-1 text-sm">{provider.label}</span>
+                <span id={`provider-${provider.id}`} className="flex-1 text-sm">
+                  {provider.label}
+                </span>
                 {account ? (
                   <Button
+                    {...rowAction(`provider-${provider.id}`, "unlink")}
                     size="sm"
                     variant="ghost"
                     className="text-destructive text-xs"
@@ -60,6 +64,7 @@ export function LinkedAccountsSection() {
                   </Button>
                 ) : (
                   <Button
+                    {...rowAction(`provider-${provider.id}`, "link")}
                     size="sm"
                     variant="ghost"
                     className="text-xs"

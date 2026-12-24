@@ -71,12 +71,12 @@ describe("LinkedAccountsSection", () => {
     await renderWithProviders(<LinkedAccountsSection />, { queryClient, signedInAs: true });
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: m.settings_linked_link() }));
+    await user.click(screen.getByRole("button", { name: "Link Discord" }));
     expect(authClient.linkSocial).toHaveBeenCalledWith(
       expect.objectContaining({ provider: "discord" }),
     );
 
-    await user.click(screen.getByRole("button", { name: m.settings_linked_unlink() }));
+    await user.click(screen.getByRole("button", { name: "Unlink Google" }));
     await waitFor(() =>
       expect(authClient.unlinkAccount).toHaveBeenCalledWith({ accountId: "row-google" }),
     );
@@ -92,7 +92,7 @@ describe("LinkedAccountsSection", () => {
       queryClient: lastClient,
       signedInAs: true,
     });
-    const unlink = screen.getByRole("button", { name: m.settings_linked_unlink() });
+    const unlink = screen.getByRole("button", { name: "Unlink Google" });
     expect(unlink).toBeDisabled();
     expect(unlink).toHaveAttribute("title", m.settings_linked_last_method());
     last.unmount();
@@ -113,8 +113,8 @@ describe("LinkedAccountsSection", () => {
       queryClient: busyClient,
       signedInAs: true,
     });
-    expect(screen.getByRole("button", { name: m.settings_linked_link() })).toBeDisabled();
-    expect(screen.getByRole("button", { name: m.settings_linked_unlink() })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Link Discord" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Unlink Google" })).toBeDisabled();
   });
 });
 
@@ -206,7 +206,11 @@ describe("BlockedUsersSection", () => {
 
     expect(screen.getByRole("link", { name: /Linked Person/ })).toHaveAttribute("href", "/@linked");
     expect(screen.getByText("No Handle").closest("a")).toBeNull();
-    const buttons = screen.getAllByRole("button", { name: m.settings_blocked_unblock() });
+    // Each button says who it unblocks, not one more "Unblock".
+    const buttons = [
+      screen.getByRole("button", { name: "Unblock Linked Person" }),
+      screen.getByRole("button", { name: "Unblock No Handle" }),
+    ];
     await user.click(buttons[0]);
 
     await waitFor(() => {

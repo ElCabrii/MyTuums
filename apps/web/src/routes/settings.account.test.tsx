@@ -124,7 +124,7 @@ describe("AccountSettingsPage", () => {
       signedInAs: true,
     });
 
-    await userEvent.setup().click(screen.getByRole("button", { name: m.settings_linked_unlink() }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Unlink Google" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(m.settings_fresh_login_required());
 
