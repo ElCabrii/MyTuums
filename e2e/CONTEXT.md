@@ -81,18 +81,21 @@ See [../TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
   Each browser test starts with fresh API rate-limit budgets (`freshBudgets` in
   `support/fixtures.ts`); the real limiter still runs inside a test.
   Global setup resets once; each spec seeds unique content and owns its cleanup.
+  A retry starts from what the failed attempt left, so a spec that changes a
+  shared account puts it back at its start, and looks for its own content rather
+  than an empty list.
 - Use real HTTP signup when password acceptance matters. `setUserRole` is a
   fixture-only direct update; production role changes remain audited API calls.
 - Seed posts in batches of twenty. Raw times are `Date` objects
-  (`timestamptz(3)`), including notification backdating.
+  (`timestamptz(3)`).
 - "Not there" is also true of a page that has not loaded. Before checking that
   something is absent, or that the address did not change, wait for what the page
   shows once it has decided: the header, an empty state, or another item from
   the same answer.
 - Locators use roles, labels and structure; no `data-testid` attributes.
 - For optimistic controls, a persistence check waits for the final write response
-  before reloading. Optimistic UI state alone does not mean the mutation queue
-  has finished; an immediate reload can cancel queued requests.
+  before reloading or leaving the page. Optimistic UI state alone does not mean
+  the mutation queue has finished; an immediate reload can cancel queued requests.
 - Storage state contains cookies only. Fresh-storage assertions need a new
   browser context. Unrelated journeys start with analytics refused and the
   current release notes already seen; relevant journeys explicitly opt out.

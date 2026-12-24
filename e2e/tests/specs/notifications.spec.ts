@@ -32,28 +32,25 @@ test.describe("notifications", () => {
     });
     if (!seeded) throw new Error("seedPosts returned no row");
 
-    // The suite shares one database (workers are pinned to 1), so earlier
-    // specs may have left alice unread notifications. The baseline makes the
-    // assertion a delta rather than an absolute count.
-    await page.goto("/");
-    const before = await unreadOnBell(page);
-
-    // Bob's earlier same-type rows (from previous specs, or from a failed
-    // attempt of this very test being retried) sit inside the badge damper's
-    // current minute bucket: his next like, reply and follow would collapse
-    // into earlier ticks and never move the badge to before + 3. Aging them
-    // into an older bucket makes the three events below deterministic ticks.
-    const bobId = await db.getUserId(BOB.username);
-    await db.expireNotificationDamperWindow(bobId, aliceId);
+    // Earlier specs, or a failed attempt of this one, may have left alice unread
+    // notifications. Reading them all first leaves only the three events below
+    // for the badge to count.
+    await expect(await page.request.put("/api/v1/notifications/read")).toBeOK();
 
     // Three events from bob: a like, a reply on the same post, and a follow.
     // The follow is made fresh first — a leftover edge from another spec
     // would make clicking "Follow" a no-op that notifies nobody.
+    // Leaving a page before the server answers could cancel its write.
     await bobPage.goto(`/post/${seeded.id}`);
+    const liked = bobPage.waitForResponse((response) => response.url().endsWith("/likes"));
     await bobPage.getByRole("button", { name: "Like this post" }).click();
+    await liked;
     const replyContent = `a bob reply ${Date.now()}`;
-    await bobPage.getByPlaceholder("Post your reply...").fill(replyContent);
+    const replyBox = bobPage.getByPlaceholder("Post your reply...");
+    await replyBox.fill(replyContent);
     await bobPage.getByRole("button", { name: "Reply" }).click();
+    // The draft clears only once the reply is published.
+    await expect(replyBox).toHaveValue("");
     await bobPage.goto(`/@${ALICE.username}`);
     // Wait for the profile's follow control to render before branching on
     // its label: isVisible() on a still-loading profile returns false, the
@@ -66,12 +63,16 @@ test.describe("notifications", () => {
       await unfollow.click();
       await expect(bobPage.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
     }
+    const followed = bobPage.waitForResponse(
+      (response) => response.url().endsWith("/follow") && response.request().method() === "PUT",
+    );
     await bobPage.getByRole("button", { name: "Follow", exact: true }).click();
+    await followed;
 
     // Alice's header picks the count up on her next navigation — the badge
     // rides the query's refetch, not a push.
     await page.goto("/");
-    await expect.poll(() => unreadOnBell(page), { timeout: 10_000 }).toBe(before + 3);
+    await expect.poll(() => unreadOnBell(page), { timeout: 10_000 }).toBe(3);
 
     await page.getByRole("link", { name: /^Notifications/ }).click();
     await expect(page).toHaveURL(/\/notifications$/);
