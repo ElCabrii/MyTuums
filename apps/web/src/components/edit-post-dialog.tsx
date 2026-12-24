@@ -27,27 +27,38 @@ import { m } from "@/paraglide/messages.js";
 export function EditPostDialog() {
   const target = useAtomValue(editPostDialogAtom);
   const setTarget = useSetAtom(editPostDialogAtom);
+  // Closing drops the answer with the body, an error included: wait for it.
+  const [isPending, setIsPending] = useState(false);
 
   return (
     <Dialog
       open={target !== null}
       onOpenChange={(next) => {
-        if (!next) setTarget(null);
+        if (!next && !isPending) setTarget(null);
       }}
     >
-      {target !== null && <EditPostDialogBody target={target} />}
+      {target !== null && <EditPostDialogBody target={target} onPendingChange={setIsPending} />}
     </Dialog>
   );
 }
 
 /** The editing half of the dialog — mounted only while a target is set. */
-function EditPostDialogBody({ target }: { target: EditPostTarget }) {
+function EditPostDialogBody({
+  target,
+  onPendingChange,
+}: {
+  target: EditPostTarget;
+  onPendingChange: (isPending: boolean) => void;
+}) {
   const setTarget = useSetAtom(editPostDialogAtom);
   const editPost = useAtomValue(editPostAtom);
   const viewer = useAtomValue(viewerAtom);
   // Seeded once per target from the snapshot the card handed the atom — the
   // text the viewer was just looking at, never a cache hunt that can miss.
   const [draft, setDraft] = useState(target.content);
+  useEffect(() => {
+    onPendingChange(editPost.isPending);
+  }, [editPost.isPending, onPendingChange]);
 
   // Closing on success, like `DeletePostDialog`: a failed save has to leave
   // the dialog standing with the error, because the card behind it still

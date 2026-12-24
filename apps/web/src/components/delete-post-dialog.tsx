@@ -1,5 +1,5 @@
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { deletePostAtom } from "@/atoms/post-delete";
 import { deletePostDialogAtom } from "@/atoms/dialog-targets";
@@ -20,23 +20,34 @@ import { m } from "@/paraglide/messages.js";
 export function DeletePostDialog() {
   const postId = useAtomValue(deletePostDialogAtom);
   const setPostId = useSetAtom(deletePostDialogAtom);
+  // Closing drops the answer with the body, an error included: wait for it.
+  const [isPending, setIsPending] = useState(false);
 
   return (
     <Dialog
       open={postId !== null}
       onOpenChange={(next) => {
-        if (!next) setPostId(null);
+        if (!next && !isPending) setPostId(null);
       }}
     >
-      {postId !== null && <DeletePostDialogBody postId={postId} />}
+      {postId !== null && <DeletePostDialogBody postId={postId} onPendingChange={setIsPending} />}
     </Dialog>
   );
 }
 
 /** The confirmation half of the delete dialog — mounted only while a target is set. */
-function DeletePostDialogBody({ postId }: { postId: string }) {
+function DeletePostDialogBody({
+  postId,
+  onPendingChange,
+}: {
+  postId: string;
+  onPendingChange: (isPending: boolean) => void;
+}) {
   const setPostId = useSetAtom(deletePostDialogAtom);
   const deletePost = useAtomValue(deletePostAtom);
+  useEffect(() => {
+    onPendingChange(deletePost.isPending);
+  }, [deletePost.isPending, onPendingChange]);
 
   // Closing on success rather than on click, unlike `BlockDialog`: a delete
   // that fails has to leave its dialog standing with the error, because the
@@ -52,7 +63,7 @@ function DeletePostDialogBody({ postId }: { postId: string }) {
         <DialogTitle>{m.post_delete_title()}</DialogTitle>
         <DialogDescription>{m.post_delete_body()}</DialogDescription>
       </DialogHeader>
-      <div className="px-6 pb-6">
+      <div>
         {deletePost.isError && (
           <p role="alert" className="text-destructive mb-2 text-xs">
             {m.post_delete_error()}

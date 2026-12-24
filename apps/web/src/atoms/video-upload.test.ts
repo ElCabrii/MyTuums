@@ -8,6 +8,7 @@ import type {
   VideoVerifier,
 } from "@/lib/video-preflight";
 import {
+  clearVideoDraft,
   clearVideoUploadFamilies,
   resumeVideoUploadAtomFamily,
   selectVideoAtomFamily,
@@ -101,6 +102,26 @@ describe("selectVideoAtomFamily", () => {
         bytes: FILE_BYTES,
       }),
     );
+  });
+
+  // It used to land in the next draft of that composer, or the next person's.
+  it.each([
+    ["its composer was closed", () => clearVideoDraft("composer")],
+    ["its owner signed out", clearVideoUploadFamilies],
+  ])("drops a video still being inspected when %s", async (_when, discardDraft) => {
+    const store = createStore();
+    let answer!: (verdict: VideoPreflightVerdict) => void;
+    const selection = store.set(
+      selectVideoAtomFamily("composer"),
+      file,
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    discardDraft();
+    answer({ ok: true });
+    await selection;
+
+    expect(store.get(videoDraftAtomFamily("composer"))).toBeNull();
+    expect(begin).not.toHaveBeenCalled();
   });
 });
 

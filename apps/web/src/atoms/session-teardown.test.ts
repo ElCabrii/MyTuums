@@ -12,6 +12,15 @@ import { toggleFollowAtomFamily } from "@/atoms/follow";
 import { createReplyAtomFamily, replyDraftAtomFamily } from "@/atoms/reply-composer";
 import { caseAtom } from "@/atoms/moderation";
 import {
+  blockDialogAtom,
+  deletePostDialogAtom,
+  editPostDialogAtom,
+  quoteDialogAtom,
+  reportDialogAtom,
+} from "@/atoms/dialog-targets";
+import { shareDialogAtom } from "@/atoms/share-dialog";
+import { store as appStore } from "@/lib/store";
+import {
   createTestQueryClient,
   makeModerationCaseDetail,
   makePost,
@@ -98,6 +107,28 @@ describe("clearViewerState", () => {
 
     await vi.waitFor(() => {
       expect(read()).not.toBe(before);
+    });
+  });
+
+  it("closes every dialog of the root layout, which would stand over /login", async () => {
+    appStore.set(reportDialogAtom, { targetType: "user", targetId: "user-1" });
+    appStore.set(blockDialogAtom, { userId: "user-1", handle: "alex" });
+    appStore.set(deletePostDialogAtom, "post-1");
+    appStore.set(editPostDialogAtom, { postId: "post-1", content: "Draft", attachmentCount: 0 });
+    appStore.set(shareDialogAtom, makePost());
+    appStore.set(quoteDialogAtom, makePost());
+
+    clearViewerState(createTestQueryClient());
+
+    await vi.waitFor(() => {
+      expect([
+        appStore.get(reportDialogAtom),
+        appStore.get(blockDialogAtom),
+        appStore.get(deletePostDialogAtom),
+        appStore.get(editPostDialogAtom),
+        appStore.get(shareDialogAtom),
+        appStore.get(quoteDialogAtom),
+      ]).toEqual([null, null, null, null, null, null]);
     });
   });
 

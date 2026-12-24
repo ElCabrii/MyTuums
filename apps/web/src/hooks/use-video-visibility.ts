@@ -17,7 +17,12 @@ export function useVideoVisibility({
     const element = ref.current;
     if (!element) return;
     let ratio = 0;
-    const update = () => visibility({ id, ratio: document.hidden ? 0 : ratio, autoplay });
+    const update = () => {
+      // In its own floating window a video is seen wherever the page is, so it
+      // outranks (above 1) any video the page would autoplay.
+      const isFloating = element.contains(document.pictureInPictureElement);
+      visibility({ id, ratio: isFloating ? 2 : document.hidden ? 0 : ratio, autoplay });
+    };
     const observer = new IntersectionObserver(
       ([entry]) => {
         ratio = entry?.intersectionRatio ?? 0;
@@ -27,9 +32,13 @@ export function useVideoVisibility({
     );
     observer.observe(element);
     document.addEventListener("visibilitychange", update);
+    element.addEventListener("enterpictureinpicture", update);
+    element.addEventListener("leavepictureinpicture", update);
     return () => {
       observer.disconnect();
       document.removeEventListener("visibilitychange", update);
+      element.removeEventListener("enterpictureinpicture", update);
+      element.removeEventListener("leavepictureinpicture", update);
       visibility({ id, remove: true });
     };
   }, [autoplay, id, ref, visibility]);

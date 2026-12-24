@@ -232,6 +232,18 @@ describe("LinkedText", () => {
     );
   });
 
+  it("keeps a tag named like an object's inherited property a search link", async () => {
+    await renderWithProviders(
+      <LinkedText text="#constructor #__proto__" gameMentions={{ doom: "doom" }} />,
+    );
+    for (const tag of ["constructor", "__proto__"]) {
+      expect(screen.getByRole("link", { name: `#${tag}` })).toHaveAttribute(
+        "href",
+        `/search?q=%23${tag}`,
+      );
+    }
+  });
+
   it("recognizes a tag only up to the length whose `#tag` query the search procedures still accept", async () => {
     const longest = `#${"a".repeat(SEARCH_QUERY_MAX_LENGTH - 1)}`;
     const tooLong = `#${"a".repeat(SEARCH_QUERY_MAX_LENGTH)}`;

@@ -9,6 +9,7 @@ import {
 } from "@my-tuums/api/constants";
 import type { ComposerAttachment } from "@/atoms/composer";
 import {
+  draftGuard,
   selectVideoAtomFamily,
   videoDraftAtomFamily,
   type VideoAttachmentInput,
@@ -176,6 +177,7 @@ export function ComposerForm({
     setAttachmentError(null);
     setAttachmentsAreValidating(true);
 
+    const isSameDraft = draftGuard(mentionScope);
     const { next, error } = await stageImages(files, attachments, {
       maxBytes: POST_ATTACHMENT_MAX_BYTES,
       maxCount: POST_ATTACHMENT_MAX_COUNT,
@@ -183,10 +185,11 @@ export function ComposerForm({
     });
 
     if (selectionId !== attachmentSelectionRef.current) return;
+    setAttachmentsAreValidating(false);
+    if (!isSameDraft()) return;
     if (error)
       setAttachmentError(error === "limit" ? m.post_image_limit() : m.post_image_invalid());
     if (next.length !== attachments.length) onAttachmentsChange(next);
-    setAttachmentsAreValidating(false);
   };
 
   const moveAttachment = (index: number, offset: -1 | 1) => {
@@ -204,6 +207,8 @@ export function ComposerForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!canSubmit) return;
+        // It would hide the answer to this submission.
+        setAttachmentError(null);
         if (selectedVideo?.status === "uploaded" && selectedVideo.videoId)
           onSubmit(trimmed, [], {
             videoId: selectedVideo.videoId,
@@ -334,7 +339,8 @@ export function ComposerForm({
         </div>
         <div className="ml-auto flex items-center gap-3">
           <span
-            aria-live="polite"
+            // Read out only once it matters, not at every key.
+            aria-live={remaining <= 50 ? "polite" : "off"}
             className={`text-xs tabular-nums ${
               isTooLong
                 ? "text-destructive font-semibold"

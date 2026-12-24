@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
@@ -63,7 +63,7 @@ describe("PostCard", () => {
       seedPostCache(queryClient, post);
       await renderWithProviders(<PostCard post={post} />, { queryClient, signedInAs: true });
 
-      const likeButton = screen.getByRole("button", { name: `${m.post_unlike()} 3` });
+      const likeButton = screen.getByRole("button", { name: `${m.post_like()} 3` });
       expect(likeButton).toHaveAttribute("aria-pressed", "true");
 
       const user = userEvent.setup();
@@ -95,7 +95,7 @@ describe("PostCard", () => {
       seedPostCache(queryClient, post);
       await renderWithProviders(<PostCard post={post} />, { queryClient, signedInAs: true });
 
-      const bookmarkButton = screen.getByRole("button", { name: m.post_unbookmark() });
+      const bookmarkButton = screen.getByRole("button", { name: m.post_bookmark() });
       expect(bookmarkButton).toHaveAttribute("aria-pressed", "true");
 
       const user = userEvent.setup();
@@ -225,6 +225,21 @@ describe("PostCard", () => {
       await user.click(screen.getByText("Click anywhere on me"));
 
       expect(router.state.location.pathname).toBe(`/post/${post.id}`);
+    });
+
+    it("stays on the page when the click only ends a text selection", async () => {
+      const post = makePost({ content: "Select a word of me" });
+      const { router } = await renderWithProviders(<PostCard post={post} />);
+      const before = router.state.location.pathname;
+      const text = screen.getByText("Select a word of me");
+
+      window.getSelection()?.selectAllChildren(text);
+      fireEvent.click(text);
+      expect(router.state.location.pathname).toBe(before);
+
+      window.getSelection()?.removeAllRanges();
+      fireEvent.click(text);
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/post/${post.id}`));
     });
 
     // The regression this guards against: a click that lands on a nested
@@ -599,7 +614,7 @@ describe("PostCard", () => {
       seedPostCache(queryClient, post);
       await renderWithProviders(<PostCard post={post} />, { queryClient, signedInAs: true });
 
-      const repostButton = screen.getByRole("button", { name: `${m.post_unrepost()} 5` });
+      const repostButton = screen.getByRole("button", { name: `${m.post_repost()} 5` });
       expect(repostButton).toHaveAttribute("aria-pressed", "true");
 
       const user = userEvent.setup();
@@ -626,11 +641,6 @@ describe("PostCard", () => {
       expect(
         screen.queryByRole("button", {
           name: `${m.post_repost()} ${String(post.repostCount)}`,
-        }),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", {
-          name: `${m.post_unrepost()} ${String(post.repostCount)}`,
         }),
       ).not.toBeInTheDocument();
       expect(

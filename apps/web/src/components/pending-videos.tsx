@@ -2,6 +2,7 @@ import { useAtomValue } from "jotai";
 import { Loader2 } from "lucide-react";
 import { cancelPendingVideoAtom, pendingVideosAtom } from "@/atoms/pending-videos";
 import { Button } from "@/components/ui/button";
+import { lostToError } from "@/lib/load-error";
 import { m } from "@/paraglide/messages.js";
 
 /** Pending rows have no permalink or public counters until publication commits. */
@@ -10,7 +11,8 @@ export function PendingVideos({ parentId }: { parentId?: string }) {
   const cancel = useAtomValue(cancelPendingVideoAtom);
   const rows =
     pending.data?.filter((row) => parentId === undefined || row.parentId === parentId) ?? [];
-  if (pending.isError)
+  // One failed poll leaves the rows: the next one, five seconds on, corrects them.
+  if (pending.isError && lostToError(pending))
     return (
       <div role="status" className="text-muted-foreground text-sm">
         {m.video_pending_unavailable()}

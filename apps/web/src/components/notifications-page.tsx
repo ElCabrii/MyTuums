@@ -162,7 +162,7 @@ export function NotificationsPage() {
             <DialogTitle>{m.notifications_clear_all_title()}</DialogTitle>
             <DialogDescription>{m.notifications_clear_all_body()}</DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-2 px-6 pb-6">
+          <div className="flex flex-col gap-2">
             {clearAll.isError && (
               <p role="alert" className="text-destructive text-xs">
                 {m.notifications_clear_all_error()}
@@ -282,7 +282,9 @@ function NotificationRow({
       )}
 
       <div className="min-w-0 flex-1">
-        <p className="text-foreground text-sm">{notificationText(item, displayName)}</p>
+        <p className="text-foreground text-sm wrap-anywhere">
+          {notificationText(item, displayName)}
+        </p>
         {/*
           The post preview (issue #281): the liked post's words, or the reply
           itself — `postId` already points at the row worth quoting. A

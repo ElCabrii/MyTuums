@@ -225,7 +225,9 @@ function QueueRow({ item }: { item: ModerationCase }) {
           </span>
         )}
       </ItemMedia>
-      <ItemContent>
+      {/* `wrap-anywhere`: one unbroken word in a post or an appeal would
+          otherwise stretch the whole queue sideways. */}
+      <ItemContent className="wrap-anywhere">
         <ItemTitle className="flex-wrap">
           <span>
             {isPost

@@ -121,10 +121,7 @@ function AppealCard({ token, postId }: { token?: string; postId?: string }) {
           {failure instanceof RestApiError && failure.code === "UNAUTHORIZED" && !isSignedIn ? (
             <>
               {m.appeal_sign_in()}{" "}
-              <Link
-                to="/login"
-                className="text-link hover:text-link/80 underline underline-offset-2"
-              >
+              <Link to="/login" className="text-link underline underline-offset-2">
                 {m.auth_log_in()}
               </Link>
             </>

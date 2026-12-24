@@ -139,7 +139,7 @@ export function DiscoverPage() {
           <button
             type="button"
             onClick={clearFilters}
-            className="text-link hover:text-link/80 text-sm font-medium underline underline-offset-2"
+            className="text-link text-sm font-medium underline underline-offset-2"
           >
             {m.discover_clear_filters()}
           </button>
@@ -213,7 +213,7 @@ function ActiveGameChip({ slug, onRemove }: { slug: string; onRemove: () => void
       <Link
         to="/games/$slug"
         params={{ slug }}
-        className="text-link hover:text-link/80 min-w-0 truncate text-sm font-medium underline underline-offset-2"
+        className="text-link min-w-0 truncate text-sm font-medium underline underline-offset-2"
       >
         {m.discover_game_chip({ name })}
       </Link>

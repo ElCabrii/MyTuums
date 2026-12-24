@@ -58,15 +58,12 @@ export function SignInOptions() {
 
   return (
     <div className="space-y-3">
-      <div className="relative">
-        <div className="absolute inset-0 flex items-center">
-          <span className="border-border/40 w-full border-t" />
-        </div>
-        <div className="relative flex justify-center">
-          <span className="bg-card text-muted-foreground px-3 text-xs tracking-wider uppercase">
-            {m.auth_or_continue_with()}
-          </span>
-        </div>
+      <div className="flex items-center gap-3">
+        <span className="border-border/40 flex-1 border-t" />
+        <span className="text-muted-foreground text-xs tracking-wider uppercase">
+          {m.auth_or_continue_with()}
+        </span>
+        <span className="border-border/40 flex-1 border-t" />
       </div>
 
       <div className="space-y-2">

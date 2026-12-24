@@ -37,7 +37,8 @@ export function MessageAttachments({
               src={attachment.url}
               alt={m.messages_media_image_label({ name: String(attachment.position + 1) })}
               title={m.messages_media_open()}
-              triggerClassName="w-full"
+              // The bubble's own text colour, the one that stands out on it.
+              triggerClassName="w-full rounded-xl focus-visible:ring-2 focus-visible:ring-current"
             >
               <img
                 src={attachment.url}
@@ -174,11 +175,7 @@ export function VoiceBubble({
           style={{ width: `${progress}%` }}
         />
       </div>
-      <span
-        className={`shrink-0 text-[10px] tabular-nums ${
-          mine ? "text-primary-foreground/70" : "text-muted-foreground"
-        }`}
-      >
+      <span className="shrink-0 text-[10px] tabular-nums">
         {formatVoiceDuration(positionMs > 0 && playing ? positionMs : total)}
       </span>
       <audio

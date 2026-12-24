@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type Ref,
 } from "react";
 import { Loader2 } from "lucide-react";
@@ -76,6 +77,9 @@ const PANEL_GAP_PX = 8;
  */
 const PANEL_MAX_HEIGHT_PX = 240;
 
+/** Leaving the field closes the list, so pressing the list must not leave it. */
+const keepFieldFocused = (event: MouseEvent) => event.preventDefault();
+
 function GameSuggestions({
   rows,
   highlight,
@@ -104,6 +108,7 @@ function GameSuggestions({
       aria-label={m.composer_game_suggestions_aria()}
       ref={panelRef}
       style={panelStyle}
+      onMouseDown={keepFieldFocused}
       className={`${panelClass} max-h-60 overflow-y-auto p-1.5`}
     >
       {rows.map((row, index) => (
@@ -113,7 +118,6 @@ function GameSuggestions({
           role="option"
           aria-selected={index === highlight}
           id={optionId(index)}
-          onMouseDown={(event) => event.preventDefault()}
           onMouseEnter={() => onHighlight(index)}
           onClick={() => onAccept(index)}
           className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left ${
@@ -166,6 +170,7 @@ function MentionSuggestions({
       aria-label={m.composer_mention_suggestions_aria()}
       ref={panelRef}
       style={panelStyle}
+      onMouseDown={keepFieldFocused}
       className={`${panelClass} max-h-60 overflow-y-auto p-1.5`}
     >
       {rows.map((row, index) => {
@@ -178,7 +183,6 @@ function MentionSuggestions({
             role="option"
             aria-selected={index === highlight}
             id={optionId(index)}
-            onMouseDown={(event) => event.preventDefault()}
             onMouseEnter={() => onHighlight(index)}
             onClick={() => onAccept(index)}
             className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left ${
@@ -429,13 +433,18 @@ export function MentionTextarea({
     setMentionState({ token: null, highlight: -1, open: false });
   };
 
+  const closeSuggestions = () => {
+    if (!mentionState.open) return;
+    // Closed until the next edit or click: a late `select` must not re-open it.
+    suppressSelectionRef.current = true;
+    setMentionState((previous) => ({ ...previous, open: false, highlight: -1 }));
+  };
+
   const handleMentionKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // The input method's own list uses the same keys.
     if (isComposing(event)) return;
     if (!showMentionSuggestions) {
-      if (event.key === "Escape" && mentionState.open) {
-        setMentionState((previous) => ({ ...previous, open: false, highlight: -1 }));
-      }
+      if (event.key === "Escape") closeSuggestions();
       return;
     }
 
@@ -463,7 +472,9 @@ export function MentionTextarea({
         break;
       case "Escape":
         event.preventDefault();
-        setMentionState((previous) => ({ ...previous, open: false, highlight: -1 }));
+        // Only the list: a dialog hearing this key would close and drop the draft.
+        event.stopPropagation();
+        closeSuggestions();
         break;
     }
   };
@@ -520,6 +531,7 @@ export function MentionTextarea({
           )
         }
         onKeyDown={handleMentionKeyDown}
+        onBlur={closeSuggestions}
         aria-autocomplete="list"
         aria-controls={showMentionSuggestions ? listboxId : undefined}
         aria-activedescendant={
@@ -543,6 +555,7 @@ export function MentionTextarea({
             }
             ref={panelRef}
             style={panelStyle}
+            onMouseDown={keepFieldFocused}
             className={`${panelClass} flex items-center justify-center p-4`}
           >
             <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />

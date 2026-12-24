@@ -1,10 +1,9 @@
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
+import { useRef } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Post } from "@/lib/api-types";
 import { ComposerForm } from "@/components/composer-form";
-import { ProfileLink } from "@/components/profile-link";
-import { LinkedText } from "@/components/linked-text";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import {
   createQuoteAtom,
@@ -34,7 +33,8 @@ export function QuoteDialog() {
   const setQuoted = useSetAtom(quoteDialogAtom);
   const setDraft = useSetAtom(quoteDraftAtom);
   const setAttachments = useSetAtom(quoteAttachmentsAtom);
-  const mutations = useQueryClient().getMutationCache();
+  const queryClient = useQueryClient();
+  const mutations = queryClient.getMutationCache();
 
   return (
     <Dialog
@@ -46,7 +46,11 @@ export function QuoteDialog() {
           // draft or its selected files appearing against a different post.
           setDraft("");
           setAttachments([]);
-          clearVideoDraft("quote-composer", true);
+          // A quote on its way owns its video: cancelling the upload would delete it.
+          clearVideoDraft(
+            "quote-composer",
+            queryClient.isMutating({ mutationKey: createQuoteKey }) === 0,
+          );
           for (const failed of mutations.findAll({ mutationKey: createQuoteKey, status: "error" }))
             mutations.remove(failed);
           setQuoted(null);
@@ -59,6 +63,7 @@ export function QuoteDialog() {
 }
 
 function QuoteDialogBody({ quoted }: { quoted: Post }) {
+  const bodyRef = useRef<HTMLDivElement>(null);
   const user = useAtomValue(viewerAtom);
   const [content, setContent] = useAtom(quoteDraftAtom);
   const [attachments, setAttachments] = useAtom(quoteAttachmentsAtom);
@@ -76,16 +81,20 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
   const quotedName = quoted.author.name || quotedHandle || m.user_unknown();
 
   return (
-    <ResponsiveDialogContent className="max-w-lg">
+    <ResponsiveDialogContent
+      className="max-w-lg"
+      // The quoted post's images come first, and would take the focus.
+      initialFocus={() => bodyRef.current?.querySelector("textarea") ?? true}
+    >
       <DialogHeader>
         <DialogTitle>{m.quote_dialog_title()}</DialogTitle>
         <DialogDescription>{m.quote_dialog_description()}</DialogDescription>
       </DialogHeader>
-      <div className="min-w-0 pb-2 sm:px-2">
-        {/* The post being quoted, previewed as it will embed: the same card
-            the feed renders inside the quote. Tombstoned originals stay
-            quotable (removal is not invisibility), so preview what they are
-            now — a stub — rather than what they were. */}
+      <div ref={bodyRef} className="min-w-0 pb-2 sm:px-2">
+        {/* The post being quoted, previewed as it will embed, but as plain
+            text: a link would change the page behind the open dialog.
+            Tombstoned originals stay quotable (removal is not invisibility),
+            so preview what they are now — a stub — rather than what they were. */}
         {quoted.removed || quoted.deleted ? (
           <div className="border-border/60 bg-muted/30 mb-3 rounded-lg border p-3">
             <p className="text-muted-foreground text-sm">
@@ -99,22 +108,15 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
           </div>
         ) : (
           <div className="border-border bg-muted/20 mb-3 rounded-lg border p-3">
-            <div className="mb-1 flex flex-wrap items-center gap-1.5">
-              {quotedHandle ? (
-                <ProfileLink
-                  username={quotedHandle}
-                  className="flex max-w-full min-w-0 items-center gap-1.5 hover:underline"
-                >
-                  <span className="text-foreground truncate text-sm font-bold">{quotedName}</span>
-                  <span className="text-muted-foreground shrink-0 text-xs">@{quotedHandle}</span>
-                </ProfileLink>
-              ) : (
-                <span className="text-foreground truncate text-sm font-bold">{quotedName}</span>
+            <div className="mb-1 flex items-center gap-1.5">
+              <span className="text-foreground truncate text-sm font-bold">{quotedName}</span>
+              {quotedHandle && (
+                <span className="text-muted-foreground shrink-0 text-xs">@{quotedHandle}</span>
               )}
             </div>
             {quoted.content && (
               <p className="text-foreground/90 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-line">
-                <LinkedText text={quoted.content} />
+                {quoted.content}
               </p>
             )}
             <PostAttachmentGrid attachments={quoted.attachments} />

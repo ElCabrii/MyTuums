@@ -95,12 +95,12 @@ export function FollowButton({
       size="sm"
       onClick={toggleFollow}
       aria-pressed
-      aria-label={m.follow_unfollow()}
+      aria-label={m.follow_action()}
       className={`group hover:border-destructive/40 hover:text-destructive gap-1.5 rounded-full ${className ?? ""}`}
     >
       {/* Pure CSS label swap — the button already has a mutation queue, and
           adding hover state to it in React invites the two disagreeing. */}
-      <span className="group-hover:hidden">{m.follow_following()}</span>
+      <span className="group-hover:hidden">{m.follow_following_button()}</span>
       <span className="hidden group-hover:inline">{m.follow_unfollow()}</span>
     </Button>
   ) : (

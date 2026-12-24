@@ -33,7 +33,7 @@ export function GameHashtagLink({ label, slug }: { label: string; slug: string }
           <Link
             to="/discover"
             search={{ game: slug }}
-            className="text-link hover:text-link/80 underline underline-offset-2"
+            className="text-link underline underline-offset-2"
           >
             {label}
           </Link>
@@ -115,7 +115,7 @@ function GameHoverCardContent({ slug }: { slug: string }) {
         <Link
           to="/games/$slug"
           params={{ slug }}
-          className="text-link hover:text-link/80 text-xs font-medium underline underline-offset-2"
+          className="text-link text-xs font-medium underline underline-offset-2"
         >
           {m.game_hover_view()}
         </Link>

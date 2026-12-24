@@ -25,10 +25,11 @@ import { getLocale } from "@/paraglide/runtime.js";
  * `exact`: a relative label must still reveal the exact time on hover, the
  * pairing the case view's timestamps had before they moved here.
  *
- * Both spans render `shrink-0 whitespace-nowrap` because they ride one row
- * with the author name, handle and kebab (issue #278): a timestamp must
- * neither be squeezed into wrapping mid-label nor pushed onto its own line —
- * the name is the row's only yielding element.
+ * Both spans render `shrink-0 whitespace-nowrap`: in a feed they ride one row
+ * with the author name, handle and kebab (issue #278), where the name is the
+ * only yielding element and a timestamp must not wrap mid-label. A surface
+ * that shows the two full dates gives them a wrapping line of their own; the
+ * bullet that would open that line is dropped.
  */
 export function PostTimestamps({
   createdAt,
@@ -49,8 +50,8 @@ export function PostTimestamps({
 
   return (
     <>
-      <span className="text-muted-foreground shrink-0 text-xs whitespace-nowrap">
-        •{" "}
+      <span className="group/created text-muted-foreground shrink-0 text-xs whitespace-nowrap">
+        <span className="group-first/created:hidden">• </span>
         <time dateTime={createdAt.toISOString()} title={formatDateTime(createdAt, locale)}>
           {label(createdAt)}
         </time>

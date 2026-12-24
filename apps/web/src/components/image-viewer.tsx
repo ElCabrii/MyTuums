@@ -72,6 +72,9 @@ export function ImageViewer({
           nothing frames the image but its own rounded corners. */}
       <DialogContent
         className="max-w-4xl overflow-hidden border-none bg-transparent p-2 shadow-none sm:p-4"
+        // Light on its own dark plate in both themes: what lies under it is the
+        // dark backdrop or a photo of any colour, never the theme's surface.
+        closeClassName="bg-black/60 text-white hover:bg-black/80 hover:text-white focus-visible:border-white focus-visible:ring-white/50 dark:hover:bg-black/80"
         // The dialog is portaled to <body>, but React events still bubble
         // through the React tree — which, from a feed, passes through the
         // post card's click-to-navigate shell. Without this, clicking the

@@ -21,6 +21,8 @@ export function SignedInFooter() {
       <MobileNavigation />
       <Toaster
         theme={theme}
+        // The generated classes, plus the app's font over the one sonner sets.
+        className="toaster group font-sans!"
         position="bottom-center"
         mobileOffset={{ bottom: "calc(var(--mobile-nav-height, 0px) + 1rem)" }}
       />
