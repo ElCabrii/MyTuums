@@ -1154,6 +1154,7 @@
   "push_error": "Could not update notifications. Please try again.",
   "push_notification_body": "You have new notifications.",
   "groups_create": "New group",
+  "groups_create_submit": "Create group",
   "groups_name": "Group name",
   "groups_manage": "Group details",
   "groups_description": "Up to {count} members. Everyone can invite, remove members, and rename the group.",

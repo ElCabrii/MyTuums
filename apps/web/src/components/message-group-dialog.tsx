@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UserAvatar } from "@/components/user-avatar";
-import { DialogContent } from "@/components/dialog-content";
+import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { isComposing } from "@/lib/ime";
 import { rowAction } from "@/lib/row-action";
@@ -82,7 +82,7 @@ function GroupEditor({
   const failure = () => setError(true);
   const options = { onError: failure };
   return (
-    <DialogContent className="max-h-[85dvh] overflow-y-auto">
+    <ResponsiveDialogContent>
       <DialogHeader>
         <DialogTitle>{group ? m.groups_manage() : m.groups_create()}</DialogTitle>
         <DialogDescription>{m.groups_description({ count: GROUP_MEMBER_LIMIT })}</DialogDescription>
@@ -134,11 +134,12 @@ function GroupEditor({
                   type="button"
                   variant="secondary"
                   size="sm"
+                  className="max-w-full"
                   key={person.id}
                   onClick={() => setSelected(selected.filter((item) => item.id !== person.id))}
                   aria-label={m.groups_unselect({ name: person.name })}
                 >
-                  {person.name}
+                  <span className="truncate">{person.name}</span>
                   <X aria-hidden="true" />
                 </Button>
               ))}
@@ -149,7 +150,7 @@ function GroupEditor({
           type="submit"
           disabled={command.isPending || !name.trim() || (!group && !selected.length)}
         >
-          {group ? m.groups_save() : m.groups_create()}
+          {group ? m.groups_save() : m.groups_create_submit()}
         </Button>
       </form>
       {group && conversationId && (
@@ -250,7 +251,7 @@ function GroupEditor({
           {m.groups_action_error()}
         </p>
       )}
-    </DialogContent>
+    </ResponsiveDialogContent>
   );
 }
 

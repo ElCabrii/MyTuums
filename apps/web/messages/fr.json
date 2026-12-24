@@ -1154,6 +1154,7 @@
   "push_error": "Impossible de modifier les notifications. Veuillez réessayer.",
   "push_notification_body": "Vous avez de nouvelles notifications.",
   "groups_create": "Nouveau groupe",
+  "groups_create_submit": "Créer le groupe",
   "groups_name": "Nom du groupe",
   "groups_manage": "Détails du groupe",
   "groups_description": "Jusqu’à {count} membres. Tout le monde peut inviter, retirer des membres et renommer le groupe.",

@@ -2,7 +2,7 @@ import { JoinGroupButton } from "@/components/message-group-invitation";
 import { messagePreview } from "@/lib/message-preview";
 import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
-import { MailQuestion } from "lucide-react";
+import { ArrowLeft, MailQuestion } from "lucide-react";
 import { acceptRequestAtom, declineRequestAtom, messageRequestsAtom } from "@/atoms/messages";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
@@ -29,7 +29,20 @@ export function MessageRequestsPage() {
     // the document (see MessagesPage).
     <div className="h-full overflow-y-auto overscroll-y-contain">
       <div className="mx-auto w-full max-w-2xl px-4 py-8">
-        <h1 className="text-lg font-bold tracking-tight">{m.messages_requests()}</h1>
+        <div className="flex items-center gap-1">
+          <Link
+            to="/messages"
+            aria-label={m.messages_back()}
+            className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "md:hidden")}
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </Link>
+          {/* Beside the list, which holds the page's h1; alone on phones. */}
+          <h1 className="text-lg font-bold tracking-tight md:hidden">{m.messages_requests()}</h1>
+          <h2 className="hidden text-lg font-bold tracking-tight md:block">
+            {m.messages_requests()}
+          </h2>
+        </div>
         <p className="text-muted-foreground mt-1 mb-4 text-sm">{m.messages_requests_intro()}</p>
         <PaginatedState
           query={feed}
@@ -91,7 +104,7 @@ function RequestRow({ item }: { item: MessageRequestItem }) {
               id={nameId}
               to="/@{$username}"
               params={{ username: handle }}
-              className="hover:text-primary truncate text-sm font-semibold no-underline"
+              className="hover:text-primary dark:hover:text-link truncate text-sm font-semibold no-underline"
             >
               {displayName}
             </Link>
