@@ -5,6 +5,7 @@ import { closeDb, db } from "./testing/runtime.js";
 import { follow, followRequest, post, user, userBlock } from "@my-tuums/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { listPosts } from "./posts.js";
 import { searchPosts, searchTypeahead, searchUsers } from "./search.js";
 import {
   anonContext,
@@ -600,6 +601,18 @@ describe("the visibility predicates against real rows", () => {
       });
       expect(profile.suspended, id).toBe(suspended);
     }
+  });
+
+  // The parent's rule is also read as a selected value, where NULL once passed for "visible".
+  it("a banned = NULL author's post refuses the branch below its replies", async () => {
+    const [parentId, replyId] = [randomUUID(), randomUUID()];
+    await db.insert(post).values([
+      { id: parentId, authorId: ids.nullBan, content: "hidden parent" },
+      { id: replyId, authorId: ids.follower, content: "a visible reply", parentId },
+    ]);
+    await expect(
+      listPosts(db, { continuationRootId: replyId, viewerId: ids.stranger }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Post not found." });
   });
 
   describe("the projection key sets", () => {

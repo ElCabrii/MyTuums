@@ -318,6 +318,7 @@ async function replyContinuationPages(args: {
     sql`
     with recursive roots(root_id) as (
       select unnest(${sql.param([...args.rootPostIds])}::text[])
+      where exists (select 1 from focused)
     ),
     focused as (
       select ${post.authorId} as author_id from ${post}
@@ -935,11 +936,13 @@ export async function listPosts(
     const [rootReply] = await db
       .select({
         parentId: post.parentId,
-        // NULL for an account tombstone: it has no author to hide, so it stays visible.
-        parentHidden:
-          sql<boolean>`${invisibleAuthorOf(viewerId, focusedPost.authorId, focusedAuthor)} or ${privatePostHiddenOf(viewerId, focusedPost, focusedAuthor)}`.mapWith(
-            Boolean,
-          ),
+        // The test `focused` makes in `replyContinuationPages`. A NULL hides the post there, and
+        // `is true` hides it here too. An account tombstone has no author to hide.
+        parentVisible: sql<boolean>`(
+          (${focusedPost.authorId} is null
+            or not ${invisibleAuthorOf(viewerId, focusedPost.authorId, focusedAuthor)})
+          and not ${privatePostHiddenOf(viewerId, focusedPost, focusedAuthor)}
+        ) is true`.mapWith(Boolean),
       })
       .from(post)
       .leftJoin(user, eq(user.id, post.authorId))
@@ -957,7 +960,7 @@ export async function listPosts(
       throw new AppError("NOT_FOUND", { message: "Reply not found." });
     }
 
-    if (rootReply.parentHidden) {
+    if (!rootReply.parentVisible) {
       throw new AppError("NOT_FOUND", { message: "Post not found." });
     }
 
@@ -1112,7 +1115,7 @@ export async function getThread(db: PgDatabase, args: { postId: string; viewerId
     `,
   );
 
-  // `depth` was only the ordering key; the wire shape is the ancestors'.
+  // `depth` orders the rows and tells the focused post (0) from its ancestors. It is not sent.
   // The raw execution path hands timestamps back as text, so restore the Date
   // shape the projection declares (jsonb and int8 are already parsed).
   const thread = rows.map(({ depth, ...row }) => ({
