@@ -1,6 +1,8 @@
 import { test, expect } from "../../support/fixtures";
+import { signUpVerifiedSession } from "../../support/auth";
 import { uniqueUser } from "../../support/users";
-import { postCardWithText } from "../../support/post-card";
+import { likeButtonFor, postCardWithText } from "../../support/post-card";
+import { expectRankedPostText } from "../../support/ranked-feed";
 
 test.describe("home feed scope", () => {
   test("Global <-> Following changes the feed, persists across reload, and the URL stays /", async ({
@@ -12,15 +14,19 @@ test.describe("home feed scope", () => {
       content: () => `Carol's global-only post ${Date.now().toString()}`,
     });
     if (!carolPost) throw new Error("seedPosts returned no row");
+    // A new account follows nobody and has posted nothing: its Following feed is
+    // empty, and says so once it has loaded.
+    await page.context().clearCookies();
+    await signUpVerifiedSession(page.request, "reader");
 
     await page.goto("/");
-    await expect(page.getByText(carolPost.content, { exact: true })).toBeVisible();
+    await expectRankedPostText(page, carolPost.content);
 
     const feedGroup = page.getByRole("group", { name: "Feed" });
     await feedGroup.getByRole("button", { name: "Following" }).click();
 
-    // Alice follows nobody in this test, so Following is empty of everyone
-    // but herself — carol, who she doesn't follow, drops out.
+    // Carol, who the viewer doesn't follow, drops out.
+    await expect(page.getByText(/^Nothing here yet/)).toBeVisible();
     await expect(page.getByText(carolPost.content, { exact: true })).not.toBeVisible();
     await expect(feedGroup.getByRole("button", { name: "Following" })).toHaveAttribute(
       "aria-pressed",
@@ -60,7 +66,7 @@ test.describe("ranked home snapshot (issue #305)", () => {
     if (!before) throw new Error("seedPosts returned no row");
 
     await page.goto("/");
-    await expect(page.getByText(before.content, { exact: true })).toBeVisible();
+    await expectRankedPostText(page, before.content);
 
     // Created AFTER the snapshot froze: the composer's and any background
     // auto-refetch hydrate the SAME snapshot, so this candidate is absent
@@ -69,14 +75,22 @@ test.describe("ranked home snapshot (issue #305)", () => {
       content: () => `Snapshot after ${marker}`,
     });
     if (!after) throw new Error("seedPosts returned no row");
+    // Coming back to the tab reads the snapshot again, unless the feed is just
+    // then loading its next page. The like it brings shows that the answer is on
+    // the page, so the missing post is really missing.
+    await db.seedLike(before.id, author.id);
+    await expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+      await expect(likeButtonFor(page, before.content)).toContainText("1", { timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
     await expect(page.getByText(after.content, { exact: true })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Refresh" }).first().click();
 
     // Live visibility after Refresh: the new candidate joins and the old one
     // survives — the fixed sequence grows rather than restarting empty.
-    await expect(page.getByText(after.content, { exact: true })).toBeVisible();
-    await expect(page.getByText(before.content, { exact: true })).toBeVisible();
+    await expectRankedPostText(page, after.content);
+    await expectRankedPostText(page, before.content);
   });
 });
 

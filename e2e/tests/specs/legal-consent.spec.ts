@@ -52,8 +52,10 @@ test.describe("legal consent gate", () => {
     await expect(dialog).toBeVisible();
 
     // ...but the dialog cannot be dismissed and its links open in a new tab,
-    // so the documents themselves must not be behind it.
+    // so the documents themselves must not be behind it. The header renders
+    // only once the session has loaded, and the gate has decided by then.
     await page.goto("/terms");
+    await expect(page.getByRole("banner")).toBeVisible();
     await expect(page.getByRole("dialog")).toBeHidden();
   });
 
@@ -75,6 +77,7 @@ test.describe("legal consent gate", () => {
     // It has to survive a reload: a gate that only closes in memory would
     // reopen on the next visit, and the record is the whole point.
     await page.reload();
+    await expect(page.getByRole("banner")).toBeVisible();
     await expect(page.getByRole("dialog")).toBeHidden();
   });
 });

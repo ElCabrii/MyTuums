@@ -105,7 +105,9 @@ test.describe("logout", () => {
 
     // The header only renders for a real session (see __root.tsx), so after
     // sign-out there is no banner at all — not merely no sign-in buttons in
-    // one. `toBeHidden` also passes when the element does not exist.
+    // one. `toBeHidden` also passes when the element does not exist, so the
+    // login page has to be on screen first.
+    await expect(page.getByLabel("Username or Email")).toBeVisible();
     await expect(page.getByRole("banner")).toBeHidden();
   });
 });
@@ -140,10 +142,18 @@ test.describe("signed-in gate", () => {
   });
 
   test("leaves the legal pages readable while signed out", async ({ page }) => {
+    // The gate waits a moment before it sends a visitor away, so the address
+    // proves nothing until that moment has passed on the page's own clock.
+    await page.clock.install();
+
     await page.goto("/privacy");
+    await expect(page.getByRole("heading", { name: "Privacy Policy", level: 1 })).toBeVisible();
+    await page.clock.fastForward(1_000);
     await expect(page).toHaveURL(/\/privacy$/);
 
     await page.goto("/terms");
+    await expect(page.getByRole("heading", { name: "Terms of Service", level: 1 })).toBeVisible();
+    await page.clock.fastForward(1_000);
     await expect(page).toHaveURL(/\/terms$/);
   });
 });

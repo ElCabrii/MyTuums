@@ -39,13 +39,14 @@ export async function runAddGamePg(options: {
   const target = options.target ?? resolvePgTarget();
   const environment = options.environment ?? "local";
   const log = options.log ?? console.log;
+  log(`Resources: ${targetLabel(target)} / ${environment}`);
+  await confirmMediaTarget(target, environment, options.confirm ?? ask);
+  // Opened only once confirmed: a refusal would leave its temporary folder and proxy open.
   const opened =
     options.storage === undefined
       ? await openMediaStorage(environment, options.remote ?? false)
       : undefined;
   const storage = options.storage ?? opened!.storage;
-  log(`Resources: ${targetLabel(target)} / ${environment}`);
-  await confirmMediaTarget(target, environment, options.confirm ?? ask);
   const pool = createPgPool(target.url);
   const db = createPgDatabase(pool);
   try {

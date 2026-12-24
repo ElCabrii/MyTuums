@@ -11,19 +11,22 @@ import { expect } from "./fixtures";
  * freshness ties with every other recent post inside the same hourly bucket,
  * and ties break on the random post id. A `Refresh` — or a first visit, which
  * mints the snapshot — puts the post in the order; this pages that order
- * until the text lands. Fifteen pages cover well past the run's seed volume;
- * an exhausted list, or the bound, fails on the final assertion.
+ * until the text lands.
+ *
+ * It scrolls rather than clicks "Load more": the feed loads its next page when
+ * its end comes near, and that button goes away with the last page, so a click
+ * waiting on it would outlast the test.
  */
 export async function expectRankedPostText(page: Page, text: string): Promise<void> {
   const postText = page.getByText(text, { exact: true });
-  const loadMore = page.getByRole("button", { name: "Load more" });
-  // `.first()` keeps the `or` strict-safe when both are already visible.
-  await expect(postText.or(loadMore).first()).toBeVisible({ timeout: 15_000 });
-  for (let i = 0; i < 15 && (await postText.count()) === 0; i++) {
-    if ((await loadMore.count()) === 0) break;
-    // While the next page is in flight the button is disabled, so a recount
-    // that still misses blocks on the following click until the list settles.
-    await loadMore.click();
-  }
-  await expect(postText).toBeVisible({ timeout: 10_000 });
+  await expect
+    .poll(
+      async () => {
+        const found = await postText.count();
+        if (found === 0) await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        return found;
+      },
+      { message: `the feed should list "${text}"`, intervals: [100], timeout: 20_000 },
+    )
+    .toBe(1);
 }

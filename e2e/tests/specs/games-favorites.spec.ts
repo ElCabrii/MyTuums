@@ -4,23 +4,30 @@ import { ALICE } from "../../support/users";
 
 // The favorite journey (issue #314, stage 3), signed in as the project's
 // default fixture account (alice). The catalog comes from the committed
-// fixture seeded by global-setup, so the slugs are stable and the count the
-// page starts from is zero — the truncate in global-setup wiped every
-// favorite with everything else.
+// fixture seeded by global-setup, so the slugs are stable and nobody but
+// alice favorites a game.
 
 test.describe("game favorites", () => {
   test("favoriting from a game page shows the count and lands on the profile rail", async ({
     page,
   }) => {
+    // A failed earlier attempt may have left the favorite in place.
+    await expect(await page.request.delete("/api/v1/me/favorite-games/doom")).toBeOK();
+
     await page.goto("/games/doom");
     await expect(page.getByText("Favorites: 0")).toBeVisible();
 
-    await page.getByRole("button", { name: "Favorite" }).click();
+    const nextAnswer = () =>
+      page.waitForResponse((response) => response.url().endsWith("/me/favorite-games/doom"));
+    const favorited = nextAnswer();
+    await page.getByRole("button", { name: "Favorite", exact: true }).click();
 
     // The optimistic flip is the whole feedback: the button inverts and the
     // public count ticks, before any round trip.
     await expect(page.getByRole("button", { name: "Unfavorite" })).toBeVisible();
     await expect(page.getByText("Favorites: 1")).toBeVisible();
+    // Leaving before the server answers could cancel the write.
+    await favorited;
 
     // The showcase (Q26): alice's favorites are visible on her own profile —
     // and would be to any other signed-in viewer.
@@ -30,9 +37,11 @@ test.describe("game favorites", () => {
 
     // And the toggle is reversible.
     await page.goto("/games/doom");
+    const unfavorited = nextAnswer();
     await page.getByRole("button", { name: "Unfavorite" }).click();
-    await expect(page.getByRole("button", { name: "Favorite" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Favorite", exact: true })).toBeVisible();
     await expect(page.getByText("Favorites: 0")).toBeVisible();
+    await unfavorited;
   });
 });
 
@@ -66,7 +75,7 @@ test.describe("hashtag resolution", () => {
     // opens after a hover delay and fetches the game, so allow both under CI
     // load rather than the default 5s.
     await resolved.hover();
-    await expect(page.getByText("Favorites: 0").first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/^Favorites: \d+$/).first()).toBeVisible({ timeout: 15_000 });
     const viewGame = page.getByRole("link", { name: "View game page" }).first();
     await expect(viewGame).toHaveAttribute("href", "/games/doom");
 

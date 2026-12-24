@@ -186,6 +186,7 @@ test("mobile navigation reaches all four destinations and exposes moderation onl
   );
   await bobPage.setViewportSize({ width: 320, height: 740 });
   await bobPage.goto("/");
+  await expect(bobPage.getByRole("banner")).toBeVisible();
   await expect(
     bobPage.getByRole("banner").getByRole("link", { name: "Moderation", exact: true }),
   ).toHaveCount(0);

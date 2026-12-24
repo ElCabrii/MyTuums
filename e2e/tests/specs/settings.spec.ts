@@ -153,6 +153,10 @@ test.describe("images", () => {
     await expect(remove).toBeHidden();
 
     await page.goto(`/@${account.username}`);
+    // A picture joins the page only once its file has loaded, so the server has
+    // to say that none is coming.
+    const profile = await page.request.get(`/api/v1/users/${account.username}`);
+    expect(await profile.json()).toMatchObject({ image: null });
     await expect(page.getByRole("img", { name: account.name })).toHaveCount(0);
   });
 
