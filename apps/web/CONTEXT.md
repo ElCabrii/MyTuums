@@ -149,7 +149,13 @@ app's build from the same origin.
 
 - **Dialogs use `src/components/dialog-content.tsx`**, not the generated
   `DialogContent`, whose close button is named "Close" in every language. Lint
-  refuses the generated one.
+  refuses the generated one. `ResponsiveDialogContent` adds the scrolling: a
+  `DialogHeader` that is its direct child stays put with the close button, and
+  the rest scrolls. Widen one with `sm:max-w-*`: the generated `sm:max-w-md`
+  outranks a plain `max-w-*`.
+- **A dialog waits for its request before it closes, unless the request is
+  paused** (`isPending && !isPaused`). Offline the answer may never come, and the
+  dialog would trap its reader. The request is still sent on reconnection.
 - **Global action dialogs load on first request.** `src/components/global-dialogs.tsx`
   hosts the single Report/Block/Delete/Edit/Quote/Share instances. It observes
   lightweight identities in `src/atoms/dialog-targets.ts` and `src/atoms/share-dialog.ts`
@@ -285,10 +291,12 @@ app's build from the same origin.
   decides whether the same-origin Zaraz client may emit sanitised SPA page views;
   `analyticsConsentAtom` owns the six-month per-device choice. When
   `VITE_GOOGLE_ANALYTICS` is not `enabled` there is no banner, storage write,
-  or page view. The production zone injects the runtime, but its GA4 action has
-  no automatic trigger; only the controller's `MyTuumsPageview` event can run
-  it after app consent. The GA4 measurement ID lives only in the zone's Zaraz
-  tool configuration.
+  or page view. The open banner publishes the room it takes
+  (`--analytics-banner-space`), which `src/index.css` adds to the page's scroll
+  padding and end, so no focused control stays behind it. The production zone
+  injects the runtime, but its GA4 action has no automatic trigger; only the
+  controller's `MyTuumsPageview` event can run it after app consent. The GA4
+  measurement ID lives only in the zone's Zaraz tool configuration.
 - **Unexpected failures go through `src/lib/monitoring.ts`, not `console.error`.**
   It posts fixed names, a status, an error's class and a route template to the
   same-origin `/monitoring`; no SDK and no third party.

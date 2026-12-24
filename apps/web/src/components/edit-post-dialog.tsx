@@ -27,7 +27,8 @@ import { m } from "@/paraglide/messages.js";
 export function EditPostDialog() {
   const target = useAtomValue(editPostDialogAtom);
   const setTarget = useSetAtom(editPostDialogAtom);
-  // Closing drops the answer with the body, an error included: wait for it.
+  // Closing drops the answer with the body, an error included: wait for it. Offline
+  // (`isPaused`) the request itself waits, and an answer may never come.
   const [isPending, setIsPending] = useState(false);
 
   return (
@@ -57,8 +58,8 @@ function EditPostDialogBody({
   // text the viewer was just looking at, never a cache hunt that can miss.
   const [draft, setDraft] = useState(target.content);
   useEffect(() => {
-    onPendingChange(editPost.isPending);
-  }, [editPost.isPending, onPendingChange]);
+    onPendingChange(editPost.isPending && !editPost.isPaused);
+  }, [editPost.isPending, editPost.isPaused, onPendingChange]);
 
   // Closing on success, like `DeletePostDialog`: a failed save has to leave
   // the dialog standing with the error, because the card behind it still
@@ -70,7 +71,7 @@ function EditPostDialogBody({
   if (!viewer) return null;
 
   return (
-    <ResponsiveDialogContent className="max-w-xl">
+    <ResponsiveDialogContent className="sm:max-w-xl">
       <DialogHeader>
         <DialogTitle>{m.post_edit_title()}</DialogTitle>
         <DialogDescription>{m.post_edit_body()}</DialogDescription>

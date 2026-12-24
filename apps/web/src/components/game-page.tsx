@@ -135,9 +135,7 @@ function GameDetail({ game, slug }: { game: GamePageData; slug: string }) {
                   // glyph reads at a glance where a variant swap does not.
                   fill={game.viewerHasFavoritedGame ? "currentColor" : "none"}
                 />
-                {game.viewerHasFavoritedGame
-                  ? m.game_unfavorite_action()
-                  : m.game_favorite_action()}
+                {m.game_favorite_action()}
               </Button>
             ) : (
               // The anonymous reader's one affordance: the count above is

@@ -984,7 +984,7 @@ function Composer({
           }}
           placeholder={m.messages_composer_placeholder()}
           aria-label={m.messages_composer_placeholder()}
-          className="field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none overflow-y-auto overscroll-y-contain bg-transparent px-2 py-2 text-base leading-5 outline-none md:text-sm"
+          className="placeholder:text-muted-foreground field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none overflow-y-auto overscroll-y-contain bg-transparent px-2 py-2 text-base leading-5 outline-none md:text-sm"
         />
         {excess > 0 && (
           <span

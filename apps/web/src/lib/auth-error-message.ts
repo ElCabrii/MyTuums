@@ -1,4 +1,7 @@
-import { UNVERIFIED_PROVIDER_EMAIL_CODE } from "@my-tuums/auth/rules";
+import {
+  LEGAL_CONSENT_REQUIRED_MESSAGE,
+  UNVERIFIED_PROVIDER_EMAIL_CODE,
+} from "@my-tuums/auth/rules";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -35,6 +38,9 @@ const validationMessages = {
   "You must be at least 15 years old to create an account.": () => m.validation_dob_age(),
   "You must accept the Terms of Service and Privacy Policy to create an account.": () =>
     m.validation_terms_required(),
+  // The consent dialog sends the version its page was built with. The server
+  // refuses it only once newer documents are out, which that page cannot show.
+  [LEGAL_CONSENT_REQUIRED_MESSAGE]: () => m.legal_consent_outdated(),
   // Shared byte-for-byte with `BIO_TOO_LONG_MESSAGE` in
   // `@my-tuums/auth/rules`. The database hook in packages/auth/src/profile.ts
   // enforces it; the client check is a courtesy anyone can skip.

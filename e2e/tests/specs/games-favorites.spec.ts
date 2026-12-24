@@ -20,11 +20,12 @@ test.describe("game favorites", () => {
     const nextAnswer = () =>
       page.waitForResponse((response) => response.url().endsWith("/me/favorite-games/doom"));
     const favorited = nextAnswer();
-    await page.getByRole("button", { name: "Favorite", exact: true }).click();
+    const favorite = page.getByRole("button", { name: "Favorite", exact: true });
+    await favorite.click();
 
     // The optimistic flip is the whole feedback: the button inverts and the
     // public count ticks, before any round trip.
-    await expect(page.getByRole("button", { name: "Unfavorite" })).toBeVisible();
+    await expect(favorite).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByText("Favorites: 1")).toBeVisible();
     // Leaving before the server answers could cancel the write.
     await favorited;
@@ -38,8 +39,9 @@ test.describe("game favorites", () => {
     // And the toggle is reversible.
     await page.goto("/games/doom");
     const unfavorited = nextAnswer();
-    await page.getByRole("button", { name: "Unfavorite" }).click();
-    await expect(page.getByRole("button", { name: "Favorite", exact: true })).toBeVisible();
+    await expect(favorite).toHaveAttribute("aria-pressed", "true");
+    await favorite.click();
+    await expect(favorite).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByText("Favorites: 0")).toBeVisible();
     await unfavorited;
   });

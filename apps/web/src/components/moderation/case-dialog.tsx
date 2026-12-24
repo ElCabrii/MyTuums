@@ -228,6 +228,19 @@ function CaseBody({ detail }: { detail: ModerationCaseDetail }) {
   );
 }
 
+/** Wraps rather than truncates: a moderator has to see exactly whose case this is. */
+function TargetName({ name, handle }: { name?: string | null; handle: string | null }) {
+  return (
+    <span className="min-w-0 wrap-anywhere">
+      {name || m.user_unknown()}
+      {handle && <span className="text-muted-foreground text-xs font-normal"> @{handle}</span>}
+    </span>
+  );
+}
+
+/** A phone has no room for the card's link beside the name: it goes below. */
+const STACKED_ON_PHONES = "max-sm:flex max-sm:flex-col";
+
 /**
  * The message being moderated (issue #408): the live row when it survives
  * (raw content — the moderator projection), plus the exchange the reporter's
@@ -260,12 +273,7 @@ function TargetMessageCard({
               <MailQuestion className="size-4" />
             </span>
           )}
-          <span className="truncate">{target.sender?.name || m.user_unknown()}</span>
-          {senderHandle && (
-            <span className="text-muted-foreground truncate text-xs font-normal">
-              @{senderHandle}
-            </span>
-          )}
+          <TargetName name={target.sender?.name} handle={senderHandle} />
         </CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-1.5">
           {target.message && (
@@ -327,7 +335,7 @@ function TargetPostCard({
 
   return (
     <Card size="sm">
-      <CardHeader>
+      <CardHeader className={STACKED_ON_PHONES}>
         <CardTitle className="flex min-w-0 items-center gap-2">
           <UserAvatar
             user={target.author}
@@ -335,12 +343,7 @@ function TargetPostCard({
             className="size-8"
             fallbackClassName="text-xs"
           />
-          <span className="truncate">{target.author.name || m.user_unknown()}</span>
-          {authorHandle && (
-            <span className="text-muted-foreground truncate text-xs font-normal">
-              @{authorHandle}
-            </span>
-          )}
+          <TargetName name={target.author.name} handle={authorHandle} />
         </CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-1.5">
           {/* The shared timestamp + "Edited" marker, so the case view says a
@@ -534,7 +537,7 @@ function TargetUserCard({
 
   return (
     <Card size="sm">
-      <CardHeader>
+      <CardHeader className={STACKED_ON_PHONES}>
         <CardTitle className="flex min-w-0 items-center gap-2">
           <UserAvatar
             user={target}
@@ -542,12 +545,7 @@ function TargetUserCard({
             className="size-8"
             fallbackClassName="text-xs"
           />
-          <span className="truncate">{target.name || m.user_unknown()}</span>
-          {userHandle && (
-            <span className="text-muted-foreground truncate text-xs font-normal">
-              @{userHandle}
-            </span>
-          )}
+          <TargetName name={target.name} handle={userHandle} />
         </CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-1.5">
           <Badge variant="outline">{roleLabel(target.role ?? "user")}</Badge>

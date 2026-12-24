@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { UNVERIFIED_PROVIDER_EMAIL_CODE } from "@my-tuums/auth/rules";
+import {
+  LEGAL_CONSENT_REQUIRED_MESSAGE,
+  UNVERIFIED_PROVIDER_EMAIL_CODE,
+} from "@my-tuums/auth/rules";
 import { localizeAuthError, localizeOAuthError } from "@/lib/auth-error-message";
 import { m } from "@/paraglide/messages.js";
 
@@ -29,6 +32,8 @@ describe("localizeAuthError", () => {
       "You must accept the Terms of Service and Privacy Policy to create an account.",
       m.validation_terms_required,
     ],
+    // The dialog's own box is ticked by then, so "you must accept" would lead nowhere.
+    [LEGAL_CONSENT_REQUIRED_MESSAGE, m.legal_consent_outdated],
     ["Too many requests. Please try again later.", m.api_error_too_fast],
     // The admin plugin's default `bannedUserMessage`, thrown verbatim on the
     // password/username/passkey paths — the stopgap for issue #74's "any

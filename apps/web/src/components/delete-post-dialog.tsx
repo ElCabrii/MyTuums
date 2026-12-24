@@ -20,7 +20,8 @@ import { m } from "@/paraglide/messages.js";
 export function DeletePostDialog() {
   const postId = useAtomValue(deletePostDialogAtom);
   const setPostId = useSetAtom(deletePostDialogAtom);
-  // Closing drops the answer with the body, an error included: wait for it.
+  // Closing drops the answer with the body, an error included: wait for it. Offline
+  // (`isPaused`) the request itself waits, and an answer may never come.
   const [isPending, setIsPending] = useState(false);
 
   return (
@@ -46,8 +47,8 @@ function DeletePostDialogBody({
   const setPostId = useSetAtom(deletePostDialogAtom);
   const deletePost = useAtomValue(deletePostAtom);
   useEffect(() => {
-    onPendingChange(deletePost.isPending);
-  }, [deletePost.isPending, onPendingChange]);
+    onPendingChange(deletePost.isPending && !deletePost.isPaused);
+  }, [deletePost.isPending, deletePost.isPaused, onPendingChange]);
 
   // Closing on success rather than on click, unlike `BlockDialog`: a delete
   // that fails has to leave its dialog standing with the error, because the

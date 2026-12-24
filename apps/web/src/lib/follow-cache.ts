@@ -498,15 +498,17 @@ export function withdrawSuggestionRequest(queryClient: QueryClient, userId: stri
  * reconcile them with. A `requested` response (issue #328, private target)
  * also flips `hasRequested` — the optimistic patch set `viewerIsFollowing`
  * true, which the response corrects back to false alongside it — and takes
- * back the follow the patch counted on the viewer's own profile.
+ * back the follow the patch counted on the viewer's own profile. `countedOnId`
+ * is that profile, or undefined when the patch counted it nowhere (see
+ * `viewerFollowingDelta`): a profile loaded since is already right.
  */
 export function reconcileFollow(
   queryClient: QueryClient,
   result: FollowResult,
-  viewerId: string | undefined,
+  countedOnId: string | undefined,
 ): void {
   queryClient.setQueriesData<Profile>({ queryKey: profileQueryKeyPrefix }, (cached) => {
-    if (cached && result.requested && cached.id === viewerId) {
+    if (cached && result.requested && cached.id === countedOnId) {
       return { ...cached, followingCount: Math.max(0, cached.followingCount - 1) };
     }
     if (!cached || cached.id !== result.userId) return cached;

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { quoteDialogAtom } from "@/atoms/dialog-targets";
 import { quoteDraftAtom } from "@/atoms/quote-composer";
@@ -106,10 +107,9 @@ it("opens ready to type, even over a quoted image", async () => {
 });
 
 it.each([
-  ["keeps", "on its way", true, 0],
+  ["keeps", "waiting for the network", true, 0],
   ["cancels", "abandoned", false, 1],
 ])("%s the video of a quote %s when the dialog closes", async (_what, _state, publish, cancels) => {
-  postRest.create.mockReturnValue(new Promise(() => {}));
   const user = userEvent.setup();
   await openQuote();
   const clip = new File([new Uint8Array(4)], "clip.mp4", { type: "video/mp4" });
@@ -121,12 +121,13 @@ it.each([
   await waitFor(() =>
     expect(store.get(videoDraftAtomFamily("quote-composer"))?.status).toBe("uploaded"),
   );
-  if (publish) {
-    await user.click(screen.getByRole("button", { name: m.quote_action() }));
-    await waitFor(() => expect(postRest.create).toHaveBeenCalledOnce());
+  onlineManager.setOnline(false);
+  try {
+    if (publish) await user.click(screen.getByRole("button", { name: m.quote_action() }));
+    await user.keyboard("{Escape}");
+    expect(store.get(quoteDialogAtom)).toBeNull();
+    expect(cancelVideo).toHaveBeenCalledTimes(cancels);
+  } finally {
+    onlineManager.setOnline(true);
   }
-
-  await user.keyboard("{Escape}");
-  expect(store.get(quoteDialogAtom)).toBeNull();
-  expect(cancelVideo).toHaveBeenCalledTimes(cancels);
 });

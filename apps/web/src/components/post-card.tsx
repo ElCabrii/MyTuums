@@ -344,6 +344,8 @@ export const PostCard = memo(function PostCard({
   const timestamps = (
     <PostTimestamps createdAt={post.createdAt} editedAt={post.editedAt} exact={isFocused} />
   );
+  // Two dates leave no room for a name on a phone, so they take a line of their own.
+  const hasDatesLine = isFocused || post.editedAt !== null;
 
   const authorAvatar = (
     <UserAvatar
@@ -419,13 +421,11 @@ export const PostCard = memo(function PostCard({
         <div className="min-w-0 flex-1">
           {!hidesAuthor && (
             /* One row, always (issue #278): the row itself never wraps and
-               the timestamp and kebab never fold, so the name is what gives.
-               `min-w-0` lets the anchor shrink inside the row, and `flex-1`
-               makes the display name ellipsize first — the handle only cuts
-               once the name is exhausted. The quoted post's author row below
-               keeps the same no-wrap shape. Only the focused post takes its
-               two full dates out of the row: they leave no room for a name on
-               a phone. */
+               the timestamp and kebab never fold, so the name and the handle
+               give. `min-w-0` lets the anchor shrink inside the row, and the
+               two then shrink in proportion: a long handle must not take the
+               whole width and leave no name at all. The quoted post's author
+               row keeps the same no-wrap shape. */
             <div className="mb-1 flex items-center gap-1.5">
               {authorHandle ? (
                 <ProfileLink
@@ -433,15 +433,13 @@ export const PostCard = memo(function PostCard({
                   className="flex min-w-0 items-center gap-1.5 hover:underline"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <span className="text-foreground flex-1 truncate text-sm font-bold">
-                    {authorName}
-                  </span>
+                  <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
                   <span className="text-muted-foreground truncate text-xs">@{authorHandle}</span>
                 </ProfileLink>
               ) : (
                 <span className="text-foreground truncate text-sm font-bold">{authorName}</span>
               )}
-              {!isFocused && timestamps}
+              {!hasDatesLine && timestamps}
 
               {/* Every item here lives in a shared dialog mounted at the root
                 (identity atoms — see `atoms/moderation.ts`,
@@ -540,7 +538,7 @@ export const PostCard = memo(function PostCard({
               )}
             </div>
           )}
-          {!hidesAuthor && isFocused && (
+          {!hidesAuthor && hasDatesLine && (
             <div className="mb-2 flex flex-wrap gap-x-1.5">{timestamps}</div>
           )}
 

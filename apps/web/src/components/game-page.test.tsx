@@ -39,6 +39,27 @@ describe("GamePage", () => {
     }
   });
 
+  // "Unfavorite, pressed" said two opposite things. The name stays, the state changes.
+  it("names the favorite button the same whether it is on or off", async () => {
+    for (const viewerHasFavoritedGame of [false, true]) {
+      const queryClient = createTestQueryClient();
+      queryFixtures(queryClient).game.page("hades", makeGamePageData({ viewerHasFavoritedGame }));
+
+      const { unmount } = await renderWithProviders(<GamePage slug="hades" />, {
+        queryClient,
+        signedInAs: true,
+      });
+
+      expect(
+        screen.getByRole("button", {
+          name: m.game_favorite_action(),
+          pressed: viewerHasFavoritedGame,
+        }),
+      ).toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it("announces a game that is not out yet as still to come", async () => {
     const queryClient = createTestQueryClient();
     const year = new Date().getFullYear() + 1;

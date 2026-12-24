@@ -40,7 +40,7 @@ function ShareDialogBody({ post }: { post: Post }) {
   const url = postPermalinkUrl(post.id);
 
   return (
-    <ResponsiveDialogContent className="max-w-lg">
+    <ResponsiveDialogContent className="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{m.post_share_dialog_title()}</DialogTitle>
         <DialogDescription>{m.post_share_dialog_description()}</DialogDescription>

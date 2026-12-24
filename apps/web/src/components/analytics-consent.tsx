@@ -35,6 +35,24 @@ export function AnalyticsConsent({
   return <ConfiguredAnalyticsConsent analytics={analytics} />;
 }
 
+/**
+ * Publishes the room the banner takes at the bottom of the window for as long as
+ * it is shown, so index.css can keep focus and the end of the page clear of it.
+ */
+function publishBannerSpace(banner: HTMLElement) {
+  const { style } = document.documentElement;
+  const publish = () =>
+    style.setProperty("--analytics-banner-space", `calc(${banner.offsetHeight}px + 1rem)`);
+  publish();
+  // As in header.tsx, jsdom has no ResizeObserver.
+  const observer = "ResizeObserver" in globalThis ? new ResizeObserver(publish) : undefined;
+  observer?.observe(banner);
+  return () => {
+    observer?.disconnect();
+    style.removeProperty("--analytics-banner-space");
+  };
+}
+
 function ConfiguredAnalyticsConsent({ analytics }: { analytics: AnalyticsAdapter }) {
   const { pathname, searchStr } = useLocation();
   const consent = useAtomValue(analyticsConsentAtom);
@@ -127,6 +145,7 @@ function ConfiguredAnalyticsConsent({ analytics }: { analytics: AnalyticsAdapter
 
   return (
     <aside
+      ref={publishBannerSpace}
       role="region"
       aria-labelledby="analytics-consent-title"
       className="border-border bg-card fixed right-4 bottom-[calc(var(--mobile-nav-height,0px)+1rem)] left-4 z-40 mx-auto max-w-3xl rounded-3xl border p-5 shadow-xl"

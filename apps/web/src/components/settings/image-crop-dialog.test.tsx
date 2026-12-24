@@ -124,11 +124,6 @@ describe("ImageCropDialog", () => {
       '[aria-hidden="true"].rounded-full',
     );
     expect(visibleArea).toHaveStyle({ width: "100%", height: "100%" });
-    expect(screen.getByRole("dialog")).toHaveClass(
-      "max-h-[calc(100dvh-2rem)]",
-      "overflow-y-auto",
-      "[&>*]:shrink-0",
-    );
   });
 
   it("shows the whole banner source and outlines the actual crop selection", async () => {
@@ -167,11 +162,6 @@ describe("ImageCropDialog", () => {
       left: "0%",
       top: `${(266 / 1200) * 100}%`,
     });
-    expect(screen.getByRole("dialog")).toHaveClass(
-      "max-h-[calc(100dvh-2rem)]",
-      "overflow-y-auto",
-      "[&>*]:shrink-0",
-    );
   });
 
   it("cancels without applying a crop", async () => {

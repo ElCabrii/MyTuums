@@ -635,6 +635,57 @@ describe("toggleFollowAtomFamily", () => {
     expect(queryClient.getQueryState(followingKey)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(rankedFollowingKey)?.isInvalidated).toBe(false);
   });
+
+  // Unfollow then Follow on a private account ends on a request too, but the
+  // unfollow already took that account's posts out of the feed.
+  it("refetches the Following feed when an unfollow came before the request", async () => {
+    const { store, queryClient } = freshStoreWithTarget(
+      makeProfile({
+        id: "target-1",
+        username: "target",
+        isPrivate: true,
+        viewerIsFollowing: true,
+      }),
+    );
+    const followingKey = postListQueryOptions({ feed: "following" }).queryKey;
+    queryClient.setQueryData(followingKey, { pages: [], pageParams: [] });
+    const answer = { userId: "target-1", followerCount: 0, viewerIsFollowing: false };
+    fakeClient.unfollow.mockResolvedValue(answer);
+    fakeClient.follow.mockResolvedValue({ ...answer, requested: true });
+
+    store.set(toggleFollowAtomFamily("target-1"));
+    store.set(toggleFollowAtomFamily("target-1"));
+
+    await vi.waitFor(() => {
+      expect(queryClient.getQueryData<Profile>(profileKey("target"))?.hasRequested).toBe(true);
+    });
+    expect(queryClient.getQueryState(followingKey)?.isInvalidated).toBe(true);
+  });
+
+  // The click could not count itself on a profile that was not loaded yet, so
+  // a profile that loads before the answer is already right.
+  it("does not take a request back from a following count that loaded after the click", async () => {
+    const { store, queryClient } = freshStoreWithTarget(
+      makeProfile({ id: "target-1", username: "target", isPrivate: true }),
+    );
+    fakeClient.follow.mockResolvedValue({
+      userId: "target-1",
+      followerCount: 0,
+      viewerIsFollowing: false,
+      requested: true,
+    });
+
+    store.set(toggleFollowAtomFamily("target-1"));
+    queryClient.setQueryData(
+      profileKey("viewer"),
+      makeProfile({ id: "viewer-1", username: "viewer", followingCount: 10 }),
+    );
+
+    await vi.waitFor(() => {
+      expect(queryClient.getQueryData<Profile>(profileKey("target"))?.hasRequested).toBe(true);
+    });
+    expect(queryClient.getQueryData<Profile>(profileKey("viewer"))?.followingCount).toBe(10);
+  });
 });
 
 describe("clearFollowFamilies", () => {

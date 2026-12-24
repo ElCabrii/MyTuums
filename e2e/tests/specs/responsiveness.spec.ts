@@ -161,6 +161,26 @@ test("issue 352: long-author quotes scroll within short viewports and keep submi
   await expect(dialog).toBeHidden();
 });
 
+test("a long dialog scrolls under its title and close button, which stay in view", async ({
+  page,
+  db,
+}) => {
+  const author = await db.createUser(uniqueUser("dialoglayout"));
+  const [post] = await db.seedPosts(author.id, 1, {
+    content: () => Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n"),
+  });
+  if (!post) throw new Error("Missing share fixture");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(`/post/${post.id}`);
+  await page.getByRole("button", { name: "Share this post" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share this post?" });
+  const last = dialog.getByRole("button", { name: "Copy link" });
+  await last.scrollIntoViewIfNeeded();
+  await expectInsideViewport(last, page);
+  await expectInsideViewport(dialog.getByRole("heading"), page);
+  await expectInsideViewport(dialog.getByRole("button", { name: "Close" }), page);
+});
+
 test("mobile navigation reaches all four destinations and exposes moderation only to authorized viewers", async ({
   page,
   bobPage,

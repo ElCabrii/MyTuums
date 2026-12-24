@@ -4,9 +4,9 @@ import { likeButtonFor } from "../../support/post-card";
 import { expectRankedPostText } from "../../support/ranked-feed";
 
 /**
- * The most valuable spec in the suite: it proves the mutation `scope`
- * serialisation in atoms/like.ts plus the intent-atom drop of superseded
- * responses, not just that clicking a heart eventually turns red.
+ * The most valuable spec in the suite: it proves that atoms/optimistic-toggle.ts
+ * sends the clicks on one post one at a time and shows only the answer to the
+ * last one, not just that clicking a heart eventually turns red.
  */
 test.describe("liking a post", () => {
   test("flips the heart instantly, then the count reconciles to the server value", async ({
@@ -21,8 +21,8 @@ test.describe("liking a post", () => {
 
     // Hold the like response until the optimistic assertion below has
     // already run — proving the flip happens on click, synchronously,
-    // rather than after the round trip (onMutate is awaited before the
-    // scoped-mutation queue gate; see atoms/like.ts).
+    // rather than after the round trip (`onMutate` runs ahead of the scope's
+    // queue; see atoms/optimistic-toggle.ts).
     let releaseResponse: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       releaseResponse = resolve;
@@ -76,10 +76,9 @@ test.describe("liking a post", () => {
     await likeButton.click(); // unlike
     await likeButton.click(); // like — the last intent
 
-    // Same-scope mutations queue (atoms/like.ts), and the per-post intent
-    // atom drops any response that no longer matches the latest click, so no
-    // matter how the three requests interleave on the wire, the UI must
-    // settle on "liked".
+    // The three requests share a scope, so they go out one after the other in
+    // click order, and an answer is shown only once no newer click waits
+    // (atoms/optimistic-toggle.ts). The UI must settle on "liked".
     await expect(likeButton).toHaveAttribute("aria-pressed", "true");
 
     // Optimistic feedback can precede the queued writes. Reload only after the

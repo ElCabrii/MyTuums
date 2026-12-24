@@ -205,4 +205,41 @@ test.describe("post card header on a narrow viewport", () => {
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
   });
+
+  // An edited post has two dates to show. In the author's row they left the name
+  // no width at all and pushed the menu off a phone's screen, both in a feed and
+  // above a reply.
+  test("an edited post keeps its author's name and its menu on a small phone", async ({
+    page,
+    db,
+  }) => {
+    const author = await db.createUser(uniqueUser("editedauthor"));
+    const marker = `Edited header probe ${Date.now().toString()}`;
+    const [edited] = await db.seedPosts(author.id, 1, {
+      content: () => marker,
+      editedAt: new Date(),
+    });
+    if (!edited) throw new Error("seedPosts returned no row");
+    const replier = await db.createUser(uniqueUser("editedreplier"));
+    const reply = await db.seedReply(replier.id, edited.id, "A reply to an edited post");
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    // French has the longer labels.
+    await page
+      .context()
+      .addCookies([{ name: "PARAGLIDE_LOCALE", value: "fr", domain: "localhost", path: "/" }]);
+    for (const path of [`/@${author.username}`, `/post/${reply.id}`]) {
+      await page.goto(path);
+      const card = postCardWithText(page, marker);
+      await expect(card.getByText(/Modifiée/)).toBeVisible();
+      const nameBox = await card.getByText(author.name, { exact: true }).boundingBox();
+      const menuBox = await card.getByRole("button", { name: "Plus", exact: true }).boundingBox();
+      if (!nameBox || !menuBox) throw new Error("expected the name and the menu to have boxes");
+      expect(nameBox.width).toBeGreaterThan(20);
+      expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(320);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    }
+  });
 });

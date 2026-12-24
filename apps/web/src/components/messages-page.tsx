@@ -194,7 +194,7 @@ function ConversationRow({ item }: { item: ConversationItem }) {
           </span>
         </span>
         <span className="mt-0.5 flex items-center gap-2">
-          <span className="text-muted-foreground line-clamp-1 flex-1 text-sm">{preview}</span>
+          <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">{preview}</span>
           {item.unreadCount > 0 && (
             <span className="bg-primary text-primary-foreground shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold">
               {item.unreadCount > 99 ? "99+" : item.unreadCount}

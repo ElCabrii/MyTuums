@@ -19,7 +19,7 @@ import {
   type ImageSize,
 } from "@/lib/media";
 import { Button } from "@/components/ui/button";
-import { DialogContent } from "@/components/dialog-content";
+import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
 import {
   Dialog,
   DialogDescription,
@@ -27,7 +27,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { cn } from "cn";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -315,12 +314,7 @@ export function ImageCropDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent
-        className={cn(
-          "max-h-[calc(100dvh-2rem)] overflow-y-auto [&>*]:shrink-0",
-          kind === "banner" && "max-w-5xl",
-        )}
-      >
+      <ResponsiveDialogContent className={kind === "banner" ? "sm:max-w-5xl" : undefined}>
         <DialogHeader>
           <DialogTitle>{m.settings_image_crop_title({ label })}</DialogTitle>
           <DialogDescription>{m.settings_image_crop_hint()}</DialogDescription>
@@ -417,7 +411,7 @@ export function ImageCropDialog({
             {m.settings_image_crop_apply()}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 }

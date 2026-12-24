@@ -285,7 +285,7 @@ export async function passwordResetTokenFor(userId: string): Promise<string> {
 export async function seedPosts(
   authorId: string,
   count: number,
-  opts?: { content?: (index: number) => string },
+  opts?: { content?: (index: number) => string; editedAt?: Date },
 ): Promise<SeededPost[]> {
   const db = await getDb();
   const { post } = await schemaModulePromise;
@@ -296,6 +296,7 @@ export async function seedPosts(
     authorId,
     content: content(index),
     createdAt: new Date(base + index),
+    editedAt: opts?.editedAt,
   }));
 
   const seeded: SeededPost[] = [];

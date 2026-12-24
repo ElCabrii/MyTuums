@@ -3,6 +3,7 @@ import { ShareDialog } from "@/components/share-dialog";
 import { expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onlineManager } from "@tanstack/react-query";
 import { installTestRestFetch } from "@/api/rest-client";
 import { renderWithProviders } from "@/test/render";
 import { GlobalDialogs } from "@/components/global-dialogs";
@@ -15,6 +16,7 @@ import {
   quoteDialogAtom,
 } from "@/atoms/dialog-targets";
 import { reportReasonAtom } from "@/atoms/moderation";
+import { quoteDraftAtom } from "@/atoms/quote-composer";
 import { makePost } from "@/test/factories";
 import { m } from "@/paraglide/messages.js";
 
@@ -94,9 +96,7 @@ it("#355 loads no global dialog at startup and opens only the requested dialog",
 
 type Store = Awaited<ReturnType<typeof renderWithProviders>>["store"];
 
-// Closing used to drop the answer, so a refused edit, deletion, block or report
-// looked done.
-it.each([
+const sendingDialogs = [
   {
     dialog: "Edit",
     open: (store: Store) =>
@@ -122,25 +122,66 @@ it.each([
     submit: m.moderation_report_submit(),
     error: m.moderation_report_error(),
   },
-])("$dialog stays open until its request is answered", async ({ open, submit, error }) => {
-  let refuse: (() => void) | undefined;
-  const send = vi.fn(
-    () => new Promise<object>((_, reject) => (refuse = () => reject(new Error("Refused.")))),
-  );
-  installTestRestFetch(send);
-  const user = userEvent.setup();
-  const { store } = await renderWithProviders(<GlobalDialogs />, { signedInAs: true });
-  act(() => open(store));
-  const button = await screen.findByRole("button", { name: submit });
-  act(() => store.set(reportReasonAtom, "spam"));
-  await user.click(button);
-  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  {
+    dialog: "Quote",
+    open: (store: Store) => {
+      store.set(quoteDraftAtom, "Worth a read");
+      store.set(quoteDialogAtom, makePost());
+    },
+    submit: m.quote_action(),
+    error: m.quote_publish_error(),
+  },
+];
 
-  await user.keyboard("{Escape}");
-  expect(screen.getByRole("dialog")).toBeInTheDocument();
-  act(() => refuse?.());
-  expect(await screen.findByRole("alert")).toHaveTextContent(error);
+// Closing used to drop the answer, so a refused edit, deletion, block or report
+// looked done, and a refused quote took its text with it (Wave 7A).
+it.each(sendingDialogs)(
+  "$dialog stays open until its request is answered",
+  async ({ open, submit, error }) => {
+    let refuse: (() => void) | undefined;
+    const send = vi.fn(
+      () => new Promise<object>((_, reject) => (refuse = () => reject(new Error("Refused.")))),
+    );
+    installTestRestFetch(send);
+    const user = userEvent.setup();
+    const { store } = await renderWithProviders(<GlobalDialogs />, { signedInAs: true });
+    act(() => open(store));
+    const button = await screen.findByRole("button", { name: submit });
+    act(() => store.set(reportReasonAtom, "spam"));
+    await user.click(button);
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
 
-  await user.keyboard("{Escape}");
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-});
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    act(() => refuse?.());
+    expect(await screen.findByRole("alert")).toHaveTextContent(error);
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  },
+);
+
+// Wave 7A: offline the request is never answered, and nothing closed the dialog.
+it.each(sendingDialogs)(
+  "$dialog can be closed while its request waits for the network",
+  async ({ open, submit }) => {
+    const send = vi.fn(() => Promise.resolve({}));
+    installTestRestFetch(send);
+    const user = userEvent.setup();
+    const { store } = await renderWithProviders(<GlobalDialogs />, { signedInAs: true });
+    act(() => open(store));
+    const button = await screen.findByRole("button", { name: submit });
+    act(() => store.set(reportReasonAtom, "spam"));
+
+    onlineManager.setOnline(false);
+    try {
+      await user.click(button);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    await waitFor(() => expect(send).toHaveBeenCalled());
+  },
+);

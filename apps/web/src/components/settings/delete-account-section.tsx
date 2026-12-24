@@ -154,7 +154,7 @@ function DeleteAccountDialog() {
                       {m.common_something_went_wrong()}
                     </p>
                   )}
-                  <div className="flex gap-3">
+                  <div className="flex flex-wrap gap-3">
                     <Button
                       variant="outline"
                       className="flex-1 rounded-full"

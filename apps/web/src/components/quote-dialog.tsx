@@ -33,28 +33,27 @@ export function QuoteDialog() {
   const setQuoted = useSetAtom(quoteDialogAtom);
   const setDraft = useSetAtom(quoteDraftAtom);
   const setAttachments = useSetAtom(quoteAttachmentsAtom);
-  const queryClient = useQueryClient();
-  const mutations = queryClient.getMutationCache();
+  const mutations = useQueryClient().getMutationCache();
 
   return (
     <Dialog
       open={quoted !== null}
       onOpenChange={(next) => {
-        if (!next) {
-          // Cancel means discard this quote attempt. Success resets the same
-          // atoms in `createQuoteAtom`; resetting here prevents a canceled
-          // draft or its selected files appearing against a different post.
-          setDraft("");
-          setAttachments([]);
-          // A quote on its way owns its video: cancelling the upload would delete it.
-          clearVideoDraft(
-            "quote-composer",
-            queryClient.isMutating({ mutationKey: createQuoteKey }) === 0,
-          );
-          for (const failed of mutations.findAll({ mutationKey: createQuoteKey, status: "error" }))
-            mutations.remove(failed);
-          setQuoted(null);
-        }
+        if (next) return;
+        // Closing discards the draft, which a quote on its way needs back if it fails:
+        // wait for the answer. Offline (`isPaused`) one may never come.
+        const pending = mutations.findAll({ mutationKey: createQuoteKey, status: "pending" });
+        if (pending.some(({ state }) => !state.isPaused)) return;
+        // Cancel means discard this quote attempt. Success resets the same
+        // atoms in `createQuoteAtom`; resetting here prevents a canceled
+        // draft or its selected files appearing against a different post.
+        setDraft("");
+        setAttachments([]);
+        // A quote still to be sent owns its video: cancelling the upload would delete it.
+        clearVideoDraft("quote-composer", pending.length === 0);
+        for (const failed of mutations.findAll({ mutationKey: createQuoteKey, status: "error" }))
+          mutations.remove(failed);
+        setQuoted(null);
       }}
     >
       {quoted !== null && <QuoteDialogBody quoted={quoted} />}
@@ -82,7 +81,7 @@ function QuoteDialogBody({ quoted }: { quoted: Post }) {
 
   return (
     <ResponsiveDialogContent
-      className="max-w-lg"
+      className="sm:max-w-lg"
       // The quoted post's images come first, and would take the focus.
       initialFocus={() => bodyRef.current?.querySelector("textarea") ?? true}
     >

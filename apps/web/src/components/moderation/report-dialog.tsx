@@ -34,7 +34,8 @@ import { m } from "@/paraglide/messages.js";
 export function ReportDialog() {
   const target = useAtomValue(reportDialogAtom);
   const setTarget = useSetAtom(reportDialogAtom);
-  // Closing drops the answer with the body, an error included: wait for it.
+  // Closing drops the answer with the body, an error included: wait for it. Offline
+  // (`isPaused`) the request itself waits, and an answer may never come.
   const [isPending, setIsPending] = useState(false);
 
   return (
@@ -60,8 +61,8 @@ function ReportDialogBody({
   useAtomValue(resetReportFormEffect);
   const report = useAtomValue(reportAtom);
   useEffect(() => {
-    onPendingChange(report.isPending);
-  }, [report.isPending, onPendingChange]);
+    onPendingChange(report.isPending && !report.isPaused);
+  }, [report.isPending, report.isPaused, onPendingChange]);
   const [reason, setReason] = useAtom(reportReasonAtom);
   // The stable reason codes come from the shared constants — the same set the
   // server validates against, so the picker can never offer an invalid one.

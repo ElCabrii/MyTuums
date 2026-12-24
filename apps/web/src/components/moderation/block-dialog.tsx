@@ -20,7 +20,8 @@ import { m } from "@/paraglide/messages.js";
 export function BlockDialog() {
   const target = useAtomValue(blockDialogAtom);
   const setTarget = useSetAtom(blockDialogAtom);
-  // Closing drops the answer with the body, an error included: wait for it.
+  // Closing drops the answer with the body, an error included: wait for it. Offline
+  // (`isPaused`) the request itself waits, and an answer may never come.
   const [isPending, setIsPending] = useState(false);
 
   return (
@@ -46,8 +47,8 @@ function BlockDialogBody({
   const setTarget = useSetAtom(blockDialogAtom);
   const block = useAtomValue(blockAtom);
   useEffect(() => {
-    onPendingChange(block.isPending);
-  }, [block.isPending, onPendingChange]);
+    onPendingChange(block.isPending && !block.isPaused);
+  }, [block.isPending, block.isPaused, onPendingChange]);
 
   return (
     <ResponsiveDialogContent className="max-w-md">

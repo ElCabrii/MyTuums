@@ -68,30 +68,29 @@ export function ImageViewer({
       >
         {children}
       </DialogTrigger>
-      {/* Transparent over the darkened backdrop, matching the avatar viewer:
-          nothing frames the image but its own rounded corners. */}
-      <DialogContent
-        // Both widths: the dialog's own `sm:max-w-md` outranks a plain `max-w-4xl`.
-        className="max-w-4xl overflow-hidden border-none bg-transparent p-2 shadow-none sm:max-w-4xl sm:p-4"
-        // Light on its own dark plate in both themes: what lies under it is the
-        // dark backdrop or a photo of any colour, never the theme's surface.
-        closeClassName="bg-black/60 text-white hover:bg-black/80 hover:text-white focus-visible:border-white focus-visible:ring-white/50 dark:hover:bg-black/80"
-        // The dialog is portaled to <body>, but React events still bubble
-        // through the React tree — which, from a feed, passes through the
-        // post card's click-to-navigate shell. Without this, clicking the
-        // image, a loading/error state, or the backdrop would also fire
-        // `handleCardClick` and navigate to the thread (the trigger already
-        // stops propagation on its own click, but that only covers opening).
-        // The portaled `DropdownMenuContent` in `post-card.tsx` sets the same
-        // precedent.
-        onClick={(event) => event.stopPropagation()}
-      >
-        <DialogHeader className="sr-only">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description ?? title}</DialogDescription>
-        </DialogHeader>
-        <ViewerBody src={src} alt={alt} />
-      </DialogContent>
+      {/* The popup and its backdrop are portaled to <body>, but React events
+          still bubble through the React tree — which, from a feed, passes
+          through the post card's click-to-navigate shell. Without this, a click
+          on the image, on a loading/error state, or beside the image to close
+          the viewer would also open the thread. Only the portal is in here, so
+          `contents` keeps this element out of the thumbnail grid. */}
+      <div className="contents" onClick={(event) => event.stopPropagation()}>
+        {/* Transparent over the darkened backdrop, matching the avatar viewer:
+            nothing frames the image but its own rounded corners. */}
+        <DialogContent
+          // Both widths: the dialog's own `sm:max-w-md` outranks a plain `max-w-4xl`.
+          className="max-w-4xl overflow-hidden border-none bg-transparent p-2 shadow-none sm:max-w-4xl sm:p-4"
+          // Light on its own dark plate in both themes: what lies under it is the
+          // dark backdrop or a photo of any colour, never the theme's surface.
+          closeClassName="bg-black/60 text-white hover:bg-black/80 hover:text-white focus-visible:border-white focus-visible:ring-white/50 dark:hover:bg-black/80"
+        >
+          <DialogHeader className="sr-only">
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{description ?? title}</DialogDescription>
+          </DialogHeader>
+          <ViewerBody src={src} alt={alt} />
+        </DialogContent>
+      </div>
     </Dialog>
   );
 }

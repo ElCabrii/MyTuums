@@ -25,11 +25,11 @@ import { getLocale } from "@/paraglide/runtime.js";
  * `exact`: a relative label must still reveal the exact time on hover, the
  * pairing the case view's timestamps had before they moved here.
  *
- * Both spans render `shrink-0 whitespace-nowrap`: in a feed they ride one row
- * with the author name, handle and kebab (issue #278), where the name is the
- * only yielding element and a timestamp must not wrap mid-label. A surface
- * that shows the two full dates gives them a wrapping line of their own; the
- * bullet that would open that line is dropped.
+ * Both spans render `shrink-0 whitespace-nowrap`: a feed card's one date rides
+ * a row with the author name, handle and kebab (issue #278), where a timestamp
+ * must not wrap mid-label. A surface that shows two dates, or a full one, gives
+ * them a wrapping line of their own; the bullet that would open that line is
+ * dropped.
  */
 export function PostTimestamps({
   createdAt,

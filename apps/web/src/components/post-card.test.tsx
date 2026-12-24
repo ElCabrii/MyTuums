@@ -564,9 +564,9 @@ describe("PostCard", () => {
       expect(document.querySelector('a[href^="/media/"]')).toBeNull();
     });
 
-    // Card navigation and image-viewer activation must not conflict: opening
-    // the viewer claims the click instead of also navigating to the thread.
-    it("opens an attachment in the viewer without navigating to the thread", async () => {
+    // Card navigation and the image viewer must not conflict: the viewer claims
+    // both the click that opens it and the one beside the image that closes it.
+    it("opens and closes an attachment's viewer without navigating to the thread", async () => {
       const post = makePost({
         content: "",
         attachments: [
@@ -590,7 +590,13 @@ describe("PostCard", () => {
 
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
       expect(router.state.location.pathname).toBe("/");
-      expect(router.state.location.pathname).not.toBe(`/post/${post.id}`);
+
+      const backdrop = document.querySelector("[data-slot=dialog-overlay]");
+      if (!backdrop) throw new Error("the viewer has no backdrop");
+      await user.click(backdrop);
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(router.state.location.pathname).toBe("/");
     });
   });
 

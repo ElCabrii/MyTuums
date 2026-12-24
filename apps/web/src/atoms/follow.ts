@@ -20,20 +20,32 @@ import {
 export const toggleFollowAtomFamily = optimisticToggleFamily("follow", (get, userId) => {
   const queryClient = get(queryClientAtom);
   const viewerId = get(viewerIdAtom);
+  // Whether the last follow click raised the viewer's own following count: only
+  // if their profile was loaded by then.
+  let countedOnViewer = false;
+  // Whether the clicks being answered include an unfollow.
+  let unfollowed = false;
 
   return {
     isOn: () => readCachedIsFollowing(queryClient, userId),
-    request: (following) =>
-      following ? putApiV1UsersUserIdFollow(userId) : deleteApiV1UsersUserIdFollow(userId),
+    request: (following) => {
+      if (following) return putApiV1UsersUserIdFollow(userId);
+      unfollowed = true;
+      return deleteApiV1UsersUserIdFollow(userId);
+    },
     patch: (following) => {
       const snapshot = beginFollowPatch(queryClient, { userId, viewerId, following });
+      if (following) countedOnViewer = snapshot.viewerFollowingDelta !== undefined;
       return () => restoreFollowCaches(queryClient, snapshot);
     },
     reconcile: (result) => {
-      reconcileFollow(queryClient, result, viewerId);
+      reconcileFollow(queryClient, result, countedOnViewer ? viewerId : undefined);
       // A request changes no membership: the Following feed has no new posts to
-      // fetch until the request is accepted (issue #328).
-      if (result.requested) return;
+      // fetch until the request is accepted (issue #328). Asking again after an
+      // unfollow is different: that person's posts have already left the feed.
+      const feedUnchanged = result.requested && !unfollowed;
+      unfollowed = false;
+      if (feedUnchanged) return;
       // Following someone changes *which posts belong in the Following feed*,
       // and there is no way to synthesise their posts client-side, so unlike
       // every other cache here this one has to be refetched. Invalidation keeps

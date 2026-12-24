@@ -140,6 +140,23 @@ describe("createVoiceRecorder", () => {
     expect(events.at(-1)).toBe(result);
   });
 
+  // A microphone lost at once captured nothing. The empty note used to land in
+  // the composer as a draft the server refuses.
+  it("discards a recording that captured nothing", async () => {
+    const events: VoiceRecorderEvent[] = [];
+    const handle = createVoiceRecorder({
+      maxDurationMs: 300_000,
+      onEvent: (event) => events.push(event),
+      now: elapsed,
+    });
+    await handle.start();
+    const recorder = FakeMediaRecorder.instances[0];
+    recorder?.ondataavailable?.({ data: new Blob([]) });
+    recorder?.onstop?.();
+
+    expect(events).toEqual([{ kind: "recording" }, { kind: "cancelled" }]);
+  });
+
   it.each(["cancel", "stop"] as const)(
     "releases a late microphone grant after %s during permission without recording",
     async (action) => {

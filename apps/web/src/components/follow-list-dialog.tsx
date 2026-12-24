@@ -47,7 +47,7 @@ export function FollowListDialog({
 
   const isFollowers = direction === "followers";
   const title = isFollowers ? m.follow_followers() : m.follow_following();
-  const label = isFollowers && count === 1 ? m.follow_follower() : title;
+  const one = isFollowers ? m.follow_follower() : m.follow_following_one();
 
   return (
     <Dialog
@@ -58,11 +58,11 @@ export function FollowListDialog({
     >
       <DialogTrigger className="focus-visible:outline-ring rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">
         <span className="text-foreground font-bold">{formatCount(count, getLocale())}</span>{" "}
-        <span className="text-muted-foreground">{label}</span>
+        <span className="text-muted-foreground">{count === 1 ? one : title}</span>
       </DialogTrigger>
 
       <ResponsiveDialogContent>
-        <DialogHeader className="pb-4">
+        <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {isFollowers

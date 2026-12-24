@@ -358,7 +358,9 @@ export function ProfileLayout() {
                   <span className="text-foreground font-bold">
                     {formatCount(profile.followingCount, getLocale())}
                   </span>{" "}
-                  <span className="text-muted-foreground">{m.follow_following()}</span>
+                  <span className="text-muted-foreground">
+                    {profile.followingCount === 1 ? m.follow_following_one() : m.follow_following()}
+                  </span>
                 </span>
                 <span>
                   <span className="text-foreground font-bold">

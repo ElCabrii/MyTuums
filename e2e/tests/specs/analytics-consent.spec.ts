@@ -57,3 +57,23 @@ test("refusal blocks every analytics request before consent and after withdrawal
   await expect(banner).toBeVisible();
   expect(pageViews).toHaveLength(pageViewsBeforeReload);
 });
+
+test("the open banner does not cover a focused control, even at the end of the page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/login");
+  const banner = page.getByRole("region", { name: "Analytics preferences" });
+  await expect(banner).toBeVisible();
+  const footerControl = page.getByRole("button", { name: "Manage analytics" });
+  await footerControl.focus();
+  await expect
+    .poll(async () => {
+      const [control, cover] = await Promise.all([
+        footerControl.boundingBox(),
+        banner.boundingBox(),
+      ]);
+      return !!control && !!cover && control.y >= 0 && control.y + control.height <= cover.y;
+    })
+    .toBe(true);
+});
