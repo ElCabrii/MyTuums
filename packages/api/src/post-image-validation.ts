@@ -22,6 +22,7 @@ import {
  * as `size` (a bound on stored/decoded work) rather than `content`.
  */
 export function isStructurallyValidPostImage(bytes: Uint8Array, type: AllowedImageType): boolean {
+  if (isAnimated(bytes, type)) return false;
   switch (type) {
     case "image/png":
       return validPng(bytes);
@@ -32,6 +33,30 @@ export function isStructurallyValidPostImage(bytes: Uint8Array, type: AllowedIma
     case "image/gif":
       return gifFrameSummary(bytes) !== null;
   }
+}
+
+/**
+ * Whether a PNG or WebP is animated. Both are refused where others see them:
+ * the header sizes one frame and nothing limits how many follow, so a small
+ * file could decode to gigabytes. GIF is the animated format this app accepts,
+ * because `gifWithinLimits` bounds its frames.
+ */
+export function isAnimated(bytes: Uint8Array, type: AllowedImageType): boolean {
+  if (type === "image/png") {
+    for (let offset = 8; offset + 8 <= bytes.length; offset += 12 + be32(bytes, offset)) {
+      if (ascii(bytes, offset + 4, "acTL")) return true;
+    }
+  }
+  if (type === "image/webp") {
+    // Bit 1 of the extended header's flags is the one browsers go by.
+    if (ascii(bytes, 12, "VP8X") && (bytes[20] & 0x02) !== 0) return true;
+    for (let offset = 12; offset + 8 <= bytes.length;) {
+      if (ascii(bytes, offset, "ANIM")) return true;
+      const length = le32(bytes, offset + 4);
+      offset += 8 + length + (length & 1);
+    }
+  }
+  return false;
 }
 
 function be16(bytes: Uint8Array, offset: number): number {

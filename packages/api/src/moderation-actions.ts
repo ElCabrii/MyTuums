@@ -19,19 +19,8 @@ export type ModerationContext = {
 
 export type PendingEmail = { sourceId: string; userId: string };
 
-/** The effect helpers take either the database or the whole context. */
-type EffectSource = ModerationContext | PgDatabase;
-
-function dbOf(source: EffectSource): PgDatabase {
-  return "db" in source ? source.db : source;
-}
-
-function localeOf(source: EffectSource): EmailLocale {
-  return "db" in source ? locale(source) : "en";
-}
-
-function locale(context: ModerationContext, explicit?: EmailLocale): EmailLocale {
-  return explicit ?? localeFromRequest(context.headers ?? new Headers());
+function localeOf(context: ModerationContext): EmailLocale {
+  return localeFromRequest(context.headers ?? new Headers());
 }
 
 async function sendPending(context: ModerationContext, pending: PendingEmail[]) {
@@ -41,22 +30,22 @@ async function sendPending(context: ModerationContext, pending: PendingEmail[]) 
 }
 
 export async function removePostEffect(
-  source: EffectSource,
+  context: ModerationContext,
   args: { postId: string; actorId: string; actorRole: string; reason: string },
   closeAppeals = false,
 ): Promise<{ pending: PendingEmail[] }> {
-  const result = await moderatePost(dbOf(source), {
+  const result = await moderatePost(context.db, {
     ...args,
     operation: "remove",
     actorGate: "moderator",
     closeAppeals,
-    emailLocale: localeOf(source),
+    emailLocale: localeOf(context),
   });
   return { pending: [{ sourceId: result.actionId, userId: result.authorId }] };
 }
 
 export async function suspendUserEffect(
-  source: EffectSource,
+  context: ModerationContext,
   args: {
     userId: string;
     actorId: string;
@@ -66,12 +55,12 @@ export async function suspendUserEffect(
   },
   closeAppeals = false,
 ) {
-  const result = await moderateUser(dbOf(source), {
+  const result = await moderateUser(context.db, {
     ...args,
     operation: "suspend",
     actorGate: "moderator",
     closeAppeals,
-    emailLocale: localeOf(source),
+    emailLocale: localeOf(context),
   });
   if (!result.banExpires) {
     throw new Error("Failed to set the suspension expiry.");
@@ -83,46 +72,46 @@ export async function suspendUserEffect(
 }
 
 export async function banUserEffect(
-  source: EffectSource,
+  context: ModerationContext,
   args: { userId: string; actorId: string; actorRole: string; reason: string },
   closeAppeals = false,
 ): Promise<{ pending: PendingEmail[] }> {
-  const result = await moderateUser(dbOf(source), {
+  const result = await moderateUser(context.db, {
     ...args,
     operation: "ban",
     actorGate: "staff",
     closeAppeals,
-    emailLocale: localeOf(source),
+    emailLocale: localeOf(context),
   });
   return { pending: [{ sourceId: result.actionId, userId: args.userId }] };
 }
 
 export async function setRoleEffect(
-  source: EffectSource,
+  context: ModerationContext,
   args: { userId: string; actorId: string; actorRole: string; role: UserRole },
   closeAppeals = false,
 ): Promise<{ pending: PendingEmail[] }> {
-  const result = await moderateUser(dbOf(source), {
+  const result = await moderateUser(context.db, {
     ...args,
     operation: "role",
     actorGate: "staff",
     closeAppeals,
-    emailLocale: localeOf(source),
+    emailLocale: localeOf(context),
   });
   return { pending: [{ sourceId: result.actionId, userId: args.userId }] };
 }
 
 export async function restorePostEffect(
-  source: EffectSource,
+  context: ModerationContext,
   args: { postId: string; actorId: string; actorRole: string; note?: string },
   closeAppeals = false,
 ): Promise<{ pending: PendingEmail[] }> {
-  const result = await moderatePost(dbOf(source), {
+  const result = await moderatePost(context.db, {
     ...args,
     operation: "restore",
     actorGate: "moderator",
     closeAppeals,
-    emailLocale: localeOf(source),
+    emailLocale: localeOf(context),
   });
   return {
     pending: result.changed ? [{ sourceId: result.actionId, userId: result.authorId }] : [],
@@ -130,7 +119,7 @@ export async function restorePostEffect(
 }
 
 export async function unbanEffect(
-  source: EffectSource,
+  context: ModerationContext,
   args: {
     userId: string;
     actorId: string;
@@ -140,12 +129,12 @@ export async function unbanEffect(
   },
   closeAppeals = false,
 ): Promise<{ pending: PendingEmail[] }> {
-  const result = await moderateUser(dbOf(source), {
+  const result = await moderateUser(context.db, {
     ...args,
     operation: "unban",
     actorGate: "staff",
     closeAppeals,
-    emailLocale: localeOf(source),
+    emailLocale: localeOf(context),
   });
   return { pending: result.changed ? [{ sourceId: result.actionId, userId: args.userId }] : [] };
 }

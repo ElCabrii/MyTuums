@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import type { PgDatabase } from "@my-tuums/db";
 import { game } from "@my-tuums/db/schema";
 import { mediaVariantPath } from "./constants.js";
+import { truncate } from "./public-post-head.js";
 
 /**
  * The crawler-facing head of
@@ -10,10 +11,6 @@ import { mediaVariantPath } from "./constants.js";
  */
 const TITLE_MAX_LENGTH = 68;
 const DESCRIPTION_MAX_LENGTH = 160;
-
-function truncate(value: string, maxLength: number): string {
-  return value.length > maxLength ? `${value.slice(0, maxLength - 1).trimEnd()}…` : value;
-}
 
 export async function publicGameHead(
   db: Pick<PgDatabase, "select">,

@@ -19,8 +19,11 @@ export interface PublicPostHead {
   imagePath: string | null;
 }
 
-function truncate(value: string, maxLength: number): string {
-  return value.length > maxLength ? `${value.slice(0, maxLength - 1).trimEnd()}…` : value;
+/** Counts like the web app, in UTF-16 units; an emoji the limit would split is left out whole. */
+export function truncate(value: string, maxLength: number): string {
+  if (value.length <= maxLength) return value;
+  const cut = value.slice(0, maxLength - 1).replace(/\p{Surrogate}$/u, "");
+  return `${cut.trimEnd()}…`;
 }
 
 export async function publicPostHead(

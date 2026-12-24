@@ -93,7 +93,7 @@ it("rolls back the moderation action when its durable notice cannot be stored", 
 it("retains recipient order while a temporary refusal backs off", async () => {
   const { target, actor, args } = await removal();
   await removePostEffect(anonContext, args);
-  await restorePostEffect(anonContext.db, {
+  await restorePostEffect(anonContext, {
     postId: target.id,
     actorId: actor.id,
     actorRole: "moderator",

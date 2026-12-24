@@ -104,7 +104,11 @@ type CasePreview =
       sender: PreviewPerson;
     };
 
-/** One page of unresolved reports merged with open appeals. */
+/**
+ * One page of unresolved reports merged with open appeals. The viewer's own
+ * cases (`caseSubjectId`) are left out of both halves before their limits, so
+ * a moderator learns nothing about them and a page still fills.
+ */
 export async function listModerationQueue(
   db: Pick<PgDatabase, "select" | "execute">,
   args: { viewerId: string; cursor?: string; limit: number },
@@ -113,6 +117,12 @@ export async function listModerationQueue(
   const decoded = args.cursor ? caseCursor.decode(args.cursor) : undefined;
   const limit = args.limit;
 
+  // A reported message keeps its row for as long as its reports (content-retention.ts).
+  const notAboutViewer = sql`and ${report.targetId} <> ${args.viewerId}
+    and not exists (select 1 from ${post}
+      where ${post.id} = ${report.targetId} and ${post.authorId} = ${args.viewerId})
+    and not exists (select 1 from ${message}
+      where ${message.id} = ${report.targetId} and ${message.senderId} = ${args.viewerId})`;
   const reportSideExclusion = decoded
     ? sql`and not exists (
         select 1 from ${appeal}
@@ -145,7 +155,7 @@ export async function listModerationQueue(
              count(*) as report_count,
              jsonb_agg(${report.reason}) as reasons
       from ${report}
-      where ${report.resolvedAt} is null ${reportSideExclusion}
+      where ${report.resolvedAt} is null ${notAboutViewer} ${reportSideExclusion}
       group by ${report.targetType}, ${report.targetId}
       ${
         decoded
@@ -165,7 +175,8 @@ export async function listModerationQueue(
                max(${appeal.createdAt}) as newest_at
         from ${appeal}
         inner join ${moderationAction} on ${moderationAction.id} = ${appeal.actionId}
-        where ${appeal.status} = 'open' ${appealSideExclusion}
+        where ${appeal.status} = 'open' and ${appeal.appellantId} <> ${args.viewerId}
+          ${appealSideExclusion}
         group by ${moderationAction.targetType}, ${moderationAction.targetId}
         ${
           decoded

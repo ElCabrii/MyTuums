@@ -976,6 +976,56 @@ describe("queue", () => {
     }
   });
 
+  it("leaves a moderator's own cases out of their queue and fills its pages with the rest", async () => {
+    try {
+      const subject = await moderatorUser();
+      const colleague = await moderatorUser();
+      const staff = await staffUser();
+      const author = await createTestUser();
+      const reporter = await createTestUser();
+      const reportNow = (targetType: "post" | "user" | "message", targetId: string) =>
+        api.moderation.report(contextFor(reporter), { targetType, targetId, reason: "spam" });
+      const removedAndAppealed = async (owner: TestUser) => {
+        const { id: postId } = await seedPostContent(owner.id, "removed, then appealed");
+        await api.moderation.removePost(contextFor(staff), { postId, reason: "rule break" });
+        await api.moderation.appealOpen(contextFor(owner), { postId, reason: "This is unfair" });
+        return postId;
+      };
+
+      // The oldest case of each half is about someone else...
+      const reported = await seedPostContent(author.id, "reported");
+      await seedReport(reporter.id, "post", reported.id, "spam", new Date(Date.now() - 60_000));
+      const others = [await removedAndAppealed(author), reported.id];
+      // ...behind more of the moderator's own than a page of one reads from either.
+      const ownPost = await seedPostContent(subject.id, "my own post");
+      const ownMessage = await api.message.send(contextFor(subject), {
+        recipientId: reporter.id,
+        body: "my own message",
+      });
+      await reportNow("user", subject.id);
+      await reportNow("post", ownPost.id);
+      await reportNow("message", ownMessage.id);
+      const own = [
+        subject.id,
+        ownPost.id,
+        ownMessage.id,
+        await removedAndAppealed(subject),
+        await removedAndAppealed(subject),
+      ];
+
+      const firstPage = await api.moderation.queue(contextFor(subject), { limit: 1 });
+      expect(firstPage.items.map((item) => item.targetId)).toEqual([others[0]]);
+      const walked = await walkAllQueuePages(contextFor(subject), 1);
+      expect(walked.map((item) => item.targetId)).toEqual(others);
+
+      // Only from their own queue: a colleague has every one of them to handle.
+      const forColleague = await walkAllQueuePages(contextFor(colleague), 1);
+      expect(forColleague.map((item) => item.targetId).sort()).toEqual([...own, ...others].sort());
+    } finally {
+      await clearQueueFixtures();
+    }
+  });
+
   it("drops cases once their reports are resolved", async () => {
     const author = await createTestUser();
     const reporter = await createTestUser();
@@ -1907,7 +1957,7 @@ describe("unbanEffect", () => {
     // Never banned. Strict mode — what moderation.unbanUser uses — refuses
     // with the caller-facing error.
     await expect(
-      unbanEffect(anonContext.db, {
+      unbanEffect(anonContext, {
         userId: target.id,
         actorId: actor.id,
         actorRole: "staff",
@@ -1918,7 +1968,7 @@ describe("unbanEffect", () => {
     // must not fail over a lost race with a manual unban, and the appeal
     // still gets stamped.
     await expect(
-      unbanEffect(anonContext.db, {
+      unbanEffect(anonContext, {
         userId: target.id,
         actorId: actor.id,
         actorRole: "staff",
@@ -1939,7 +1989,7 @@ describe("unbanEffect", () => {
     await setUserBan(target.id, { reason: "permanent spam", expiresAt: null });
     const actor = await staffUser();
 
-    const pending = await unbanEffect(anonContext.db, {
+    const pending = await unbanEffect(anonContext, {
       userId: target.id,
       actorId: actor.id,
       actorRole: "staff",
@@ -2904,7 +2954,7 @@ describe("appeal flow", () => {
     // Use raw effects as fixtures so this test can isolate the latest-action
     // gate. The public wrappers now close the old appeal as superseded, which
     // is covered by the forward-action tests above.
-    await restorePostEffect(anonContext.db, {
+    await restorePostEffect(anonContext, {
       postId: postRow.id,
       actorId: mod.id,
       actorRole: "moderator",

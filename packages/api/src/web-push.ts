@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { base64Url } from "./appeal-token.js";
 
 /** Browser-supplied URLs must never turn the sender into an arbitrary HTTP client. */
 export const pushEndpoint = z
@@ -27,13 +28,6 @@ const privateKeySchema = z.object({
   d: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 });
 
-function encode(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
-
 function decode(value: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), (char) =>
     char.charCodeAt(0),
@@ -59,14 +53,14 @@ export async function createPushSender(
     false,
     ["sign"],
   );
-  const publicKey = encode(new Uint8Array([4, ...decode(jwk.x), ...decode(jwk.y)]));
+  const publicKey = base64Url(new Uint8Array([4, ...decode(jwk.x), ...decode(jwk.y)]));
   const encoder = new TextEncoder();
   return {
     publicKey,
     async send(endpoint) {
       const url = new URL(pushEndpoint.parse(endpoint));
-      const header = encode(encoder.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
-      const claims = encode(
+      const header = base64Url(encoder.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+      const claims = base64Url(
         encoder.encode(
           JSON.stringify({
             aud: url.origin,
@@ -84,7 +78,7 @@ export async function createPushSender(
       const response = await transport(url, {
         method: "POST",
         headers: {
-          Authorization: `vapid t=${signingInput}.${encode(new Uint8Array(signature))}, k=${publicKey}`,
+          Authorization: `vapid t=${signingInput}.${base64Url(new Uint8Array(signature))}, k=${publicKey}`,
           TTL: "300",
           Urgency: "normal",
           Topic: "mytuums-inbox",
