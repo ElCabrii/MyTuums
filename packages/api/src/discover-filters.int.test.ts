@@ -153,6 +153,29 @@ describe("post.list Discover filters", () => {
     }
   });
 
+  it("lists a post under every tag the filter accepts, whatever character touches it", async () => {
+    // Every character up to U+1FFFF on each side; past it there are only ideographs.
+    const { rows: beside } = await db.execute<{ accepted: number; missed: number }>(sql`
+      select count(*) as accepted,
+        count(*) filter (where public.mytuums_hashtags(t.text) @> array['doom'] is not true) as missed
+      from generate_series(1, 131071) as code
+      cross join lateral (values
+        (case when code not between 55296 and 57343 then chr(code) end || '#DoOm'),
+        ('#DoOm' || case when code not between 55296 and 57343 then chr(code) end)
+      ) as t(text)
+      where ${containsHashtag(sql`t.text`, "doom")}`);
+    expect(beside[0].accepted).toBeGreaterThan(100_000);
+    expect(beside[0].missed).toBe(0);
+
+    // The filter ignores case: no character but A-Z may pass for a letter of a key.
+    const { rows: letters } = await db.execute<{ accepted: number; missed: number }>(sql`
+      select count(*) as accepted,
+        count(*) filter (where public.mytuums_hashtags('#' || chr(code)) is null) as missed
+      from generate_series(1, 1114111) as code
+      where code not between 55296 and 57343 and regexp_like(chr(code), '^[a-z0-9]$', 'i')`);
+    expect(letters[0]).toEqual({ accepted: 62, missed: 0 });
+  });
+
   it("ANDs text and game filters together", async () => {
     const page = await api.post.list(contextFor(viewer), { q: "crossover", gameSlug: "doom" });
     expect(page.items).toHaveLength(1);

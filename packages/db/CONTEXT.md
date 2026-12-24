@@ -94,7 +94,7 @@ stay text.
   deployment command applies them once, before the Workers are replaced
   ([operations](../../docs/operations.md#migrations)). The deployed baseline is never regenerated or reset.
 - **Custom SQL survives table rebuilds.** Drizzle Kit cannot express some of
-  what the app needs (expression indexes, triggers). Hand-written migrations own
+  what the app needs (functions, triggers). Hand-written migrations own
   those; the next migration that rebuilds a table must carry them forward.
 - **Composite primary keys are the idempotency mechanism.** Uniqueness for
   likes, reposts, follows, reports, blocks and stamped badges lives in the PK, so
@@ -139,7 +139,8 @@ stay text.
 Drizzle-generated baseline, `0001_triggers.sql` the hand-written triggers,
 `0002_unaccent.sql` and `0003_search_fold.sql` the search fold (replaced by the
 hand-written `0013_search_fold_plpgsql.sql`), and later files
-Drizzle-generated except where noted as hand-written.
+Drizzle-generated except where noted as hand-written. `0018_post_hashtags_gin.sql`
+is both: the generated index needs the hand-written function above it.
 
 ## Postgres layout
 

@@ -127,6 +127,13 @@
       "when": 1798074975604,
       "tag": "0017_gaming_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798120313748,
+      "tag": "0018_post_hashtags_gin",
+      "breakpoints": true
     }
   ]
 }

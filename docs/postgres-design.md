@@ -199,6 +199,8 @@ select pg_catalog.translate(pg_catalog.casefold(public.unaccent('public.unaccent
 
 Fold the bound query through the same function too — never in JavaScript against a different dictionary. `position((select public.mytuums_search_fold($1)) in public.mytuums_search_fold(column)) > 0` is the only search predicate. `user.username` is the one column compared without its fold: handles are ASCII and a trigger lowercases them, so folding every row changed nothing and cost a third of a user search. Never build a `LIKE` pattern from visitor text.
 
+**Hashtags.** `public.mytuums_hashtags(content)` (migration 0018) lists a post's distinct `#[a-z0-9]+` tags in lowercase, and the partial GIN index `post_hashtags_idx` finds the posts that hold one; a post without a tag is not in it. The list is wider than the filter: it may hold a tag that `containsHashtag` refuses (`x#doom`, `#doom-way`) and never misses one it accepts, so the index only narrows and the filter still decides. An index needs an `IMMUTABLE` function, and `collate "C"` makes this one so: only ASCII letters change case, whatever the locale or Unicode version. A migration that changes what the function returns must also `reindex` the index, which otherwise keeps the old answers. With 120,000 posts, 28,333 of them tagged, the index takes 208 kB and adds 14 µs to the insert of a post without a tag and 31 µs to one with tags.
+
 **Tests.** `createPgTestDatabase()` copies one migrated template per test file and refuses a non-`_test` name or non-local host. Use two real connections for every "two at once" case. Count trips by wrapping the execution method, not by counting statements: a D1 `batch` is one trip, while a Postgres transaction is `BEGIN` + each statement + `COMMIT`. The API suites use a plain pool, so they count `BEGIN` as a trip that the Workers' request database saves. That pool goes through a local PgBouncer in transaction mode, so code that relies on session state fails there first.
 
 ## Copying the data
@@ -214,7 +216,8 @@ Fold the bound query through the same function too — never in JavaScript again
 - **One table for all jobs:** their retry rules differ.
 - **Stored like counts:** one busy row would slow writes, and no slow count was found.
 - **Feed ranking in SQL:** more risk, little gain.
-- **Hashtag column and new badge key:** useful, but easy to add later.
+- **A hashtag column or table:** `post_hashtags_idx` answers the same question with nothing to keep in step.
+- **New badge key:** useful, but easy to add later.
 
 ## Checked since
 

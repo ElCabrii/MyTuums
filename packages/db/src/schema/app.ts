@@ -171,6 +171,11 @@ export const post = pgTable(
     index("post_author_created_idx").on(t.authorId, t.createdAt, t.id),
     // The reply list under a single post.
     index("post_parent_created_idx").on(t.parentId, t.createdAt, t.id),
+    // The posts that may carry a tag (migration 0018 creates the function). A post without one is
+    // not in the index.
+    index("post_hashtags_idx")
+      .using("gin", sql`public.mytuums_hashtags(${t.content})`)
+      .where(sql`public.mytuums_hashtags(${t.content}) is not null`),
     index("post_removed_by_idx").on(t.removedBy),
     check(
       "post_account_tombstone",
