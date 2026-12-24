@@ -19,12 +19,10 @@ export function Header() {
   const unread = useAtomValue(unreadCountAtom);
   const messagesUnread = useAtomValue(messagesUnreadAtom);
 
-  // Publishes the rendered height as `--header-height` (0px fallback in
-  // index.css) so sticky sub-headers — the message thread's — can pin below
-  // this one instead of hard-coding a height that is content- and
-  // breakpoint-driven (single row on mobile, search row + nav row on
-  // desktop). Re-runs when auth presence flips, because the header element
-  // only exists while signed in.
+  // Publishes the rendered height as `--header-height` so the messages pane
+  // can fill what is left of the window below it. index.css holds the height
+  // expected at each breakpoint until then: keep the two in step. Re-runs when
+  // auth presence flips, because the header element only exists while signed in.
   const headerRef = useRef<HTMLElement>(null);
   const signedIn = user != null;
   useEffect(() => {

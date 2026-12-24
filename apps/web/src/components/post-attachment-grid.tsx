@@ -1,5 +1,5 @@
 import { ImageViewer } from "@/components/image-viewer";
-import { VideoPlayer } from "@/components/video-player";
+import { LazyVideoPlayer as VideoPlayer } from "@/components/lazy-video-player";
 import { Play } from "lucide-react";
 import type { Post } from "@/lib/api-types";
 import { MEDIA_VARIANT_WIDTHS, mediaVariantPath } from "@my-tuums/api/constants";

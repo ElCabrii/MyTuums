@@ -1,23 +1,30 @@
 import { createRootRoute, HeadContent, Outlet, useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useAtomValue } from "jotai";
 import { GlobalDialogs } from "@/components/global-dialogs";
-import { MobileNavigation } from "@/components/mobile-navigation";
-import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
+import { LazyErrorBoundary } from "@/components/lazy-error-boundary";
 import { NotFoundPage } from "@/components/not-found-page";
 import { LegalConsentDialog } from "@/components/legal-consent-dialog";
 import { AnalyticsConsent } from "@/components/analytics-consent";
 import { ChangelogDialog } from "@/components/changelog-dialog";
-import { Toaster } from "@/components/ui/sonner";
-import { deletionCancelledNoticeEffect } from "@/atoms/account-deletion";
-import { resolvedThemeAtom, themeClassEffect } from "@/atoms/theme";
+import { themeClassEffect } from "@/atoms/theme";
 import { localeDocumentEffect, localePreferenceEffect } from "@/atoms/locale";
 import { isSignedInAtom, sessionSettledAtom, sessionSettledEffect } from "@/atoms/session";
-import { useMessageEvents } from "@/hooks/use-message-events";
 import { useRequireHandle } from "@/hooks/use-require-handle";
 import { useRequireSignedIn } from "@/hooks/use-require-signed-in";
 import { fallbackHead } from "@/lib/document-head";
+import { isReturningVisitor } from "@/lib/returning-visitor";
+
+const loadSignedInShell = () => import("@/components/signed-in-shell");
+const SignedInHeader = lazy(() =>
+  loadSignedInShell().then((mod) => ({ default: mod.SignedInHeader })),
+);
+const SignedInFooter = lazy(() =>
+  loadSignedInShell().then((mod) => ({ default: mod.SignedInFooter })),
+);
+// This device has had a session: fetch the shell beside /get-session, not after it.
+if (isReturningVisitor()) void loadSignedInShell().catch(() => undefined);
 
 export const Route = createRootRoute({
   head: fallbackHead,
@@ -54,9 +61,6 @@ function RootLayout() {
   // the splash is the only thing on screen.
   useAtomValue(sessionSettledEffect);
 
-  // Says once that a sign-in cancelled a pending account deletion.
-  useAtomValue(deletionCancelledNoticeEffect);
-
   // Here rather than per-route so no future route can forget it: an OAuth
   // sign-up with no handle yet is sent to /welcome from wherever it lands.
   useRequireHandle();
@@ -65,18 +69,11 @@ function RootLayout() {
   // to /login with their destination preserved in ?redirect=.
   useRequireSignedIn();
 
-  // The private-message event stream, mounted app-wide like the gates: the
-  // badge lives in the header, not on /messages, so the subscription must
-  // outlive any one route. Opens only once the protected product is ready
-  // and closes when the signed-in tree unmounts (sign-out included).
-  useMessageEvents();
-
   // All reads live above the splash branch below — a hook called after a
   // conditional return would be a rules-of-hooks violation the moment the
   // splash unmounts.
   const settled = useAtomValue(sessionSettledAtom);
   const signedIn = useAtomValue(isSignedInAtom);
-  const resolvedTheme = useAtomValue(resolvedThemeAtom);
   const isMessagesTree = useRouterState({ select: (state) => state.location.pathname }).startsWith(
     "/messages",
   );
@@ -105,7 +102,14 @@ function RootLayout() {
           }
         }}
       >
-        {signedIn && <Header />}
+        {signedIn && (
+          <LazyErrorBoundary>
+            {/* As tall as the header, so the page does not jump when it arrives. */}
+            <Suspense fallback={<div className="h-(--header-height) border-b" />}>
+              <SignedInHeader />
+            </Suspense>
+          </LazyErrorBoundary>
+        )}
         <main className="flex-1">
           <Outlet />
         </main>
@@ -113,7 +117,13 @@ function RootLayout() {
             thread scroll inside their own panes); the footer would push it
             past the viewport and reintroduce page scroll. */}
         {!isMessagesTree && <Footer />}
-        {signedIn && <MobileNavigation />}
+        {signedIn && (
+          <LazyErrorBoundary fallback={null}>
+            <Suspense fallback={null}>
+              <SignedInFooter />
+            </Suspense>
+          </LazyErrorBoundary>
+        )}
         <GlobalDialogs />
         {/* Mounted unconditionally: the dialog owns the whole decision — signed
             in, consent missing or stale, and not currently on one of the legal
@@ -127,16 +137,6 @@ function RootLayout() {
             lifecycle. With no build-time measurement id it renders nothing
             and performs no storage or network work. */}
         <AnalyticsConsent />
-        {/* The app's toast surface (issue #307), mounted once like the root
-            dialogs above. The generated wrapper reads next-themes for its
-            theme default — an app this one doesn't use — so the theme the
-            app actually enforces is passed as a prop; the wrapper spreads
-            its props last, which is what makes that win. */}
-        <Toaster
-          theme={resolvedTheme}
-          position="bottom-center"
-          mobileOffset={{ bottom: "calc(var(--mobile-nav-height, 0px) + 1rem)" }}
-        />
       </div>
     </>
   );

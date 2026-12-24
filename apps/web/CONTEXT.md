@@ -156,6 +156,20 @@ app's build from the same origin.
   controllers remain unconditional; service-worker precaching is independent of
   this React loading policy.
 
+- **The first download is five scripts, and the signed-in shell is not one of
+  them.** `src/components/signed-in-shell.tsx` is one lazy chunk: the header, the
+  phone navigation, the toasts, the message event stream and the "deletion was
+  cancelled" notice. `__root.tsx` keeps the header's height free while it loads
+  (`--header-height` in `src/index.css`: change it with the header) and, on a
+  device that has had a session, fetches it beside `/get-session`. The
+  chunk groups are in `vite.config.ts`. A signed-out page that imports something
+  from the shell's chunk downloads all of it, so shared code of any size needs
+  its own group, as the icons and the dropdown menu have. Browser code imports
+  `zod/mini`; lint refuses `zod`. After a change to imports or groups, build and
+  run `grep -o modulepreload apps/web/dist/index.html | wc -l`: it should say 4.
+- **Video players load with the first video.** Render `LazyVideoPlayer`
+  (`src/components/lazy-video-player.tsx`), whose placeholder is as tall as the
+  player. Change its control-bar heights when the player's control bar changes.
 - **One Jotai store, one QueryClient, one router.** `src/lib/store.ts` is
   hydrated with `queryClientAtom` at module scope, never through
   `useHydrateAtoms` — that only applies on a component's first render, so any

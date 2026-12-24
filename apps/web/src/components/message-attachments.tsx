@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Pause, Play } from "lucide-react";
 import { ImageViewer } from "@/components/image-viewer";
-import { VideoPlayer } from "@/components/video-player";
+import { LazyVideoPlayer as VideoPlayer } from "@/components/lazy-video-player";
 import { formatVoiceDuration } from "@/lib/voice-recorder";
 import type { MessageAttachment } from "@/lib/api-types";
 import { m } from "@/paraglide/messages.js";

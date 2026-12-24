@@ -127,12 +127,24 @@ export default defineConfig({
           groups: [
             {
               name: "react-vendor",
+              priority: 9,
               test: /node_modules\/(?:react|react-dom)\//,
             },
             {
               name: "router-vendor",
+              priority: 9,
               test: /node_modules\/@tanstack\/react-router\//,
             },
+            // Every chunk is a request through the Worker, so what the entry
+            // needs travels as two files. Libraries stay apart from app code:
+            // a release then leaves most of the first load cached.
+            { name: "vendor", priority: 6, tags: ["$initial"], test: /node_modules/ },
+            { name: "initial", priority: 5, tags: ["$initial"] },
+            // Signed-out pages use these two as well (the footer has a menu).
+            // In the shell's chunk they would make login load all of it.
+            { name: "icons", priority: 4, minShareCount: 2, test: /lucide-react/ },
+            { name: "menu", priority: 3, test: /components[\\/]ui[\\/]dropdown-menu\.tsx/ },
+            { name: "signed-in", priority: 1, test: /components[\\/]signed-in-shell\.tsx/ },
           ],
         },
       },

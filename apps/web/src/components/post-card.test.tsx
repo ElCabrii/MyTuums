@@ -713,7 +713,9 @@ describe("PostCard", () => {
         signedInAs: true,
       });
 
-      expect(screen.getByRole("group", { name: m.video_player_label() })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("group", { name: m.video_player_label() }),
+      ).toBeInTheDocument();
       const video = container.querySelector("video");
       expect(video).toHaveAttribute("poster", "/media/videos/quoted-video/cover.jpg");
       const imageSources = [...container.querySelectorAll("img")].map((img) =>
