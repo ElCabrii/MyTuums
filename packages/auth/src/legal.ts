@@ -1,17 +1,20 @@
 /**
  * The Better Auth half of the legal acceptance rule.
  *
- * Unlike the date-of-birth and profile hooks, this rule is not "reject a
+ * Unlike the date-of-birth and profile hooks, this rule is not only "reject a
  * present value that is invalid". Email/password sign-up is the one path that
- * presents the consent box, so the hook requires both fields on that path and
- * leaves every other user write alone. OAuth and passkey sign-up paths are
- * handled by the web app's global legal consent dialog after sign-in;
- * requiring legal consent on every create would break them.
+ * presents the consent box, so the hook requires both fields on that path.
+ * OAuth and passkey sign-ups are handled by the web app's global legal consent
+ * dialog after sign-in, which records consent through `update-user`; requiring
+ * legal consent on every create would break them.
  */
 import { APIError } from "better-auth/api";
-import { LEGAL_ACCEPTANCE_REQUIRED_MESSAGE, LEGAL_VERSION } from "./rules.js";
-
-type BetterAuthFieldValue = string | number | boolean | Date | object | null | undefined;
+import { stringFieldValue, type BetterAuthFieldValue } from "./profile.js";
+import {
+  LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
+  LEGAL_CONSENT_REQUIRED_MESSAGE,
+  LEGAL_VERSION,
+} from "./rules.js";
 
 export interface LegalAcceptanceWrite {
   legalAcceptedAt?: BetterAuthFieldValue;
@@ -19,16 +22,6 @@ export interface LegalAcceptanceWrite {
 }
 
 type LegalHookContext = { path?: string } | null;
-
-function stringFieldValue<Value>(value: Value): string | null {
-  return Object.prototype.toString.call(value) === "[object String]"
-    ? String.prototype.valueOf.call(value)
-    : null;
-}
-
-function isBlank<Value>(value: Value): boolean {
-  return value === undefined || value === null || value === "";
-}
 
 /** A readable date between 1970 and 9999: Postgres refuses some that JavaScript accepts. */
 function isDateValue<Value>(value: Value): boolean {
@@ -52,14 +45,25 @@ export function validateLegalAcceptanceHook(
 ): Promise<void> {
   if (context?.path !== "/sign-up/email") return Promise.resolve();
 
-  const acceptedAt = user.legalAcceptedAt;
-  const version = user.legalVersion;
-  if (isBlank(acceptedAt) || isBlank(version) || !isDateValue(acceptedAt)) {
-    throw new APIError("BAD_REQUEST", { message: LEGAL_ACCEPTANCE_REQUIRED_MESSAGE });
-  }
-  if (stringFieldValue(version) !== LEGAL_VERSION) {
+  if (user.legalVersion !== LEGAL_VERSION || !isDateValue(user.legalAcceptedAt)) {
     throw new APIError("BAD_REQUEST", { message: LEGAL_ACCEPTANCE_REQUIRED_MESSAGE });
   }
 
   return Promise.resolve();
+}
+
+/**
+ * The consent a user write carries, if any. Both fields are client input, so only
+ * the current documents can be accepted and the recorded time is always the
+ * server's. A write that sends neither field passes with nothing to stamp.
+ */
+export function stampLegalConsent(user: LegalAcceptanceWrite) {
+  const { legalAcceptedAt, legalVersion } = user;
+  if (legalAcceptedAt === undefined && legalVersion === undefined) return {};
+
+  const readable = legalAcceptedAt === undefined || isDateValue(legalAcceptedAt);
+  if (legalVersion !== LEGAL_VERSION || !readable) {
+    throw new APIError("BAD_REQUEST", { message: LEGAL_CONSENT_REQUIRED_MESSAGE });
+  }
+  return { legalAcceptedAt: new Date() };
 }

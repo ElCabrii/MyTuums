@@ -213,8 +213,8 @@ function payloadTooLarge(c: Context<HttpEnv>): Response {
 
 /**
  * What a request could write while maintenance mode is on. Auth POSTs write
- * (sign-in creates a session), and the
- * two GET endpoints below write a session or delete an account. Every unsafe
+ * (sign-in creates a session), and the GET endpoints below write a session or
+ * a passkey challenge, verify an email, or delete an account. Every unsafe
  * `/api/v1` method writes. Everything else — pages, `/live`, `/health`, media
  * reads, the message stream — is a read.
  */
@@ -230,7 +230,9 @@ function isWriteRequest(method: string, path: string): boolean {
     return (
       path.startsWith("/api/auth/callback/") ||
       prefix(path, "/api/auth/delete-user/callback") ||
-      prefix(path, "/api/auth/verify-email")
+      prefix(path, "/api/auth/verify-email") ||
+      prefix(path, "/api/auth/passkey/generate-authenticate-options") ||
+      prefix(path, "/api/auth/passkey/generate-register-options")
     );
   }
   return false;
