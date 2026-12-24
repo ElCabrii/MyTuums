@@ -69,6 +69,10 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
   issues a 60-second single-use code; `POST /native/sessions` (no session) redeems
   it with a PKCE verifier for `{ token, expiresAt }`, a bearer token sent as
   `Authorization: Bearer`. See `docs/native-auth.md`.
+- `/api/v1/me/gaming-accounts*`, `/users/{username}/gaming` and `/users/{username}/steam-library`:
+  linked gaming accounts. The app and jobs Workers call the private MyTuums-Gaming service over an
+  optional Service Binding (`GAMING_API`), outside any transaction and with a timeout per method. No other
+  route calls it, and an outage leaves profiles listing the accounts without their data.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
   A bearer token is accepted only on `get-session` and `sign-out` here, on `/api/v1/*` (except `POST /native/authorizations`)
   and on `/media/*`; everywhere else it is refused with 403.
@@ -175,6 +179,8 @@ Playwright HTTP and browser journeys against isolated resources.
 Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
+
+2026-12-24 — Core reaches MyTuums-Gaming through one client that answers `UNAVAILABLE` for every failure, and a minute duty delivers the queued intents until Gaming confirms (needs approval) — a Gaming outage may cost a profile at most 800 ms and never a 5xx, and an unlink is a deletion of personal data that must not expire. A link whose answer was lost is undone by the same queue. The specific cause of a refusal is `details.reason`, so the closed error-code list is unchanged. `GAMING_API` stays optional and out of the Wrangler configurations until the Gaming Workers are deployed — rejected: new error codes (they break generated native clients), a Queue (one more resource, and only the latest state matters), a required binding (Core could not be deployed first).
 
 2026-12-24 — Linked gaming accounts are synced to MyTuums-Gaming through one `gaming_sync_intent` row per link, written only by database triggers, and its RPC contract is vendored in `packages/gaming-contract` with a pinned SHA-256 (needs approval) — a trigger covers every path that bans, closes or deletes an account, the purge included; a revision that only rises makes reordered retries safe, and an unlink is final; the hash shows a contract change in review — rejected: writing intents in each API route (the next new path would miss one), an append-only outbox (only the latest state matters), a foreign key on the intent (the unlink would go with the account), a published npm package.
 

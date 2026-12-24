@@ -16,6 +16,7 @@ and the tests' use of the server's test entrypoints.
 ```
 apps/web ──▶ packages/api, packages/auth (browser-safe subpaths only; the API client is generated from packages/api/openapi.json)
 apps/server ──▶ packages/api ──▶ packages/auth ──▶ packages/db
+                             ├─▶ packages/gaming-contract
             └─▶ packages/auth ─────────────────────┘
             └─▶ packages/db
 apps/jobs ──▶ packages/api/cloudflare-jobs, packages/db
@@ -23,7 +24,7 @@ apps/link-fetcher ──▶ packages/api (the link-card transport and guard only
 apps/branding ──▶ apps/server/src/access.ts (Worker side only; no workspace imports in the browser)
 e2e ──▶ packages/api, packages/auth, packages/db
 packages/gaming-contract ──▶ zod only (vendored; server side only, never apps/web)
-every app, packages/db ──▶ packages/observability (no dependencies, browser-safe)
+every app, packages/api, packages/db ──▶ packages/observability (no dependencies, browser-safe)
 ```
 
 `packages/api`, `packages/auth`, `packages/db`, `packages/gaming-contract` and `packages/observability` export TypeScript source.

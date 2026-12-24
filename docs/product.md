@@ -655,6 +655,26 @@ one dependency-free module shared by server and browser
 Not implemented: badges on post cards, staff-granted badges, and any
 notification when a badge is earned.
 
+## Linked gaming accounts
+
+The API is ready; the web pages come next, and nothing can be linked until the
+private MyTuums-Gaming service is deployed and bound.
+
+A person links a Steam account by signing in at Steam, at most three per
+provider. An account somebody else linked is refused, never moved. Linking one's
+own account again returns the existing link.
+
+A new link is visible to its owner only and shares no library. For each link the owner chooses
+who sees it (everyone, followers, only me), whether the library is shown, and
+whether the profile may be public on the stats site. Others see the number of games, play time
+and sync state only when the library is shown. A private profile shows its
+accounts to followers only.
+
+The owner can ask for a sync, which Gaming allows every 15 minutes, and can unlink at any
+time: the synced data is then deleted. A ban or a pending account deletion pauses
+syncing, and the account purge unlinks. If Gaming is down, profiles still list the
+linked accounts, without their data.
+
 ## Games
 
 - The game directory is the app's public catalog of games, ranked by a

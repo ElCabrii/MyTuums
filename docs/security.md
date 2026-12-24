@@ -448,11 +448,12 @@ lookup), so deriving it earlier would mean doing that work twice. It is never
 keyed on an IP, so the "no anonymous IP-keyed bucket" property holds there
 too.
 
-The eighteen policies in `packages/api/src/rate-limit.ts` are per-minute:
+The twenty policies in `packages/api/src/rate-limit.ts` are per-minute:
 read 300, like 120, bookmark 120, favoriteGame 120, follow 60, repost 60,
 write 15, upload 10, search 120, report 20, block 30, moderate 60,
 notification markRead 60, linkCard 300, messageSend 60, nativeAuthorize 10,
-accountDeletion 5 (both per account) and nativeExchange 20 (per client address, `publicRateLimit`). The `linkCard`
+accountDeletion 5 (both per account) and nativeExchange 20 (per client address, `publicRateLimit`). Gaming accounts: gamingLink 10
+and gamingRefresh 10, per account. The `linkCard`
 tier is sized like `read` because its middleware charges every call —
 cache-served cards included — and a feed asks for one card per post.
 
@@ -957,6 +958,31 @@ all groups and all inviters of a particular group/person pair.
 A group invitation from an account blocked in either direction with the invitee
 is not shown in Message requests or the request count, and a group with no
 joined members drops out of Message requests; neither reveals the block.
+
+## Linked gaming accounts
+
+**Source:** `packages/api/src/gaming-accounts.ts`, `gaming-client.ts`, `gaming-sync.ts`
+
+- **MyTuums-Gaming is reached only over a private Service Binding** (`GAMING_API`), and
+  learns no MyTuums user ID, handle or address. Core stores no Steam ID, token or proof. The
+  only shared identifier is the random link ID. It opens nothing: every route also
+  checks who owns the link or who may see it.
+- **A sign-in belongs to one login.** The `state` is 256 random bits, stored as a SHA-256
+  hash, bound to the account and the session that started it, valid for ten minutes and
+  claimed once in one statement. Steam has no `state` of its own, so it travels in the signed
+  return address, whose exact value Gaming checks.
+- **The browser sends the return address as raw pairs.** The server, not the browser, refuses
+  a repeated `openid.*` field. Gaming then verifies the signature with Steam.
+- **A linked account is never taken over.** One that someone else holds answers 409.
+- **Private until the owner says otherwise.** A new link is visible to its owner only.
+  Blocks, bans, closed and private accounts answer 404, and each link's own visibility
+  is applied, all before Gaming is called. Game counts, sync state and library stay hidden from others
+  unless the owner shares the library.
+- **An unlink always reaches Gaming.** Deleting a link, or the account, queues the deletion of
+  its synced data in the same transaction, and it is retried until Gaming confirms. A sign-in
+  whose answer was lost is undone the same way.
+- **Logs hold counts, method names and durations.** `gaming_call_failed` and
+  `gaming_intents_delivered` have closed fields (`packages/observability/src/gaming.ts`).
 
 ## Further reading
 

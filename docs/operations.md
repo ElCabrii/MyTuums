@@ -440,18 +440,20 @@ None of these alerts exists until someone creates it in the dashboard. In the
 [Query Builder](https://developers.cloudflare.com/workers/observability/query-builder/),
 filter on the event's own fields:
 
-| Question                      | Filter                                                             | Alert when                                                                     |
-| ----------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Is Postgres reachable?        | `event = health_check_failed`                                      | any; only a probe of `/health` logs it, so point an uptime check there         |
-| Did the app start?            | `event = application_initialization_failed`                        | any; every request answers 503 while it lasts                                  |
-| Is it the right environment?  | `event = environment_identity_refused`                             | any                                                                            |
-| Is the minute Cron alive?     | `event = jobs_cron_heartbeat`                                      | fewer than 5 in 10 minutes; `mode` is `maintenance_skipped` during a freeze    |
-| Did the Cron fail?            | `event = jobs_cron_failed`                                         | more than 2 in 10 minutes                                                      |
-| Did a daily job fail?         | `event = daily_job_failed`, grouped by `job`                       | any (`game-sync` starts at 00:00, `inventory` at 03:00, `prune` at 04:00, UTC) |
-| Did a daily job run?          | `event = daily_job_completed`, grouped by `job`                    | a job has none in 26 hours                                                     |
-| Are queries failing?          | `event = db_query_failed` and `level = error`, grouped by `dbCode` | more than 10 in 5 minutes                                                      |
-| Did a release break browsers? | `event = client_error_reported`, grouped by `release`              | more than 50 in 10 minutes, or well above the previous release                 |
-| Is the link fetcher down?     | `event = link_fetch_failed` and `level = error`                    | more than 10 in 10 minutes; a dead external link is a `warn` with `status` 502 |
+| Question                      | Filter                                                              | Alert when                                                                     |
+| ----------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Is Postgres reachable?        | `event = health_check_failed`                                       | any; only a probe of `/health` logs it, so point an uptime check there         |
+| Did the app start?            | `event = application_initialization_failed`                         | any; every request answers 503 while it lasts                                  |
+| Is it the right environment?  | `event = environment_identity_refused`                              | any                                                                            |
+| Is the minute Cron alive?     | `event = jobs_cron_heartbeat`                                       | fewer than 5 in 10 minutes; `mode` is `maintenance_skipped` during a freeze    |
+| Did the Cron fail?            | `event = jobs_cron_failed`                                          | more than 2 in 10 minutes                                                      |
+| Did a daily job fail?         | `event = daily_job_failed`, grouped by `job`                        | any (`game-sync` starts at 00:00, `inventory` at 03:00, `prune` at 04:00, UTC) |
+| Did a daily job run?          | `event = daily_job_completed`, grouped by `job`                     | a job has none in 26 hours                                                     |
+| Are queries failing?          | `event = db_query_failed` and `level = error`, grouped by `dbCode`  | more than 10 in 5 minutes                                                      |
+| Did a release break browsers? | `event = client_error_reported`, grouped by `release`               | more than 50 in 10 minutes, or well above the previous release                 |
+| Is Gaming answering?          | `event = gaming_call_failed`, grouped by `method` and `outcome`     | more than 20 in 10 minutes; `unbound` means there is no `GAMING_API` binding   |
+| Are unlinks stuck?            | `event = gaming_intents_delivered`, maximum of `oldestPendingHours` | 24 or more: someone's deleted gaming data is still in Gaming                   |
+| Is the link fetcher down?     | `event = link_fetch_failed` and `level = error`                     | more than 10 in 10 minutes; a dead external link is a `warn` with `status` 502 |
 
 The thresholds are starting points; adjust them once a normal week is known.
 
