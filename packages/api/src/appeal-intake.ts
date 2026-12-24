@@ -131,7 +131,7 @@ export async function openAppeal(
     };
     return openAppealBody(source.db, body);
   }
-  // SAFETY: the cast only adapts the Postgres item union to the cache's page shape; values pass through unchanged.
+  // SAFETY: a bare database matches only the second overload, which takes the complete args.
   return openAppealBody(source, args as OpenAppealArgs);
 }
 

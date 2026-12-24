@@ -137,6 +137,16 @@ account ID is a non-secret variable; the Stream token, IGDB client credentials a
 shared app/jobs `APPEAL_TOKEN_SECRET` are required secrets, and
 `WEB_PUSH_PRIVATE_JWK` is optional. The jobs Worker has no authentication session
 secret. Its Email binding restricts the sender to `noreply@mytuums.com`.
+
+Cloudflare ignores `placement` for this Worker. It only places the `fetch()` handler
+of a default entrypoint, never `scheduled()`, an RPC method or a named entrypoint, and
+this Worker has no `fetch()`
+([limits](https://developers.cloudflare.com/workers/configuration/placement/#review-limitations)).
+A job can therefore run far from the database, so keep its round trips few. To run Cron
+work near the database, `scheduled()` would have to call a placed `fetch()` handler over a
+service binding. Keep `GAMING_API` on RPC: placement empties `ctx.props` on a remote
+`fetch()`, and `props.caller` is how Gaming knows who calls.
+
 Local tests use no production data, account credentials or remote provider.
 
 - `pnpm --filter @my-tuums/jobs types` regenerates `worker-configuration.d.ts`

@@ -687,7 +687,7 @@ whether the library shows. The stats-site choice has no control yet and stays of
 ## Games
 
 - The game directory is the app's public catalog of games, ranked by a
-  current Twitch popularity snapshot and hydrated from IGDB by a weekly job,
+  current Twitch popularity snapshot and hydrated from IGDB by a daily job,
   and seeded from a committed fixture in dev, CI and e2e. It
   lives at `/games` (the hub, a cover grid with a filter bar and five
   sorts: popularity, upcoming, A→Z, release year, most favorited) and
@@ -695,7 +695,7 @@ whether the library shows. The stats-site choice has no control yet and stays of
   genres, platforms, and a public favorites count). Both are open to
   signed-out visitors.
 - The upcoming sort lists unreleased games only (TBA or future release),
-  most-wanted first by IGDB hypes — the pre-release "want" count. The weekly
+  most-wanted first by IGDB hypes — the pre-release "want" count. The daily
   job pulls the top hypes beside the Twitch snapshot, so the shelf stays
   current without a second catalog. That count is used for ordering only;
   game cards show the name and available release year without the IGDB count.

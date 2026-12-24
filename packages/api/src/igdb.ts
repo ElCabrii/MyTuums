@@ -16,7 +16,7 @@
  * - **Exactly one retry.** 429 / 5xx / network / timeout earn a single paced
  *   retry (a 429's `Retry-After` honored, capped); a second failure throws,
  *   per the sync's fail-closed rule (issue Q28) — and costs nothing, because
- *   the next weekly run re-hydrates every game anyway (Q29).
+ *   the next daily run re-hydrates every game anyway (Q29).
  * - **Authentication failures are never retried**: a 401/403 from the API or
  *   the token endpoint is a credentials problem, and retrying it is just a
  *   slower way of failing.

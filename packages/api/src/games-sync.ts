@@ -71,7 +71,7 @@ export interface StagedGameRow {
 /**
  * The staged catalog violated an invariant — thrown BEFORE any write, so the
  * previous catalog survives untouched. Accepts one violation or a whole
- * list, so a bad sync is diagnosed in one run, not one per week.
+ * list, so a bad sync is diagnosed in one run, not one per day.
  */
 export class CatalogValidationError extends Error {
   readonly violations: readonly string[];

@@ -95,8 +95,8 @@ its wiring (see `paginated-state.test.tsx` vs its consumers).
 
 Must pass with **no database reachable**. The `*.int.test.ts` file name is what
 moves a test into the integration project, and no unit test may import a
-database harness (`@my-tuums/db/testing`, `"./testing/harness.js"`,
-`"./testing/harness.js"`) — reviewers reject one.
+database harness (`@my-tuums/db/testing`, `packages/api/src/testing/harness.ts`)
+— reviewers reject one.
 
 `apps/server`'s tests belong here too: they drive the Worker request handler
 with Web `Request` objects, which is where the routing order, the body caps, the
