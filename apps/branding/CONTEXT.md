@@ -62,7 +62,8 @@ pipeline. The native branding Worker serves the build after Access validation.
   creeps in here ships to every visitor of the landing page.
 - **Every string goes through Paraglide** — en and fr stay complete. The language
   button names the other language in that language and calls `setLocale`; a third
-  language needs a menu.
+  language needs a menu. `src/main.tsx` puts the title and description in the
+  visitor's language; the rest of the static head stays English.
 - **No inline scripts in `index.html`** — the enforced CSP has no inline
   allowance; the bundle's same-origin module scripts are already covered.
 - **The CTA links are absolute to the configured app origin** (`src/lib/site.ts`): a relative
