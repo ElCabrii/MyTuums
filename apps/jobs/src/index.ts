@@ -373,8 +373,6 @@ export class GameSyncWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   }
 }
 
-type Duty = () => Promise<Rpc.Serializable<unknown>>;
-
 export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams> {
   run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
     const { entityId } = event.payload;
@@ -432,15 +430,17 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
         if (!more) break;
       }
     } else {
+      // Filled only between steps, never inside one: a replayed instance gets each
+      // finished step's saved result back without running its callback again.
       const failedDuties: string[] = [];
-      const duty = async (
+      const duty = async <T extends Rpc.Serializable<T>>(
         name: string,
         label: string,
-        work: Duty,
+        work: () => Promise<T>,
         config: WorkflowStepConfig = {},
-      ) => {
+      ): Promise<T | undefined> => {
         try {
-          await step.do(name, config, () => safeStep(name, label, work));
+          return await step.do(name, config, () => safeStep(name, label, work));
         } catch {
           failedDuties.push(name);
           reportBackendFailure({ event: "maintenance_duty_failed", service: "jobs", duty: name });
@@ -458,7 +458,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
             queued: await queueDeletionReminders(db),
           })),
       );
-      await duty(
+      const purge = await duty(
         "purge-deleted-accounts",
         "Account purge is temporarily unavailable",
         async () => {
@@ -476,6 +476,7 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
         },
         { timeout: "2 minutes" },
       );
+      if (purge && purge.failed > 0) failedDuties.push("purge-deleted-accounts");
       // After the purge, so the unlinks of the accounts it deleted go out in this run.
       await duty(
         "deliver-gaming-intents",

@@ -41,7 +41,10 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   overdue work even if its Workflow is absent or terminated. Minute duties run
   independently (including `clean-native-codes`, which deletes expired native
   sign-in codes): a failing duty is logged by step name only, the remaining duties
-  still run, and the instance then ends errored.
+  still run, and the instance then ends errored. A replayed instance gets the saved
+  result of each finished step without running it again, so anything a step finds out
+  (a duty that failed, a purge that skipped accounts) is read from its return value,
+  never from a variable its callback changed.
 - Cron commits a stable maintenance intent before dispatch. The daily jobs are due at
   00:00 (game sync), 03:00 (media inventory) and 04:00 UTC (pruning). Each full hour
   commits an intent for every one already due that day, under the id of its due time,

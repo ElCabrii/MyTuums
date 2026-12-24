@@ -324,12 +324,11 @@ async function logged(...parts: string[]) {
     .toBe(true);
 }
 
-async function completed(instance: WorkflowInstance) {
-  await expect
-    .poll(async () => (await instance.status()).status, { timeout: 20_000 })
-    .toBe("complete");
+async function ended(instance: WorkflowInstance, status: "complete" | "errored") {
+  await expect.poll(async () => (await instance.status()).status, { timeout: 20_000 }).toBe(status);
   return instance.status();
 }
+const completed = (instance: WorkflowInstance) => ended(instance, "complete");
 
 describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
   it("recovers a committed moderation notice through the maintenance Workflow", async () => {
@@ -449,6 +448,33 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       )[0]?.count,
     ).toBe(1);
   }, 30_000);
+
+  it("still fails the run for an account it could not purge when the engine replays it", async () => {
+    const stuck = randomUUID();
+    await pool().query(
+      `insert into "user" (id, email, name, email_verified, deletion_requested_at,
+         deletion_scheduled_for)
+       values ($1, $2, 'Synthetic stuck account', true, now() - interval '31 days',
+         now() - interval '1 day')`,
+      [stuck, `${stuck}@example.test`],
+    );
+    await pool().query(`create function refuse_purge() returns trigger language plpgsql as
+      $$ begin raise exception 'stuck account'; end $$`);
+    await pool().query(`create trigger refuse_purge before delete on "user"
+      for each row execute function refuse_purge()`);
+    const id = `recover-${Date.now()}`;
+    const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
+    const failure = "Maintenance duties failed: purge-deleted-accounts.";
+    expect((await ended(instance, "errored")).error?.message).toBe(failure);
+    await logged("account_purge_failed");
+
+    // The account could go now, but the engine hands the purge's saved result
+    // back without running it again: the account stays, and so must the failure.
+    await pool().query("drop function refuse_purge() cascade");
+    await instance.restart({ from: { name: "deliver-gaming-intents" } });
+    expect((await ended(instance, "errored")).error?.message).toBe(failure);
+    expect(await rows(`delete from "user" where id = $1 returning id`, [stuck])).toHaveLength(1);
+  }, 60_000);
 
   it("executes the bundled video Workflow against Postgres and a native stream through RPC", async () => {
     const authorId = randomUUID();
