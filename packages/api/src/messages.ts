@@ -422,7 +422,7 @@ function unreadMessages(viewerId: string) {
 
 /** The caller's inbox: active conversations, newest activity first. */
 export async function listConversations(
-  db: Pick<PgDatabase, "select" | "execute">,
+  db: Pick<PgDatabase, "select">,
   args: { viewerId: string } & MessagePageInput,
 ) {
   const me = args.viewerId;
@@ -478,7 +478,7 @@ export async function listConversations(
 
 /** The caller's pending message requests, newest activity first. */
 export async function listMessageRequests(
-  db: Pick<PgDatabase, "select" | "execute">,
+  db: Pick<PgDatabase, "select">,
   args: { viewerId: string } & MessagePageInput,
 ) {
   const me = args.viewerId;
