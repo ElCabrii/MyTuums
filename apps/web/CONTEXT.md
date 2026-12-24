@@ -177,6 +177,9 @@ app's build from the same origin.
   do: a device that has had a session fetches it beside `/get-session`. The
   reply box's placeholder is as tall as an empty `ReplyComposer`: change them
   together.
+- **A link fetches its page's code when it is pointed at, focused or touched**
+  (`defaultPreload` in `src/main.tsx`). Most of those pages are never opened, so
+  a route's `loader` must not ask for data when it is given `preload`.
 - **Video players load with the first video.** Render `LazyVideoPlayer`
   (`src/components/lazy-video-player.tsx`), whose placeholder is as tall as the
   player. Change its control-bar heights when the player's control bar changes.
