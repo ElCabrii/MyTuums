@@ -431,12 +431,18 @@ function MessageScroll({
   const pinned = useRef(true);
   const scrollTop = useRef(0);
   const oldest = useRef<{ row: HTMLElement; top: number } | null>(null);
+  // The last message shown as it was sent. A photo stays pending for a while,
+  // and its sender may well be reading older messages by then.
+  const lastSent = useRef<string | null>(null);
 
   // Before paint, so the reader never sees the list at the wrong place.
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    if (pinned.current || items.at(-1)?.pending) {
+    const newest = items.at(-1);
+    const justSent = newest?.pending && newest.id !== lastSent.current;
+    if (justSent) lastSent.current = newest.id;
+    if (pinned.current || justSent) {
       // At (or near) the newest message, or just sent one: stay with it.
       element.scrollTop = element.scrollHeight;
     } else if (oldest.current?.row.isConnected) {

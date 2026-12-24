@@ -346,6 +346,62 @@ it("retries the older messages that failed to load, not the whole conversation",
   expect(api.thread.mock.calls.map(([, cursor]) => cursor)).toEqual(["older"]);
 });
 
+// Regression: every change to the list jumped back to a message still being
+// sent, so nobody could read older ones while a photo or voice note uploaded.
+it("shows a message as it is sent, then lets older ones load without jumping back to it", async () => {
+  // A 400px window on 1000px of messages, each row 100px below the one before.
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(1000);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(400);
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return [...(this.parentElement?.children ?? [])].indexOf(this) * 100;
+  });
+  api.send.mockReturnValue(new Promise(() => {}));
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  const page = (bodies: string[], nextCursor: string | null) => ({
+    conversationId: "c-1",
+    lastReadAt: new Date(),
+    hidden: false,
+    group: null,
+    user: null,
+    items: bodies.map((body) => pageMessage({ id: body, body })),
+    nextCursor,
+  });
+  queryClient.setQueryData(messageThreadQueryOptions("c-1").queryKey, {
+    pages: [page(["opened with"], "older")],
+    pageParams: [undefined],
+  });
+  api.thread.mockImplementation((_id, cursor) =>
+    Promise.resolve(
+      cursor === null
+        ? page(["opened with"], "older")
+        : page(["a little later", "from long ago"], null),
+    ),
+  );
+  const screen = await render();
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  const thread = screen.getByText("opened with").closest<HTMLElement>(".overflow-y-auto");
+  if (!thread) throw new Error("The thread has no scrolling pane");
+  const scrollToTop = () => {
+    thread.scrollTop = 0;
+    fireEvent.scroll(thread);
+  };
+
+  scrollToTop();
+  const composer = screen.getByRole("textbox", { name: "Write a message" });
+  fireEvent.change(composer, { target: { value: "still sending" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await screen.findByText("still sending");
+  expect(thread.scrollTop).toBe(1000);
+
+  scrollToTop();
+  fireEvent.click(screen.getByRole("button", { name: m.messages_load_older() }));
+  await screen.findByText("from long ago");
+  // Two rows came in above and the button left: what was being read is 100px lower.
+  expect(thread.scrollTop).toBe(100);
+});
+
 it("announces a message from someone else, but not old ones or the viewer's own", async () => {
   const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
   const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute));

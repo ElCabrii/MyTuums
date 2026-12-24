@@ -662,7 +662,8 @@ against the page and stretch it.
 
 `MessageScroll` stays at the newest message while the reader is there or has
 just sent one, also when a video or the composer changes height, and keeps the
-message being read in place when older ones load.
+message being read in place when older ones load. A message pulls it down once,
+as it is sent: it can stay pending long after its sender has scrolled up.
 
 Below the `md` breakpoint, a half-second touch hold on a message opens its
 actions dialog; deletion still requires a separate tap. Movement, scrolling,
