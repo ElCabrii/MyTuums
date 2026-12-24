@@ -1,9 +1,10 @@
 import { useAtomValue, useSetAtom } from "jotai";
+import { cn } from "cn";
 import { Link } from "@tanstack/react-router";
 import { Calendar, Gamepad2, Star } from "lucide-react";
 import { GameCover } from "@/components/game-cover";
 import { LoadErrorAlert } from "@/components/load-error-alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { gamePageAtomFamily, toggleFavoriteAtomFamily } from "@/atoms/games";
 import { viewerAtom } from "@/atoms/session";
@@ -40,7 +41,10 @@ export function GamePage({ slug }: { slug: string }) {
       <div className="mx-auto max-w-3xl px-4 py-8">
         <div className="border-border bg-card/40 rounded-xl border border-dashed p-10 text-center">
           <Gamepad2 className="text-muted-foreground/60 mx-auto mb-3 h-8 w-8" />
-          <p className="text-muted-foreground text-sm">{m.game_not_found()}</p>
+          <h1 className="text-muted-foreground text-sm">{m.game_not_found()}</h1>
+          <Link to="/games" className={cn(buttonVariants({ variant: "outline" }), "mt-4")}>
+            {m.game_back_to_games()}
+          </Link>
         </div>
       </div>
     );
@@ -107,7 +111,9 @@ function GameDetail({ game, slug }: { game: GamePageData; slug: string }) {
           {game.firstReleaseYear !== null && (
             <p className="text-muted-foreground mt-1 flex items-center gap-1.5 text-sm">
               <Calendar className="h-4 w-4" aria-hidden />
-              {m.game_released_in({ year: game.firstReleaseYear })}
+              {game.firstReleaseYear > new Date().getFullYear()
+                ? m.game_releases_in({ year: game.firstReleaseYear })
+                : m.game_released_in({ year: game.firstReleaseYear })}
             </p>
           )}
           <p className="text-muted-foreground mt-2 text-sm">
