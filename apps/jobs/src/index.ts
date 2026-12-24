@@ -34,6 +34,7 @@ import {
   deleteExpiredSessions,
   cleanupNativeAuthorizationCodes,
   purgeDeletedAccounts,
+  deliverGamingIntents,
   queueDeletionReminders,
   monitorDispatchedJobs,
   createR2Storage,
@@ -59,6 +60,7 @@ import {
   emitStructuredEvent,
   formatSafeStepFailure,
   reportBackendFailure,
+  reportGamingIntentsDelivered,
 } from "@my-tuums/observability";
 import { translateGameSummary } from "./translate-summary.js";
 
@@ -77,6 +79,8 @@ type PgJobsEnv = Omit<Env, "GAME_TRANSLATION_ENABLED" | "CONTENT_ERASURE"> & {
   GAME_TRANSLATION_ENABLED: string;
   WEB_PUSH_PRIVATE_JWK?: string;
   DATABASE_URL: string;
+  /** Not in the Wrangler configs until MyTuums-Gaming is deployed: a missing target fails the deploy. */
+  GAMING_API?: Parameters<typeof deliverGamingIntents>[1];
 };
 
 type JobParams = { entityId: string };
@@ -468,6 +472,19 @@ export class MaintenanceWorkflow extends WorkflowEntrypoint<PgJobsEnv, JobParams
             failedDuties.push("purge-deleted-accounts");
           }
           return result;
+        },
+        { timeout: "2 minutes" },
+      );
+      // After the purge, so the unlinks of the accounts it deleted go out in this run.
+      await duty(
+        "deliver-gaming-intents",
+        "Gaming account sync is temporarily unavailable",
+        async () => {
+          const counts = await withDb(this.env, (db) =>
+            deliverGamingIntents(db, this.env.GAMING_API),
+          );
+          reportGamingIntentsDelivered(counts);
+          return { ...counts };
         },
         { timeout: "2 minutes" },
       );

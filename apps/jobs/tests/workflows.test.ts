@@ -144,6 +144,7 @@ if (reachable) {
   await database.pool.query(
     "create table test_stream_outage (uid text primary key, remaining int not null)",
   );
+  await database.pool.query("create table test_unlink (link_id text, deadline timestamptz)");
   appRole = await createPgAppRole(database);
   const mediaBucket = `mytuums_${randomUUID()}_test`;
   runtime = new Miniflare({
@@ -170,6 +171,11 @@ if (reachable) {
             STREAM: { type: "worker", worker: "stream-fixture" },
             EMAIL: { type: "worker", worker: "stream-fixture" },
             AI: { type: "worker", worker: "stream-fixture" },
+            GAMING_API: {
+              type: "worker",
+              worker: "stream-fixture",
+              exportName: "GamingFixture",
+            },
             GAME_TRANSLATION_ENABLED: { type: "json", value: "true" },
             WEB_ORIGIN: { type: "json", value: "https://preview.mytuums.com" },
             EMAIL_FROM: { type: "json", value: "noreply@mytuums.com" },
@@ -399,6 +405,13 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
         ],
       );
     }
+    const linkId = "AbCdEfGh01234567";
+    await pool().query(
+      `insert into user_gaming_account
+         (link_id, user_id, provider, display_name, consented_at, consent_version)
+       values ($1, $2, 'steam', 'Synthetic player', now(), 'test')`,
+      [linkId, overdue],
+    );
     const id = `recover-${Date.now()}`;
     const instance = await workflows.MAINTENANCE_WORKFLOW.create({ id, params: { entityId: id } });
     expect((await completed(instance)).output).toEqual({ jobId: id });
@@ -409,6 +422,10 @@ describe.skipIf(!reachable)("Postgres Workflows in workerd", () => {
       ]),
     ).toEqual(expect.arrayContaining([{ id: warned }, { id: waiting }]));
     expect(await rows(`select id from "user" where id = $1`, [overdue])).toEqual([]);
+    // The same run tells Gaming to delete the purged account's data, over the real binding.
+    expect(await rows("select link_id from test_unlink")).toEqual([{ link_id: linkId }]);
+    expect(await rows("select link_id from gaming_sync_intent")).toEqual([]);
+    await logged("gaming_intents_delivered", "stuckAttemptsCleaned");
     const mail = await rows<{ recipient: string; subject: string; body: string }>(
       "select recipient, subject, body from test_email where recipient like $1",
       ["%@example.test"],

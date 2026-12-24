@@ -90,6 +90,14 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   accounts behind it. Their cascades record the media and Stream cleanup
   that `clean-media` and `clean-stream` then perform, which is why the purge runs
   before them. Replays find nothing to do.
+- `deliver-gaming-intents` follows the purge, so the unlinks it queues go out in the same run.
+  It deletes expired gaming sign-ins, gives up the ones whose answer never came
+  (two minutes past Gaming's deadline, which queues their undo), then sends at most 25 due
+  `gaming_sync_intent` rows over `GAMING_API`, five at a time, ten seconds each. A
+  two-minute lease keeps runs apart. A failure waits 1, 2, 4 … 60 minutes and never
+  expires. Without the binding nothing is claimed. Each run logs `gaming_intents_delivered`,
+  counts only. The binding stays out of the Wrangler configurations until
+  `mytuums-gaming-{preview,production}-api` exists: a missing target fails the deploy.
 - The daily pruning instance also runs `pruneModerationRecords` in each batch:
   resolved reports and moderation actions older than 12 months after their
   decision, 250 of each per step, never an open case or a ban in force
