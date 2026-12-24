@@ -570,12 +570,13 @@ users, posts and games. One SQL function, `mytuums_search_fold`
 extension plus `casefold`; `plpgsql`, so the planner
 keeps its cost and folds after the cheap joins), folds both the column and the bound query, and the
 only search predicate is `position(fold(query) in fold(column)) > 0` — never
-build a `LIKE` pattern from visitor text. Accents and case are folded
-(including ß to ss), while wildcard characters remain literal. Matching stays
-in SQL before visibility, ordering and keyset limits. Canonical ASCII handles
-use an indexable prefix range (`>= prefix`, `< prefix + `\uffff`); display-name
-alternatives and substring searches can still scan candidates. No normalized
-shadow column or asynchronous search index needs synchronization.
+build a `LIKE` pattern from visitor text. `user.username` is compared without
+folding the column: a handle is ASCII and a trigger lowercases it. Accents and
+case are folded (including ß to ss), while wildcard characters remain literal.
+Matching stays in SQL before visibility, ordering and keyset limits. Canonical
+ASCII handles use an indexable prefix range (`>= prefix`, `< prefix + `\uffff`);
+display-name alternatives and substring searches can still scan candidates. No
+normalized shadow column or asynchronous search index needs synchronization.
 
 ## Ranked feeds
 
@@ -660,16 +661,18 @@ for paging.
    newest first and can stop once the page is full. The repost arm shares the
    lateral join above, so a low row estimate no longer makes it sort the whole
    history. An arm still reads the remaining history when Postgres expects less
-   than a page from it, and in Following when a filter or a small follow list
-   cannot fill a page. A search or game filter in For you or Discover
-   first looks for up to 501 matching posts; 500 or fewer, and both arms keep to
-   those posts instead of folding every post's text twice. That look costs one
-   scan of the posts when matches are few, and is wasted when a filter has
-   slightly more than 500, mostly old, matches. A repost undone between
-   two page fetches can move a post already served below the cursor, and the
-   server cannot see the withdrawn repost; the web list therefore drops a
-   post id already shown on an earlier page of a ranked feed, keeping the
-   first occurrence.
+   than a page from it, and in Following when a search, or a follow list past
+   the cap, cannot fill a page. Short ID lists are read first: up to 500 posts
+   that may carry the game's tag (`post_hashtags_idx`) and, for Following, up to
+   85 accounts (50 in a chronological feed). Both arms then look those rows up;
+   past a cap they test every post as before. A search, or a tag past the cap,
+   in For you or Discover first looks for up to 501 matching posts; 500 or
+   fewer, and both arms keep to those. That look costs one scan of the posts
+   when matches are few, and is wasted when a filter has slightly more than 500,
+   mostly old, matches. A repost undone between two page fetches can move a post
+   already served below the cursor, and the server cannot see the withdrawn
+   repost; the web list therefore drops a post id already shown on an earlier
+   page of a ranked feed, keeping the first occurrence.
 4. **Bounded maintenance, no cron.** Expiry is enforced at read time
    (`loadRankSnapshot` refuses an expired row immediately); physical cleanup
    is opportunistic and request-time only. Each build sweeps at most 100
