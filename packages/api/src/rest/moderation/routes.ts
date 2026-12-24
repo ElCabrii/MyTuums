@@ -3,7 +3,6 @@ import { localeFromRequest } from "@my-tuums/auth";
 import type { Context } from "hono";
 import { openAppeal } from "../../appeal-intake.js";
 import { reviewAppeal } from "../../appeal-review.js";
-import { AppError } from "../../errors.js";
 import {
   banUser,
   type ModerationContext,
@@ -32,6 +31,7 @@ import {
 import { RATE_LIMITS, rateLimitCapability } from "../../rate-limit.js";
 import type { UserRole } from "../../roles.js";
 import {
+  member,
   noNulInput,
   rateLimit,
   requireLegalConsent,
@@ -70,12 +70,6 @@ import {
   wireQueue,
   wireRoster,
 } from "./wire.js";
-
-function member(c: Context<RestEnv>) {
-  const user = c.get("user");
-  if (!user) throw new AppError("UNAUTHORIZED");
-  return user;
-}
 
 /** What the effect helpers need; the caller's headers pick the email locale. */
 function moderationContext(c: Context<RestEnv>): ModerationContext {

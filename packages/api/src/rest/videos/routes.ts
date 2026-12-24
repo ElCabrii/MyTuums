@@ -1,17 +1,8 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { AppError } from "../../errors.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
 import { requireVideoUploads, videoAction } from "../../videos.js";
-import {
-  noNulInput,
-  rateLimit,
-  refuseBanned,
-  requireLegalConsent,
-  requireOnboarding,
-  requireSignedIn,
-  type RestEnv,
-} from "../middleware.js";
+import { member, memberGates, type RestEnv } from "../middleware.js";
 import {
   beginVideoUploadRoute,
   cancelVideoUploadRoute,
@@ -21,17 +12,10 @@ import {
 } from "./contract.js";
 import { wirePendingVideo, wireVideoStatus, wireVideoUpload } from "./wire.js";
 
-function member(c: Context<RestEnv>) {
-  const user = c.get("user");
-  if (!user) throw new AppError("UNAUTHORIZED");
-  return user;
-}
-
 /** Every call is the caller's own: the lifecycle takes the viewer id with the video id. */
 export function registerVideoRoutes(app: OpenAPIHono<RestEnv>) {
-  const gates = [requireSignedIn(), refuseBanned(), requireLegalConsent(), requireOnboarding()];
-  const read = [...gates, rateLimit(RATE_LIMITS.read), noNulInput()];
-  const write = [...gates, rateLimit(RATE_LIMITS.write), noNulInput()];
+  const read = memberGates(RATE_LIMITS.read);
+  const write = memberGates(RATE_LIMITS.write);
   const uploads = (c: Context<RestEnv>) => requireVideoUploads(c.get("services"));
 
   app.openapi({ ...beginVideoUploadRoute, middleware: write }, async (c) => {

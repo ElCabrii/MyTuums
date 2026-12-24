@@ -1,6 +1,4 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import type { Context } from "hono";
-import { AppError } from "../../errors.js";
 import { readCachedLinkCard, resolveLinkCard } from "../../link-card.js";
 import { editPost } from "../../post-mutations.js";
 import {
@@ -13,13 +11,11 @@ import { createPost, deletePostAndCleanUp } from "../../post-service.js";
 import { getThread, listBookmarkedPosts, listPosts } from "../../posts.js";
 import { RATE_LIMITS } from "../../rate-limit.js";
 import {
+  member,
+  memberGates,
   noNulInput,
   publicRateLimit,
   publicReadGates,
-  rateLimit,
-  refuseBanned,
-  requireLegalConsent,
-  requireOnboarding,
   requireSignedIn,
   type RestEnv,
 } from "../middleware.js";
@@ -46,22 +42,10 @@ import {
 } from "./contract.js";
 import { wireCreatedPost, wireLinkCard, wirePost, wirePostPage, wireRanking } from "./wire.js";
 
-function member(c: Context<RestEnv>) {
-  const user = c.get("user");
-  if (!user) throw new AppError("UNAUTHORIZED");
-  return user;
-}
-
 export function registerPostRoutes(app: OpenAPIHono<RestEnv>) {
   const publicRead = [publicReadGates(), publicRateLimit(RATE_LIMITS.read)];
   const feedRead = [requireSignedIn(), ...publicRead];
-  const writeGates = [
-    requireSignedIn(),
-    refuseBanned(),
-    requireLegalConsent(),
-    requireOnboarding(),
-  ];
-  const writePost = [...writeGates, rateLimit(RATE_LIMITS.write), noNulInput()];
+  const writePost = memberGates(RATE_LIMITS.write);
 
   app.openapi({ ...listFeedRoute, middleware: feedRead }, async (c) => {
     const { feed } = c.req.valid("param");
@@ -190,7 +174,7 @@ export function registerPostRoutes(app: OpenAPIHono<RestEnv>) {
   app.openapi(
     {
       ...resolveLinkCardRoute,
-      middleware: [...writeGates, rateLimit(RATE_LIMITS.linkCard), noNulInput()],
+      middleware: memberGates(RATE_LIMITS.linkCard),
     },
     async (c) => {
       const { url } = c.req.valid("json");
@@ -224,49 +208,40 @@ export function registerPostRoutes(app: OpenAPIHono<RestEnv>) {
   });
 
   for (const route of [likePostRoute, unlikePostRoute]) {
-    app.openapi(
-      { ...route, middleware: [...writeGates, rateLimit(RATE_LIMITS.like), noNulInput()] },
-      async (c) => {
-        const { postId } = c.req.valid("param");
-        const adding = route.method === "put";
-        const react = adding ? addPostReaction : removePostReaction;
-        const likeCount = await react(c.get("services").db, {
-          postId,
-          actorId: member(c).id,
-          kind: "like",
-        });
-        return c.json({ postId, likeCount, viewerHasLiked: adding }, 200);
-      },
-    );
+    app.openapi({ ...route, middleware: memberGates(RATE_LIMITS.like) }, async (c) => {
+      const { postId } = c.req.valid("param");
+      const adding = route.method === "put";
+      const react = adding ? addPostReaction : removePostReaction;
+      const likeCount = await react(c.get("services").db, {
+        postId,
+        actorId: member(c).id,
+        kind: "like",
+      });
+      return c.json({ postId, likeCount, viewerHasLiked: adding }, 200);
+    });
   }
   for (const route of [repostPostRoute, unrepostPostRoute]) {
-    app.openapi(
-      { ...route, middleware: [...writeGates, rateLimit(RATE_LIMITS.repost), noNulInput()] },
-      async (c) => {
-        const { postId } = c.req.valid("param");
-        const adding = route.method === "put";
-        const react = adding ? addPostReaction : removePostReaction;
-        const repostCount = await react(c.get("services").db, {
-          postId,
-          actorId: member(c).id,
-          kind: "repost",
-        });
-        return c.json({ postId, repostCount, viewerHasReposted: adding }, 200);
-      },
-    );
+    app.openapi({ ...route, middleware: memberGates(RATE_LIMITS.repost) }, async (c) => {
+      const { postId } = c.req.valid("param");
+      const adding = route.method === "put";
+      const react = adding ? addPostReaction : removePostReaction;
+      const repostCount = await react(c.get("services").db, {
+        postId,
+        actorId: member(c).id,
+        kind: "repost",
+      });
+      return c.json({ postId, repostCount, viewerHasReposted: adding }, 200);
+    });
   }
   for (const route of [bookmarkPostRoute, unbookmarkPostRoute]) {
-    app.openapi(
-      { ...route, middleware: [...writeGates, rateLimit(RATE_LIMITS.bookmark), noNulInput()] },
-      async (c) => {
-        const { postId } = c.req.valid("param");
-        const save = route.method === "put" ? addPostBookmark : removePostBookmark;
-        const result = await save(c.get("services").db, postId, member(c).id);
-        return c.json(
-          { postId: result.postId, viewerHasBookmarked: result.viewerHasBookmarked },
-          200,
-        );
-      },
-    );
+    app.openapi({ ...route, middleware: memberGates(RATE_LIMITS.bookmark) }, async (c) => {
+      const { postId } = c.req.valid("param");
+      const save = route.method === "put" ? addPostBookmark : removePostBookmark;
+      const result = await save(c.get("services").db, postId, member(c).id);
+      return c.json(
+        { postId: result.postId, viewerHasBookmarked: result.viewerHasBookmarked },
+        200,
+      );
+    });
   }
 }

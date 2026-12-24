@@ -7,13 +7,13 @@ import {
   NULL_CHARACTER_MESSAGE,
   ONBOARDING_REQUIRED_MESSAGE,
 } from "@my-tuums/auth/rules";
-import type { MiddlewareHandler } from "hono";
+import type { Context as HonoContext, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import type { ApiServices, Context, SessionUser } from "../context.js";
 import { AppError, type ApiFailureObserver } from "../errors.js";
 import { MAINTENANCE_MESSAGE, MAINTENANCE_RETRY_AFTER_SECONDS } from "../maintenance.js";
 import { containsNul } from "../input-guards.js";
-import type { RateLimitPolicy } from "../rate-limit.js";
+import { rateLimitCapability, type RateLimitPolicy } from "../rate-limit.js";
 import { roleAtLeast, type UserRole } from "../roles.js";
 import { CROSS_SITE_WRITE_MESSAGE, isCrossSiteWrite } from "./csrf.js";
 import { clientVersionResponse, type ClientMinimums } from "./client-version.js";
@@ -116,7 +116,7 @@ export function csrfProtection(): MiddlewareHandler<RestEnv> {
   };
 }
 
-/** The session requirement: `protectedProcedure`'s first gate. */
+/** The session requirement: the first gate of every signed-in route. */
 export function requireSignedIn(): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
     const user = c.get("session")?.user;
@@ -126,11 +126,17 @@ export function requireSignedIn(): MiddlewareHandler<RestEnv> {
   };
 }
 
+/** The signed-in caller. Only behind `requireSignedIn`, or a gate that sets the user. */
+export function member(c: HonoContext<RestEnv>): SessionUser {
+  const user = c.get("user");
+  if (!user) throw new AppError("UNAUTHORIZED");
+  return user;
+}
+
 /** A ban currently in force (the same rule `bannedOf` applies in SQL). */
 export function refuseBanned(): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
+    const user = member(c);
     if (
       user.banned &&
       (user.banExpires == null || new Date(user.banExpires).getTime() > Date.now())
@@ -141,31 +147,27 @@ export function refuseBanned(): MiddlewareHandler<RestEnv> {
   };
 }
 
-/** The legal-consent gate, same reader as `protectedProcedure`. */
+/** The legal-consent gate. */
 export function requireLegalConsent(): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
-    if (!hasCurrentLegalConsent(user)) {
+    if (!hasCurrentLegalConsent(member(c))) {
       throw new AppError("FORBIDDEN", { message: LEGAL_CONSENT_REQUIRED_MESSAGE });
     }
     return next();
   };
 }
 
-/** The onboarding gate, same reader as `protectedProcedure`. */
+/** The onboarding gate. */
 export function requireOnboarding(): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
-    if (!hasCompletedOnboarding(user)) {
+    if (!hasCompletedOnboarding(member(c))) {
       throw new AppError("FORBIDDEN", { message: ONBOARDING_REQUIRED_MESSAGE });
     }
     return next();
   };
 }
 
-/** The role gate, same ordering as `requireRole` in procedures.ts. */
+/** The role gate. */
 export function requireRole(minRole: UserRole): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
     if (!roleAtLeast(c.get("user")?.role ?? "user", minRole)) {
@@ -176,7 +178,7 @@ export function requireRole(minRole: UserRole): MiddlewareHandler<RestEnv> {
 }
 
 /**
- * `publicReadProcedure`'s gates: a signed-in caller gets the full protected
+ * A public read's gates: a signed-in caller gets the full protected
  * treatment, a signed-out caller passes through with no user.
  */
 export function publicReadGates(): MiddlewareHandler<RestEnv> {
@@ -195,39 +197,21 @@ export function publicReadGates(): MiddlewareHandler<RestEnv> {
   };
 }
 
-const TOO_FAST = "You're doing that too fast. Try again in a moment.";
-
-/** `rateLimit`: per signed-in caller, keyed `user:<id>`. */
+/** Per signed-in caller, keyed `user:<id>`. */
 export function rateLimit(policy: RateLimitPolicy): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
-    const user = c.get("user");
-    if (!user) throw new AppError("UNAUTHORIZED");
-    const result = await c
-      .get("services")
-      .rateLimiter.consume(`${policy.name}:user:${user.id}`, policy);
-    if (!result.allowed) {
-      throw new AppError("TOO_MANY_REQUESTS", {
-        message: TOO_FAST,
-        data: { retryAfterSeconds: result.retryAfterSeconds },
-      });
-    }
+    await rateLimitCapability(c.get("services"), policy, `user:${member(c).id}`);
     return next();
   };
 }
 
-/** `publicRateLimit`: the user's key when signed in, the validated client IP otherwise. */
+/** The user's key when signed in, the validated client IP otherwise. */
 export function publicRateLimit(policy: RateLimitPolicy): MiddlewareHandler<RestEnv> {
   return async (c, next) => {
     const session = c.get("session");
     const address = getClientIp(c.req.raw.headers);
     const key = session?.user ? `user:${session.user.id}` : `ip:${address ?? "unknown"}`;
-    const result = await c.get("services").rateLimiter.consume(`${policy.name}:${key}`, policy);
-    if (!result.allowed) {
-      throw new AppError("TOO_MANY_REQUESTS", {
-        message: TOO_FAST,
-        data: { retryAfterSeconds: result.retryAfterSeconds },
-      });
-    }
+    await rateLimitCapability(c.get("services"), policy, key);
     return next();
   };
 }
@@ -256,4 +240,16 @@ export function noNulInput(): MiddlewareHandler<RestEnv> {
     }
     return next();
   };
+}
+
+/** What an ordinary signed-in route passes, in this order. The budget is per account. */
+export function memberGates(policy: RateLimitPolicy) {
+  return [
+    requireSignedIn(),
+    refuseBanned(),
+    requireLegalConsent(),
+    requireOnboarding(),
+    rateLimit(policy),
+    noNulInput(),
+  ];
 }

@@ -1,6 +1,4 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import type { Context } from "hono";
-import { AppError } from "../../errors.js";
 import {
   acceptRequestAndPublish,
   createGroupAndPublish,
@@ -24,6 +22,7 @@ import {
 } from "../../messages.js";
 import { RATE_LIMITS, type RateLimitPolicy } from "../../rate-limit.js";
 import {
+  member,
   noNulInput,
   rateLimit,
   requireLegalConsent,
@@ -58,12 +57,6 @@ import {
   wireSentMessage,
   wireThread,
 } from "./wire.js";
-
-function member(c: Context<RestEnv>) {
-  const user = c.get("user");
-  if (!user) throw new AppError("UNAUTHORIZED");
-  return user;
-}
 
 /**
  * Message routes gate on session, consent, onboarding, the rate-limit policy
