@@ -38,22 +38,22 @@ export function Footer() {
           </span>
         </div>
         <div className="flex w-full flex-wrap items-center justify-start gap-x-4 gap-y-2 sm:gap-x-6 md:w-auto md:justify-end">
-          <Link to="/" className="hover:text-foreground hover:underline">
+          <Link to="/" className="hover:text-foreground py-0.5 hover:underline">
             {m.nav_home()}
           </Link>
-          <Link to="/discover" className="hover:text-foreground hover:underline">
+          <Link to="/discover" className="hover:text-foreground py-0.5 hover:underline">
             {m.nav_discover()}
           </Link>
-          <Link to="/privacy" className="hover:text-foreground hover:underline">
+          <Link to="/privacy" className="hover:text-foreground py-0.5 hover:underline">
             {m.legal_privacy_policy()}
           </Link>
-          <Link to="/terms" className="hover:text-foreground hover:underline">
+          <Link to="/terms" className="hover:text-foreground py-0.5 hover:underline">
             {m.legal_terms_of_service()}
           </Link>
-          <Link to="/mentions-legales" className="hover:text-foreground hover:underline">
+          <Link to="/mentions-legales" className="hover:text-foreground py-0.5 hover:underline">
             {m.legal_notice()}
           </Link>
-          <AnalyticsPreferencesButton className="hover:text-foreground hover:underline" />
+          <AnalyticsPreferencesButton className="hover:text-foreground py-0.5 hover:underline" />
           <LazyErrorBoundary fallback={localeMenuPlaceholder}>
             <Suspense fallback={localeMenuPlaceholder}>
               <FooterLocaleMenu />

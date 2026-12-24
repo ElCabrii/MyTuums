@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, type ComponentType, type FormEvent } from "react";
+import { Suspense, useEffect, type FormEvent } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { authErrorAtom, authPendingAtom } from "@/atoms/auth";
 import {
@@ -29,6 +29,7 @@ import {
 import { useRedirectWhenSignedIn } from "@/hooks/use-redirect-when-signed-in";
 import { localizeAuthError } from "@/lib/auth-error-message";
 import { ErrorBanner } from "@/components/error-banner";
+import { QRCode } from "@/components/lazy-qr-code";
 import { PageCard } from "@/components/page-card";
 import { TotpSecretFallback } from "@/components/settings/totp-secret-fallback";
 import { Button } from "@/components/ui/button";
@@ -36,12 +37,6 @@ import { Input } from "@/components/ui/input";
 import { AtSign, Calendar, Check, Loader2, ShieldCheck } from "lucide-react";
 import { m } from "@/paraglide/messages.js";
 import { pageHead } from "@/lib/document-head";
-
-// This page is in the first download (see `WelcomePage`); the QR library is not.
-// If it fails to load, the text key beside it still works, so show nothing.
-const QRCode = lazy<ComponentType<{ value: string; size?: number }>>(() =>
-  import("react-qr-code").catch(() => ({ default: () => null })),
-);
 
 export const Route = createFileRoute("/welcome")({
   head: () => pageHead(m.welcome_title(), m.welcome_document_description(), "/welcome"),

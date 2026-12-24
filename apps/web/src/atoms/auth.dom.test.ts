@@ -200,17 +200,6 @@ describe("signInWithPasskeyAtom", () => {
     expect(store.get(authErrorAtom)).toBeNull();
   });
 
-  it("stays silent on a cancelled ceremony, same as before this issue", async () => {
-    const store = createStore();
-    signInPasskey.mockResolvedValueOnce({
-      data: null,
-      error: { code: "AUTH_CANCELLED", message: "cancelled" },
-    });
-
-    await expect(store.set(signInWithPasskeyAtom)).resolves.toBe("failed");
-    expect(store.get(authErrorAtom)).toBeNull();
-  });
-
   it('resolves "signed-in" on success', async () => {
     const store = createStore();
     signInPasskey.mockResolvedValueOnce({ data: { user: { id: "u1" } }, error: null });

@@ -55,7 +55,7 @@ export function ChangelogDialog({ content = currentChangelogHtml() }: { content?
             raw HTML in those files makes the build fail. It is never user or
             server input, and no Markdown parser ships to the browser. */}
         <div
-          className="[&_p]:text-muted-foreground [&_a]:text-link hover:[&_a]:text-link/80 [&_strong]:text-foreground [&_h2]:first-child:mt-0 max-h-[55dvh] overflow-y-auto px-6 [&_a]:underline [&_a]:underline-offset-2 [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-5 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:mb-2 [&_h3]:font-semibold [&_li]:leading-relaxed [&_p]:mb-3 [&_p]:leading-relaxed [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5"
+          className="[&_p]:text-muted-foreground [&_a]:text-link hover:[&_a]:text-link/80 [&_strong]:text-foreground max-h-[55dvh] overflow-y-auto px-6 [&_a]:underline [&_a]:underline-offset-2 [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-5 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h2:first-child]:mt-0 [&_h3]:mt-4 [&_h3]:mb-2 [&_h3]:font-semibold [&_li]:leading-relaxed [&_p]:mb-3 [&_p]:leading-relaxed [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5"
           role="region"
           aria-label={m.changelog_dialog_content_label()}
           tabIndex={0}

@@ -144,7 +144,7 @@ export function Header() {
               to="/moderation"
               title={m.moderation_nav()}
               aria-label={m.moderation_nav()}
-              activeProps={{ className: "bg-muted text-primary" }}
+              activeProps={{ className: "bg-muted text-primary dark:text-link" }}
               className={buttonVariants({ variant: "ghost", size: "icon" })}
             >
               <Shield />

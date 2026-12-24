@@ -20,7 +20,7 @@ export function ProfileMessage({
     <div className="container mx-auto max-w-md px-4 py-16">
       <div className="bg-card rounded-xl border p-6 text-center shadow-sm">
         <div className="mb-4 flex justify-center">
-          <div className="bg-primary/10 text-primary rounded-full p-3">
+          <div className="bg-primary/10 text-primary dark:text-link rounded-full p-3">
             <Icon className="h-8 w-8" />
           </div>
         </div>

@@ -5,7 +5,7 @@ import { Gamepad2, Lock, Search, type LucideIcon } from "lucide-react";
 import { steamAccountsOf, userGamingAtomFamily, userSteamLibraryAtomFamily } from "@/atoms/gaming";
 import type { GetUserSteamLibrary200 } from "@/api/generated/model";
 import { GameCover } from "@/components/game-cover";
-import { GamesSkeleton } from "@/components/games-page";
+import { GamesSkeleton } from "@/components/games-skeleton";
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { PaginatedState } from "@/components/paginated-state";
 import { SegmentedControl, SegmentedControlItem } from "@/components/segmented-control";
@@ -59,10 +59,7 @@ export function SteamLibrary({
   return (
     <div className="space-y-4">
       {accounts.length > 1 && (
-        <SegmentedControl
-          label={m.steam_account_label()}
-          className="max-w-full overflow-x-auto overscroll-x-contain"
-        >
+        <SegmentedControl label={m.steam_account_label()}>
           {accounts.map(({ linkId, displayName }) => (
             <SegmentedControlItem
               key={linkId}
@@ -123,10 +120,7 @@ function Games({ username, linkId }: { username: string; linkId: string }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <SegmentedControl
-          label={m.games_sort_label()}
-          className="max-w-full overflow-x-auto overscroll-x-contain"
-        >
+        <SegmentedControl label={m.games_sort_label()}>
           {SORTS.map(([value, label]) => (
             <SegmentedControlItem
               key={value}

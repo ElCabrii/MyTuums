@@ -246,6 +246,7 @@ export function ProfileLayout() {
                 user={profile}
                 alt={m.profile_avatar_alt({ name: displayName })}
                 className="border-background ring-primary/20 bg-background h-28 w-28 border-4 shadow-xl ring-2 sm:h-36 sm:w-36"
+                sizes="144px"
                 fallbackClassName="text-2xl sm:text-3xl font-bold bg-primary text-primary-foreground"
                 onImageLoadingStatusChange={(status) => {
                   if (status === "error") setFailedAvatarUrl(profile.image);
@@ -257,6 +258,7 @@ export function ProfileLayout() {
               user={{ name: profile.name, image: null }}
               alt={displayName}
               className="border-background ring-primary/20 bg-background h-28 w-28 border-4 shadow-xl ring-2 sm:h-36 sm:w-36"
+              sizes="144px"
               fallbackClassName="text-2xl sm:text-3xl font-bold bg-primary text-primary-foreground"
             />
           )}

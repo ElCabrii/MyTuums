@@ -3,7 +3,12 @@ import { atomWithReset, RESET } from "jotai/utils";
 import { atomWithQuery, queryClientAtom } from "jotai-tanstack-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { authClient } from "@/lib/auth-client";
-import { authErrorAtom, authErrorTextOf, authPendingAtom, errorCodeOf } from "@/atoms/auth";
+import {
+  authErrorAtom,
+  authErrorTextOf,
+  authPendingAtom,
+  isPasskeyPromptDismissed,
+} from "@/atoms/auth";
 import { reportClientError } from "@/lib/monitoring";
 import { m } from "@/paraglide/messages.js";
 
@@ -93,7 +98,7 @@ export const addPasskeyAtom = atom(null, async (get, set, name?: string): Promis
     const res = await authClient.passkey.addPasskey(trimmed ? { name: trimmed } : {});
 
     if (res?.error) {
-      if (errorCodeOf(res.error) !== "REGISTRATION_CANCELLED") {
+      if (!isPasskeyPromptDismissed(res.error)) {
         set(authErrorAtom, authErrorTextOf(res.error));
       }
       return false;

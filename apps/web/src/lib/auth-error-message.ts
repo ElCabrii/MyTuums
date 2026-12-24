@@ -44,6 +44,7 @@ const validationMessages = {
   "Profile images are set by uploading a file.": () => m.validation_image_managed(),
   // Better Auth's rate limiter, which answers without a code.
   "Too many requests. Please try again later.": () => m.api_error_too_fast(),
+  "Internal Server Error": () => m.common_something_went_wrong(),
   // The admin plugin's default `bannedUserMessage`, thrown verbatim by the
   // `session.create.before` hook on the password/username/passkey paths
   // (packages/auth/src/index.ts's `admin()` registration takes no override).

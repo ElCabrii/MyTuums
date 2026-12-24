@@ -31,7 +31,11 @@ export function SegmentedControl({
       role="group"
       aria-label={label}
       data-slot="segmented-control"
-      className={cn("bg-muted/50 inline-flex items-center gap-1 rounded-full p-0.5", className)}
+      // Scrolls inside itself when a translation is wider than the screen.
+      className={cn(
+        "bg-muted/50 inline-flex max-w-full items-center gap-1 overflow-x-auto overscroll-x-contain rounded-full p-0.5",
+        className,
+      )}
     >
       {children}
     </div>

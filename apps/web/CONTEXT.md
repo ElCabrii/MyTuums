@@ -58,7 +58,10 @@ app's build from the same origin.
   can hit the same refusal: their atoms store the `SESSION_NOT_FRESH` code in
   `authErrorAtom` (`authErrorTextOf`), and the settings banner shows the same
   action. The settings tab lives in the URL (`/settings/account?tab=security`,
-  Account is the plain default), so that sign-in returns to the tab it left.
+  Account is the plain default), so that sign-in returns to the tab it left. A
+  tab mounts on its first visit and then stays, so a half-typed form survives a
+  switch. Closing the browser's passkey prompt is not an error: the client passes
+  on WebAuthn's own codes, which `isPasskeyPromptDismissed` reads.
 
 - **Account deletion lives in Settings → Account.** `delete-account-section.tsx`
   is the danger-zone card and its dialog (typed handle, or the email before a

@@ -179,6 +179,14 @@
   }
 }
 
+/* Loading spinners hold still for people who ask for less motion. Unlayered, so
+   it wins over the utility class. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation: none;
+  }
+}
+
 /* Fixed mobile navigation reserves the same space for content, consent, and toasts. */
 .signed-in-shell {
   --mobile-nav-height: calc(4rem + 1px + env(safe-area-inset-bottom));

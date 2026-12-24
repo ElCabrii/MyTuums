@@ -3,6 +3,7 @@ import { Link2 } from "lucide-react";
 import { authPendingAtom } from "@/atoms/auth";
 import { linkProviderAtom, linkedAccountsAtom, unlinkProviderAtom } from "@/atoms/linked-accounts";
 import { socialProviders } from "@/lib/auth-client";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/settings/section";
 import { m } from "@/paraglide/messages.js";
@@ -13,14 +14,14 @@ import { m } from "@/paraglide/messages.js";
  * server's FAILED_TO_UNLINK_LAST_ACCOUNT).
  */
 export function LinkedAccountsSection() {
-  const { data: accounts, isPending } = useAtomValue(linkedAccountsAtom);
+  const accounts = useAtomValue(linkedAccountsAtom);
   const linkProvider = useSetAtom(linkProviderAtom);
   const unlinkProvider = useSetAtom(unlinkProviderAtom);
   const isBusy = useAtomValue(authPendingAtom);
 
   if (socialProviders.length === 0) return null;
 
-  const linked = accounts ?? [];
+  const linked = accounts.data ?? [];
   // Unlinking the only sign-in method would lock the account out. The server
   // refuses it too (FAILED_TO_UNLINK_LAST_ACCOUNT); this just means the button
   // is disabled rather than the error arriving after the click.
@@ -32,8 +33,10 @@ export function LinkedAccountsSection() {
       description={m.settings_linked_description()}
       icon={<Link2 className="h-5 w-5" />}
     >
-      {isPending ? (
+      {accounts.isPending ? (
         <p className="text-muted-foreground text-xs">{m.settings_linked_loading()}</p>
+      ) : !accounts.data ? (
+        <LoadErrorAlert message={m.settings_linked_error()} query={accounts} />
       ) : (
         <ul className="space-y-2">
           {socialProviders.map((provider) => {
