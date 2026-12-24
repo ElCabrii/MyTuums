@@ -47,5 +47,6 @@ e2e/blob-report/
 playwright/.cache/
 .pi-lens/
 
-# Upstream discovery skill; update from vercel-labs/agent-browser
-.agents/skills/agent-browser/
+# Vendored skills, kept as published; SOURCES.md beside them is ours.
+# Update agent-browser from vercel-labs/agent-browser
+.agents/skills/*/

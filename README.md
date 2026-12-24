@@ -137,6 +137,7 @@ database and R2, and hosted use names `--remote --environment=preview|production
 | `docs`                     | architecture, product, operations, security, videos, browser notifications           |
 | `scripts`                  | repository tooling (`check-docs.ts`, `create-push-keys.ts`)                          |
 | `tools/oxlint`             | vendored repository-local Oxlint plugins                                             |
+| `.agents/skills`           | vendored guides for coding agents, listed in `SOURCES.md` beside them                |
 
 Every application and package directory carries its own `CONTEXT.md` — the
 authoritative map, boundaries, invariants, and verification guidance for that area.

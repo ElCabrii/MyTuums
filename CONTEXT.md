@@ -171,3 +171,5 @@ What belongs in which suite, and when a test deserves to exist at all:
 - [docs/videos.md](docs/videos.md) — video upload, processing and playback.
 - [docs/browser-notifications.md](docs/browser-notifications.md) — browser push.
 - [TESTING_STRATEGY.md](TESTING_STRATEGY.md) — the test portfolio and its rules.
+- [.agents/skills/SOURCES.md](.agents/skills/SOURCES.md) — general guides to Postgres, Vitest, Jotai
+  and modern browser features, and where this repository differs. Read it before you follow one.
