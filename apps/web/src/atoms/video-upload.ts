@@ -1,6 +1,6 @@
 import { atom, type PrimitiveAtom } from "jotai";
 import { atomFamily } from "jotai-family";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { VIDEO_INPUT_TYPES, VIDEO_MAX_BYTES } from "@my-tuums/api/constants";
 import { cancelVideoUpload } from "@/api/generated/api";
 import { reportClientError } from "@/lib/monitoring";

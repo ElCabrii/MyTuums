@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LoginPage } from "@/components/login-page";
 import { m } from "@/paraglide/messages.js";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { pageHead } from "@/lib/document-head";
 
 export const Route = createFileRoute("/login")({
@@ -40,6 +40,6 @@ export const Route = createFileRoute("/login")({
 });
 
 const loginSearchSchema = z.object({
-  error: z.string().optional(),
-  redirect: z.string().optional(),
+  error: z.optional(z.string()),
+  redirect: z.optional(z.string()),
 });

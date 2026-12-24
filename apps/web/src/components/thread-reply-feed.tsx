@@ -8,6 +8,7 @@ import { PostCard } from "@/components/post-card";
 import { FeedSkeleton } from "@/components/post-feed";
 import type { postFeedAtom } from "@/atoms/post-feed";
 import { replyContinuationAtom } from "@/atoms/reply-continuation";
+import { gameMentionsByPost } from "@/lib/game-mentions";
 import { lostToError } from "@/lib/load-error";
 import type { PostListPage } from "@/lib/api-types";
 import { localizeApiError } from "@/lib/api-error-message";
@@ -47,11 +48,17 @@ function LoadedContinuation({ rootPostId, cursor }: { rootPostId: string; cursor
   if (!continuation.data || (continuation.isError && lostToError(continuation))) return alert;
 
   const posts = continuation.data.pages.flatMap((page) => page.items);
+  const gameMentions = gameMentionsByPost(continuation.data.pages);
 
   return (
     <>
       {posts.map((post) => (
-        <PostCard key={post.id} post={post} variant="ancestor" />
+        <PostCard
+          key={post.id}
+          post={post}
+          variant="ancestor"
+          gameMentions={gameMentions.get(post)}
+        />
       ))}
       {alert}
       {continuation.hasNextPage && !continuation.isFetchNextPageError && (
@@ -64,13 +71,19 @@ function LoadedContinuation({ rootPostId, cursor }: { rootPostId: string; cursor
   );
 }
 
-function ReplyBranch({ continuation }: { continuation: ReplyContinuation }) {
+function ReplyBranch({
+  continuation,
+  gameMentions,
+}: {
+  continuation: ReplyContinuation;
+  gameMentions: PostListPage["gameMentions"];
+}) {
   const [expanded, setExpanded] = useState(false);
 
   return (
     <div className="border-border/80 divide-border/40 my-1 ml-6 divide-y border-l-2 pl-4">
       {continuation.items.map((post) => (
-        <PostCard key={post.id} post={post} variant="ancestor" />
+        <PostCard key={post.id} post={post} variant="ancestor" gameMentions={gameMentions} />
       ))}
       {continuation.nextCursor &&
         (expanded ? (
@@ -102,6 +115,7 @@ export function ThreadReplyFeed({
       return page.items.map((reply) => ({
         reply,
         continuation: continuationByRoot.get(reply.id),
+        gameMentions: page.gameMentions,
       }));
     }) ?? [];
 
@@ -115,10 +129,10 @@ export function ThreadReplyFeed({
       listClassName="space-y-4"
       loadingFallback={<FeedSkeleton />}
     >
-      {conversations.map(({ reply, continuation }) => (
+      {conversations.map(({ reply, continuation, gameMentions }) => (
         <div key={reply.id}>
-          <PostCard post={reply} showParentContext={false} />
-          {continuation && <ReplyBranch continuation={continuation} />}
+          <PostCard post={reply} showParentContext={false} gameMentions={gameMentions} />
+          {continuation && <ReplyBranch continuation={continuation} gameMentions={gameMentions} />}
         </div>
       ))}
     </PaginatedState>

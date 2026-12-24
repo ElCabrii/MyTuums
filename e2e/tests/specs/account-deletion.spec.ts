@@ -39,7 +39,7 @@ test("deleting the account signs it out, and signing in again cancels the deleti
   await page.getByRole("button", { name: "Delete my account…" }).click();
   const confirm = page.getByRole("button", { name: "Delete my account", exact: true });
   await expect(confirm).toBeDisabled();
-  await page.getByRole("textbox", { name: "Confirmation" }).fill(`@${account.username}`);
+  await page.getByRole("textbox", { name: /^Type your handle/ }).fill(`@${account.username}`);
   await confirm.click();
 
   await expect(page.getByText("Your account is deactivated")).toBeVisible();

@@ -30,7 +30,8 @@ import { PaginatedState } from "@/components/paginated-state";
 import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { reasonBadgeVariant, reasonLabel } from "@/components/moderation/labels";
 import { UserAvatar } from "@/components/user-avatar";
-import { formatDateTime, formatRelativeTime } from "@/lib/format";
+import { RelativeTime } from "@/components/relative-time";
+import { formatDateTime } from "@/lib/format";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -285,7 +286,7 @@ function QueueRow({ item }: { item: ModerationCase }) {
           className="text-muted-foreground text-xs whitespace-nowrap"
           title={formatDateTime(item.newestAt, locale)}
         >
-          {formatRelativeTime(item.newestAt, locale, m.post_just_now())}
+          <RelativeTime date={item.newestAt} />
         </span>
         <ChevronRight className="text-muted-foreground size-4" />
       </ItemActions>

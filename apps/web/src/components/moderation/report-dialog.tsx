@@ -96,9 +96,13 @@ function ReportDialogBody({ target }: { target: ReportDialogTarget }) {
           </SelectContent>
         </Select>
 
-        {report.isSuccess ? (
-          <p className="text-muted-foreground text-sm">{m.moderation_report_done()}</p>
-        ) : (
+        {/* In place before the text arrives, or a screen reader stays silent. */}
+        <div role="status">
+          {report.isSuccess && (
+            <p className="text-muted-foreground text-sm">{m.moderation_report_done()}</p>
+          )}
+        </div>
+        {!report.isSuccess && (
           <>
             {report.isError && (
               <p role="alert" className="text-destructive text-xs">

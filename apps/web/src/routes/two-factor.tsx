@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { TwoFactorPage } from "@/components/two-factor-page";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { m } from "@/paraglide/messages.js";
 import { pageHead } from "@/lib/document-head";
 
@@ -18,4 +18,4 @@ export const Route = createFileRoute("/two-factor")({
   validateSearch: (search) => redirectSearchSchema.parse(search),
 });
 
-const redirectSearchSchema = z.object({ redirect: z.string().optional() });
+const redirectSearchSchema = z.object({ redirect: z.optional(z.string()) });

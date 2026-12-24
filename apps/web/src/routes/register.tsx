@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { RegisterPage } from "@/components/register-page";
 import { m } from "@/paraglide/messages.js";
 import { pageHead } from "@/lib/document-head";
@@ -17,4 +17,4 @@ export const Route = createFileRoute("/register")({
   validateSearch: (search) => redirectSearchSchema.parse(search),
 });
 
-const redirectSearchSchema = z.object({ redirect: z.string().optional() });
+const redirectSearchSchema = z.object({ redirect: z.optional(z.string()) });

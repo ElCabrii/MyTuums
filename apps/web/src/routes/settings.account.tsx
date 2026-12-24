@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { AccountSettingsPage } from "@/components/account-settings-page";
 import { SETTINGS_TABS } from "@/lib/settings-tabs";
 import { m } from "@/paraglide/messages.js";
@@ -21,6 +21,6 @@ export const Route = createFileRoute("/settings/account")({
 });
 
 const settingsSearchSchema = z.object({
-  tab: z.enum(SETTINGS_TABS).optional().catch(undefined),
-  error: z.string().optional(),
+  tab: z.catch(z.optional(z.enum(SETTINGS_TABS)), undefined),
+  error: z.optional(z.string()),
 });

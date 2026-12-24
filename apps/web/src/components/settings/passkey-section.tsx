@@ -11,6 +11,7 @@ import {
   renamePasskeyAtom,
   startRenamingPasskeyAtom,
 } from "@/atoms/passkey";
+import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Section } from "@/components/settings/section";
@@ -21,7 +22,7 @@ import { m } from "@/paraglide/messages.js";
  * delete.
  */
 export function PasskeySection() {
-  const { data: passkeys, isPending } = useAtomValue(passkeysAtom);
+  const passkeys = useAtomValue(passkeysAtom);
   const [newName, setNewName] = useAtom(newPasskeyNameAtom);
   const [nameDraft, setNameDraft] = useAtom(passkeyNameDraftAtom);
   const editingId = useAtomValue(editingPasskeyIdAtom);
@@ -41,11 +42,13 @@ export function PasskeySection() {
       description={m.passkey_section_description()}
       icon={<Fingerprint className="h-5 w-5" />}
     >
-      {isPending ? (
+      {passkeys.isPending ? (
         <p className="text-muted-foreground text-xs">{m.passkey_loading()}</p>
-      ) : passkeys && passkeys.length > 0 ? (
+      ) : !passkeys.data ? (
+        <LoadErrorAlert message={m.passkey_error()} query={passkeys} />
+      ) : passkeys.data.length > 0 ? (
         <ul className="space-y-2">
-          {passkeys.map((passkey) => (
+          {passkeys.data.map((passkey) => (
             <li
               key={passkey.id}
               className="border-border/50 bg-background/40 flex items-center gap-2 rounded-2xl border px-4 py-2.5"

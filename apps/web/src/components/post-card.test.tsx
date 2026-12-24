@@ -10,6 +10,9 @@ import { installPostRest, postRest, resetPostRest } from "@/test/post-rest";
 import { quoteDialogAtom, deletePostDialogAtom, editPostDialogAtom } from "@/atoms/dialog-targets";
 import { shareDialogAtom } from "@/atoms/share-dialog";
 
+// The card loads the player on demand; loaded up front here, or the first test
+// that needs it waits for the whole library to compile.
+import "@/components/video-player";
 import { PostCard } from "@/components/post-card";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -713,7 +716,9 @@ describe("PostCard", () => {
         signedInAs: true,
       });
 
-      expect(screen.getByRole("group", { name: m.video_player_label() })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("group", { name: m.video_player_label() }),
+      ).toBeInTheDocument();
       const video = container.querySelector("video");
       expect(video).toHaveAttribute("poster", "/media/videos/quoted-video/cover.jpg");
       const imageSources = [...container.querySelectorAll("img")].map((img) =>

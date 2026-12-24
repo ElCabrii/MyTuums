@@ -13,14 +13,8 @@ import { ErrorBanner } from "@/components/error-banner";
 import { PageCard } from "@/components/page-card";
 import { Button } from "@/components/ui/button";
 import { useSignInAgain } from "@/hooks/use-sign-in-again";
+import { nativePlatformLabel } from "@/lib/native-platform";
 import { m } from "@/paraglide/messages.js";
-
-export function nativePlatformLabel(platform: string | null | undefined): string {
-  if (platform === "ios") return m.native_platform_ios();
-  if (platform === "android") return m.native_platform_android();
-  if (platform === "desktop") return m.native_platform_desktop();
-  return m.native_platform_unknown();
-}
 
 /**
  * `/native/authorize`: the consent step of a native app's sign-in. The app
@@ -90,7 +84,7 @@ export function NativeAuthorizePage({ search }: { search: NativeAuthorizationInp
         {state.status === "redirecting" && (
           <p className="text-muted-foreground text-center text-sm" role="status">
             {m.native_authorize_redirecting()}{" "}
-            <a className="text-primary underline" href={state.redirectUrl}>
+            <a className="text-link underline" href={state.redirectUrl}>
               {m.native_authorize_open_app()}
             </a>
           </p>

@@ -1,8 +1,8 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 
 const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)$/;
 
-export const appVersionSchema = z.string().regex(VERSION_PATTERN);
+export const appVersionSchema = z.string().check(z.regex(VERSION_PATTERN));
 
 type VersionParts = readonly [major: number, minor: number, patch: number];
 

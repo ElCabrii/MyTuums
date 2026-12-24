@@ -8,6 +8,7 @@ import { Section } from "@/components/settings/section";
 import { UserAvatar } from "@/components/user-avatar";
 import { handleOf } from "@/lib/user";
 import { lostToError } from "@/lib/load-error";
+import { rowAction } from "@/lib/row-action";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -44,6 +45,7 @@ export function BlockedUsersSection() {
           {blocked.data.items.map((user) => {
             const handle = handleOf(user);
             const displayName = user.name || handle || m.user_unknown();
+            const nameId = `blocked-${user.id}`;
             return (
               <li
                 key={user.id}
@@ -62,7 +64,10 @@ export function BlockedUsersSection() {
                       params={{ username: handle }}
                       className="block min-w-0 hover:underline"
                     >
-                      <span className="text-foreground block truncate text-sm font-medium">
+                      <span
+                        id={nameId}
+                        className="text-foreground block truncate text-sm font-medium"
+                      >
                         {displayName}
                       </span>
                       <span className="text-muted-foreground block truncate text-xs">
@@ -70,7 +75,10 @@ export function BlockedUsersSection() {
                       </span>
                     </Link>
                   ) : (
-                    <span className="text-foreground block truncate text-sm font-medium">
+                    <span
+                      id={nameId}
+                      className="text-foreground block truncate text-sm font-medium"
+                    >
                       {displayName}
                     </span>
                   )}
@@ -78,6 +86,7 @@ export function BlockedUsersSection() {
                 {/* One shared mutation: its isPending disables every row, like
                     the linked-accounts list's single busy flag. */}
                 <Button
+                  {...rowAction(nameId, "unblock")}
                   size="sm"
                   variant="ghost"
                   className="text-destructive text-xs"

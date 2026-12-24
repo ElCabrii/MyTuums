@@ -15,7 +15,8 @@ import {
 } from "@/components/ui/table";
 import { actionBadgeVariant, actionIcon, actionLabel } from "@/components/moderation/labels";
 import { UserAvatar } from "@/components/user-avatar";
-import { formatDateTime, formatRelativeTime } from "@/lib/format";
+import { RelativeTime } from "@/components/relative-time";
+import { formatDateTime } from "@/lib/format";
 import type { AuditEntry } from "@/lib/api-types";
 import { handleOf } from "@/lib/user";
 import { m } from "@/paraglide/messages.js";
@@ -126,7 +127,7 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
         className="text-muted-foreground text-right align-top text-xs whitespace-nowrap"
         title={formatDateTime(entry.createdAt, locale)}
       >
-        {formatRelativeTime(entry.createdAt, locale, m.post_just_now())}
+        <RelativeTime date={entry.createdAt} />
       </TableCell>
     </TableRow>
   );

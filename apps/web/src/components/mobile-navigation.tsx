@@ -7,7 +7,7 @@ import { m } from "@/paraglide/messages.js";
 
 const itemClassName =
   "text-muted-foreground hover:bg-muted focus-visible:ring-ring flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 text-xs font-medium outline-none focus-visible:ring-2";
-const activeProps = { className: "bg-primary/10 text-primary" };
+const activeProps = { className: "bg-primary/10 text-primary dark:text-link" };
 
 export function MobileNavigation() {
   const user = useAtomValue(viewerAtom);

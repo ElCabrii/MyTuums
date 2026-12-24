@@ -43,7 +43,10 @@ describe("DeleteAccountSection", () => {
 
     const submit = screen.getByRole("button", { name: m.settings_delete_submit() });
     expect(submit).toBeDisabled();
-    const input = screen.getByRole("textbox", { name: m.settings_delete_confirm_label() });
+    // Named by its visible instruction, so a screen reader says what to type.
+    const input = screen.getByRole("textbox", {
+      name: m.settings_delete_confirm_handle({ target: "@alexmercer" }),
+    });
     await user.type(input, "wrong");
     expect(submit).toBeDisabled();
     await user.clear(input);

@@ -114,10 +114,7 @@ export function ProfilePosts() {
       </div>
 
       {filter !== "steam" && (
-        <SegmentedControl
-          label={m.profile_posts_filter_label()}
-          className="max-w-full overflow-x-auto overscroll-x-contain"
-        >
+        <SegmentedControl label={m.profile_posts_filter_label()}>
           <SegmentedControlItem active={filter === "all"} onClick={() => selectFilter("all")}>
             {m.profile_posts_filter_all()}
           </SegmentedControlItem>

@@ -1,5 +1,5 @@
+import { Suspense } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import QRCode from "react-qr-code";
 import { Check, Loader2, ShieldCheck } from "lucide-react";
 import { authPendingAtom } from "@/atoms/auth";
 import { viewerAtom } from "@/atoms/session";
@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Section } from "@/components/settings/section";
 import { TotpSecretFallback } from "@/components/settings/totp-secret-fallback";
 import { m } from "@/paraglide/messages.js";
+import { QRCode } from "@/components/lazy-qr-code";
 
 /**
  * The settings card for enrolling, verifying and disabling two-factor. Shares
@@ -145,7 +146,9 @@ export function TwoFactorSection() {
                 modules lighter than the dark ones, and a dark-mode card
                 background behind a dark foreground is unreadable to them. */}
             <div className="w-fit rounded-2xl bg-white p-4">
-              <QRCode value={setup.totpURI} size={160} />
+              <Suspense fallback={<div className="size-40" />}>
+                <QRCode value={setup.totpURI} size={160} />
+              </Suspense>
             </div>
             <TotpSecretFallback totpURI={setup.totpURI} />
           </div>

@@ -76,6 +76,10 @@
       "types": "./src/rate-limit.ts",
       "default": "./src/rate-limit.ts"
     },
+    "./rest/codes": {
+      "types": "./src/rest/codes.ts",
+      "default": "./src/rest/codes.ts"
+    },
     "./rest/contract": {
       "types": "./src/rest/contract.ts",
       "default": "./src/rest/contract.ts"

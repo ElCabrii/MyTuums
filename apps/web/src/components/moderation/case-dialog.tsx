@@ -42,7 +42,8 @@ import { PostAttachmentGrid } from "@/components/post-attachment-grid";
 import { PostTimestamps } from "@/components/post-timestamps";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "cn";
 import {
   Card,
   CardAction,
@@ -76,6 +77,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { reasonBadgeVariant, reasonLabel, roleLabel } from "@/components/moderation/labels";
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { UserAvatar } from "@/components/user-avatar";
+import { RelativeTime } from "@/components/relative-time";
 import { formatDateTime, formatJoinDate, formatRelativeTime } from "@/lib/format";
 import type { ModerationCaseDetail } from "@/lib/api-types";
 import { lostToError } from "@/lib/load-error";
@@ -268,7 +270,7 @@ function TargetMessageCard({
         <CardDescription className="flex flex-wrap items-center gap-1.5">
           {target.message && (
             <span className="text-xs" title={formatDateTime(target.message.createdAt, locale)}>
-              {formatRelativeTime(target.message.createdAt, locale, m.post_just_now())}
+              <RelativeTime date={target.message.createdAt} />
             </span>
           )}
           {target.message?.deletedAt && (
@@ -354,22 +356,16 @@ function TargetPostCard({
         <CardAction>
           {/* A new tab, not a navigation: reading the post in context must not
               cost the moderator the case they are half-way through. */}
-          <Button
-            variant="ghost"
-            size="xs"
-            nativeButton={false}
-            render={
-              <Link
-                to="/post/$postId"
-                params={{ postId: target.id }}
-                target="_blank"
-                rel="noreferrer"
-              />
-            }
+          <Link
+            to="/post/$postId"
+            params={{ postId: target.id }}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(buttonVariants({ variant: "ghost", size: "xs" }))}
           >
             <ExternalLink />
             {m.moderation_case_open_post()}
-          </Button>
+          </Link>
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -574,22 +570,16 @@ function TargetUserCard({
         </CardDescription>
         {userHandle && (
           <CardAction>
-            <Button
-              variant="ghost"
-              size="xs"
-              nativeButton={false}
-              render={
-                <Link
-                  to="/@{$username}"
-                  params={{ username: userHandle }}
-                  target="_blank"
-                  rel="noreferrer"
-                />
-              }
+            <Link
+              to="/@{$username}"
+              params={{ username: userHandle }}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(buttonVariants({ variant: "ghost", size: "xs" }))}
             >
               <ExternalLink />
               {m.moderation_case_view_profile()}
-            </Button>
+            </Link>
           </CardAction>
         )}
       </CardHeader>
@@ -663,7 +653,7 @@ function ReportsSection({
                       className="text-muted-foreground text-xs font-normal"
                       title={formatDateTime(report.createdAt, locale)}
                     >
-                      {formatRelativeTime(report.createdAt, locale, m.post_just_now())}
+                      <RelativeTime date={report.createdAt} />
                     </span>
                     {targetEditedAt && targetEditedAt > report.createdAt && (
                       <Badge variant="secondary">
@@ -745,7 +735,7 @@ function AppealSection({ appeal }: { appeal: ModerationCaseDetail["appeals"][num
           className="text-muted-foreground text-xs"
           title={formatDateTime(appeal.createdAt, locale)}
         >
-          {formatRelativeTime(appeal.createdAt, locale, m.post_just_now())}
+          <RelativeTime date={appeal.createdAt} />
         </p>
         {isOpen && (
           <>

@@ -7,7 +7,7 @@ import {
   sessionsAtom,
   type LoginSession,
 } from "@/atoms/sessions";
-import { nativePlatformLabel } from "@/components/native-authorize-page";
+import { nativePlatformLabel } from "@/lib/native-platform";
 import { LoadErrorAlert } from "@/components/load-error-alert";
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/settings/section";
@@ -73,7 +73,7 @@ export function SessionsSection() {
                   <p className="truncate text-sm font-medium">
                     {name}
                     {login.current && (
-                      <span className="bg-primary/10 text-primary ml-2 rounded-full px-2 py-0.5 text-xs">
+                      <span className="bg-primary/10 text-primary dark:text-link ml-2 rounded-full px-2 py-0.5 text-xs">
                         {m.sessions_this_device()}
                       </span>
                     )}

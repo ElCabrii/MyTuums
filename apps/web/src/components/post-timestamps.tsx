@@ -1,3 +1,5 @@
+import { useAtomValue } from "jotai";
+import { minuteAtom } from "@/atoms/clock";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -38,6 +40,7 @@ export function PostTimestamps({
   editedAt: Date | null;
   exact?: boolean;
 }) {
+  useAtomValue(minuteAtom);
   const locale = getLocale();
   const label = (instant: Date) =>
     exact

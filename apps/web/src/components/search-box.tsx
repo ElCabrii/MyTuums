@@ -19,6 +19,7 @@ import {
   suggestionRows,
   type SuggestionRow as SuggestionRowData,
 } from "@/lib/search-suggestions";
+import { isComposing } from "@/lib/ime";
 import { handleOf } from "@/lib/user";
 import { cn } from "cn";
 import { m } from "@/paraglide/messages.js";
@@ -438,7 +439,9 @@ export function SearchBox() {
     // reaches the input and multi-word queries cannot be typed. The escape
     // hatch stops the library's handler the same way `handleTriggerClick`
     // does for clicks; no preventDefault of our own, so insertion proceeds.
-    if (event.key === " ") {
+    // While an input method is composing, every key is its own: the library
+    // would take its Enter for a press too.
+    if (event.key === " " || isComposing(event)) {
       // SAFETY: base-ui merges its trigger keydown handler onto the synthetic
       // event; this optional field is the documented escape hatch (see comment above).
       (event as BaseUiMergedEvent).preventBaseUIHandler?.();

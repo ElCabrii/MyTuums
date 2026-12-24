@@ -179,6 +179,14 @@
   }
 }
 
+/* Loading spinners hold still for people who ask for less motion. Unlayered, so
+   it wins over the utility class. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation: none;
+  }
+}
+
 /* Fixed mobile navigation reserves the same space for content, consent, and toasts. */
 .signed-in-shell {
   --mobile-nav-height: calc(4rem + 1px + env(safe-area-inset-bottom));
@@ -190,12 +198,21 @@
   }
 }
 
-/* The sticky global header publishes its rendered height here at runtime
-   (components/header.tsx) — it is content- and breakpoint-driven, so it is
-   measured, not restated. The fallback holds until the first measurement;
-   sticky sub-headers (the message thread's) pin below the header with it. */
+/* The signed-in header publishes its measured height here (components/header.tsx).
+   Until it has loaded, this is the height it will have, so nothing sized by it
+   jumps when it arrives. */
 :root {
-  --header-height: 0px;
+  --header-height: calc(4rem + 1px + env(safe-area-inset-top));
+}
+@media (min-width: 48rem) {
+  :root {
+    --header-height: calc(7rem + 1px + env(safe-area-inset-top));
+  }
+}
+@media (min-width: 96rem) {
+  :root {
+    --header-height: calc(4rem + 1px + env(safe-area-inset-top));
+  }
 }
 
 /* Signed-out pages have no fixed bottom bar, but under edge-to-edge drawing

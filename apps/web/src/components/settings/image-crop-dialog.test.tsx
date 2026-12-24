@@ -329,6 +329,36 @@ describe("ImageCropDialog", () => {
     expect(onApply.mock.calls.at(-1)?.[0].scale).toBe(1);
   });
 
+  it("pans and zooms from the keyboard, and leaves the browser its own shortcuts", async () => {
+    stubDecode(800, 800);
+    const onApply = vi.fn<(crop: Crop) => void>();
+    await renderWithProviders(
+      <ImageCropDialog kind="avatar" file={file()} onApply={onApply} onCancel={vi.fn()} />,
+    );
+    const user = userEvent.setup();
+    const apply = screen.getByRole("button", { name: m.settings_image_crop_apply() });
+    await waitFor(() => expect(apply).toBeEnabled());
+    act(() => screen.getByRole("application", { name: m.settings_avatar_label() }).focus());
+
+    // The picture follows the arrows, so the crop window moves the other way.
+    await user.keyboard("+++{ArrowRight}{ArrowDown}{ArrowDown}");
+    await user.click(apply);
+    const crop = onApply.mock.calls.at(-1)![0];
+    expect(crop.scale).toBeCloseTo(1.331, 5);
+    expect(crop.x).toBeCloseTo(0.5 - 0.05 / 1.331, 2);
+    expect(crop.y).toBeCloseTo(0.5 - 0.1 / 1.331, 2);
+
+    act(() => screen.getByRole("application").focus());
+    await user.keyboard("{Control>}-{/Control}{Alt>}{ArrowLeft}{/Alt}");
+    await user.click(apply);
+    expect(onApply).toHaveBeenLastCalledWith(crop);
+
+    act(() => screen.getByRole("application").focus());
+    await user.keyboard("----");
+    await user.click(apply);
+    expect(onApply).toHaveBeenLastCalledWith({ x: 0.5, y: 0.5, scale: 1 });
+  });
+
   it("keeps a mid-drag wheel zoom: the next move pans at the zoom on screen", async () => {
     // Regression: `dragRef` captured the descriptor at pointer-down, so a wheel
     // zoom during the drag updated the preview but not the capture — and the

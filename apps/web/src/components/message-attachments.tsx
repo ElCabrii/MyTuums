@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Pause, Play } from "lucide-react";
 import { ImageViewer } from "@/components/image-viewer";
-import { VideoPlayer } from "@/components/video-player";
+import { LazyVideoPlayer as VideoPlayer } from "@/components/lazy-video-player";
 import { formatVoiceDuration } from "@/lib/voice-recorder";
 import type { MessageAttachment } from "@/lib/api-types";
+import { cn } from "cn";
 import { m } from "@/paraglide/messages.js";
 
 /** Video states where the bubble waits on Stream instead of playing. */
@@ -28,7 +29,8 @@ export function MessageAttachments({
   return (
     <div className="space-y-1.5">
       {images.length > 0 && (
-        <div className={images.length > 1 ? "grid max-w-64 grid-cols-2 gap-1" : "max-w-64"}>
+        // A width of its own, not the photo's: the space is held before it loads.
+        <div className={cn("w-64 max-w-full", images.length > 1 && "grid grid-cols-2 gap-1")}>
           {images.map((attachment) => (
             <ImageViewer
               key={attachment.id}

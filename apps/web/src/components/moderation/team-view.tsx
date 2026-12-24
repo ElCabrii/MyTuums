@@ -1,5 +1,5 @@
 import { ResponsiveDialogContent } from "@/components/responsive-dialog-content";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { Search, SearchX, UserCog, Users, X } from "lucide-react";
 import {
@@ -42,6 +42,7 @@ import { canManageRole, roleRank } from "@my-tuums/api/roles";
 import { UserAvatar } from "@/components/user-avatar";
 import { ProfileLink } from "@/components/profile-link";
 import type { TeamMember } from "@/lib/api-types";
+import { rowAction } from "@/lib/row-action";
 import { handleOf } from "@/lib/user";
 import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
@@ -218,6 +219,7 @@ function MemberRow({ member }: { member: TeamMember }) {
   // `canManageRole` is strictly-greater, so it already refuses the viewer's
   // own row — the viewer always holds their own rank.
   const canManage = canManageRole(viewerRole, memberRole);
+  const nameId = useId();
 
   return (
     <Item variant="outline" className="grid grid-cols-[auto_minmax(0,1fr)] sm:flex">
@@ -241,10 +243,12 @@ function MemberRow({ member }: { member: TeamMember }) {
               username={memberHandle}
               className="focus-visible:ring-ring/50 block max-w-full min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-[3px]"
             >
-              {displayName}
+              <span id={nameId}>{displayName}</span>
             </ProfileLink>
           ) : (
-            <span className="truncate">{displayName}</span>
+            <span id={nameId} className="truncate">
+              {displayName}
+            </span>
           )}
           {/* Beside the name rather than in the actions column: only
               manageable members carry a button, so a role badge parked
@@ -262,7 +266,7 @@ function MemberRow({ member }: { member: TeamMember }) {
       </ItemContent>
       {canManage && (
         <ItemActions className="col-start-2">
-          <ChangeRoleButton member={member} handle={memberHandle} />
+          <ChangeRoleButton member={member} handle={memberHandle} nameId={nameId} />
         </ItemActions>
       )}
     </Item>
@@ -295,14 +299,17 @@ function TeamSkeleton() {
 function ChangeRoleButton({
   member,
   handle,
+  nameId,
 }: {
   member: { id: string; username?: string | null; role?: string | null };
   handle: string | null;
+  nameId: string;
 }) {
   const setOpenTarget = useSetAtom(setRoleDialogAtom);
 
   return (
     <Button
+      {...rowAction(nameId, "role")}
       variant="outline"
       size="sm"
       className="rounded-full"

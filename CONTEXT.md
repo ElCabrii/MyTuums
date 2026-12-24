@@ -75,15 +75,14 @@ to the owning context.
 - **The browser-safe subpaths stay dependency-free.**
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
-  `@my-tuums/api/roles`, `@my-tuums/api/rest/schema`,
+  `@my-tuums/api/roles`, `@my-tuums/api/rest/codes`,
   `@my-tuums/auth/rules` and `@my-tuums/auth/native` must never import
   `@my-tuums/db`; the web app imports them, and `eslint.config.ts` enforces
   both halves: apps/web may import only these subpaths (plus types from the
   API root), and these modules may not import server, database or runtime
-  packages. `rest/schema` (the API error body) is the one that also imports
-  `@my-tuums/auth/rules`, and `rest/codes` is its only sibling import. The rest
-  of `packages/api/src/rest` is not web-importable: `rest/contract` alone would
-  add every route's schemas and Drizzle to the first download.
+  packages. The rest of `packages/api/src/rest` is importable for types only:
+  `rest/schema` would add classic Zod to the first download, and `rest/contract`
+  every route's schemas and Drizzle.
   Those subpaths are the only imports `apps/web` may take from the API/auth
   packages. `@my-tuums/observability` is browser-safe as a whole: it has no
   runtime dependency and may import only its own files.

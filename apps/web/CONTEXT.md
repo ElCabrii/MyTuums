@@ -58,7 +58,10 @@ app's build from the same origin.
   can hit the same refusal: their atoms store the `SESSION_NOT_FRESH` code in
   `authErrorAtom` (`authErrorTextOf`), and the settings banner shows the same
   action. The settings tab lives in the URL (`/settings/account?tab=security`,
-  Account is the plain default), so that sign-in returns to the tab it left.
+  Account is the plain default), so that sign-in returns to the tab it left. A
+  tab mounts on its first visit and then stays, so a half-typed form survives a
+  switch. Closing the browser's passkey prompt is not an error: the client passes
+  on WebAuthn's own codes, which `isPasskeyPromptDismissed` reads.
 
 - **Account deletion lives in Settings → Account.** `delete-account-section.tsx`
   is the danger-zone card and its dialog (typed handle, or the email before a
@@ -103,7 +106,7 @@ app's build from the same origin.
   duration, orientation-aware dimensions and the encoded frame rate before
   `selectVideoAtomFamily` writes any draft or invokes the upload transport —
   a refusal creates no server record, contacts no provider, and surfaces one
-  specific localized reason (composer-form owns the reason→copy map). The
+  specific localized reason (`videoRejectionMessage`, beside the checks). The
   frame rate comes from `src/lib/video-frame-rate.ts`, a bounded MP4/MOV/WebM
   container parser lazy-imported so page startup pays neither its bundle nor
   its parsing cost; `HTMLVideoElement.loadedmetadata` supplies duration and
@@ -156,6 +159,26 @@ app's build from the same origin.
   controllers remain unconditional; service-worker precaching is independent of
   this React loading policy.
 
+- **The first download is five scripts, and the signed-in shell is not one of
+  them.** `src/components/signed-in-shell.tsx` is one lazy chunk: the header, the
+  phone navigation, the toasts, the message event stream and the "deletion was
+  cancelled" notice. `__root.tsx` keeps the header's height free while it loads
+  (`--header-height` in `src/index.css`: change it with the header) and, on a
+  device that has had a session, fetches it beside `/get-session`. The
+  chunk groups are in `vite.config.ts`. A signed-out page that imports something
+  from the shell's chunk downloads all of it, so shared code of any size needs
+  its own group, as the icons and the dropdown menu have. Browser code imports
+  `zod/mini`; lint refuses `zod`. After a change to imports or groups, build and
+  run `grep -o modulepreload apps/web/dist/index.html | wc -l`: it should say 4.
+- **Video players load with the first video.** Render `LazyVideoPlayer`
+  (`src/components/lazy-video-player.tsx`), whose placeholder is as tall as the
+  player. Change its control-bar heights when the player's control bar changes.
+- **Never change a date that came from the API.** `src/api/rest-dates.ts` gives
+  equal timestamps one shared `Date`, so a refetch that repeats a row returns the
+  same row and the memoised post cards and message rows skip it. Make a copy
+  before calling a setter. Those rows no longer re-render with every refetch, so
+  a relative time ("3 minutes ago") goes through `RelativeTime` or
+  `PostTimestamps`, which follow `minuteAtom`; formatted in a row it would freeze.
 - **One Jotai store, one QueryClient, one router.** `src/lib/store.ts` is
   hydrated with `queryClientAtom` at module scope, never through
   `useHydrateAtoms` — that only applies on a component's first render, so any
@@ -215,6 +238,9 @@ app's build from the same origin.
   replaces the content. Otherwise the content stays with `LoadErrorAlert`
   beside it. The alert takes the query: its retry repeats the request that
   failed, and a retry that succeeds moves keyboard focus to the new content.
+- **A button repeated in every row says which row.** Spread `rowAction`
+  (`src/lib/row-action.ts`) on it, or a screen reader hears "Unblock" ten times.
+  A `role="status"` region must be in the page before its text arrives.
 - **A failed API call never shows the server's English.** `localizeApiError`
   (`src/lib/api-error-message.ts`) picks the sentence: a translation of a known
   refusal, else what the error code says, else the page's own fallback. Better
@@ -459,8 +485,8 @@ head (`apps/server/src/public-heads.ts`substitutes the`[data-app-fallback]`block
 - Import exactly eight runtime workspace modules and no others:
   `@my-tuums/api/constants`, `@my-tuums/api/badges`,
   `@my-tuums/api/dimensions`, `@my-tuums/api/post-image`,
-  `@my-tuums/api/roles`, `@my-tuums/api/rest/schema` (the error schema the
-  REST client parses), `@my-tuums/auth/rules` and `@my-tuums/observability`.
+  `@my-tuums/api/roles`, `@my-tuums/api/rest/codes` (the error codes the REST
+  client accepts), `@my-tuums/auth/rules` and `@my-tuums/observability`.
   All eight must stay free of
   `@my-tuums/db`, which
   throws at module load in a browser. The production bundle contains the
@@ -615,6 +641,12 @@ mobile browser chrome is visible and detaches the composer from the fixed
 navigation. The navigation reservation includes its border and safe-area inset;
 message lists contain overscroll, while thread headers and composers do not
 shrink. The composer centers a single text line and grows up to its height cap.
+The list is `relative`, or each bubble's visually hidden button would be placed
+against the page and stretch it.
+
+`MessageScroll` stays at the newest message while the reader is there or has
+just sent one, also when a video or the composer changes height, and keeps the
+message being read in place when older ones load.
 
 Below the `md` breakpoint, a half-second touch hold on a message opens its
 actions dialog; deletion still requires a separate tap. Movement, scrolling,

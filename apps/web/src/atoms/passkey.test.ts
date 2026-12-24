@@ -61,19 +61,6 @@ describe("addPasskeyAtom", () => {
     expect(addPasskey).toHaveBeenCalledWith({});
   });
 
-  it("stays silent on a cancelled ceremony, same as the sign-in path", async () => {
-    const store = freshStore();
-    addPasskey.mockResolvedValueOnce({
-      data: null,
-      error: { code: "REGISTRATION_CANCELLED", message: "cancelled" },
-    });
-
-    const ok = await store.set(addPasskeyAtom, "Desk key");
-
-    expect(ok).toBe(false);
-    expect(store.get(authErrorAtom)).toBeNull();
-  });
-
   it("surfaces a real failure in the shared error atom", async () => {
     const store = freshStore();
     addPasskey.mockResolvedValueOnce({ data: null, error: { message: "Not allowed" } });

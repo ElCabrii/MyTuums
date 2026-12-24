@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { RestApiError } from "@/api/rest-client";
 import { localizeApiError } from "@/lib/api-error-message";
 import { m } from "@/paraglide/messages.js";
@@ -21,7 +21,7 @@ export const gamingReasons = new Map<string, () => string>([
 
 const detailsSchema = z.object({
   reason: z.string(),
-  retryAfterSeconds: z.number().positive().optional(),
+  retryAfterSeconds: z.optional(z.number().check(z.positive())),
 });
 
 const detailsOf = (error: Error | null | undefined) =>

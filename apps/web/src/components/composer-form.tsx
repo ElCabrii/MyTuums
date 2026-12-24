@@ -6,11 +6,6 @@ import {
   POST_ATTACHMENT_MAX_COUNT,
   POST_ATTACHMENT_MAX_TOTAL_BYTES,
   POST_MAX_LENGTH,
-  VIDEO_MAX_BYTES,
-  VIDEO_MAX_DURATION_SECONDS,
-  VIDEO_MAX_FPS,
-  VIDEO_MAX_LONG_EDGE,
-  VIDEO_MAX_SHORT_EDGE,
 } from "@my-tuums/api/constants";
 import type { ComposerAttachment } from "@/atoms/composer";
 import {
@@ -25,38 +20,8 @@ import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { stageImages } from "@/lib/media";
-import {
-  preflightVideo,
-  type VideoPreflightRejection,
-  type VideoVerifier,
-} from "@/lib/video-preflight";
+import { preflightVideo, videoRejectionMessage, type VideoVerifier } from "@/lib/video-preflight";
 import { m } from "@/paraglide/messages.js";
-
-/** Decimal MB — the copy and the byte limit share one definition (issue #404). */
-const VIDEO_MAX_MEGABYTES = VIDEO_MAX_BYTES / 1_000_000;
-
-/** Localized refusal copy for one preflight reason (issue #404). */
-function videoRejectionMessage(reason: VideoPreflightRejection): string {
-  switch (reason) {
-    case "size":
-      return m.video_reject_size({ maxMb: String(VIDEO_MAX_MEGABYTES) });
-    case "type":
-      return m.video_reject_type();
-    case "duration":
-      return m.video_reject_duration({
-        maxMinutes: String(VIDEO_MAX_DURATION_SECONDS / 60),
-      });
-    case "dimensions":
-      return m.video_reject_dimensions({
-        longEdge: String(VIDEO_MAX_LONG_EDGE),
-        shortEdge: String(VIDEO_MAX_SHORT_EDGE),
-      });
-    case "frameRate":
-      return m.video_reject_frame_rate({ maxFps: String(VIDEO_MAX_FPS) });
-    case "unreadable":
-      return m.video_reject_unreadable();
-  }
-}
 
 /** jsdom has no object-URL implementation; browsers do. */
 function previewUrlFor(file: File): string {

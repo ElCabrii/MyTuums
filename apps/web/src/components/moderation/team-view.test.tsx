@@ -73,9 +73,7 @@ describe("TeamView — rank gating on Change role", () => {
       signedInAs: { id: "admin-1", role: "admin" },
     });
 
-    expect(
-      await screen.findByRole("button", { name: m.moderation_team_change_role() }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Change role/ })).toBeInTheDocument();
   });
 
   it("hides Change role for a member at or above the viewer's own rank", async () => {
@@ -92,9 +90,7 @@ describe("TeamView — rank gating on Change role", () => {
     // Same-rank (staff managing staff) and above-rank (staff managing admin)
     // both refuse — `canManageRole` is strictly greater.
     await screen.findByText("Staff One");
-    expect(
-      screen.queryByRole("button", { name: m.moderation_team_change_role() }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Change role/ })).not.toBeInTheDocument();
   });
 
   it("never offers Change role on the viewer's own row", async () => {
@@ -111,9 +107,7 @@ describe("TeamView — rank gating on Change role", () => {
     });
 
     await screen.findByText("Self Admin");
-    expect(
-      screen.queryByRole("button", { name: m.moderation_team_change_role() }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Change role/ })).not.toBeInTheDocument();
   });
 });
 
@@ -129,7 +123,7 @@ describe("TeamView — set-role dialog", () => {
       signedInAs: { id: "admin-1", role: "admin" },
     });
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: m.moderation_team_change_role() }));
+    await user.click(await screen.findByRole("button", { name: /^Change role/ }));
     act(() => store.set(roleSelectAtom, "staff"));
     await user.click(screen.getByRole("button", { name: m.moderation_set_role_submit() }));
     expect(await screen.findByText(m.moderation_set_role_error())).toBeInTheDocument();
@@ -158,7 +152,7 @@ describe("TeamView — set-role dialog", () => {
     });
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: m.moderation_team_change_role() }));
+    await user.click(await screen.findByRole("button", { name: /^Change role/ }));
     expect(
       await screen.findByRole("heading", { name: m.moderation_set_role_title({ handle: "mod1" }) }),
     ).toBeInTheDocument();
@@ -206,7 +200,7 @@ describe("TeamView — set-role dialog", () => {
     });
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: m.moderation_team_change_role() }));
+    await user.click(await screen.findByRole("button", { name: /^Change role/ }));
 
     expect(screen.getByRole("button", { name: m.moderation_set_role_submit() })).toBeDisabled();
     expect(moderationApi.setRole).not.toHaveBeenCalled();
@@ -236,7 +230,7 @@ describe("TeamView — set-role dialog", () => {
     });
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: m.moderation_team_change_role() }));
+    await user.click(await screen.findByRole("button", { name: /^Change role/ }));
 
     // The Select popup stays mounted (just visually hidden) whether or not
     // it's open, so its offered options can be read without driving the
@@ -282,7 +276,7 @@ describe("TeamView — the account lookup", () => {
     });
 
     expect(screen.getByText("Zoe Plain")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: m.moderation_team_change_role() })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Change role/ })).toBeEnabled();
   });
 
   it("sends the typed lookup, trimmed, as the `q` query", async () => {
@@ -334,7 +328,7 @@ describe("TeamView — the account lookup", () => {
     });
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: m.moderation_team_change_role() }));
+    await user.click(await screen.findByRole("button", { name: /^Change role/ }));
     expect(
       await screen.findByRole("heading", { name: m.moderation_set_role_title({ handle: "zoe" }) }),
     ).toBeInTheDocument();
@@ -383,9 +377,7 @@ describe("TeamView — the account lookup", () => {
     });
 
     expect(screen.queryByText("Zoe Plain")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: m.moderation_team_change_role() }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Change role/ })).not.toBeInTheDocument();
   });
 
   it("applies the same rank guard to lookup results as to the roster", async () => {
@@ -406,9 +398,7 @@ describe("TeamView — the account lookup", () => {
     });
 
     expect(await screen.findByText("Boss Admin")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: m.moderation_team_change_role() }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Change role/ })).not.toBeInTheDocument();
   });
 
   it("brings the roster back when the field is cleared", async () => {

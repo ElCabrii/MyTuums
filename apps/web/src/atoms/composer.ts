@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 import { atomWithStorage, RESET } from "jotai/utils";
 import { jsonStorage } from "@/lib/json-storage";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { atomWithMutation, queryClientAtom } from "jotai-tanstack-query";
 import { createPost, getListPendingVideosQueryKey } from "@/api/generated/api";
 import type { CreatePostBody } from "@/api/generated/model";

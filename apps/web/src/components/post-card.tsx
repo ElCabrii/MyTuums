@@ -168,6 +168,21 @@ function ActionName({ children }: { children: string }) {
   );
 }
 
+/** Its own component, so that navigating re-renders only the signed-out cards that show it. */
+function LogInLink() {
+  const href = useLocation({ select: (location) => location.href });
+  return (
+    <Link
+      to="/login"
+      search={{ redirect: sanitizeDestination(href) ?? undefined }}
+      onClick={(e) => e.stopPropagation()}
+      className="text-link font-medium underline underline-offset-2"
+    >
+      {m.auth_login_link()}
+    </Link>
+  );
+}
+
 /**
  * One post rendered as a card — author link, timestamp, content, and the
  * like/reply actions — in the `feed`, `ancestor` or `focused` variants (see
@@ -204,7 +219,6 @@ export const PostCard = memo(function PostCard({
   priorityImages?: boolean;
 }) {
   const navigate = useNavigate();
-  const { href } = useLocation();
   const isSignedIn = useAtomValue(isSignedInAtom);
   // `viewerIdAtom`, not `viewerAtom`: the card only needs "is this my post?",
   // and the full user object gets a new identity on every session refresh —
@@ -273,7 +287,7 @@ export const PostCard = memo(function PostCard({
   // own pressed state. The optimistic flip in `atoms/bookmark.ts` is the
   // feedback, same as the like control.
   const bookmarkButtonClass = `${actionIconButtonClass} ${
-    post.viewerHasBookmarked ? "text-primary font-bold" : "hover:text-primary"
+    post.viewerHasBookmarked ? "text-primary dark:text-link font-bold" : "hover:text-primary"
   }`;
   const bookmarkContent = (
     <Bookmark className={`h-4 w-4 ${post.viewerHasBookmarked ? "fill-primary" : ""}`} />
@@ -288,7 +302,7 @@ export const PostCard = memo(function PostCard({
   );
 
   const repostButtonClass = `${actionControlClass} ${
-    post.viewerHasReposted ? "text-primary font-bold" : "hover:text-primary"
+    post.viewerHasReposted ? "text-primary dark:text-link font-bold" : "hover:text-primary"
   }`;
   const repostContent = (
     <>
@@ -733,14 +747,7 @@ export const PostCard = memo(function PostCard({
               <div className="text-muted-foreground flex max-w-md items-center gap-5 text-xs">
                 <span className={actionControlClass}>{likeContent}</span>
                 <span className={actionControlClass}>{replyContent}</span>
-                <Link
-                  to="/login"
-                  search={{ redirect: sanitizeDestination(href) ?? undefined }}
-                  onClick={(e) => e.stopPropagation()}
-                  className="text-link font-medium underline underline-offset-2"
-                >
-                  {m.auth_login_link()}
-                </Link>
+                <LogInLink />
               </div>
             ))}
         </div>

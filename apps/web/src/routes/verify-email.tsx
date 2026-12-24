@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { VerifyEmailPage } from "@/components/verify-email-page";
 import { m } from "@/paraglide/messages.js";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { pageHead } from "@/lib/document-head";
 
 export const Route = createFileRoute("/verify-email")({
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/verify-email")({
 });
 
 const verifyEmailSearchSchema = z.object({
-  error: z.string().optional(),
+  error: z.optional(z.string()),
   /**
    * The pre-login destination, carried from `/login` or `/register` so the
    * trip survives email verification: this page hands it to
@@ -30,5 +30,5 @@ const verifyEmailSearchSchema = z.object({
    * browser still lands the person where they were headed. Sanitized at every
    * use by `lib/redirect.ts` — it arrives in the URL and is never trusted.
    */
-  redirect: z.string().optional(),
+  redirect: z.optional(z.string()),
 });

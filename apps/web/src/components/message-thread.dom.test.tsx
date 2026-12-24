@@ -346,6 +346,35 @@ it("retries the older messages that failed to load, not the whole conversation",
   expect(api.thread.mock.calls.map(([, cursor]) => cursor)).toEqual(["older"]);
 });
 
+it("announces a message from someone else, but not old ones or the viewer's own", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
+  const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 12, minute));
+  const opened = pageMessage({ createdAt: at(10) });
+  seedThread(queryClient, "c-1", [opened], at(59));
+  const screen = await render();
+  const status = screen.getByRole("status");
+  expect(status).toBeEmptyDOMElement();
+
+  // What "Load older" brings, and a message the viewer sent.
+  const older = pageMessage({ body: "from long ago", createdAt: at(1) });
+  const own = pageMessage({ body: "mine", senderId: VIEWER, createdAt: at(11) });
+  seedThread(queryClient, "c-1", [own, opened, older], at(59));
+  await screen.findByText("from long ago");
+  expect(screen.getByText("mine")).toBeVisible();
+  expect(status).toBeEmptyDOMElement();
+
+  const reply = pageMessage({ senderName: "Casey", createdAt: at(12) });
+  seedThread(queryClient, "c-1", [reply, own, opened], at(59));
+  await waitFor(() => expect(status).toHaveTextContent("New message from Casey"));
+
+  // The next one has the same words, so it comes in a new element to be announced again.
+  const first = status.firstElementChild;
+  const next = pageMessage({ senderName: "Casey", createdAt: at(13) });
+  seedThread(queryClient, "c-1", [next, reply, own, opened], at(59));
+  await waitFor(() => expect(status.firstElementChild).not.toBe(first));
+  expect(status).toHaveTextContent("New message from Casey");
+});
+
 it("refuses to send past the length limit, and says by how much", async () => {
   const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-1" />);
   seedThread(queryClient, "c-1", [], new Date());
@@ -358,6 +387,18 @@ it("refuses to send past the length limit, and says by how much", async () => {
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   fireEvent.change(composer, { target: { value: "x".repeat(MESSAGE_BODY_MAX_LENGTH) } });
   expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+});
+
+it("does not send on the Enter that accepts composed text, in Safari either", async () => {
+  const { queryClient, render } = makePane(<MessageThreadPane conversationId="c-ime" />);
+  seedThread(queryClient, "c-ime", [pageMessage()], new Date());
+  const composer = (await render()).getByRole("textbox", { name: "Write a message" });
+  fireEvent.change(composer, { target: { value: "にほん" } });
+
+  fireEvent.keyDown(composer, { key: "Enter", keyCode: 229 });
+
+  expect(composer).toHaveValue("にほん");
+  expect(api.send).not.toHaveBeenCalled();
 });
 
 it("switching conversations starts from an empty composer — a draft never crosses recipients", async () => {
