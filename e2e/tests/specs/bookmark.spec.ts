@@ -35,10 +35,7 @@ test.describe("bookmarks", () => {
     await expect(bookmarkButton).toHaveAttribute("aria-pressed", "false");
 
     await bookmarkButton.click();
-    await expect(page.getByRole("button", { name: "Remove bookmark" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(bookmarkButton).toHaveAttribute("aria-pressed", "true");
 
     // The account menu is the page's one nav entry — the journey goes through
     // it rather than a direct URL, so a broken menu item fails here, not in

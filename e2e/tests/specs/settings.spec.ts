@@ -230,7 +230,7 @@ test.describe("handle", () => {
     // The warning on that form is literal: the old address stops existing, and
     // nothing redirects from it.
     await page.goto(`/@${account.username}`);
-    await expect(page.getByText("This handle isn't taken")).toBeVisible();
+    await expect(page.getByText("There's nobody here.")).toBeVisible();
   });
 });
 

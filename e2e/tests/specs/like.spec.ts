@@ -41,15 +41,14 @@ test.describe("liking a post", () => {
 
     await likeButton.click();
 
-    const unlikeButton = page.getByRole("button", { name: "Unlike this post" });
-    await expect(unlikeButton).toHaveAttribute("aria-pressed", "true");
-    await expect(unlikeButton).toContainText("1");
+    await expect(likeButton).toHaveAttribute("aria-pressed", "true");
+    await expect(likeButton).toContainText("1");
 
     releaseResponse();
     // Reconciles from the response rather than an invalidate+refetch
     // (the like route returns the authoritative count) — should already agree.
-    await expect(unlikeButton).toHaveAttribute("aria-pressed", "true");
-    await expect(unlikeButton).toContainText("1");
+    await expect(likeButton).toHaveAttribute("aria-pressed", "true");
+    await expect(likeButton).toContainText("1");
   });
 
   test("rapid like -> unlike -> like settles on the last intent", async ({ page, db }) => {
@@ -62,9 +61,8 @@ test.describe("liking a post", () => {
     await page.goto(`/post/${seeded.id}`);
     // Precise on purpose: the card also carries Repost and Bookmark controls
     // whose labels end in "this post" (issues #261, #262), and a bare
-    // /this post/ would match them and break strict mode. This test wants
-    // whichever face the LIKE control currently shows.
-    const anyLikeButton = () => page.getByRole("button", { name: /^(Unlike|Like) this post/ });
+    // /this post/ would match them and break strict mode.
+    const likeButton = page.getByRole("button", { name: "Like this post" });
 
     let likeResponses = 0;
     const finalLike = page.waitForResponse((response) => {
@@ -74,18 +72,15 @@ test.describe("liking a post", () => {
       likeResponses += 1;
       return likeResponses === 2;
     });
-    await anyLikeButton().click(); // like
-    await anyLikeButton().click(); // unlike
-    await anyLikeButton().click(); // like — the last intent
+    await likeButton.click(); // like
+    await likeButton.click(); // unlike
+    await likeButton.click(); // like — the last intent
 
     // Same-scope mutations queue (atoms/like.ts), and the per-post intent
     // atom drops any response that no longer matches the latest click, so no
     // matter how the three requests interleave on the wire, the UI must
     // settle on "liked".
-    await expect(page.getByRole("button", { name: "Unlike this post" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(likeButton).toHaveAttribute("aria-pressed", "true");
 
     // Optimistic feedback can precede the queued writes. Reload only after the
     // final like completes; navigating earlier cancels the queue itself.
@@ -95,10 +90,7 @@ test.describe("liking a post", () => {
     // The server itself — not just the client cache — has to agree: this
     // is what proves the *last* click won, not just that the client stopped
     // flickering.
-    await expect(page.getByRole("button", { name: "Unlike this post" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(likeButton).toHaveAttribute("aria-pressed", "true");
   });
 
   test("liking on the home feed is reflected on the author's profile feed too", async ({

@@ -58,20 +58,22 @@ test("mobile messages have no invisible delete target and require a hold then an
   await expect(actions).toBeVisible();
   await expect(message).toBeVisible();
   await actions.getByRole("button", { name: "Close", exact: true }).click();
+  // A dialog that is still fading out would catch the next touch.
+  await expect(actions).toHaveCount(0);
 
-  // The same touch input on a desktop-sized layout retains desktop behavior.
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const desktopBounds = await message.boundingBox();
-  if (!desktopBounds) throw new Error("Desktop message is outside the viewport");
+  // A tablet has the desktop layout but cannot hover: a hold is its only way.
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const tabletBounds = await message.boundingBox();
+  if (!tabletBounds) throw new Error("Tablet message is outside the viewport");
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
-    touchPoints: [{ x: desktopBounds.x + 10, y: desktopBounds.y + 10 }],
+    touchPoints: [{ x: tabletBounds.x + 10, y: tabletBounds.y + 10 }],
   });
   await page.waitForTimeout(600);
   await end();
+  await expect(actions).toBeVisible();
+  await actions.getByRole("button", { name: "Close", exact: true }).click();
   await expect(actions).toHaveCount(0);
-  await message.hover();
-  await expect(page.getByRole("button", { name: "Delete message", exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 393, height: 760 });
   await start();

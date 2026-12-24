@@ -23,9 +23,9 @@ test.describe("follow", () => {
 
     await followButton.click();
 
-    // aria-label is static once following ("Unfollow"), unlike the visible
-    // label which swaps to "Unfollow" only on hover — see follow-button.tsx.
-    await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
+    // The accessible name stays "Follow", pressed; only the visible label
+    // changes, and swaps to "Unfollow" on hover — see follow-button.tsx.
+    await expect(followButton).toHaveAttribute("aria-pressed", "true");
     await expect(followersTrigger).toContainText("1");
     // The target's own following count is untouched by someone following them.
     await expect(followingTrigger).toBeVisible();
@@ -81,8 +81,9 @@ test.describe("follow", () => {
 
     await page.goto(`/@${target.username}`);
     const followed = page.waitForResponse((response) => response.url().endsWith("/follow"));
-    await page.getByRole("button", { name: "Follow", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
+    const followButton = page.getByRole("button", { name: "Follow", exact: true });
+    await followButton.click();
+    await expect(followButton).toHaveAttribute("aria-pressed", "true");
     // The button flips before the server answers; leaving now could cancel the write.
     await followed;
 
@@ -116,10 +117,12 @@ test.describe("follow", () => {
     const followersTrigger = page.getByRole("button", { name: /Follower/ });
     await expect(followersTrigger).toContainText("1");
 
+    const followButton = page.getByRole("button", { name: "Follow", exact: true });
+    await expect(followButton).toHaveAttribute("aria-pressed", "true");
     const unfollowed = page.waitForResponse((response) => response.url().endsWith("/follow"));
-    await page.getByRole("button", { name: "Unfollow" }).click();
+    await followButton.click();
 
-    await expect(page.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+    await expect(followButton).toHaveAttribute("aria-pressed", "false");
     await expect(followersTrigger).toContainText("0");
     await unfollowed;
 

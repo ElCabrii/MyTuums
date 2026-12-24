@@ -53,20 +53,18 @@ test.describe("notifications", () => {
     await expect(replyBox).toHaveValue("");
     await bobPage.goto(`/@${ALICE.username}`);
     // Wait for the profile's follow control to render before branching on
-    // its label: isVisible() on a still-loading profile returns false, the
-    // unfollow would be skipped, and the wait for "Follow" below would then
-    // hang on a button that says "Unfollow" for the rest of the run.
-    const followControl = bobPage.getByRole("button", { name: /^(Follow|Unfollow)$/ });
-    await expect(followControl.first()).toBeVisible();
-    const unfollow = bobPage.getByRole("button", { name: "Unfollow" });
-    if (await unfollow.isVisible()) {
-      await unfollow.click();
-      await expect(bobPage.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+    // its state: on a still-loading profile the unfollow would be skipped, and
+    // the click below would then unfollow instead.
+    const followControl = bobPage.getByRole("button", { name: "Follow", exact: true });
+    await expect(followControl).toBeVisible();
+    if ((await followControl.getAttribute("aria-pressed")) === "true") {
+      await followControl.click();
+      await expect(followControl).toHaveAttribute("aria-pressed", "false");
     }
     const followed = bobPage.waitForResponse(
       (response) => response.url().endsWith("/follow") && response.request().method() === "PUT",
     );
-    await bobPage.getByRole("button", { name: "Follow", exact: true }).click();
+    await followControl.click();
     await followed;
 
     // Alice's header picks the count up on her next navigation — the badge

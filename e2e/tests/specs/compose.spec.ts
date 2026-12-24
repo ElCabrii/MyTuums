@@ -314,7 +314,7 @@ test.describe("composer visibility layout (issue #350)", () => {
             trigger.boundingBox(),
             addMediaPill.boundingBox(),
             form.locator('button[type="submit"]').boundingBox(),
-            form.locator('span[aria-live="polite"]').boundingBox(),
+            form.locator("span[aria-live]").boundingBox(),
           ]);
           if (!triggerBox || !pillBox || !submitBox || !counterBox) {
             throw new Error(`expected the composer toolbar to have layout boxes at ${width}px`);

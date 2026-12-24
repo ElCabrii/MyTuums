@@ -15,7 +15,7 @@ test("group invitations join the same live thread and removal closes the other b
   await dialog.getByLabel("Invite people").fill(BOB.username);
   await dialog.getByRole("button", { name: "Search", exact: true }).click();
   await dialog.getByRole("button", { name: `${BOB.name} @${BOB.username}`, exact: true }).click();
-  await dialog.getByRole("button", { name: "New group", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create group", exact: true }).click();
   await expect(page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/);
   await page.getByRole("textbox", { name: "Write a message" }).fill("Welcome to our group");
   await page.getByRole("textbox", { name: "Write a message" }).press("Enter");
@@ -61,7 +61,7 @@ test("leaving a group returns to the inbox instead of a thread load error", asyn
   await dialog.getByLabel("Invite people").fill(BOB.username);
   await dialog.getByRole("button", { name: "Search", exact: true }).click();
   await dialog.getByRole("button", { name: `${BOB.name} @${BOB.username}`, exact: true }).click();
-  await dialog.getByRole("button", { name: "New group", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create group", exact: true }).click();
   await expect(page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/);
 
   await bobPage.goto("/messages/requests");
