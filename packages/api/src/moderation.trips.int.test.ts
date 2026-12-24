@@ -127,9 +127,10 @@ it("reports trips per moderation call", async () => {
     console.log("moderation trips:", JSON.stringify(trips));
     const by = new Map(trips.map((trip) => [trip.call, trip.pg]));
     expect(by.get("report")).toBeLessThanOrEqual(6);
-    expect(by.get("ban")).toBeLessThanOrEqual(7);
-    expect(by.get("remove")).toBeLessThanOrEqual(7);
-    expect(by.get("appeal")).toBeLessThanOrEqual(6);
+    expect(by.get("ban")).toBeLessThanOrEqual(4);
+    expect(by.get("remove")).toBeLessThanOrEqual(6);
+    expect(by.get("suspend")).toBeLessThanOrEqual(4);
+    expect(by.get("appeal")).toBeLessThanOrEqual(5);
     // One role gate + the two queue halves + the page preview query.
     expect(by.get("queue page")).toBeLessThanOrEqual(4);
   } finally {

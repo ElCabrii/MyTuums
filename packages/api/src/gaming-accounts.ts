@@ -384,9 +384,14 @@ async function visibleGamingAccounts(
   db: PgDatabase,
   args: { username: string; viewerId: string },
 ): Promise<{ isOwner: boolean; accounts: GamingAccountRow[] }> {
-  const [target] = await db
-    .select({ id: user.id, isFollowed: viewerIsFollowing(args.viewerId) })
+  const rows = await db
+    .select({
+      ownerId: user.id,
+      isFollowed: viewerIsFollowing(args.viewerId),
+      account: userGamingAccount,
+    })
     .from(user)
+    .leftJoin(userGamingAccount, eq(userGamingAccount.userId, user.id))
     .where(
       and(
         eq(user.username, normalizeUsername(args.username)),
@@ -394,12 +399,17 @@ async function visibleGamingAccounts(
         not(privateUserHidden(args.viewerId)),
       ),
     )
-    .limit(1);
+    .orderBy(asc(userGamingAccount.createdAt), asc(userGamingAccount.linkId));
+  const [target] = rows;
   if (!target) throw new AppError("NOT_FOUND", { message: "No such user." });
-  const isOwner = target.id === args.viewerId;
-  const accounts = (await listGamingAccounts(db, target.id)).filter(
-    ({ visibility }) =>
-      isOwner || visibility === "everyone" || (visibility === "followers" && target.isFollowed),
+  const isOwner = target.ownerId === args.viewerId;
+  const accounts = rows.flatMap(({ account }) =>
+    account &&
+    (isOwner ||
+      account.visibility === "everyone" ||
+      (account.visibility === "followers" && target.isFollowed))
+      ? [account]
+      : [],
   );
   return { isOwner, accounts };
 }

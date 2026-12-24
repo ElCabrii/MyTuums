@@ -143,7 +143,10 @@ function attachmentValues(attachments: SendAttachmentInput[]) {
  * transaction that inserts the message. A refusal rolls the whole transaction
  * back, so no conversation, participant, ordering cursor or attachment lands.
  */
-export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promise<SentMessage> {
+export async function sendMessage(
+  db: PgDatabase,
+  args: SendMessageArgs,
+): Promise<SentMessage & { audience: string[] }> {
   const senderId = args.senderId;
   const messageId = args.messageId ?? crypto.randomUUID();
   const isGroup = !args.recipientId;
@@ -349,9 +352,15 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
         conversation_id: string;
         sender_id: string;
         created_at: Date;
+        members: string[];
       }>(sql`
         with ${sql.join(ctes, sql`, `)}
-        select id, conversation_id, sender_id, created_at from inserted`);
+        select id, conversation_id, sender_id, created_at, ${
+          isGroup
+            ? sql`array(select user_id from conversation_participant
+                where conversation_id = ${conversationId} and membership = 'joined')`
+            : sql`array[${senderId}, ${recipientId}]::text[]`
+        } as members from inserted`);
       const row = landed.rows[0];
       if (!row) {
         throw new AppError("NOT_FOUND", { message: "No such user." });
@@ -364,6 +373,7 @@ export async function sendMessage(db: PgDatabase, args: SendMessageArgs): Promis
         createdAt: new Date(row.created_at),
         body: args.body,
         attachments: attachments.map(wireAttachment),
+        audience: row.members,
       };
     }),
   );
@@ -378,53 +388,25 @@ interface PreviewRow {
 }
 
 /**
- * The last message of each conversation on a page, as a preview — one query
- * for the whole page, not one per conversation. Tombstoned bodies redact to
+ * A conversation's newest message, as a preview column. Tombstoned bodies redact to
  * null; a media-only message previews through its first live attachment kind.
  */
-export async function lastMessagePreviews(
-  db: Pick<PgDatabase, "execute">,
-  conversationIds: string[],
-  viewerId: string,
-): Promise<Map<string, PreviewRow>> {
-  const previews = new Map<string, PreviewRow>();
-  if (conversationIds.length === 0) return previews;
-  const result = await db.execute<{
-    conversation_id: string;
-    sender_id: string;
-    body: string | null;
-    media_kind: string | null;
-    created_at: Date | string;
-  }>(sql`
-    select last_message.*
-    from unnest(${sql.param(conversationIds)}::text[]) as page(id)
-    cross join lateral (
-      select ${message.conversationId} as conversation_id,
-        case when ${senderDeactivated} then '' else ${message.senderId} end as sender_id,
-        case when ${message.deletedAt} is null then ${message.body} end as body,
-        case when ${message.deletedAt} is null then ${previewMediaKind()} end as media_kind,
-        ${message.createdAt} as created_at
-      from ${message}
-      where ${message.conversationId} = page.id
-      order by ${message.createdAt} desc, ${message.id} desc
-      limit 1
-    ) last_message
-    where exists (
-      select 1 from conversation_participant p
-      where p.conversation_id = page.id
-        and p.user_id = ${viewerId} and p.membership = 'joined'
-    )`);
-  for (const row of result.rows) {
-    previews.set(row.conversation_id, {
-      conversationId: row.conversation_id,
-      senderId: row.sender_id,
-      body: row.body,
-      mediaKind: row.media_kind,
-      createdAt: new Date(row.created_at),
-    });
-  }
-  return previews;
-}
+const lastMessagePreview = sql<Omit<PreviewRow, "createdAt"> & { createdAt: string }>`(
+  select jsonb_build_object(
+    'conversationId', ${message.conversationId},
+    'senderId', case when ${senderDeactivated} then '' else ${message.senderId} end,
+    'body', case when ${message.deletedAt} is null then ${message.body} end,
+    'mediaKind', case when ${message.deletedAt} is null then ${previewMediaKind()} end,
+    'createdAt', ${message.createdAt})
+  from ${message}
+  where ${message.conversationId} = ${conversation.id}
+  order by ${message.createdAt} desc, ${message.id} desc
+  limit 1
+)`;
+
+const previewOf = (
+  row: (Omit<PreviewRow, "createdAt"> & { createdAt: string }) | null,
+): PreviewRow | null => row && { ...row, createdAt: new Date(row.createdAt) };
 
 /**
  * One participant row's unread messages. `coalesce` rather than `is null or`:
@@ -455,6 +437,7 @@ export async function listConversations(
     lastReadAt: conversationParticipant.lastReadAt,
     unreadCount: sql<number>`(${unreadMessages(me)})`.mapWith(Number),
     user: userCardColumns(),
+    lastMessage: lastMessagePreview,
   };
   const page = await keysetPage({
     codec: conversationCursor,
@@ -483,16 +466,11 @@ export async function listConversations(
         .orderBy(desc(conversation.lastMessageAt), desc(conversation.id))
         .limit(limit + 1),
   });
-  const previews = await lastMessagePreviews(
-    db,
-    page.items.map((item) => item.conversationId),
-    me,
-  );
   return {
-    items: page.items.map(({ kind, name, members, ...item }) => ({
+    items: page.items.map(({ kind, name, members, lastMessage, ...item }) => ({
       ...item,
       group: kind === "group" ? { name: name!, members } : null,
-      lastMessage: previews.get(item.conversationId) ?? null,
+      lastMessage: previewOf(lastMessage),
     })),
     nextCursor: page.nextCursor,
   };
@@ -513,6 +491,9 @@ export async function listMessageRequests(
     members: groupMembersSelection(),
     lastMessageAt: conversation.lastMessageAt,
     user: userCardColumns(),
+    // An invitation shows the group's name, never its messages.
+    lastMessage: sql<Omit<PreviewRow, "createdAt"> & { createdAt: string }>`case
+      when ${conversation.kind} = 'direct' then ${lastMessagePreview} end`,
   };
   const page = await keysetPage({
     codec: requestCursor,
@@ -541,16 +522,11 @@ export async function listMessageRequests(
         .orderBy(desc(conversation.lastMessageAt), desc(conversation.id))
         .limit(limit + 1),
   });
-  const previews = await lastMessagePreviews(
-    db,
-    page.items.filter((item) => item.kind === "direct").map((item) => item.conversationId),
-    me,
-  );
   return {
-    items: page.items.map(({ kind, name, members, ...item }) => ({
+    items: page.items.map(({ kind, name, members, lastMessage, ...item }) => ({
       ...item,
       group: kind === "group" ? { name: name!, members } : null,
-      lastMessage: previews.get(item.conversationId) ?? null,
+      lastMessage: previewOf(lastMessage),
     })),
     nextCursor: page.nextCursor,
   };

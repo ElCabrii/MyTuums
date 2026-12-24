@@ -74,14 +74,8 @@ export async function moderatePostTx(
   args: PostModerationArgs,
   lockedUsers: Map<string, LockedUserState>,
 ): Promise<PostModerationResult> {
-  // State is built inside the retry; the author is read before the lock
-  // only to know whom to lock, and re-read under the post lock below.
-  const [pre] = await tx
-    .select({ authorId: post.authorId })
-    .from(post)
-    .where(eq(post.id, args.postId))
-    .limit(1);
-  if (!pre) throw new AppError("NOT_FOUND", { message: "This post doesn't exist." });
+  // State is built inside the retry. The caller read the author only to know whom
+  // to lock; the post lock below reads it again.
   const actor = lockedUsers.get(args.actorId);
   if (!actor) {
     throw new AppError("INTERNAL_SERVER_ERROR", { message: "Internal server error." });

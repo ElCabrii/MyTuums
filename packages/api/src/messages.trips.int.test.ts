@@ -114,16 +114,17 @@ it("keeps every message and notification call within its round-trip ceiling", as
 
     console.log("message trips:", JSON.stringify(trips));
     const byName = new Map(trips.map((trip) => [trip.call, trip.pg]));
-    expect(byName.get("inbox")).toBeLessThanOrEqual(2);
-    expect(byName.get("thread")).toBeLessThanOrEqual(3);
-    expect(byName.get("send")).toBeLessThanOrEqual(6);
-    // The same send plus the audience read: the transaction is the only check of a text.
-    expect(byName.get("send text (service)")).toBe(byName.get("send")! + 1);
+    expect(byName.get("inbox")).toBeLessThanOrEqual(1);
+    expect(byName.get("thread")).toBeLessThanOrEqual(2);
+    expect(byName.get("send")).toBeLessThanOrEqual(5);
+    // The same send: its transaction is the only check of a text, and names who to tell.
+    expect(byName.get("send text (service)")).toBe(byName.get("send"));
     expect(byName.get("message media")).toBeLessThanOrEqual(1);
-    expect(byName.get("mark read")).toBeLessThanOrEqual(4);
-    expect(byName.get("notifications page")).toBeLessThanOrEqual(3);
-    expect(byName.get("notifications badge")).toBeLessThanOrEqual(3);
-    expect(byName.get("notifications mark read")).toBeLessThanOrEqual(3);
+    expect(byName.get("message unread count")).toBeLessThanOrEqual(1);
+    expect(byName.get("mark read")).toBeLessThanOrEqual(1);
+    expect(byName.get("notifications page")).toBeLessThanOrEqual(1);
+    expect(byName.get("notifications badge")).toBeLessThanOrEqual(1);
+    expect(byName.get("notifications mark read")).toBeLessThanOrEqual(1);
   } finally {
     counter.close();
   }
