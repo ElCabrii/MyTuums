@@ -78,18 +78,13 @@ import {
   type VoiceRecorderHandle,
   type RecordedVoice,
 } from "@/lib/voice-recorder";
-import { preflightVideo, type VideoPreflightRejection } from "@/lib/video-preflight";
+import { preflightVideo, videoRejectionMessage } from "@/lib/video-preflight";
 import {
   MESSAGE_BODY_MAX_LENGTH,
   MESSAGE_IMAGE_MAX_BYTES,
   MESSAGE_IMAGE_MAX_COUNT,
   MESSAGE_IMAGE_MAX_TOTAL_BYTES,
   MESSAGE_VOICE_MAX_DURATION_MS,
-  VIDEO_MAX_BYTES,
-  VIDEO_MAX_DURATION_SECONDS,
-  VIDEO_MAX_FPS,
-  VIDEO_MAX_LONG_EDGE,
-  VIDEO_MAX_SHORT_EDGE,
 } from "@my-tuums/api/constants";
 import { MessageHoldActions } from "@/components/message-hold-actions";
 import { GroupDetailsButton } from "@/components/message-group-dialog";
@@ -701,26 +696,6 @@ function Composer({
     },
     [],
   );
-
-  const videoRejectionMessage = (reason: VideoPreflightRejection): string => {
-    switch (reason) {
-      case "size":
-        return m.video_reject_size({ maxMb: String(VIDEO_MAX_BYTES / 1_000_000) });
-      case "type":
-        return m.video_reject_type();
-      case "duration":
-        return m.video_reject_duration({ maxMinutes: String(VIDEO_MAX_DURATION_SECONDS / 60) });
-      case "dimensions":
-        return m.video_reject_dimensions({
-          longEdge: String(VIDEO_MAX_LONG_EDGE),
-          shortEdge: String(VIDEO_MAX_SHORT_EDGE),
-        });
-      case "frameRate":
-        return m.video_reject_frame_rate({ maxFps: String(VIDEO_MAX_FPS) });
-      case "unreadable":
-        return m.video_reject_unreadable();
-    }
-  };
 
   const startRecording = async () => {
     if (recorderRef.current || recording) return;

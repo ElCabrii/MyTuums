@@ -106,7 +106,7 @@ app's build from the same origin.
   duration, orientation-aware dimensions and the encoded frame rate before
   `selectVideoAtomFamily` writes any draft or invokes the upload transport —
   a refusal creates no server record, contacts no provider, and surfaces one
-  specific localized reason (composer-form owns the reason→copy map). The
+  specific localized reason (`videoRejectionMessage`, beside the checks). The
   frame rate comes from `src/lib/video-frame-rate.ts`, a bounded MP4/MOV/WebM
   container parser lazy-imported so page startup pays neither its bundle nor
   its parsing cost; `HTMLVideoElement.loadedmetadata` supplies duration and
