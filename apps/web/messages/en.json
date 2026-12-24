@@ -1190,7 +1190,7 @@
   "settings_gaming_link": "Link Steam account",
   "settings_gaming_link_error": "Couldn't open the Steam sign-in.",
   "settings_gaming_limit": "You've linked {count} Steam accounts, the most you can have.",
-  "gaming_error_already_linked": "This Steam account is already linked to another MyTuums account.",
+  "gaming_error_already_linked": "This Steam account is already linked to another MyTuums account. If you just unlinked it, wait a couple of minutes and try again.",
   "gaming_error_link_limit": "You've already linked the most accounts you can. Unlink one first.",
   "gaming_error_refresh_cooldown": "This account was refreshed recently. Wait for the countdown to end.",
   "gaming_error_unavailable": "Gaming accounts are unavailable right now. Try again later.",

@@ -1,4 +1,4 @@
-import { and, asc, count, eq, not, sql } from "drizzle-orm";
+import { and, asc, count, eq, ne, not, sql } from "drizzle-orm";
 import { normalizeUsername } from "@my-tuums/auth/rules";
 import type { PgDatabase } from "@my-tuums/db";
 import { game, gamingLinkAttempt, user, userGamingAccount } from "@my-tuums/db/schema";
@@ -199,12 +199,28 @@ export async function completeGamingLink(
   );
   if (!linked.ok) {
     switch (linked.error.code) {
-      case "ALREADY_LINKED":
+      case "ALREADY_LINKED": {
+        // An attempt of theirs whose answer was lost may be what holds the account in
+        // Gaming. The `deliver-gaming-intents` duty has it undone within minutes.
+        const [unsettled] = await db
+          .select({ linkId: gamingLinkAttempt.linkId })
+          .from(gamingLinkAttempt)
+          .where(
+            and(
+              eq(gamingLinkAttempt.userId, userId),
+              eq(gamingLinkAttempt.provider, provider),
+              eq(gamingLinkAttempt.status, "verifying"),
+              ne(gamingLinkAttempt.linkId, linkId),
+            ),
+          )
+          .limit(1);
         await endAttempt(db, linkId);
+        if (unsettled) throw gamingUnavailable();
         throw new AppError("CONFLICT", {
           message: "This account is already linked to someone else.",
           data: { reason: "ALREADY_LINKED" },
         });
+      }
       case "PROOF_INVALID":
       case "LINK_ENDED":
         await endAttempt(db, linkId);
@@ -386,6 +402,29 @@ async function visibleGamingAccounts(
   return { isOwner, accounts };
 }
 
+/**
+ * Keeps the names Core shows without Gaming (Settings, an outage) current. Best
+ * effort: the next read tries again. No trigger queues an intent for a name.
+ */
+async function saveDisplayNames(
+  db: PgDatabase,
+  accounts: GamingAccountRow[],
+  live: ReadonlyMap<string, { displayName: string }>,
+): Promise<void> {
+  try {
+    for (const { linkId, displayName } of accounts) {
+      const name = stripNul(live.get(linkId)?.displayName ?? "");
+      if (!name || name === displayName) continue;
+      await db
+        .update(userGamingAccount)
+        .set({ displayName: name })
+        .where(eq(userGamingAccount.linkId, linkId));
+    }
+  } catch {
+    console.error({ event: "gaming_display_name_update_deferred" });
+  }
+}
+
 /** A profile's gaming cards. A Gaming outage still shows which accounts are linked. */
 export async function readUserGaming(
   db: PgDatabase,
@@ -400,6 +439,7 @@ export async function readUserGaming(
   const live = new Map(
     summary.ok ? summary.data.accounts.map((account) => [account.linkId, account]) : [],
   );
+  await saveDisplayNames(db, accounts, live);
   return {
     status: summary.ok ? ("ok" as const) : ("unavailable" as const),
     accounts: accounts.map(({ linkId, provider, displayName, showLibrary }) => {

@@ -72,7 +72,7 @@ See CONTEXT.md and docs/architecture.md for detailed boundaries.
 - `/api/v1/me/gaming-accounts*`, `/users/{username}/gaming` and `/users/{username}/steam-library`:
   linked gaming accounts. The app and jobs Workers call the private MyTuums-Gaming service over an
   optional Service Binding (`GAMING_API`), outside any transaction and with a timeout per method. No other
-  route calls it, and an outage leaves profiles listing the accounts without their data.
+  route calls it, and in an outage profiles list the accounts without their data and the Steam library answers 503.
 - `/api/auth/*`: Better Auth HTTP endpoints except `/api/auth/admin/*` (404).
   A bearer token is accepted only on `get-session` and `sign-out` here, on `/api/v1/*` (except `POST /native/authorizations`)
   and on `/media/*`; everywhere else it is refused with 403.
@@ -180,7 +180,7 @@ Follow TESTING_STRATEGY.md. Verify UI changes in a browser.
 
 ## Decisions log
 
-2026-12-24 — Core reaches MyTuums-Gaming through one client that answers `UNAVAILABLE` for every failure, and a minute duty delivers the queued intents until Gaming confirms (needs approval) — a Gaming outage may cost a profile at most 800 ms and never a 5xx, and an unlink is a deletion of personal data that must not expire. A link whose answer was lost is undone by the same queue. The specific cause of a refusal is `details.reason`, so the closed error-code list is unchanged. `GAMING_API` stays optional and out of the Wrangler configurations until the Gaming Workers are deployed — rejected: new error codes (they break generated native clients), a Queue (one more resource, and only the latest state matters), a required binding (Core could not be deployed first).
+2026-12-24 — Core reaches MyTuums-Gaming through one client that answers `UNAVAILABLE` for every failure, and a minute duty delivers the queued intents until Gaming confirms (needs approval) — a Gaming outage may cost a profile at most 800 ms and never a 5xx: `/users/{username}/gaming` degrades to `200 { status: "unavailable" }`, while `/users/{username}/steam-library`, which has nothing to show without Gaming, answers `503`; and an unlink is a deletion of personal data that must not expire. A link whose answer was lost is undone by the same queue. The specific cause of a refusal is `details.reason`, so the closed error-code list is unchanged. `GAMING_API` stays optional and out of the Wrangler configurations until the Gaming Workers are deployed. The scheduled `reconcileLinks` drift check is not built yet: no job calls it, and it will be added and enabled once `GAMING_API` is bound on the hosted environments — rejected: new error codes (they break generated native clients), a Queue (one more resource, and only the latest state matters), a required binding (Core could not be deployed first).
 
 2026-12-24 — Linked gaming accounts are synced to MyTuums-Gaming through one `gaming_sync_intent` row per link, written only by database triggers, and its RPC contract is vendored in `packages/gaming-contract` with a pinned SHA-256 (needs approval) — a trigger covers every path that bans, closes or deletes an account, the purge included; a revision that only rises makes reordered retries safe, and an unlink is final; the hash shows a contract change in review — rejected: writing intents in each API route (the next new path would miss one), an append-only outbox (only the latest state matters), a foreign key on the intent (the unlink would go with the account), a published npm package.
 

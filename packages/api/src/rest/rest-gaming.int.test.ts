@@ -293,6 +293,32 @@ describe("linking", () => {
     expect(await intentOf(attempt.attemptId)).toBeUndefined();
   });
 
+  it("asks to try later when the person's own unsettled sign-in may hold the account", async () => {
+    const [account, stranger] = await Promise.all([createTestUser(), createTestUser()]);
+    const lost = fakeGaming({
+      linkAccount: () => Promise.reject(new Error("Network connection lost.")),
+    });
+    const first = await start(account, lost.service);
+    expect((await complete(account, lost.service, first.state)).status).toBe(503);
+
+    const { service } = fakeGaming({
+      linkAccount: () => Promise.resolve({ ok: false, error: { code: "ALREADY_LINKED" } }),
+    });
+    const again = await start(account, service);
+    expect(await refusal(await complete(account, service, again.state))).toEqual({
+      status: 503,
+      code: "SERVICE_UNAVAILABLE",
+      reason: "GAMING_UNAVAILABLE",
+    });
+    // Somebody else's unsettled sign-in explains nothing.
+    const other = await start(stranger, service);
+    expect(await refusal(await complete(stranger, service, other.state))).toMatchObject({
+      status: 409,
+      reason: "ALREADY_LINKED",
+    });
+    expect(await attempts()).toMatchObject([{ linkId: first.attemptId, status: "verifying" }]);
+  });
+
   it.each([
     ["a ban", { banned: true }, 403],
     ["a deletion request", { deletionRequestedAt: new Date() }, 403],
@@ -496,6 +522,20 @@ describe("a profile's gaming accounts", () => {
 
     await db.update(userGamingAccount).set({ showLibrary: true });
     expect(await card(viewer)).toMatchObject(counts);
+  });
+
+  it("saves the name Gaming answers with, without queueing anything for Gaming", async () => {
+    const [owner, viewer] = await Promise.all([createTestUser(), createTestUser()]);
+    const linkId = await seedLink(owner, { visibility: "everyone", displayName: "Steam Player" });
+    const queued = await intentOf(linkId);
+
+    expect((await readGaming(viewer, owner, fakeGaming().service)).status).toBe(200);
+
+    const list = await restRequest(ACCOUNTS, {}, owner);
+    expect(gamingAccountsPageSchema.parse(await list.json()).items).toMatchObject([
+      { linkId, displayName: "Live name" },
+    ]);
+    expect(await intentOf(linkId)).toEqual(queued);
   });
 
   it.each([

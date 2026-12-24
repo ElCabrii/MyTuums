@@ -98,6 +98,18 @@ are in [docs/operations.md](../../docs/operations.md#resource-identities).
   expires. Without the binding nothing is claimed. Each run logs `gaming_intents_delivered`,
   counts only. The binding stays out of the Wrangler configurations until
   `mytuums-gaming-{preview,production}-api` exists: a missing target fails the deploy.
+  It then goes into `services` in exactly this shape (only `core-jobs` may call `reconcileLinks`):
+
+  ```jsonc
+  // wrangler.<env>.jsonc, with <env> = preview or production
+  {
+    "binding": "GAMING_API",
+    "service": "mytuums-gaming-<env>-api",
+    "entrypoint": "GamingInternalService",
+    "props": { "caller": "core-jobs", "environment": "<env>" },
+  }
+  ```
+
 - The daily pruning instance also runs `pruneModerationRecords` in each batch:
   resolved reports and moderation actions older than 12 months after their
   decision, 250 of each per step, never an open case or a ban in force

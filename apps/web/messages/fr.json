@@ -1190,7 +1190,7 @@
   "settings_gaming_link": "Lier un compte Steam",
   "settings_gaming_link_error": "Impossible d'ouvrir la connexion Steam.",
   "settings_gaming_limit": "Vous avez lié {count} comptes Steam, le maximum possible.",
-  "gaming_error_already_linked": "Ce compte Steam est déjà lié à un autre compte MyTuums.",
+  "gaming_error_already_linked": "Ce compte Steam est déjà lié à un autre compte MyTuums. Si vous venez de le délier, attendez quelques minutes et réessayez.",
   "gaming_error_link_limit": "Vous avez déjà lié le nombre maximal de comptes. Déliez-en un d'abord.",
   "gaming_error_refresh_cooldown": "Ce compte a été actualisé récemment. Attendez la fin du compte à rebours.",
   "gaming_error_unavailable": "Les comptes de jeu sont indisponibles pour le moment. Réessayez plus tard.",

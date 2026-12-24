@@ -218,8 +218,20 @@ only the preview or production origin/account/Stream tuple and requires the auth
 and appeal secrets, the Stream token and all three OAuth credential pairs;
 `WEB_PUSH_PUBLIC_KEY` is optional (without it the UI reports push unavailable).
 `GAMING_API` (the MyTuums-Gaming Service Binding) is optional too: without it linking answers 503
-and profiles list linked accounts without their data. Add it to the Wrangler configurations only
-once the target Worker is deployed.
+and profiles list linked accounts without their data. Add it to `services` in the hosted Wrangler
+configurations only once the target Worker is deployed, in exactly this shape (Gaming reads
+`props` to know the caller, `gamingInternalPropsSchema` in `packages/gaming-contract/src/rpc.ts`):
+
+```jsonc
+// wrangler.<env>.jsonc, with <env> = preview or production
+{
+  "binding": "GAMING_API",
+  "service": "mytuums-gaming-<env>-api",
+  "entrypoint": "GamingInternalService",
+  "props": { "caller": "core-app", "environment": "<env>" },
+}
+```
+
 It exports the three Durable Object classes: `RateLimitCounter`,
 `AuthRateLimitCounter` and `MessageHub`. The video binding targets the Workflow
 owned by the separate jobs Worker; this Worker runs no Cron and applies no
