@@ -15,6 +15,10 @@ export const SEARCH_TEXT_CASES = [
   ['Café "été" [2026].', 'cafe "ete" [2026].', true],
   ["東京 🐈", "京 🐈", true],
   ["𐐀", "𐐨", true],
+  // Lost while the query folded in JavaScript and the column in SQL.
+  ["Ί", "Ί", true],
+  ["ΐ", "ΐ", true],
+  ["ϊ", "ϊ", true],
   ["50%_off\\", "%_off\\", true],
   ["50X_off\\", "%_off\\", false],
   ["x[*?]y", "[*?]", true],

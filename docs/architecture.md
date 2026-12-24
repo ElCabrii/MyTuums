@@ -562,8 +562,7 @@ game-sync Workflow and bounded catalog cleanup against the matching Postgres/R2 
 
 ## Text search
 
-**Source of truth:** `packages/api/src/search-text.ts`,
-`packages/api/scripts/generate-search-folding.ts`
+**Source of truth:** `packages/api/src/search-text.ts`
 
 `packages/api/src/search-text.ts` owns literal substring matching shared by
 users, posts and games. One SQL function, `mytuums_search_fold`

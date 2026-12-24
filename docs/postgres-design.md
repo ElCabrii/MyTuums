@@ -116,8 +116,7 @@ the ban row. **Tested.**
 
 ## Search
 
-Use `casefold(unaccent(...))`. A small test worked, but the full search tests must pass before the
-5,100 generated lines are deleted. Do not add `pg_trgm` now.
+Use `casefold(unaccent(...))`. Do not add `pg_trgm` now.
 
 ## Patterns
 

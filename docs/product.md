@@ -608,9 +608,8 @@ safe-area inset.
   users, plus up to three games), a full user search, and a full post search.
   User results rank handle-prefix matches ahead of substring matches; game
   results match on name or hashtag key in the catalog's popularity order.
-  Text matching folds case and accents using the generated Unicode and
-  unaccent dictionaries. It keeps punctuation literal and expands
-  mapped letters where needed: `ecole` matches `école`, and `STRASSE`
+  Text matching folds case and accents. It keeps punctuation literal and
+  expands mapped letters where needed: `ecole` matches `école`, and `STRASSE`
   matches `straße`.
   Private accounts appear in user search and the typeahead like any other
   account — only their posts are hidden from non-followers.
