@@ -374,6 +374,48 @@ describe("CaseDialog — post actions", () => {
   });
 });
 
+// Refused, the button used to come back enabled with nothing said.
+it.each([
+  {
+    action: m.moderation_restore_post(),
+    api: moderationApi.restorePost,
+    error: m.moderation_restore_error(),
+    target: { targetType: "post", targetId: "post-1" } satisfies CaseRef,
+    detail: makeModerationCaseDetail({ id: "post-1", removedAt: new Date("2026-01-01") }),
+  },
+  {
+    action: m.moderation_unban(),
+    api: moderationApi.unbanUser,
+    error: m.moderation_unban_error(),
+    target: { targetType: "user", targetId: "user-1" } satisfies CaseRef,
+    detail: makeUserModerationCaseDetail({ id: "user-1", banned: true, banExpires: null }),
+  },
+  {
+    action: m.moderation_unsuspend(),
+    api: moderationApi.unbanUser,
+    error: m.moderation_unsuspend_error(),
+    target: { targetType: "user", targetId: "user-1" } satisfies CaseRef,
+    detail: makeUserModerationCaseDetail({
+      id: "user-1",
+      banned: true,
+      banExpires: new Date("2099-01-01"),
+    }),
+  },
+])("says so when $action fails", async ({ action, api, error, target, detail }) => {
+  api.mockRejectedValue(new Error("Refused."));
+  const queryClient = createTestQueryClient();
+  queryFixtures(queryClient).moderation.case(target, detail);
+  await renderWithProviders(<CaseDialog target={target} onClose={() => {}} />, {
+    queryClient,
+    signedInAs: { role: "staff" },
+  });
+
+  await userEvent.setup().click(await screen.findByRole("button", { name: action }));
+
+  expect(await screen.findByText(error)).toHaveRole("alert");
+  expect(screen.getByRole("button", { name: action })).toBeEnabled();
+});
+
 describe("CaseDialog — dismissing a case", () => {
   it("dismisses with the trimmed note, for either target's outcome/target payload", async () => {
     moderationApi.resolve.mockResolvedValue({

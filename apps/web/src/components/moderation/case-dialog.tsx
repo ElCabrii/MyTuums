@@ -869,15 +869,22 @@ function PostActions({
 
   if (target.removedAt) {
     return (
-      <Button
-        variant="outline"
-        className="w-full"
-        disabled={restorePost.isPending}
-        onClick={() => restorePost.mutate({ postId: target.id })}
-      >
-        <Undo2 />
-        {m.moderation_restore_post()}
-      </Button>
+      <div className="space-y-2">
+        {restorePost.isError && (
+          <FieldError>
+            {localizeApiError(restorePost.error, m.moderation_restore_error())}
+          </FieldError>
+        )}
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={restorePost.isPending}
+          onClick={() => restorePost.mutate({ postId: target.id })}
+        >
+          <Undo2 />
+          {m.moderation_restore_post()}
+        </Button>
+      </div>
     );
   }
 
@@ -937,15 +944,25 @@ function UserActions({
   if (target.banned) {
     if (!isStaff) return null;
     return (
-      <Button
-        variant="outline"
-        className="w-full"
-        disabled={unbanUser.isPending}
-        onClick={() => unbanUser.mutate({ userId: target.id })}
-      >
-        <Undo2 />
-        {target.banExpires ? m.moderation_unsuspend() : m.moderation_unban()}
-      </Button>
+      <div className="space-y-2">
+        {unbanUser.isError && (
+          <FieldError>
+            {localizeApiError(
+              unbanUser.error,
+              target.banExpires ? m.moderation_unsuspend_error() : m.moderation_unban_error(),
+            )}
+          </FieldError>
+        )}
+        <Button
+          variant="outline"
+          className="w-full"
+          disabled={unbanUser.isPending}
+          onClick={() => unbanUser.mutate({ userId: target.id })}
+        >
+          <Undo2 />
+          {target.banExpires ? m.moderation_unsuspend() : m.moderation_unban()}
+        </Button>
+      </div>
     );
   }
 
