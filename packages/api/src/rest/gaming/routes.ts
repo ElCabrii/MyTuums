@@ -13,16 +13,8 @@ import {
   updateGamingAccount,
 } from "../../gaming-accounts.js";
 import { createGamingClient } from "../../gaming-client.js";
-import { RATE_LIMITS, type RateLimitPolicy } from "../../rate-limit.js";
-import {
-  noNulInput,
-  rateLimit,
-  refuseBanned,
-  requireLegalConsent,
-  requireOnboarding,
-  requireSignedIn,
-  type RestEnv,
-} from "../middleware.js";
+import { RATE_LIMITS } from "../../rate-limit.js";
+import { memberGates, type RestEnv } from "../middleware.js";
 import {
   completeGamingLinkRoute,
   listGamingAccountsRoute,
@@ -60,17 +52,9 @@ function requireOpenAccount(): MiddlewareHandler<RestEnv> {
 }
 
 export function registerGamingRoutes(app: OpenAPIHono<RestEnv>) {
-  const gates = (policy: RateLimitPolicy) => [
-    requireSignedIn(),
-    refuseBanned(),
-    requireLegalConsent(),
-    requireOnboarding(),
-    rateLimit(policy),
-    noNulInput(),
-  ];
-  const protectedRead = gates(RATE_LIMITS.read);
-  const protectedLink = [...gates(RATE_LIMITS.gamingLink), requireOpenAccount()];
-  const protectedRefresh = [...gates(RATE_LIMITS.gamingRefresh), requireOpenAccount()];
+  const protectedRead = memberGates(RATE_LIMITS.read);
+  const protectedLink = [...memberGates(RATE_LIMITS.gamingLink), requireOpenAccount()];
+  const protectedRefresh = [...memberGates(RATE_LIMITS.gamingRefresh), requireOpenAccount()];
 
   app.openapi({ ...listGamingAccountsRoute, middleware: protectedRead }, async (c) => {
     const { db, userId } = caller(c);
