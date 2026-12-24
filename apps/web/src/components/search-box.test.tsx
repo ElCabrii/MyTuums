@@ -10,7 +10,7 @@ import {
   searchInputAtom,
 } from "@/atoms/search";
 import type { SearchTypeahead } from "@/lib/api-types";
-import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
+import { typeaheadQueryOptions } from "@/atoms/search";
 import { createTestQueryClient, makeUserSummary } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 
@@ -27,7 +27,7 @@ import { renderWithProviders } from "@/test/render";
 async function openSuggestions(query: string, payload: SearchTypeahead) {
   const store = createStore();
   const queryClient = createTestQueryClient();
-  queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: query }), payload);
+  queryClient.setQueryData(typeaheadQueryOptions(query).queryKey, payload);
   store.set(searchInputAtom, query);
   store.set(debouncedSearchQueryAtom, query);
 
@@ -152,7 +152,7 @@ describe("SearchBox debounce and keyboard contract", () => {
     const queryClient = createTestQueryClient();
     // Seed the multi-word typeahead so the debounced query resolves from the
     // cache instead of hitting the network once the debounce lands.
-    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "hello world" }), {
+    queryClient.setQueryData(typeaheadQueryOptions("hello world").queryKey, {
       users: [],
       games: [],
       posts: [],
@@ -181,7 +181,7 @@ describe("SearchBox debounce and keyboard contract", () => {
   it("updates the input immediately but lands only the final debounced query after 300 ms", async () => {
     const store = createStore();
     const queryClient = createTestQueryClient();
-    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "ab" }), {
+    queryClient.setQueryData(typeaheadQueryOptions("ab").queryKey, {
       users: [makeUserSummary({ name: "Able User", username: "able" })],
       games: [],
       posts: [],

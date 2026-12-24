@@ -67,6 +67,10 @@ import {
   listModerationTeam,
   previewAppeal,
   searchModerationUsers,
+  getGetUserGamingQueryOptions,
+  getGetUserSteamLibraryQueryKey,
+  getListGamingAccountsQueryOptions,
+  getUserSteamLibrary,
 } from "@/api/generated/api";
 import type {
   GetApiV1GamesParams,
@@ -86,6 +90,7 @@ import type {
   ListModerationActionsParams,
   ListModerationCasesParams,
   PreviewAppealParams,
+  GetUserSteamLibraryParams,
 } from "@/api/generated/model";
 import {
   hydrateAppealPreview,
@@ -106,6 +111,15 @@ import {
   hydrateSearchUsersPage,
 } from "@/api/rest-dates";
 import { getLocale } from "@/paraglide/runtime.js";
+
+/**
+ * A generated key without its type tag. Orval tags a key with the raw REST
+ * answer, while these queries cache pages, with their dates revived; without
+ * the tag, `queryOptions` types the key by what its own `queryFn` returns.
+ */
+export function untagged<const Key extends readonly unknown[]>(key: Key): readonly [...Key] {
+  return [...key];
+}
 
 interface PostListInput {
   limit: number;
@@ -446,9 +460,9 @@ export const searchPostsQueryKeyPrefix = ["/api/v1/search/posts"] as const;
  * prefixes (there is no single tuple that is a prefix of each).
  */
 export const notificationsQueryKeyPrefix = ["/api/v1/notifications"] as const;
-export const notificationListQueryKeyPrefix = getGetApiV1NotificationsQueryKey({
-  limit: NOTIFICATION_PAGE_SIZE,
-});
+export const notificationListQueryKeyPrefix = untagged(
+  getGetApiV1NotificationsQueryKey({ limit: NOTIFICATION_PAGE_SIZE }),
+);
 export const notificationUnreadCountQueryKeyPrefix = [
   "/api/v1/notifications/unread-count",
 ] as const;
@@ -473,7 +487,7 @@ export function gameQueryOptions(slug: string) {
 export function gameFavoritesQueryOptions(username: string) {
   return {
     ...infiniteQueryOptions({
-      queryKey: getGetApiV1UsersUsernameFavoriteGamesQueryKey(username),
+      queryKey: untagged(getGetApiV1UsersUsernameFavoriteGamesQueryKey(username)),
       queryFn: ({ pageParam, signal }) => {
         const params: GetApiV1UsersUsernameFavoriteGamesParams = {};
         if (pageParam) params.cursor = pageParam;
@@ -488,6 +502,60 @@ export function gameFavoritesQueryOptions(username: string) {
   };
 }
 
+/** The viewer's own linked gaming accounts, settings included. */
+export function gamingAccountsQueryOptions() {
+  return { ...getListGamingAccountsQueryOptions(), retry: retryUnlessClientError };
+}
+
+/** The gaming accounts one profile shows the viewer. */
+export function userGamingQueryOptions(username: string) {
+  return { ...getGetUserGamingQueryOptions(username), retry: retryUnlessClientError };
+}
+
+/** Which slice of which Steam library: `q` is the search box, `matchedOnly` keeps games MyTuums has a page for. */
+export interface SteamLibraryQuery {
+  username: string;
+  linkId: string;
+  sort: "playtime" | "recent" | "name";
+  matchedOnly: boolean;
+  q: string;
+}
+
+/** One Steam library. An unset filter stays out of the key, as in `gameListQueryOptions`. */
+export function steamLibraryQueryOptions({
+  username,
+  linkId,
+  sort,
+  matchedOnly,
+  q,
+}: SteamLibraryQuery) {
+  const params: GetUserSteamLibraryParams = { linkId, sort };
+  if (matchedOnly) params.matchedOnly = true;
+  if (q) params.q = q;
+  return {
+    ...infiniteQueryOptions({
+      queryKey: untagged(getGetUserSteamLibraryQueryKey(username, params)),
+      queryFn: ({ pageParam, signal }) => {
+        const input: GetUserSteamLibraryParams = { ...params };
+        if (pageParam) input.cursor = pageParam;
+        return getUserSteamLibrary(username, input, { signal });
+      },
+      initialPageParam:
+        // SAFETY: the first page has no cursor; the page-param type flows from the input getter.
+        undefined as string | undefined,
+      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    }),
+    retry: retryUnlessClientError,
+  };
+}
+
+const userGamingKeyPattern = /^\/api\/v1\/users\/[^/]+\/(?:gaming|steam-library)$/;
+
+/** Every profile's gaming accounts and Steam libraries: what a change to a link makes stale. */
+export function isUserGamingKey(queryKey: readonly unknown[]): boolean {
+  return userGamingKeyPattern.test(String(queryKey[0]));
+}
+
 /**
  * The game directory's list, keyset-paginated per sort. The conditional `q`
  * follows the same rule as `postListQueryOptions`' fields: a bare params
@@ -500,7 +568,7 @@ export function gameListQueryOptions({ sort, q }: GameListParams) {
   if (normalized) params.q = normalized;
   return {
     ...infiniteQueryOptions({
-      queryKey: getGetApiV1GamesQueryKey(params),
+      queryKey: untagged(getGetApiV1GamesQueryKey(params)),
       queryFn: ({ pageParam, signal }) => {
         const input: GetApiV1GamesParams = { ...params };
         if (pageParam) input.cursor = pageParam;
@@ -583,7 +651,7 @@ export function searchUsersQueryOptions(q: string) {
   const params: GetApiV1SearchUsersParams = { q: normalized, limit: SEARCH_PAGE_SIZE };
   return {
     ...infiniteQueryOptions({
-      queryKey: getGetApiV1SearchUsersQueryKey(params),
+      queryKey: untagged(getGetApiV1SearchUsersQueryKey(params)),
       queryFn: ({ pageParam, signal }) => {
         const input: GetApiV1SearchUsersParams = { ...params };
         if (pageParam) input.cursor = pageParam;
@@ -608,7 +676,7 @@ export function searchPostsQueryOptions(q: string) {
   const params: GetApiV1SearchPostsParams = { q: normalized, limit: SEARCH_PAGE_SIZE };
   return {
     ...infiniteQueryOptions({
-      queryKey: getGetApiV1SearchPostsQueryKey(params),
+      queryKey: untagged(getGetApiV1SearchPostsQueryKey(params)),
       queryFn: ({ pageParam, signal }) => {
         const input: GetApiV1SearchPostsParams = { ...params };
         if (pageParam) input.cursor = pageParam;
@@ -636,13 +704,13 @@ export const moderationCaseKeyPrefix = ["/api/v1/moderation/case"] as const;
 export const moderationAuditLogKeyPrefix = ["/api/v1/moderation/actions"] as const;
 export const moderationTeamKeyPrefix = ["/api/v1/moderation/team-members"] as const;
 export const moderationUserSearchKeyPrefix = ["/api/v1/moderation/users"] as const;
-export const blockedUsersKeyPrefix = getListBlockedQueryKey();
+export const blockedUsersKeyPrefix = untagged(getListBlockedQueryKey());
 
 export function moderationQueueQueryOptions() {
   const params: ListModerationCasesParams = { limit: MODERATION_PAGE_SIZE };
   return {
     ...infiniteQueryOptions({
-      queryKey: getListModerationCasesQueryKey(params),
+      queryKey: untagged(getListModerationCasesQueryKey(params)),
       queryFn: ({ pageParam, signal }) => {
         const input: ListModerationCasesParams = { ...params };
         if (pageParam) input.cursor = pageParam;
@@ -661,7 +729,7 @@ export function auditLogQueryOptions() {
   const params: ListModerationActionsParams = { limit: MODERATION_PAGE_SIZE };
   return {
     ...infiniteQueryOptions({
-      queryKey: getListModerationActionsQueryKey(params),
+      queryKey: untagged(getListModerationActionsQueryKey(params)),
       queryFn: ({ pageParam, signal }) => {
         const input: ListModerationActionsParams = { ...params };
         if (pageParam) input.cursor = pageParam;
@@ -692,7 +760,7 @@ export function moderationCaseQueryOptions(ref: CaseRef) {
 export function teamQueryOptions() {
   return {
     ...queryOptions({
-      queryKey: getListModerationTeamQueryKey(),
+      queryKey: untagged(getListModerationTeamQueryKey()),
       queryFn: ({ signal }) => listModerationTeam({ signal }),
     }),
     retry: retryUnlessClientError,
@@ -703,7 +771,7 @@ export function teamQueryOptions() {
 export function blockedUsersQueryOptions() {
   return {
     ...queryOptions({
-      queryKey: getListBlockedQueryKey(),
+      queryKey: untagged(getListBlockedQueryKey()),
       queryFn: ({ signal }) => listBlocked({ signal }).then(hydrateBlockedUsers),
     }),
     retry: retryUnlessClientError,
@@ -743,7 +811,7 @@ export function conversationsQueryOptions() {
   const params: ListConversationsParams = { limit: MESSAGE_PAGE_SIZE };
   return {
     ...infiniteQueryOptions({
-      queryKey: getListConversationsQueryKey(params),
+      queryKey: untagged(getListConversationsQueryKey(params)),
       queryFn: ({ pageParam, signal }) => {
         const input: ListConversationsParams = { ...params };
         if (pageParam) input.cursor = pageParam;
@@ -763,7 +831,7 @@ export function messageRequestsQueryOptions() {
   const params: ListMessageRequestsParams = { limit: MESSAGE_PAGE_SIZE };
   return {
     ...infiniteQueryOptions({
-      queryKey: getListMessageRequestsQueryKey(params),
+      queryKey: untagged(getListMessageRequestsQueryKey(params)),
       queryFn: ({ pageParam, signal }) => {
         const input: ListMessageRequestsParams = { ...params };
         if (pageParam) input.cursor = pageParam;
@@ -783,7 +851,7 @@ export function messageThreadQueryOptions(conversationId: string) {
   const params: ListThreadParams = { limit: MESSAGE_PAGE_SIZE };
   return {
     ...infiniteQueryOptions({
-      queryKey: getListThreadQueryKey(conversationId, params),
+      queryKey: untagged(getListThreadQueryKey(conversationId, params)),
       queryFn: ({ pageParam, signal }) => {
         const input: ListThreadParams = { ...params };
         if (pageParam) input.cursor = pageParam;
@@ -894,7 +962,7 @@ export function appealPreviewQueryOptions(
       : {};
   return {
     ...queryOptions({
-      queryKey: getPreviewAppealQueryKey(params),
+      queryKey: untagged(getPreviewAppealQueryKey(params)),
       queryFn: ({ signal }) => previewAppeal(params, { signal }).then(hydrateAppealPreview),
     }),
     enabled: isSignedIn && (Boolean(identifier.token) || Boolean(identifier.postId)),
@@ -913,7 +981,7 @@ export function teamSearchQueryOptions(q: string) {
   const normalized = q.trim();
   return {
     ...queryOptions({
-      queryKey: getSearchModerationUsersQueryKey({ q: normalized }),
+      queryKey: untagged(getSearchModerationUsersQueryKey({ q: normalized })),
       queryFn: ({ signal }) => searchModerationUsers({ q: normalized }, { signal }),
     }),
     enabled: normalized.length > 0,

@@ -12,7 +12,7 @@ import { createDisplayVariant } from "@/lib/media";
 import { ProfileSection } from "@/components/settings/profile-section";
 import { m } from "@/paraglide/messages.js";
 import type { SearchTypeahead } from "@/lib/api-types";
-import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
+import { typeaheadQueryOptions } from "@/atoms/search";
 import { installTestDisplayVariant } from "@/lib/media";
 import { installTestRestFetch } from "@/api/rest-client";
 
@@ -156,7 +156,7 @@ describe("ProfileSection", () => {
       posts: [],
     };
     const { queryClient } = await renderWithProviders(<ProfileSection />, { signedInAs: true });
-    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
+    queryClient.setQueryData(typeaheadQueryOptions("al").queryKey, payload);
 
     const bio = screen.getByLabelText(m.auth_field_bio());
     fireEvent.change(bio, { target: { value: "@al", selectionStart: 3, selectionEnd: 3 } });

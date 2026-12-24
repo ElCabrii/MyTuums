@@ -10,7 +10,7 @@ import {
   VIDEO_MAX_DURATION_SECONDS,
 } from "@my-tuums/api/constants";
 import type { SearchTypeahead } from "@/lib/api-types";
-import { getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
+import { typeaheadQueryOptions } from "@/atoms/search";
 import type { VideoPreflightVerdict } from "@/lib/video-preflight";
 import { makeUserSummary } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
@@ -214,7 +214,7 @@ describe("ComposerForm", () => {
         mentionScope: "mention-keyboard",
       })
     ).queryClient;
-    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
+    queryClient.setQueryData(typeaheadQueryOptions("al").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, {
@@ -262,7 +262,7 @@ describe("ComposerForm", () => {
       onValueChange,
       mentionScope: "mention-arrows-tab",
     });
-    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
+    rendered.queryClient.setQueryData(typeaheadQueryOptions("al").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, {
@@ -297,7 +297,7 @@ describe("ComposerForm", () => {
       posts: [],
     };
     const rendered = await renderComposer({ value: "@al", mentionScope: "mention-anchor" });
-    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
+    rendered.queryClient.setQueryData(typeaheadQueryOptions("al").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, { target: { value: "@al", selectionStart: 3, selectionEnd: 3 } });
@@ -327,7 +327,7 @@ describe("ComposerForm", () => {
       posts: [],
     };
     const rendered = await renderComposer({ value: "@al", mentionScope: "mention-escape" });
-    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "al" }), payload);
+    rendered.queryClient.setQueryData(typeaheadQueryOptions("al").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, { target: { value: "@al", selectionStart: 3, selectionEnd: 3 } });
@@ -346,7 +346,7 @@ describe("ComposerForm", () => {
         mentionScope: "mention-empty",
       })
     ).queryClient;
-    queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "zz" }), {
+    queryClient.setQueryData(typeaheadQueryOptions("zz").queryKey, {
       users: [],
       games: [],
       posts: [],
@@ -667,7 +667,7 @@ describe("ComposerForm game tags (issue #314, Q4)", () => {
       },
       true,
     );
-    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "w" }), payload);
+    rendered.queryClient.setQueryData(typeaheadQueryOptions("w").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     // The caret at index 10 sits after `#w`; the hashtag token is the text
@@ -695,7 +695,7 @@ describe("ComposerForm game tags (issue #314, Q4)", () => {
       posts: [],
     };
     const rendered = await renderComposer({ value: "@wow", mentionScope: "game-tag-mention" });
-    rendered.queryClient.setQueryData(getGetApiV1SearchTypeaheadQueryKey({ q: "wow" }), payload);
+    rendered.queryClient.setQueryData(typeaheadQueryOptions("wow").queryKey, payload);
 
     const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     fireEvent.change(textarea, { target: { value: "@wow", selectionStart: 4, selectionEnd: 4 } });

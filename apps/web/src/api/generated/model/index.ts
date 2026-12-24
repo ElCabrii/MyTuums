@@ -16112,3 +16112,1472 @@ export type PostApiV1MeDeletion503 = {
   error: PostApiV1MeDeletion503Error;
 };
 
+export type ListGamingAccounts200ItemsItemProvider = typeof ListGamingAccounts200ItemsItemProvider[keyof typeof ListGamingAccounts200ItemsItemProvider];
+
+
+export const ListGamingAccounts200ItemsItemProvider = {
+  steam: 'steam',
+  riot: 'riot',
+} as const;
+
+export type ListGamingAccounts200ItemsItemVisibility = typeof ListGamingAccounts200ItemsItemVisibility[keyof typeof ListGamingAccounts200ItemsItemVisibility];
+
+
+export const ListGamingAccounts200ItemsItemVisibility = {
+  everyone: 'everyone',
+  followers: 'followers',
+  only_me: 'only_me',
+} as const;
+
+export type ListGamingAccounts200ItemsItem = {
+  linkId: string;
+  provider: ListGamingAccounts200ItemsItemProvider;
+  displayName: string;
+  visibility: ListGamingAccounts200ItemsItemVisibility;
+  showRanks: boolean;
+  showLibrary: boolean;
+  showMatches: boolean;
+  publicStatsProfile: boolean;
+  createdAt: string;
+};
+
+export type ListGamingAccounts200 = {
+  items: ListGamingAccounts200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+};
+
+export type ListGamingAccounts400ErrorCode = typeof ListGamingAccounts400ErrorCode[keyof typeof ListGamingAccounts400ErrorCode];
+
+
+export const ListGamingAccounts400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListGamingAccounts400Error = {
+  code: ListGamingAccounts400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListGamingAccounts400 = {
+  error: ListGamingAccounts400Error;
+};
+
+export type ListGamingAccounts401ErrorCode = typeof ListGamingAccounts401ErrorCode[keyof typeof ListGamingAccounts401ErrorCode];
+
+
+export const ListGamingAccounts401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListGamingAccounts401Error = {
+  code: ListGamingAccounts401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListGamingAccounts401 = {
+  error: ListGamingAccounts401Error;
+};
+
+export type ListGamingAccounts403ErrorCode = typeof ListGamingAccounts403ErrorCode[keyof typeof ListGamingAccounts403ErrorCode];
+
+
+export const ListGamingAccounts403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListGamingAccounts403Error = {
+  code: ListGamingAccounts403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListGamingAccounts403 = {
+  error: ListGamingAccounts403Error;
+};
+
+export type ListGamingAccounts429ErrorCode = typeof ListGamingAccounts429ErrorCode[keyof typeof ListGamingAccounts429ErrorCode];
+
+
+export const ListGamingAccounts429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ListGamingAccounts429Error = {
+  code: ListGamingAccounts429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type ListGamingAccounts429 = {
+  error: ListGamingAccounts429Error;
+};
+
+export type StartGamingLinkBodyProvider = typeof StartGamingLinkBodyProvider[keyof typeof StartGamingLinkBodyProvider];
+
+
+export const StartGamingLinkBodyProvider = {
+  steam: 'steam',
+} as const;
+
+export type StartGamingLinkBody = {
+  provider: StartGamingLinkBodyProvider;
+  consent: boolean;
+};
+
+export type StartGamingLink201 = {
+  attemptId: string;
+  authorizeUrl: string;
+  expiresAt: string;
+};
+
+export type StartGamingLink400ErrorCode = typeof StartGamingLink400ErrorCode[keyof typeof StartGamingLink400ErrorCode];
+
+
+export const StartGamingLink400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type StartGamingLink400Error = {
+  code: StartGamingLink400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type StartGamingLink400 = {
+  error: StartGamingLink400Error;
+};
+
+export type StartGamingLink401ErrorCode = typeof StartGamingLink401ErrorCode[keyof typeof StartGamingLink401ErrorCode];
+
+
+export const StartGamingLink401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type StartGamingLink401Error = {
+  code: StartGamingLink401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type StartGamingLink401 = {
+  error: StartGamingLink401Error;
+};
+
+export type StartGamingLink403ErrorCode = typeof StartGamingLink403ErrorCode[keyof typeof StartGamingLink403ErrorCode];
+
+
+export const StartGamingLink403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type StartGamingLink403Error = {
+  code: StartGamingLink403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type StartGamingLink403 = {
+  error: StartGamingLink403Error;
+};
+
+export type StartGamingLink429ErrorCode = typeof StartGamingLink429ErrorCode[keyof typeof StartGamingLink429ErrorCode];
+
+
+export const StartGamingLink429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type StartGamingLink429Error = {
+  code: StartGamingLink429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type StartGamingLink429 = {
+  error: StartGamingLink429Error;
+};
+
+export type StartGamingLink503ErrorCode = typeof StartGamingLink503ErrorCode[keyof typeof StartGamingLink503ErrorCode];
+
+
+export const StartGamingLink503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type StartGamingLink503Error = {
+  code: StartGamingLink503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type StartGamingLink503 = {
+  error: StartGamingLink503Error;
+};
+
+export type CompleteGamingLinkBody = {
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  state: string;
+  /**
+     * @maxItems 32
+     * @items.items.maxLength 2048
+     */
+  entries: string[][];
+};
+
+export type CompleteGamingLink200Provider = typeof CompleteGamingLink200Provider[keyof typeof CompleteGamingLink200Provider];
+
+
+export const CompleteGamingLink200Provider = {
+  steam: 'steam',
+  riot: 'riot',
+} as const;
+
+export type CompleteGamingLink200Visibility = typeof CompleteGamingLink200Visibility[keyof typeof CompleteGamingLink200Visibility];
+
+
+export const CompleteGamingLink200Visibility = {
+  everyone: 'everyone',
+  followers: 'followers',
+  only_me: 'only_me',
+} as const;
+
+export type CompleteGamingLink200 = {
+  linkId: string;
+  provider: CompleteGamingLink200Provider;
+  displayName: string;
+  visibility: CompleteGamingLink200Visibility;
+  showRanks: boolean;
+  showLibrary: boolean;
+  showMatches: boolean;
+  publicStatsProfile: boolean;
+  createdAt: string;
+};
+
+export type CompleteGamingLink400ErrorCode = typeof CompleteGamingLink400ErrorCode[keyof typeof CompleteGamingLink400ErrorCode];
+
+
+export const CompleteGamingLink400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CompleteGamingLink400Error = {
+  code: CompleteGamingLink400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CompleteGamingLink400 = {
+  error: CompleteGamingLink400Error;
+};
+
+export type CompleteGamingLink401ErrorCode = typeof CompleteGamingLink401ErrorCode[keyof typeof CompleteGamingLink401ErrorCode];
+
+
+export const CompleteGamingLink401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CompleteGamingLink401Error = {
+  code: CompleteGamingLink401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CompleteGamingLink401 = {
+  error: CompleteGamingLink401Error;
+};
+
+export type CompleteGamingLink403ErrorCode = typeof CompleteGamingLink403ErrorCode[keyof typeof CompleteGamingLink403ErrorCode];
+
+
+export const CompleteGamingLink403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CompleteGamingLink403Error = {
+  code: CompleteGamingLink403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CompleteGamingLink403 = {
+  error: CompleteGamingLink403Error;
+};
+
+export type CompleteGamingLink409ErrorCode = typeof CompleteGamingLink409ErrorCode[keyof typeof CompleteGamingLink409ErrorCode];
+
+
+export const CompleteGamingLink409ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CompleteGamingLink409Error = {
+  code: CompleteGamingLink409ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CompleteGamingLink409 = {
+  error: CompleteGamingLink409Error;
+};
+
+export type CompleteGamingLink429ErrorCode = typeof CompleteGamingLink429ErrorCode[keyof typeof CompleteGamingLink429ErrorCode];
+
+
+export const CompleteGamingLink429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CompleteGamingLink429Error = {
+  code: CompleteGamingLink429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CompleteGamingLink429 = {
+  error: CompleteGamingLink429Error;
+};
+
+export type CompleteGamingLink503ErrorCode = typeof CompleteGamingLink503ErrorCode[keyof typeof CompleteGamingLink503ErrorCode];
+
+
+export const CompleteGamingLink503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type CompleteGamingLink503Error = {
+  code: CompleteGamingLink503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type CompleteGamingLink503 = {
+  error: CompleteGamingLink503Error;
+};
+
+export type UpdateGamingAccountBodyVisibility = typeof UpdateGamingAccountBodyVisibility[keyof typeof UpdateGamingAccountBodyVisibility];
+
+
+export const UpdateGamingAccountBodyVisibility = {
+  everyone: 'everyone',
+  followers: 'followers',
+  only_me: 'only_me',
+} as const;
+
+export type UpdateGamingAccountBody = {
+  visibility?: UpdateGamingAccountBodyVisibility;
+  showRanks?: boolean;
+  showLibrary?: boolean;
+  showMatches?: boolean;
+  publicStatsProfile?: boolean;
+};
+
+export type UpdateGamingAccount200Provider = typeof UpdateGamingAccount200Provider[keyof typeof UpdateGamingAccount200Provider];
+
+
+export const UpdateGamingAccount200Provider = {
+  steam: 'steam',
+  riot: 'riot',
+} as const;
+
+export type UpdateGamingAccount200Visibility = typeof UpdateGamingAccount200Visibility[keyof typeof UpdateGamingAccount200Visibility];
+
+
+export const UpdateGamingAccount200Visibility = {
+  everyone: 'everyone',
+  followers: 'followers',
+  only_me: 'only_me',
+} as const;
+
+export type UpdateGamingAccount200 = {
+  linkId: string;
+  provider: UpdateGamingAccount200Provider;
+  displayName: string;
+  visibility: UpdateGamingAccount200Visibility;
+  showRanks: boolean;
+  showLibrary: boolean;
+  showMatches: boolean;
+  publicStatsProfile: boolean;
+  createdAt: string;
+};
+
+export type UpdateGamingAccount400ErrorCode = typeof UpdateGamingAccount400ErrorCode[keyof typeof UpdateGamingAccount400ErrorCode];
+
+
+export const UpdateGamingAccount400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type UpdateGamingAccount400Error = {
+  code: UpdateGamingAccount400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type UpdateGamingAccount400 = {
+  error: UpdateGamingAccount400Error;
+};
+
+export type UpdateGamingAccount401ErrorCode = typeof UpdateGamingAccount401ErrorCode[keyof typeof UpdateGamingAccount401ErrorCode];
+
+
+export const UpdateGamingAccount401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type UpdateGamingAccount401Error = {
+  code: UpdateGamingAccount401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type UpdateGamingAccount401 = {
+  error: UpdateGamingAccount401Error;
+};
+
+export type UpdateGamingAccount403ErrorCode = typeof UpdateGamingAccount403ErrorCode[keyof typeof UpdateGamingAccount403ErrorCode];
+
+
+export const UpdateGamingAccount403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type UpdateGamingAccount403Error = {
+  code: UpdateGamingAccount403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type UpdateGamingAccount403 = {
+  error: UpdateGamingAccount403Error;
+};
+
+export type UpdateGamingAccount404ErrorCode = typeof UpdateGamingAccount404ErrorCode[keyof typeof UpdateGamingAccount404ErrorCode];
+
+
+export const UpdateGamingAccount404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type UpdateGamingAccount404Error = {
+  code: UpdateGamingAccount404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type UpdateGamingAccount404 = {
+  error: UpdateGamingAccount404Error;
+};
+
+export type UpdateGamingAccount429ErrorCode = typeof UpdateGamingAccount429ErrorCode[keyof typeof UpdateGamingAccount429ErrorCode];
+
+
+export const UpdateGamingAccount429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type UpdateGamingAccount429Error = {
+  code: UpdateGamingAccount429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type UpdateGamingAccount429 = {
+  error: UpdateGamingAccount429Error;
+};
+
+export type UpdateGamingAccount503ErrorCode = typeof UpdateGamingAccount503ErrorCode[keyof typeof UpdateGamingAccount503ErrorCode];
+
+
+export const UpdateGamingAccount503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type UpdateGamingAccount503Error = {
+  code: UpdateGamingAccount503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type UpdateGamingAccount503 = {
+  error: UpdateGamingAccount503Error;
+};
+
+export type RemoveGamingAccount200 = {
+  removed: boolean;
+};
+
+export type RemoveGamingAccount400ErrorCode = typeof RemoveGamingAccount400ErrorCode[keyof typeof RemoveGamingAccount400ErrorCode];
+
+
+export const RemoveGamingAccount400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGamingAccount400Error = {
+  code: RemoveGamingAccount400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGamingAccount400 = {
+  error: RemoveGamingAccount400Error;
+};
+
+export type RemoveGamingAccount401ErrorCode = typeof RemoveGamingAccount401ErrorCode[keyof typeof RemoveGamingAccount401ErrorCode];
+
+
+export const RemoveGamingAccount401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGamingAccount401Error = {
+  code: RemoveGamingAccount401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGamingAccount401 = {
+  error: RemoveGamingAccount401Error;
+};
+
+export type RemoveGamingAccount403ErrorCode = typeof RemoveGamingAccount403ErrorCode[keyof typeof RemoveGamingAccount403ErrorCode];
+
+
+export const RemoveGamingAccount403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGamingAccount403Error = {
+  code: RemoveGamingAccount403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGamingAccount403 = {
+  error: RemoveGamingAccount403Error;
+};
+
+export type RemoveGamingAccount429ErrorCode = typeof RemoveGamingAccount429ErrorCode[keyof typeof RemoveGamingAccount429ErrorCode];
+
+
+export const RemoveGamingAccount429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGamingAccount429Error = {
+  code: RemoveGamingAccount429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGamingAccount429 = {
+  error: RemoveGamingAccount429Error;
+};
+
+export type RemoveGamingAccount503ErrorCode = typeof RemoveGamingAccount503ErrorCode[keyof typeof RemoveGamingAccount503ErrorCode];
+
+
+export const RemoveGamingAccount503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RemoveGamingAccount503Error = {
+  code: RemoveGamingAccount503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RemoveGamingAccount503 = {
+  error: RemoveGamingAccount503Error;
+};
+
+export type RefreshGamingAccount202Status = typeof RefreshGamingAccount202Status[keyof typeof RefreshGamingAccount202Status];
+
+
+export const RefreshGamingAccount202Status = {
+  queued: 'queued',
+  running: 'running',
+} as const;
+
+export type RefreshGamingAccount202 = {
+  status: RefreshGamingAccount202Status;
+  nextRefreshAt: string;
+};
+
+export type RefreshGamingAccount400ErrorCode = typeof RefreshGamingAccount400ErrorCode[keyof typeof RefreshGamingAccount400ErrorCode];
+
+
+export const RefreshGamingAccount400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RefreshGamingAccount400Error = {
+  code: RefreshGamingAccount400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RefreshGamingAccount400 = {
+  error: RefreshGamingAccount400Error;
+};
+
+export type RefreshGamingAccount401ErrorCode = typeof RefreshGamingAccount401ErrorCode[keyof typeof RefreshGamingAccount401ErrorCode];
+
+
+export const RefreshGamingAccount401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RefreshGamingAccount401Error = {
+  code: RefreshGamingAccount401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RefreshGamingAccount401 = {
+  error: RefreshGamingAccount401Error;
+};
+
+export type RefreshGamingAccount403ErrorCode = typeof RefreshGamingAccount403ErrorCode[keyof typeof RefreshGamingAccount403ErrorCode];
+
+
+export const RefreshGamingAccount403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RefreshGamingAccount403Error = {
+  code: RefreshGamingAccount403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RefreshGamingAccount403 = {
+  error: RefreshGamingAccount403Error;
+};
+
+export type RefreshGamingAccount404ErrorCode = typeof RefreshGamingAccount404ErrorCode[keyof typeof RefreshGamingAccount404ErrorCode];
+
+
+export const RefreshGamingAccount404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RefreshGamingAccount404Error = {
+  code: RefreshGamingAccount404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RefreshGamingAccount404 = {
+  error: RefreshGamingAccount404Error;
+};
+
+export type RefreshGamingAccount429ErrorCode = typeof RefreshGamingAccount429ErrorCode[keyof typeof RefreshGamingAccount429ErrorCode];
+
+
+export const RefreshGamingAccount429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RefreshGamingAccount429Error = {
+  code: RefreshGamingAccount429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RefreshGamingAccount429 = {
+  error: RefreshGamingAccount429Error;
+};
+
+export type RefreshGamingAccount503ErrorCode = typeof RefreshGamingAccount503ErrorCode[keyof typeof RefreshGamingAccount503ErrorCode];
+
+
+export const RefreshGamingAccount503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type RefreshGamingAccount503Error = {
+  code: RefreshGamingAccount503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type RefreshGamingAccount503 = {
+  error: RefreshGamingAccount503Error;
+};
+
+export type GetUserGaming200Status = typeof GetUserGaming200Status[keyof typeof GetUserGaming200Status];
+
+
+export const GetUserGaming200Status = {
+  ok: 'ok',
+  unavailable: 'unavailable',
+} as const;
+
+export type GetUserGaming200AccountsItemProvider = typeof GetUserGaming200AccountsItemProvider[keyof typeof GetUserGaming200AccountsItemProvider];
+
+
+export const GetUserGaming200AccountsItemProvider = {
+  steam: 'steam',
+  riot: 'riot',
+} as const;
+
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemSteam = {
+  gameCount: number;
+  totalPlaytimeMinutes: number;
+} | null;
+
+export type GetUserGaming200AccountsItemSyncStatus = typeof GetUserGaming200AccountsItemSyncStatus[keyof typeof GetUserGaming200AccountsItemSyncStatus];
+
+
+export const GetUserGaming200AccountsItemSyncStatus = {
+  never: 'never',
+  queued: 'queued',
+  running: 'running',
+  ok: 'ok',
+  failed: 'failed',
+  provider_private: 'provider_private',
+} as const;
+
+/**
+ * @nullable
+ */
+export type GetUserGaming200AccountsItemSync = {
+  status: GetUserGaming200AccountsItemSyncStatus;
+  /** @nullable */
+  lastSyncedAt: string | null;
+  /** @nullable */
+  nextRefreshAt: string | null;
+} | null;
+
+export type GetUserGaming200AccountsItem = {
+  linkId: string;
+  provider: GetUserGaming200AccountsItemProvider;
+  displayName: string;
+  showsLibrary: boolean;
+  /** @nullable */
+  steam: GetUserGaming200AccountsItemSteam;
+  /** @nullable */
+  sync: GetUserGaming200AccountsItemSync;
+};
+
+export type GetUserGaming200 = {
+  status: GetUserGaming200Status;
+  accounts: GetUserGaming200AccountsItem[];
+};
+
+export type GetUserGaming400ErrorCode = typeof GetUserGaming400ErrorCode[keyof typeof GetUserGaming400ErrorCode];
+
+
+export const GetUserGaming400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserGaming400Error = {
+  code: GetUserGaming400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserGaming400 = {
+  error: GetUserGaming400Error;
+};
+
+export type GetUserGaming401ErrorCode = typeof GetUserGaming401ErrorCode[keyof typeof GetUserGaming401ErrorCode];
+
+
+export const GetUserGaming401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserGaming401Error = {
+  code: GetUserGaming401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserGaming401 = {
+  error: GetUserGaming401Error;
+};
+
+export type GetUserGaming403ErrorCode = typeof GetUserGaming403ErrorCode[keyof typeof GetUserGaming403ErrorCode];
+
+
+export const GetUserGaming403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserGaming403Error = {
+  code: GetUserGaming403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserGaming403 = {
+  error: GetUserGaming403Error;
+};
+
+export type GetUserGaming404ErrorCode = typeof GetUserGaming404ErrorCode[keyof typeof GetUserGaming404ErrorCode];
+
+
+export const GetUserGaming404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserGaming404Error = {
+  code: GetUserGaming404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserGaming404 = {
+  error: GetUserGaming404Error;
+};
+
+export type GetUserGaming429ErrorCode = typeof GetUserGaming429ErrorCode[keyof typeof GetUserGaming429ErrorCode];
+
+
+export const GetUserGaming429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserGaming429Error = {
+  code: GetUserGaming429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserGaming429 = {
+  error: GetUserGaming429Error;
+};
+
+export type GetUserSteamLibraryParams = {
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  linkId?: string;
+  sort?: GetUserSteamLibrarySort;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  q?: string;
+  matchedOnly?: boolean;
+  /**
+   * @minimum 0
+   * @maximum 2147483647
+   * @nullable
+   */
+  minPlaytimeMinutes?: number | null;
+  /**
+   * @maxLength 512
+   * @pattern ^[A-Za-z0-9_-]+$
+   */
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetUserSteamLibrarySort = typeof GetUserSteamLibrarySort[keyof typeof GetUserSteamLibrarySort];
+
+
+export const GetUserSteamLibrarySort = {
+  playtime: 'playtime',
+  recent: 'recent',
+  name: 'name',
+} as const;
+
+/**
+ * @nullable
+ */
+export type GetUserSteamLibrary200ItemsItemGame = {
+  slug: string;
+  /** @nullable */
+  coverMediaPath: string | null;
+} | null;
+
+export type GetUserSteamLibrary200ItemsItem = {
+  appId: number;
+  name: string;
+  playtimeMinutes: number;
+  playtime2wMinutes: number;
+  /** @nullable */
+  lastPlayedAt: string | null;
+  /** @nullable */
+  game: GetUserSteamLibrary200ItemsItemGame;
+};
+
+export type GetUserSteamLibrary200SyncStatus = typeof GetUserSteamLibrary200SyncStatus[keyof typeof GetUserSteamLibrary200SyncStatus];
+
+
+export const GetUserSteamLibrary200SyncStatus = {
+  never: 'never',
+  queued: 'queued',
+  running: 'running',
+  ok: 'ok',
+  failed: 'failed',
+  provider_private: 'provider_private',
+} as const;
+
+export type GetUserSteamLibrary200Sync = {
+  status: GetUserSteamLibrary200SyncStatus;
+  /** @nullable */
+  lastSyncedAt: string | null;
+  /** @nullable */
+  nextRefreshAt: string | null;
+};
+
+export type GetUserSteamLibrary200 = {
+  items: GetUserSteamLibrary200ItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  sync: GetUserSteamLibrary200Sync;
+};
+
+export type GetUserSteamLibrary400ErrorCode = typeof GetUserSteamLibrary400ErrorCode[keyof typeof GetUserSteamLibrary400ErrorCode];
+
+
+export const GetUserSteamLibrary400ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserSteamLibrary400Error = {
+  code: GetUserSteamLibrary400ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserSteamLibrary400 = {
+  error: GetUserSteamLibrary400Error;
+};
+
+export type GetUserSteamLibrary401ErrorCode = typeof GetUserSteamLibrary401ErrorCode[keyof typeof GetUserSteamLibrary401ErrorCode];
+
+
+export const GetUserSteamLibrary401ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserSteamLibrary401Error = {
+  code: GetUserSteamLibrary401ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserSteamLibrary401 = {
+  error: GetUserSteamLibrary401Error;
+};
+
+export type GetUserSteamLibrary403ErrorCode = typeof GetUserSteamLibrary403ErrorCode[keyof typeof GetUserSteamLibrary403ErrorCode];
+
+
+export const GetUserSteamLibrary403ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserSteamLibrary403Error = {
+  code: GetUserSteamLibrary403ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserSteamLibrary403 = {
+  error: GetUserSteamLibrary403Error;
+};
+
+export type GetUserSteamLibrary404ErrorCode = typeof GetUserSteamLibrary404ErrorCode[keyof typeof GetUserSteamLibrary404ErrorCode];
+
+
+export const GetUserSteamLibrary404ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserSteamLibrary404Error = {
+  code: GetUserSteamLibrary404ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserSteamLibrary404 = {
+  error: GetUserSteamLibrary404Error;
+};
+
+export type GetUserSteamLibrary429ErrorCode = typeof GetUserSteamLibrary429ErrorCode[keyof typeof GetUserSteamLibrary429ErrorCode];
+
+
+export const GetUserSteamLibrary429ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserSteamLibrary429Error = {
+  code: GetUserSteamLibrary429ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserSteamLibrary429 = {
+  error: GetUserSteamLibrary429Error;
+};
+
+export type GetUserSteamLibrary503ErrorCode = typeof GetUserSteamLibrary503ErrorCode[keyof typeof GetUserSteamLibrary503ErrorCode];
+
+
+export const GetUserSteamLibrary503ErrorCode = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  PRECONDITION_FAILED: 'PRECONDITION_FAILED',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type GetUserSteamLibrary503Error = {
+  code: GetUserSteamLibrary503ErrorCode;
+  message: string;
+  details?: unknown;
+};
+
+export type GetUserSteamLibrary503 = {
+  error: GetUserSteamLibrary503Error;
+};
+

@@ -6,7 +6,11 @@ import { retryUnlessClientError, type SearchTypeahead } from "@/lib/api-types";
 import { getApiV1SearchTypeahead, getGetApiV1SearchTypeaheadQueryKey } from "@/api/generated/api";
 import { hydrateSearchTypeahead } from "@/api/rest-dates";
 import { protectedProductReadyAtom } from "@/atoms/query-readiness";
-import { searchPostsQueryOptions, searchUsersQueryOptions } from "@/lib/query-definitions";
+import {
+  searchPostsQueryOptions,
+  searchUsersQueryOptions,
+  untagged,
+} from "@/lib/query-definitions";
 
 /** How long a keystroke may sit before its query fires, in milliseconds. */
 export const debounceMs = 300;
@@ -57,7 +61,7 @@ export const resetSearchAtomsAtom = atom(null, (_get, set) => {
 export function typeaheadQueryOptions(q: string) {
   const normalized = q.trim();
   return {
-    queryKey: getGetApiV1SearchTypeaheadQueryKey({ q: normalized }),
+    queryKey: untagged(getGetApiV1SearchTypeaheadQueryKey({ q: normalized })),
     queryFn: ({ signal }: { signal: AbortSignal }): Promise<SearchTypeahead> =>
       getApiV1SearchTypeahead({ q: normalized }, { signal }).then(hydrateSearchTypeahead),
     // An empty query keeps the atom disabled; a generated fetch is safe to
