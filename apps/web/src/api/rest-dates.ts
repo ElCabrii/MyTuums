@@ -253,17 +253,6 @@ export function hydrateThread(thread: GetPostThread200): Thread {
   };
 }
 
-export function hydrateMe(me: GetApiV1Me200): Me {
-  return {
-    ...me,
-    createdAt: toDate(me.createdAt),
-    updatedAt: toDate(me.updatedAt),
-    banExpires: me.banExpires === null ? null : toDate(me.banExpires),
-    dateOfBirth: me.dateOfBirth === null ? null : toDate(me.dateOfBirth),
-    legalAcceptedAt: me.legalAcceptedAt === null ? null : toDate(me.legalAcceptedAt),
-  };
-}
-
 export function hydrateProfile(profile: GetApiV1UsersUsername200): ProfileData {
   return { ...profile, createdAt: toDate(profile.createdAt) };
 }
