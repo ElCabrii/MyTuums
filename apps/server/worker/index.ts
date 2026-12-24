@@ -115,6 +115,7 @@ async function application(env: PgApplicationEnv) {
           },
     streamOrigins,
     maintenanceMode: config.MAINTENANCE_MODE,
+    release: config.RELEASE,
     clientMinimums: {
       ios: config.MIN_CLIENT_IOS,
       android: config.MIN_CLIENT_ANDROID,

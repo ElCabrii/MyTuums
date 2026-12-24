@@ -130,6 +130,8 @@ export interface PgDeployInput {
    * flag: the first step keeps the live mode, or refuses during a freeze.
    */
   maintenance: MaintenanceMode | undefined;
+  /** The app's `/health` names it, so the last step can tell it from the version it replaces. */
+  release: string;
 }
 
 export interface PgDeployStep {
@@ -429,6 +431,7 @@ export function pgDeploySteps(
   };
   const planned = (app: "@my-tuums/jobs" | "@my-tuums/server") =>
     workerDeployArgs(app, `wrangler.${target}.jsonc`, maintenance ?? LIVE_MODE);
+  const release = ["--var", `RELEASE:${input.release}`];
 
   const steps: PgDeployStep[] = [
     {
@@ -524,10 +527,13 @@ export function pgDeploySteps(
         ),
     },
     {
-      description: `pnpm ${planned("@my-tuums/server").join(" ")}`,
+      description: `pnpm ${[...planned("@my-tuums/server"), ...release].join(" ")}`,
       run: () =>
         Promise.resolve(
-          pnpm(workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, mode())),
+          pnpm([
+            ...workerDeployArgs("@my-tuums/server", `wrangler.${target}.jsonc`, mode()),
+            ...release,
+          ]),
         ),
     },
   ];
@@ -550,13 +556,13 @@ export function pgDeploySteps(
         ),
     });
     steps.push({
-      description: `wait for ${input.webOrigin}/health to report ok`,
-      run: () => waitForHealthy(input.webOrigin),
+      description: `wait for ${input.webOrigin}/health to report ok for ${input.release}`,
+      run: () => waitForHealthy(input.webOrigin, fetch, { release: input.release }),
     });
   } else {
     steps.push({
       description: `verify ${input.webOrigin}/health through Access`,
-      run: () => verifyPreviewHealth(input.webOrigin),
+      run: () => verifyPreviewHealth(input.webOrigin, input.release),
     });
   }
   return steps;
@@ -568,13 +574,14 @@ export function pgDeploySteps(
  */
 export async function verifyPreviewHealth(
   origin: string,
+  release: string,
   env: NodeJS.ProcessEnv = process.env,
   send: typeof fetch = fetch,
 ): Promise<void> {
   const { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret } = env;
   if (id && secret) {
     const headers = { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret };
-    return waitForHealthy(origin, send, { headers });
+    return waitForHealthy(origin, send, { headers, release });
   }
   // In CI an annotation, or a green job would hide it.
   console.warn(
@@ -592,7 +599,10 @@ function readAppConfig(target: PgDeployTarget) {
   return appSchema.parse(unstable_readConfig({ config: appConfigPath(target) }));
 }
 
-/** What a browser error report names: "0.10.7+f273c208", or the version alone without a commit. */
+/**
+ * What `/health` and a browser error report name: "0.10.7+f273c208", or the version alone without a
+ * commit.
+ */
 export function appRelease(version: string, commit?: string): string {
   return commit ? `${version}+${commit.slice(0, 8)}` : version;
 }
@@ -636,18 +646,25 @@ export async function requireBranchTip(
   console.log(`Rollback: deploying ${commit} although ${branch} on GitHub is at ${tip}.`);
 }
 
-/** Resolves to the commit it admitted. */
-async function assertDeployment(target: PgDeployTarget, allowRollback: boolean): Promise<string> {
-  const branch =
-    process.env.WORKERS_CI_BRANCH ??
-    process.env.GITHUB_REF_NAME ??
-    readGit("branch", "--show-current");
-  const commit = z
+/** The commit CI names, or the checkout's. */
+function deploymentCommit(): string {
+  return z
     .string()
     .regex(/^[a-f0-9]{40}$/)
     .parse(
       process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? readGit("rev-parse", "HEAD"),
     );
+}
+
+async function assertDeployment(
+  target: PgDeployTarget,
+  commit: string,
+  allowRollback: boolean,
+): Promise<void> {
+  const branch =
+    process.env.WORKERS_CI_BRANCH ??
+    process.env.GITHUB_REF_NAME ??
+    readGit("branch", "--show-current");
   requireDeploymentBranch(target, branch);
   requireCheckout(commit);
   const headers = githubHeaders(process.env.GITHUB_TOKEN);
@@ -661,7 +678,6 @@ async function assertDeployment(target: PgDeployTarget, allowRollback: boolean):
   );
   // After the wait: a newer commit can land while the checks run.
   await requireBranchTip(commit, branch, read, allowRollback);
-  return commit;
 }
 
 /** The build and the migrations take minutes, so the checkout is read again before every step. */
@@ -698,6 +714,8 @@ export async function runPgDeploy(options: {
     );
   }
 
+  const commit = deploymentCommit();
+  const release = appRelease(packageVersion(), commit);
   const input: PgDeployInput = {
     target,
     environment,
@@ -705,6 +723,7 @@ export async function runPgDeploy(options: {
     webOrigin: app.vars.WEB_ORIGIN,
     migrationTarget,
     maintenance,
+    release,
   };
   const steps = pgDeploySteps(input);
   if (dryRun) {
@@ -712,7 +731,7 @@ export async function runPgDeploy(options: {
     return;
   }
 
-  const commit = await assertDeployment(target, allowRollback);
+  await assertDeployment(target, commit, allowRollback);
   if (
     !process.env.VITE_GOOGLE_CLIENT_ID ||
     process.env.VITE_SOCIAL_PROVIDERS !== "google,discord,twitch"
@@ -723,7 +742,7 @@ export async function runPgDeploy(options: {
   }
   process.env.VITE_WEB_ORIGIN = app.vars.WEB_ORIGIN;
   process.env.VITE_GOOGLE_ANALYTICS = app.vars.GOOGLE_ANALYTICS;
-  process.env.VITE_APP_RELEASE = appRelease(packageVersion(), commit);
+  process.env.VITE_APP_RELEASE = release;
   console.log(`Deploying verified ${target} commit to Postgres ${targetLabel(migrationTarget)}.`);
   await runSteps(steps, () => requireCheckout(commit));
   console.log(

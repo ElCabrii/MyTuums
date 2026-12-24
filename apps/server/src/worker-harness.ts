@@ -80,6 +80,7 @@ export async function createPgWorker(
     TWITCH_CLIENT_ID: "synthetic",
     TWITCH_CLIENT_SECRET: "synthetic",
     MAINTENANCE_MODE: options.maintenanceMode ?? "off",
+    RELEASE: "0.10.7+f273c208",
     MIN_CLIENT_IOS: options.minClientIos ?? "",
   } satisfies Record<string, string>;
   const worker: WorkerOptions = {

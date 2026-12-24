@@ -38,6 +38,7 @@ function input(overrides: Partial<PgDeployInput> = {}): PgDeployInput {
     webOrigin: "https://preview.mytuums.com",
     migrationTarget,
     maintenance: "off",
+    release: "0.10.7+f273c208",
     ...overrides,
   };
 }
@@ -73,6 +74,7 @@ void test("the preview plan checks markers, secrets and then migrates, grants, m
   const app = plan.findIndex((step) => step.includes("@my-tuums/server"));
   assert.ok(migrate < grant && grant < marker && marker < jobs && jobs < app);
   assert.ok(plan[app]?.includes("wrangler.preview.jsonc"));
+  assert.ok(plan[app]?.endsWith("--var RELEASE:0.10.7+f273c208"));
   assert.ok(plan.at(-1)?.includes("verify https://preview.mytuums.com/health through Access"));
   assert.ok(plan.every((step) => !step.includes("do-not-print")));
 });
@@ -82,11 +84,11 @@ void test("both Workers get the maintenance mode explicitly: the flag's value, o
     plan.filter((step) => /@my-tuums\/(jobs|server) exec wrangler deploy/u.test(step));
   const kept = workers(descriptions(input({ maintenance: undefined })));
   assert.equal(kept.length, 2);
-  for (const step of kept) assert.ok(step.endsWith("--var MAINTENANCE_MODE:<live mode>"), step);
+  for (const step of kept) assert.ok(step.includes("--var MAINTENANCE_MODE:<live mode>"), step);
   const blocked = workers(descriptions(input({ maintenance: "writes-blocked" })));
   assert.equal(blocked.length, 2);
   for (const step of blocked)
-    assert.ok(step.endsWith("--var MAINTENANCE_MODE:writes-blocked"), step);
+    assert.ok(step.includes("--var MAINTENANCE_MODE:writes-blocked"), step);
 });
 
 const live =
@@ -288,7 +290,7 @@ void test("production deploys the built web assets through the Worker config, li
   assert.ok(plan.every((step) => !step.includes("--assets")));
   assert.ok(plan.some((step) => step.includes("record environment production")));
   assert.ok(plan.some((step) => step.includes("@my-tuums/branding")));
-  assert.ok(plan.at(-1)?.includes("wait for https://mytuums.com/health to report ok"));
+  assert.equal(plan.at(-1), "wait for https://mytuums.com/health to report ok for 0.10.7+f273c208");
 });
 
 void test("a missing DATABASE_URL secret refuses and names the Worker", () => {

@@ -64,6 +64,8 @@ export async function createWorkerApplicationPg(
     streamOrigins: readonly string[];
     /** From MAINTENANCE_MODE; defaults to normal operation for dev and test entrypoints. */
     maintenanceMode?: string;
+    /** The deployed build; absent in dev and test entrypoints. */
+    release?: string;
     clientMinimums?: { ios?: string; android?: string; desktop?: string };
   },
 ) {
@@ -188,6 +190,7 @@ export async function createWorkerApplicationPg(
     ),
     responseHeaders: await workerResponseHeaders(options),
     writesBlocked: isWritesBlocked(options.maintenanceMode),
+    release: options.release,
     clientMinimums: options.clientMinimums,
     observe: (failure, cause) => reportBackendFailure(failure, cause),
   });

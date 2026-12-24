@@ -590,16 +590,18 @@ await test("a dry run prints both plans without any secret", async (t) => {
 // Wave 5E: this step printed "verify … through Access" and checked nothing.
 await test("preview's health is read through Access, and an unread one is never reported as verified", async (t) => {
   const origin = "https://preview.mytuums.com";
+  const release = "0.10.7+f273c208";
   const warnings = t.mock.method(console, "warn", () => {});
   const requests: { url: string; headers: Headers }[] = [];
   const send: typeof fetch = (url, init) => {
     // SAFETY: the health check always sends a string URL.
     requests.push({ url: url as string, headers: new Headers(init?.headers) });
-    return Promise.resolve(Response.json({ status: "ok" }));
+    return Promise.resolve(Response.json({ status: "ok", release }));
   };
 
   await verifyPreviewHealth(
     origin,
+    release,
     { CF_ACCESS_CLIENT_ID: "id.access", CF_ACCESS_CLIENT_SECRET: "secret" },
     send,
   );
@@ -610,7 +612,7 @@ await test("preview's health is read through Access, and an unread one is never 
   assert.equal(warnings.mock.callCount(), 0);
 
   for (const env of [{}, { CF_ACCESS_CLIENT_ID: "id.access" }]) {
-    await verifyPreviewHealth(origin, env, send);
+    await verifyPreviewHealth(origin, release, env, send);
     assert.match(String(warnings.mock.calls.at(-1)?.arguments[0]), /NOT VERIFIED/);
   }
   assert.equal(warnings.mock.callCount(), 2);

@@ -5,7 +5,7 @@ const healthy = z.object({ status: z.literal("ok"), release: z.string().optional
 
 /**
  * A just-deployed Worker can answer briefly with an old or unavailable version. With a `release`,
- * a report that names another one is an old version; a report that names none still passes.
+ * only a report that names it passes.
  */
 export async function waitForHealthy(
   origin: string,
@@ -23,7 +23,7 @@ export async function waitForHealthy(
       });
       if (response.ok) {
         const report = healthy.safeParse(await response.json());
-        if (report.success && (!release || (report.data.release ?? release) === release)) {
+        if (report.success && (!release || report.data.release === release)) {
           console.log(`${origin}/health reports ok.`);
           return;
         }

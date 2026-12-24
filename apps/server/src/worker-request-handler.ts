@@ -48,6 +48,8 @@ export interface WorkerRequestDependencies {
   responseHeaders: Readonly<Record<string, string>>;
   /** Set from MAINTENANCE_MODE once per isolate; reads keep working. */
   writesBlocked?: boolean;
+  /** The deployed build, which `/health` names. */
+  release?: string;
   clientMinimums?: ClientMinimums;
   /** Counts the browser error reports of one address. */
   rateLimiter: RateLimiter;
@@ -522,7 +524,8 @@ export function createWorkerRequestHandler(deps: WorkerRequestDependencies) {
         return reply(405, "Method not allowed", { Allow: "GET, HEAD" });
       try {
         await check?.();
-        return Response.json({ status: "ok" });
+        // The version a deploy replaces reports ok too: only the release tells them apart.
+        return Response.json({ status: "ok", release: check && deps.release });
       } catch (error) {
         report(c, "health_check_failed", 503, error, "health");
         return Response.json({ status: "error", reason: "database unreachable" }, { status: 503 });

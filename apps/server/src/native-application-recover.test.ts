@@ -70,5 +70,5 @@ it("recovers on a later request after the first one could not read the database"
   forwarding = true;
   const second = await worker.fetch("/health");
   expect(second.status).toBe(200);
-  expect(await second.json()).toEqual({ status: "ok" });
+  expect(await second.json()).toMatchObject({ status: "ok" });
 });
