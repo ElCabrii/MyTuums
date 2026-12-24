@@ -22,7 +22,7 @@ import {
 } from "./constants.js";
 import { imageDimensions } from "./dimensions.js";
 import { isAllowedImageType, sniffImageType, type ImageRejection } from "./post-image.js";
-import { gifFrameSummary, gifWithinLimits } from "./post-image-validation.js";
+import { gifFrameSummary, gifWithinLimits, isAnimated } from "./post-image-validation.js";
 
 export {
   acceptPostImage,
@@ -82,10 +82,10 @@ export interface ImageAcceptance {
  * client claims.
  *
  * The dimension rule differs by variant because the two objects are served to
- * different audiences: an original is bounded by megapixels (a 20 MP flat
- * colour PNG is ~200 KB but a decompression bomb for whoever visits the
- * profile), while a display object must fit the slot's exact bounds, since it
- * is what lands in every feed.
+ * different audiences: an original goes back to its owner alone and is bounded
+ * by megapixels (a 20 MP flat colour PNG is ~200 KB but a decompression bomb),
+ * while a display object must fit the slot's exact bounds and hold one frame
+ * (GIF aside), since it is what lands in every feed.
  */
 export function acceptImage(
   bytes: Uint8Array,
@@ -131,6 +131,7 @@ export function acceptImage(
       return { ok: false, reason: "size" };
     }
   } else {
+    if (isAnimated(bytes, sniffed)) return { ok: false, reason: "content" };
     const { maxWidth, maxHeight } = IMAGE_LIMITS[kind];
     if (dimensions.width > maxWidth || dimensions.height > maxHeight) {
       return { ok: false, reason: "size" };
